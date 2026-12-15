@@ -50,7 +50,9 @@ def evaluate_wo_outcome(
     """Re-run a closed WO's originating_symptom (+ task ACs unless symptom_only).
 
     Returns ``{work_order_id, title, passed, failures}``. ``passed`` is False when
-    the symptom SQL-CHECK still fails or any executable AC fails.
+    the symptom check still fails or any executable AC fails.  The symptom is run in the
+    work order's own repository (its project's runner, as the close gate does), so a
+    symptom TEST-CHECK that passes at close is judged by the same runner here.
     """
     import sqlite3
 
@@ -72,8 +74,17 @@ def evaluate_wo_outcome(
 
     if symptom:
         from core.work_orders.close import _check_originating_symptom
+        from core.work_orders.verify_executor import resolve_project_root as _symptom_root_of
 
-        reason = _check_originating_symptom(symptom, db_path)
+        # The work order's own repository, as the close gate resolves it. Without a root
+        # a symptom TEST-CHECK ran with pytest in the process directory, which fails for a
+        # project that declares its own runner and REOPENED a work order that had just
+        # closed on a check that passes (seen 2026-12-15, 0.1 s after a forced close).
+        reason = _check_originating_symptom(
+            symptom,
+            db_path,
+            project_root=_symptom_root_of(work_order_id, db_path) or source_root,
+        )
         if reason:
             failures.append(reason)
 

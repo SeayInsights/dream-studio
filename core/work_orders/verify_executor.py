@@ -194,11 +194,19 @@ def _run_one_test_check(expr: str, project_root: Path | None = None) -> dict[str
     used — for a Dream-Studio-self WO that is the DS repo, so DS behaviour is
     unchanged.
 
-    Two expression forms:
+    Three ways a check is run:
 
     - **pytest node-id** (default, e.g. ``tests/unit/test_x.py::test_y``): run via
       ``sys.executable -m pytest`` — the current interpreter.  Correct for DS-self and
-      for external repos that share this interpreter's environment.
+      for external repos that share this interpreter's environment.  Used when
+      ``project_root`` is None, and when the project declares no runner or declares pytest.
+    - **the project's declared runner**: when ``project_root`` is given and its
+      ``.dream-studio/standards.yml`` declares a non-pytest ``test.command`` with a
+      ``test.with_target`` template, a bare target (not ``cmd:``) is run with that template
+      (``{target}`` replaced) — see ``core.projects.standards.targeted_command``.  A project
+      that declares a non-pytest ``test.command`` and NO ``with_target`` is refused, not
+      run with pytest.  This is why every caller must pass the work order's project root:
+      without it the declared runner is invisible and pytest runs instead.
     - **``cmd: <command>``**: run the target repo's OWN test command verbatim
       (``cmd: pytest platform/tests``, ``cmd: npm test``, ``cmd: go test ./...``) as an
       argv list (``shlex``-split, no shell).  This is how a non-pytest / separate-env
