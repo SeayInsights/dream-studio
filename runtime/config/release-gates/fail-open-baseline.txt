@@ -208,7 +208,7 @@ core/eval/baseline.py|42|falsy-return
 core/eval/baseline.py|46|falsy-return
 core/eval/events.py|43|falsy-return
 core/eval/friction.py|180|falsy-return
-core/eval/runner_outcome.py|126|bare-except-pass
+core/eval/runner_outcome.py|137|bare-except-pass
 core/event_store/connection.py|138|falsy-return
 core/event_store/connection.py|163|falsy-return
 core/event_store/connection.py|90|bare-except-pass
@@ -537,11 +537,11 @@ core/work_orders/close_gates.py|217|bare-except-pass
 core/work_orders/close_gates.py|773|falsy-return
 core/work_orders/close_gates.py|788|falsy-return
 core/work_orders/close_gates.py|852|falsy-return
-core/work_orders/close_main.py|1109|bare-except-pass
-core/work_orders/close_main.py|1139|bare-except-pass
-core/work_orders/close_main.py|1232|bare-except-pass
-core/work_orders/close_main.py|1251|bare-except-pass
-core/work_orders/close_main.py|1345|bare-except-pass
+core/work_orders/close_main.py|1120|bare-except-pass
+core/work_orders/close_main.py|1150|bare-except-pass
+core/work_orders/close_main.py|1243|bare-except-pass
+core/work_orders/close_main.py|1262|bare-except-pass
+core/work_orders/close_main.py|1356|bare-except-pass
 core/work_orders/close_main.py|309|falsy-return
 core/work_orders/close_main.py|415|falsy-return
 core/work_orders/close_main.py|422|falsy-return
@@ -597,7 +597,7 @@ core/work_orders/start_main.py|38|bare-except-pass
 core/work_orders/start_shared.py|56|falsy-return
 core/work_orders/structural_invariants.py|100|falsy-return
 core/work_orders/verify_db.py|92|falsy-return
-core/work_orders/verify_executor.py|437|bare-except-pass
+core/work_orders/verify_executor.py|445|bare-except-pass
 core/work_orders/verify_gaps.py|435|falsy-return
 core/work_orders/verify_gaps.py|548|falsy-return
 core/work_orders/verify_gaps.py|791|falsy-return
