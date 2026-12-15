@@ -72,8 +72,17 @@ def evaluate_wo_outcome(
 
     if symptom:
         from core.work_orders.close import _check_originating_symptom
+        from core.work_orders.verify_executor import resolve_project_root as _symptom_root_of
 
-        reason = _check_originating_symptom(symptom, db_path)
+        # The work order's own repository, as the close gate resolves it. Without a root
+        # a symptom TEST-CHECK ran with pytest in the process directory, which fails for a
+        # project that declares its own runner and REOPENED a work order that had just
+        # closed on a check that passes (seen 2026-12-15, 0.1 s after a forced close).
+        reason = _check_originating_symptom(
+            symptom,
+            db_path,
+            project_root=_symptom_root_of(work_order_id, db_path) or source_root,
+        )
         if reason:
             failures.append(reason)
 
