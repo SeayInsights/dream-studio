@@ -50,7 +50,9 @@ def evaluate_wo_outcome(
     """Re-run a closed WO's originating_symptom (+ task ACs unless symptom_only).
 
     Returns ``{work_order_id, title, passed, failures}``. ``passed`` is False when
-    the symptom SQL-CHECK still fails or any executable AC fails.
+    the symptom check still fails or any executable AC fails.  The symptom is run in the
+    work order's own repository (its project's runner, as the close gate does), so a
+    symptom TEST-CHECK that passes at close is judged by the same runner here.
     """
     import sqlite3
 
