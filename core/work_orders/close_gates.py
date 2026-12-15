@@ -1019,6 +1019,17 @@ def _check_originating_symptom(
     have no executable signature and a fabricated check is worse than none. The caller
     reports that case so a reader can see the close rested on no executable evidence rather
     than assuming it was checked.
+
+    WHICH RUNNER A ``TEST-CHECK`` USES DEPENDS ON ``project_root``, so every caller must pass
+    the work order's own repository (``resolve_project_root(...) or source_root``, as the
+    criteria gate does). With a root, ``_run_one_test_check`` runs the check with the runner
+    the project declares in ``.dream-studio/standards.yml`` (``test.with_target``), or
+    pytest when the project declares none or declares pytest, and it REFUSES -- reported
+    here as "still failing" -- a project that declares a non-pytest ``test.command`` with no
+    ``with_target``. With ``project_root=None`` the standards file is not consulted: the
+    check is run with pytest in the process directory, which for a project that declares its
+    own runner exits non-zero whatever the code does (measured 2026-12-15: close, and then
+    the outcome eval, reopening a work order 0.1 s after a forced close).
     """
     import sqlite3 as _sqlite3
 

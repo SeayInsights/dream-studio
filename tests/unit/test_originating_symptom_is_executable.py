@@ -288,3 +288,24 @@ def test_symptom_test_check_uses_project_runner_at_close(tmp_path):
     assert not any(
         "originating_symptom" in f for f in failures
     ), f"close ran the symptom check without the project root: {failures}"
+
+
+def test_symptom_test_check_uses_project_runner_at_close_and_a_failing_target_still_blocks(
+    tmp_path,
+):
+    """The other direction: the project's runner can FAIL the symptom at close, so the pass
+    in the test above is the runner's verdict and not a symptom gate that never fires."""
+    from unittest.mock import MagicMock, patch
+
+    from core.work_orders.close import close_work_order
+
+    repo = _project_with_a_declared_runner(tmp_path)
+    db_path, wo = _authority_with_a_symptom(tmp_path, repo, "TEST-CHECK: t_bad", "pushed")
+
+    fake_paths = MagicMock()
+    fake_paths.sqlite_path = db_path
+    with patch("interfaces.cli.ds.resolve_installed_runtime_paths", return_value=fake_paths):
+        result = close_work_order(work_order_id=wo, source_root=tmp_path)
+
+    assert result["ok"] is False
+    assert any("originating_symptom" in f and "t_bad" in f for f in result.get("failures", []))
