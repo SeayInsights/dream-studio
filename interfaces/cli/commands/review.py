@@ -376,7 +376,11 @@ def dispatch(
 
     if getattr(args, "dispatch", None):
         return _dispatch(
-            args, report, paths, db_path=db_path, repo_root=repo_root or source_root,
+            args,
+            report,
+            paths,
+            db_path=db_path,
+            repo_root=repo_root or source_root,
             sha=dispatch_sha,
         )
 

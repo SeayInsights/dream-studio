@@ -1250,6 +1250,7 @@ def record_answers(
 
             def ensure_image(sha: str) -> str:
                 return lane_sandbox.build_image(sha, repo_root=change_root)
+
     ok, why_not = available()
     if not ok:
         return {
@@ -1383,7 +1384,9 @@ def record_answers(
                     }
                 )
                 continue
-            holds, run, reason = checked_verify(image, {"command": found["command"], "exit_code": 0})
+            holds, run, reason = checked_verify(
+                image, {"command": found["command"], "exit_code": 0}
+            )
             if not holds:
                 refused.append(
                     {
