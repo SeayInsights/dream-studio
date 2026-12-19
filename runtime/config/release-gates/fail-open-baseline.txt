@@ -621,7 +621,7 @@ interfaces/cli/commands/integrate.py|341|bare-except-pass
 interfaces/cli/commands/prd.py|63|falsy-return
 interfaces/cli/commands/project.py|969|bare-except-pass
 interfaces/cli/commands/prove.py|198|bare-except-pass
-interfaces/cli/commands/review.py|637|falsy-return
+interfaces/cli/commands/review.py|664|falsy-return
 interfaces/cli/commands/system_dashboard.py|190|bare-except-pass
 interfaces/cli/commands/system_dashboard.py|196|bare-except-pass
 interfaces/cli/contract_atlas_lifecycle_gate.py|139|falsy-return
