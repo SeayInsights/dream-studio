@@ -40,8 +40,12 @@ def test_prd_distinguishes_empty_completed_scan_from_missing_scan():
 
 def test_prd_exposes_unresearched_status():
     content = _generate_prd_content(
-        "project-1", {"project_name": "Example"}, {},
-        research_stack({}, {}), None, {"bugs": []},
+        "project-1",
+        {"project_name": "Example"},
+        {},
+        research_stack({}, {}),
+        None,
+        {"bugs": []},
     )
     assert "Research Phase: Not researched; no current sources consulted" in content
 
@@ -60,8 +64,15 @@ def test_a_finding_is_attributed_to_the_analyzed_project(monkeypatch):
     seen = []
     monkeypatch.setattr(emitters, "emit_security_finding", lambda **kw: seen.append(kw))
     _store_bugs(
-        [{"file": "sample.py", "line": 2, "pattern": "bare_except",
-          "type": "logic_error", "issue": "Bare except"}],
+        [
+            {
+                "file": "sample.py",
+                "line": 2,
+                "pattern": "bare_except",
+                "type": "logic_error",
+                "issue": "Bare except",
+            }
+        ],
         project_id="project-other",
     )
     assert len(seen) == 1

@@ -171,7 +171,9 @@ def _generate_prd_content(
     sections.append("## Known Issues\n")
     if bugs is not None:
         detected_bugs = bugs.get("bugs") or []
-        sections.append(f"**Automated bug scan completed:** {len(detected_bugs)} reported findings.\n")
+        sections.append(
+            f"**Automated bug scan completed:** {len(detected_bugs)} reported findings.\n"
+        )
         # List critical/high bugs
         critical = [b for b in detected_bugs if b.get("severity") == "critical"]
         high = [b for b in detected_bugs if b.get("severity") == "high"]

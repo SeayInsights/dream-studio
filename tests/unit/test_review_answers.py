@@ -289,9 +289,7 @@ def test_dispatch_ignores_uncommitted_files_absent_from_its_image(db, monkeypatc
     assert "design-system-conformance" not in asked
 
 
-def test_cli_dispatch_passes_committed_paths_to_the_round_table(
-    db, monkeypatch, tmp_path
-):
+def test_cli_dispatch_passes_committed_paths_to_the_round_table(db, monkeypatch, tmp_path):
     from core.gates import round_table
     from core.work_orders.delivery_boundary import record_delivery_boundary
     from interfaces.cli.commands import review as cli_review
@@ -317,16 +315,28 @@ def test_cli_dispatch_passes_committed_paths_to_the_round_table(
     monkeypatch.setattr(round_table, "convene", convene)
     monkeypatch.setattr(cli_review, "_dispatch", dispatch)
     args = argparse.Namespace(
-        repo=None, pr=None, dispatch=True, work_order=WO_ID, no_detectors=True,
-        seat=None, lane_id=None, all_seats=False,
+        repo=None,
+        pr=None,
+        dispatch=True,
+        work_order=WO_ID,
+        no_detectors=True,
+        seat=None,
+        lane_id=None,
+        all_seats=False,
     )
     assert cli_review.dispatch(args, source_root=project, dream_studio_home=None) == 0
     assert seen["paths"] == ["src.py"]
     assert seen["dispatch_paths"] == ["src.py"]
-    assert seen["sha"] == subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=project, capture_output=True,
-        text=True, check=True,
-    ).stdout.strip()
+    assert (
+        seen["sha"]
+        == subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=project,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    )
 
 
 def test_dispatch_review_round_corrects_a_mistagged_client_from_the_resolved_root(
@@ -540,9 +550,13 @@ def test_run_review_command_raises_on_docker_infrastructure_failure(db, monkeypa
     _dispatch(db)
     monkeypatch.setattr(lane_sandbox, "docker_available", _up)
     monkeypatch.setattr(
-        lane_sandbox, "run_in_lane",
-        lambda *a, **k: {"docker_error": True, "exit_code": None,
-                          "output_tail": "Unable to find image"},
+        lane_sandbox,
+        "run_in_lane",
+        lambda *a, **k: {
+            "docker_error": True,
+            "exit_code": None,
+            "output_tail": "Unable to find image",
+        },
     )
     with pytest.raises(RuntimeError, match="Unable to find image"):
         ra.run_review_command(WO_ID, "true", db_path=db)
@@ -562,9 +576,7 @@ def test_cli_run_rebuilds_a_pruned_image_from_the_work_order_project(db, monkeyp
 
     monkeypatch.setattr(lane_sandbox, "run_in_lane", run)
     assert _run_in_lane(argparse.Namespace(work_order=WO_ID, run="true"), db_path=db) == 0
-    assert calls == [
-        (IMAGE, "true", {"repo_root": db.parent.parent, "sha": "a" * 40})
-    ]
+    assert calls == [(IMAGE, "true", {"repo_root": db.parent.parent, "sha": "a" * 40})]
     assert "ok" in capsys.readouterr().out
 
 
@@ -575,9 +587,14 @@ def test_cli_run_reports_a_docker_failure_as_an_infrastructure_error(db, monkeyp
     _dispatch(db)
     monkeypatch.setattr(lane_sandbox, "docker_available", _up)
     monkeypatch.setattr(
-        lane_sandbox, "run_in_lane",
-        lambda *a, **k: {"output_tail": "Docker failed", "exit_code": None,
-                          "timed_out": False, "docker_error": True},
+        lane_sandbox,
+        "run_in_lane",
+        lambda *a, **k: {
+            "output_tail": "Docker failed",
+            "exit_code": None,
+            "timed_out": False,
+            "docker_error": True,
+        },
     )
     assert _run_in_lane(argparse.Namespace(work_order=WO_ID, run="true"), db_path=db) == 2
 
@@ -1006,7 +1023,8 @@ def test_a_pruned_image_that_cannot_be_rebuilt_refuses_the_answer(db):
         raise RuntimeError("image build failed")
 
     result = _record(
-        db, REVIEWER,
+        db,
+        REVIEWER,
         [{"lane": "lane-one", "verdict": "pass", "reproduction": HOLDS}],
         verify=cannot_run,
     )
@@ -1776,10 +1794,15 @@ def test_replacement_rebuilds_the_old_image_from_the_work_orders_project(db, mon
     result = _record(
         db,
         REVIEWER,
-        [{"lane": "lane-one", "verdict": "pass", "reproduction": HOLDS,
-          "resolves_with": REPLACEMENT}],
-        verify=_images({(NEW, STALE["command"]): 1, (OLD, REPLACEMENT): 1,
-                        (NEW, REPLACEMENT): 0}),
+        [
+            {
+                "lane": "lane-one",
+                "verdict": "pass",
+                "reproduction": HOLDS,
+                "resolves_with": REPLACEMENT,
+            }
+        ],
+        verify=_images({(NEW, STALE["command"]): 1, (OLD, REPLACEMENT): 1, (NEW, REPLACEMENT): 0}),
     )
     assert result["refused"] == []
     assert calls == [(OLD.split(":", 1)[1], db.parent.parent)]
