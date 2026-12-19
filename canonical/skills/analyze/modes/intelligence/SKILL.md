@@ -26,31 +26,26 @@ Read `gotchas.yml` in this directory if it exists.
 `analyze project: <path>`, `project intelligence: <path>`, `scan codebase: <path>`
 
 ## Purpose
-Auto-detect stack, generate PRD, identify violations/bugs, provide 0-10 health scoring. Includes stack detection, architecture analysis, bug patterns, and actionable improvement suggestions.
+Detect the stack, run limited architecture and bug pattern checks, and generate a PRD with a 0-10 score from those checks. Source-backed stack research is not implemented; report that status explicitly.
 
 ## When to use
-New project analysis | ongoing health monitoring | pre-ship quality gate
+Initial codebase inventory | a repeatable scan of the implemented checks
 
 ## Workflow
 
 ### 1. Validate path & check engine
 Extract path (default: `.`), verify it exists. Import `control.analysis.engine.analyze_project` (fail if missing).
 
-### 2. Determine mode
-**Full** (default) | **Quick** (`--quick` → targeted) | **Incremental** (`--incremental`, requires git)
+### 2. Select the supported mode
+Only `full` is implemented. The engine rejects other `run_type` values before registering a project.
 
 ### 3. Run & display
 ```python
 from control.analysis.engine import analyze_project
-result = analyze_project(path=Path("<path>"), run_type="full")  # or "targeted", "incremental"
+result = analyze_project(path=Path("<path>"), run_type="full")
 ```
-Display: health score + interpretation, stack, findings, PRD path, dashboard link.  
+Display the score as a limited scan result, the detected stack, findings, research status, and the returned PRD path.
 See `reference/output-format.md` for template.
-
-## Flags
-- `--quick` - Skip research (maps to run_type="targeted")
-- `--incremental` - Analyze only changed files (requires git)
-- `--verbose` - Show detailed progress
 
 ## Examples
 
@@ -62,16 +57,6 @@ analyze project:
 **Specific path:**
 ```
 analyze project: ~/builds/my-app
-```
-
-**Quick scan:**
-```
-analyze project: ~/builds/my-app --quick
-```
-
-**Incremental:**
-```
-analyze project: --incremental
 ```
 
 ## Output files
@@ -92,28 +77,23 @@ lists the detected bugs.
 ## Error handling
 See `reference/error-handling.md` for full error scenarios and recovery steps.
 
-## Performance notes
-- **Large codebases (>10k files)**: 30-45 min, uses Context7 progressive loading
-- **Small projects (<1k files)**: 10-15 min
-- **Incremental mode**: 5-10 min (10-50x faster for small changes)
-
 ## Integration with other skills
 
 **Fix violations:**
 ```
-Skill(skill="ds-code-health", args="debug")
+Invoke `ds-quality` in `debug` mode.
 # Context: Top 3 critical violations
 ```
 
 **Implement improvements:**
 ```
-Skill(skill="ds-core", args="plan")
+Invoke `ds-core` in `plan` mode.
 # Context: Top 5 high-priority improvements
 ```
 
 **Security review:**
 ```
-Skill(skill="ds-security", args="review")
+Invoke `ds-security` in `review` mode.
 # Context: Security-related bugs
 ```
 
