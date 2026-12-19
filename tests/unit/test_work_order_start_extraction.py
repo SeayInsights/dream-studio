@@ -144,7 +144,7 @@ def test_write_work_order_context_creates_file_with_enforcement_block(
     assert context_path.is_file()
     content = context_path.read_text(encoding="utf-8")
     assert "# Work Order: Backend WO" in content
-    assert "DREAM STUDIO ENFORCEMENT" in content
+    assert "DREAM STUDIO WORK ORDER" in content
     assert NOW in content
 
 
@@ -169,11 +169,9 @@ def test_write_work_order_context_renders_brief_warning_for_ui_no_brief(
     assert "website:discover" in content
 
 
-def test_write_work_order_context_enforcement_block_contains_no_cli_commands(
+def test_write_work_order_context_names_supported_cli_commands(
     patched_paths, tmp_path: Path
 ) -> None:
-    import re
-
     from core.work_orders.start import read_work_order_brief, write_work_order_context
 
     brief = read_work_order_brief(
@@ -188,11 +186,9 @@ def test_write_work_order_context_enforcement_block_contains_no_cli_commands(
         db_path=_table_less_db(tmp_path / "no-table.db"),
     )
     content = context_path.read_text(encoding="utf-8")
-    assert not re.search(
-        r"py -m interfaces\.cli\.ds", content
-    ), "context.md enforcement block must not contain CLI commands"
-    assert "ds-workorder:execute" in content
-    assert "ds-workorder:close" in content
+    assert "ds work-order task-done" in content
+    assert "ds work-order close" in content
+    assert "ds-workorder:execute" not in content
 
 
 def test_write_work_order_context_rejects_failed_brief(tmp_path: Path) -> None:

@@ -39,6 +39,7 @@ def write_work_order_context(
     work_order_id = brief_data["work_order_id"]
     title = brief_data["title"]
     type_id = brief_data["type_id"]
+    module_boundary = brief_data.get("module_boundary") or []
     label = brief_data["label"]
     wo_status = brief_data["status"]
     project_id = brief_data["project_id"]
@@ -152,36 +153,34 @@ def write_work_order_context(
 
     lines += [
         "",
-        "## DREAM STUDIO ENFORCEMENT",
+        "## DREAM STUDIO WORK ORDER",
         "",
-        "You are operating in Dream Studio managed mode.",
-        "This is a hard boundary, not a suggestion.",
+        "Source edits are observed by the hook; task and close gates use the authority.",
         "",
-        f"AUTHORIZED scope: {type_id}",
+        f"Declared module boundary: {', '.join(module_boundary) if module_boundary else 'none'}",
         f"ACTIVE work order: {work_order_id}",
-        "AUTHORIZED tasks: listed above under ## Tasks",
+        "Open tasks: listed above under ## Open Tasks; read live status with `ds work-order tasks`.",
         "",
-        "RULES:",
-        "1. Do not create or modify files outside the authorized scope above.",
+        "WORKFLOW:",
+        "1. Keep edits within the declared module boundary and record newly found defects",
+        "   as work orders in the authority.",
         "2. Complete tasks in the order listed unless tasks are clearly independent",
         "   of each other; independent tasks may be executed in parallel waves, but",
-        "   each task must still be marked done individually via ds-workorder:execute",
+        "   each task must still be marked done individually with `ds work-order task-done`",
         "   as it completes.",
-        "3. Mark each task done by invoking ds-workorder:execute with the task ID.",
-        "4. When all tasks are complete, invoke ds-workorder:close.",
-        "5. Do not start work on any other work order until this one is closed.",
-        "6. If you encounter an out-of-scope defect, register it as a NEW authority",
+        "3. Hand completed work to `ds work-order review`; close through the review and",
+        "   delivery gates with `ds work-order close` when they pass.",
+        "4. If you encounter an out-of-scope defect, register it as a NEW authority",
         "   work order (status 'created', backlog sequence) before continuing, and",
         "   put the GitHub issue number in the WO description if you file one.",
         "   A note alone or a GitHub issue alone is NOT sufficient tracking —",
         "   anything outside the authority is invisible to Dream Studio routing.",
         "   Do not fix it inline.",
-        "7. Mirror the task list above into your native todo display and keep it in",
+        "5. Mirror the task list above into your native todo display and keep it in",
         "   sync with SQLite as tasks complete. SQLite is the authority; the todo",
         "   display is a mirror.",
         "",
-        "Violations of these rules break traceability.",
-        "Dream Studio exists to make your work verifiable.",
+        "A module boundary guides attribution; source-edit observation does not deny an edit.",
     ]
 
     if gotchas:
