@@ -291,12 +291,11 @@ def _rejected_the_flag(stream: str) -> bool:
 def changed_paths(
     repo_root: Path | None = None, *, commit: str | None = None, base: str | None = None
 ) -> list[str]:
-    """Repo-relative paths this change set touches, or [] when git cannot say.
+    """Repo-relative paths this change set touches.
 
-    [] IS NOT "NOTHING CHANGED" -- it is "I could not tell", and the caller treats it as a
-    reason to convene everything rather than nothing. A selector that silently narrows to
-    zero would report a clean review of a tree it never looked at, which is the
-    compared-nothing-reported-clean shape every lane here exists to refuse.
+    A recorded review refuses a failed git diff because it must know which paths are
+    present in the reviewed image. An ordinary preview still returns [] if git cannot
+    say; its caller convenes every lane for that unknown scope.
     """
     root = repo_root or REPO_ROOT
     if commit is not None:
@@ -316,11 +315,14 @@ def changed_paths(
                 timeout=30,
                 check=False,
             )
-        except (OSError, subprocess.SubprocessError):
-            return []
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"cannot determine committed review paths: {exc}") from exc
         if proc.returncode == 0:
             return sorted({line.strip() for line in proc.stdout.splitlines() if line.strip()})
-        return []  # Unknown scope convenes every lane, never a false clean review.
+        raise RuntimeError(
+            f"cannot determine committed review paths at {commit}: "
+            f"git diff exited {proc.returncode}: {(proc.stderr or '').strip()}"
+        )
     # THE BRANCH, NOT JUST THE WORKING TREE. Reading only uncommitted state meant a clean
     # checkout of a branch reported NO change set, and an untracked scratch file reported
     # the WRONG one -- an independent reviewer hid the Gate-integrity lane from a diff

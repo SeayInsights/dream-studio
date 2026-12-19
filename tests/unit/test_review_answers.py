@@ -152,6 +152,12 @@ def db(tmp_path):
     return db_path
 
 
+@pytest.fixture
+def fake_committed_paths(monkeypatch):
+    """Isolate fake-SHA dispatch tests from git while preserving production fail-closed behavior."""
+    monkeypatch.setattr(ra, "committed_review_paths", lambda *_a, **_kw: ["x.py"])
+
+
 # ── dispatch_review_round: the orchestration ds_review_dispatch (MCP) reuses ────
 
 
@@ -171,7 +177,9 @@ def test_dispatch_review_round_raises_when_docker_is_unavailable(db, monkeypatch
         dispatch_review_round(WO_ID, repo_root=REPO_ROOT, db_path=db)
 
 
-def test_dispatch_review_round_records_a_real_round_and_issues_credentials(db, monkeypatch):
+def test_dispatch_review_round_records_a_real_round_and_issues_credentials(
+    db, monkeypatch, fake_committed_paths
+):
     """Docker and git are faked; convene() and record_dispatch() run for real against
     this repo's own round table and the fixture's real work order."""
     from core.gates import lane_sandbox
@@ -194,7 +202,7 @@ def test_dispatch_review_round_records_a_real_round_and_issues_credentials(db, m
 
 
 def test_dispatch_review_round_builds_the_lane_image_from_the_work_orders_own_project(
-    db, monkeypatch, tmp_path
+    db, monkeypatch, tmp_path, fake_committed_paths
 ):
     """The bug, reported directly: ds_review_dispatch built a container whose
     /workspace was Dream Studio's own repo for a work order belonging to a DIFFERENT
@@ -342,7 +350,7 @@ def test_cli_dispatch_passes_committed_paths_to_the_round_table(db, monkeypatch,
 
 
 def test_dispatch_review_round_corrects_a_mistagged_client_from_the_resolved_root(
-    db, monkeypatch, tmp_path
+    db, monkeypatch, tmp_path, fake_committed_paths
 ):
     """THE ROUND-TABLE BUG, end to end. The work order's project declares a project_path
     that is a worktree checked out under a review tool's own directory for a one-off
@@ -399,7 +407,7 @@ def test_dispatch_review_round_corrects_a_mistagged_client_from_the_resolved_roo
 
 
 def test_dispatch_review_round_does_not_retag_a_project_already_on_a_non_default_client(
-    db, monkeypatch, tmp_path
+    db, monkeypatch, tmp_path, fake_committed_paths
 ):
     """Round-table also reviews Dream Studio's OWN pull requests -- the case a blanket
     directory-prefix mapping would flip the other way. A project already carrying an
@@ -462,7 +470,9 @@ def test_dispatch_review_round_raises_clearly_when_no_project_root_resolves(db, 
         dispatch_review_round(WO_ID, repo_root=REPO_ROOT, db_path=db)
 
 
-def test_dispatch_review_round_is_idempotent_on_an_unchanged_commit(db, monkeypatch):
+def test_dispatch_review_round_is_idempotent_on_an_unchanged_commit(
+    db, monkeypatch, fake_committed_paths
+):
     """A retried ds_review_dispatch call (the http_mcp connector's old 30s read timeout
     against a Docker build that legitimately takes minutes) must not stack a second
     round, rebuild the image, or mint credentials nobody will ever collect -- the exact
@@ -487,7 +497,9 @@ def test_dispatch_review_round_is_idempotent_on_an_unchanged_commit(db, monkeypa
     assert len(build_calls) == 1, "the retry must not rebuild the image"
 
 
-def test_dispatch_review_round_force_new_round_mints_a_fresh_one(db, monkeypatch):
+def test_dispatch_review_round_force_new_round_mints_a_fresh_one(
+    db, monkeypatch, fake_committed_paths
+):
     from core.gates import lane_sandbox
 
     monkeypatch.setattr(lane_sandbox, "docker_available", _up)
@@ -2296,7 +2308,9 @@ def _lanes_in(doc: dict) -> set:
     return {lane for slot in doc["assignments"] for lane in slot["lanes"]}
 
 
-def test_dispatch_includes_the_mission_lane_when_the_resolved_client_is_fulcrum(db, monkeypatch):
+def test_dispatch_includes_the_mission_lane_when_the_resolved_client_is_fulcrum(
+    db, monkeypatch, fake_committed_paths
+):
     """No regression for the lane's actual intended audience: a Fulcrum project's review
     still asks the mission-consequence question."""
     _mock_dispatch_plumbing(monkeypatch)
@@ -2308,7 +2322,7 @@ def test_dispatch_includes_the_mission_lane_when_the_resolved_client_is_fulcrum(
 
 
 def test_dispatch_excludes_the_mission_lane_when_the_resolved_client_is_not_fulcrum(
-    db, monkeypatch
+    db, monkeypatch, fake_committed_paths
 ):
     """THE CONFIRMED PROBLEM, FIXED: a project resolved to any client other than Fulcrum
     -- here the SeayInsights default, the realistic case for an unrelated SaaS product or
@@ -2321,7 +2335,9 @@ def test_dispatch_excludes_the_mission_lane_when_the_resolved_client_is_not_fulc
     assert MISSION_LANE_ID not in _lanes_in(doc)
 
 
-def test_dispatch_keeps_the_mission_lane_when_client_resolution_genuinely_fails(db, monkeypatch):
+def test_dispatch_keeps_the_mission_lane_when_client_resolution_genuinely_fails(
+    db, monkeypatch, fake_committed_paths
+):
     """FAIL-OPEN, PROVEN END TO END, NOT ASSUMED. The project's client starts NULL (the
     `db` fixture's own default) and reconcile_project_client_from_review -- which would
     otherwise resolve and write one on this very dispatch -- is forced to fail, the same
@@ -2350,7 +2366,9 @@ def test_dispatch_keeps_the_mission_lane_when_client_resolution_genuinely_fails(
     assert row[0] is None, "a genuinely failed resolution must write nothing"
 
 
-def test_a_changed_client_resolution_forces_a_new_round_at_the_same_commit(db, monkeypatch):
+def test_a_changed_client_resolution_forces_a_new_round_at_the_same_commit(
+    db, monkeypatch, fake_committed_paths
+):
     """The idempotency interaction this gate is most likely to get subtly wrong, mirroring
     the model-pin test above (test_a_changed_pin_forces_a_new_round_at_the_same_commit) for
     a client-resolution change instead: the resolved client changing between two dispatches
@@ -2372,7 +2390,9 @@ def test_a_changed_client_resolution_forces_a_new_round_at_the_same_commit(db, m
     assert MISSION_LANE_ID in _lanes_in(second)
 
 
-def test_an_unchanged_client_resolution_stays_idempotent_across_two_dispatches(db, monkeypatch):
+def test_an_unchanged_client_resolution_stays_idempotent_across_two_dispatches(
+    db, monkeypatch, fake_committed_paths
+):
     """The other half: a client that is already standing, unchanged between two dispatches
     of the same commit, must not itself manufacture a spurious new round."""
     _mock_dispatch_plumbing(monkeypatch)
