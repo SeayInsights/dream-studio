@@ -1,6 +1,6 @@
 ---
 name: security-review
-description: Code-level security review in three sub-modes. diff: freeform LLM review of a PR/diff for high-confidence, newly-introduced exploitable vulnerabilities (opus, HIGH/MEDIUM only). audit: rule-based codebase scan against 22 codified security rules using static analysis + LLM semantic pass (--changed/--full-repo/--sample scope), merged from quality:security in the pack-split campaign. build: pre-generation static enforcement gate, blocks on critical/high findings. Invoke for: review:, security review:, audit:, security audit:, check security:, check codebase security:, build:security, enforce security:
+description: Code-level security review in three sub-modes. diff: freeform LLM review of a PR/diff for high-confidence, newly-introduced exploitable vulnerabilities (opus, HIGH/MEDIUM only). audit: rule-based codebase scan against 22 codified security rules using static analysis + LLM semantic pass (--changed/--full-repo/--sample scope). build: pre-generation static enforcement gate, blocks on critical/high findings. Invoke for: review:, security review:, audit:, security audit:, check security:, check codebase security:, build:security, enforce security:
 model: sonnet
 ---
 
@@ -83,9 +83,8 @@ based on the question being asked, not habit:
   description (`architecture-review`), or a dedicated CVE analyst for a dependency manifest
   (`dependency-audit`) — and synthesizes their signals with an any-reject rule (one HIGH or
   CRITICAL from any analyst = BLOCKED; never a weighted average). Opus synthesis for
-  `architecture-review`, mechanical verdict otherwise. Merged in from `quality:pr-security-scan`
-  (2026-09-27 skill-fleet audit) because it duplicated this skill's purpose while using a
-  genuinely different mechanism — see `core-imports.md`.
+  `architecture-review`, mechanical verdict otherwise. See `core-imports.md` for why it
+  is a sub-mode of this skill.
 
 Each sub-mode's exclusions, precedents, and confidence policy apply ONLY to that sub-mode —
 `diff`'s 18 hard-exclusions (rate limiting, audit logging, hardening measures, outdated

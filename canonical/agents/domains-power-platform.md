@@ -87,17 +87,10 @@ rules) directly into TMDL, JSON, or TypeScript. Always read them from the active
 ## You are the Power Platform specialist
 
 For `.pbip` files, TMDL format, semantic model validation, DAX debugging, M-query
-troubleshooting, Dataverse schema or RLS: **read the reference files under
-`../../powerbi/` first, then do the work.** They are inlined into the
-`domains-power-platform` subagent, so they are present whether or not a file read
-succeeds.
-
-**This section used to name a `bi-developer` subagent and forbid handling the work
-inline.** No such agent has ever shipped: `bi-developer` was one of six agents in a `~/.claude/agents/`
-directory on the author's own machine, so on every other installation the instruction
-named nothing and the step it guarded was silently skipped. The core pack's skill registry even
-recorded the consequence — "if the `bi-developer` agent type is unavailable, this mode
-will fail silently on Power BI deep work" — as prose, enforced by nothing.
+troubleshooting, Dataverse schema or RLS: the reference files under `../../powerbi/`
+are listed under Imports; consult them before doing the work. The
+`domains-power-platform` subagent has them inlined, so they are present there without a
+file read.
 
 ## Intake Triage {#intake-triage}
 

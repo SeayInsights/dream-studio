@@ -26,7 +26,7 @@ Diagnose and fix bugs using disciplined hypothesis testing. One variable at a ti
 Before starting diagnosis, query the registry:
 1. **Gotcha check** — Use the maintained Dream Studio gotcha registry if present; otherwise read nearby `gotchas.yml`. Show top 3 recent gotchas.
 2. **Approach history** — Use the maintained Dream Studio approach-history interface if present. If unavailable, continue with the standard debug trace.
-3. **Project context** — If `.planning/GOTCHAS.md` exists, read it before forming any hypothesis.
+3. **Project context** — If the docstore `GOTCHAS.md` exists (`ds files read "GOTCHAS.md"`), read it before forming any hypothesis.
 
 ## Diagnose Before You Debug {#diagnose}
 

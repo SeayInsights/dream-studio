@@ -47,8 +47,6 @@ feat: add user authentication
 
 - Create User model interface
 - Add login endpoint with JWT
-
-Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>
 ```
 
 ## Result

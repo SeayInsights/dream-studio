@@ -17,8 +17,7 @@ dream_studio:
 
 ## Before you start
 Read `gotchas.yml` in this directory before every invocation.
-If the project has `.planning/GOTCHAS.md` — read it before starting.
-If the project has `.planning/CONSTITUTION.md` — read it before starting.
+If the docstore has `GOTCHAS.md` or `CONSTITUTION.md` (`ds files read "<name>"`) — read them before starting.
 
 ## Trigger
 `think:`, `spec:`, `shape ux:`, `design brief:`, `research:`
@@ -37,14 +36,14 @@ Clarify the idea, explore approaches with trade-offs, write a spec, get Director
 - New system → architecture spec with diagrams
 
 ## Template
-Use `skills/think/templates/spec-template.md` for structure:
+Use `templates/spec-template.md` for structure:
 - User Stories (P1/P2/P3 prioritized)
 - Functional Requirements (FR-001 format)
 - Success Criteria (SC-001 measurable outcomes)
 - Edge Cases and Assumptions
 
 ## Steps
-1. **Clarify** — Restate what's being built and why. Ask Director 3-5 targeted questions if unclear. Read `.planning/CONSTITUTION.md` if exists.
+1. **Clarify** — Restate what's being built and why. Ask Director 3-5 targeted questions if unclear. Read the docstore `CONSTITUTION.md` if it exists.
 
 2. **Explore** — 2-3 approaches with trade-offs (pros, cons, complexity, risk).
 
@@ -88,7 +87,7 @@ Use `skills/think/templates/spec-template.md` for structure:
 ```
 
 ## Design decisions → ADR
-When `think` reaches a significant architecture/design decision — a new system, a cross-cutting pattern, an irreversible or hard-to-reverse choice (**not** a config tweak or bug fix) — record it as an Architecture Decision Record. ADR decision bodies are the reasoning behind the design, so they are **operator-local — authored to the file DB docstore, not the repo** (WO 2c60ce5f):
+When `think` reaches a significant architecture/design decision — a new system, a cross-cutting pattern, an irreversible or hard-to-reverse choice (**not** a config tweak or bug fix) — record it as an Architecture Decision Record. ADR decision bodies are the reasoning behind the design, so they are **operator-local — authored to the file DB docstore, not the repo**:
 1. Follow the format in `docs/adr/ADR-000-template.md`, fill every section, set Status `Proposed` (→ `Accepted` on Director approval).
 2. Author it to the docstore: `ds files write "adr/ADR-NNNN-kebab-title.md" --category planning` (read back with `ds files read`, list with `ds files list --category planning`). **Do not** commit a numbered `ADR-NNNN-*.md` under `docs/adr/` — `tests/unit/test_adr_system.py` guards against that.
 3. Link it from the decision: pass `adr_id="ADR-NNNN"` when the decision packet is created. The ADR is the human-readable rationale **projection**; the packet-store decision record stays canonical.

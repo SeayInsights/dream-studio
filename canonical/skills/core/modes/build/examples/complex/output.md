@@ -63,8 +63,6 @@ refactor: modernize payment system with type safety
 - Update payment API endpoints
 - Add Stripe webhook handlers
 - Update PaymentForm with type-safe form
-
-Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>
 ```
 
 **Step 7: Update traceability** ✓

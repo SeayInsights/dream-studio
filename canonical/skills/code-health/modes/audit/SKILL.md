@@ -14,7 +14,7 @@ dream_studio:
 ---
 
 ## Before you start
-Read `gotchas.yml` in this directory if present. Read `.planning/pre-slice<N>-audit.md` if a pre-audit exists.
+Read `gotchas.yml` in this directory if present. Read the docstore document `pre-slice<N>-audit.md` (`ds files read`) if a pre-audit exists.
 
 ## Trigger
 `audit:health`, `audit:consolidate`
