@@ -715,9 +715,15 @@ def run_review_command(
     roots = resolve_project_roots(work_order_id, _resolve_db(db_path))
     if roots.primary is None:
         raise RuntimeError(f"no reviewable project root for {work_order_id!r}: {roots.describe()}")
-    return lane_sandbox.run_in_lane(
+    run = lane_sandbox.run_in_lane(
         str(dispatch["image"]), command, repo_root=roots.primary, sha=str(dispatch["sha"])
     )
+    if run.get("docker_error"):
+        raise RuntimeError(
+            f"Docker could not run the review command in {dispatch['image']}: "
+            f"{run.get('output_tail', '').strip()}"
+        )
+    return run
 
 
 def lane_ownership(repo_root: Path | None = None) -> dict[Any, set[str]]:

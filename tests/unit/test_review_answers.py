@@ -468,6 +468,20 @@ def test_run_review_command_runs_in_the_dispatched_image(db, monkeypatch):
     assert result["exit_code"] == 0
 
 
+def test_run_review_command_raises_on_docker_infrastructure_failure(db, monkeypatch):
+    from core.gates import lane_sandbox
+
+    _dispatch(db)
+    monkeypatch.setattr(lane_sandbox, "docker_available", _up)
+    monkeypatch.setattr(
+        lane_sandbox, "run_in_lane",
+        lambda *a, **k: {"docker_error": True, "exit_code": None,
+                          "output_tail": "Unable to find image"},
+    )
+    with pytest.raises(RuntimeError, match="Unable to find image"):
+        ra.run_review_command(WO_ID, "true", db_path=db)
+
+
 def test_cli_run_rebuilds_a_pruned_image_from_the_work_order_project(db, monkeypatch, capsys):
     from core.gates import lane_sandbox
     from interfaces.cli.commands.review import _run_in_lane

@@ -603,8 +603,6 @@ def _run_in_lane(args: argparse.Namespace, *, db_path: Path) -> int:
     )
     if run["timed_out"]:
         return 124
-    if run.get("docker_error"):
-        return 2
     return int(run["exit_code"])
 
 
