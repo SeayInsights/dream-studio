@@ -71,8 +71,9 @@ def _wo_with_acs(db: Path, acceptance_criteria: list[str | None]) -> str:
     conn = sqlite3.connect(str(db))
     conn.execute(
         "INSERT INTO business_projects"
-        " (project_id, name, description, status, created_at, updated_at) VALUES (?,?,?,?,?,?)",
-        (project_id, "P", "", "active", now, now),
+        " (project_id, name, description, status, project_path, created_at, updated_at)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (project_id, "P", "", "active", str(db.parent.parent), now, now),
     )
     conn.execute(
         "INSERT INTO business_work_orders"
@@ -282,7 +283,7 @@ def test_a_read_only_verdict_is_labelled_as_such(db):
         assignments=[{"reviewer": reviewer, "seat": "s", "lanes": ["lane-one"]}],
         ownership={reviewer: {"lane-one"}},
     )
-    record_answers(
+    recorded = record_answers(
         wo_id,
         reviewer,
         [
@@ -297,6 +298,7 @@ def test_a_read_only_verdict_is_labelled_as_such(db):
         verify=lambda image, repro: (True, {"exit_code": repro["exit_code"]}, "ok"),
         credential=issued["credentials"][reviewer],
     )
+    assert recorded["complete"], recorded
 
     out = merge_readiness(work_order_id=wo_id, db_path=db)
     assert out["state"] == "passed", "the caveat must not be smuggled in as a failure"
