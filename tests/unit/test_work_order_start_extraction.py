@@ -49,7 +49,7 @@ def db_path(tmp_path: Path) -> Path:
 
 
 def _table_less_db(path: Path) -> Path:
-    """A database that exists but holds no artifact table: the disk-fallback case.
+    """A database that exists but holds no artifact table.
 
     The artifact writer opens an existing database and never creates one (a mistyped
     db_path must not bring a new empty database into being), so the file is made here.
@@ -121,7 +121,76 @@ def test_read_work_order_brief_unknown_returns_error(patched_paths, tmp_path: Pa
 # ── write_work_order_context ──────────────────────────────────────────────────
 
 
-def test_write_work_order_context_creates_file_with_enforcement_block(
+def test_write_work_order_context_stores_artifact_without_disk_file(
+    patched_paths, db_path: Path, tmp_path: Path
+) -> None:
+    from core.work_orders.start import read_work_order_brief, write_work_order_context
+    from core.work_orders.artifacts import get_wo_artifact
+
+    brief = read_work_order_brief(
+        work_order_id=WO_ID,
+        source_root=REPO_ROOT,
+        dream_studio_home=tmp_path,
+    )
+    planning_root = tmp_path / ".planning"
+    context_path = write_work_order_context(
+        brief, planning_root=planning_root, now=NOW, db_path=db_path
+    )
+
+    assert context_path is None
+    assert not planning_root.exists()
+    content = get_wo_artifact(WO_ID, "context", db_path=db_path)
+    assert "# Work Order: Backend WO" in content
+    assert "DREAM STUDIO WORK ORDER" in content
+    assert NOW in content
+
+
+def test_write_work_order_context_renders_brief_warning_for_ui_no_brief(
+    patched_paths, db_path: Path, tmp_path: Path
+) -> None:
+    from core.work_orders.start import read_work_order_brief, write_work_order_context
+    from core.work_orders.artifacts import get_wo_artifact
+
+    brief = read_work_order_brief(
+        work_order_id=UI_WO_ID,
+        source_root=REPO_ROOT,
+        dream_studio_home=tmp_path,
+    )
+    assert write_work_order_context(
+        brief,
+        planning_root=tmp_path / ".planning",
+        now=NOW,
+        db_path=db_path,
+    ) is None
+    content = get_wo_artifact(UI_WO_ID, "context", db_path=db_path)
+    assert "WARNING" in content
+    assert "website:discover" in content
+
+
+def test_write_work_order_context_names_supported_cli_commands(
+    patched_paths, db_path: Path, tmp_path: Path
+) -> None:
+    from core.work_orders.start import read_work_order_brief, write_work_order_context
+    from core.work_orders.artifacts import get_wo_artifact
+
+    brief = read_work_order_brief(
+        work_order_id=WO_ID,
+        source_root=REPO_ROOT,
+        dream_studio_home=tmp_path,
+    )
+    assert write_work_order_context(
+        brief,
+        planning_root=tmp_path / ".planning",
+        now=NOW,
+        db_path=db_path,
+    ) is None
+    content = get_wo_artifact(WO_ID, "context", db_path=db_path)
+    assert "ds work-order task-done" in content
+    assert "ds work-order close" in content
+    assert "ds-workorder:execute" not in content
+
+
+def test_write_work_order_context_fails_closed_without_artifact_table(
     patched_paths, tmp_path: Path
 ) -> None:
     from core.work_orders.start import read_work_order_brief, write_work_order_context
@@ -132,63 +201,14 @@ def test_write_work_order_context_creates_file_with_enforcement_block(
         dream_studio_home=tmp_path,
     )
     planning_root = tmp_path / ".planning"
-    # WO-FILESDB-C2: these are rendering-content tests. Force the disk fallback with a
-    # table-less db_path so the rendered string is inspectable on disk; the DB-storage
-    # path is covered by test_project_start_extraction / test_wo_artifact_cli.
-    no_table_db = _table_less_db(tmp_path / "no-artifact-table.db")
-    context_path = write_work_order_context(
-        brief, planning_root=planning_root, now=NOW, db_path=no_table_db
-    )
-
-    assert context_path == planning_root / "work-orders" / WO_ID / "context.md"
-    assert context_path.is_file()
-    content = context_path.read_text(encoding="utf-8")
-    assert "# Work Order: Backend WO" in content
-    assert "DREAM STUDIO WORK ORDER" in content
-    assert NOW in content
-
-
-def test_write_work_order_context_renders_brief_warning_for_ui_no_brief(
-    patched_paths, tmp_path: Path
-) -> None:
-    from core.work_orders.start import read_work_order_brief, write_work_order_context
-
-    brief = read_work_order_brief(
-        work_order_id=UI_WO_ID,
-        source_root=REPO_ROOT,
-        dream_studio_home=tmp_path,
-    )
-    context_path = write_work_order_context(
-        brief,
-        planning_root=tmp_path / ".planning",
-        now=NOW,
-        db_path=_table_less_db(tmp_path / "no-table.db"),
-    )
-    content = context_path.read_text(encoding="utf-8")
-    assert "WARNING" in content
-    assert "website:discover" in content
-
-
-def test_write_work_order_context_names_supported_cli_commands(
-    patched_paths, tmp_path: Path
-) -> None:
-    from core.work_orders.start import read_work_order_brief, write_work_order_context
-
-    brief = read_work_order_brief(
-        work_order_id=WO_ID,
-        source_root=REPO_ROOT,
-        dream_studio_home=tmp_path,
-    )
-    context_path = write_work_order_context(
-        brief,
-        planning_root=tmp_path / ".planning",
-        now=NOW,
-        db_path=_table_less_db(tmp_path / "no-table.db"),
-    )
-    content = context_path.read_text(encoding="utf-8")
-    assert "ds work-order task-done" in content
-    assert "ds work-order close" in content
-    assert "ds-workorder:execute" not in content
+    with pytest.raises(RuntimeError, match="artifact table is missing"):
+        write_work_order_context(
+            brief,
+            planning_root=planning_root,
+            now=NOW,
+            db_path=_table_less_db(tmp_path / "no-table.db"),
+        )
+    assert not planning_root.exists()
 
 
 def test_write_work_order_context_rejects_failed_brief(tmp_path: Path) -> None:
