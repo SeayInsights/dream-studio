@@ -156,12 +156,15 @@ def test_write_work_order_context_renders_brief_warning_for_ui_no_brief(
         source_root=REPO_ROOT,
         dream_studio_home=tmp_path,
     )
-    assert write_work_order_context(
-        brief,
-        planning_root=tmp_path / ".planning",
-        now=NOW,
-        db_path=db_path,
-    ) is None
+    assert (
+        write_work_order_context(
+            brief,
+            planning_root=tmp_path / ".planning",
+            now=NOW,
+            db_path=db_path,
+        )
+        is None
+    )
     content = get_wo_artifact(UI_WO_ID, "context", db_path=db_path)
     assert "WARNING" in content
     assert "website:discover" in content
@@ -178,12 +181,15 @@ def test_write_work_order_context_names_supported_cli_commands(
         source_root=REPO_ROOT,
         dream_studio_home=tmp_path,
     )
-    assert write_work_order_context(
-        brief,
-        planning_root=tmp_path / ".planning",
-        now=NOW,
-        db_path=db_path,
-    ) is None
+    assert (
+        write_work_order_context(
+            brief,
+            planning_root=tmp_path / ".planning",
+            now=NOW,
+            db_path=db_path,
+        )
+        is None
+    )
     content = get_wo_artifact(WO_ID, "context", db_path=db_path)
     assert "ds work-order task-done" in content
     assert "ds work-order close" in content
