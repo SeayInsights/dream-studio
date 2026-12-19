@@ -98,7 +98,7 @@ def _up():
     return True, "fake engine"
 
 
-def _faithful(image, repro):
+def _faithful(image, repro, **kwargs):
     """A sandbox in which every reproduction reproduces exactly as reported."""
     run = {"exit_code": repro["exit_code"], "output_sha256": "x", "output_tail": "ok"}
     return True, run, "reproduced"
@@ -454,6 +454,7 @@ def test_run_review_command_runs_in_the_dispatched_image(db, monkeypatch):
     def _fake_run_in_lane(image, command, **kwargs):
         captured["image"] = image
         captured["command"] = command
+        captured.update(kwargs)
         return {"command": command, "exit_code": 0, "timed_out": False, "output_tail": "ok"}
 
     monkeypatch.setattr(lane_sandbox, "run_in_lane", _fake_run_in_lane)
@@ -462,6 +463,8 @@ def test_run_review_command_runs_in_the_dispatched_image(db, monkeypatch):
 
     assert captured["image"] == IMAGE
     assert captured["command"] == "python -m pytest -q"
+    assert captured["repo_root"] == db.parent.parent
+    assert captured["sha"] == "a" * 40
     assert result["exit_code"] == 0
 
 
@@ -880,6 +883,22 @@ def test_a_reproduction_that_does_not_reproduce_is_refused(db):
     assert result["accepted"] == []
     assert "reviewer reported 1" in result["refused"][0]["reason"]
     assert open_findings(WO_ID, db_path=db) == []
+
+
+def test_a_pruned_image_that_cannot_be_rebuilt_refuses_the_answer(db):
+    _dispatch(db)
+
+    def cannot_run(image, repro):
+        raise RuntimeError("image build failed")
+
+    result = _record(
+        db, REVIEWER,
+        [{"lane": "lane-one", "verdict": "pass", "reproduction": HOLDS}],
+        verify=cannot_run,
+    )
+    assert result["accepted"] == []
+    assert "image build failed" in result["refused"][0]["reason"]
+    assert recorded_answers(WO_ID, db_path=db) == []
 
 
 def test_the_door_reruns_in_the_rounds_image(db):
@@ -1627,6 +1646,29 @@ def test_a_stale_finding_resolves_with_a_test_that_fails_before_and_passes_after
     [answer] = [a for a in recorded_answers(WO_ID, db_path=db) if a["lane"] == "lane-one"]
     assert answer["resolution_run"]["kind"] == "replacement"
     assert answer["resolution_run"]["exit_code_before"] == 1
+
+
+def test_replacement_rebuilds_the_old_image_from_the_work_orders_project(db, monkeypatch):
+    from core.gates import lane_sandbox
+
+    _finding_at_old_then_round_two(db)
+    calls = []
+
+    def build(sha, *, repo_root):
+        calls.append((sha, repo_root))
+        return OLD
+
+    monkeypatch.setattr(lane_sandbox, "build_image", build)
+    result = _record(
+        db,
+        REVIEWER,
+        [{"lane": "lane-one", "verdict": "pass", "reproduction": HOLDS,
+          "resolves_with": REPLACEMENT}],
+        verify=_images({(NEW, STALE["command"]): 1, (OLD, REPLACEMENT): 1,
+                        (NEW, REPLACEMENT): 0}),
+    )
+    assert result["refused"] == []
+    assert calls == [(OLD.split(":", 1)[1], db.parent.parent)]
 
 
 def test_a_replacement_that_passes_before_the_fix_resolves_nothing(db):
