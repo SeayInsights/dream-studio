@@ -55,3 +55,14 @@ def test_compile_pack_uses_default_canonical_when_none():
     pack = compile_pack(None)
     assert pack["tool"] == "claude_code"
     assert "skills/ds-bootstrap/SKILL.md" in pack["files"]
+
+
+def test_operator_instructions_name_available_cli_instead_of_retired_skill_and_mcp_calls():
+    content = compile_pack(None)["files"]["CLAUDE.md"]
+    assert "ds project status <project_id>" in content
+    assert "ds work-order start <id>" in content
+    assert "ds work-order task-done <wo> <task>" in content
+    assert "ds-project:resume" not in content
+    assert "call get_project_list" not in content
+    assert "call start_work_order" not in content
+    assert "source-edit hooks observe edits" in content.lower()

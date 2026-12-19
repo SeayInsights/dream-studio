@@ -2,35 +2,22 @@
 
 Instructions for working **on** this codebase.
 
-This file used to also describe how to **operate** an installed Dream Studio —
-skill routing, `ds` CLI commands, the SQLite authority, the blocking hooks, the
-merge-authorization rule. That content is gone, deliberately. It was never
-uniquely useful here and it was actively misleading:
-
-- **Nobody installing Dream Studio ever reads this file.** The product ships from
-  `dist/plugin`, which contains neither `CLAUDE.md` nor `AGENTS.md`. An installer
-  gets `~/.claude/CLAUDE.md`, written by the installer from a generated
-  projection that carries `AUTO-ROUTING` markers so it can be updated in place.
-  This file has none of those markers, so it is not a projection at all.
-- **With Dream Studio installed**, the operator instructions were a second,
-  drifting copy of what `~/.claude/CLAUDE.md` already said.
-- **Without it installed**, they directed every session at 13 skills, a SQLite
-  authority and a set of blocking hooks that do not exist — which is exactly what
-  happened after an uninstall on 2026-09-21. The operator content survived the
-  uninstall because it was checked into git, and kept steering work at a runtime
-  that had been removed.
-
-Operator instructions belong in the generated projection the installer writes and
-the uninstaller removes. Keep this file about the repository.
+Operator instructions for an installed Dream Studio (skill routing, `ds` CLI
+commands, the SQLite authority, the blocking hooks) belong to the projection the
+installer writes to `~/.claude/CLAUDE.md` and the uninstaller removes. They do not
+ship in `dist/plugin` and are not repeated here, so a session without Dream Studio
+installed is not steered at a runtime that does not exist. This file covers working
+on the repository.
 
 ## Running tests
 
 Pytest output on Windows + PowerShell can be UTF-16-encoded and report misleading
-exit codes. To run tests reliably:
+exit codes. To run tests reliably, write the output to a temp directory:
 
 ```powershell
-py -m pytest <args> > pytest-output.txt 2>&1
-Get-Content pytest-output.txt -Encoding UTF8
+$out = Join-Path $env:TEMP 'pytest-output.txt'
+py -m pytest <args> > $out 2>&1
+Get-Content $out -Encoding UTF8
 ```
 
 Ignore the exit code from the first command. The pytest summary line in the file
@@ -46,8 +33,7 @@ Windows SIGINT handling is already configured in `spool/ingestor.py` (module-lev
 CTRL_C handler) and `tests/conftest.py` (pytest-level SIGINT handler). No env vars
 or workarounds needed.
 
-The full unit suite takes roughly 35 minutes on Windows and does not OOM
-(6,044 passed / 25 failed, measured 2026-09-21).
+The full unit suite takes roughly 35 minutes on Windows and does not OOM.
 
 ## Gates
 

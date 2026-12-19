@@ -8,35 +8,24 @@ Instructions for any coding agent (Codex, Cursor, Gemini, Aider, Claude Code, �
 working **on** this repository. `CLAUDE.md` carries the same guidance for Claude
 Code, which reads that file automatically.
 
-This file used to carry the Dream Studio skill-routing table, the work-order
-types and the close gates — about ninety lines describing how to OPERATE an
-installed Dream Studio. That is gone, deliberately, for the same reason it left
-CLAUDE.md:
-
-- **Nobody installing Dream Studio reads this file.** The product ships from
-  `dist/plugin`, which contains neither this nor `CLAUDE.md`.
-- **With Dream Studio installed** it duplicated the projection the installer
-  writes to the operator's home directory, and drifted from it.
-- **Without it installed** it routed every session at skills, an authority
-  database and blocking hooks that do not exist — which is what happened after an
-  uninstall on 2026-09-21. It survived that uninstall because it is checked into
-  git, and kept steering work at a runtime that had been removed.
-
-Operator instructions belong in the projection the installer writes and the
-uninstaller removes. This file is about the repository.
+Operator instructions for an installed Dream Studio (skill routing, work-order
+types, close gates) belong to the projection the installer writes to the
+operator's home directory and the uninstaller removes. The product ships from
+`dist/plugin`, which contains neither this file nor `CLAUDE.md`, so a session
+without Dream Studio installed is not steered at skills, an authority database or
+blocking hooks that do not exist. This file is about the repository.
 
 ## Running tests
 
 Pytest output on Windows can be UTF-16-encoded and report a misleading exit code.
-Redirect to a file and read that back — the summary line is authoritative, the
-exit code is not:
+Redirect to a file in a temp directory and read that back — the summary line is
+authoritative, the exit code is not:
 
 ```
-py -m pytest <args> > out.txt 2>&1
+py -m pytest <args> > <temp-dir>/out.txt 2>&1
 ```
 
-The full unit suite takes roughly 35 minutes on Windows and does not OOM
-(6,044 passed / 25 failed, measured 2026-09-21).
+The full unit suite takes roughly 35 minutes on Windows and does not OOM.
 
 ## Gates
 
