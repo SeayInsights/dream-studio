@@ -1,9 +1,8 @@
-"""Context.md markdown generator for work-order start.
+"""Authority-backed context generator for work-order start.
 
 WO-GF-WO-LIFECYCLE: split from ``core/work_orders/start.py``. Holds
-``write_work_order_context`` — the pure markdown generator plus its
-authority-first (with disk fallback) persistence. No logic changes —
-extracted verbatim from the original module.
+``write_work_order_context`` renders the start context and stores it in the
+work-order artifact table.
 """
 
 from __future__ import annotations
@@ -20,14 +19,12 @@ def write_work_order_context(
     now: str | None = None,
     db_path: Path | None = None,
 ) -> Path | None:
-    """Markdown generator + authority-first store (WO-FILESDB-C2).
+    """Render work-order context and store it in the authority.
 
     Takes the dict returned by `read_work_order_brief` and stores the rendered
     context in the authority (``business_work_order_artifacts``, kind=``context``).
-    Returns ``None`` when the artifact was stored in the DB; falls back to writing
-    ``<planning_root>/work-orders/<wo_id>/context.md`` and returning that Path only
-    when the artifact table is absent (migration unreleased during the transition —
-    C6 removes the fallback after the artifact-table migration is released).
+    Returns ``None`` after storage. A missing artifact table is an authority
+    schema error, not permission to write a second copy outside the authority.
     """
 
     if not brief_data.get("ok"):
@@ -193,17 +190,11 @@ def write_work_order_context(
     lines += ["", f"_Generated: {now}_", ""]
     content = "\n".join(lines)
 
-    # WO-FILESDB-C2: DB-first. Store the context in the authority; write the
-    # .planning file only when the artifact table is absent (unreleased migration
-    # on the live DB during the transition). Checkboxes reflect task status at
+    # Checkboxes reflect task status at
     # render time; live status comes from business_tasks (`ds work-order tasks`),
     # not a mutated context.md (the read-modify-write in mutations.py is removed).
     from core.work_orders.artifacts import set_wo_artifact
 
-    if set_wo_artifact(work_order_id, "context", content, db_path=db_path):
-        return None
-    context_dir = planning_root / "work-orders" / work_order_id
-    context_dir.mkdir(parents=True, exist_ok=True)
-    context_path = context_dir / "context.md"
-    context_path.write_text(content, encoding="utf-8")
-    return context_path
+    if not set_wo_artifact(work_order_id, "context", content, db_path=db_path):
+        raise RuntimeError("work-order context artifact table is missing; migrate the authority")
+    return None
