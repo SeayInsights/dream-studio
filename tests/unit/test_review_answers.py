@@ -263,6 +263,72 @@ def _make_repo(root: Path) -> Path:
     return root
 
 
+def test_dispatch_ignores_uncommitted_files_absent_from_its_image(db, monkeypatch, tmp_path):
+    from core.gates import lane_sandbox
+    from core.work_orders.delivery_boundary import record_delivery_boundary
+
+    project = _make_repo(tmp_path / "reviewed")
+    assert record_delivery_boundary(WO_ID, repo_root=project, db_path=db)["recorded"]
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_projects SET project_path = ? WHERE project_id = ?",
+            (str(project), PROJECT_ID),
+        )
+    (project / "src.py").write_text("value = 1\n", encoding="utf-8")
+    _git(project, "add", "src.py")
+    _git(project, "commit", "-q", "-m", "change code")
+    (project / "style.css").write_text("body { color: red; }\n", encoding="utf-8")
+
+    monkeypatch.setattr(lane_sandbox, "docker_available", _up)
+    monkeypatch.setattr(lane_sandbox, "build_image", lambda sha, *, repo_root: "ds-review:fake")
+    doc = dispatch_review_round(WO_ID, repo_root=REPO_ROOT, db_path=db)
+
+    assert doc["change_set"] == ["src.py"]
+    assert "style.css" not in doc["change_set"]
+    asked = {lane for slot in doc["assignments"] for lane in slot["lanes"]}
+    assert "design-system-conformance" not in asked
+
+
+def test_cli_dispatch_passes_committed_paths_to_the_round_table(
+    db, monkeypatch, tmp_path
+):
+    from core.gates import round_table
+    from core.work_orders.delivery_boundary import record_delivery_boundary
+    from interfaces.cli.commands import review as cli_review
+
+    project = _make_repo(tmp_path / "cli-reviewed")
+    assert record_delivery_boundary(WO_ID, repo_root=project, db_path=db)["recorded"]
+    (project / "src.py").write_text("value = 1\n", encoding="utf-8")
+    _git(project, "add", "src.py")
+    _git(project, "commit", "-q", "-m", "change code")
+    (project / "style.css").write_text("body {}\n", encoding="utf-8")
+    monkeypatch.setattr(cli_review, "_db_path", lambda *a, **k: db)
+    seen = {}
+
+    def convene(**kwargs):
+        seen["paths"] = kwargs["paths"]
+        return {"lanes": [], "status": "unchecked"}
+
+    def dispatch(args, report, paths, **kwargs):
+        seen["dispatch_paths"] = paths
+        seen["sha"] = kwargs["sha"]
+        return 0
+
+    monkeypatch.setattr(round_table, "convene", convene)
+    monkeypatch.setattr(cli_review, "_dispatch", dispatch)
+    args = argparse.Namespace(
+        repo=None, pr=None, dispatch=True, work_order=WO_ID, no_detectors=True,
+        seat=None, lane_id=None, all_seats=False,
+    )
+    assert cli_review.dispatch(args, source_root=project, dream_studio_home=None) == 0
+    assert seen["paths"] == ["src.py"]
+    assert seen["dispatch_paths"] == ["src.py"]
+    assert seen["sha"] == subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=project, capture_output=True,
+        text=True, check=True,
+    ).stdout.strip()
+
+
 def test_dispatch_review_round_corrects_a_mistagged_client_from_the_resolved_root(
     db, monkeypatch, tmp_path
 ):

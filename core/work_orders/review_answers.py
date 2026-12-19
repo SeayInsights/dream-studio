@@ -526,6 +526,18 @@ def apply_mission_lane_client_gate(
     return out
 
 
+def committed_review_paths(
+    work_order_id: str, sha: str, change_root: Path, *, db_path: Path | None = None
+) -> list[str]:
+    """Paths actually present in the review image, using this work order's start commit."""
+    from core.gates.round_table import changed_paths
+    from core.work_orders.delivery_boundary import read_delivery_boundary
+
+    boundary = read_delivery_boundary(work_order_id, db_path=db_path) or {}
+    base = boundary.get("start_commit")
+    return changed_paths(change_root, commit=sha, base=base if isinstance(base, str) else None)
+
+
 def dispatch_review_round(
     work_order_id: str,
     *,
@@ -627,7 +639,8 @@ def dispatch_review_round(
         )
 
     sha = lane_sandbox.resolve_sha("HEAD", repo_root=change_root)
-    report = convene(repo_root=repo_root, change_root=change_root)
+    change_set = committed_review_paths(work_order_id, sha, change_root, db_path=db_path)
+    report = convene(repo_root=repo_root, change_root=change_root, paths=change_set)
     computed_assignments = assignments(report)
 
     # THE CLIENT GATE. mission-domain-consequence has no `scope:` in
@@ -667,7 +680,7 @@ def dispatch_review_round(
         work_order_id,
         sha=sha,
         image=image,
-        change_set="(local working tree)",
+        change_set=change_set,
         assignments=computed_assignments,
         db_path=db_path,
         project_root=change_root,

@@ -334,12 +334,27 @@ def dispatch(
     repo_root = Path(args.repo) if args.repo else None
 
     paths: list[str] | None = None
+    dispatch_sha: str | None = None
     if args.pr:
         try:
             paths = pr_changed_paths(args.pr, repo_root=repo_root)
         except RuntimeError as exc:
             print(f"ds review: {exc}", file=sys.stderr)
             return 2
+    elif args.dispatch and args.work_order:
+        from core.work_orders.review_answers import committed_review_paths, work_order_project
+
+        if work_order_project(args.work_order, db_path=db_path) is None:
+            print(f"ds review --dispatch: no work order {args.work_order!r}", file=sys.stderr)
+            return 2
+        try:
+            dispatch_sha = _review_sha(args, repo_root or source_root)
+        except RuntimeError as exc:
+            print(f"ds review --dispatch: {exc}", file=sys.stderr)
+            return 2
+        paths = committed_review_paths(
+            args.work_order, dispatch_sha, repo_root or source_root, db_path=db_path
+        )
 
     try:
         report = convene(
@@ -360,7 +375,10 @@ def dispatch(
         return 2
 
     if getattr(args, "dispatch", None):
-        return _dispatch(args, report, paths, db_path=db_path, repo_root=repo_root or source_root)
+        return _dispatch(
+            args, report, paths, db_path=db_path, repo_root=repo_root or source_root,
+            sha=dispatch_sha,
+        )
 
     print(json.dumps(report, indent=2, sort_keys=True) if args.json else _render(report))
     # "unchecked" is a deliberate listing, not a failure -- but it is not a pass either.
@@ -470,6 +488,7 @@ def _dispatch(
     *,
     db_path: Path,
     repo_root: Path,
+    sha: str | None = None,
 ) -> int:
     from core.gates.round_table import assignments
 
@@ -499,11 +518,12 @@ def _dispatch(
     if work_order_project(args.work_order, db_path=db_path) is None:
         print(f"ds review --dispatch: no work order {args.work_order!r}", file=sys.stderr)
         return 2
-    try:
-        sha = _review_sha(args, repo_root)
-    except RuntimeError as exc:
-        print(f"ds review --dispatch: {exc}", file=sys.stderr)
-        return 2
+    if sha is None:
+        try:
+            sha = _review_sha(args, repo_root)
+        except RuntimeError as exc:
+            print(f"ds review --dispatch: {exc}", file=sys.stderr)
+            return 2
 
     # CHECKED BEFORE DOCKER, before the image build -- the expensive part a redundant
     # redispatch (by habit, or a retried script) would otherwise pay for nothing. The
