@@ -252,8 +252,11 @@ def prune_build_cache(*, max_gb: int | None = None) -> dict[str, Any]:
     """
     max_gb = _env_int(BUILD_CACHE_GB_ENV, DEFAULT_BUILD_CACHE_GB) if max_gb is None else max_gb
     result: dict[str, Any] = {
-        "max_gb": max_gb, "pruned": False, "usage_gb": None,
-        "within_limit": None, "error": None,
+        "max_gb": max_gb,
+        "pruned": False,
+        "usage_gb": None,
+        "within_limit": None,
+        "error": None,
     }
     try:
         for flag in ("--max-used-space", "--keep-storage"):
@@ -263,20 +266,30 @@ def prune_build_cache(*, max_gb: int | None = None) -> dict[str, Any]:
                 result["error"] = None
                 measured = _docker(["system", "df", "--format", "{{json .}}"])
                 if measured.returncode != 0:
-                    result["error"] = (measured.stderr or measured.stdout).strip() or "cannot measure build cache"
+                    result["error"] = (
+                        measured.stderr or measured.stdout
+                    ).strip() or "cannot measure build cache"
                     break
                 try:
                     row = next(
-                        json.loads(line) for line in measured.stdout.splitlines()
+                        json.loads(line)
+                        for line in measured.stdout.splitlines()
                         if json.loads(line).get("Type") == "Build Cache"
                     )
                     match = re.fullmatch(r"([\d.]+)\s*(B|kB|MB|GB|TB)", row["Size"])
                     if match is None:
                         raise ValueError(f"unrecognized build cache size: {row['Size']}")
                     amount, unit = match.groups()
-                    result["usage_gb"] = float(amount) * {
-                        "B": 1e-9, "kB": 1e-6, "MB": 1e-3, "GB": 1, "TB": 1e3,
-                    }[unit]
+                    result["usage_gb"] = (
+                        float(amount)
+                        * {
+                            "B": 1e-9,
+                            "kB": 1e-6,
+                            "MB": 1e-3,
+                            "GB": 1,
+                            "TB": 1e3,
+                        }[unit]
+                    )
                     result["within_limit"] = result["usage_gb"] <= max_gb
                     if not result["within_limit"]:
                         result["error"] = (
@@ -359,8 +372,19 @@ def run_in_lane(
             raise RuntimeError(f"rebuilt {rebuilt}, expected dispatched image {image}")
     try:
         proc = subprocess.run(
-            ["docker", "run", "--rm", "--pull", "never", "--network", "none", image,
-             "sh", "-c", command],
+            [
+                "docker",
+                "run",
+                "--rm",
+                "--pull",
+                "never",
+                "--network",
+                "none",
+                image,
+                "sh",
+                "-c",
+                command,
+            ],
             capture_output=True,
             timeout=timeout,
             check=False,

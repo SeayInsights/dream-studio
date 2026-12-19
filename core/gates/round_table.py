@@ -307,8 +307,14 @@ def changed_paths(
         args = ["git", "diff", "--name-only", f"{ref}..{commit}" if base else f"{ref}...{commit}"]
         try:
             proc = subprocess.run(
-                args, cwd=str(root), capture_output=True, text=True, encoding="utf-8",
-                errors="replace", timeout=30, check=False,
+                args,
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=30,
+                check=False,
             )
         except (OSError, subprocess.SubprocessError):
             return []
