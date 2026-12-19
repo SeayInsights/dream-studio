@@ -149,6 +149,11 @@ def bootstrapped_home(tmp_path):
     from core.installed_runtime import resolve_installed_runtime_paths
 
     home = tmp_path / "ds_home"
+    # A directory that exists on every platform: review refuses a work order whose
+    # declared project_path is not a directory, and "/tmp" resolves to a path that
+    # only exists on some machines.
+    project_dir = tmp_path / "project"
+    project_dir.mkdir()
     db_path = resolve_installed_runtime_paths(dream_studio_home=home).sqlite_path
     bootstrap_database(db_path)
     now = "2026-01-01T00:00:00+00:00"
@@ -156,7 +161,7 @@ def bootstrapped_home(tmp_path):
     conn.execute(
         "INSERT INTO business_projects (project_id, name, description, status, "
         "project_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ("proj-1", "p", "p", "active", "/tmp", now, now),
+        ("proj-1", "p", "p", "active", str(project_dir), now, now),
     )
     conn.execute(
         "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, "
