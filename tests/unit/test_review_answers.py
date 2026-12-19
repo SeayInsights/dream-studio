@@ -349,6 +349,31 @@ def test_cli_dispatch_passes_committed_paths_to_the_round_table(db, monkeypatch,
     )
 
 
+def test_cli_dispatch_reports_committed_scope_failure(db, monkeypatch, tmp_path, capsys):
+    from interfaces.cli.commands import review as cli_review
+
+    monkeypatch.setattr(cli_review, "_db_path", lambda *a, **k: db)
+    monkeypatch.setattr(cli_review, "_review_sha", lambda *a, **k: "a" * 40)
+    monkeypatch.setattr(
+        ra,
+        "committed_review_paths",
+        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Git diff unavailable")),
+    )
+    args = argparse.Namespace(
+        repo=None,
+        pr=None,
+        dispatch=True,
+        work_order=WO_ID,
+        no_detectors=True,
+        seat=None,
+        lane_id=None,
+        all_seats=False,
+    )
+
+    assert cli_review.dispatch(args, source_root=tmp_path, dream_studio_home=None) == 2
+    assert "ds review --dispatch: Git diff unavailable" in capsys.readouterr().err
+
+
 def test_dispatch_review_round_corrects_a_mistagged_client_from_the_resolved_root(
     db, monkeypatch, tmp_path, fake_committed_paths
 ):

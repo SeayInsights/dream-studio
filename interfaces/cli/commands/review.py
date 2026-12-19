@@ -349,12 +349,12 @@ def dispatch(
             return 2
         try:
             dispatch_sha = _review_sha(args, repo_root or source_root)
+            paths = committed_review_paths(
+                args.work_order, dispatch_sha, repo_root or source_root, db_path=db_path
+            )
         except RuntimeError as exc:
             print(f"ds review --dispatch: {exc}", file=sys.stderr)
             return 2
-        paths = committed_review_paths(
-            args.work_order, dispatch_sha, repo_root or source_root, db_path=db_path
-        )
 
     try:
         report = convene(
