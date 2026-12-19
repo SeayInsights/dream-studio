@@ -53,8 +53,8 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--repo",
         default=None,
         help=(
-            "Convene against THIS project instead of the one ds lives in. That project's"
-            " own canonical/review_lanes.yml is read, so it is asked its own questions."
+            "Convene against THIS project for a preview. With --work-order, the path"
+            " must match the work order's registered project root."
         ),
     )
     review_cmd.add_argument(
@@ -332,12 +332,34 @@ def dispatch(
         return _run_in_lane(args, db_path=db_path)
 
     repo_root = Path(args.repo) if args.repo else None
+    change_root = repo_root or source_root
+    registry_root = repo_root or source_root
+    if args.dispatch and args.work_order:
+        from core.work_orders.project_roots import resolve_project_roots
+
+        roots = resolve_project_roots(args.work_order, db_path)
+        if roots.primary is None:
+            print(
+                f"ds review --dispatch: no reviewable project root for {args.work_order!r}:"
+                f" {roots.describe()}",
+                file=sys.stderr,
+            )
+            return 2
+        if repo_root is not None and repo_root.resolve() != roots.primary.resolve():
+            print(
+                f"ds review --dispatch: --repo {repo_root} differs from the work order's"
+                f" project root {roots.primary}",
+                file=sys.stderr,
+            )
+            return 2
+        change_root = roots.primary
+        registry_root = source_root
 
     paths: list[str] | None = None
     dispatch_sha: str | None = None
     if args.pr:
         try:
-            paths = pr_changed_paths(args.pr, repo_root=repo_root)
+            paths = pr_changed_paths(args.pr, repo_root=change_root)
         except RuntimeError as exc:
             print(f"ds review: {exc}", file=sys.stderr)
             return 2
@@ -348,9 +370,9 @@ def dispatch(
             print(f"ds review --dispatch: no work order {args.work_order!r}", file=sys.stderr)
             return 2
         try:
-            dispatch_sha = _review_sha(args, repo_root or source_root)
+            dispatch_sha = _review_sha(args, change_root)
             paths = committed_review_paths(
-                args.work_order, dispatch_sha, repo_root or source_root, db_path=db_path
+                args.work_order, dispatch_sha, change_root, db_path=db_path
             )
         except RuntimeError as exc:
             print(f"ds review --dispatch: {exc}", file=sys.stderr)
@@ -359,7 +381,8 @@ def dispatch(
     try:
         report = convene(
             run_detectors=not args.no_detectors,
-            repo_root=repo_root,
+            repo_root=registry_root,
+            change_root=change_root,
             seat=args.seat,
             lane_id=args.lane_id,
             all_seats=args.all_seats,
@@ -380,7 +403,8 @@ def dispatch(
             report,
             paths,
             db_path=db_path,
-            repo_root=repo_root or source_root,
+            repo_root=registry_root,
+            change_root=change_root,
             sha=dispatch_sha,
         )
 
@@ -492,6 +516,7 @@ def _dispatch(
     *,
     db_path: Path,
     repo_root: Path,
+    change_root: Path,
     sha: str | None = None,
 ) -> int:
     from core.gates.round_table import assignments
@@ -524,7 +549,7 @@ def _dispatch(
         return 2
     if sha is None:
         try:
-            sha = _review_sha(args, repo_root)
+            sha = _review_sha(args, change_root)
         except RuntimeError as exc:
             print(f"ds review --dispatch: {exc}", file=sys.stderr)
             return 2
@@ -562,7 +587,7 @@ def _dispatch(
         )
         return 2
     try:
-        image = lane_sandbox.build_image(sha, repo_root=repo_root)
+        image = lane_sandbox.build_image(sha, repo_root=change_root)
     except RuntimeError as exc:
         print(f"ds review --dispatch: {exc}", file=sys.stderr)
         return 2
@@ -575,13 +600,15 @@ def _dispatch(
             change_set=plan["change_set"],
             assignments=plan["assignments"],
             db_path=db_path,
-            project_root=repo_root,
+            project_root=change_root,
+            ownership=lane_ownership(repo_root),
+            models=lane_models(repo_root),
             force_new_round=args.force_new_round,
         )
     except ValueError as exc:
         print(f"ds review --dispatch: {exc}", file=sys.stderr)
         return 2
-    if not args.pr and _tree_is_dirty(repo_root):
+    if not args.pr and _tree_is_dirty(change_root):
         doc["warning"] = (
             f"uncommitted changes are NOT in this review: the lane image is commit"
             f" {sha[:12]}. Commit first to have them reviewed."

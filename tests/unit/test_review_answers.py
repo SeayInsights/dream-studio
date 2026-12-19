@@ -313,11 +313,14 @@ def test_cli_dispatch_passes_committed_paths_to_the_round_table(db, monkeypatch,
 
     def convene(**kwargs):
         seen["paths"] = kwargs["paths"]
+        seen["registry_root"] = kwargs["repo_root"]
+        seen["change_root"] = kwargs["change_root"]
         return {"lanes": [], "status": "unchecked"}
 
     def dispatch(args, report, paths, **kwargs):
         seen["dispatch_paths"] = paths
         seen["sha"] = kwargs["sha"]
+        seen["dispatch_change_root"] = kwargs["change_root"]
         return 0
 
     monkeypatch.setattr(round_table, "convene", convene)
@@ -332,9 +335,12 @@ def test_cli_dispatch_passes_committed_paths_to_the_round_table(db, monkeypatch,
         lane_id=None,
         all_seats=False,
     )
-    assert cli_review.dispatch(args, source_root=project, dream_studio_home=None) == 0
+    assert cli_review.dispatch(args, source_root=REPO_ROOT, dream_studio_home=None) == 0
     assert seen["paths"] == ["src.py"]
     assert seen["dispatch_paths"] == ["src.py"]
+    assert seen["registry_root"] == REPO_ROOT
+    assert seen["change_root"] == project
+    assert seen["dispatch_change_root"] == project
     assert (
         seen["sha"]
         == subprocess.run(
