@@ -6,13 +6,11 @@
 
 ## What Dream Studio Is
 
-**Dream Studio makes an AI agent accountable to a system of record it cannot edit.** An
-agent working under Dream Studio cannot change source outside an approved work order, cannot
-close a defect while its symptom still reproduces, cannot self-certify its own work, and
-cannot silently drift its config away from authority. These are not conventions the agent is
-asked to follow — they are runtime gates enforced by the SQLite authority and the hooks that
-guard it. You can watch all four hold, against a throwaway project, in about ten seconds:
-[`ds prove`](#prove-it).
+**Dream Studio records an AI agent's work against a local authority.** Source edits are
+observed even when no work order claims them; the source-edit hook does not deny the edit.
+Task completion, defect close checks, and independent review have separate gates. Adapter
+config drift is detected against authority. [`ds prove`](#prove-it) exercises four specific
+claims against a throwaway project; it does not prove that every source edit is blocked.
 
 That accountability is the point; the orchestration is how it is delivered. Underneath, Dream
 Studio is a **local-first AI orchestration** platform that runs three layers in concert:
@@ -343,11 +341,11 @@ scope → register → set-active → next → start → [build] → task-done (
 
 4. **Next** — `ds project next <project_id>` returns the first open work order.
 
-5. **Start** — `ds work-order start <work_order_id>` writes `context.md` to `.planning/` with the module boundary, task list, gate requirements, and design brief.
+5. **Start** — `ds work-order start <work_order_id>` stores the work-order context in the authority, including its declared module boundary, open tasks, gate requirements, and design brief.
 
-6. **Build** — work against the context. Claude Code reads context.md and stays within the module boundary.
+6. **Build** — read the context through the work-order CLI and keep edits within the declared module boundary.
 
-7. **Task done** — `ds work-order task-done <wo_id> <task_id>` marks each task complete and updates context.md.
+7. **Task done** — `ds work-order task-done <wo_id> <task_id>` marks each task complete in the authority; `ds work-order tasks <wo_id>` shows live status.
 
 8. **Close** — `ds work-order close <work_order_id>` checks post-build gates. If gates pass, the work order closes. If they fail, address the failures and retry.
 
