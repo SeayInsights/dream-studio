@@ -7,10 +7,11 @@ Display template for analysis results.
 ```
 [SUCCESS] Project Intelligence Analysis Complete
 
-Health Score: {health_score}/10
-   {health_interpretation}
+Architecture scan score: {audit.health_score}/10
+   Limited to implemented architecture checks; verify findings against source.
 
-Stack Detected: {stack_name} (confidence: {confidence}%)
+Stack Detected: {stack.framework}
+Research: {research.status} (no current sources consulted when not_researched)
 
 Findings:
    - {violations} architecture violations
@@ -23,21 +24,10 @@ View in Dashboard:
    Launch dashboard: ds dashboard --open
    Navigate to Projects tab -> {project_name}
 
-Next Steps:
-   1. {top_recommendation_1}
-   2. {top_recommendation_2}
-   3. {top_recommendation_3}
+Review the returned findings before deciding what to change.
 ```
 
-## Health Interpretations
-
-- **9-10**: Excellent — well-architected, minimal issues
-- **7-8**: Good — some minor issues, generally healthy
-- **5-6**: Fair — multiple issues requiring attention
-- **3-4**: Poor — significant technical debt, refactoring recommended
-- **0-2**: Critical — major issues blocking maintainability
-
-## Verbose Output (--verbose)
+## Detail available in the result
 
 Add detailed section:
 ```

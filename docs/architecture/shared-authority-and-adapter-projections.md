@@ -67,6 +67,15 @@ the routing table, and `build_repo_agents_md` for the committed contributor file
 which does not. Collapsing them is what made trimming the repo copy strip routing
 out of every fresh install.
 
+The generated operator guidance names supported CLI commands for project status,
+work-order tasks, review, and close. An adapter resolves the nearest
+`.dream-studio-project` marker before using those commands; the globally active
+project does not identify the checkout. Claude's native skill invocation and
+Codex's read-and-follow skill adapter are host-specific ways to use the same
+canonical mode. The shared `AGENTS.md` projection does not require a Claude
+`Skill(...)` tool or MCP commands that the installed server does not expose.
+Source-edit hooks observe edits; task, review, and close gates consult authority.
+
 Adapter scratch folders, app-created worktrees, local session histories, and
 runtime caches are not adapter projections. They must stay under user-local
 Dream Studio state or a checkout-local excluded path, and they must not pollute

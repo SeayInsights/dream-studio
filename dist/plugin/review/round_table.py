@@ -288,15 +288,41 @@ def _rejected_the_flag(stream: str) -> bool:
     return "unrecognized arguments" in lowered and "--repo-root" in lowered
 
 
-def changed_paths(repo_root: Path | None = None) -> list[str]:
-    """Repo-relative paths this change set touches, or [] when git cannot say.
+def changed_paths(
+    repo_root: Path | None = None, *, commit: str | None = None, base: str | None = None
+) -> list[str]:
+    """Repo-relative paths this change set touches.
 
-    [] IS NOT "NOTHING CHANGED" -- it is "I could not tell", and the caller treats it as a
-    reason to convene everything rather than nothing. A selector that silently narrows to
-    zero would report a clean review of a tree it never looked at, which is the
-    compared-nothing-reported-clean shape every lane here exists to refuse.
+    A recorded review refuses a failed git diff because it must know which paths are
+    present in the reviewed image. An ordinary preview still returns [] if git cannot
+    say; its caller convenes every lane for that unknown scope.
     """
     root = repo_root or REPO_ROOT
+    if commit is not None:
+        # A recorded review runs code from `commit`, so its lane selection must use
+        # committed paths too. The ordinary preview below deliberately includes local
+        # edits; using it for dispatch asks questions about files absent from the image.
+        ref = base or os.environ.get("DREAM_STUDIO_BASE_REF", "origin/main")
+        args = ["git", "diff", "--name-only", f"{ref}..{commit}" if base else f"{ref}...{commit}"]
+        try:
+            proc = subprocess.run(
+                args,
+                cwd=str(root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=30,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"cannot determine committed review paths: {exc}") from exc
+        if proc.returncode == 0:
+            return sorted({line.strip() for line in proc.stdout.splitlines() if line.strip()})
+        raise RuntimeError(
+            f"cannot determine committed review paths at {commit}: "
+            f"git diff exited {proc.returncode}: {(proc.stderr or '').strip()}"
+        )
     # THE BRANCH, NOT JUST THE WORKING TREE. Reading only uncommitted state meant a clean
     # checkout of a branch reported NO change set, and an untracked scratch file reported
     # the WRONG one -- an independent reviewer hid the Gate-integrity lane from a diff

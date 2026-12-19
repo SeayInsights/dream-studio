@@ -23,37 +23,33 @@ _ROUTING_BEGIN = "<!-- BEGIN AUTO-ROUTING -->"
 _ROUTING_END = "<!-- END AUTO-ROUTING -->"
 
 _ENFORCEMENT_BLOCK = """\
-# DREAM STUDIO — MANDATORY OPERATING CONSTRAINTS
-# These constraints apply in ALL execution modes
-# including --dangerously-skip-permissions.
-# They are not suggestions. Violating them breaks
-# traceability and defeats the purpose of Dream Studio.
+# DREAM STUDIO — OPERATOR GUIDANCE
+# Use the installed `ds` CLI as the authority door. Hook coverage depends on
+# the host tool and its permissions; these instructions do not create a gate.
 
-## Active project tracking:
-Dream Studio tracks the active project in its SQLite authority.
-To see registered projects, call get_project_list(source_root=...).
-To set the active project, call set_active_project(project_id=..., source_root=...).
+## Project identity:
+Resolve the nearest `.dream-studio-project` marker for this workspace. Use
+`ds project status <project_id>` and `ds project next <project_id>` to orient.
+Do not assume the globally active project matches this workspace.
 
-## Before starting ANY work:
-Invoke ds-project:resume — it calls get_project_state() and surfaces
-the next work order. When ready, call start_work_order(work_order_id=..., source_root=...).
-This loads your module boundary, task list, design brief, and gate requirements.
-Working without it means working blind.
+## Before starting work:
+Run `ds project state` for the broader state, then `ds work-order start <id>`.
+Read `ds work-order tasks <id>` for live tasks and acceptance criteria. Read
+`ds work-order artifact <id> context` for the stored execution context.
 
 ## During work:
-- Stay within the module_boundary in context.md
-- Do not create files outside that boundary
-- Complete tasks in order by calling:
-  mark_task_done(work_order_id=..., task_id=..., source_root=...)
+- Keep source edits within the work order's declared module boundary.
+- Source-edit hooks observe edits; they do not deny edits outside a work order.
+- Mark task progress with `ds work-order task-start <wo> <task>` and
+  `ds work-order task-done <wo> <task>`.
 
 ## Before finishing:
-Call close_work_order(work_order_id=..., source_root=...).
-Gates must pass. If a gate fails, address it.
-Do not pass force=True without operator approval.
+Hand off with `ds work-order review <id>`, complete review and delivery gates,
+then run `ds work-order close <id>`. If a gate fails, address it. Do not use
+`--force` without operator approval.
 
 ## If you do not have an active work order:
-Call get_next_work_order(project_id=..., source_root=...) or
-invoke ds-project:resume to orient and start the next work order.
+Run `ds project next <project_id>` and start the selected work order.
 
 ## Output discipline:
 Write output to exactly one of three homes. Diagnostic output at the repo root is forbidden,
@@ -84,7 +80,7 @@ Examples:
 Rules:
 - NEVER write diagnostic output to the repo root
 - NEVER write `.planning` working state to disk — author it in the docstore via `ds files write`
-- If unsure where a file belongs, ask the operator before writing
+- Check the work order boundary and output homes before writing
 """
 
 # Human-readable display names for packs
@@ -129,8 +125,10 @@ def _build_routing_table(
 
     header = (
         "### Pack-Based Routing\n\n"
-        'Each pack is one skill with modes. Invoke via `Skill(skill="ds-<pack>", args="<mode>")`. '
-        "If the user's message matches a keyword, invoke the pack and let the router infer the mode.\n\n"
+        "Each pack is one skill with modes. Use the host tool's skill invocation when "
+        "available. Without one, read `dist/plugin/skills/ds-<pack>/SKILL.md` and its "
+        "selected mode instructions. If the user's message matches a keyword, invoke "
+        "that pack and mode.\n\n"
         "| Pack | Skill | Mode keywords |\n"
         "|------|-------|---------------|\n"
     )
@@ -405,8 +403,8 @@ def _inject_routing_table(projection_content: str, routing_table: str) -> str:
 _AGENTS_IMPORT_BLOCK = (
     "Skill routing, work-order types, and gate definitions are defined once in the"
     " generated universal target. Import it here:\n\n@AGENTS.md\n\n"
-    "Regenerate it with `py -m integrations.compiler.agents_md --write` when canonical"
-    " skills/workflows/packs change (the AGENTS.md drift gate enforces freshness)."
+    "The installer compiles this operator projection from packs.yaml and canonical"
+    " skill sources when the integration is installed."
 )
 
 

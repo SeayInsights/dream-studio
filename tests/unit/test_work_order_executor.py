@@ -279,20 +279,25 @@ def test_list_filters_by_status(db_home, tmp_path, monkeypatch, capsys):
 def test_context_md_contains_enforcement_section(db_home, tmp_path, monkeypatch):
     _start(db_home, tmp_path, monkeypatch)
     text = _context_text(db_home)
-    assert "## DREAM STUDIO ENFORCEMENT" in text
+    assert "## DREAM STUDIO WORK ORDER" in text
 
 
 def test_context_md_enforcement_contains_module_boundary(db_home, tmp_path, monkeypatch):
+    db_path = db_home / "state" / "studio.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET description = ? WHERE work_order_id = ?",
+            ("Build the form.\n\nModule boundary: src/login.py, tests/login.", WORK_ORDER_ID),
+        )
     _start(db_home, tmp_path, monkeypatch)
     text = _context_text(db_home)
-    # module_boundary is represented by the work order type_id (e.g. "ui_component")
-    assert "ui_component" in text
+    assert "Declared module boundary: src/login.py, tests/login" in text
 
 
 def test_context_md_enforcement_contains_work_order_id(db_home, tmp_path, monkeypatch):
     _start(db_home, tmp_path, monkeypatch)
     text = _context_text(db_home)
-    enforcement_start = text.index("## DREAM STUDIO ENFORCEMENT")
+    enforcement_start = text.index("## DREAM STUDIO WORK ORDER")
     section = text[enforcement_start:]
     assert WORK_ORDER_ID in section
 
@@ -300,10 +305,10 @@ def test_context_md_enforcement_contains_work_order_id(db_home, tmp_path, monkey
 def test_context_md_enforcement_contains_task_done_skill(db_home, tmp_path, monkeypatch):
     _start(db_home, tmp_path, monkeypatch)
     text = _context_text(db_home)
-    assert "ds-workorder:execute" in text
+    assert "ds work-order task-done" in text
 
 
 def test_context_md_enforcement_contains_work_order_close_skill(db_home, tmp_path, monkeypatch):
     _start(db_home, tmp_path, monkeypatch)
     text = _context_text(db_home)
-    assert "ds-workorder:close" in text
+    assert "ds work-order close" in text

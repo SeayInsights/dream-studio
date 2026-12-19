@@ -65,7 +65,7 @@ dependencies:
     - ~/.dream-studio/state/files.db
     - ~/.dream-studio/events/
     - ~/.dream-studio/projects/<project-name>/planning/specs/prd.md
-  calls_skills: [ds-code-health:debug, ds-core:plan, ds-security:review]
+  calls_skills: [ds-quality:debug, ds-core:plan, ds-security:review]
 
 # Compatibility
 compatibility:

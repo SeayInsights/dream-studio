@@ -2,7 +2,7 @@
 
 WO-GF-WO-LIFECYCLE: split from ``core/work_orders/start.py``. Holds
 ``start_work_order`` — reads (or accepts pre-read) brief data, enforces the
-no-brief-for-UI and milestone-ordering guards, writes context.md, updates the
+no-brief-for-UI and milestone-ordering guards, stores context, updates the
 row to in_progress, emits the ``work_order.started`` spool event, and returns
 a result dict. No logic changes — extracted verbatim from the original
 module.
