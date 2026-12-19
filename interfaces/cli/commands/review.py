@@ -580,8 +580,7 @@ def _tree_is_dirty(repo_root: Path) -> bool:
 
 
 def _run_in_lane(args: argparse.Namespace, *, db_path: Path) -> int:
-    from core.gates import lane_sandbox
-    from core.work_orders.review_answers import read_dispatch
+    from core.work_orders.review_answers import read_dispatch, run_review_command
 
     dispatch = read_dispatch(args.work_order, db_path=db_path)
     if dispatch is None:
@@ -591,11 +590,11 @@ def _run_in_lane(args: argparse.Namespace, *, db_path: Path) -> int:
             file=sys.stderr,
         )
         return 2
-    ok, why_not = lane_sandbox.docker_available()
-    if not ok:
-        print(f"ds review --run: {why_not}", file=sys.stderr)
+    try:
+        run = run_review_command(args.work_order, args.run, db_path=db_path)
+    except (RuntimeError, ValueError) as exc:
+        print(f"ds review --run: {exc}", file=sys.stderr)
         return 2
-    run = lane_sandbox.run_in_lane(str(dispatch["image"]), args.run)
     print(run["output_tail"], end="" if run["output_tail"].endswith("\n") else "\n")
     print(
         f"[lane {dispatch['image']}] exit_code={run['exit_code']}"
@@ -604,6 +603,8 @@ def _run_in_lane(args: argparse.Namespace, *, db_path: Path) -> int:
     )
     if run["timed_out"]:
         return 124
+    if run.get("docker_error"):
+        return 2
     return int(run["exit_code"])
 
 

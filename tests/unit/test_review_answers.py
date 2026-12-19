@@ -468,6 +468,40 @@ def test_run_review_command_runs_in_the_dispatched_image(db, monkeypatch):
     assert result["exit_code"] == 0
 
 
+def test_cli_run_rebuilds_a_pruned_image_from_the_work_order_project(db, monkeypatch, capsys):
+    from core.gates import lane_sandbox
+    from interfaces.cli.commands.review import _run_in_lane
+
+    _dispatch(db)
+    monkeypatch.setattr(lane_sandbox, "docker_available", _up)
+    calls = []
+
+    def run(image, command, **kwargs):
+        calls.append((image, command, kwargs))
+        return {"output_tail": "ok\n", "exit_code": 0, "timed_out": False}
+
+    monkeypatch.setattr(lane_sandbox, "run_in_lane", run)
+    assert _run_in_lane(argparse.Namespace(work_order=WO_ID, run="true"), db_path=db) == 0
+    assert calls == [
+        (IMAGE, "true", {"repo_root": db.parent.parent, "sha": "a" * 40})
+    ]
+    assert "ok" in capsys.readouterr().out
+
+
+def test_cli_run_reports_a_docker_failure_as_an_infrastructure_error(db, monkeypatch):
+    from core.gates import lane_sandbox
+    from interfaces.cli.commands.review import _run_in_lane
+
+    _dispatch(db)
+    monkeypatch.setattr(lane_sandbox, "docker_available", _up)
+    monkeypatch.setattr(
+        lane_sandbox, "run_in_lane",
+        lambda *a, **k: {"output_tail": "Docker failed", "exit_code": None,
+                          "timed_out": False, "docker_error": True},
+    )
+    assert _run_in_lane(argparse.Namespace(work_order=WO_ID, run="true"), db_path=db) == 2
+
+
 # ── shape: the contract's own refusals ──────────────────────────────────────
 
 
