@@ -570,6 +570,31 @@ def test_review_run_succeeds_and_carries_run_by(bootstrapped_home, monkeypatch):
     assert payload["exit_code"] == 0
 
 
+def test_review_run_reports_an_infrastructure_failure_as_a_tool_error(
+    bootstrapped_home, monkeypatch
+):
+    import core.work_orders.review_answers as ra_mod
+
+    def failed_run(*args, **kwargs):
+        raise RuntimeError("Docker could not run the review command")
+
+    monkeypatch.setattr(ra_mod, "run_review_command", failed_run)
+    resp = handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "ds_review_run",
+                "arguments": {"work_order_id": "wo-real", "command": "echo hi"},
+            },
+        },
+        dream_studio_home=bootstrapped_home,
+        identity=auth.Identity(name="fulcrum", capabilities=frozenset({"review:run"})),
+    )
+    assert resp["result"]["isError"] is True
+
+
 # ── ds_review_record (capability-gated) ─────────────────────────────────────
 #
 # record_answers is Dream Studio's own long-established recording door, fully
