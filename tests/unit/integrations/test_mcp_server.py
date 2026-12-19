@@ -149,6 +149,11 @@ def bootstrapped_home(tmp_path):
     from core.installed_runtime import resolve_installed_runtime_paths
 
     home = tmp_path / "ds_home"
+    # A directory that exists on every platform: review refuses a work order whose
+    # declared project_path is not a directory, and "/tmp" resolves to a path that
+    # only exists on some machines.
+    project_dir = tmp_path / "project"
+    project_dir.mkdir()
     db_path = resolve_installed_runtime_paths(dream_studio_home=home).sqlite_path
     bootstrap_database(db_path)
     now = "2026-01-01T00:00:00+00:00"
@@ -156,7 +161,7 @@ def bootstrapped_home(tmp_path):
     conn.execute(
         "INSERT INTO business_projects (project_id, name, description, status, "
         "project_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ("proj-1", "p", "p", "active", "/tmp", now, now),
+        ("proj-1", "p", "p", "active", str(project_dir), now, now),
     )
     conn.execute(
         "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, "
@@ -568,6 +573,31 @@ def test_review_run_succeeds_and_carries_run_by(bootstrapped_home, monkeypatch):
     payload = json.loads(resp["result"]["content"][0]["text"])
     assert payload["run_by"] == "fulcrum"
     assert payload["exit_code"] == 0
+
+
+def test_review_run_reports_an_infrastructure_failure_as_a_tool_error(
+    bootstrapped_home, monkeypatch
+):
+    import core.work_orders.review_answers as ra_mod
+
+    def failed_run(*args, **kwargs):
+        raise RuntimeError("Docker could not run the review command")
+
+    monkeypatch.setattr(ra_mod, "run_review_command", failed_run)
+    resp = handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "ds_review_run",
+                "arguments": {"work_order_id": "wo-real", "command": "echo hi"},
+            },
+        },
+        dream_studio_home=bootstrapped_home,
+        identity=auth.Identity(name="fulcrum", capabilities=frozenset({"review:run"})),
+    )
+    assert resp["result"]["isError"] is True
 
 
 # ── ds_review_record (capability-gated) ─────────────────────────────────────

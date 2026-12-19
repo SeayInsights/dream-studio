@@ -98,7 +98,7 @@ def _up():
     return True, "fake engine"
 
 
-def _faithful(image, repro):
+def _faithful(image, repro, **kwargs):
     """A sandbox in which every reproduction reproduces exactly as reported."""
     run = {"exit_code": repro["exit_code"], "output_sha256": "x", "output_tail": "ok"}
     return True, run, "reproduced"
@@ -152,6 +152,12 @@ def db(tmp_path):
     return db_path
 
 
+@pytest.fixture
+def fake_committed_paths(monkeypatch):
+    """Isolate fake-SHA dispatch tests from git while preserving production fail-closed behavior."""
+    monkeypatch.setattr(ra, "committed_review_paths", lambda *_a, **_kw: ["x.py"])
+
+
 # ── dispatch_review_round: the orchestration ds_review_dispatch (MCP) reuses ────
 
 
@@ -171,7 +177,9 @@ def test_dispatch_review_round_raises_when_docker_is_unavailable(db, monkeypatch
         dispatch_review_round(WO_ID, repo_root=REPO_ROOT, db_path=db)
 
 
-def test_dispatch_review_round_records_a_real_round_and_issues_credentials(db, monkeypatch):
+def test_dispatch_review_round_records_a_real_round_and_issues_credentials(
+    db, monkeypatch, fake_committed_paths
+):
     """Docker and git are faked; convene() and record_dispatch() run for real against
     this repo's own round table and the fixture's real work order."""
     from core.gates import lane_sandbox
@@ -194,7 +202,7 @@ def test_dispatch_review_round_records_a_real_round_and_issues_credentials(db, m
 
 
 def test_dispatch_review_round_builds_the_lane_image_from_the_work_orders_own_project(
-    db, monkeypatch, tmp_path
+    db, monkeypatch, tmp_path, fake_committed_paths
 ):
     """The bug, reported directly: ds_review_dispatch built a container whose
     /workspace was Dream Studio's own repo for a work order belonging to a DIFFERENT
@@ -263,8 +271,153 @@ def _make_repo(root: Path) -> Path:
     return root
 
 
+def test_dispatch_ignores_uncommitted_files_absent_from_its_image(db, monkeypatch, tmp_path):
+    from core.gates import lane_sandbox
+    from core.work_orders.delivery_boundary import record_delivery_boundary
+
+    project = _make_repo(tmp_path / "reviewed")
+    assert record_delivery_boundary(WO_ID, repo_root=project, db_path=db)["recorded"]
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_projects SET project_path = ? WHERE project_id = ?",
+            (str(project), PROJECT_ID),
+        )
+    (project / "src.py").write_text("value = 1\n", encoding="utf-8")
+    _git(project, "add", "src.py")
+    _git(project, "commit", "-q", "-m", "change code")
+    (project / "style.css").write_text("body { color: red; }\n", encoding="utf-8")
+
+    monkeypatch.setattr(lane_sandbox, "docker_available", _up)
+    monkeypatch.setattr(lane_sandbox, "build_image", lambda sha, *, repo_root: "ds-review:fake")
+    doc = dispatch_review_round(WO_ID, repo_root=REPO_ROOT, db_path=db)
+
+    assert doc["change_set"] == ["src.py"]
+    assert "style.css" not in doc["change_set"]
+    asked = {lane for slot in doc["assignments"] for lane in slot["lanes"]}
+    assert "design-system-conformance" not in asked
+
+
+def test_cli_dispatch_passes_committed_paths_to_the_round_table(db, monkeypatch, tmp_path):
+    from core.gates import round_table
+    from core.work_orders.delivery_boundary import record_delivery_boundary
+    from interfaces.cli.commands import review as cli_review
+
+    project = _make_repo(tmp_path / "cli-reviewed")
+    assert record_delivery_boundary(WO_ID, repo_root=project, db_path=db)["recorded"]
+    (project / "src.py").write_text("value = 1\n", encoding="utf-8")
+    _git(project, "add", "src.py")
+    _git(project, "commit", "-q", "-m", "change code")
+    (project / "style.css").write_text("body {}\n", encoding="utf-8")
+    monkeypatch.setattr(cli_review, "_db_path", lambda *a, **k: db)
+    seen = {}
+
+    def convene(**kwargs):
+        seen["paths"] = kwargs["paths"]
+        seen["registry_root"] = kwargs["repo_root"]
+        seen["change_root"] = kwargs["change_root"]
+        return {"lanes": [], "status": "unchecked"}
+
+    def dispatch(args, report, paths, **kwargs):
+        seen["dispatch_paths"] = paths
+        seen["sha"] = kwargs["sha"]
+        seen["dispatch_change_root"] = kwargs["change_root"]
+        return 0
+
+    monkeypatch.setattr(round_table, "convene", convene)
+    monkeypatch.setattr(cli_review, "_dispatch", dispatch)
+    args = argparse.Namespace(
+        repo=None,
+        pr=None,
+        dispatch=True,
+        work_order=WO_ID,
+        no_detectors=True,
+        seat=None,
+        lane_id=None,
+        all_seats=False,
+    )
+    assert cli_review.dispatch(args, source_root=REPO_ROOT, dream_studio_home=None) == 0
+    assert seen["paths"] == ["src.py"]
+    assert seen["dispatch_paths"] == ["src.py"]
+    assert seen["registry_root"] == REPO_ROOT
+    assert seen["change_root"] == project
+    assert seen["dispatch_change_root"] == project
+    assert (
+        seen["sha"]
+        == subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=project,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
+        ).stdout.strip()
+    )
+
+
+def test_cli_dispatch_reports_committed_scope_failure(db, monkeypatch, tmp_path, capsys):
+    from interfaces.cli.commands import review as cli_review
+
+    monkeypatch.setattr(cli_review, "_db_path", lambda *a, **k: db)
+    monkeypatch.setattr(cli_review, "_review_sha", lambda *a, **k: "a" * 40)
+    monkeypatch.setattr(
+        ra,
+        "committed_review_paths",
+        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Git diff unavailable")),
+    )
+    args = argparse.Namespace(
+        repo=None,
+        pr=None,
+        dispatch=True,
+        work_order=WO_ID,
+        no_detectors=True,
+        seat=None,
+        lane_id=None,
+        all_seats=False,
+    )
+
+    assert cli_review.dispatch(args, source_root=tmp_path, dream_studio_home=None) == 2
+    assert "ds review --dispatch: Git diff unavailable" in capsys.readouterr().err
+
+
+def test_cli_dispatch_builds_image_from_work_order_project(db, monkeypatch, tmp_path, capsys):
+    from core.gates import lane_sandbox
+    from interfaces.cli.commands import review as cli_review
+
+    project = _make_repo(tmp_path / "image-reviewed")
+    seen = {}
+    monkeypatch.setattr(lane_sandbox, "docker_available", _up)
+
+    def build(sha, *, repo_root):
+        seen["image_root"] = repo_root
+        return IMAGE
+
+    def record(*args, **kwargs):
+        seen["record_project_root"] = kwargs["project_root"]
+        return {"stored": True}
+
+    monkeypatch.setattr(lane_sandbox, "build_image", build)
+    monkeypatch.setattr(ra, "record_dispatch", record)
+    monkeypatch.setattr(cli_review, "_tree_is_dirty", lambda *_a: False)
+    args = argparse.Namespace(work_order=WO_ID, force_new_round=True, pr=None)
+    assert (
+        cli_review._dispatch(
+            args,
+            {"lanes": []},
+            ["src.py"],
+            db_path=db,
+            repo_root=REPO_ROOT,
+            change_root=project,
+            sha="a" * 40,
+        )
+        == 0
+    )
+    assert seen == {"image_root": project, "record_project_root": project}
+    assert '"stored": true' in capsys.readouterr().out
+
+
 def test_dispatch_review_round_corrects_a_mistagged_client_from_the_resolved_root(
-    db, monkeypatch, tmp_path
+    db, monkeypatch, tmp_path, fake_committed_paths
 ):
     """THE ROUND-TABLE BUG, end to end. The work order's project declares a project_path
     that is a worktree checked out under a review tool's own directory for a one-off
@@ -321,7 +474,7 @@ def test_dispatch_review_round_corrects_a_mistagged_client_from_the_resolved_roo
 
 
 def test_dispatch_review_round_does_not_retag_a_project_already_on_a_non_default_client(
-    db, monkeypatch, tmp_path
+    db, monkeypatch, tmp_path, fake_committed_paths
 ):
     """Round-table also reviews Dream Studio's OWN pull requests -- the case a blanket
     directory-prefix mapping would flip the other way. A project already carrying an
@@ -384,7 +537,9 @@ def test_dispatch_review_round_raises_clearly_when_no_project_root_resolves(db, 
         dispatch_review_round(WO_ID, repo_root=REPO_ROOT, db_path=db)
 
 
-def test_dispatch_review_round_is_idempotent_on_an_unchanged_commit(db, monkeypatch):
+def test_dispatch_review_round_is_idempotent_on_an_unchanged_commit(
+    db, monkeypatch, fake_committed_paths
+):
     """A retried ds_review_dispatch call (the http_mcp connector's old 30s read timeout
     against a Docker build that legitimately takes minutes) must not stack a second
     round, rebuild the image, or mint credentials nobody will ever collect -- the exact
@@ -409,7 +564,9 @@ def test_dispatch_review_round_is_idempotent_on_an_unchanged_commit(db, monkeypa
     assert len(build_calls) == 1, "the retry must not rebuild the image"
 
 
-def test_dispatch_review_round_force_new_round_mints_a_fresh_one(db, monkeypatch):
+def test_dispatch_review_round_force_new_round_mints_a_fresh_one(
+    db, monkeypatch, fake_committed_paths
+):
     from core.gates import lane_sandbox
 
     monkeypatch.setattr(lane_sandbox, "docker_available", _up)
@@ -454,6 +611,7 @@ def test_run_review_command_runs_in_the_dispatched_image(db, monkeypatch):
     def _fake_run_in_lane(image, command, **kwargs):
         captured["image"] = image
         captured["command"] = command
+        captured.update(kwargs)
         return {"command": command, "exit_code": 0, "timed_out": False, "output_tail": "ok"}
 
     monkeypatch.setattr(lane_sandbox, "run_in_lane", _fake_run_in_lane)
@@ -462,7 +620,64 @@ def test_run_review_command_runs_in_the_dispatched_image(db, monkeypatch):
 
     assert captured["image"] == IMAGE
     assert captured["command"] == "python -m pytest -q"
+    assert captured["repo_root"] == db.parent.parent
+    assert captured["sha"] == "a" * 40
     assert result["exit_code"] == 0
+
+
+def test_run_review_command_raises_on_docker_infrastructure_failure(db, monkeypatch):
+    from core.gates import lane_sandbox
+
+    _dispatch(db)
+    monkeypatch.setattr(lane_sandbox, "docker_available", _up)
+    monkeypatch.setattr(
+        lane_sandbox,
+        "run_in_lane",
+        lambda *a, **k: {
+            "docker_error": True,
+            "exit_code": None,
+            "output_tail": "Unable to find image",
+        },
+    )
+    with pytest.raises(RuntimeError, match="Unable to find image"):
+        ra.run_review_command(WO_ID, "true", db_path=db)
+
+
+def test_cli_run_rebuilds_a_pruned_image_from_the_work_order_project(db, monkeypatch, capsys):
+    from core.gates import lane_sandbox
+    from interfaces.cli.commands.review import _run_in_lane
+
+    _dispatch(db)
+    monkeypatch.setattr(lane_sandbox, "docker_available", _up)
+    calls = []
+
+    def run(image, command, **kwargs):
+        calls.append((image, command, kwargs))
+        return {"output_tail": "ok\n", "exit_code": 0, "timed_out": False}
+
+    monkeypatch.setattr(lane_sandbox, "run_in_lane", run)
+    assert _run_in_lane(argparse.Namespace(work_order=WO_ID, run="true"), db_path=db) == 0
+    assert calls == [(IMAGE, "true", {"repo_root": db.parent.parent, "sha": "a" * 40})]
+    assert "ok" in capsys.readouterr().out
+
+
+def test_cli_run_reports_a_docker_failure_as_an_infrastructure_error(db, monkeypatch):
+    from core.gates import lane_sandbox
+    from interfaces.cli.commands.review import _run_in_lane
+
+    _dispatch(db)
+    monkeypatch.setattr(lane_sandbox, "docker_available", _up)
+    monkeypatch.setattr(
+        lane_sandbox,
+        "run_in_lane",
+        lambda *a, **k: {
+            "output_tail": "Docker failed",
+            "exit_code": None,
+            "timed_out": False,
+            "docker_error": True,
+        },
+    )
+    assert _run_in_lane(argparse.Namespace(work_order=WO_ID, run="true"), db_path=db) == 2
 
 
 # ── shape: the contract's own refusals ──────────────────────────────────────
@@ -880,6 +1095,23 @@ def test_a_reproduction_that_does_not_reproduce_is_refused(db):
     assert result["accepted"] == []
     assert "reviewer reported 1" in result["refused"][0]["reason"]
     assert open_findings(WO_ID, db_path=db) == []
+
+
+def test_a_pruned_image_that_cannot_be_rebuilt_refuses_the_answer(db):
+    _dispatch(db)
+
+    def cannot_run(image, repro):
+        raise RuntimeError("image build failed")
+
+    result = _record(
+        db,
+        REVIEWER,
+        [{"lane": "lane-one", "verdict": "pass", "reproduction": HOLDS}],
+        verify=cannot_run,
+    )
+    assert result["accepted"] == []
+    assert "image build failed" in result["refused"][0]["reason"]
+    assert recorded_answers(WO_ID, db_path=db) == []
 
 
 def test_the_door_reruns_in_the_rounds_image(db):
@@ -1629,6 +1861,34 @@ def test_a_stale_finding_resolves_with_a_test_that_fails_before_and_passes_after
     assert answer["resolution_run"]["exit_code_before"] == 1
 
 
+def test_replacement_rebuilds_the_old_image_from_the_work_orders_project(db, monkeypatch):
+    from core.gates import lane_sandbox
+
+    _finding_at_old_then_round_two(db)
+    calls = []
+
+    def build(sha, *, repo_root):
+        calls.append((sha, repo_root))
+        return OLD
+
+    monkeypatch.setattr(lane_sandbox, "build_image", build)
+    result = _record(
+        db,
+        REVIEWER,
+        [
+            {
+                "lane": "lane-one",
+                "verdict": "pass",
+                "reproduction": HOLDS,
+                "resolves_with": REPLACEMENT,
+            }
+        ],
+        verify=_images({(NEW, STALE["command"]): 1, (OLD, REPLACEMENT): 1, (NEW, REPLACEMENT): 0}),
+    )
+    assert result["refused"] == []
+    assert calls == [(OLD.split(":", 1)[1], db.parent.parent)]
+
+
 def test_a_replacement_that_passes_before_the_fix_resolves_nothing(db):
     """`true` passes at both commits. A test that cannot tell the fix happened is the
     vacuous pass round three closed, re-entering through the replacement door."""
@@ -2115,7 +2375,9 @@ def _lanes_in(doc: dict) -> set:
     return {lane for slot in doc["assignments"] for lane in slot["lanes"]}
 
 
-def test_dispatch_includes_the_mission_lane_when_the_resolved_client_is_fulcrum(db, monkeypatch):
+def test_dispatch_includes_the_mission_lane_when_the_resolved_client_is_fulcrum(
+    db, monkeypatch, fake_committed_paths
+):
     """No regression for the lane's actual intended audience: a Fulcrum project's review
     still asks the mission-consequence question."""
     _mock_dispatch_plumbing(monkeypatch)
@@ -2127,7 +2389,7 @@ def test_dispatch_includes_the_mission_lane_when_the_resolved_client_is_fulcrum(
 
 
 def test_dispatch_excludes_the_mission_lane_when_the_resolved_client_is_not_fulcrum(
-    db, monkeypatch
+    db, monkeypatch, fake_committed_paths
 ):
     """THE CONFIRMED PROBLEM, FIXED: a project resolved to any client other than Fulcrum
     -- here the SeayInsights default, the realistic case for an unrelated SaaS product or
@@ -2140,7 +2402,9 @@ def test_dispatch_excludes_the_mission_lane_when_the_resolved_client_is_not_fulc
     assert MISSION_LANE_ID not in _lanes_in(doc)
 
 
-def test_dispatch_keeps_the_mission_lane_when_client_resolution_genuinely_fails(db, monkeypatch):
+def test_dispatch_keeps_the_mission_lane_when_client_resolution_genuinely_fails(
+    db, monkeypatch, fake_committed_paths
+):
     """FAIL-OPEN, PROVEN END TO END, NOT ASSUMED. The project's client starts NULL (the
     `db` fixture's own default) and reconcile_project_client_from_review -- which would
     otherwise resolve and write one on this very dispatch -- is forced to fail, the same
@@ -2169,7 +2433,9 @@ def test_dispatch_keeps_the_mission_lane_when_client_resolution_genuinely_fails(
     assert row[0] is None, "a genuinely failed resolution must write nothing"
 
 
-def test_a_changed_client_resolution_forces_a_new_round_at_the_same_commit(db, monkeypatch):
+def test_a_changed_client_resolution_forces_a_new_round_at_the_same_commit(
+    db, monkeypatch, fake_committed_paths
+):
     """The idempotency interaction this gate is most likely to get subtly wrong, mirroring
     the model-pin test above (test_a_changed_pin_forces_a_new_round_at_the_same_commit) for
     a client-resolution change instead: the resolved client changing between two dispatches
@@ -2191,7 +2457,9 @@ def test_a_changed_client_resolution_forces_a_new_round_at_the_same_commit(db, m
     assert MISSION_LANE_ID in _lanes_in(second)
 
 
-def test_an_unchanged_client_resolution_stays_idempotent_across_two_dispatches(db, monkeypatch):
+def test_an_unchanged_client_resolution_stays_idempotent_across_two_dispatches(
+    db, monkeypatch, fake_committed_paths
+):
     """The other half: a client that is already standing, unchanged between two dispatches
     of the same commit, must not itself manufacture a spurious new round."""
     _mock_dispatch_plumbing(monkeypatch)
