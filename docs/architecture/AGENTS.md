@@ -4,21 +4,25 @@
 **Pattern origin:** WO 18.4.2b (accessibility-expert pilot)
 
 > **Scope:** This document describes Dream Studio's internal agent architecture.
-> It is NOT the Phase 20 public-facing AGENTS.md (the codex adapter projection at
-> the repo root). That file is for external tool compatibility. This file is for
-> internal architectural understanding and onboarding.
+> It is NOT the repo-root `AGENTS.md` (generated contributor instructions) or the
+> Codex projection in `adapter-projections/codex/`. This file is for internal
+> architectural understanding and onboarding.
 
 ---
 
-## What the Agent-as-Wrapper Pattern Is
+## How an Agent Is Built
 
-Every domain-expert agent in Dream Studio is a **thin wrapper** (≤25 lines) that points
-to a skill directory. The skill directory holds the actual content — patterns, gotchas,
-commands, version notes — in a STRUCTURE.md v2.1 5-file layout.
+Every domain-expert agent in Dream Studio is **generated** from a row of
+`canonical/agents/coverage.yml` by `py -m integrations.compiler.agents --write`.
+The generator inlines the mode's skill into the agent file, so the subagent has its
+domain knowledge without reading anything. The skill directory remains the single
+source of that content — patterns, gotchas, commands, version notes — in a
+STRUCTURE.md v2.1 5-file layout.
 
 ```
-canonical/agents/devops-engineer.md    ← thin wrapper (~20 lines)
-canonical/skills/infra/modes/devops/   ← actual content
+canonical/agents/coverage.yml          ← which skill modes become agents
+canonical/agents/devops-engineer.md    ← generated agent: preamble + inlined skill
+canonical/skills/infra/modes/devops/   ← source content
   SKILL.md                             ← patterns, anti-patterns, gotchas, commands
   metadata.yml                         ← skill metadata, tier, token tracking
   gotchas.yml                          ← structured gotchas with severity/category
@@ -26,34 +30,25 @@ canonical/skills/infra/modes/devops/   ← actual content
   changelog.md                         ← promotion history, content notes
 ```
 
-The wrapper's entire job: tell the subagent where to find the SKILL.md. Nothing else.
+Edit the skill (or the generator), never the generated agent file; the
+generated-artifacts gate fails a push where the agent drifted from its sources.
 
 ---
 
 ## Why This Architecture Exists
 
-### The problem before 18.9
-
-Agents were bare markdown files (80-266 lines) with patterns, anti-patterns, gotchas,
-commands, and version notes — but:
-- No skill directory → no token attribution
-- No metadata.yml → no tier graduation (JIT-pending → Standard → Stable)
-- No JIT enrichment hooks → Phase 19 adaptive learning couldn't target them
-- No structural consistency with the 11 quality skills
-
-Functionally these were skills in agent clothing. The 18.4.2b pilot validated the fix.
+Agents that carry their own copy of the content have no skill directory, so no token
+attribution, no metadata.yml tier graduation (JIT-pending → Standard → Stable), no JIT
+enrichment hooks for Phase 19 adaptive learning, and no structural consistency with
+the quality skills. Keeping the content in the skill directory and generating the
+agent from it gives all of those, and keeps the two from drifting.
 
 ### How subagent dispatch works
 
-When the operator invokes `use devops-engineer to ...` via the Task tool:
-1. Claude Code reads `~/.claude/agents/devops-engineer.md` (the wrapper)
-2. Wrapper instructs: "Read SKILL.md from `~/.claude/skills/ds-infra/modes/devops/SKILL.md`"
-3. Subagent reads the full SKILL.md as its operating instructions
-4. Token count reflects the full skill content load (~3-5k tokens per skill)
-
-The wrapper is in `agents/` because that's what the Task tool reads. The content is in
-`skills/` because that's where the skill infrastructure lives. The two are linked by
-the path in the wrapper.
+When the operator invokes `use devops-engineer to ...` via the Task tool, Claude Code
+loads `~/.claude/agents/devops-engineer.md`, which already contains the inlined skill.
+Token count reflects the full skill content (~3-5k tokens per skill, more for large
+modes).
 
 ---
 
@@ -81,20 +76,17 @@ Phase 19 will refine it based on actual invocations.
 
 ---
 
-## How to Promote a New Agent
+## How to Add a New Agent
 
-Pattern established by 18.4.2b. Follow these steps:
-
-1. **Read the agent file** — understand its content structure
-2. **Create the skill directory**: `canonical/skills/<pack>/modes/<mode>/`
-3. **Write SKILL.md** — verbatim copy of agent content, frontmatter removed
-4. **Write metadata.yml** — set `status: jit-pending`, `origin: promoted-from-agent`
-5. **Extract gotchas.yml** — structure each gotcha with `id`, `title`, `description`, `severity`, `category`
-6. **Write config.yml** — `invocation.type: subagent-target`, `wrapper_agent: <name>`, `dispatch_path: ~/.claude/agents/<name>.md`
-7. **Write changelog.md** — document promotion date, any deferred decisions (like mode splits)
-8. **Reduce agent file to wrapper** — ≤25 lines, path to SKILL.md, one fallback sentence
-9. **Register in packs.yaml** — add mode to appropriate pack's modes list
-10. **Validate via Task tool** — invoke the agent, confirm SKILL.md content loads (~token count matches content size)
+1. **Create the skill directory**: `canonical/skills/<pack>/modes/<mode>/` with the five files above
+2. **Write SKILL.md** — the domain content
+3. **Write metadata.yml** — set `status: jit-pending`, `origin: promoted-from-agent`
+4. **Extract gotchas.yml** — structure each gotcha with `id`, `title`, `description`, `severity`, `category`
+5. **Write config.yml** — `invocation.type: subagent-target`, `wrapper_agent: <name>`, `dispatch_path: ~/.claude/agents/<name>.md`
+6. **Write changelog.md** — document promotion date, any deferred decisions (like mode splits)
+7. **Register in packs.yaml** — add mode to appropriate pack's modes list
+8. **Add a row to `canonical/agents/coverage.yml`** and run `py -m integrations.compiler.agents --write`
+9. **Validate via Task tool** — invoke the agent, confirm the inlined SKILL.md content loads (~token count matches content size)
 
 ---
 
@@ -136,22 +128,11 @@ descriptions are sufficiently distinct (0 pairs at ≥ 0.50 similarity).
 
 ---
 
-## Current Agent Inventory
+## Agent Inventory
 
-| Agent file | Skill | Pack | Lines (pre-promotion) | Lines (post) |
-|-----------|-------|------|----------------------|--------------|
-| accessibility-expert.md | website:accessibility | ds-website | 89 | 18 |
-| devops-engineer.md | infra:devops | ds-infra | 91 | 19 |
-| kubernetes-expert.md | infra:kubernetes | ds-infra | 87 | 18 |
-| research-analyst.md | analyze:research | ds-analyze | 91 | 16 |
-| idea-validator.md | analyze:idea-validation | ds-analyze | 117 | 16 |
-| technical-writer.md | core:technical-writing | ds-core | 121 | 16 |
-| terraform-architect.md | infra:terraform | ds-infra | 108 | 16 |
-| mobile-developer.md | apps:mobile | ds-apps | 158 | 18 |
-| data-engineer.md | data:data-engineering | ds-data | 266 | 16 |
-
-All content marked `status: jit-pending` — will be enriched by Phase 19 based on
-real usage signals.
+`canonical/agents/` is the inventory; `canonical/agents/coverage.yml` maps each agent
+to its skill mode. Promoted content is marked `status: jit-pending` until Phase 19
+enriches it from real usage signals.
 
 ---
 
@@ -160,9 +141,6 @@ real usage signals.
 **This file** (`docs/architecture/AGENTS.md`) — Internal architecture documentation.
 Explains the pattern, rationale, and conventions for Dream Studio contributors.
 
-**`AGENTS.md` (repo root)** — Codex adapter projection. Used for external tool
-compatibility (Codex, other AI coding tools). Not the same audience or purpose.
-
-**Phase 20 public-facing AGENTS.md** — Per Decision 5, AGENTS.md will eventually
-become the universal target format as CLAUDE.md becomes a Claude-Code-specific shim.
-That work is Phase 20. This internal doc is a precursor, not the Phase 20 deliverable.
+**`AGENTS.md` (repo root)** — Generated contributor instructions for any coding agent
+working on this repository (`integrations/compiler/agents_md.py`). The Codex adapter
+projection is `adapter-projections/codex/AGENTS.md`. Not the same audience or purpose.
