@@ -52,7 +52,7 @@ def analyze_project(path: Path, run_type: str = "full") -> dict[str, Any]:
 
     Args:
         path: Project root directory
-        run_type: Analysis type ('full', 'incremental', 'targeted')
+        run_type: Only 'full' is implemented; other modes are rejected
 
     Returns:
         {
@@ -70,6 +70,10 @@ def analyze_project(path: Path, run_type: str = "full") -> dict[str, Any]:
             "error": Optional[str]
         }
     """
+    if run_type != "full":
+        raise ValueError(
+            f"analysis run_type {run_type!r} is not implemented; only 'full' is supported"
+        )
     path = Path(path).resolve()
     run_id = f"run_{uuid.uuid4().hex[:12]}"
     started_at = datetime.now(UTC).isoformat()
@@ -192,8 +196,8 @@ def analyze_project(path: Path, run_type: str = "full") -> dict[str, Any]:
         stack = adapter.analyze_stack(path) if adapter else {"framework": "unknown"}
         result["stack"] = stack
 
-        # Phase 2: Research
-        print(f"[{run_id}] Phase 2/5: Research...")
+        # Phase 2: source-backed research is not implemented in this engine.
+        print(f"[{run_id}] Phase 2/5: Research status...")
         research = research_stack(stack, project_data)
         result["research"] = research
 
@@ -207,6 +211,7 @@ def analyze_project(path: Path, run_type: str = "full") -> dict[str, Any]:
                         "run_id": run_id,
                         "project_id": project_id,
                         "stack_framework": stack.get("framework", "unknown"),
+                        "research_status": research["status"],
                     },
                     confidence="unavailable",
                     project_id=None,
@@ -241,7 +246,7 @@ def analyze_project(path: Path, run_type: str = "full") -> dict[str, Any]:
 
         # Phase 4: Bug Analysis
         print(f"[{run_id}] Phase 4/5: Bug Analysis...")
-        bugs = analyze_bugs(path, project_data, stack)
+        bugs = analyze_bugs(path, project_data, stack, project_id=project_id)
         result["bugs"] = bugs
 
         bugs_count = len(bugs.get("bugs", []))
