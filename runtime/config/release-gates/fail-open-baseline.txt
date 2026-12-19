@@ -3,10 +3,9 @@
 # Each line: <relative/path.py>|<line>|<bare-except-pass|falsy-return>
 # Regenerate with: py -m core.gates.fail_open_census --write-baseline
 
-control/analysis/audit.py|161|bare-except-pass
-control/analysis/audit.py|191|bare-except-pass
-control/analysis/bugs.py|185|bare-except-pass
-control/analysis/bugs.py|270|falsy-return
+control/analysis/audit.py|155|bare-except-pass
+control/analysis/audit.py|185|bare-except-pass
+control/analysis/bugs.py|253|falsy-return
 control/analysis/discovery.py|121|bare-except-pass
 control/analysis/discovery.py|134|bare-except-pass
 control/analysis/discovery.py|241|bare-except-pass
@@ -17,7 +16,6 @@ control/analysis/quality_scoring.py|164|falsy-return
 control/analysis/quality_scoring.py|216|bare-except-pass
 control/analysis/quality_scoring.py|235|bare-except-pass
 control/analysis/quality_scoring.py|54|falsy-return
-control/analysis/research.py|178|bare-except-pass
 control/analysis/security_patterns.py|240|falsy-return
 control/analysis/stacks/astro.py|48|bare-except-pass
 control/analysis/stacks/astro.py|73|bare-except-pass
@@ -53,7 +51,7 @@ control/analysis/stacks/nextjs.py|46|bare-except-pass
 control/analysis/stacks/nextjs.py|71|bare-except-pass
 control/analysis/stacks/python_generic.py|116|bare-except-pass
 control/analysis/stacks/python_generic.py|88|bare-except-pass
-control/analysis/synthesis.py|287|bare-except-pass
+control/analysis/synthesis.py|294|bare-except-pass
 control/context/compiler.py|306|bare-except-pass
 control/context/compiler.py|365|bare-except-pass
 control/context/compiler.py|381|bare-except-pass
@@ -588,8 +586,8 @@ core/work_orders/review_answers.py|206|falsy-return
 core/work_orders/review_answers.py|460|falsy-return
 core/work_orders/review_answers.py|469|falsy-return
 core/work_orders/review_rules.py|269|falsy-return
-core/work_orders/start_brief.py|167|bare-except-pass
-core/work_orders/start_brief.py|179|bare-except-pass
+core/work_orders/start_brief.py|172|bare-except-pass
+core/work_orders/start_brief.py|184|bare-except-pass
 core/work_orders/start_main.py|256|bare-except-pass
 core/work_orders/start_main.py|268|bare-except-pass
 core/work_orders/start_main.py|320|bare-except-pass
@@ -623,7 +621,7 @@ interfaces/cli/commands/integrate.py|341|bare-except-pass
 interfaces/cli/commands/prd.py|63|falsy-return
 interfaces/cli/commands/project.py|969|bare-except-pass
 interfaces/cli/commands/prove.py|198|bare-except-pass
-interfaces/cli/commands/review.py|614|falsy-return
+interfaces/cli/commands/review.py|637|falsy-return
 interfaces/cli/commands/system_dashboard.py|190|bare-except-pass
 interfaces/cli/commands/system_dashboard.py|196|bare-except-pass
 interfaces/cli/contract_atlas_lifecycle_gate.py|139|falsy-return
