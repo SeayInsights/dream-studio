@@ -7,6 +7,7 @@ import pytest
 from control.analysis.bugs import _store_bugs, analyze_bugs
 from control.analysis.engine import analyze_project
 from control.analysis.research import research_stack
+from control.analysis.synthesis import _generate_prd_content
 
 
 def test_unimplemented_analysis_modes_fail_before_registering_a_project(tmp_path: Path):
@@ -23,6 +24,26 @@ def test_stack_guidance_does_not_claim_fresh_research():
     assert report["verified_at"] is None
     assert report["best_practices"] == []
     assert "No current sources" in report["research_notes"]
+
+
+def test_prd_distinguishes_empty_completed_scan_from_missing_scan():
+    project = {"project_name": "Example"}
+    completed = _generate_prd_content("project-1", project, {}, None, None, {"bugs": []})
+    missing = _generate_prd_content("project-1", project, {}, None, None, None)
+    assert "Automated bug scan completed" in completed
+    assert "0 reported findings" in completed
+    assert "Bug Detection: Complete" in completed
+    assert "Automated bug analysis was not run" not in completed
+    assert "Automated bug analysis was not run" in missing
+    assert "Bug Detection: Not run" in missing
+
+
+def test_prd_exposes_unresearched_status():
+    content = _generate_prd_content(
+        "project-1", {"project_name": "Example"}, {},
+        research_stack({}, {}), None, {"bugs": []},
+    )
+    assert "Research Phase: Not researched; no current sources consulted" in content
 
 
 def test_a_todo_comment_is_not_reported_as_a_bug(tmp_path: Path, monkeypatch):

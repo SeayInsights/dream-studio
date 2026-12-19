@@ -17,7 +17,7 @@ def generate_prd(
     research: dict[str, Any] | None = None,
     audit: dict[str, Any] | None = None,
     bugs: dict[str, Any] | None = None,
-) -> Path:  # noqa: ARG001 (research/audit unused until Wave 3)
+) -> Path:  # noqa: ARG001 (audit unused until Wave 3)
     """
     Generate PRD from project analysis data.
 
@@ -25,7 +25,7 @@ def generate_prd(
         project_id: Unique project identifier
         project_data: Output from discover_project()
         stack: Stack analysis from adapter.analyze_stack()
-        research: Research findings (optional, Wave 3+)
+        research: Research status and findings, when available
         audit: Architecture audit (optional, Wave 3+)
         bugs: Bug detection results (optional, Wave 3+)
 
@@ -169,11 +169,12 @@ def _generate_prd_content(
 
     # Known Issues
     sections.append("## Known Issues\n")
-    if bugs and bugs.get("bugs"):
-        sections.append(f"**{len(bugs['bugs'])} bugs detected** (automated analysis)\n")
+    if bugs is not None:
+        detected_bugs = bugs.get("bugs") or []
+        sections.append(f"**Automated bug scan completed:** {len(detected_bugs)} reported findings.\n")
         # List critical/high bugs
-        critical = [b for b in bugs["bugs"] if b.get("severity") == "critical"]
-        high = [b for b in bugs["bugs"] if b.get("severity") == "high"]
+        critical = [b for b in detected_bugs if b.get("severity") == "critical"]
+        high = [b for b in detected_bugs if b.get("severity") == "high"]
 
         if critical:
             sections.append("### Critical Issues:")
@@ -187,7 +188,7 @@ def _generate_prd_content(
                 sections.append(f"- **{bug.get('file')}:{bug.get('line')}** - {bug.get('issue')}")
             sections.append("")
     else:
-        sections.append("No automated bug analysis available yet (Wave 3+).\n")
+        sections.append("Automated bug analysis was not run.\n")
 
     sections.append("---\n")
 
@@ -219,9 +220,13 @@ def _generate_prd_content(
     sections.append(f"- Analysis Run ID: {project_id}")
     sections.append(f"- Analysis Date: {timestamp}")
     sections.append("- Discovery Phase: ✓ Complete")
-    sections.append("- Research Phase: Pending (Wave 3)")
+    research_status = (research or {}).get("status", "not_run")
+    if research_status == "not_researched":
+        sections.append("- Research Phase: Not researched; no current sources consulted")
+    else:
+        sections.append(f"- Research Phase: {str(research_status).replace('_', ' ').capitalize()}")
     sections.append("- Audit Phase: Pending (Wave 3)")
-    sections.append("- Bug Detection: Pending (Wave 3)")
+    sections.append(f"- Bug Detection: {'Complete' if bugs is not None else 'Not run'}")
     sections.append("- Synthesis Phase: ✓ Complete\n")
 
     sections.append("**Source Files:**")
