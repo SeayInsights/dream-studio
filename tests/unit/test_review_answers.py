@@ -334,6 +334,8 @@ def test_cli_dispatch_passes_committed_paths_to_the_round_table(db, monkeypatch,
             cwd=project,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=True,
         ).stdout.strip()
     )
