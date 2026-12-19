@@ -359,7 +359,8 @@ def run_in_lane(
             raise RuntimeError(f"rebuilt {rebuilt}, expected dispatched image {image}")
     try:
         proc = subprocess.run(
-            ["docker", "run", "--rm", "--network", "none", image, "sh", "-c", command],
+            ["docker", "run", "--rm", "--pull", "never", "--network", "none", image,
+             "sh", "-c", command],
             capture_output=True,
             timeout=timeout,
             check=False,
@@ -375,10 +376,14 @@ def run_in_lane(
             "output_tail": text[-OUTPUT_TAIL_CHARS:],
         }
     out = (proc.stdout or b"") + (proc.stderr or b"")
+    docker_error = proc.returncode == 125 or (
+        proc.returncode in (126, 127) and (proc.stderr or b"").lstrip().startswith(b"docker:")
+    )
     return {
         "command": command,
-        "exit_code": proc.returncode,
+        "exit_code": None if docker_error else proc.returncode,
         "timed_out": False,
+        "docker_error": docker_error,
         "output_sha256": hashlib.sha256(out).hexdigest(),
         "output_tail": out.decode("utf-8", "replace")[-OUTPUT_TAIL_CHARS:],
     }
@@ -406,6 +411,8 @@ def verify_reproduction(
     run = runner(image, command)
     if run.get("timed_out"):
         return False, run, f"re-running it timed out after {RUN_TIMEOUT_S}s"
+    if run.get("docker_error"):
+        return False, run, "Docker could not run the reproduction"
     if run.get("exit_code") != reported:
         return (
             False,

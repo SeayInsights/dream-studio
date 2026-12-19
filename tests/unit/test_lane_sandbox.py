@@ -56,6 +56,21 @@ def test_a_timeout_is_neither_a_pass_nor_a_fail():
     assert not holds and "timed out" in reason
 
 
+def test_a_docker_failure_cannot_be_accepted_as_a_reported_exit_code(monkeypatch):
+    monkeypatch.setattr(lane_sandbox, "_image_exists", lambda tag: True)
+
+    def fail(cmd, **kwargs):
+        return subprocess.CompletedProcess(cmd, 125, b"", b"Unable to find image")
+
+    monkeypatch.setattr(lane_sandbox.subprocess, "run", fail)
+    holds, run, reason = verify_reproduction(
+        "ds-review:missing", {"command": "true", "exit_code": 125}
+    )
+    assert not holds and run["docker_error"]
+    assert run["exit_code"] is None
+    assert "Docker" in reason
+
+
 @pytest.mark.parametrize(
     "repro",
     [{"exit_code": 0}, {"command": "  ", "exit_code": 0}, {"command": "true", "exit_code": "0"}],
