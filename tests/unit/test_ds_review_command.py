@@ -44,6 +44,10 @@ def _args(**overrides) -> argparse.Namespace:
         "effort": None,
         "force_new_round": False,
         "coverage": False,
+        # The real parser always defines these two and the command reads them directly,
+        # so a Namespace that omits them is not one the parser could have produced.
+        "dispatch": False,
+        "work_order": None,
     }
     base.update(overrides)
     return argparse.Namespace(**base)
