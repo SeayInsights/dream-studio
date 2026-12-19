@@ -34,18 +34,19 @@ To install, run the project-intelligence build workflow.
 The error is re-raised to the caller.
 ```
 
-What a failed run leaves behind is its events, nothing else: `analysis.started`, one
-`analysis.*_completed` event for each phase that finished, and `analysis.failed` carrying
+An analysis can register the project before a later phase fails. A failed run can leave the
+project row, completed-phase events, and a PRD if the failure happened after synthesis.
+The event stream includes `analysis.started`, one `analysis.*_completed` event for each
+phase that finished, and `analysis.failed` carrying
 `run_id`, `project_id` and `error_message`. The engine writes them to the event spool
 (`~/.dream-studio/events/spool/`); they reach the database when `ds spool ingest` runs.
 Bugs are emitted as security findings (they reach `security_events` after `ds spool ingest`);
-violations and improvements are not stored, and the PRD is written during synthesis, so a run
-that failed in an earlier phase has none.
+violations and improvements are not stored. A run that failed before synthesis has no PRD.
 
 ## Run type
 
-`run_type` ("full", "targeted" or "incremental") is recorded in the `analysis.started` event.
-The engine does not validate it, so a misspelt value is not an error; it is only recorded.
+Only `run_type="full"` is supported. Unsupported values raise `ValueError` before project
+registration or an `analysis.started` event; they do not start a partial scan.
 
 ## Recovery Steps
 
