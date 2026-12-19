@@ -380,6 +380,42 @@ def test_cli_dispatch_reports_committed_scope_failure(db, monkeypatch, tmp_path,
     assert "ds review --dispatch: Git diff unavailable" in capsys.readouterr().err
 
 
+def test_cli_dispatch_builds_image_from_work_order_project(db, monkeypatch, tmp_path, capsys):
+    from core.gates import lane_sandbox
+    from interfaces.cli.commands import review as cli_review
+
+    project = _make_repo(tmp_path / "image-reviewed")
+    seen = {}
+    monkeypatch.setattr(lane_sandbox, "docker_available", _up)
+
+    def build(sha, *, repo_root):
+        seen["image_root"] = repo_root
+        return IMAGE
+
+    def record(*args, **kwargs):
+        seen["record_project_root"] = kwargs["project_root"]
+        return {"stored": True}
+
+    monkeypatch.setattr(lane_sandbox, "build_image", build)
+    monkeypatch.setattr(ra, "record_dispatch", record)
+    monkeypatch.setattr(cli_review, "_tree_is_dirty", lambda *_a: False)
+    args = argparse.Namespace(work_order=WO_ID, force_new_round=True, pr=None)
+    assert (
+        cli_review._dispatch(
+            args,
+            {"lanes": []},
+            ["src.py"],
+            db_path=db,
+            repo_root=REPO_ROOT,
+            change_root=project,
+            sha="a" * 40,
+        )
+        == 0
+    )
+    assert seen == {"image_root": project, "record_project_root": project}
+    assert '"stored": true' in capsys.readouterr().out
+
+
 def test_dispatch_review_round_corrects_a_mistagged_client_from_the_resolved_root(
     db, monkeypatch, tmp_path, fake_committed_paths
 ):
