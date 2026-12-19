@@ -49,9 +49,9 @@ def db(tmp_path):
     now = "2026-09-23T00:00:00+00:00"
     conn = sqlite3.connect(str(db))
     conn.execute(
-        "INSERT INTO business_projects (project_id, name, description, status, created_at,"
-        " updated_at) VALUES ('p','P','','active',?,?)",
-        (now, now),
+        "INSERT INTO business_projects (project_id, name, description, status, project_path,"
+        " created_at, updated_at) VALUES ('p','P','','active',?,?,?)",
+        (str(tmp_path), now, now),
     )
     conn.execute(
         "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title,"
@@ -74,7 +74,7 @@ def _review(db, answers):
         assignments=[{"reviewer": REVIEWER, "seat": "s", "lanes": ["lane-one"]}],
         ownership={REVIEWER: {"lane-one"}},
     )
-    record_answers(
+    recorded = record_answers(
         WO_ID,
         REVIEWER,
         answers,
@@ -83,6 +83,7 @@ def _review(db, answers):
         verify=_faithful,
         credential=_ISSUED.get(REVIEWER),
     )
+    assert len(recorded.get("accepted", [])) == len(answers), recorded
 
 
 def test_a_branch_whose_work_order_was_never_reviewed_cannot_push(db):
