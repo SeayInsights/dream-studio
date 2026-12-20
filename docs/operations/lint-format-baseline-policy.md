@@ -262,8 +262,11 @@ the proof that release-gate validation did not mutate the active installed DB.
 GitHub Actions should stay lightweight by default:
 
 - `.github/workflows/ci.yml` runs PR smoke only.
-- `.github/workflows/full-ci.yml` runs `ci_gate.py` manually with
-  `workflow_dispatch`.
+- `.github/workflows/full-ci.yml` runs `ci_gate.py` on every push to `main` and
+  manually with `workflow_dispatch`. It spreads the test suite across parallel
+  runners (slices of the test files, plus one job for the other checks) rather than
+  running it as one sequence, so the work is divided, not reduced: each job pays its
+  own dependency install.
 - `.github/workflows/release-validation.yml` runs release evidence manually or
   on explicit release tags.
 - local `ci_gate.py` remains the heavy release gate.
