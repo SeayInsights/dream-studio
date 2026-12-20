@@ -32,7 +32,9 @@ ENGINE_TESTS = 4
 
 def _job() -> dict:
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    return workflow["jobs"]["full-ci"]
+    # The step lives in the `gates` job: `tests` runs the suite in slices and `full-ci` only
+    # aggregates, so neither is a place a real container could be started.
+    return workflow["jobs"]["gates"]
 
 
 def _lane_steps(job: dict) -> list[dict]:
@@ -64,11 +66,11 @@ def test_full_ci_runs_the_lane_engine_tests_in_exactly_one_blocking_step():
     assert "||" not in step["run"] and "true" not in argv, "the exit code must reach the runner"
 
 
-def test_the_step_runs_before_the_parity_gate_so_a_red_gate_cannot_hide_it():
+def test_the_step_runs_before_the_release_gates_so_a_red_gate_cannot_hide_it():
     names = [s.get("name") for s in _job()["steps"]]
-    assert "Run local parity release gate" in names
+    assert "Run the remaining release gates" in names
     lane = [i for i, s in enumerate(_job()["steps"]) if LANE_TESTS in str(s.get("run", ""))]
-    assert lane and lane[0] < names.index("Run local parity release gate")
+    assert lane and lane[0] < names.index("Run the remaining release gates")
 
 
 def _collect(*marker_args: str) -> list[str]:

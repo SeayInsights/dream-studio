@@ -36,6 +36,18 @@ def _lane_ids() -> set[str]:
     return {lane["id"] for lane in data["lanes"]}
 
 
+def test_recorded_review_refuses_a_failed_committed_diff(monkeypatch, tmp_path):
+    import subprocess
+
+    monkeypatch.setattr(
+        round_table.subprocess,
+        "run",
+        lambda *_args, **_kwargs: subprocess.CompletedProcess([], 128, "", "bad revision"),
+    )
+    with pytest.raises(RuntimeError, match="cannot determine committed review paths"):
+        round_table.changed_paths(tmp_path, commit="a" * 40, base="b" * 40)
+
+
 # ── the fail-open the first convening found ─────────────────────────────────
 
 

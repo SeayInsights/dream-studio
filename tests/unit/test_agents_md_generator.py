@@ -61,6 +61,8 @@ def test_generates_valid_agents_md_with_routing():
     assert "Pack-Based Routing" in content
     assert "| Pack | Skill | Mode keywords |" in content
     assert "`ds-core`" in content and "`ds-quality`" in content
+    assert "Use the host tool's skill invocation" in content
+    assert 'Skill(skill="ds-<pack>"' not in content
 
     # Work-order types section — the canonical 10-type set.
     assert "## Work Order Types" in content

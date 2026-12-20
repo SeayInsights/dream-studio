@@ -58,8 +58,8 @@ def authority(tmp_path):
     conn = sqlite3.connect(str(db))
     conn.execute(
         "INSERT INTO business_projects (project_id, name, description, status,"
-        " created_at, updated_at) VALUES (?,?,?,?,?,?)",
-        (project_id, "P", "", "active", now, now),
+        " project_path, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
+        (project_id, "P", "", "active", str(tmp_path), now, now),
     )
     conn.execute(
         "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title,"
@@ -83,7 +83,7 @@ def _review(db, wo_id, answers):
         db_path=db,
         ownership=OWNED,
     )
-    record_answers(
+    recorded = record_answers(
         wo_id,
         REVIEWER,
         answers,
@@ -92,6 +92,7 @@ def _review(db, wo_id, answers):
         verify=_faithful,
         credential=_ISSUED.get(REVIEWER),
     )
+    assert len(recorded.get("accepted", [])) == len(answers), recorded
 
 
 def _close(tmp_path, db, wo_id, *, force):

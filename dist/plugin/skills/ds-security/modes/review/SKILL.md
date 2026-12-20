@@ -45,9 +45,8 @@ based on the question being asked, not habit:
   description (`architecture-review`), or a dedicated CVE analyst for a dependency manifest
   (`dependency-audit`) — and synthesizes their signals with an any-reject rule (one HIGH or
   CRITICAL from any analyst = BLOCKED; never a weighted average). Opus synthesis for
-  `architecture-review`, mechanical verdict otherwise. Merged in from `quality:pr-security-scan`
-  (2026-09-27 skill-fleet audit) because it duplicated this skill's purpose while using a
-  genuinely different mechanism — see `core-imports.md`.
+  `architecture-review`, mechanical verdict otherwise. See `core-imports.md` for why it
+  is a sub-mode of this skill.
 
 Each sub-mode's exclusions, precedents, and confidence policy apply ONLY to that sub-mode —
 `diff`'s 18 hard-exclusions (rate limiting, audit logging, hardening measures, outdated
