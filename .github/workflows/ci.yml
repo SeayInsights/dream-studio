@@ -31,9 +31,16 @@ jobs:
     # actually carried this fix (35955405941) measured the real number instead: 71m51s
     # for the impact step alone, 78m18s for the whole windows-latest job, both under 90
     # but by only ~12 minutes -- real margin, not the generous margin the projection
-    # implied. If a future run needs more, the fix is real parallelization
-    # (pytest-xdist), not another blind bump -- this repo has now bumped this number
-    # four times.
+    # implied. The fix that comment named is in: the impact step runs the selection as
+    # up to four pytest processes at once (`--jobs auto`, see impact_tests_gate.py). Measured
+    # on one selection -- 814 files, a change to tests/conftest.py, which makes every test an
+    # impact test -- sequential against parallel, same commit:
+    #     ubuntu    31.1 min -> 7.8   (4.0x)
+    #     macos     28.2 min -> 13.9  (2.0x)
+    #     windows   60.1 min -> 30.5  (2.0x; the whole job 65.7 -> 33.9)
+    # Windows and macOS do not scale with the process count the way Linux does, so this is a
+    # halving there, not a quartering. 90 stays: it is a guard against a hang, and the
+    # worst case measured is now a third of it.
     timeout-minutes: 90
     strategy:
       fail-fast: false
