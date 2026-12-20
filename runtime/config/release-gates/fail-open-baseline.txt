@@ -3,10 +3,9 @@
 # Each line: <relative/path.py>|<line>|<bare-except-pass|falsy-return>
 # Regenerate with: py -m core.gates.fail_open_census --write-baseline
 
-control/analysis/audit.py|161|bare-except-pass
-control/analysis/audit.py|191|bare-except-pass
-control/analysis/bugs.py|185|bare-except-pass
-control/analysis/bugs.py|270|falsy-return
+control/analysis/audit.py|155|bare-except-pass
+control/analysis/audit.py|185|bare-except-pass
+control/analysis/bugs.py|253|falsy-return
 control/analysis/discovery.py|121|bare-except-pass
 control/analysis/discovery.py|134|bare-except-pass
 control/analysis/discovery.py|241|bare-except-pass
@@ -17,7 +16,6 @@ control/analysis/quality_scoring.py|164|falsy-return
 control/analysis/quality_scoring.py|216|bare-except-pass
 control/analysis/quality_scoring.py|235|bare-except-pass
 control/analysis/quality_scoring.py|54|falsy-return
-control/analysis/research.py|178|bare-except-pass
 control/analysis/security_patterns.py|240|falsy-return
 control/analysis/stacks/astro.py|48|bare-except-pass
 control/analysis/stacks/astro.py|73|bare-except-pass
@@ -53,7 +51,7 @@ control/analysis/stacks/nextjs.py|46|bare-except-pass
 control/analysis/stacks/nextjs.py|71|bare-except-pass
 control/analysis/stacks/python_generic.py|116|bare-except-pass
 control/analysis/stacks/python_generic.py|88|bare-except-pass
-control/analysis/synthesis.py|287|bare-except-pass
+control/analysis/synthesis.py|294|bare-except-pass
 control/context/compiler.py|306|bare-except-pass
 control/context/compiler.py|365|bare-except-pass
 control/context/compiler.py|381|bare-except-pass
@@ -208,7 +206,7 @@ core/eval/baseline.py|42|falsy-return
 core/eval/baseline.py|46|falsy-return
 core/eval/events.py|43|falsy-return
 core/eval/friction.py|180|falsy-return
-core/eval/runner_outcome.py|126|bare-except-pass
+core/eval/runner_outcome.py|137|bare-except-pass
 core/event_store/connection.py|138|falsy-return
 core/event_store/connection.py|163|falsy-return
 core/event_store/connection.py|90|bare-except-pass
@@ -298,7 +296,7 @@ core/findings/mutations.py|256|bare-except-pass
 core/gates/blast_radius.py|625|falsy-return
 core/gates/brief_currency.py|73|falsy-return
 core/gates/brief_currency.py|83|falsy-return
-core/gates/bypass_event.py|40|bare-except-pass
+core/gates/bypass_event.py|109|bare-except-pass
 core/gates/change_impact.py|67|falsy-return
 core/gates/deterministic_evidence.py|314|falsy-return
 core/gates/deterministic_evidence.py|808|falsy-return
@@ -312,10 +310,10 @@ core/gates/hanging_detectors.py|85|falsy-return
 core/gates/instruction_commands.py|147|falsy-return
 core/gates/merge_readiness.py|250|falsy-return
 core/gates/merge_readiness.py|266|falsy-return
-core/gates/migration_risk.py|119|falsy-return
-core/gates/pre_push.py|229|falsy-return
-core/gates/pre_push.py|335|falsy-return
-core/gates/pre_push.py|471|bare-except-pass
+core/gates/migration_risk.py|124|falsy-return
+core/gates/pre_push.py|231|falsy-return
+core/gates/pre_push.py|337|falsy-return
+core/gates/pre_push.py|483|bare-except-pass
 core/gates/registry.py|91|falsy-return
 core/gates/revert_commit_format.py|50|falsy-return
 core/gates/security_scan.py|122|falsy-return
@@ -330,10 +328,10 @@ core/graph/query_analysis.py|229|falsy-return
 core/graph/query_analysis.py|288|falsy-return
 core/health/doctor_checks.py|36|falsy-return
 core/health/doctor_main.py|251|bare-except-pass
-core/health/doctor_skill_sync.py|165|falsy-return
-core/health/doctor_skill_sync.py|169|falsy-return
-core/health/doctor_skill_sync.py|230|falsy-return
-core/health/doctor_skill_sync.py|260|falsy-return
+core/health/doctor_skill_sync.py|187|falsy-return
+core/health/doctor_skill_sync.py|191|falsy-return
+core/health/doctor_skill_sync.py|252|falsy-return
+core/health/doctor_skill_sync.py|282|falsy-return
 core/health/main_ci.py|110|falsy-return
 core/health/main_ci.py|122|falsy-return
 core/health/main_ci.py|152|bare-except-pass
@@ -537,11 +535,11 @@ core/work_orders/close_gates.py|217|bare-except-pass
 core/work_orders/close_gates.py|773|falsy-return
 core/work_orders/close_gates.py|788|falsy-return
 core/work_orders/close_gates.py|852|falsy-return
-core/work_orders/close_main.py|1109|bare-except-pass
-core/work_orders/close_main.py|1139|bare-except-pass
-core/work_orders/close_main.py|1232|bare-except-pass
-core/work_orders/close_main.py|1251|bare-except-pass
-core/work_orders/close_main.py|1345|bare-except-pass
+core/work_orders/close_main.py|1120|bare-except-pass
+core/work_orders/close_main.py|1150|bare-except-pass
+core/work_orders/close_main.py|1243|bare-except-pass
+core/work_orders/close_main.py|1262|bare-except-pass
+core/work_orders/close_main.py|1356|bare-except-pass
 core/work_orders/close_main.py|309|falsy-return
 core/work_orders/close_main.py|415|falsy-return
 core/work_orders/close_main.py|422|falsy-return
@@ -588,8 +586,8 @@ core/work_orders/review_answers.py|206|falsy-return
 core/work_orders/review_answers.py|460|falsy-return
 core/work_orders/review_answers.py|469|falsy-return
 core/work_orders/review_rules.py|269|falsy-return
-core/work_orders/start_brief.py|167|bare-except-pass
-core/work_orders/start_brief.py|179|bare-except-pass
+core/work_orders/start_brief.py|172|bare-except-pass
+core/work_orders/start_brief.py|184|bare-except-pass
 core/work_orders/start_main.py|256|bare-except-pass
 core/work_orders/start_main.py|268|bare-except-pass
 core/work_orders/start_main.py|320|bare-except-pass
@@ -597,7 +595,7 @@ core/work_orders/start_main.py|38|bare-except-pass
 core/work_orders/start_shared.py|56|falsy-return
 core/work_orders/structural_invariants.py|100|falsy-return
 core/work_orders/verify_db.py|92|falsy-return
-core/work_orders/verify_executor.py|437|bare-except-pass
+core/work_orders/verify_executor.py|445|bare-except-pass
 core/work_orders/verify_gaps.py|435|falsy-return
 core/work_orders/verify_gaps.py|548|falsy-return
 core/work_orders/verify_gaps.py|791|falsy-return
@@ -613,7 +611,7 @@ core/work_orders/verify_persist.py|112|bare-except-pass
 core/work_orders/verify_persist.py|205|bare-except-pass
 core/work_orders/verify_persist.py|47|bare-except-pass
 core/work_orders/verify_persist.py|79|bare-except-pass
-interfaces/cli/_gate_review_context.py|92|falsy-return
+interfaces/cli/_gate_review_context.py|114|falsy-return
 interfaces/cli/build_adapters.py|40|falsy-return
 interfaces/cli/build_adapters.py|95|falsy-return
 interfaces/cli/cli_utils.py|66|bare-except-pass
@@ -623,12 +621,12 @@ interfaces/cli/commands/integrate.py|341|bare-except-pass
 interfaces/cli/commands/prd.py|63|falsy-return
 interfaces/cli/commands/project.py|969|bare-except-pass
 interfaces/cli/commands/prove.py|198|bare-except-pass
-interfaces/cli/commands/review.py|614|falsy-return
+interfaces/cli/commands/review.py|664|falsy-return
 interfaces/cli/commands/system_dashboard.py|190|bare-except-pass
 interfaces/cli/commands/system_dashboard.py|196|bare-except-pass
 interfaces/cli/contract_atlas_lifecycle_gate.py|139|falsy-return
 interfaces/cli/contract_atlas_lifecycle_gate.py|157|falsy-return
-interfaces/cli/contract_docs_drift_gate.py|205|falsy-return
+interfaces/cli/contract_docs_drift_gate.py|216|falsy-return
 interfaces/cli/ds_analytics/git_harvester.py|22|falsy-return
 interfaces/cli/ds_analytics/harvester.py|46|falsy-return
 interfaces/cli/ds_dashboard.py|100|bare-except-pass

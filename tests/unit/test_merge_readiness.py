@@ -42,8 +42,9 @@ def _wo(db: Path) -> str:
     conn = sqlite3.connect(str(db))
     conn.execute(
         "INSERT INTO business_projects"
-        " (project_id, name, description, status, created_at, updated_at) VALUES (?,?,?,?,?,?)",
-        (project_id, "P", "", "active", now, now),
+        " (project_id, name, description, status, project_path, created_at, updated_at)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (project_id, "P", "", "active", str(db.parent.parent), now, now),
     )
     conn.execute(
         "INSERT INTO business_work_orders"
@@ -116,7 +117,7 @@ def _clear_lane_review(db, wo_id):
         assignments=[{"reviewer": reviewer, "seat": "s", "lanes": ["lane-one"]}],
         ownership={reviewer: {"lane-one"}},
     )
-    record_answers(
+    recorded = record_answers(
         wo_id,
         reviewer,
         [
@@ -131,6 +132,7 @@ def _clear_lane_review(db, wo_id):
         verify=lambda image, repro: (True, {"exit_code": repro["exit_code"]}, "ok"),
         credential=issued["credentials"][reviewer],
     )
+    assert recorded["complete"], recorded
 
 
 def test_a_passing_verdict_with_a_clear_lane_review_is_ready(db):

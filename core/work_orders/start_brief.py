@@ -49,6 +49,7 @@ def read_work_order_brief(
             "project_id": str,
             "project_name": str,
             "project_description": str | None,     # the prompt above that
+            "module_boundary": list[str],          # declared source paths, if any
             "marker_project_id": str | None,
             "pending_tasks": list[{"title": str, "acceptance_criteria": str | None}],
             "brief_locked": dict | None,   # locked brief fields if UI type
@@ -86,6 +87,10 @@ def read_work_order_brief(
         # one description, so an executor was handed the name of the work and never the
         # statement of it.
         wo_id, title, wo_status, wo_type, milestone_id, project_id, description = wo_row
+
+        from runtime.lib.enforcement import boundary_globs
+
+        module_boundary = boundary_globs(description or "")
 
         if not wo_type:
             return {"ok": False, "error": "Work order has no type assigned"}
@@ -239,6 +244,7 @@ def read_work_order_brief(
         "project_id": project_id,
         "project_name": project_name,
         "project_description": project_description,
+        "module_boundary": module_boundary,
         "marker_project_id": marker_project_id,
         "pending_tasks": pending_tasks,
         "brief_locked": brief_locked,

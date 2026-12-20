@@ -32,8 +32,8 @@ Break an approved spec into executable steps with dependencies, order, and accep
 ## Templates
 
 **Locations**: 
-- `skills/plan/templates/plan-template.md` — Implementation strategy and architecture
-- `skills/plan/templates/tasks-template.md` — Atomic task breakdown with dependencies
+- `templates/plan-template.md` — Implementation strategy and architecture
+- `templates/tasks-template.md` — Atomic task breakdown with dependencies
 
 Use these templates to structure your plan:
 - **Plan template** provides: Technical context, project structure, complexity tracking, requirements traceability
@@ -67,7 +67,7 @@ Use these templates to structure your plan:
 - Activate if: 4+ tasks, distinct requirements, user request, or audit trail needed
 - Skip if: 3 or fewer tasks, prototype work, or single-file bug fix
 
-**When active:** Create `.planning/traceability.yaml` and include Requirements table in plan
+**When active:** Author `traceability.yaml` to the docstore (`ds files write "traceability.yaml" --category planning`) and include Requirements table in plan
 **When inactive:** Use simplified plan format, do NOT create traceability.yaml
 
 ## Plan format — Full (traceability active)
@@ -81,17 +81,14 @@ Include: Requirements table with TR-IDs, task list with "Implements" field, summ
 **See:** ../../format.md — Numbered task list, summary table
 
 Include: Task list without "Implements" field, summary table without TR-ID column
-| 2 | ... | 1 | medium |
-```
 
 ## Example Usage
 
 ```
 Input: "plan: user-auth" (after approved spec)
 
-Output: .planning/specs/user-auth/
-├── plan.md — Technical context, React 19 + Cloudflare Workers + D1
-│   (tasks persisted to SQLite — query with `ds work-order tasks <id>`)
+Output: docstore specs/user-auth/plan.md — Technical context, React 19 + Cloudflare Workers + D1
+(tasks persisted to SQLite — query with `ds work-order tasks <id>`)
 
 Tasks persisted to business_tasks with [P] markers for parallelization:
 - T004 [P] [US1] Create User model in src/models/user.ts
@@ -100,9 +97,9 @@ Tasks persisted to business_tasks with [P] markers for parallelization:
 ```
 
 ## Output
-- Plan document at `.planning/specs/<topic>/plan.md` (always)
+- Plan document in the docstore as `specs/<topic>/plan.md` (always)
 - Tasks persisted to SQLite `business_tasks` via `create_task()` per task (always, unless tasks already exist)
-- Traceability registry at `.planning/traceability.yaml` (only when traceability active)
+- Traceability registry in the docstore as `traceability.yaml` (only when traceability active)
 
 ## Next in pipeline
 → `build` (execute the plan)
