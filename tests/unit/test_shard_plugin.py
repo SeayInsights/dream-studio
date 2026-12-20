@@ -7,7 +7,11 @@ pytest hook that applies it, and the workflow that runs the slices and must go r
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -27,6 +31,7 @@ from interfaces.cli.ci_gate import CHECKS, select_checks
 
 _REPO = Path(__file__).resolve().parents[2]
 _WORKFLOW = _REPO / ".github" / "workflows" / "full-ci.yml"
+_CI_GATE = _REPO / "interfaces" / "cli" / "ci_gate.py"
 
 
 # --------------------------------------------------------------------------- parse_shard
@@ -190,6 +195,54 @@ def test_a_shard_adds_the_plugin_and_the_environment_to_the_test_check_only() ->
 def test_flags_that_would_run_nothing_or_the_wrong_thing_are_refused(kwargs: dict) -> None:
     with pytest.raises(ValueError):
         select_checks(**kwargs)
+
+
+def _run_ci_gate_as_the_workflow_does(tmp_path: Path, *args: str) -> subprocess.CompletedProcess:
+    """`python interfaces/cli/ci_gate.py ...` from a bare interpreter, as a runner starts it.
+
+    sys.path[0] is then interfaces/cli, so `core` is importable only if the script puts the repo
+    root there itself. `-S` drops site-packages (a developer's editable install would otherwise
+    hide that), and PYTHONPATH is removed for the same reason. The first sharded Full CI run
+    failed on six runners with `ModuleNotFoundError: No module named 'core'` because every
+    other test imported ci_gate under pytest, where the repo root is already on the path.
+    """
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}
+    return subprocess.run(
+        [sys.executable, "-S", str(_CI_GATE), *args],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def test_a_shard_can_be_selected_when_ci_gate_runs_as_a_script(tmp_path: Path) -> None:
+    result = _run_ci_gate_as_the_workflow_does(
+        tmp_path, "--only", "test", "--shard", "2/6", "--dry-run"
+    )
+
+    assert result.returncode == 0, result.stderr
+    (check,) = json.loads(result.stdout)["checks"]
+    assert check["name"] == "test"
+    assert check["command"][-2:] == ["-p", shard_plugin.__name__]
+    assert check["env"] == {ENV_VAR: "2/6"}
+
+
+def test_the_gates_job_selection_works_when_ci_gate_runs_as_a_script(tmp_path: Path) -> None:
+    result = _run_ci_gate_as_the_workflow_does(tmp_path, "--skip", "test", "--dry-run")
+
+    assert result.returncode == 0, result.stderr
+    names = [check["name"] for check in json.loads(result.stdout)["checks"]]
+    assert names == [name for name, _ in CHECKS if name != "test"]
+
+
+def test_a_bad_flag_exits_2_and_runs_nothing_when_ci_gate_runs_as_a_script(tmp_path: Path) -> None:
+    for args in (("--only", "tests"), ("--only", "test", "--shard", "0/6")):
+        result = _run_ci_gate_as_the_workflow_does(tmp_path, *args, "--dry-run")
+        assert result.returncode == 2, (args, result.stdout, result.stderr)
+        assert result.stdout.strip() == ""
 
 
 # --------------------------------------------------------------------------- the workflow

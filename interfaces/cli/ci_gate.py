@@ -25,6 +25,10 @@ import tempfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+# Run as `python interfaces/cli/ci_gate.py`, sys.path[0] is interfaces/cli and `core` is not
+# importable. The other gate scripts here make the same insertion for the same reason.
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 _PYTHON = sys.executable
 
@@ -264,6 +268,11 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         metavar="I/N",
         help="run only the I-th of N slices of the test files (needs the test check)",
     )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the selected checks, commands and environment, and run nothing",
+    )
     return parser.parse_args(argv)
 
 
@@ -274,6 +283,11 @@ def main(argv: list[str] | None = None) -> None:
     except ValueError as exc:
         print(f"ci_gate: {exc}", file=sys.stderr)
         sys.exit(2)
+
+    if args.dry_run:
+        plan = [{"name": n, "command": c, "env": e} for n, c, e in selected]
+        print(json.dumps({"dry_run": True, "checks": plan}, indent=2))
+        sys.exit(0)
 
     results = [run_check(name, cmd, extra_env) for name, cmd, extra_env in selected]
 
