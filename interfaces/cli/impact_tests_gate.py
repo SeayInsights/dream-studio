@@ -22,16 +22,26 @@ so the next one written is included without anyone editing this file.
 The union can never be empty: the sweep tests always run, so this step cannot go green
 by finding nothing to do. The environment comes from `ci_gate._isolated_test_env`, the
 one definition of how CI isolates a pytest run from the operator's home.
+
+``--jobs N`` runs the selection as N pytest processes at once instead of one, because the
+selection is the slow part of pr-smoke: on a change to ``tests/conftest.py`` every test is an
+impact test, and that took over 70 minutes on ``windows-latest``. Each file goes to exactly one
+process (:func:`partition`) and each process gets its own isolated environment, so they share
+nothing a sequential run did not already share with its one process. They run inside the one
+pr-smoke job, not as extra jobs, so the three required check names stay what they are.
 """
 
 from __future__ import annotations
 
+import argparse
 import fnmatch
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -243,7 +253,128 @@ def run_pytest(tests: list[str], env: dict[str, str] | None = None) -> int:
         Path(name).unlink(missing_ok=True)
 
 
-def main() -> int:
+def partition(tests: list[str], count: int, repo_root: Path | str = REPO_ROOT) -> list[list[str]]:
+    """Split ``tests`` into at most ``count`` groups: every file in exactly one, in selection order.
+
+    A pure function of the list and the file sizes on disk (size stands in for run time, as it
+    does for Full CI's slices, using the same assignment), so what runs where never depends on
+    a runner. A group is never empty and the groups never number more than the files.
+    """
+    from core.gates.shard_plugin import assign_shards
+
+    root = Path(repo_root)
+    count = max(1, min(count, len(tests)))
+    if count == 1:
+        return [list(tests)]
+
+    def weight(rel: str) -> int:
+        try:
+            return max((root / rel).stat().st_size, 1)
+        except OSError:
+            return 1
+
+    assignment = assign_shards({t: weight(t) for t in tests}, count)
+    groups: list[list[str]] = [[] for _ in range(count)]
+    for rel in tests:
+        groups[assignment[rel]].append(rel)
+    return groups
+
+
+def _write_selection(tests: list[str]) -> str:
+    fd, name = tempfile.mkstemp(prefix="impact-tests-", suffix=".args")
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(tests))
+    return name
+
+
+def run_pytest_parallel(tests: list[str], jobs: int, make_env: Callable[[], dict[str, str]]) -> int:
+    """Run ``tests`` as up to ``jobs`` pytest processes at once; non-zero if any of them fails.
+
+    ``make_env`` is called once PER PROCESS. ``_isolated_test_env`` makes a fresh home and a
+    fresh database directory each time, and ``tests/conftest.py`` makes a fresh session home in
+    every pytest process, so two processes never write into one home. Each process's output is
+    printed as it arrives, prefixed with its number, and its exit code is reported at the end.
+    """
+    groups = partition(tests, jobs)
+    if len(groups) == 1:
+        return run_pytest(tests, env=make_env())
+
+    total = len(groups)
+    lock = threading.Lock()
+    files: list[str] = []
+    processes: list[subprocess.Popen[str]] = []
+    pumps: list[threading.Thread] = []
+
+    def pump(index: int, process: subprocess.Popen[str]) -> None:
+        assert process.stdout is not None
+        for line in process.stdout:
+            with lock:
+                print(f"[{index}/{total}] {line}", end="" if line.endswith("\n") else "\n")
+                sys.stdout.flush()
+
+    try:
+        for index, group in enumerate(groups, 1):
+            name = _write_selection(group)
+            files.append(name)
+            process = subprocess.Popen(
+                [sys.executable, "-m", "pytest", f"@{name}", "-q"],
+                cwd=REPO_ROOT,
+                env=make_env(),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            processes.append(process)
+            thread = threading.Thread(target=pump, args=(index, process), daemon=True)
+            thread.start()
+            pumps.append(thread)
+        codes = [process.wait() for process in processes]
+        for thread in pumps:
+            thread.join()
+    finally:
+        for process in processes:
+            if process.poll() is None:
+                process.kill()
+            if process.stdout is not None:
+                process.stdout.close()
+        for name in files:
+            Path(name).unlink(missing_ok=True)
+
+    for index, (group, code) in enumerate(zip(groups, codes), 1):
+        print(f"[impact-tests] process {index}/{total}: {len(group)} file(s), exit code {code}")
+    return next((code for code in codes if code != 0), 0)
+
+
+def _jobs(value: str) -> int:
+    """``--jobs`` takes a count or ``auto`` (this machine's CPUs, at most four)."""
+    if value == "auto":
+        return max(1, min(4, os.cpu_count() or 1))
+    try:
+        count = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"--jobs takes a number or 'auto', got {value!r}"
+        ) from None
+    if count < 1:
+        raise argparse.ArgumentTypeError(f"--jobs must be at least 1, got {count}")
+    return count
+
+
+def _parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument(
+        "--jobs",
+        type=_jobs,
+        default=1,
+        help="run the selection as this many pytest processes at once (default 1), or 'auto'",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)  # a bad flag fails before any import or git call
     # The same resolution blast_radius uses, imported rather than restated: two gates that
     # disagree about what the diff is would report on two different pull requests.
     from core.gates.blast_radius import _resolve_diff_and_changed
@@ -288,7 +419,10 @@ def main() -> int:
         )
     sys.stdout.flush()
 
-    returncode = run_pytest(selection["tests"], env=_isolated_test_env())
+    if args.jobs > 1:
+        returncode = run_pytest_parallel(selection["tests"], args.jobs, _isolated_test_env)
+    else:
+        returncode = run_pytest(selection["tests"], env=_isolated_test_env())
     if returncode != 0:
         print()
         print("=" * 70)
