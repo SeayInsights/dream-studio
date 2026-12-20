@@ -124,7 +124,7 @@ gh pr merge <N> --squash --delete-branch
 | Workflow | Trigger | Platforms | Scope |
 |----------|---------|-----------|-------|
 | `ci.yml` (`pr-smoke`) | pull_request, manual | ubuntu + macos + windows | Docs drift, Contract Atlas, format, lint, focused gate tests, `cargo test` for the native hook crates (`runtime/hooks/{enqueue,enforce}-native`) when a PR's diff touches them. `fail-fast: false` |
-| `full-ci.yml` | push to main, manual | ubuntu-only | Full test suite, sharded across runners, plus the remaining release gates. Post-merge verification; the `full-ci` job is the one status. |
+| `full-ci.yml` | push to main, manual | ubuntu-only | Full test suite, sharded across runners, plus the remaining release gates and the four real-Docker review-lane sandbox tests (`pytest -m install_check tests/unit/test_lane_sandbox.py`, run in the `gates` job: an `install_check` is not collected by a default run, so they have their own step). Post-merge verification; the `full-ci` job is the one status. |
 | `release-validation.yml` | manual or `v*` tag | Release | Release-candidate evidence + release profile tests |
 | `validate-skills.yml` | PRs changing `skills/**` | ubuntu | Skill standards validation |
 
