@@ -526,6 +526,18 @@ def apply_mission_lane_client_gate(
     return out
 
 
+def committed_review_paths(
+    work_order_id: str, sha: str, change_root: Path, *, db_path: Path | None = None
+) -> list[str]:
+    """Paths actually present in the review image, using this work order's start commit."""
+    from core.gates.round_table import changed_paths
+    from core.work_orders.delivery_boundary import read_delivery_boundary
+
+    boundary = read_delivery_boundary(work_order_id, db_path=db_path) or {}
+    base = boundary.get("start_commit")
+    return changed_paths(change_root, commit=sha, base=base if isinstance(base, str) else None)
+
+
 def dispatch_review_round(
     work_order_id: str,
     *,
@@ -627,7 +639,8 @@ def dispatch_review_round(
         )
 
     sha = lane_sandbox.resolve_sha("HEAD", repo_root=change_root)
-    report = convene(repo_root=repo_root, change_root=change_root)
+    change_set = committed_review_paths(work_order_id, sha, change_root, db_path=db_path)
+    report = convene(repo_root=repo_root, change_root=change_root, paths=change_set)
     computed_assignments = assignments(report)
 
     # THE CLIENT GATE. mission-domain-consequence has no `scope:` in
@@ -667,7 +680,7 @@ def dispatch_review_round(
         work_order_id,
         sha=sha,
         image=image,
-        change_set="(local working tree)",
+        change_set=change_set,
         assignments=computed_assignments,
         db_path=db_path,
         project_root=change_root,
@@ -709,7 +722,21 @@ def run_review_command(
     ok, why_not = lane_sandbox.docker_available()
     if not ok:
         raise RuntimeError(why_not)
-    return lane_sandbox.run_in_lane(str(dispatch["image"]), command)
+    from core.work_orders.artifacts import _resolve_db
+    from core.work_orders.project_roots import resolve_project_roots
+
+    roots = resolve_project_roots(work_order_id, _resolve_db(db_path))
+    if roots.primary is None:
+        raise RuntimeError(f"no reviewable project root for {work_order_id!r}: {roots.describe()}")
+    run = lane_sandbox.run_in_lane(
+        str(dispatch["image"]), command, repo_root=roots.primary, sha=str(dispatch["sha"])
+    )
+    if run.get("docker_error"):
+        raise RuntimeError(
+            f"Docker could not run the review command in {dispatch['image']}: "
+            f"{run.get('output_tail', '').strip()}"
+        )
+    return run
 
 
 def lane_ownership(repo_root: Path | None = None) -> dict[Any, set[str]]:
@@ -1196,8 +1223,34 @@ def record_answers(
     from core.gates import lane_sandbox
 
     available = available or lane_sandbox.docker_available
-    verify = verify or lane_sandbox.verify_reproduction
-    ensure_image = ensure_image or lane_sandbox.build_image
+    if verify is None or ensure_image is None:
+        from core.work_orders.artifacts import _resolve_db
+        from core.work_orders.project_roots import resolve_project_roots
+
+        roots = resolve_project_roots(work_order_id, _resolve_db(db_path))
+        change_root = roots.primary
+        if change_root is None:
+            return {"refused_submission": f"no reviewable project root: {roots.describe()}"}
+        if verify is None:
+            current_image = str(dispatch["image"])
+            current_sha = str(dispatch["sha"])
+
+            def _run(image: str, command: str) -> dict[str, Any]:
+                return lane_sandbox.run_in_lane(
+                    image,
+                    command,
+                    repo_root=change_root,
+                    sha=current_sha if image == current_image else None,
+                )
+
+            def verify(image: str, reproduction: dict[str, Any]):
+                return lane_sandbox.verify_reproduction(image, reproduction, runner=_run)
+
+        if ensure_image is None:
+
+            def ensure_image(sha: str) -> str:
+                return lane_sandbox.build_image(sha, repo_root=change_root)
+
     ok, why_not = available()
     if not ok:
         return {
@@ -1206,6 +1259,12 @@ def record_answers(
                 " reproduction the door cannot run is a claim it would be taking on trust."
             )
         }
+
+    def checked_verify(image: str, reproduction: dict[str, Any]):
+        try:
+            return verify(image, reproduction)
+        except Exception as exc:  # noqa: BLE001 - an unrunnable image cannot prove a claim
+            return False, None, f"cannot run reproduction in {image}: {exc}"
 
     if method_requirements is None:
         method_requirements = lane_method_requirements(project_root)
@@ -1225,7 +1284,7 @@ def record_answers(
     for entry in accepted:
         repro = entry.get("reproduction")
         if entry["verdict"] in TESTED_VERDICTS:
-            holds, run, reason = verify(image, repro)
+            holds, run, reason = checked_verify(image, repro)
             if not holds:
                 refused.append({"lane": entry["lane"], "reason": reason, "run": run})
                 continue
@@ -1271,7 +1330,7 @@ def record_answers(
                         }
                     )
                     continue
-                now_ok, now_run, now_reason = verify(
+                now_ok, now_run, now_reason = checked_verify(
                     image, {"command": replacement, "exit_code": 0}
                 )
                 if not now_ok:
@@ -1286,7 +1345,7 @@ def record_answers(
                         }
                     )
                     continue
-                before_ok, before_run, _ = verify(
+                before_ok, before_run, _ = checked_verify(
                     before_image, {"command": replacement, "exit_code": 0}
                 )
                 if before_ok or before_run is None or before_run.get("timed_out"):
@@ -1325,7 +1384,9 @@ def record_answers(
                     }
                 )
                 continue
-            holds, run, reason = verify(image, {"command": found["command"], "exit_code": 0})
+            holds, run, reason = checked_verify(
+                image, {"command": found["command"], "exit_code": 0}
+            )
             if not holds:
                 refused.append(
                     {

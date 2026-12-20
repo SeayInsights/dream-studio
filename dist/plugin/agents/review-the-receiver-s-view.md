@@ -182,10 +182,10 @@ not clear until that lane has judged it. A
 
 **The defect looks like:** AI attribution trailers on commits, a personal absolute path in a shipped file, a required section missing from SECURITY.md, or an entry-point link that 404s.
 
-**It has happened:** dogfood-appliances#2's PII and personal paths shipping to contractors; demo#60's 404ing entry-point links. This repo removed five Co-Authored-By trailers from main on 2026-09-10 for exactly this reason.
+**It has happened:** PII and personal paths have shipped to contractors, entry-point links have 404ed, and AI attribution trailers have landed on main.
 
 **Governing standard:** Diataxis documentation framework, Keep a Changelog 1.1.0, SPDX licence identifiers. Argue a finding on the standard, not on seniority.
 
-**How this is answered, and why:** Every one of these is mechanically checkable and Dream Studio already gates most of them -- operator_absolute_path, docs-drift and the atlas-leak gate -- so the detector here is aggregation rather than new detection. Built as exactly that: the private-content half CALLS core.release.repo_publication_readiness, which owns PRIVATE_CONTENT_RULES, rather than carrying a second regex for the same rule -- the duplicate-rule shape the code-quality lane exists to refuse. Only the attribution check is new, because nothing else owned it: five Co-Authored-By trailers were removed from main by hand and nothing prevented the sixth. A first cut also asserted SECURITY.md section headings and failed this repo's own perfectly good SECURITY.md, so that clause is deferred rather than guessed at.
+**How this is answered, and why:** Every one of these is mechanically checkable and Dream Studio already gates most of them -- operator_absolute_path, docs-drift and the atlas-leak gate -- so the detector here is aggregation rather than new detection. Built as exactly that: the private-content half CALLS core.release.repo_publication_readiness, which owns PRIVATE_CONTENT_RULES, rather than carrying a second regex for the same rule -- the duplicate-rule shape the code-quality lane exists to refuse. Only the attribution check is new, because nothing else owned it.
 
 **Note:** this lane also has a detector. It runs mechanically; you answer what it cannot — whether the thing it measured is the thing that matters here.

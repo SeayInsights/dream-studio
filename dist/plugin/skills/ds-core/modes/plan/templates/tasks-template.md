@@ -5,7 +5,7 @@ description: "Task list template for feature implementation"
 
 # Tasks: [FEATURE NAME]
 
-**Input**: Design documents from `.planning/specs/[topic-name]/`
+**Input**: Design documents from the docstore, `specs/[topic-name]/` (`ds files read`)
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
 **Tests**: The examples below include test tasks. Tests are OPTIONAL - only include them if explicitly requested in the feature specification.
@@ -46,7 +46,7 @@ Adjust paths based on project type:
   - Tested independently
   - Delivered as an MVP increment
   
-  DO NOT keep these sample tasks in the generated tasks.md file.
+  DO NOT keep these sample tasks; tasks are persisted to SQLite (plan step 9), never written to a tasks.md file.
   ============================================================================
 -->
 
@@ -250,7 +250,7 @@ With multiple developers:
 
 **Execution via**: `ds-core build` skill
 
-**Task Tracking**: Use TaskCreate/TaskUpdate to track progress
+**Task Tracking**: Tasks live in SQLite (`ds work-order tasks <id>`)
 
 **Checkpoints**: Pause at each checkpoint to verify independently
 

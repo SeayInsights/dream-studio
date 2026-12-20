@@ -837,7 +837,19 @@ def close_work_order(
         _orig_symptom = meta.get("originating_symptom")
         _symptom_checks: list[dict[str, Any]] = []
         if _orig_symptom:
-            _sym_failure = _check_originating_symptom(_orig_symptom, db_path)
+            # THE WORK ORDER'S OWN REPOSITORY, for the check AND for the detail shown
+            # beside it. This call used to pass no root, so a symptom TEST-CHECK ran
+            # with pytest in whatever directory ds was started in, in a project that
+            # declares its own runner (.dream-studio/standards.yml): exit 1 whatever the
+            # code did, and the only way out was --force. The detail call below already
+            # resolved the root, so the gate and the evidence disagreed about where the
+            # work order lives.
+            from .verify_executor import resolve_project_root as _rpr
+
+            _symptom_root = _rpr(work_order_id, db_path) or source_root
+            _sym_failure = _check_originating_symptom(
+                _orig_symptom, db_path, project_root=_symptom_root
+            )
             if _sym_failure:
                 gate_failures.append(_sym_failure)
             elif not symptom_has_executable_check(_orig_symptom):
@@ -855,13 +867,12 @@ def close_work_order(
                 )
             try:
                 from .close_gates import symptom_check_detail
-                from .verify_executor import resolve_project_root as _rpr
 
                 _symptom_checks = symptom_check_detail(
                     _orig_symptom,
                     db_path,
                     work_order_id=work_order_id,
-                    project_root=_rpr(work_order_id, db_path) or source_root,
+                    project_root=_symptom_root,
                     title=title,
                 )
             except Exception:
