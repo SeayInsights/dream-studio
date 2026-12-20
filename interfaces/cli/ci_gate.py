@@ -253,7 +253,13 @@ def select_checks(
 
         parse_shard(shard)  # reject a malformed spec here, not after a runner has started
         return [
-            (n, c + ["-p", _SHARD_PLUGIN], {ENV_VAR: shard}) if n == "test" else (n, c, {})
+            # --durations: each slice reports where its time went, so a slice that runs long
+            # can be explained from its own log instead of guessed at.
+            (
+                (n, c + ["--durations=25", "-p", _SHARD_PLUGIN], {ENV_VAR: shard})
+                if n == "test"
+                else (n, c, {})
+            )
             for n, c in selected
         ]
     return [(n, c, {}) for n, c in selected]
