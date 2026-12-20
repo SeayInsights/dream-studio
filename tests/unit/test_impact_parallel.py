@@ -229,6 +229,8 @@ def test_the_gate_runs_as_a_script_with_jobs_without_importing_through_pytest():
         cwd=str(REPO_ROOT.parent),
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         env={k: v for k, v in os.environ.items() if k not in ("PYTHONPATH",)},
         check=False,
     )
