@@ -87,7 +87,7 @@ gh api repos/{owner}/{repo}/branches/main/protection
 ## Version Notes
 
 - **Artifact actions**: `actions/upload-artifact` is on v7 and `actions/download-artifact` on v8 (both node24). v3 was deprecated Nov 2024 and switched off 2025-01-30 -- treat any v3 pin as broken. These move fast; re-check the current major rather than trusting this line.
-- **Action runtimes**: Node 20 is removed from GitHub runners on 2026-09-23 (Node 24 has been the default since 2026-06-16). Every v4-era action (checkout, setup-node, cache, configure-aws-credentials) declares `node20` -- move to the node24 majors (checkout v5+, setup-node v7, cache v5+) before that date.
+- **Action runtimes**: Node 20 was removed from GitHub runners on 2026-09-23 (Node 24 has been the default since 2026-06-16). Every v4-era action (checkout, setup-node, cache, configure-aws-credentials) declares `node20` -- treat any such pin as broken and use the node24 majors (checkout v5+, setup-node v7, cache v5+).
 - **OIDC with AWS**: use `aws-actions/configure-aws-credentials` v6+ (current major, node24).
 - **Docker BuildKit**: enabled by default in Docker 23.0+; no need to set `DOCKER_BUILDKIT=1` explicitly on current Docker Desktop.
 - **actions/cache** (v6 current): 10GB per repo at no cost, expandable pay-as-you-go on Pro/Team/Enterprise since Nov 2025. LRU eviction is evaluated hourly (was daily) once over the limit; entries unused for 7+ days are evicted regardless of size.

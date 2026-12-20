@@ -1,4 +1,4 @@
-"""Work-order start: read brief, write context.md, mutate to in_progress — facade.
+"""Work-order start: read brief, store context, mutate to in_progress — facade.
 
 This module replaces the monolithic `_work_order_start` handler that lived in
 `interfaces/cli/ds.py`. It decomposes the work into three pure functions so
@@ -12,15 +12,13 @@ the CLI subprocess:
     decide whether the start is allowed.
 
 - `write_work_order_context(brief_data, planning_root, now)`
-    Pure markdown generator. Takes the dict from `read_work_order_brief` and
-    writes `<planning_root>/work-orders/<wo_id>/context.md`. Returns the
-    written path.
+    Renders the brief and stores it as an authority artifact. Returns None.
 
 - `start_work_order(work_order_id=, accept_no_brief=False, source_root=,
                     dream_studio_home=, planning_root=, brief_data=None)`
     Composer. Reads (or accepts pre-read) brief data, enforces the
     no-brief-for-UI guard via `accept_no_brief`, enforces the
-    milestone-ordering guard, writes context.md, updates the row to
+    milestone-ordering guard, stores context, updates the row to
     in_progress, emits the `work_order.started` spool event, and returns a
     result dict (with workflow info if the type declares one).
 

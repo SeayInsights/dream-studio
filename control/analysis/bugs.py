@@ -3,7 +3,13 @@ from typing import Any
 import re
 
 
-def analyze_bugs(path: Path, project_data: dict[str, Any], stack: dict[str, Any]) -> dict[str, Any]:
+def analyze_bugs(
+    path: Path,
+    project_data: dict[str, Any],
+    stack: dict[str, Any],
+    *,
+    project_id: str | None = None,
+) -> dict[str, Any]:
     """
     Analyze code for common bug patterns.
 
@@ -12,7 +18,6 @@ def analyze_bugs(path: Path, project_data: dict[str, Any], stack: dict[str, Any]
     - hardcoded_secret: API keys, passwords in code (type: security_flaw)
     - sql_injection: f-strings in SQL queries (type: security_flaw)
     - unused_import: imports never used (type: resource_leak)
-    - technical_debt_todo/fixme/hack: technical debt markers (type: logic_error)
 
     Note: "type" field maps to pi_bugs schema constraints (logic_error, security_flaw, resource_leak, etc.)
           "pattern" field stores the specific pattern detected (bare_except, sql_injection, etc.)
@@ -158,32 +163,8 @@ def analyze_bugs(path: Path, project_data: dict[str, Any], stack: dict[str, Any]
                         }
                     )
 
-            # 5. TODO/FIXME/HACK comments
-            debt_patterns = [(r"\bTODO\b", "TODO"), (r"\bFIXME\b", "FIXME"), (r"\bHACK\b", "HACK")]
-            for i, line in enumerate(lines):
-                for pattern, marker_type in debt_patterns:
-                    if re.search(pattern, line, re.IGNORECASE):
-                        bugs.append(
-                            {
-                                "type": "logic_error",
-                                "pattern": f"technical_debt_{marker_type.lower()}",
-                                "category": "reliability",
-                                "severity": "low",
-                                "file": rel_path,
-                                "line": i + 1,
-                                "issue": f"{marker_type} marker found",
-                                "description": f"Technical debt marker: {marker_type}",
-                                "proof": line.strip()[:100],
-                                "impact": "Indicates incomplete or temporary solution",
-                                "fix_recommendation": "Address the TODO/FIXME or remove if no longer relevant",
-                                "effort_estimate": None,
-                                "likelihood": 0.5,
-                                "risk_score": 0.5 * 0.2,
-                            }
-                        )
-
-        except Exception:
-            pass
+        except Exception as exc:
+            raise RuntimeError(f"could not analyze {file_path}: {exc}") from exc
 
     # Count by severity
     severity_counts = {"critical": 0, "high": 0, "medium": 0, "low": 0}
@@ -192,7 +173,7 @@ def analyze_bugs(path: Path, project_data: dict[str, Any], stack: dict[str, Any]
         severity_counts[severity] = severity_counts.get(severity, 0) + 1
 
     # Store in database
-    _store_bugs(bugs)
+    _store_bugs(bugs, project_id=project_id)
 
     return {
         "bugs": bugs,
@@ -218,7 +199,7 @@ def _should_skip(file_path: Path) -> bool:
     return any(pattern in str(file_path) for pattern in skip_patterns)
 
 
-def _store_bugs(bugs: list[dict]) -> None:
+def _store_bugs(bugs: list[dict], *, project_id: str | None = None) -> None:
     """Persist analysis findings to the canonical findings store.
 
     pi_bugs was dropped (migration 084) and superseded by the security_events
@@ -234,10 +215,12 @@ def _store_bugs(bugs: list[dict]) -> None:
         line_num = bug.get("line", 0)
         pattern = bug.get("pattern", bug.get("type", ""))
         bug_id = f"bug-{abs(hash(f'{file_path}:{line_num}:{pattern}'))}"
-        _emit_security_bug_telemetry(bug, bug_id)
+        _emit_security_bug_telemetry(bug, bug_id, project_id=project_id)
 
 
-def _emit_security_bug_telemetry(bug: dict[str, Any], bug_id: str) -> None:
+def _emit_security_bug_telemetry(
+    bug: dict[str, Any], bug_id: str, *, project_id: str | None = None
+) -> None:
     """Persist one analysis finding to the canonical findings store.
 
     Emits a finding via emit_security_finding (→ security_events) for ANY
@@ -261,7 +244,7 @@ def _emit_security_bug_telemetry(bug: dict[str, Any], bug_id: str) -> None:
             scan_id="control-analysis-bugs",
             introduced_by_skill_id="ds-quality",
             context=TelemetryContext(
-                project_id="dream-studio",
+                project_id=project_id,
                 source_refs=("control/analysis/bugs.py",),
                 evidence_refs=(f"analysis-bug:{bug_id}",),
             ),

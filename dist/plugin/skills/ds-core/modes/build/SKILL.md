@@ -17,8 +17,7 @@ dream_studio:
 
 ## Before you start
 Read `gotchas.yml` in this directory before every invocation.
-If the project has `.planning/GOTCHAS.md` — read it before starting.
-If the project has `.planning/CONSTITUTION.md` — read it before starting.
+If the docstore has `GOTCHAS.md` or `CONSTITUTION.md` (`ds files read "<name>"`) — read them before starting.
 
 ## Pre-flight Intelligence
 Before dispatching any task, query the registry for relevant context:
@@ -71,10 +70,10 @@ Dispatch fresh subagent per task with isolated context.
 3. This is informational only — does not block the build
 4. Purpose: recently-added gotchas reflect the latest lessons learned; surfacing them here prevents repeating recent mistakes
 
-If `.planning/GOTCHAS.md` exists, read it now. If `.planning/CONSTITUTION.md` exists, read it now. These contain known failure patterns and architectural decisions that must constrain every task in the build.
+If the docstore `GOTCHAS.md` exists, read it now. If the docstore `CONSTITUTION.md` exists, read it now. These contain known failure patterns and architectural decisions that must constrain every task in the build.
 Read the plan file ONCE. Extract ALL tasks with full text. Don't re-read the plan per task.
 
-**⛔ STOP gate:** If the project has 5+ files AND `.planning/CONSTITUTION.md` or `.planning/GOTCHAS.md` are missing — STOP. Run `ds-quality harden` first to scaffold these files. A build without a constitution is building blind.
+**⛔ STOP gate:** If the project has 5+ files AND the docstore documents `CONSTITUTION.md` or `GOTCHAS.md` are missing — STOP. Run `ds-quality harden` first to create them. A build without a constitution is building blind.
 
 ### Step 1: Dependency analysis
 **See:** ../../orchestration.md — Dependency analysis for parallel execution
@@ -112,7 +111,7 @@ Group tasks into waves based on dependencies. Independent tasks within a wave MA
    - Without TR-IDs: `feat(task-3): implement login form`
 
 6. **Update traceability** (conditional) — See: ../../traceability.md — Update TR-ID with commit
-   - Check if `.planning/traceability.yaml` exists
+   - Check if the docstore `traceability.yaml` exists (`ds files read "traceability.yaml"`)
    - If exists: validate → update commits + status → re-validate
    - If doesn't exist or invalid: skip
 

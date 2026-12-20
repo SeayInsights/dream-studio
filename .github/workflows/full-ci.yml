@@ -16,11 +16,23 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# The suite used to run as one sequential pytest on one runner: ~28 minutes, nearly all of it
+# the `test` check. It now runs as slices of the test files on separate runners (separate
+# machines, so each keeps its own session home -- see core/gates/shard_plugin.py for why this
+# is not pytest-xdist) next to a job for every other check. The count lives in the matrix list
+# below and nowhere else: each slice reads it back as strategy.job-total.
+#
+# `full-ci` at the bottom is the one status a reader needs. It is what github_pr_cicd_gate
+# names as an optional check, and it fails unless every slice and the gates job succeeded.
 jobs:
-  full-ci:
-    name: full-ci
+  tests:
+    name: tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
 
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +49,45 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-dev.txt
 
-      - name: Run local parity release gate
-        run: python interfaces/cli/ci_gate.py
+      - name: Run this slice of the test suite
+        run: python interfaces/cli/ci_gate.py --only test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
+  gates:
+    name: gates (every check except the test suite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Run the remaining release gates
+        run: python interfaces/cli/ci_gate.py --skip test
+
+  full-ci:
+    name: full-ci
+    needs: [tests, gates]
+    # always(): a failed slice must reach this job and fail it, not leave it skipped. A skipped
+    # job reports as neither success nor failure, and a reader of the run would see no red.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every slice and the gates job to have passed
+        run: |
+          echo "tests: ${{ needs.tests.result }}"
+          echo "gates: ${{ needs.gates.result }}"
+          test "${{ needs.tests.result }}" = "success"
+          test "${{ needs.gates.result }}" = "success"

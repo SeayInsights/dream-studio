@@ -95,57 +95,68 @@ class TestEscalationConfig:
 # ── SkillDispatcher.launch() integration tests ────────────────────────────
 
 
+@pytest.fixture(scope="module")
+def repo_launch():
+    """One launch audit of this repository, shared by the tests that only read it.
+
+    ``launch`` scans the whole repository (about half a minute on a CI runner), and nine
+    tests asserted a different property of the same result by scanning it again each time.
+    Tests that pass a different ``service_type`` still run their own launch.
+    """
+    return SkillDispatcher.launch(REPO_ROOT)
+
+
 class TestSkillDispatcherLaunch:
-    def test_launch_dream_studio_clean_returns_launch_result(self):
-        result = SkillDispatcher.launch(REPO_ROOT)
+    def test_launch_dream_studio_clean_returns_launch_result(self, repo_launch):
+        result = repo_launch
         assert isinstance(result, LaunchResult)
         assert result.verdict in ("LAUNCH_READY", "LAUNCH_WARNING", "LAUNCH_BLOCKED")
 
-    def test_launch_dream_studio_clean_service_type_is_developer_tool(self):
+    def test_launch_dream_studio_clean_service_type_is_developer_tool(self, repo_launch):
         """dream-studio-clean must be detected as developer-tool (has interfaces/cli/)."""
-        result = SkillDispatcher.launch(REPO_ROOT)
+        result = repo_launch
         assert result.service_type == "developer-tool", (
             f"Expected developer-tool, got {result.service_type}. "
             "interfaces/cli/ is the primary CLI signal."
         )
 
-    def test_launch_dream_studio_clean_pl001_not_in_blocking(self):
+    def test_launch_dream_studio_clean_pl001_not_in_blocking(self, repo_launch):
         """pl-001 must NOT block on developer-tool (silent rule)."""
-        result = SkillDispatcher.launch(REPO_ROOT)
+        result = repo_launch
         pl001_blocking = [f for f in result.blocking_findings if f.rule_id == "pl-001"]
         assert not pl001_blocking, (
             "pl-001 (Terms of Service) should be SILENT on developer-tool, "
             f"but appeared in blocking: {pl001_blocking}"
         )
 
-    def test_launch_dream_studio_clean_pl009_blocks(self):
+    def test_launch_dream_studio_clean_pl009_blocks(self, repo_launch):
         """pl-009 (non-semver tags) must LAUNCH_BLOCKED on developer-tool."""
-        result = SkillDispatcher.launch(REPO_ROOT)
+        result = repo_launch
         pl009_blocking = [f for f in result.blocking_findings if f.rule_id == "pl-009"]
         assert pl009_blocking, (
             "pl-009 should block: dream-studio-clean uses ph-X.Y.Z tags (not semver). "
             f"blocking_findings has: {[f.rule_id for f in result.blocking_findings]}"
         )
 
-    def test_launch_dream_studio_clean_is_blocked(self):
+    def test_launch_dream_studio_clean_is_blocked(self, repo_launch):
         """dream-studio-clean should be LAUNCH_BLOCKED (pl-009 non-semver tags)."""
-        result = SkillDispatcher.launch(REPO_ROOT)
+        result = repo_launch
         assert (
             result.verdict == "LAUNCH_BLOCKED"
         ), f"Expected LAUNCH_BLOCKED (pl-009), got {result.verdict}"
 
-    def test_launch_audit_result_populated(self):
+    def test_launch_audit_result_populated(self, repo_launch):
         """.launch() must populate audit_result with full audit findings."""
-        result = SkillDispatcher.launch(REPO_ROOT)
+        result = repo_launch
         assert isinstance(result.audit_result, AuditResult)
         assert (
             len(result.audit_result.findings) > 0
         ), "audit_result.findings should be populated — .launch() calls .audit() internally"
 
-    def test_launch_audit_findings_match_standalone_audit(self):
+    def test_launch_audit_findings_match_standalone_audit(self, repo_launch):
         """Findings from .launch() underlying audit == findings from .audit() standalone."""
         audit_standalone = SkillDispatcher.audit(REPO_ROOT)
-        launch_result = SkillDispatcher.launch(REPO_ROOT)
+        launch_result = repo_launch
         standalone_hashes = frozenset(f.finding_hash for f in audit_standalone.findings)
         launch_audit_hashes = frozenset(f.finding_hash for f in launch_result.audit_result.findings)
         assert (
@@ -162,15 +173,15 @@ class TestSkillDispatcherLaunch:
             "(no Terms of Service in dream-studio-clean)"
         )
 
-    def test_launch_token_cost_reported(self):
+    def test_launch_token_cost_reported(self, repo_launch):
         """Token cost must be in LaunchResult (roadmap exit criterion)."""
-        result = SkillDispatcher.launch(REPO_ROOT)
+        result = repo_launch
         assert result.tokens_consumed >= 0
         # tokens_consumed should equal audit_result.total_tokens_estimated
         assert result.tokens_consumed == result.audit_result.total_tokens_estimated
 
-    def test_launch_summary_includes_verdict_and_service_type(self):
-        result = SkillDispatcher.launch(REPO_ROOT)
+    def test_launch_summary_includes_verdict_and_service_type(self, repo_launch):
+        result = repo_launch
         assert result.verdict in result.launch_summary
         assert result.service_type in result.launch_summary
 

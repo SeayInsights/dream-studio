@@ -146,7 +146,7 @@ def test_eval_continue(patched_paths, tmp_path: Path) -> None:
 
 
 def test_eval_start_wo(patched_paths, tmp_path: Path) -> None:
-    """start_work_order() writes context.md; content references skills, not CLI commands."""
+    """start_work_order() stores context in authority with supported CLI commands."""
     from core.work_orders.start import start_work_order
 
     result = start_work_order(
@@ -163,9 +163,9 @@ def test_eval_start_wo(patched_paths, tmp_path: Path) -> None:
     assert result["context_in_authority"] is True
     content = get_wo_artifact(WO_DOCS_ID, "context", db_path=tmp_path / "studio.db")
     assert content is not None, "context was not stored in the authority"
-    assert "DREAM STUDIO ENFORCEMENT" in content
-    assert "ds-workorder:execute" in content
-    assert "ds-workorder:close" in content
+    assert "DREAM STUDIO WORK ORDER" in content
+    assert "ds work-order task-done" in content
+    assert "ds work-order close" in content
 
 
 # ── eval_task_done ────────────────────────────────────────────────────────────
