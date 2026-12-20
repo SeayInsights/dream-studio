@@ -86,7 +86,7 @@ jobs:
       - name: Run the impact set
         env:
           DREAM_STUDIO_BASE_REF: origin/${{ github.base_ref || 'main' }}
-        run: python interfaces/cli/impact_tests_gate.py
+        run: python interfaces/cli/impact_tests_gate.py --jobs auto
 
       - name: Dashboard truth gate
         run: python -m interfaces.cli.ds doctor dashboard-truth
