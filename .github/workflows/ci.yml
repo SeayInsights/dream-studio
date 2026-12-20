@@ -138,8 +138,8 @@ jobs:
 
       - name: Dependency vulnerability scan
         continue-on-error: true
-        # Accepted dev-only transitive CVEs (via semgrep's click~=8.1.8 / mcp==1.23.3 /
-        # pyjwt~=2.13.0 pins; unfloorable without breaking the Windows install or
+        # Accepted dev-only transitive CVEs (via semgrep's click~=8.1.8 / mcp==1.29.0 /
+        # wcmatch~=8 / pyjwt~=2.13.0 pins; unfloorable without breaking the Windows install or
         # reintroducing the mcp/click CVEs -- see _ACCEPTED_DEV_CVES's own comment).
         # Kept in sync with the blocking Full-CI security gate in
         # interfaces/cli/ci_gate.py (_ACCEPTED_DEV_CVES).
@@ -154,6 +154,9 @@ jobs:
           --ignore-vuln CVE-2026-102270 --ignore-vuln CVE-2026-102271
           --ignore-vuln CVE-2026-102272 --ignore-vuln CVE-2026-102273
           --ignore-vuln CVE-2026-102274 --ignore-vuln CVE-2026-101918
+          --ignore-vuln CVE-2026-116685 --ignore-vuln CVE-2026-116684
+          --ignore-vuln CVE-2026-116686 --ignore-vuln CVE-2026-115563
+          --ignore-vuln CVE-2026-132276
 
       - name: Stock Windows Store-alias state
         if: runner.os == 'Windows'

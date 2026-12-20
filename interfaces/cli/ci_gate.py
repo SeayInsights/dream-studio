@@ -43,6 +43,14 @@ _PYTHON = sys.executable
 # reintroducing the four CVEs immediately above. Zero production imports of the
 # third-party `mcp` package anywhere in this repo (grepped) -- reachable only
 # through semgrep's own dev-time linting, same as the rest of this list.
+#
+# The four newer mcp CVEs and the wcmatch one were published after the list above
+# and failed Full CI on main from 2026-12-15. Confirmed against PyPI on 2026-12-19:
+# semgrep 1.190.0 (the latest) still resolves mcp==1.29.0, and every semgrep release
+# from 1.130.0 through 1.190.0 pins wcmatch to the 8.x line, so `wcmatch>=11.2` has
+# no resolution at all. Asking for `mcp>=1.30.0` resolves only by backtracking semgrep
+# to 1.136.0, the same trap as the pyjwt note above. Zero imports of `wcmatch` in
+# this repo either, and neither package is a declared dependency.
 _ACCEPTED_DEV_CVES = (
     "CVE-2026-52870",  # mcp (fixed 1.27.2) — via semgrep
     "CVE-2026-52869",  # mcp (fixed 1.27.2) — via semgrep
@@ -61,6 +69,11 @@ _ACCEPTED_DEV_CVES = (
     "CVE-2026-102273",  # pyjwt (fixed 2.14.0) — via semgrep
     "CVE-2026-102274",  # pyjwt (fixed 2.14.0) — via semgrep
     "CVE-2026-101918",  # pyjwt (fixed 2.15.0) — via semgrep; disclosed after the other 11
+    "CVE-2026-116685",  # mcp (fixed 1.30.0, 2.2.0) — via semgrep, which hard-pins mcp==1.29.0
+    "CVE-2026-116684",  # mcp (fixed 1.30.0, 2.2.0) — via semgrep, which hard-pins mcp==1.29.0
+    "CVE-2026-116686",  # mcp (fixed 1.30.0, 2.2.0) — via semgrep, which hard-pins mcp==1.29.0
+    "CVE-2026-115563",  # mcp (fixed 1.30.0, 2.2.0) — via semgrep, which hard-pins mcp==1.29.0
+    "CVE-2026-132276",  # wcmatch (fixed 11.2) — via semgrep, which pins wcmatch to the 8.x line
 )
 
 _PIP_AUDIT_IGNORES = [arg for cve in _ACCEPTED_DEV_CVES for arg in ("--ignore-vuln", cve)]
