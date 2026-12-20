@@ -7,10 +7,16 @@ If ANTHROPIC_API_KEY is set, appends a non-blocking advisory review step.
 Usage:
     py interfaces/cli/ci_gate.py
     make ci-gate
+
+Full CI splits this across runners so the suite does not run as one 28-minute sequence:
+    py interfaces/cli/ci_gate.py --only test --shard 2/6   # one sixth of the test files
+    py interfaces/cli/ci_gate.py --skip test               # every other check
+With no flags it runs every check, exactly as before.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -159,8 +165,10 @@ def _extract_failing_tests(output: str) -> list[str]:
     return result
 
 
-def run_check(name: str, cmd: list[str]) -> dict:
+def run_check(name: str, cmd: list[str], extra_env: dict[str, str] | None = None) -> dict:
     env = _isolated_test_env() if name == "test" else _isolated_check_env()
+    if extra_env:
+        env.update(extra_env)
     try:
         result = subprocess.run(
             cmd,
@@ -203,10 +211,74 @@ def run_advisory() -> dict | None:
         return {"name": "advisory_review", "passed": True, "output": f"skipped: {e}"}
 
 
-def main() -> None:
-    results = [run_check(name, cmd) for name, cmd in CHECKS]
+_SHARD_PLUGIN = "core.gates.shard_plugin"
 
-    advisory = run_advisory()
+
+def _names(raw: str | None) -> list[str]:
+    return [part.strip() for part in (raw or "").split(",") if part.strip()]
+
+
+def select_checks(
+    only: str | None = None,
+    skip: str | None = None,
+    shard: str | None = None,
+) -> list[tuple[str, list[str], dict[str, str]]]:
+    """The ``(name, command, extra_env)`` triples to run for these flags.
+
+    A name that matches no check is an error, never an empty selection: a typo in a workflow
+    (``--only tests``) would otherwise run nothing and report green.
+    """
+    known = [name for name, _ in CHECKS]
+    wanted, dropped = _names(only), _names(skip)
+    if only is not None and skip is not None:
+        raise ValueError("--only and --skip cannot be combined")
+    for name in wanted + dropped:
+        if name not in known:
+            raise ValueError(f"unknown check {name!r}; the checks are: {', '.join(known)}")
+    if only is not None and not wanted:
+        raise ValueError("--only names no check")
+
+    selected = [(n, c) for n, c in CHECKS if (n in wanted if wanted else n not in dropped)]
+    if not selected:
+        raise ValueError("these flags leave no check to run")
+
+    if shard is not None:
+        if "test" not in [n for n, _ in selected]:
+            raise ValueError("--shard applies to the test check, which these flags do not run")
+        from core.gates.shard_plugin import ENV_VAR, parse_shard
+
+        parse_shard(shard)  # reject a malformed spec here, not after a runner has started
+        return [
+            (n, c + ["-p", _SHARD_PLUGIN], {ENV_VAR: shard}) if n == "test" else (n, c, {})
+            for n, c in selected
+        ]
+    return [(n, c, {}) for n, c in selected]
+
+
+def _parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run the CI gate checks and report JSON.")
+    parser.add_argument("--only", help="comma-separated checks to run, and nothing else")
+    parser.add_argument("--skip", help="comma-separated checks to leave out")
+    parser.add_argument(
+        "--shard",
+        metavar="I/N",
+        help="run only the I-th of N slices of the test files (needs the test check)",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = _parse_args(argv)
+    try:
+        selected = select_checks(args.only, args.skip, args.shard)
+    except ValueError as exc:
+        print(f"ci_gate: {exc}", file=sys.stderr)
+        sys.exit(2)
+
+    results = [run_check(name, cmd, extra_env) for name, cmd, extra_env in selected]
+
+    # A shard is one slice of one check; the advisory review belongs to the whole run.
+    advisory = run_advisory() if args.shard is None else None
     if advisory:
         results.append(advisory)
 
@@ -222,6 +294,7 @@ def main() -> None:
 
     output = {
         "status": "pass" if overall else "fail",
+        **({"shard": args.shard} if args.shard else {}),
         "checks": [{**r, "output": (r["output"] or "")[-2000:]} for r in results],
     }
     print(json.dumps(output, indent=2))
