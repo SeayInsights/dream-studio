@@ -108,7 +108,7 @@ gh pr merge <N> --squash --delete-branch
 | Workflow | Trigger | Platforms | Scope |
 |----------|---------|-----------|-------|
 | `ci.yml` (`pr-smoke`) | pull_request, manual | ubuntu + macos + windows | Docs drift, Contract Atlas, format, lint, focused gate tests, `cargo test` for the native hook crates (`runtime/hooks/{enqueue,enforce}-native`) when a PR's diff touches them. `fail-fast: false` |
-| `full-ci.yml` | push to main, manual | ubuntu-only | Full test suite + coverage. Post-merge verification. |
+| `full-ci.yml` | push to main, manual | ubuntu-only | Full test suite, sharded across runners, plus the remaining release gates. Post-merge verification; the `full-ci` job is the one status. |
 | `release-validation.yml` | manual or `v*` tag | Release | Release-candidate evidence + release profile tests |
 | `validate-skills.yml` | PRs changing `skills/**` | ubuntu | Skill standards validation |
 
