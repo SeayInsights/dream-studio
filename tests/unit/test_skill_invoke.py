@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
+import pytest
 
 
 from interfaces.cli.ds import main
@@ -10,6 +13,36 @@ from interfaces.cli.ds import main
 NOW = "2026-05-16T00:00:00+00:00"
 MARKER_PROJECT_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 WO_ID = "cccccccc-cccc-cccc-cccc-cccccccccccc"
+
+
+@pytest.fixture(autouse=True)
+def selected_catalog(tmp_path: Path, monkeypatch):
+    """Exercise the CLI with selected content without depending on a sibling checkout."""
+    catalog = tmp_path / "catalog"
+    packs = {
+        "core": (
+            "think",
+            "plan",
+            "build",
+            "review",
+            "verify",
+            "ship",
+            "handoff",
+            "recap",
+            "explain",
+        ),
+        "security": ("scan",),
+        "code-health": ("debug",),
+    }
+    lines = ["schema_version: 2", "packs:"]
+    for pack, modes in packs.items():
+        lines.extend((f"  {pack}:", f"    modes: [{', '.join(modes)}]"))
+        for mode in modes:
+            card = catalog / "canonical" / "skills" / pack / "modes" / mode / "SKILL.md"
+            card.parent.mkdir(parents=True, exist_ok=True)
+            card.write_text(f"# {pack}:{mode}\n", encoding="utf-8")
+    (catalog / "packs.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
 
 
 def _invoke(tmp_path, monkeypatch, specifier, extra=None):
