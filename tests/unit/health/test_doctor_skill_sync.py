@@ -264,12 +264,12 @@ def test_check_skills_installed_returns_sync_fields_on_empty_path(tmp_path: Path
         assert result[field] == []
 
 
-def test_check_skills_installed_preserves_legacy_keys(tmp_path: Path) -> None:
-    """Existing callers depending on total_expected/installed/missing keep working."""
+def test_check_skills_installed_has_no_requirement_without_catalog(tmp_path: Path) -> None:
+    """An optional catalog does not become a required bootstrap skill."""
     claude_dir = tmp_path / "claude_dir"
     (claude_dir / "skills" / "ds-bootstrap").mkdir(parents=True)
     (claude_dir / "skills" / "ds-bootstrap" / "SKILL.md").write_text("x", encoding="utf-8")
     result = _check_skills_installed(claude_dir, source_root=None)
-    assert result["total_expected"] == 1
-    assert result["installed"] == 1
+    assert result["total_expected"] == 0
+    assert result["installed"] == 0
     assert result["missing"] == []

@@ -129,7 +129,7 @@ def _build_routing_table(
     header = (
         "### Pack-Based Routing\n\n"
         "Each pack is one skill with modes. Use the host tool's skill invocation when "
-        "available. Without one, read `dist/plugin/skills/ds-<pack>/SKILL.md` and its "
+        "available. Without one, read the installed catalog's `ds-<pack>/SKILL.md` and its "
         "selected mode instructions. If the user's message matches a keyword, invoke "
         "that pack and mode.\n\n"
         "| Pack | Skill | Mode keywords |\n"
