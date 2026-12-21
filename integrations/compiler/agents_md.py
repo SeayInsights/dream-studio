@@ -72,9 +72,10 @@ Projection source:
 - optional installed agent and skill catalog
 - file-backed evidence under the operator-local Dream Studio meta store
 
-When the user's intent matches a Dream Studio skill, invoke that skill before any
-built-in behavior. Match on the routing keywords below.
 """
+
+_SKILL_GUIDANCE = """When the user's intent matches an installed catalog skill, invoke that
+skill before built-in behavior. Match on the routing keywords below.\n"""
 
 #: Header for the CONTRIBUTOR file at the repository root (`build_repo_agents_md`).
 _HEADER = """\
@@ -267,6 +268,8 @@ def _rules_section(rules_path: Path | None = None) -> str:
 def build_agents_md(
     canonical_root: Path | None = None,
     packs_yaml_path: Path | None = None,
+    *,
+    include_catalog_routing: bool = True,
 ) -> str:
     """The OPERATOR projection: routing, work-order types and close gates.
 
@@ -283,12 +286,13 @@ def build_agents_md(
     root = canonical_root if canonical_root is not None else (catalog or _REPO_ROOT) / "canonical"
     packs = packs_yaml_path if packs_yaml_path is not None else (catalog or _REPO_ROOT) / "packs.yaml"
 
-    routing_table = _build_routing_table(root, packs)
+    routing_table = _build_routing_table(root, packs) if include_catalog_routing else None
 
     sections = [
         _GENERATED_NOTICE,
         _OPERATOR_HEADER.rstrip(),
-        "## Skill Routing\n\n" + routing_table.rstrip(),
+        (_SKILL_GUIDANCE + "\n## Skill Routing\n\n" + routing_table.rstrip())
+        if routing_table is not None else "",
         _wo_types_section(packs).rstrip(),
         _gates_section().rstrip(),
         _AUTHORITY_RULES.rstrip(),
