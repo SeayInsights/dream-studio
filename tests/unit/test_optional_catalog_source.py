@@ -147,3 +147,30 @@ def test_compiler_and_installer_read_external_catalog(monkeypatch, tmp_path: Pat
     targets = {op.target.as_posix() for op in installer.plan().ops}
     assert any(path.endswith("/skills/ds-sample/SKILL.md") for path in targets)
     assert any(path.endswith("/agents/sample-agent.md") for path in targets)
+
+
+def test_no_catalog_does_not_prune_prior_managed_skills(monkeypatch, tmp_path: Path) -> None:
+    import core.config.catalog as catalog
+    from integrations.installer.claude_code_installer import ClaudeCodeInstaller
+    from integrations.manifest import write_manifest
+
+    monkeypatch.setattr(catalog, "content_root", lambda _root: None)
+    config_root = tmp_path / "claude"
+    old_skill = config_root / "skills" / "ds-sample" / "SKILL.md"
+    old_skill.parent.mkdir(parents=True)
+    old_skill.write_text("Previously installed skill.\n", encoding="utf-8")
+    ds_home = tmp_path / "studio-home"
+    write_manifest(
+        "claude_code",
+        {"files": [{"path": str(old_skill), "operation": "create"}]},
+        ds_home,
+        config_root,
+    )
+    installer = ClaudeCodeInstaller(
+        config_root=config_root,
+        ds_home=ds_home,
+        scope="project",
+        hook_mode="module",
+        skip_hook_install=True,
+    )
+    assert not any(op.op == "delete" and op.target == old_skill for op in installer.plan().ops)
