@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from typing import Iterable
 
 from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
+from core.verified_runs.contract import ContractReport, Gap
 from core.verified_runs.duplicates import DuplicateReport
 from core.verified_runs.evidence import (
     EvidenceTreeMismatch,
@@ -28,6 +29,7 @@ from core.verified_runs.evidence import (
     verify_event_log,
 )
 from core.verified_runs.isolation import PromotionRequest
+from core.verified_runs.mutation import Effectiveness
 from core.verified_runs.pyfunctions import ChangeSet
 
 PASS, PASS_BY_EXCEPTION, FAIL, UNVERIFIED = "PASS", "PASS_BY_EXCEPTION", "FAIL", "UNVERIFIED"
@@ -227,6 +229,49 @@ def gate_duplicates(report: DuplicateReport | None) -> Gate:
         "pass",
         "no likely duplicate, or every flag resolved"
         + (f"; owner overrides: {', '.join(report.overrides)}" if report.overrides else ""),
+    )
+
+
+def gate_contracts(report: ContractReport | None, extra: Iterable[Gap] = ()) -> Gate:
+    """Contract, plan and mapped-test gaps (plus properties that could not be run) leave the run unverified."""
+    if report is None:
+        return Gate("contracts", "unverified", "behavior contracts were not checked", True)
+    gaps = [*report.gaps, *extra]
+    if not gaps:
+        return Gate(
+            "contracts",
+            "pass",
+            f"{len(report.checked)} function(s) have a contract, mapped tests and a plan",
+        )
+    shown = "; ".join(str(g) for g in gaps[:5]) + (
+        f"; and {len(gaps) - 5} more" if len(gaps) > 5 else ""
+    )
+    return Gate("contracts", "unverified", f"{len(gaps)} gap(s): {shown}", True)
+
+
+def gate_effectiveness(results: Iterable[Effectiveness]) -> Gate:
+    """A mapped test counts only if it failed on a deliberately broken version of its function."""
+    results = list(results)
+    broken = [r for r in results if r.status == "baseline_failed"]
+    if broken:
+        return Gate(
+            "test_effectiveness",
+            "fail",
+            "mapped tests fail on the unchanged function: " + ", ".join(r.function for r in broken),
+        )
+    weak = [r for r in results if r.status in ("ineffective", "no_mutants")]
+    if weak:
+        return Gate(
+            "test_effectiveness",
+            "unverified",
+            "mapped tests not shown able to fail for: "
+            + "; ".join(f"{r.function} ({r.detail})" for r in weak),
+            True,
+        )
+    return Gate(
+        "test_effectiveness",
+        "pass",
+        f"mapped tests failed on a broken version of each of {len(results)} function(s)",
     )
 
 
