@@ -43,7 +43,7 @@ py-modules = ["compat"]
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["core*", "runtime*", "interfaces*", "spool*", "projections*", "emitters*", "canonical*", "control*", "shared*", "guardrails*", "integrations*", "config", "config.*"]
-exclude = ["tests*", "docs*", ".planning*", ".audit*", "*.__pycache__", "*.tests", "*.tests.*"]
+exclude = ["tests*", "docs*", ".planning*", ".audit*", "canonical.skills*", "canonical.agents*", "*.__pycache__", "*.tests", "*.tests.*"]
 
 # Runtime data that lives INSIDE a package directory ships as package data. "*" covers
 # every package (namespace packages included, so canonical/skills/**, the migrations and
@@ -65,7 +65,6 @@ exclude = ["tests*", "docs*", ".planning*", ".audit*", "*.__pycache__", "*.tests
 # top-level packages already have generic names (core, config, runtime, shared).
 shipped-root-data = [
     "VERSION",
-    "packs.yaml",
     "config.yml",
     "docs/canonical/*.json",
     "docs/contracts/**/*",

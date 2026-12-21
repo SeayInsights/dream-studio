@@ -181,6 +181,7 @@ def test_wheel_carries_every_runtime_data_file(installed):
         and not rel.endswith(EXCLUDED_SUFFIXES)
         and rel.rsplit("/", 1)[-1] not in EXCLUDED_NAMES
         and "/tests/" not in f"/{rel}"  # test packages stay out of the wheel
+        and not rel.startswith(("canonical/skills/", "canonical/agents/"))
     ]
     expected += shipped_root_data(str(REPO))
     expected.append("compat.py")
@@ -192,11 +193,12 @@ def test_wheel_carries_every_runtime_data_file(installed):
         "core/event_store/migrations/.released_version",
         "docs/canonical/event_taxonomy_v1.json",
         "docs/canonical/canonical_event_v1_schema.json",
-        "packs.yaml",
         "VERSION",
         "config/__init__.py",
     ):
         assert must in names
+    assert "packs.yaml" not in names
+    assert not any(n.startswith(("canonical/skills/", "canonical/agents/")) for n in names)
 
 
 def test_installed_ds_help_runs(installed):
@@ -635,11 +637,8 @@ print(json.dumps({"code_root": str(code_root())}))
 """
 
 
-def test_the_self_install_projection_ships_the_security_scripts_and_they_run(installed):
-    """`ds self-install` installs this wheel and runs `integrate install` from it, so the
-    skills a user gets are what the INSTALLED app's installer writes. The security modes say
-    `<skill-dir>/templates/security/...`; that directory must exist on this channel too, and
-    the scripts must run from it with `py -I`, with no checkout and no `core` of the app."""
+def test_installed_studio_runs_without_optional_catalog(installed):
+    """An installed Studio wheel can install its adapter without catalog content."""
     tmp = installed["tmp"]
     config_root, home = tmp / "claude-config", tmp / "ds-home"
     proc = subprocess.run(
@@ -654,50 +653,5 @@ def test_the_self_install_projection_ships_the_security_scripts_and_they_run(ins
     )
     assert proc.returncode == 0, proc.stderr[-3000:]
 
-    skill = config_root / "skills" / "ds-security"
-    etl = skill / "templates" / "security" / "etl"
-    for needed in (
-        "parse_binary.py",
-        "parse_dast.py",
-        "parse_sarif.py",
-        "scan_coverage.py",
-        "etl_home.py",
-        "header_analysis.py",
-    ):
-        assert (etl / needed).is_file(), f"{needed} is not in the self-installed skill"
-    assert (skill / "templates" / "security" / "compliance" / "soc2-mapping.yaml").is_file()
-    assert not [p for p in skill.rglob("*") if "__pycache__" in p.parts or p.suffix == ".pyc"]
-
-    scan = tmp / "scans" / "app" / "2026-10-21"
-    scan.mkdir(parents=True)
-    (scan / "checksec.json").write_text(
-        json.dumps({"app.exe": {"nx": "no", "pie": "yes"}}), encoding="utf-8"
-    )
-    (scan / "scan-meta.json").write_text(
-        json.dumps({"steps": [{"step": "checksec", "status": "ran", "tool": "checksec"}]}),
-        encoding="utf-8",
-    )
-    out = tmp / "findings.json"
-    run = subprocess.run(
-        [
-            str(installed["py"]),
-            "-I",
-            str(etl / "parse_binary.py"),
-            "--client",
-            "acme",
-            "--scans-dir",
-            str(scan),
-            "--output",
-            str(out),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=tmp,
-        env=_isolated_env(tmp),
-        timeout=300,
-    )
-    assert run.returncode == 0, run.stderr[-2000:]
-    findings = json.loads(out.read_text(encoding="utf-8"))
-    assert [f["hardening_check"] for f in findings] == ["nx"]
+    assert not (config_root / "skills" / "ds-security").exists()
+    assert not (config_root / "agents" / "security-review.md").exists()
