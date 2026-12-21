@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -73,6 +76,24 @@ def test_explicit_catalog_checkout_must_exist(monkeypatch, tmp_path: Path) -> No
     monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(tmp_path / "missing"))
     with pytest.raises(FileNotFoundError, match="DREAM_STUDIO_CATALOG_ROOT"):
         content_root(tmp_path / "studio")
+
+
+def test_cli_lists_modes_from_explicit_catalog_checkout(tmp_path: Path) -> None:
+    external = tmp_path / "external"
+    _make_content(external)
+    cli = Path(__file__).resolve().parents[2] / "interfaces" / "cli" / "ds.py"
+    env = {**os.environ, "DREAM_STUDIO_CATALOG_ROOT": str(external)}
+    result = subprocess.run(
+        [sys.executable, str(cli), "skill", "list", "--pack", "sample"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    data = json.loads(result.stdout)
+    assert data["ok"] is True
+    assert [skill["specifier"] for skill in data["skills"]] == ["sample:check"]
 
 
 def test_compiler_and_installer_omit_catalog_content_when_absent(
