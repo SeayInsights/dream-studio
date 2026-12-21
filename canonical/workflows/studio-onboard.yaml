@@ -103,10 +103,9 @@ nodes:
         - ~/.claude/CLAUDE.md              — read full contents if present
         - ~/.claude/keybindings.json       — note if present
         - List ~/.claude/plugins/          — note if present (skills go in skills/, not plugins/)
-        - List ~/.claude/skills/           — list all skill directories; for each, verify
-                                             SKILL.md present AND modes/ subdirectory present
-        - List ~/.claude/agents/           — list all agent .md files (expect 9)
-        - List ~/.claude/workflows/        — count and list all workflow .yaml files (expect 22)
+        - List ~/.claude/skills/           — inventory optional catalog skills, if installed
+        - List ~/.claude/agents/           — inventory optional catalog agents, if installed
+        - List ~/.claude/workflows/        — count and list installed workflow .yaml files
         - List ~/.claude/hooks/            — enumerate: run.py, dispatch/hooks.py,
                                              runtime/hooks/meta/ (count .py handlers, expect 17),
                                              and .plugin-root (read its content to confirm repo path)
@@ -231,12 +230,10 @@ nodes:
         ALREADY-WIRED — usable=True and already present in settings.json hooks
         SKIP        — usable=False (print reason)
 
-      ## Step 4 — Dedup installed skills
-      Check ~/.claude/skills/ against the canonical list from the discovery output.
-      For each skill directory that already exists with a SKILL.md:
-        Flag as ALREADY-INSTALLED: skip overwrite during onboarding install.
-      For each canonical skill directory missing from ~/.claude/skills/:
-        Flag as NEEDS-INSTALL.
+      ## Step 4 — Optional catalog inventory
+      If the independent Dream Agent Skills catalog is installed, compare its inventory
+      with ~/.claude/skills/ and ~/.claude/agents/. Record missing selected content.
+      If no catalog is installed, record CATALOG-NOT-SELECTED; this is not a Studio gap.
 
       Output a WIRING PLAN:
         ## MCP Servers
@@ -261,27 +258,23 @@ nodes:
     depends_on: [discovery]
     trigger_rule: all_done
     command: |
-      MISSION: Read the local Dream Studio canonical baseline to compare against the installed state.
-
-      NOTE: SeayInsights/dream-studio is not yet public. Read the local canonical source instead.
-      If the GitHub repo becomes reachable in the future, also fetch remote to compare — for now skip.
+      MISSION: Read Dream Studio's runtime baseline and the optional catalog, when selected.
 
       ## Step 1 — Locate the repo root
-      Read ~/.claude/hooks/.plugin-root — this file contains the absolute path to the
-      dream-studio repo. Use that path as <repo_root> for all steps below.
+      Resolve Dream Studio's code root through core.config.paths.code_root(). Do not
+      assume a provider hook sidecar or a source checkout is present.
 
-      ## Step 2 — Read canonical skill list
-      List <repo_root>/canonical/skills/ — enumerate all subdirectories.
-      For each skill directory: note whether it contains SKILL.md, modes/, gotchas.yml.
-      Expected: 9 skill packs (core, quality, security, analyze, domains, workflow, setup,
-      ds-project, ds-bootstrap).
+      ## Step 2 — Read optional catalog inventory
+      Run dream-catalog list when available, or resolve the attached catalog through
+      core.config.catalog.content_root(). Record selected skills and agents separately.
+      If absent, record CATALOG-NOT-SELECTED and continue.
 
       ## Step 3 — Read canonical workflow list
       List <repo_root>/canonical/workflows/ — enumerate all .yaml files.
-      Expected: 22 workflow YAMLs.
+      Record the actual workflow count; do not use a fixed historical count.
 
-      ## Step 4 — Read pack map
-      Read <repo_root>/packs.yaml — extract all pack names, modes, and agents.
+      ## Step 4 — Read pack map, if selected
+      Read <catalog_root>/packs.yaml only when an optional catalog is attached.
 
       ## Step 5 — Read version
       Read <repo_root>/VERSION — note source version string.
@@ -293,9 +286,9 @@ nodes:
       install produces:
         ~/.claude/CLAUDE.md               — enforcement block + routing table
         ~/.claude/settings.json           — 8 hooks (4 emitter + 4 dispatcher) with matchers
-        ~/.claude/skills/                 — 9 full skill directories
-        ~/.claude/agents/                 — 9 agent .md profiles
-        ~/.claude/workflows/              — 22 workflow YAMLs
+        ~/.claude/skills/                 — selected catalog skills, if any
+        ~/.claude/agents/                 — selected catalog agents, if any
+        ~/.claude/workflows/              — Studio workflow YAMLs
         ~/.claude/hooks/run.py            — spool emitter
         ~/.claude/hooks/dispatch/hooks.py — event dispatcher
         ~/.claude/hooks/.plugin-root      — repo path sidecar
@@ -309,14 +302,14 @@ nodes:
         ## Source Version
         [VERSION file content and installed-version comparison]
 
-        ## Canonical Skill List (9 packs)
-        [List from canonical/skills/ with structure notes]
+        ## Optional Skill and Agent Catalog
+        [Selected catalog content, or CATALOG-NOT-SELECTED]
 
-        ## Canonical Workflow List (22 workflows)
+        ## Canonical Workflow List
         [List from canonical/workflows/]
 
         ## Pack Map
-        [Pack names, modes, agents from packs.yaml]
+        [Pack names, modes, agents from the attached catalog, if selected]
 
         ## Correct Install State
         [The expected ~/.claude/ structure documented in Step 6 above]
@@ -455,11 +448,10 @@ nodes:
         |--------|---------------|-------------|------|-----------|
 
         Categories:
-          PLUGIN_GAP     — dream-studio plugin not installed or wrong version
-          SKILL_GAP      — one or more canonical skills missing or incompletely installed
-                           (complete = SKILL.md + modes/ subdirectory present per pack)
-          AGENT_GAP      — one or more of the 9 agent .md profiles missing from ~/.claude/agents/
-          WORKFLOW_GAP   — one or more of the 22 canonical workflow YAMLs missing from
+          STUDIO_INTEGRATION_GAP — Dream Studio adapter missing or wrong version
+          SKILL_GAP      — selected catalog skills missing or incompletely installed
+          AGENT_GAP      — selected catalog agents missing from ~/.claude/agents/
+          WORKFLOW_GAP   — canonical workflow YAMLs missing from
                            ~/.claude/workflows/
           CONFIG_GAP     — missing settings.json keys, hooks, or mcpServers entries
           WIRE_GAP       — component exists but is not connected to the runtime
@@ -720,7 +712,8 @@ nodes:
       CONSTRAINTS for this plan:
         1. Wave 1 must only contain CRITICAL breakpoint resolutions — nothing else
         2. Wave 2 closes all blocking gaps in closure order from gap analysis
-        3. Wave 3 closes non-blocking gaps and installs missing skills/workflows
+        3. Wave 3 closes non-blocking gaps, installs missing Studio workflows,
+           and installs selected catalog content if requested
         4. Wave 4 — MAKE IT YOURS: adopt the user's custom assets into dream-studio natively.
            For each HIGH/MED asset from the improvement-scan adoption summary:
              - Create a task using the full Adoption Blueprint from improvement-scan
@@ -1025,19 +1018,15 @@ nodes:
       Pass: output is non-empty and contains the word 'build' or 'Build'
       Fail: empty output, error, or exit non-zero
 
-      CHECK 9 — CLAUDE.md routing integrity
+      CHECK 9 — Optional catalog routing integrity
       Read ~/.claude/CLAUDE.md
-      Pass: contains 'ds-website' AND 'ds-fullstack'
-            does NOT contain 'ds-domains-website'
-            does NOT contain 'ds-domains-fullstack'
-      Fail: dead-end IDs present or correct IDs absent
+      Pass: selected catalog routes are present, or no catalog is selected
+      Fail: selected catalog routes are missing or point at absent skills
 
-      CHECK 10 — Critical skill directories exist
-      Check all paths exist:
-        ~/.claude/skills/ds-core/modes/build/SKILL.md
-        ~/.claude/skills/ds-code-health/modes/debug/SKILL.md
-      Pass: all exist
-      Fail: any missing — note which
+      CHECK 10 — Selected catalog content exists
+      Compare selected skills and agents with the catalog installer manifest.
+      Pass: selected content exists, or no catalog is selected
+      Fail: any selected content is missing — note which
 
       CHECK 11 — Install idempotency
       Run install once more:
@@ -1093,11 +1082,11 @@ nodes:
       CHECK 7 failure: Run ds spool ingest manually,
         check ~/.dream-studio/events/ for errors.
 
-      CHECK 8 failure: Run ds integrate install --execute to redeploy skills.
+      CHECK 8 failure: Reinstall the selected catalog content with dream-catalog.
 
-      CHECK 9 failure: Fix packs.yaml routing IDs and reinstall.
+      CHECK 9 failure: Fix catalog routing at its source and reinstall selected content.
 
-      CHECK 10 failure: Run ds integrate install --execute to deploy missing skill files.
+      CHECK 10 failure: Run dream-catalog install for the selected content.
 
       CHECK 11 failure: dedup_hooks_by_normalized_command not wired —
         check settings_merge.py.

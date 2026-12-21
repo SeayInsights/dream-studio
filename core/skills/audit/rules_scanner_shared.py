@@ -13,11 +13,11 @@ from typing import Any
 
 logger = logging.getLogger("core.skills.audit.rules_scanner")
 
-# Canonical skills root -- a skill_id's owning pack is resolved per lookup
+# Catalog skills root -- a skill_id's owning pack is resolved per lookup
 # (_skill_dir below), not hardcoded, because the pack-split campaign keeps
 # moving these skill_ids between packs (ops/pre-launch: quality -> release;
 # architecture/testing/types-deps are quality today and will move too).
-_SKILLS_ROOT = Path(__file__).parents[3] / "canonical" / "skills"
+_STUDIO_ROOT = Path(__file__).parents[3]
 
 # The glob below only matches canonical/skills/*/modes/<skill_id> -- one level
 # deep, and assumes the skill_id IS the mode directory name. Two ways that
@@ -59,13 +59,19 @@ def _skill_dir(skill_id: str) -> Path:
     existing behavior/error messages for a typo'd or genuinely-missing
     skill_id).
     """
+    from core.config.catalog import content_root
+
+    catalog = content_root(_STUDIO_ROOT)
+    if catalog is None:
+        raise FileNotFoundError("Skill rules require the optional agent and skill catalog")
+    skills_root = catalog / "canonical" / "skills"
     nested = _NESTED_SKILL_DIRS.get(skill_id)
     if nested:
-        return _SKILLS_ROOT / nested
-    matches = sorted(_SKILLS_ROOT.glob(f"*/modes/{skill_id}"))
+        return skills_root / nested
+    matches = sorted(skills_root.glob(f"*/modes/{skill_id}"))
     if matches:
         return matches[0]
-    return _SKILLS_ROOT / "quality" / "modes" / skill_id
+    return skills_root / "quality" / "modes" / skill_id
 
 
 # File patterns per language tag
