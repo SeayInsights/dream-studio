@@ -413,6 +413,14 @@ def test_milestone_status_shows_open_gate_checks(db_home, tmp_path, capsys):
 
 
 def test_skill_invoke_milestone_writes_to_milestones_dir(tmp_path, monkeypatch):
+    catalog = tmp_path / "catalog"
+    card = catalog / "canonical/skills/website/modes/critique/SKILL.md"
+    card.parent.mkdir(parents=True)
+    card.write_text("# Website critique\n", encoding="utf-8")
+    (catalog / "packs.yaml").write_text(
+        "schema_version: 2\npacks:\n  website:\n    modes: [critique]\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
     monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "spool-root"))
     planning_root = tmp_path / ".planning"
     rc = main(

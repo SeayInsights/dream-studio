@@ -157,7 +157,31 @@ class TestReadModelTierWithConfigYml:
 
 
 class TestGetModelForSkillFromConfigYml:
-    """Integration tests against the real config.yml files in the repo."""
+    """Integration tests against a separately supplied catalog."""
+
+    @pytest.fixture(autouse=True)
+    def selected_catalog(self, tmp_path: Path, monkeypatch) -> None:
+        catalog = tmp_path / "catalog"
+        entries = (
+            ("core", "think", "opus"),
+            ("core", "build", "sonnet"),
+            ("core", "explain", "haiku"),
+            ("security", "binary-scan", "opus"),
+            ("setup", "jit", "haiku"),
+        )
+        lines = ["schema_version: 2", "packs:"]
+        for pack in ("core", "security", "setup"):
+            modes = [mode for owner, mode, _tier in entries if owner == pack]
+            lines.extend((f"  {pack}:", f"    modes: [{', '.join(modes)}]"))
+        for pack, mode, tier in entries:
+            skill_dir = catalog / "canonical" / "skills" / pack / "modes" / mode
+            skill_dir.mkdir(parents=True, exist_ok=True)
+            (skill_dir / "SKILL.md").write_text(f"# {pack}:{mode}\n", encoding="utf-8")
+            (skill_dir / "config.yml").write_text(
+                f"name: {mode}\nmodel_tier: {tier}\n", encoding="utf-8"
+            )
+        (catalog / "packs.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
 
     def test_think_reads_opus_from_config_yml(self) -> None:
         """core think → config.yml should declare opus."""
