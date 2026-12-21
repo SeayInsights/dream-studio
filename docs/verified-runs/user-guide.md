@@ -90,7 +90,9 @@ billed.
 * Isolation is a separate clone, not a sandbox. The provider's network and environment are not contained, and the
   `claude` CLI still loads your installed plugins and agents (whether `--setting-sources` removes them is untested).
 * Token and spend caps are checked between attempts; a single long turn cannot be stopped by them. A cap with no usage
-  reported stops the task.
+  reported stops the task. An attempt that passes but leaves the task over a cap (or with a cap that could not be
+  measured) keeps its verdict, is printed as `OVER BUDGET`, and is not promoted by `--promote`; wall time spent judging
+  an attempt is counted only after the fact.
 * The duplicate thresholds come from small samples read by one person (`duplicate-threshold-measurement.md`).
 * The record is tamper-evident, not immutable.
 * `approve`, a separate `promote` and `marker` commands are not built, so owner exceptions and duplicate overrides are

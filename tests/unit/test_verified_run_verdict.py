@@ -486,3 +486,36 @@ def test_effectiveness_with_nothing_to_measure_says_so_instead_of_claiming_a_mea
 
     gate = gate_effectiveness([])
     assert gate.state == "pass" and gate.detail == "no function had mapped tests to measure"
+
+
+def test_the_word_passed_in_a_warning_is_not_a_result(tmp_path):
+    skipped = (
+        "import pytest, warnings\n\n"
+        "def test_a():\n    warnings.warn('5 passed')\n    pytest.skip('x')\n"
+    )
+    _, ws = _workspace(tmp_path, {"app.py": ADD, "test_app.py": skipped})
+    cap = capture(ws)
+    result = run_check(ws.path, pytest_argv("test_app.py"), "c1", cap.tree_hash)
+    assert result["exit_code"] == 0 and result["passed"] is False
+
+
+def test_a_conftest_that_forces_a_zero_exit_over_a_failing_test_does_not_pass(tmp_path):
+    conftest = "def pytest_sessionfinish(session, exitstatus):\n    session.exitstatus = 0\n"
+    tests = "def test_ok():\n    assert True\n\ndef test_bad():\n    assert False\n"
+    _, ws = _workspace(tmp_path, {"app.py": ADD, "conftest.py": conftest, "test_app.py": tests})
+    cap = capture(ws)
+    result = run_check(ws.path, pytest_argv("test_app.py"), "c1", cap.tree_hash)
+    assert result["exit_code"] == 0 and result["passed"] is False
+    assert any("failures or errors" in n for n in result["notes"])
+
+
+def test_pytest_outcome_reads_only_the_last_line():
+    from core.verified_runs.check_runner import pytest_outcome
+
+    assert pytest_outcome("x\n== 1 failed, 2 passed, 1 warning in 0.5s ==\n") == {
+        "failed": 1,
+        "passed": 2,
+        "warning": 1,
+    }
+    assert pytest_outcome("3 passed in 0.01s\nUserWarning: 5 passed\n") is None
+    assert pytest_outcome("") is None

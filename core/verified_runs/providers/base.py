@@ -16,6 +16,7 @@ be mediated is refused at start by ``mediation_problem`` with a reason that name
 
 from __future__ import annotations
 
+import fnmatch
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -44,9 +45,11 @@ def _path_like_key(key: str) -> bool:
 
 
 def _pattern_escapes(pattern: str) -> bool:
+    """A glob that names somewhere other than under the workspace. ``..`` anywhere is refused, not only as a whole
+    segment, because a brace expansion such as ``{..,x}/*`` builds one."""
     text = pattern.replace("\\", "/")
     return (
-        text.startswith(("/", "~")) or (len(text) > 1 and text[1] == ":") or ".." in text.split("/")
+        text.startswith(("/", "~", "$", "%")) or (len(text) > 1 and text[1] == ":") or ".." in text
     )
 
 
@@ -139,6 +142,8 @@ class WorkspacePolicy:
             if _GLOB_KEYS.get(tool) == key:
                 if not isinstance(value, str) or _pattern_escapes(value):
                     return Decision(False, f"{tool}: {key} reaches outside the workspace")
+                if self._glob_names_protected(value):
+                    return Decision(False, f"{tool}: {key} reaches run-control state")
         for key in _PATH_KEYS:
             value = tool_input.get(key)
             if value is None:
@@ -150,6 +155,14 @@ class WorkspacePolicy:
             if self._protected(value):
                 return Decision(False, f"{tool}: {value} is run-control state, not task content")
         return Decision(True, f"{tool} inside the workspace")
+
+    def _glob_names_protected(self, pattern: str) -> bool:
+        """A glob segment that is, or is a dot-led wildcard that could match, one of the protected names."""
+        for segment in pattern.replace("\\", "/").lower().split("/"):
+            for name in self.protected_names:
+                if segment == name or (segment.startswith(".") and fnmatch.fnmatch(name, segment)):
+                    return True
+        return False
 
     def _protected(self, raw: str) -> bool:
         """A path through the run's own repository or settings (or an NTFS stream name)."""
@@ -164,6 +177,10 @@ class WorkspacePolicy:
         return any(part.lower() in self.protected_names or ":" in part for part in parts)
 
     def _inside(self, raw: str) -> bool:
+        if raw.startswith("~"):
+            # The tool expands a leading "~" to the home folder; resolving it here as a folder named "~" under the
+            # workspace would call an outside path inside.
+            return False
         candidate = Path(raw)
         if not candidate.is_absolute():
             candidate = self.workspace / candidate

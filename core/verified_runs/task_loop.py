@@ -76,6 +76,9 @@ class TaskResult:
     reason: str
     attempts: list[Attempt] = field(default_factory=list)
     spend: Totals | None = None
+    # Set when an attempt passed but the task was over a cap (tokens, spend, wall time) or a cap could not be measured.
+    # The verdict is still the verdict; the task is not promoted on its own, and the reason is here and in the record.
+    over_budget: str | None = None
 
     @property
     def verdict(self) -> Verdict | None:
@@ -249,6 +252,21 @@ def run_task(
         if capped_calls or outcome.stop_reason == "budget_exceeded":
             return finish("budget_exceeded", outcome.detail)
         if verdict.outcome in (PASS, PASS_BY_EXCEPTION):
+            totals_now = ledger.for_task(task_id)
+            over = _over(
+                budget, totals_now.measured_tokens, totals_now.estimated_usd, totals_now.entries
+            )
+            if (
+                over is None
+                and budget.max_wall_s is not None
+                and time.monotonic() - started > budget.max_wall_s
+            ):
+                over = (
+                    f"wall time cap of {budget.max_wall_s:g}s passed while the attempt was judged"
+                )
+            if over:
+                result.over_budget = over
+                note("note", {"attempt": number, "over_budget": over})
             return finish("passed", f"passed on attempt {number}")
         if not _retriable(verdict):
             return finish(

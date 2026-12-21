@@ -428,3 +428,24 @@ def test_an_attempt_timeout_below_the_wall_cap_is_still_a_plain_timeout(workspac
 
     result = run(workspace, TimesOut([GOOD]), TaskBudget(attempt_timeout_s=5, max_wall_s=3000))
     assert result.attempts[0].outcome.stop_reason == "timeout"
+
+
+def test_a_passing_attempt_over_the_token_cap_is_flagged_over_budget(workspace):
+    usage = Usage(input_tokens=60000, output_tokens=60000)
+    result = run(workspace, ScriptedAdapter([GOOD], usage=usage), TaskBudget(max_tokens=1000))
+    assert result.stop == "passed" and result.over_budget and "cap 1000" in result.over_budget
+
+
+def test_a_passing_attempt_whose_cap_could_not_be_measured_is_flagged_over_budget(workspace):
+    result = run(workspace, ScriptedAdapter([GOOD], usage=Usage()), TaskBudget(max_tokens=1000))
+    assert result.stop == "passed" and "cannot be enforced" in (result.over_budget or "")
+
+
+def test_a_passing_attempt_within_its_caps_is_not_flagged(workspace):
+    usage = Usage(input_tokens=10, output_tokens=10)
+    result = run(
+        workspace,
+        ScriptedAdapter([GOOD], usage=usage),
+        TaskBudget(max_tokens=1000, max_wall_s=3000),
+    )
+    assert result.stop == "passed" and result.over_budget is None

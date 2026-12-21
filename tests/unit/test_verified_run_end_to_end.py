@@ -1038,3 +1038,57 @@ def test_a_provider_whose_turn_ends_without_reporting_its_configuration_is_not_a
     )
     assert result.task.stop == "unmediated" and len(result.task.attempts) == 1
     assert gate_provider(read_record(result.record_path)).state == "fail"
+
+
+def test_a_passing_task_that_went_over_its_token_cap_is_not_promoted_on_its_own(tmp_path):
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    before = tip(target)
+    result = run_verified_task(
+        target,
+        tmp_path / "home",
+        TaskSpec(
+            "write add",
+            checks=[ADD_CHECK],
+            budget=TaskBudget(max_attempts=1, max_tokens=100),
+        ),
+        Scripted([add_files(ADD_GOOD)], usage=Usage(input_tokens=5000, output_tokens=5000)),
+        registry=Registry(tmp_path / "registry.db"),
+        run_id="demo-over",
+        promote_on_pass=True,
+    )
+    assert result.verdict.outcome == PASS and result.task.stop == "passed"
+    assert result.task.over_budget and "cap 100" in result.task.over_budget
+    assert result.promoted_commit is None and tip(target) == before
+    notes = [n for n in read_record(result.record_path).payloads("note") if "over_budget" in n]
+    assert notes
+
+
+def test_a_record_truncated_after_the_last_append_stops_the_run_before_promotion(
+    tmp_path, monkeypatch
+):
+    """A process a check left running can cut the record's last entries once the run has stopped writing."""
+    import core.verified_runs.session as session
+
+    real = session.run_task
+
+    def run_then_truncate(*args, **kwargs):
+        done = real(*args, **kwargs)
+        path = kwargs["store"].path
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        path.write_text("".join(lines[:-1]), encoding="utf-8")
+        return done
+
+    monkeypatch.setattr(session, "run_task", run_then_truncate)
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    before = tip(target)
+    with pytest.raises(EvidenceTampered, match="no longer matches"):
+        run_verified_task(
+            target,
+            tmp_path / "home",
+            TaskSpec("write add", checks=[ADD_CHECK], budget=TaskBudget(max_attempts=1)),
+            Scripted([add_files(ADD_GOOD)]),
+            registry=Registry(tmp_path / "registry.db"),
+            run_id="demo-late",
+            promote_on_pass=True,
+        )
+    assert tip(target) == before

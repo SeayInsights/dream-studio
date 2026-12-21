@@ -45,7 +45,27 @@ ENV_NAMES = (
 )
 
 
-_PYTEST_PASSED = re.compile(r"\b[1-9]\d* passed\b")
+# pytest's closing line, e.g. "1 failed, 2 passed, 1 skipped, 1 warning in 0.05s" (with or without "=" rules around it).
+_PYTEST_SUMMARY = re.compile(r"^[= ]*((?:\d+ [A-Za-z]+(?: \([^)]*\))?(?:, )?)+) in [\d.:]+s\b")
+
+
+def pytest_outcome(output_tail: str) -> dict[str, int] | None:
+    """The counts on pytest's own final line, or None when that line is not there.
+
+    Only the last non-empty line is read. The word "passed" elsewhere in the output (a warning, a test's own print) is
+    not a result.
+    """
+    lines = [line for line in output_tail.splitlines() if line.strip()]
+    if not lines:
+        return None
+    found = _PYTEST_SUMMARY.match(lines[-1].strip())
+    if not found:
+        return None
+    counts: dict[str, int] = {}
+    for part in found.group(1).split(", "):
+        number, word = part.split(" ", 1)
+        counts[word.split(" ")[0]] = int(number)
+    return counts
 
 
 class CheckError(Exception):
@@ -132,11 +152,23 @@ def run_check(
         if ran.exit_code == 5 or "no tests ran" in ran.output_tail:
             passed = False
             notes.append("no tests were collected, so nothing was checked")
-        elif ran.exit_code == 0 and not _PYTEST_PASSED.search(ran.output_tail):
-            passed = False
-            notes.append(
-                "pytest exited 0 but reported no passed test (all skipped or deselected), so nothing was checked"
-            )
+        elif ran.exit_code == 0:
+            counts = pytest_outcome(ran.output_tail)
+            if counts is None:
+                passed = False
+                notes.append(
+                    "pytest exited 0 but its closing summary line is not there, so the result is not trusted"
+                )
+            elif counts.get("passed", 0) < 1:
+                passed = False
+                notes.append(
+                    "pytest exited 0 but reported no passed test (all skipped or deselected), so nothing was checked"
+                )
+            elif counts.get("failed", 0) or counts.get("error", 0) or counts.get("errors", 0):
+                passed = False
+                notes.append(
+                    "pytest exited 0 but its own summary reports failures or errors; something changed its exit code"
+                )
     return {
         "check_id": check_id,
         "argv": list(argv),

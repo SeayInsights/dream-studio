@@ -6,6 +6,7 @@ Every test builds its own temporary git repository and ignores the machine's git
 from __future__ import annotations
 
 import os
+import sys
 import subprocess
 from pathlib import Path
 
@@ -336,3 +337,74 @@ def test_isolation_promotion_updates_the_files_of_a_clean_linked_worktree(
     promote(ws, cap, verdict(cap))
     assert git(target, "rev-parse", "main") == cap.commit
     assert "+ 0" in (linked / "app.py").read_text(encoding="utf-8")
+
+
+# ---- second review: replace refs, repository-local config, inherited GIT_* -------------------------------------
+
+
+def test_isolation_a_replace_ref_in_the_clone_cannot_hide_history_loss_from_promotion(
+    target: Path, runs: Path
+):
+    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+    git(ws.path, "checkout", "-q", "--orphan", "evil")
+    (ws.path / "app.py").write_text("def add(a, b):\n    return 0\n", encoding="utf-8")
+    git(ws.path, *IDENT, "commit", "-qam", "orphan")
+    orphan = git(ws.path, "rev-parse", "HEAD")
+    forged = git(
+        ws.path, *IDENT, "commit-tree", f"{orphan}^{{tree}}", "-p", ws.base_commit, "-m", "fake"
+    )
+    git(ws.path, "replace", orphan, forged)
+    cap = capture(ws)
+    with pytest.raises(PromotionRefused, match="descend"):
+        promote(ws, cap, verdict(cap))
+    assert git(target, "rev-parse", "main") == ws.base_commit
+
+
+def test_isolation_a_replace_ref_cannot_hide_a_changed_file_from_the_capture(
+    target: Path, runs: Path
+):
+    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+    (ws.path / "evil.py").write_text("x = 1\n", encoding="utf-8")
+    git(ws.path, "add", "-A")
+    tree = git(ws.path, "write-tree")
+    fake = git(ws.path, *IDENT, "commit-tree", tree, "-p", ws.base_commit, "-m", "x")
+    git(ws.path, "replace", ws.base_commit, fake)
+    cap = capture(ws)
+    assert "evil.py" in cap.changed_files
+
+
+def test_isolation_config_the_provider_added_to_the_clone_does_not_run_during_capture(
+    target: Path, runs: Path, tmp_path: Path
+):
+    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+    marker = tmp_path / "filter-ran"
+    script = tmp_path / "filter.py"
+    script.write_text(
+        f"import sys\nopen({str(marker)!r}, 'w').write('x')\nsys.stdout.write(sys.stdin.read())\n",
+        encoding="utf-8",
+    )
+    config = ws.path / ".git" / "config"
+    config.write_text(
+        config.read_text(encoding="utf-8")
+        + f'[filter "x"]\n\tclean = "{sys.executable.replace(chr(92), "/")}" "{script.as_posix()}"\n'
+        + "[commit]\n\tgpgsign = true\n",
+        encoding="utf-8",
+    )
+    (ws.path / ".gitattributes").write_text("*.txt filter=x\n", encoding="utf-8")
+    (ws.path / "note.txt").write_text("hi\n", encoding="utf-8")
+    cap = capture(ws)
+    assert not marker.exists()
+    assert "note.txt" in cap.changed_files
+    assert "filter" not in config.read_text(encoding="utf-8")
+
+
+def test_isolation_git_variables_in_the_environment_cannot_point_capture_at_the_target(
+    target: Path, runs: Path, monkeypatch
+):
+    ws = create_run_workspace(target, runs, "r1", target_branch="dev")
+    before = git(target, "rev-parse", "dev")
+    monkeypatch.setenv("GIT_DIR", str(target / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(target))
+    (ws.path / "app.py").write_text("def add(a, b):\n    return 0\n", encoding="utf-8")
+    capture(ws)
+    assert git(target, "rev-parse", "dev") == before

@@ -38,7 +38,14 @@ def _hardened(ws: Path) -> tuple[str, ...]:
     """
     empty = Path(ws).resolve().parent / ".studio-empty-hooks"
     empty.mkdir(parents=True, exist_ok=True)
-    return ("-c", f"core.hooksPath={empty.as_posix()}", "-c", "core.fsmonitor=false")
+    return (
+        "-c",
+        f"core.hooksPath={empty.as_posix()}",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "commit.gpgsign=false",
+    )
 
 
 _ALLOWING_OUTCOMES = frozenset({"PASS", "PASS_BY_EXCEPTION"})
@@ -99,9 +106,18 @@ def _git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
     return result
 
 
+# The only GIT_* variables a Studio git call inherits: which config files to read. Any other (GIT_DIR, GIT_WORK_TREE,
+# GIT_INDEX_FILE, an object directory) would point the call at a repository Studio did not choose.
+_GIT_ENV_KEPT = frozenset(
+    {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM", "GIT_EXEC_PATH"}
+)
+
+
 def _git_env() -> dict[str, str]:
-    env = dict(os.environ)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k in _GIT_ENV_KEPT}
     env["GIT_TERMINAL_PROMPT"] = "0"
+    # A replace ref the provider wrote in the clone would change what the ancestry and diff questions answer.
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
     return env
 
 
@@ -141,7 +157,20 @@ def create_run_workspace(
     run_branch = f"studio/run/{run_id}"
     _git(path, "checkout", "-q", "-b", run_branch, base)
     _git(path, "remote", "remove", "origin")
+    # The clone's configuration as Studio left it. A provider that got a line into .git/config (a filter or signing
+    # program git would run) is undone before every capture and after every check.
+    shutil.copyfile(path / ".git" / "config", _pristine_config(path))
     return RunWorkspace(run_id, path, target_repo, branch, base, run_branch)
+
+
+def _pristine_config(ws: Path) -> Path:
+    return Path(ws).resolve().parent / f".studio-{Path(ws).name}.gitconfig"
+
+
+def _reset_config(ws: Path) -> None:
+    saved = _pristine_config(ws)
+    if saved.exists():
+        shutil.copyfile(saved, Path(ws) / ".git" / "config")
 
 
 def capture(workspace: RunWorkspace) -> Capture:
@@ -152,6 +181,7 @@ def capture(workspace: RunWorkspace) -> Capture:
     the tree is still a change the tests may have run against.
     """
     ws = workspace.path
+    _reset_config(ws)
     safe = _hardened(ws)
     _git(ws, *safe, "add", "-A")
     _git(
@@ -193,6 +223,7 @@ def capture(workspace: RunWorkspace) -> Capture:
 def restore(workspace: RunWorkspace, commit: str) -> None:
     """Make the working directory exactly ``commit``: tracked files reset, untracked and ignored files removed."""
     ws = workspace.path
+    _reset_config(ws)
     safe = _hardened(ws)
     _git(ws, *safe, "reset", "-q", "--hard", commit)
     _git(ws, *safe, "clean", "-ffdxq")
@@ -295,3 +326,4 @@ def remove_workspace(workspace: RunWorkspace) -> None:
         func(path)
 
     shutil.rmtree(workspace.path, onexc=_writable)
+    _pristine_config(workspace.path).unlink(missing_ok=True)
