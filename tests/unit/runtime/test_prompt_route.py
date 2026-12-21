@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parents[3]
 _HANDLER = REPO / "runtime" / "hooks" / "meta" / "on-prompt-route.py"
@@ -30,6 +31,43 @@ def _load_module():
 
 
 route = _load_module()
+
+
+@pytest.fixture(autouse=True)
+def route_catalog(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exercise routing against a supplied catalog, not bundled Studio content."""
+    root = tmp_path / "catalog"
+    packs = {
+        "command_triggers": [{"command": "ds project state", "triggers": ["resume:"]}],
+        "packs": {
+            "core": {"skill": "ds-core", "modes": ["explain"]},
+            "code-health": {"skill": "ds-code-health", "modes": ["debug"]},
+            "infra": {"skill": "ds-infra", "modes": ["terraform"]},
+            "apps": {"skill": "ds-apps", "modes": ["mobile"]},
+        },
+    }
+    (root / "canonical" / "skills").mkdir(parents=True)
+    (root / "packs.yaml").write_text(yaml.safe_dump(packs), encoding="utf-8")
+    for pack, mode, triggers in (
+        ("core", "explain", ["explain:", "why does:"]),
+        ("code-health", "debug", ["debug:"]),
+        ("infra", "terraform", ["terraform:"]),
+        ("apps", "mobile", ["iOS:"]),
+    ):
+        metadata = root / "canonical" / "skills" / pack / "modes" / mode / "metadata.yml"
+        metadata.parent.mkdir(parents=True)
+        metadata.write_text(yaml.safe_dump({"triggers": triggers}), encoding="utf-8")
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(root))
+    monkeypatch.setenv("DREAM_STUDIO_ROUTE_CATALOG_SKILLS", "1")
+    monkeypatch.setattr(route, "_PLUGIN_ROOT", root)
+
+
+def test_catalog_presence_does_not_route_unselected_skills(monkeypatch):
+    monkeypatch.delenv("DREAM_STUDIO_ROUTE_CATALOG_SKILLS", raising=False)
+    entries = route._load_trigger_map(REPO)
+    assert route._match("debug: my test keeps failing", entries) is None
+    command = route._match("resume: where was I", entries)
+    assert command is not None and command[3] == "command"
 
 
 def test_trigger_map_is_populated_and_longest_first():

@@ -547,9 +547,10 @@ def test_an_unprojected_canonical_skill_is_reported_not_ignored():
     """Missing and stale have different remedies and neither is 'fine'. This repo has a
     real instance: canonical/skills/ds-bootstrap reaches no plugin install, tracked as
     its own work order rather than silenced with an ignore-list entry."""
-    if not (_REPO / "canonical" / "skills").is_dir() or not (
-        _REPO / "dist" / "plugin" / "skills"
-    ).is_dir():
+    if (
+        not (_REPO / "canonical" / "skills").is_dir()
+        or not (_REPO / "dist" / "plugin" / "skills").is_dir()
+    ):
         pytest.skip("canonical skill and plugin projections moved to the catalog repository")
     parity = projection_parity(_REPO)
     assert parity["status"] == "computed"

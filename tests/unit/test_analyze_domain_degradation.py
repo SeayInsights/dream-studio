@@ -100,7 +100,9 @@ def subject(workdir: Path) -> Path:
 
 @pytest.fixture(params=BREAKS, scope="module")
 def broken(request: pytest.FixtureRequest, workdir: Path, catalog_pack: Path) -> Path:
-    return _install_copy(catalog_pack, workdir / f"broken-{request.param}" / "analyze", request.param)
+    return _install_copy(
+        catalog_pack, workdir / f"broken-{request.param}" / "analyze", request.param
+    )
 
 
 ENTRY_POINTS = (

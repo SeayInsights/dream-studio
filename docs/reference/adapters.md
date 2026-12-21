@@ -111,7 +111,7 @@ From `docs/reference/layer-map.md`:
 
 ## Cross-references
 
-- Routing table: [`docs/reference/skills-index.md`](skills-index.md) — full pack × mode × keyword matrix
+- Optional catalog: [`docs/reference/skills-index.md`](skills-index.md) — where to find domain and role packs
 - Layer model: `docs/reference/layer-map.md`
 - API map: `docs/reference/skill-api-map.md`
 - Events: [`docs/reference/events.md`](events.md) — `skill.invoked`, `skill.lifecycle.*`

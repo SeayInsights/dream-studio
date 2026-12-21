@@ -15,8 +15,6 @@ import tomllib
 
 import pytest
 
-pytestmark = pytest.mark.usefixtures("reviewer_catalog")
-
 from integrations.installer.specialist_agents_codex_target import (
     CodexAgentsInstaller,
     _split_frontmatter,
@@ -26,6 +24,8 @@ from integrations.installer.specialist_agents_codex_target import (
 )
 from integrations.targets.registry import translate_model
 from integrations.compiler import reviewers
+
+pytestmark = pytest.mark.usefixtures("reviewer_catalog")
 
 REVIEWER_SEATS = sorted(reviewers._load_seats())
 
@@ -91,7 +91,8 @@ class TestCodexAgentsInstaller:
 
     def test_explicit_selection_writes_every_reviewer_as_valid_toml(self, tmp_path):
         installer = CodexAgentsInstaller(
-            project_root=tmp_path, home=tmp_path,
+            project_root=tmp_path,
+            home=tmp_path,
             agents=[f.stem for f in reviewer_files()],
         )
         result = installer.install("execute")

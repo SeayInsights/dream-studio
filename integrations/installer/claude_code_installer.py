@@ -456,7 +456,11 @@ class ClaudeCodeInstaller(InstallerBase):
         # 5. Explicitly selected catalog reviewers only. The catalog owns other
         # agent profiles and an attached catalog alone is not consent to install.
         agents_src_dir = canonical_root / "agents"
-        if self._allowed_reviewer_names is not None and catalog_source is not None and agents_src_dir.is_dir():
+        if (
+            self._allowed_reviewer_names is not None
+            and catalog_source is not None
+            and agents_src_dir.is_dir()
+        ):
             for agent_file in sorted(agents_src_dir.rglob("*.md")):
                 if not agent_file.name.startswith(PREFIX):
                     continue

@@ -32,9 +32,14 @@ def catalog(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "specifier",
     (
-        "website:discover", "website:critique", "fullstack:frontend",
-        "fullstack:backend", "fullstack:integrate", "setup:wizard",
-        "setup:status", "setup:jit",
+        "website:discover",
+        "website:critique",
+        "fullstack:frontend",
+        "fullstack:backend",
+        "fullstack:integrate",
+        "setup:wizard",
+        "setup:status",
+        "setup:jit",
     ),
 )
 def test_skill_invoke_reads_attached_catalog(catalog, specifier, capsys):
@@ -54,9 +59,15 @@ def test_skill_list_shows_attached_catalog_modes(catalog, capsys):
     data = json.loads(capsys.readouterr().out)
     specifiers = {skill["specifier"] for skill in data["skills"]}
     assert {
-        "website:discover", "website:critique", "website:page",
-        "fullstack:frontend", "fullstack:backend", "fullstack:integrate",
-        "setup:wizard", "setup:status", "setup:jit",
+        "website:discover",
+        "website:critique",
+        "website:page",
+        "fullstack:frontend",
+        "fullstack:backend",
+        "fullstack:integrate",
+        "setup:wizard",
+        "setup:status",
+        "setup:jit",
     } <= specifiers
 
 

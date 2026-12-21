@@ -456,10 +456,14 @@ def test_execute_does_not_copy_catalog_references(config_root, canonical_root, d
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     installer.install("execute")
-    assert not (config_root / "skills" / "ds-core" / "references" / "tool-recommendations.md").exists()
+    assert not (
+        config_root / "skills" / "ds-core" / "references" / "tool-recommendations.md"
+    ).exists()
 
 
-def test_execute_second_run_still_does_not_manage_catalog_skills(config_root, canonical_root, ds_home):
+def test_execute_second_run_still_does_not_manage_catalog_skills(
+    config_root, canonical_root, ds_home
+):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
@@ -469,7 +473,9 @@ def test_execute_second_run_still_does_not_manage_catalog_skills(config_root, ca
     assert result2["skills"]["files_copied"] == 0
 
 
-def test_execute_new_catalog_file_does_not_appear_on_reinstall(config_root, canonical_root, ds_home):
+def test_execute_new_catalog_file_does_not_appear_on_reinstall(
+    config_root, canonical_root, ds_home
+):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
@@ -478,7 +484,9 @@ def test_execute_new_catalog_file_does_not_appear_on_reinstall(config_root, cano
     new_file = canonical_root / "skills" / "core" / "modes" / "build" / "new-reference.md"
     new_file.write_text("# New reference\n", encoding="utf-8")
     installer.install("execute")
-    assert not (config_root / "skills" / "ds-core" / "modes" / "build" / "new-reference.md").exists()
+    assert not (
+        config_root / "skills" / "ds-core" / "modes" / "build" / "new-reference.md"
+    ).exists()
 
 
 # ── Workflow YAML install ─────────────────────────────────────────────────────

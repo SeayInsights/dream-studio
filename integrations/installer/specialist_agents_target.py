@@ -21,10 +21,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Literal
 
-from integrations.compiler.reviewers import (
+from integrations.compiler.reviewers import (  # noqa: F401 - compatibility re-export
     MODEL_LINE_RE,
     project_reviewer_files,
-    reviewer_files,
+    reviewer_files as reviewer_files,
     resolve_agent_names,
     resolve_seat_assignment,
     seat_name_for_file,

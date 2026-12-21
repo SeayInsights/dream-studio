@@ -12,8 +12,6 @@ from __future__ import annotations
 
 import pytest
 
-pytestmark = pytest.mark.usefixtures("reviewer_catalog")
-
 from integrations.compiler.reviewers import AGENTS_DIR
 from integrations.installer.specialist_agents_target import (
     SpecialistAgentsInstaller,
@@ -21,6 +19,8 @@ from integrations.installer.specialist_agents_target import (
     translate_reviewer_body,
 )
 from integrations.targets.registry import translate_model
+
+pytestmark = pytest.mark.usefixtures("reviewer_catalog")
 
 MD_FRONTMATTER_TOOLS = ("gemini_cli", "cursor")
 
@@ -126,7 +126,9 @@ def test_explicit_selection_writes_every_reviewer_with_its_model_translated(tool
     # See the comment on test_installer_rejects_dry_run_without_writing: home=tmp_path
     # is required for every tool here, not just the ones whose scope currently needs it.
     installer = SpecialistAgentsInstaller(
-        tool_id, project_root=tmp_path, home=tmp_path,
+        tool_id,
+        project_root=tmp_path,
+        home=tmp_path,
         agents=[f.stem for f in reviewer_files()],
     )
     result = installer.install("execute")

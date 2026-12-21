@@ -25,6 +25,7 @@ from interfaces.cli.commands.system_health import (
     _canonical_skill_drift,
 )
 
+
 def _plan_for(source_root: Path):
     from integrations.detector import detect_claude_code
     from integrations.installer.claude_code import ClaudeCodeInstaller

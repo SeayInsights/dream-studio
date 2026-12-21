@@ -120,7 +120,9 @@ def test_compiler_and_installer_omit_catalog_content_when_absent(
     )
 
 
-def test_compiler_can_read_external_catalog_without_installer_claiming_its_content(monkeypatch, tmp_path: Path) -> None:
+def test_compiler_can_read_external_catalog_without_installer_claiming_its_content(
+    monkeypatch, tmp_path: Path
+) -> None:
     import core.config.catalog as catalog
     from integrations.compiler.claude_code import compile_pack
     from integrations.installer.claude_code_installer import ClaudeCodeInstaller

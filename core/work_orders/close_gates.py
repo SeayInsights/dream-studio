@@ -541,9 +541,9 @@ def run_gate_check(
         lint_path = wo_dir / "lint-results.md"
         if not lint_path.is_file():
             return False, (
-                f"anti_slop_passed: lint-results.md not found. Run: python "
-                f"canonical/skills/website/scripts/lint-artifact.py "
-                f"<artifact_path> > .planning/work-orders/{work_order_id}/lint-results.md"
+                "anti_slop_passed: lint-results.md not found. Run a design lint check "
+                "and record its PASSED or BLOCKED result for this work order; the optional "
+                "catalog provides the ds-website lint-artifact.py helper."
             )
         _lint_content = lint_path.read_text(encoding="utf-8")
         if "BLOCKED" in _lint_content.upper():

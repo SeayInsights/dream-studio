@@ -35,11 +35,16 @@ ETL = REPO_ROOT / "templates" / "security" / "etl"
 PARSER = ETL / "parse_sarif.py"
 EXPORT = ETL / "export_dataset.py"
 TEMPLATE = REPO_ROOT / "templates" / "security" / "github-actions" / "security-scan.yml.j2"
-SCAN_SKILL = REPO_ROOT / "canonical" / "skills" / "security" / "modes" / "scan" / "SKILL.md"
-DASHBOARD = REPO_ROOT / "canonical" / "skills" / "security" / "modes" / "dashboard" / "examples.md"
-BINARY_DOC = (
-    REPO_ROOT / "canonical" / "skills" / "security" / "modes" / "binary-scan" / "examples.md"
-)
+
+
+def _catalog_doc(mode: str, name: str) -> Path:
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
+    return catalog / "canonical" / "skills" / "security" / "modes" / mode / name
+
 
 sys.path.insert(0, str(ETL))
 import parse_sarif  # noqa: E402
@@ -398,7 +403,7 @@ def test_the_workflow_still_renders_to_valid_yaml_with_trufflehog() -> None:
 
 
 def test_the_ingest_steps_name_the_jsonl_file_and_the_redaction() -> None:
-    flat = " ".join(SCAN_SKILL.read_text(encoding="utf-8").split())
+    flat = " ".join(_catalog_doc("scan", "SKILL.md").read_text(encoding="utf-8").split())
     assert "`trufflehog-results.jsonl`" in flat
     assert "JSON Lines" in flat and "value redacted" in flat
     assert "never the secret" in flat
@@ -408,7 +413,7 @@ def test_the_ingest_steps_name_the_jsonl_file_and_the_redaction() -> None:
 
 
 def test_the_dashboard_doc_says_parse_sarif_reads_one_scan_directory() -> None:
-    flat = " ".join(DASHBOARD.read_text(encoding="utf-8").split())
+    flat = " ".join(_catalog_doc("dashboard", "examples.md").read_text(encoding="utf-8").split())
     assert "Reads all SARIF/JSON files from `scans/{client}/`" not in flat
     assert "Reads the result files directly in `--scans-dir`" in flat
     assert "one scan directory per run" in flat
@@ -448,7 +453,7 @@ def test_bomless_utf16_of_non_latin_text_is_refused_not_misread(name: str) -> No
 
 
 def test_the_doc_says_bomless_utf16_needs_mostly_ascii_text() -> None:
-    flat = " ".join(BINARY_DOC.read_text(encoding="utf-8").split())
+    flat = " ".join(_catalog_doc("binary-scan", "examples.md").read_text(encoding="utf-8").split())
     assert "UTF-16 without a BOM is recognised only when most of the text is ASCII" in flat
     assert "otherwise the file is unread and the step `partial`" in flat
 
@@ -513,7 +518,7 @@ def test_an_empty_results_file_with_no_scan_meta_reads_unknown(tmp_path: Path) -
 
 
 def test_the_scan_doc_says_the_log_stays_on_the_runner() -> None:
-    flat = " ".join(SCAN_SKILL.read_text(encoding="utf-8").split())
+    flat = " ".join(_catalog_doc("scan", "SKILL.md").read_text(encoding="utf-8").split())
     assert "`trufflehog.log`" in flat and "not uploaded" in flat
     assert "apart from the results" not in flat
 

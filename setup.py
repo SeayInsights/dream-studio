@@ -3,7 +3,7 @@
 All project metadata lives in pyproject.toml. This file exists for one reason:
 setuptools can only ship files that sit inside a package directory, and Dream
 Studio's runtime reads a handful of files from the repository root (VERSION,
-packs.yaml, config.yml, the canonical event schemas under docs/canonical, ...).
+config.yml, the canonical event schemas under docs/canonical, ...).
 A wheel built without them installs a `ds` that cannot validate an event or
 read its own version.
 
