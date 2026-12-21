@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import glob
 import os
+import shutil
 import tomllib
+from pathlib import Path
 
 from setuptools import setup
 from setuptools.command.build_py import build_py as _build_py
@@ -51,6 +53,14 @@ class build_py(_build_py):
         if getattr(self, "editable_mode", False):
             # An editable install imports from the checkout, which already has the files.
             return
+        # The optional catalog owns these trees. setuptools may still copy a few
+        # Python helper files as data of the parent canonical package; exclude
+        # the entire trees from the wheel after package discovery runs.
+        build_root = Path(self.build_lib).resolve()
+        for rel in ("canonical/skills", "canonical/agents"):
+            target = (build_root / rel).resolve()
+            if target.is_relative_to(build_root) and target.is_dir():
+                shutil.rmtree(target)
         for rel in shipped_root_data():
             dest = os.path.join(self.build_lib, *rel.split("/"))
             self.mkpath(os.path.dirname(dest))
