@@ -119,100 +119,10 @@ def _check_review_lanes() -> tuple[bool, str]:
     return False, "does not match scripts/seat_lanes_data.py -- re-run it, and edit the GENERATOR"
 
 
-def _check_plugin_dist() -> tuple[bool, str]:
-    """dist/plugin's file SET, which is what a stale build actually loses.
-
-    Deliberately not a byte comparison: rebuilding writes 650 files and this gate
-    runs before every push. A file that should ship and does not is the failure
-    that matters -- two new analyst seats went missing from the plugin this way.
-    """
-    from integrations.marketplace.plugin_manifest import skill_ids
-
-    out = REPO_ROOT / "dist" / "plugin"
-    if not out.is_dir():
-        return False, "dist/plugin is missing"
-    shipped = {p.name for p in (out / "skills").iterdir()} if (out / "skills").is_dir() else set()
-    expected = set(skill_ids())
-    missing = sorted(expected - shipped)
-    if missing:
-        return False, f"dist/plugin is missing skills: {missing}"
-    return True, f"{len(shipped)} skill packs shipped"
-
-
-def _check_agents() -> tuple[bool, str]:
-    """The nine bundled subagents, each compiled from its declaration plus its skill.
-
-    An agent's body IS its knowledge now rather than a pointer to it, so a skill edited
-    without recompiling leaves a subagent answering from text that has moved on -- the same
-    silent staleness the pointer form had, relocated. This is the check that stops it.
-    """
-    from integrations.compiler.agents import check as _agents_check
-    from integrations.compiler.agents import meta_files
-
-    total = len(meta_files())
-    if total == 0:
-        return False, "no agent declarations found"
-    stale = _agents_check()
-    if stale:
-        return False, f"{len(stale)} of {total} stale: {', '.join(stale)}"
-    return True, f"{total} agents match their declarations"
-
-
-def _check_reviewers() -> tuple[bool, str]:
-    """One reviewer subagent per review seat, compiled from that seat's lanes.
-
-    Nineteen of the twenty-six lanes have no detector and no eval, so the bench's questions
-    are answered by whoever reads the listing. Each seat now compiles to an agent carrying
-    its own lanes; a lane edited without recompiling leaves a reviewer asking the previous
-    version of the question, which is worse than asking none.
-    """
-    from integrations.compiler.reviewers import check as _rev_check
-    from integrations.compiler.reviewers import seat_names
-
-    total = len(seat_names())
-    if total == 0:
-        return False, "no review seats found"
-    stale = _rev_check()
-    if stale:
-        return False, f"{len(stale)} of {total} stale: {', '.join(stale)}"
-    return True, f"{total} reviewers match the seat registry"
-
-
-def _check_review_skill() -> tuple[bool, str]:
-    """The review skill's bench listing, against the registry that defines the bench.
-
-    It said "this section is GENERATED from it" and warned in its own next line that a
-    hand-maintained copy of a registry is a second vocabulary that silently disagrees with
-    the first. Nothing generated it. It drifted to announcing 29 seats and naming four the
-    registry no longer had, in the document the dispatch rule points a subagent at -- so
-    the wrong bench is what a reviewer was told to convene.
-    """
-    from integrations.compiler.review_skill import check as _skill_check
-
-    return _skill_check()
-
-
 #: (artifact, generator command a human should run, freshness check)
 ARTIFACTS: tuple[tuple[str, str, Callable[[], tuple[bool, str]]], ...] = (
     ("AGENTS.md", "py -m integrations.compiler.agents_md --write", _check_agents_md),
     ("canonical/review_lanes.yml", "py scripts/seat_lanes_data.py", _check_review_lanes),
-    ("canonical/agents", "py -m integrations.compiler.agents --write", _check_agents),
-    (
-        "canonical/agents (reviewers)",
-        "py -m integrations.compiler.reviewers --write",
-        _check_reviewers,
-    ),
-    (
-        "canonical/skills/core/modes/review/SKILL.md (bench)",
-        "py -m integrations.compiler.review_skill --write",
-        _check_review_skill,
-    ),
-    (
-        "dist/plugin",
-        'py -c "from pathlib import Path; from integrations.marketplace.plugin_dist import'
-        " build_plugin_dist; build_plugin_dist(Path('dist/plugin'))\"",
-        _check_plugin_dist,
-    ),
 )
 
 

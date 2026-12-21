@@ -742,10 +742,11 @@ lanes:
       the model -- requires knowing what the consumer infers from a truncated value, which is
       judgement.
     scope:
-      - "canonical/skills/**"
-      - "canonical/agents/**"
-      - ".mcp.json"
-      - "integrations/marketplace/**"
+      - "core/config/catalog.py"
+      - "core/skills/**"
+      - "integrations/compiler/**"
+      - "integrations/installer/**"
+      - "integrations/targets/**"
     method_requirements:
       - "fetch_authoritative_docs"
       - "prove_the_break"
