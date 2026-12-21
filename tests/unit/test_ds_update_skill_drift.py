@@ -25,9 +25,6 @@ from interfaces.cli.commands.system_health import (
     _canonical_skill_drift,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
 def _plan_for(source_root: Path):
     from integrations.detector import detect_claude_code
     from integrations.installer.claude_code import ClaudeCodeInstaller
@@ -60,23 +57,32 @@ def _manifest_from_plan(source_root: Path) -> dict:
     }
 
 
+@pytest.fixture(autouse=True)
+def attached_catalog(tmp_path: Path, monkeypatch) -> Path:
+    """Every drift case has a real, isolated optional catalog to compare."""
+    catalog = tmp_path / "catalog"
+    mode = catalog / "canonical" / "skills" / "core" / "modes" / "review"
+    mode.mkdir(parents=True)
+    (catalog / "canonical" / "skills" / "core" / "SKILL.md").write_text(
+        "# Core\n", encoding="utf-8"
+    )
+    (mode / "SKILL.md").write_text("# Review\n", encoding="utf-8")
+    bootstrap = catalog / "canonical" / "skills" / "ds-bootstrap"
+    bootstrap.mkdir()
+    (bootstrap / "SKILL.md").write_text("# Bootstrap\n", encoding="utf-8")
+    (catalog / "packs.yaml").write_text(
+        "schema_version: 2\npacks:\n  core:\n    skill: ds-core\n    modes: [review]\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
+    return catalog
+
+
 @pytest.fixture
-def canonical_copy(tmp_path: Path) -> Path:
-    """A source root whose canonical/ is a real copy, so plan() behaves as in production."""
-    src = REPO_ROOT / "canonical"
-    assert src.is_dir(), "canonical/ is tracked and must exist in every checkout"
-    shutil.copytree(
-        src,
-        tmp_path / "canonical",
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-    )
-    # the support trees a skill ships inside its directory (SKILL_SUPPORT_TREES) are part of
-    # the source root the plan is built from
-    shutil.copytree(
-        REPO_ROOT / "templates" / "security",
-        tmp_path / "templates" / "security",
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-    )
+def canonical_copy(tmp_path: Path, attached_catalog: Path) -> Path:
+    """A temporary source root with the same catalog content for explicit installer calls."""
+    shutil.copytree(attached_catalog / "canonical", tmp_path / "canonical")
+    shutil.copyfile(attached_catalog / "packs.yaml", tmp_path / "packs.yaml")
     return tmp_path
 
 
