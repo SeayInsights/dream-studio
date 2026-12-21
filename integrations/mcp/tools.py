@@ -127,7 +127,8 @@ class Tool:
                 node["enum"] = list(builtin_work_order_type_names())
                 node["description"] = (
                     f"{node.get('description', '')} UNAVAILABLE: types declared by packs are not"
-                    f" listed because packs.yaml does not load ({exc.kind}); the server log and"
+                    f" listed because the catalog manifest does not load ({exc.kind});"
+                    " the server log and"
                     " `ds doctor` have the detail."
                 ).strip()
         return schema
