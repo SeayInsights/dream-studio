@@ -195,7 +195,12 @@ def test_the_client_sees_a_one_word_reason_and_the_log_has_the_detail(
         listed = _rpc("tools/list")["result"]["tools"]
     create = next(t for t in listed if t["name"] == "ds_work_order_create")
     shown = create["inputSchema"]["properties"]["work_order_type"]["description"]
-    assert f"({kind})" in shown and "packs.yaml" in shown
+    if content is None:
+        # An absent optional catalog contributes no types and is healthy.
+        assert "catalog manifest" not in shown
+        assert not caplog.records
+        return
+    assert f"({kind})" in shown and "catalog manifest" in shown
     assert "secret-dir" not in shown and str(tmp_path) not in shown
     logged = " ".join(r.getMessage() for r in caplog.records)
     assert "secret-dir" in logged, "the full detail, path included, is in the server log"

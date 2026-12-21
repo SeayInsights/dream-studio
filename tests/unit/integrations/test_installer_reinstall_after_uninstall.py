@@ -42,6 +42,12 @@ def test_a_file_edited_on_disk_is_rewritten_even_when_the_manifest_matches(tmp_p
     (home / "state").mkdir(parents=True)
     root.mkdir()
     monkeypatch.setenv("DREAM_STUDIO_HOME", str(home))
+    catalog = tmp_path / "catalog"
+    skill_source = catalog / "canonical" / "skills" / "ds-bootstrap"
+    skill_source.mkdir(parents=True)
+    (skill_source / "SKILL.md").write_text("# Bootstrap\n", encoding="utf-8")
+    (catalog / "packs.yaml").write_text("schema_version: 2\npacks: {}\n", encoding="utf-8")
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
     ClaudeCodeInstaller(root, "user", ds_home=home, hook_mode="module").install("execute")
     skill = next((root / "skills").rglob("SKILL.md"))
     original = skill.read_bytes()

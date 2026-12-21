@@ -373,12 +373,30 @@ def test_execute_writes_the_project_seat_into_the_agents_dir(
 # reviewers regardless. Caught by an operator diffing --agents' real behavior across
 # tools (codex correctly narrowed; claude_code silently didn't).
 #
-# canonical_root is omitted here (real repo canonical/agents/), not the bare-bones
-# fixture the tests above use, because there is nothing to filter otherwise -- this
-# still writes only into config_root=tmp_path, never into a real ~/.claude/.
+# The attached catalog fixture carries one reviewer and domain specialist. The
+# subset behavior is independent of the repository's optional catalog install.
 
 
-def test_agents_subset_installs_only_that_reviewer_on_claude_code(config_root, ds_home):
+@pytest.fixture
+def reviewer_catalog(tmp_path, monkeypatch):
+    catalog = tmp_path / "catalog"
+    canonical = catalog / "canonical"
+    skill = canonical / "skills" / "ds-bootstrap"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("# Bootstrap\n", encoding="utf-8")
+    agents = canonical / "agents"
+    agents.mkdir()
+    (agents / "review-finding-integrity.md").write_text(
+        "---\nname: review-finding-integrity\nmodel: sonnet\n---\n# Finding integrity\n",
+        encoding="utf-8",
+    )
+    (agents / "accessibility-expert.md").write_text("# Accessibility expert\n", encoding="utf-8")
+    (catalog / "packs.yaml").write_text("schema_version: 2\npacks: {}\n", encoding="utf-8")
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
+    return canonical
+
+
+def test_agents_subset_installs_only_that_reviewer_on_claude_code(config_root, ds_home, reviewer_catalog):
     installer = ClaudeCodeInstaller(
         config_root, "user", ds_home=ds_home, agents=["Finding integrity"]
     )
@@ -387,7 +405,7 @@ def test_agents_subset_installs_only_that_reviewer_on_claude_code(config_root, d
     assert reviewer_names == {"review-finding-integrity.md"}
 
 
-def test_agents_subset_leaves_domain_specialists_untouched_on_claude_code(config_root, ds_home):
+def test_agents_subset_leaves_domain_specialists_untouched_on_claude_code(config_root, ds_home, reviewer_catalog):
     """--agents has only ever meant "the round table's reviewers" -- Dream Studio's
     domain specialists (accessibility-expert.md and friends) are a different bench
     with no subset concept, and must keep installing in full."""
