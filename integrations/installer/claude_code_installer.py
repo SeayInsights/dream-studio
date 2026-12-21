@@ -53,7 +53,6 @@ from integrations.targets.claude_code.settings_merge import DS_HOOK_FILES
 
 from .claude_code_fileops import (
     _collect_hook_file_ops,
-    _collect_skill_dir_ops,
     _interpolate_hook_modules,
     _interpolate_hooks_dir,
     _prune_empty_ancestors,
@@ -196,7 +195,7 @@ def _post_install_validate(config_root: Path, settings_path: Path) -> dict[str, 
         "skills_found": len(skills_found),
         "agents_found": len(agents_found),
         "dispatcher_hooks_ok": dispatcher_ok,
-        "pass": len(skills_found) > 0 and dispatcher_ok,
+        "pass": dispatcher_ok,
     }
 
 
@@ -219,14 +218,9 @@ class ClaudeCodeInstaller(InstallerBase):
         agents: list[str] | None = None,
         hook_mode: Literal["module", "files"] | None = None,
     ):
-        """*agents*, if given, narrows which of the round table's `review-*.md`
-        reviewers land in step 5/5b below to that subset (seat name or slug -- see
-        `resolve_agent_names`) -- the same parameter `SpecialistAgentsInstaller` and
-        `CodexAgentsInstaller` already take, wired here too so a mixed roster (nine
-        seats on Claude, one on Codex) is reachable on THIS tool as well, not just
-        the other three. Every other agent profile under canonical/agents/ (Dream
-        Studio's ~45 domain specialists) is unaffected -- this flag has only ever
-        meant "the round table's reviewers", never the whole bench.
+        """*agents*, if given, selects named reviewer cards by seat name or slug.
+        Without it, only project-specific reviewers are installed. Catalog role
+        skills and domain agents are selected and installed independently.
 
         *hook_mode* picks how hooks run. "module": settings.json runs the app's own
         interpreter on the installed modules (`<python> -I -X utf8 -m runtime.dispatch.hooks`),
@@ -259,9 +253,11 @@ class ClaudeCodeInstaller(InstallerBase):
         )
 
     def _get_source_root(self) -> Path:
-        """Resolve source root (repo root) for VERSION and canonical/ lookups."""
+        """Resolve Studio code root for hooks and launcher, separate from catalog content."""
         if self.canonical_root is not None:
-            return self.canonical_root.parent
+            candidate = self.canonical_root.parent
+            if (candidate / "runtime" / "dispatch" / "hooks.py").is_file():
+                return candidate
         return _REPO_ROOT
 
     def _refuse_files_mode_into_an_app_home(self) -> None:
@@ -296,65 +292,17 @@ class ClaudeCodeInstaller(InstallerBase):
         else:
             catalog_source = self.canonical_root.parent
             canonical_root = self.canonical_root
-        pack = compile_pack(canonical_root if catalog_source is not None else None)
+        pack = compile_pack(
+            canonical_root if catalog_source is not None else None,
+            include_catalog_routing=False,
+        )
         ops: list[FileOp] = []
         ds_home = get_ds_home(self.ds_home)
         backup_base = self.backup_root(ds_home)
 
-        # 1. Full skill directory sync — every file under canonical/skills/<pack>/
-        skills_src_dir = canonical_root / "skills"
-        skill_targets: set[str] = set()
-        if catalog_source is not None and skills_src_dir.is_dir():
-            for skill_dir in sorted(skills_src_dir.iterdir()):
-                if not skill_dir.is_dir() or not (skill_dir / "SKILL.md").is_file():
-                    continue
-                skill_id = _skill_id_from_dir_name(skill_dir.name)
-                target_dir = self.config_root / "skills" / skill_id
-                # repo_root: the skill's registered support trees (templates/security for
-                # ds-security) ship inside it too. In an installed app that root is code_root(),
-                # where the wheel carries templates/**.
-                skill_ops = _collect_skill_dir_ops(
-                    skill_dir, target_dir, skill_id, backup_base, repo_root=canonical_root.parent
-                )
-                ops.extend(skill_ops)
-                skill_targets.update(str(op.target) for op in skill_ops)
-
-        # 1b. Prune orphaned skill files — a mode moved to a different pack (or removed
-        # outright) otherwise leaves its old installed copy behind forever: the sync above
-        # is additive-only and never revisits a path once written (mission-domain-consequence
-        # finding, wo-pack-split-data round 1). Only prunes paths this installer itself wrote
-        # in a PRIOR install (present in the manifest with a real write operation) that the
-        # current canonical tree no longer produces — never a file it doesn't recognize.
+        # The catalog owns selection, installation, updates and removal of skills.
+        # Dream Studio's integration install must not copy or prune its files.
         existing_manifest = read_manifest("claude_code", self.ds_home, self.config_root)
-        if catalog_source is not None and existing_manifest is not None:
-            skills_root = self.config_root / "skills"
-            for entry in existing_manifest.get("files", []):
-                path_str = entry.get("path", "")
-                if not path_str or entry.get("operation") in ("skip", "delete"):
-                    continue
-                if path_str in skill_targets:
-                    continue
-                target_path = Path(path_str)
-                if skills_root not in target_path.parents:
-                    continue
-                ops.append(
-                    FileOp(
-                        target=target_path,
-                        op="delete",
-                        backup_required=True,
-                        source_hash="",
-                        reason=(
-                            "Remove orphaned skill file no longer produced by canonical "
-                            "(pack reorganized or mode removed)"
-                        ),
-                        safety_notes=(
-                            "This installer wrote this file in a prior install (recorded in "
-                            "the manifest); canonical no longer produces it. Backed up before "
-                            "removal."
-                        ),
-                        backup_path=backup_base,
-                    )
-                )
 
         # 2. CLAUDE.md — spliced between the AUTO-ROUTING markers, never truncated.
         #
@@ -505,16 +453,13 @@ class ClaudeCodeInstaller(InstallerBase):
             )
         )
 
-        # 5. Agent profiles — install canonical/agents/**/*.md to config_root/agents/
+        # 5. Explicitly selected catalog reviewers only. The catalog owns other
+        # agent profiles and an attached catalog alone is not consent to install.
         agents_src_dir = canonical_root / "agents"
-        if catalog_source is not None and agents_src_dir.is_dir():
+        if self._allowed_reviewer_names is not None and catalog_source is not None and agents_src_dir.is_dir():
             for agent_file in sorted(agents_src_dir.rglob("*.md")):
-                if agent_file.name == "README.md":
+                if not agent_file.name.startswith(PREFIX):
                     continue
-                # --agents narrows the round table's OWN reviewers only (the
-                # `review-` prefix) -- Dream Studio's ~45 domain specialists are a
-                # different thing this flag has never covered, so they always
-                # install regardless of the subset.
                 if (
                     self._allowed_reviewer_names is not None
                     and agent_file.name.startswith(PREFIX)
@@ -596,32 +541,6 @@ class ClaudeCodeInstaller(InstallerBase):
         #
         # Removed rather than guarded: a drift check on a file with no reader is just a
         # more expensive way to keep a redundant copy.
-
-        # 6b. Workflow contract — copy docs/contracts/workflow-contract.md into ds-workflow skill
-        source_root = self._get_source_root()
-        contract_src = source_root / "docs" / "contracts" / "workflow-contract.md"
-        if catalog_source is not None and contract_src.is_file():
-            content = contract_src.read_text(encoding="utf-8")
-            contract_target = (
-                self.config_root
-                / "skills"
-                / "ds-workflow"
-                / "docs"
-                / "contracts"
-                / "workflow-contract.md"
-            )
-            ops.append(
-                FileOp(
-                    target=contract_target,
-                    op="create",
-                    backup_required=contract_target.exists(),
-                    source_hash=compute_hash(content),
-                    source_content=content,
-                    reason="Install workflow contract into ds-workflow skill for schema validation",
-                    safety_notes="Referenced by ds-workflow SKILL.md for runner validation.",
-                    backup_path=backup_base if contract_target.exists() else None,
-                )
-            )
 
         # 7. Hook files — copy hook scripts, meta handlers, and .plugin-root sidecar
         source_root = self._get_source_root()

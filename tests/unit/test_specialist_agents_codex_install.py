@@ -89,8 +89,11 @@ class TestCodexAgentsInstaller:
         assert result["written"] == []
         assert not installer.target_dir.exists()
 
-    def test_writes_every_reviewer_as_valid_toml(self, tmp_path):
-        installer = CodexAgentsInstaller(project_root=tmp_path, home=tmp_path)
+    def test_explicit_selection_writes_every_reviewer_as_valid_toml(self, tmp_path):
+        installer = CodexAgentsInstaller(
+            project_root=tmp_path, home=tmp_path,
+            agents=[f.stem for f in reviewer_files()],
+        )
         result = installer.install("execute")
 
         files = reviewer_files()
@@ -103,10 +106,10 @@ class TestCodexAgentsInstaller:
             _, instructions = _split_frontmatter(src.read_text(encoding="utf-8"))
             assert parsed["developer_instructions"] == instructions
 
-    def test_dry_run_still_reports_which_files_it_would_write(self, tmp_path):
+    def test_dry_run_without_selection_does_not_offer_catalog_reviewers(self, tmp_path):
         installer = CodexAgentsInstaller(project_root=tmp_path, home=tmp_path)
         result = installer.install("dry_run")
-        assert set(result["files"]) == {f"{f.stem}.toml" for f in reviewer_files()}
+        assert result["files"] == []
 
     def test_agents_subset_installs_only_the_requested_reviewer(self, tmp_path):
         installer = CodexAgentsInstaller(
@@ -160,10 +163,10 @@ class TestCodexAgentsInstallerProjectSeats:
         written = (installer.target_dir / "review-pci-scope.toml").read_text(encoding="utf-8")
         assert tomllib.loads(written)["name"] == "review-pci-scope"
 
-    def test_a_project_root_with_no_marker_installs_only_the_ds_bench(self, tmp_path):
+    def test_a_project_root_with_no_marker_installs_no_catalog_reviewers(self, tmp_path):
         installer = CodexAgentsInstaller(project_root=tmp_path, home=tmp_path)
         result = installer.install("execute")
-        assert set(result["written"]) == {f"{f.stem}.toml" for f in reviewer_files()}
+        assert result["written"] == []
 
     def test_agents_subset_can_name_a_project_seat_explicitly(self, tmp_path):
         (tmp_path / ".ds-review-lanes.yml").write_text(_PROJECT_LANE_YAML, encoding="utf-8")

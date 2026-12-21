@@ -167,16 +167,13 @@ def test_skill_id_from_dir_name_preserves_ds_prefix():
 # ── Plan: all skills ──────────────────────────────────────────────────────────
 
 
-def test_plan_installs_all_canonical_skills(config_root, canonical_root, ds_home):
+def test_plan_does_not_install_catalog_skills(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     plan = installer.plan()
     skill_ops = [op for op in plan.ops if "skills" in str(op.target)]
-    skill_names = {Path(op.target).parent.name for op in skill_ops}
-    assert "ds-bootstrap" in skill_names
-    assert "ds-core" in skill_names
-    assert "ds-quality" in skill_names
+    assert skill_ops == []
 
 
 def test_plan_skill_ops_are_all_create(config_root, canonical_root, ds_home):
@@ -208,13 +205,13 @@ def test_plan_applies_ds_prefix_to_skill_ids(config_root, canonical_root, ds_hom
 # ── Plan: agents ──────────────────────────────────────────────────────────────
 
 
-def test_plan_includes_agent_ops(config_root, canonical_root, ds_home):
+def test_plan_does_not_install_catalog_agents(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     plan = installer.plan()
     agent_ops = [op for op in plan.ops if "agents" in str(op.target)]
-    assert len(agent_ops) == 3  # accessibility-expert, data-engineer, devops-engineer
+    assert agent_ops == []
 
 
 def test_plan_skips_readme_for_agents(config_root, canonical_root, ds_home):
@@ -266,16 +263,14 @@ def test_plan_no_installed_version_when_version_file_absent(config_root, canonic
 # ── Execute: skills written ───────────────────────────────────────────────────
 
 
-def test_execute_writes_all_skills_to_config_root(config_root, canonical_root, ds_home):
+def test_execute_leaves_catalog_skills_to_catalog_installer(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     result = installer.install("execute")
     assert result["ok"] is True
     skills_dir = config_root / "skills"
-    assert (skills_dir / "ds-bootstrap" / "SKILL.md").is_file()
-    assert (skills_dir / "ds-core" / "SKILL.md").is_file()
-    assert (skills_dir / "ds-quality" / "SKILL.md").is_file()
+    assert not skills_dir.exists()
 
 
 def test_execute_result_lists_skills_installed(config_root, canonical_root, ds_home):
@@ -285,8 +280,8 @@ def test_execute_result_lists_skills_installed(config_root, canonical_root, ds_h
     result = installer.install("execute")
     assert "skills" in result
     s = result["skills"]
-    assert s["packs_synced"] > 0
-    assert s["files_copied"] > 0
+    assert s["packs_synced"] == 0
+    assert s["files_copied"] == 0
     assert "files_updated" in s
     assert "files_unchanged" in s
 
@@ -294,14 +289,13 @@ def test_execute_result_lists_skills_installed(config_root, canonical_root, ds_h
 # ── Execute: agents written ───────────────────────────────────────────────────
 
 
-def test_execute_writes_agents_to_config_root(config_root, canonical_root, ds_home):
+def test_execute_leaves_catalog_agents_to_catalog_installer(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     installer.install("execute")
     agents_dir = config_root / "agents"
-    assert (agents_dir / "accessibility-expert.md").is_file()
-    assert (agents_dir / "data-engineer.md").is_file()
+    assert not agents_dir.exists()
 
 
 def test_execute_result_lists_agents_installed(config_root, canonical_root, ds_home):
@@ -310,7 +304,7 @@ def test_execute_result_lists_agents_installed(config_root, canonical_root, ds_h
     )
     result = installer.install("execute")
     assert "agents_installed" in result
-    assert "accessibility-expert" in result["agents_installed"]
+    assert result["agents_installed"] == []
 
 
 def test_execute_does_not_write_readme_as_agent(config_root, canonical_root, ds_home):
@@ -418,7 +412,8 @@ def test_execute_validation_reports_skills_found(config_root, canonical_root, ds
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     result = installer.install("execute")
-    assert result["validation"]["skills_found"] > 0
+    assert result["validation"]["skills_found"] == 0
+    assert result["validation"]["pass"] is True
 
 
 def test_execute_validation_reports_agents_found(config_root, canonical_root, ds_home):
@@ -426,7 +421,7 @@ def test_execute_validation_reports_agents_found(config_root, canonical_root, ds
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     result = installer.install("execute")
-    assert result["validation"]["agents_found"] > 0
+    assert result["validation"]["agents_found"] == 0
 
 
 def test_execute_validation_reports_dispatcher_ok(config_root, canonical_root, ds_home):
@@ -440,46 +435,41 @@ def test_execute_validation_reports_dispatcher_ok(config_root, canonical_root, d
 # ── Full skill directory sync ─────────────────────────────────────────────────
 
 
-def test_execute_installs_full_skill_directory(config_root, canonical_root, ds_home):
-    """modes/build/SKILL.md must be present after install, not just root SKILL.md."""
+def test_execute_does_not_copy_catalog_mode_files(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     installer.install("execute")
-    assert (config_root / "skills" / "ds-core" / "modes" / "build" / "SKILL.md").is_file()
+    assert not (config_root / "skills" / "ds-core" / "modes" / "build" / "SKILL.md").exists()
 
 
-def test_execute_installs_mode_gotchas_yml(config_root, canonical_root, ds_home):
-    """gotchas.yml inside a mode subdir must be synced."""
+def test_execute_does_not_copy_catalog_gotchas(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     installer.install("execute")
-    assert (config_root / "skills" / "ds-core" / "modes" / "build" / "gotchas.yml").is_file()
+    assert not (config_root / "skills" / "ds-core" / "modes" / "build" / "gotchas.yml").exists()
 
 
-def test_execute_installs_references_dir(config_root, canonical_root, ds_home):
-    """references/ directory inside skill must be synced."""
+def test_execute_does_not_copy_catalog_references(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     installer.install("execute")
-    assert (config_root / "skills" / "ds-core" / "references" / "tool-recommendations.md").is_file()
+    assert not (config_root / "skills" / "ds-core" / "references" / "tool-recommendations.md").exists()
 
 
-def test_execute_second_run_skips_unchanged_skills(config_root, canonical_root, ds_home):
-    """Second install must skip files whose hash matches the manifest (files_unchanged > 0)."""
+def test_execute_second_run_still_does_not_manage_catalog_skills(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     installer.install("execute")
     result2 = installer.install("execute")
-    assert result2["skills"]["files_unchanged"] > 0
+    assert result2["skills"]["files_unchanged"] == 0
     assert result2["skills"]["files_copied"] == 0
 
 
-def test_execute_new_canonical_file_appears_on_reinstall(config_root, canonical_root, ds_home):
-    """A file added to canonical/ after first install must appear after reinstall."""
+def test_execute_new_catalog_file_does_not_appear_on_reinstall(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
@@ -488,7 +478,7 @@ def test_execute_new_canonical_file_appears_on_reinstall(config_root, canonical_
     new_file = canonical_root / "skills" / "core" / "modes" / "build" / "new-reference.md"
     new_file.write_text("# New reference\n", encoding="utf-8")
     installer.install("execute")
-    assert (config_root / "skills" / "ds-core" / "modes" / "build" / "new-reference.md").is_file()
+    assert not (config_root / "skills" / "ds-core" / "modes" / "build" / "new-reference.md").exists()
 
 
 # ── Workflow YAML install ─────────────────────────────────────────────────────
@@ -516,8 +506,7 @@ def test_the_installer_does_not_project_workflows(config_root, canonical_root, d
     ), "the installer is projecting workflows again; canonical is the only source"
 
 
-def test_execute_installs_workflow_contract(config_root, canonical_root, ds_home):
-    """docs/contracts/workflow-contract.md must be installed inside ds-workflow skill."""
+def test_execute_does_not_install_catalog_workflow_contract(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
@@ -525,7 +514,7 @@ def test_execute_installs_workflow_contract(config_root, canonical_root, ds_home
     contract_path = (
         config_root / "skills" / "ds-workflow" / "docs" / "contracts" / "workflow-contract.md"
     )
-    assert contract_path.is_file()
+    assert not contract_path.exists()
 
 
 # ── Hook file installs ────────────────────────────────────────────────────────

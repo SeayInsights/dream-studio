@@ -71,15 +71,12 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--agents",
         default=None,
         help=(
-            "Install only this comma-separated subset of the round table's reviewers"
+            "Install this comma-separated selection of reviewer agents"
             " onto this tool (each entry a seat name, e.g. 'Finding integrity', or an"
-            " agent slug, e.g. review-finding-integrity), instead of all nine. Lets a"
-            " genuinely mixed roster -- nine seats on one tool, one on another -- be"
-            " installed as two separate calls, since each call still installs every"
-            " tool's own DIFFERENT subset onto that one target. Every other agent"
-            " profile a tool installs (Dream Studio's domain specialists, on"
-            " claude_code; AGENTS.md, on a tool with no specialist_agent_format) is"
-            " unaffected -- this only ever narrows the reviewer seats."
+            " agent slug, e.g. review-finding-integrity). Without this option,"
+            " catalog reviewer agents are not installed. Project-specific reviewer"
+            " seats may still install from the project's review-lane marker. Other"
+            " catalog roles and skills are managed by the catalog installer."
         ),
     )
     install_mode_group = integrate_install.add_mutually_exclusive_group()

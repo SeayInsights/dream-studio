@@ -24,9 +24,9 @@ from typing import Any, Literal
 from integrations.compiler.reviewers import (
     MODEL_LINE_RE,
     project_reviewer_files,
+    reviewer_files,
     resolve_agent_names,
     resolve_seat_assignment,
-    reviewer_files,
     seat_name_for_file,
     set_model_alias,
 )
@@ -60,7 +60,7 @@ def translate_reviewer_body(
 
 
 class SpecialistAgentsInstaller:
-    """Install every compiled reviewer onto one `md_frontmatter`-format target."""
+    """Install project reviewers and explicitly selected catalog reviewers."""
 
     def __init__(
         self,
@@ -71,13 +71,9 @@ class SpecialistAgentsInstaller:
         agents: list[str] | None = None,
         scope: str | None = None,
     ) -> None:
-        """*agents*, if given, installs only that subset (each entry a seat name or an
-        agent slug -- see `resolve_agent_names`) rather than every compiled reviewer.
-        Without it, this tool gets all nine plus *project_root*'s own seats, if it has
-        a `.ds-review-lanes.yml` marker (see `project_reviewer_files`); installing a
-        different subset onto a second tool is what makes a genuinely mixed roster
-        (nine seats on Claude, one on Codex) reachable, rather than every target
-        getting the whole bench or nothing.
+        """*agents*, if given, selects those reviewer cards by seat name or slug.
+        Without it, only *project_root*'s own seats from `.ds-review-lanes.yml`
+        are installed. An attached catalog does not select its reviewer cards.
 
         *scope*, if given, overrides this tool's default scope -- raises if the tool
         does not support it (see `integrations.targets.registry.resolve_scope`).
@@ -102,7 +98,7 @@ class SpecialistAgentsInstaller:
         if agents is not None:
             self._files = resolve_agent_names(agents, repo_root=self.project_root)
         else:
-            self._files = reviewer_files() + project_reviewer_files(self.project_root)
+            self._files = project_reviewer_files(self.project_root)
 
     def plan(self) -> dict[str, Any]:
         """Dry-run description of what install would do. Delegates to install() rather

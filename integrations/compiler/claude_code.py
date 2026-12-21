@@ -547,6 +547,8 @@ def compile_pack(
     canonical_root: Path | None = None,
     db_path: Path | None = None,
     include_experimental: bool = False,
+    *,
+    include_catalog_routing: bool = True,
 ) -> dict[str, Any]:
     """Read canonical/ and produce the Claude Code integration pack.
 
@@ -589,11 +591,11 @@ def compile_pack(
     )
 
     skill_md_path = root / "skills" / "ds-bootstrap" / "SKILL.md"
-    if has_catalog and not skill_md_path.is_file():
+    if has_catalog and include_catalog_routing and not skill_md_path.is_file():
         raise FileNotFoundError(
             f"canonical/skills/ds-bootstrap/SKILL.md not found at {skill_md_path}"
         )
-    skill_md_content = skill_md_path.read_text(encoding="utf-8") if has_catalog else None
+    skill_md_content = skill_md_path.read_text(encoding="utf-8") if skill_md_path.is_file() else None
     claude_md_content = _build_claude_md(
         _ADAPTER_PROJECTION,
         canonical_root=root,
@@ -609,7 +611,11 @@ def compile_pack(
         try:
             from integrations.compiler.agents_md import build_agents_md
 
-            agents_md_content = build_agents_md(canonical_root=root, packs_yaml_path=packs_path)
+            agents_md_content = build_agents_md(
+                canonical_root=root,
+                packs_yaml_path=packs_path,
+                include_catalog_routing=include_catalog_routing,
+            )
         except Exception as exc:  # pragma: no cover - generation must not break installs
             import logging as _logging
 
