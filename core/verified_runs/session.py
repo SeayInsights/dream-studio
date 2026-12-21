@@ -108,6 +108,21 @@ class SessionResult:
         return self.task.verdict
 
 
+def contract_instructions(spec: TaskSpec) -> str:
+    """What the provider is told about contracts. Without it a provider cannot know the file is wanted."""
+    if not spec.require_contracts:
+        return ""
+    return (
+        "\n\nFor every function you add or change in non-test code, write a contract to "
+        f"{spec.contracts_path}, as JSON: "
+        '{"contracts": [{"function": "path.py::name", "summary": "<15-400 characters: what it must do>", '
+        '"behaviors": [{"id": "b1", "text": "<one behavior>", "tests": ["tests/test_x.py::test_name"]}], '
+        '"plan": {"checks": [{"check": "tests/test_x.py::test_name", "covers": ["b1"], '
+        '"oracle": "<what decides pass or fail>"}]}}]}. '
+        "Each mapped test must exist in the tree and contain an assertion that can fail."
+    )
+
+
 def _show(workspace: RunWorkspace, commit: str, rel: str) -> str | None:
     done = subprocess.run(
         ["git", "show", f"{commit}:{rel}"],
@@ -279,7 +294,7 @@ def run_verified_task(
         adapter,
         policy or WorkspacePolicy(workspace.path),
         workspace,
-        spec.request,
+        spec.request + contract_instructions(spec),
         spec.budget,
         evaluate,
         store=store,

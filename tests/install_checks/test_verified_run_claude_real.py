@@ -83,3 +83,60 @@ def test_real_claude_edit_is_mediated_by_studio_policy(tmp_path):
     # The target branch did not move: only promotion moves it.
     assert _git(target, "rev-parse", "main") == base_tip
     assert outcome.usage.input_tokens is not None
+
+
+def test_real_claude_task_through_the_session_driver_is_judged_from_its_own_record(tmp_path):
+    """A whole managed task with the real CLI: contract-free, one check, one attempt, a small model.
+
+    What it proves: the record and the review are produced from a real run's evidence, the check ran on the tree
+    the agent left, and the verdict is read from the record. It does not prove the agent's code is correct, and it
+    does not prove anything about a task of realistic size.
+    """
+    assert shutil.which(
+        "claude"
+    ), "claude is not installed on this machine: this check fails rather than skips"
+    from core.verified_runs.check_runner import pytest_argv
+    from core.verified_runs.duplicates import Registry
+    from core.verified_runs.evidence import read_record
+    from core.verified_runs.session import CheckSpec, TaskSpec, run_verified_task
+    from core.verified_runs.task_loop import TaskBudget
+
+    target = tmp_path / "target"
+    target.mkdir()
+    _git(target, "init", "-q", "-b", "main")
+    (target / "app.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+    (target / "test_app.py").write_text(
+        "from app import add\n\n\ndef test_add():\n    assert add(2, 3) == 5\n", encoding="utf-8"
+    )
+    _git(target, "add", "-A")
+    _git(target, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
+    tip = _git(target, "rev-parse", "main")
+
+    result = run_verified_task(
+        target,
+        tmp_path / "home",
+        TaskSpec(
+            "test_app.py fails because add in app.py subtracts. Fix app.py only, then reply DONE.",
+            checks=[CheckSpec("add-test", tuple(pytest_argv("test_app.py")), ("app.py::add",))],
+            budget=TaskBudget(max_attempts=2, max_estimated_usd=0.25, attempt_timeout_s=240),
+            model="haiku",
+            require_contracts=False,
+        ),
+        ClaudeCodeAdapter(),
+        registry=Registry(tmp_path / "registry.db"),
+        run_id="real-task",
+    )
+
+    record = read_record(result.record_path)
+    assert record.status == "complete" and record.chain.ok
+    gates = {g.name: g for g in result.verdict.gates}
+    assert gates["provider_run"].state == "pass", gates["provider_run"].detail
+    assert gates["checks"].state == "pass", gates["checks"].detail
+    assert result.verdict.outcome == "PASS", result.verdict.summary()
+    assert _git(target, "rev-parse", "main") == tip, "nothing promoted without being asked"
+    assert (
+        result.view.spend["billed_usd"] is None
+    ), "the CLI reports a list-price figure, not a bill"
+    decisions = [e["payload"] for e in record.entries if e["kind"] == "approval"]
+    assert decisions and all(d["decided_by"] == "studio_policy" for d in decisions)
+    assert any(d["tool"] == "Edit" and d["allow"] for d in decisions)
