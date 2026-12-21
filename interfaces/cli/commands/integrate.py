@@ -108,7 +108,10 @@ def dispatch(
     from integrations.installer.claude_code import ClaudeCodeInstaller
     from integrations.manifest import get_ds_home
 
-    canonical_root = source_root / "canonical"
+    from core.config.catalog import content_root
+
+    catalog = content_root(source_root)
+    canonical_root = catalog / "canonical" if catalog is not None else None
     ds_home = dream_studio_home or get_ds_home()
 
     if args.integrate_command == "detect":

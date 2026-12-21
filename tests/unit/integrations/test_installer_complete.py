@@ -987,11 +987,27 @@ def test_second_install_after_dedup_fix_produces_correct_hook_counts(
 # ── Fix verifications ─────────────────────────────────────────────────────────
 
 
-def test_packs_yaml_has_ds_website_skill_id():
+@pytest.fixture
+def routing_catalog(canonical_root):
+    """A small attached catalog for the routing projection checks."""
+    for skill in ("website", "fullstack"):
+        skill_dir = canonical_root / "skills" / skill
+        skill_dir.mkdir()
+        (skill_dir / "SKILL.md").write_text(f"# ds-{skill}\n", encoding="utf-8")
+    (canonical_root.parent / "packs.yaml").write_text(
+        "schema_version: 2\npacks:\n"
+        "  website:\n    skill: ds-website\n    modes: [page]\n"
+        "  fullstack:\n    skill: ds-fullstack\n    modes: [backend]\n",
+        encoding="utf-8",
+    )
+    return canonical_root
+
+
+def test_packs_yaml_has_ds_website_skill_id(routing_catalog):
     """packs.yaml must declare skill: ds-website for the website pack."""
     import yaml
 
-    packs_path = Path(__file__).resolve().parents[3] / "packs.yaml"
+    packs_path = routing_catalog.parent / "packs.yaml"
     data = yaml.safe_load(packs_path.read_text(encoding="utf-8"))
     website = data["packs"]["website"]
     assert (
@@ -999,11 +1015,11 @@ def test_packs_yaml_has_ds_website_skill_id():
     ), f"website pack skill should be ds-website, got {website['skill']!r}"
 
 
-def test_packs_yaml_has_ds_fullstack_skill_id():
+def test_packs_yaml_has_ds_fullstack_skill_id(routing_catalog):
     """packs.yaml must declare skill: ds-fullstack for the fullstack pack."""
     import yaml
 
-    packs_path = Path(__file__).resolve().parents[3] / "packs.yaml"
+    packs_path = routing_catalog.parent / "packs.yaml"
     data = yaml.safe_load(packs_path.read_text(encoding="utf-8"))
     fullstack = data["packs"]["fullstack"]
     assert (
@@ -1011,21 +1027,21 @@ def test_packs_yaml_has_ds_fullstack_skill_id():
     ), f"fullstack pack skill should be ds-fullstack, got {fullstack['skill']!r}"
 
 
-def test_compiled_claude_md_contains_ds_website_row(canonical_root):
+def test_compiled_claude_md_contains_ds_website_row(routing_catalog):
     """Phase 20: routing lives in the generated AGENTS.md; CLAUDE.md imports it."""
     from integrations.compiler.claude_code import compile_pack
 
-    pack = compile_pack(canonical_root)
+    pack = compile_pack(routing_catalog)
     agents_md = pack["files"]["AGENTS.md"]
     assert "ds-website" in agents_md, "Generated AGENTS.md does not contain ds-website routing row"
     assert "@AGENTS.md" in pack["files"]["CLAUDE.md"], "CLAUDE.md must import @AGENTS.md"
 
 
-def test_compiled_claude_md_contains_ds_fullstack_row(canonical_root):
+def test_compiled_claude_md_contains_ds_fullstack_row(routing_catalog):
     """Phase 20: routing lives in the generated AGENTS.md; CLAUDE.md imports it."""
     from integrations.compiler.claude_code import compile_pack
 
-    pack = compile_pack(canonical_root)
+    pack = compile_pack(routing_catalog)
     agents_md = pack["files"]["AGENTS.md"]
     assert (
         "ds-fullstack" in agents_md

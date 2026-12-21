@@ -473,7 +473,6 @@ def _canonical_skill_drift(source_root: Path, manifest: dict) -> list[str]:
     planned = ClaudeCodeInstaller(
         config_root,
         scope,
-        canonical_root=source_root / "canonical",
         ds_home=get_ds_home(),
     ).plan()
 
@@ -669,7 +668,10 @@ def _update_command(
     from integrations.installer.claude_code import ClaudeCodeInstaller
     from integrations.manifest import get_ds_home
 
-    canonical_root = source_root / "canonical"
+    from core.config.catalog import content_root
+
+    catalog = content_root(source_root)
+    canonical_root = catalog / "canonical" if catalog is not None else None
     ds_home = dream_studio_home or get_ds_home()
 
     try:
