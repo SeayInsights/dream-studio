@@ -39,6 +39,10 @@ editing the settings that govern it.
   what changed it, and not what else happened.
 - Provider-side hooks run inside the provider and can be disabled or altered by the provider's own configuration.
   Studio-managed admission therefore does not rely on them (work order e92de3c6). They may add information.
+- A real Claude Code run loaded the operator's installed plugins and user-level agents (read from its `init` event,
+  2026-12-20). Their hooks, if any, can run inside the provider process. Studio treats anything they do as untrusted
+  and unobserved; mediation does not depend on them, and they are not a control. Whether the provider can be started
+  without them is open.
 
 ## What is enforced at the artifact boundary
 
