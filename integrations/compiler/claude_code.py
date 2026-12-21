@@ -582,9 +582,7 @@ def compile_pack(
         root = canonical_root
         has_catalog = True
     packs_path = (
-        root.parent / "packs.yaml"
-        if (root.parent / "packs.yaml").is_file()
-        else _PACKS_YAML
+        root.parent / "packs.yaml" if (root.parent / "packs.yaml").is_file() else _PACKS_YAML
     )
 
     skill_md_path = root / "skills" / "ds-bootstrap" / "SKILL.md"

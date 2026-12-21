@@ -21,8 +21,6 @@ def content_root(studio_root: Path) -> Path | None:
         return catalog_root()
 
     studio_root = Path(studio_root)
-    if (studio_root / "packs.yaml").is_file() and (
-        studio_root / "canonical" / "skills"
-    ).is_dir():
+    if (studio_root / "packs.yaml").is_file() and (studio_root / "canonical" / "skills").is_dir():
         return studio_root
     return None

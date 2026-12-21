@@ -12,9 +12,7 @@ from core.skills.queries import _load_packs
 def _make_content(root: Path) -> None:
     skill = root / "canonical" / "skills" / "sample" / "modes" / "check"
     skill.mkdir(parents=True)
-    (root / "packs.yaml").write_text(
-        "packs:\n  sample:\n    modes: [check]\n", encoding="utf-8"
-    )
+    (root / "packs.yaml").write_text("packs:\n  sample:\n    modes: [check]\n", encoding="utf-8")
     (skill / "SKILL.md").write_text("Check the sample.\n", encoding="utf-8")
     (skill.parents[1] / "SKILL.md").write_text("# Sample pack\n", encoding="utf-8")
 
@@ -36,9 +34,10 @@ def test_uses_external_catalog_when_installed(monkeypatch, tmp_path: Path) -> No
 
     assert content_root(studio) == external
     assert _load_packs(studio)["packs"]["sample"]["modes"] == ["check"]
-    assert load_skill_content(specifier="sample:check", source_root=studio)[
-        "skill_content"
-    ] == "Read from external catalog.\n"
+    assert (
+        load_skill_content(specifier="sample:check", source_root=studio)["skill_content"]
+        == "Read from external catalog.\n"
+    )
 
 
 def test_no_catalog_does_not_break_studio(monkeypatch, tmp_path: Path) -> None:
@@ -54,12 +53,15 @@ def test_checkout_fallback_during_migration(monkeypatch, tmp_path: Path) -> None
     monkeypatch.setitem(sys.modules, "dream_catalog", None)
     _make_content(tmp_path)
     assert content_root(tmp_path) == tmp_path
-    assert load_skill_content(specifier="sample:check", source_root=tmp_path)[
-        "skill_content"
-    ] == "Check the sample.\n"
+    assert (
+        load_skill_content(specifier="sample:check", source_root=tmp_path)["skill_content"]
+        == "Check the sample.\n"
+    )
 
 
-def test_compiler_and_installer_omit_catalog_content_when_absent(monkeypatch, tmp_path: Path) -> None:
+def test_compiler_and_installer_omit_catalog_content_when_absent(
+    monkeypatch, tmp_path: Path
+) -> None:
     import core.config.catalog as catalog
     from integrations.compiler.claude_code import compile_pack
     from integrations.installer.claude_code_installer import ClaudeCodeInstaller
