@@ -384,7 +384,7 @@ def read_pack_work_order_types(
     None the operator's trust file (``trust_path``, default ``<home>/pack-trust.yaml``) is read.
     """
     path = Path(packs_yaml_path) if packs_yaml_path is not None else default_manifest_path()
-    if packs_yaml_path is None and not path.is_file():
+    if packs_yaml_path is None and not path.exists():
         return ()
     entries = _declarations(path, _read(path))
     # Only read the operator's trust file when something needs it: a manifest that declares no
@@ -435,9 +435,7 @@ def load_pack_work_order_types(
     idempotent entry point.
     """
     path = Path(packs_yaml_path) if packs_yaml_path is not None else default_manifest_path()
-    built = read_pack_work_order_types(
-        packs_yaml_path, trust_path=trust_path, trusted=trusted
-    )
+    built = read_pack_work_order_types(packs_yaml_path, trust_path=trust_path, trusted=trusted)
     with type_registry.loading():
         registered: list[WorkOrderType] = []
         for declared in built:

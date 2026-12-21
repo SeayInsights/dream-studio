@@ -595,7 +595,9 @@ def compile_pack(
         raise FileNotFoundError(
             f"canonical/skills/ds-bootstrap/SKILL.md not found at {skill_md_path}"
         )
-    skill_md_content = skill_md_path.read_text(encoding="utf-8") if skill_md_path.is_file() else None
+    skill_md_content = (
+        skill_md_path.read_text(encoding="utf-8") if skill_md_path.is_file() else None
+    )
     claude_md_content = _build_claude_md(
         _ADAPTER_PROJECTION,
         canonical_root=root,

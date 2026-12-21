@@ -31,7 +31,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ETL = REPO_ROOT / "templates" / "security" / "etl"
-EXAMPLES = REPO_ROOT / "canonical" / "skills" / "security" / "modes" / "binary-scan" / "examples.md"
 
 sys.path.insert(0, str(ETL))
 sys.path.insert(0, str(REPO_ROOT))
@@ -491,19 +490,6 @@ def test_the_documented_exit_codes_hold_from_a_fresh_interpreter(tmp_path: Path)
 
 
 # -- the doc ------------------------------------------------------------------------------------------
-
-
-def test_step_a7_documents_the_script_and_its_exit_codes():
-    text = " ".join(EXAMPLES.read_text(encoding="utf-8").split())
-    a7 = text.split("### Step A7")[1].split("### Step A8")[0].lower()
-    assert "header_analysis.py" in a7 and "--output" in a7
-    assert "exits 0" in a7 and "exits 3" in a7 and "exits 2" in a7
-    assert "no_known_vulnerable_compiler" in a7 and "not computed" in a7
-    assert "not verified" in a7  # `signed` is a signature block, not a valid signature
-    assert "`signed`, only ever as `true`" in a7
-    assert "not written as `false`" in a7 and "catalogs that pefile cannot see" in a7
-    assert "is truncated" in a7 and "missing `--output` directory is created" in a7
-    assert '"signed": false' not in a7  # the example must not show the claim we refuse to make
 
 
 # -- real libraries, when present --------------------------------------------------------------------

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
@@ -155,20 +154,11 @@ def test_dev_script_exposes_narrow_product_readiness_target():
     assert "dream-studio-enterprise" not in body
 
 
-def test_marketplace_declares_structured_public_source_for_loader():
-    """WO-REL-PACKAGING T1: the marketplace source stays a structured object (so the
-    Codex/plugin loader can parse it), and for public distribution it resolves the
-    plugin from the hosted canonical repo rather than a local path."""
-    marketplace = json.loads(_read(REPO_ROOT / ".claude-plugin" / "marketplace.json"))
-    plugins = marketplace.get("plugins", [])
-    dream_studio = next(item for item in plugins if item.get("name") == "dream-studio")
-    source = dream_studio.get("source")
-
-    assert isinstance(source, dict), "source must be a structured object for the loader"
-    # git-subdir: the synthesized plugin root lives under dist/plugin (WO 90a13043).
-    assert source["source"] == "git-subdir"
-    assert source["path"] == "dist/plugin"
-    assert "SeayInsights/dream-studio" in source["url"]
+def test_studio_does_not_publish_agent_and_skill_plugin():
+    """Agent and skill distribution belongs to the independent catalog repo."""
+    assert not (REPO_ROOT / ".claude-plugin" / "marketplace.json").exists()
+    assert not (REPO_ROOT / ".claude-plugin" / "plugin.json").exists()
+    assert not (REPO_ROOT / "dist" / "plugin").exists()
 
 
 def test_authority_invariants_are_part_of_readiness_baseline():
@@ -210,14 +200,10 @@ def test_authority_invariants_are_part_of_readiness_baseline():
         ),
     ]
 
-    # Phase 20 (WO-P20-MARKETPLACE) sanctions `dream-studio:` as the Claude plugin
-    # *namespace* for skill IDs (e.g. dream-studio:ds-core:build), distinct from the
-    # banned legacy authority identifier. These files implement/exercise that
-    # namespace and are exempt from the "forbidden legacy authority identifier" check
-    # only. The ban remains in force everywhere else.
+    # The former plugin namespace still occurs in the legacy invocation compatibility
+    # path. It is distinct from a Dream Studio authority identifier.
     _PHASE20_NAMESPACE_ALLOW = {
         "core/skills/invocation.py",
-        "tests/unit/test_plugin_manifest.py",
         # This file documents the sanctioned namespace in the comment above.
         "tests/unit/test_product_readiness_baseline.py",
     }

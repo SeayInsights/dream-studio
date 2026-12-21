@@ -21,6 +21,7 @@ from core.event_store.event_writer_lessons import (
     promote_lesson,
 )
 
+
 @pytest.fixture
 def authority(tmp_path):
     """A fresh authority holding one draft lesson."""

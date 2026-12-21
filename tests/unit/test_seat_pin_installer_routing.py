@@ -17,13 +17,13 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.usefixtures("reviewer_catalog")
-
 from core.config import seat_providers
 from integrations.compiler.reviewers import reviewer_files, seat_name_for_file
 from integrations.installer.claude_code_installer import ClaudeCodeInstaller
 from integrations.installer.specialist_agents_codex_target import CodexAgentsInstaller
 from integrations.installer.specialist_agents_target import SpecialistAgentsInstaller
+
+pytestmark = pytest.mark.usefixtures("reviewer_catalog")
 
 _PROJECT_LANE_YAML = """
 mode: add

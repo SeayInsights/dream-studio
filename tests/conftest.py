@@ -1028,6 +1028,8 @@ def guard_real_homedir(tmp_path, monkeypatch, request):
             _reporter.write_line(_notice)
         else:
             print(_notice, file=_sys.stderr)
+
+
 @pytest.fixture
 def reviewer_catalog(tmp_path, monkeypatch, request):
     """Hermetic reviewer cards for Studio tests; production cards live in the catalog."""

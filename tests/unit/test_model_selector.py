@@ -6,6 +6,8 @@ import sys
 import textwrap
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from control.execution.models.selector import (  # noqa: E402
@@ -15,59 +17,33 @@ from control.execution.models.selector import (  # noqa: E402
 )
 
 
+@pytest.fixture
+def catalog_fixture(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """A minimal optional catalog, independent of private source at test time."""
+    root = tmp_path / "catalog"
+    (root / "canonical" / "skills" / "core" / "modes" / "think").mkdir(parents=True)
+    (root / "canonical" / "skills" / "core" / "modes" / "explain").mkdir(parents=True)
+    (root / "packs.yaml").write_text("packs: {}\n", encoding="utf-8")
+    for mode, tier in (("think", "opus"), ("explain", "haiku")):
+        path = root / "canonical" / "skills" / "core" / "modes" / mode / "SKILL.md"
+        path.write_text(f"---\nmodel_tier: {tier}\n---\n# {mode}\n", encoding="utf-8")
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(root))
+    return root
+
+
 class TestGetModelForSkill:
-    """Integration tests against the real SKILL.md files in the repo."""
-
-    def test_opus_skill_think(self) -> None:
+    def test_reads_tier_from_optional_catalog(self, catalog_fixture: Path) -> None:
         assert get_model_for_skill("ds-core think") == "opus"
-
-    def test_opus_skill_binary_scan(self) -> None:
-        assert get_model_for_skill("ds-security binary-scan") == "opus"
-
-    def test_opus_skill_multi(self) -> None:
-        assert get_model_for_skill("ds-analyze multi") == "opus"
-
-    def test_opus_skill_comply(self) -> None:
-        assert get_model_for_skill("ds-security comply") == "opus"
-
-    def test_haiku_skill_explain(self) -> None:
         assert get_model_for_skill("ds-core explain") == "haiku"
 
-    def test_haiku_skill_recap(self) -> None:
-        assert get_model_for_skill("ds-core recap") == "haiku"
-
-    def test_haiku_skill_coach(self) -> None:
-        assert get_model_for_skill("ds-quality coach") == "haiku"
-
-    def test_haiku_skill_jit(self) -> None:
-        assert get_model_for_skill("ds-setup jit") == "haiku"
-
-    def test_haiku_skill_handoff(self) -> None:
-        assert get_model_for_skill("ds-core handoff") == "haiku"
-
-    def test_sonnet_skill_build(self) -> None:
-        assert get_model_for_skill("ds-core build") == "sonnet"
-
-    def test_sonnet_skill_debug(self) -> None:
-        assert get_model_for_skill("ds-quality debug") == "sonnet"
-
-    def test_sonnet_skill_plan(self) -> None:
-        assert get_model_for_skill("ds-core plan") == "sonnet"
-
-    def test_sonnet_skill_review(self) -> None:
-        assert get_model_for_skill("ds-core review") == "sonnet"
-
-    def test_unknown_skill_defaults_to_sonnet(self) -> None:
+    def test_unknown_skill_uses_validated_default(self, catalog_fixture: Path) -> None:
         assert get_model_for_skill("nonexistent-skill") == "sonnet"
-
-    def test_empty_string_defaults_to_sonnet(self) -> None:
-        assert get_model_for_skill("") == "sonnet"
-
-    def test_custom_default(self) -> None:
         assert get_model_for_skill("nonexistent", default="haiku") == "haiku"
-
-    def test_invalid_default_falls_back_to_sonnet(self) -> None:
         assert get_model_for_skill("nonexistent", default="gpt-4") == "sonnet"
+
+    def test_absent_catalog_uses_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("control.execution.models.selector._plugin_root_cached", lambda: None)
+        assert get_model_for_skill("ds-core think") == "sonnet"
 
 
 class TestReadModelTier:
@@ -125,21 +101,21 @@ class TestReadModelTier:
 class TestResolveSkillMd:
     """Tests for skill specifier resolution."""
 
-    def test_full_specifier(self) -> None:
+    def test_full_specifier(self, catalog_fixture: Path) -> None:
         result = _resolve_skill_md("ds-core think")
         assert result is not None
         assert result.is_file()
         assert "think" in str(result)
 
-    def test_without_prefix(self) -> None:
+    def test_without_prefix(self, catalog_fixture: Path) -> None:
         result = _resolve_skill_md("core think")
         assert result is not None
         assert result.is_file()
 
-    def test_mode_only(self) -> None:
+    def test_mode_only(self, catalog_fixture: Path) -> None:
         result = _resolve_skill_md("think")
         assert result is not None
         assert result.is_file()
 
-    def test_nonexistent_returns_none(self) -> None:
+    def test_nonexistent_returns_none(self, catalog_fixture: Path) -> None:
         assert _resolve_skill_md("nonexistent-pack nonexistent-mode") is None

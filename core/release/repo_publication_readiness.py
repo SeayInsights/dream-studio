@@ -317,11 +317,7 @@ def _skip_secret_scan_path(path: str) -> bool:
     # (e.g. the PEM header fixture in tests/unit/test_security_baseline.py).
     if any(sub in path for sub in SCANNER_EXCLUDED_PATH_SUBSTRINGS):
         return True
-    return (
-        path.startswith("templates/security/")
-        or path.startswith("docs/security")
-        or path.startswith("canonical/skills/security/modes/review/")
-    )
+    return path.startswith("templates/security/") or path.startswith("docs/security")
 
 
 def _skip_private_content_scan_path(path: str) -> bool:

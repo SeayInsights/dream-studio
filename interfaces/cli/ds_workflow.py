@@ -94,10 +94,9 @@ def _resolve_gate_manifest(
     means "Dream Studio's own", which is what `run_pre_push_gates` already defaults to.
 
     THE REFUSAL IS THE POINT, and it is why a fallback is not offered. Dream Studio's
-    gates measure Dream Studio: skill-sync compares canonical skills to their projections,
-    `pin-tests` compares `dist/plugin` to the generator, `migration-risk` watches this
-    repo's DDL sites. Run against somebody else's repository they do not report on that
-    repository — they pass vacuously or fail for reasons about this one. A green result
+    gates measure Dream Studio's own code and migrations. Run against somebody else's
+    repository they do not report on it — they pass vacuously or fail for reasons about
+    this one. A green result
     that means nothing is worse than a refusal, because only one of the two gets fixed.
     """
     resolved_root = Path(repo_root).expanduser().resolve() if repo_root else None
@@ -121,8 +120,8 @@ def _resolve_gate_manifest(
                 f"Error: {resolved_root} has no gate manifest at"
                 f" {PROJECT_GATE_MANIFEST.as_posix()}.\n"
                 "Dream Studio's own gates are not run in its place: they measure Dream"
-                " Studio (skill projections, dist/plugin freshness, this repo's"
-                " migrations), so against another repository they would pass without"
+                " Studio (its own runtime and migrations), so against another"
+                " repository they would pass without"
                 " having looked.\n"
                 f"Write {PROJECT_GATE_MANIFEST.as_posix()} declaring that project's own"
                 " gates, or pass --manifest to name one."

@@ -10,6 +10,7 @@ from core.learning.lesson_threshold import (
     get_escalation_candidates,
 )
 
+
 @pytest.fixture
 def catalog_root(tmp_path, monkeypatch):
     catalog = tmp_path / "catalog"

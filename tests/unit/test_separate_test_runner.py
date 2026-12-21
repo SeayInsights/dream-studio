@@ -41,8 +41,6 @@ from core.work_orders.close_gates import run_gate_check
 from core.work_orders.verify_executor import _run_one_test_check, record_test_execution
 
 _REPO = Path(__file__).resolve().parents[2]
-_CANONICAL = _REPO / "canonical" / "skills"
-_PROJECTED = _REPO / "dist" / "plugin" / "skills"
 
 # Commands chosen for portability across the three CI platforms: git is present on
 # all of them, `--version` needs no repository, and an unknown long option is a
@@ -665,80 +663,15 @@ def test_a_forced_close_says_the_checks_did_not_run_because_they_did_not():
     assert "if force:" in source
 
 
-# ── Task 4: the rule ships in canonical skill text ────────────────────────────
-
-# (canonical pack dir, projected pack dir, mode). The projection renames the pack:
-# canonical/skills/core -> dist/plugin/skills/ds-core, which is exactly the kind of
-# detail that makes a parity test silently assert nothing if it is guessed.
-# The ds-workorder rows are gone with that pack: its execute and close modes restated
-# `tests-run-by-a-different-agent`, which is a registry rule with its own enforcement,
-# and a second copy of a rule is what these dissolutions keep removing. The core rows
-# stay, so the parametrized checks below still have real subjects rather than becoming
-# vacuous -- and the registry itself is checked at the end of this file.
-_RULE_BEARING_MODES = [
-    ("core", "ds-core", "build"),
-    ("core", "ds-core", "verify"),
-]
-
-
-@pytest.mark.parametrize(("pack", "_projected", "mode"), _RULE_BEARING_MODES)
-def test_skill_texts_require_a_separate_test_runner(pack: str, _projected: str, mode: str):
-    """A rule an agent never reads is not enforcement. These four modes are where an
-    agent decides a task is done, decides a WO is verified, and decides to close."""
-    path = _CANONICAL / pack / "modes" / mode / "SKILL.md"
-    assert path.is_file(), f"missing {path}"
-    text = _flat(path.read_text(encoding="utf-8"))
-    assert "node id" in text, f"{mode}: the runner must be handed node ids"
-    assert (
-        "not run its own suite" in text
-        or "does not run its own suite" in text
-        or "not run its suite" in text
-        or "other than the author" in text
-        or "spawn a runner" in text
-    ), f"{mode}: the rule itself must be stated, not implied"
-
-
-def test_the_rule_states_its_reason():
-    """A rule without its reason gets optimised away by the next agent that is in a
-    hurry. The build mode carries the argument and the measurement."""
-    text = _flat((_CANONICAL / "core" / "modes" / "build" / "SKILL.md").read_text(encoding="utf-8"))
-    assert "agreement, not proof" in text or "agreement, not evidence" in text
-    assert "fourteen" in text, "the measured case is the reason — keep it concrete"
-
-
-@pytest.mark.parametrize(("pack", "projected_pack", "mode"), _RULE_BEARING_MODES)
-def test_the_projection_carries_the_rule(pack: str, projected_pack: str, mode: str):
-    """dist/plugin is what a plugin install actually reads. A rule that exists only
-    in canonical/ is a rule no plugin user is bound by — the same
-    two-copies-one-stale shape as the pre-push manifest drift."""
-    projected = _PROJECTED / projected_pack / "modes" / mode / "SKILL.md"
-    canonical = _CANONICAL / pack / "modes" / mode / "SKILL.md"
-    assert projected.is_file(), f"projected SKILL.md missing at {projected}"
-    assert projected.read_text(encoding="utf-8").replace("\r\n", "\n") == canonical.read_text(
-        encoding="utf-8"
-    ).replace("\r\n", "\n"), (
-        f"dist/plugin {pack}/{mode} SKILL.md is stale — rebuild it with "
-        "integrations.marketplace.plugin_dist.build_plugin_dist"
-    )
-
-
 # ── Task 5: fixtures for stored artifacts come from stored artifacts ──────────
 
 
 def test_artifact_fixtures_are_documented_as_real():
     """The concrete failure was an invented verdict shape passing fourteen tests.
 
-    Two halves: the rule ships where an agent building tests will read it, and the
-    existing real-derived fixture stays labelled as real so it can be copied rather
-    than re-invented.
+    The real-derived fixture stays labelled as real so it can be copied rather
+    than re-invented. Catalog skill guidance is checked in the catalog repository.
     """
-    lowered = _flat(
-        (_CANONICAL / "core" / "modes" / "build" / "SKILL.md").read_text(encoding="utf-8")
-    )
-    assert "durable artifact" in lowered
-    assert "derive it from a real" in lowered or "derived from a real" in lowered
-    assert "review verdict" in lowered, "name the artifacts this applies to"
-
     fixture_file = _REPO / "tests" / "unit" / "test_merge_readiness.py"
     text = fixture_file.read_text(encoding="utf-8")
     assert "_REAL_FAILED_VERDICT" in text
@@ -755,8 +688,6 @@ _MECHANISM_FILES = [
     "core/work_orders/verify_main.py",
     "core/gates/merge_readiness.py",
     "core/work_orders/close_gates.py",
-    "canonical/skills/core/modes/build/SKILL.md",
-    "canonical/skills/core/modes/verify/SKILL.md",
 ]
 
 

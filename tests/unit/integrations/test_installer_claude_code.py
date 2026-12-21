@@ -204,9 +204,7 @@ def _seed_prior_manifest_with_orphan(config_root, ds_home, orphan_path):
     write_manifest("claude_code", manifest, ds_home)
 
 
-def test_plan_does_not_prune_catalog_skill_file(
-    config_root, canonical_root, ds_home
-):
+def test_plan_does_not_prune_catalog_skill_file(config_root, canonical_root, ds_home):
     orphan = config_root / "skills" / "ds-quality" / "modes" / "database" / "SKILL.md"
     _seed_prior_manifest_with_orphan(config_root, ds_home, orphan)
     installer = ClaudeCodeInstaller(
@@ -427,7 +425,9 @@ def reviewer_catalog(tmp_path, monkeypatch):
     return canonical
 
 
-def test_agents_subset_installs_only_that_reviewer_on_claude_code(config_root, ds_home, reviewer_catalog):
+def test_agents_subset_installs_only_that_reviewer_on_claude_code(
+    config_root, ds_home, reviewer_catalog
+):
     installer = ClaudeCodeInstaller(
         config_root, "user", ds_home=ds_home, agents=["Finding integrity"]
     )
@@ -436,7 +436,9 @@ def test_agents_subset_installs_only_that_reviewer_on_claude_code(config_root, d
     assert reviewer_names == {"review-finding-integrity.md"}
 
 
-def test_agents_subset_does_not_install_catalog_domain_specialists(config_root, ds_home, reviewer_catalog):
+def test_agents_subset_does_not_install_catalog_domain_specialists(
+    config_root, ds_home, reviewer_catalog
+):
     """Selecting a reviewer does not silently select unrelated catalog agents."""
     installer_full = ClaudeCodeInstaller(config_root, "user", ds_home=ds_home)
     full_plan = installer_full.plan()

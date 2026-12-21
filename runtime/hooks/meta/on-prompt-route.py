@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Hook: on-prompt-route — deterministic ds-* dispatch on an explicit trigger.
+"""Hook: on-prompt-route — deterministic Studio command dispatch on an explicit trigger.
 
 Runs under UserPromptSubmit via on-prompt-dispatch.py HANDLERS. Classifies the
-prompt against the Dream Studio pack trigger keywords (packs.yaml + each mode's
-metadata.yml) and, when a trigger matches, writes a <dream-studio-routing> block
-to stdout so the model knows exactly which Skill(skill=..., args=<mode>) to
-invoke. This is the "push" half of auto-activation (WO-AUTOACT-B): skill
-description frontmatter (WO-AUTOACT-A) lets Claude Code auto-discover skills;
-this handler makes an explicit trigger deterministic rather than a matter of the
-model choosing to read the AGENTS.md prose table.
+prompt against command triggers in the optional catalog and writes a
+<dream-studio-routing> block when one matches. Catalog skills belong to their
+own installer or marketplace entry; merely having the catalog package on disk
+must not route to skills the operator did not select. Native provider skill
+discovery handles installed role packs. The legacy skill-trigger behavior is
+available only with explicit DREAM_STUDIO_ROUTE_CATALOG_SKILLS=1.
 
 Output: a plain-text <dream-studio-routing> block to stdout (added as context).
 Fail-open: any error (missing PyYAML, unreadable packs.yaml, etc.) produces empty
@@ -92,11 +91,16 @@ def _load_trigger_map(plugin_root: Path) -> list[tuple[str, str, str]]:
     try:
         import yaml
 
-        data = yaml.safe_load((plugin_root / "packs.yaml").read_text(encoding="utf-8")) or {}
+        from core.config.catalog import content_root
+
+        catalog = content_root(plugin_root)
+        if catalog is None:
+            return []
+        data = yaml.safe_load((catalog / "packs.yaml").read_text(encoding="utf-8")) or {}
     except Exception:
         return []
 
-    canonical = plugin_root / "canonical"
+    canonical = catalog / "canonical"
     entries: list[tuple[str, str, str, str]] = []
 
     # Commands first in construction order; the longest-first sort below is what actually
@@ -111,6 +115,10 @@ def _load_trigger_map(plugin_root: Path) -> list[tuple[str, str, str]]:
             if isinstance(trig, str) and trig.strip():
                 entries.append((trig.strip().lower(), command, "", "command"))
 
+    if os.environ.get("DREAM_STUDIO_ROUTE_CATALOG_SKILLS") != "1":
+        entries.sort(key=lambda e: len(e[0]), reverse=True)
+        return entries
+
     for pack_key, cfg in (data.get("packs", {}) or {}).items():
         if not isinstance(cfg, dict):
             continue
@@ -118,7 +126,7 @@ def _load_trigger_map(plugin_root: Path) -> list[tuple[str, str, str]]:
         if not skill_id.startswith("ds-"):
             skill_id = f"ds-{skill_id}"
         skill_path = cfg.get("skill_path")
-        base = (plugin_root / skill_path) if skill_path else (canonical / "skills" / pack_key)
+        base = (catalog / skill_path) if skill_path else (canonical / "skills" / pack_key)
         modes = cfg.get("modes", []) or []
         if modes:
             for mode in modes:

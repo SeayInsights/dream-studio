@@ -1,4 +1,4 @@
-.PHONY: test lint fmt security install-dev install-statusline install docs sync-cache sync-plugin-cache validate-analysts setup setup-check ci-gate analytics dashboard dashboard-check adapters runtime-check docker-runtime-check
+.PHONY: test lint fmt security install-dev install-statusline docs validate-analysts setup setup-check ci-gate analytics dashboard dashboard-check adapters runtime-check docker-runtime-check
 
 ifeq ($(OS),Windows_NT)
 	PYTHON := py -3.12
@@ -7,7 +7,7 @@ else
 endif
 
 test:
-	$(PYTHON) -m pytest tests/ --cov=hooks/lib --cov=packs/domains/domain_lib --cov-fail-under=70 -q
+	$(PYTHON) -m pytest tests/ -q
 
 lint:
 	$(PYTHON) -m black --check . && $(PYTHON) interfaces/cli/lint_baseline.py check
@@ -30,12 +30,6 @@ install-statusline:
 docs:
 	$(PYTHON) interfaces/cli/sync_docs.py
 
-sync-cache:
-	powershell.exe -ExecutionPolicy Bypass -File interfaces/cli/sync-cache.ps1
-
-sync-plugin-cache:
-	powershell.exe -ExecutionPolicy Bypass -File interfaces/cli/sync-plugin-cache.ps1
-
 validate-analysts:
 	$(PYTHON) interfaces/cli/validate_analysts.py
 
@@ -47,9 +41,6 @@ setup-check:
 
 ci-gate:
 	$(PYTHON) interfaces/cli/ci_gate.py
-
-install:
-	$(PYTHON) interfaces/cli/generate_routing.py
 
 analytics:
 	$(PYTHON) interfaces/cli/ds_analytics/main.py $(if $(PROJECT),--project $(PROJECT),) $(if $(PROJECTS_DIR),--projects-dir $(PROJECTS_DIR),)

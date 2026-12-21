@@ -7,12 +7,12 @@ from pathlib import Path
 
 
 def content_root(studio_root: Path) -> Path | None:
-    """Return the installed catalog, a transition checkout, or no content.
+    """Return the separate installed catalog or no content.
 
-    A separate catalog install is the source of truth when present. The
-    checkout fallback allows the existing Studio tree to operate until the
-    extraction is complete; it disappears when the bundled sources are removed.
+    ``studio_root`` is retained for callers that also support source checkouts;
+    Studio itself never supplies catalog content.
     """
+    _ = studio_root
     override = os.environ.get("DREAM_STUDIO_CATALOG_ROOT")
     if override:
         root = Path(override).expanduser().resolve()
@@ -28,7 +28,4 @@ def content_root(studio_root: Path) -> Path | None:
     else:
         return catalog_root()
 
-    studio_root = Path(studio_root)
-    if (studio_root / "packs.yaml").is_file() and (studio_root / "canonical" / "skills").is_dir():
-        return studio_root
     return None

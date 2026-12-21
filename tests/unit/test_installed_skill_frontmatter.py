@@ -48,6 +48,7 @@ def catalog_root(tmp_path, monkeypatch):
     monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
     return catalog
 
+
 # NAMES THE SYMBOLS ON PURPOSE. `untested-fallback` clears a symbol on a textual mention
 # anywhere under tests/, and says so about itself: it "proves a name is KNOWN to the tests,
 # not that any test enters the branch". The two it flagged here are `_fm` and the re-hashed

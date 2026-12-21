@@ -185,18 +185,24 @@ def test_the_cli_writes_not_assessed_to_the_csv(tmp_path: Path) -> None:
 
 
 def test_the_vocabulary_is_documented_wherever_dlp_risk_is_listed() -> None:
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
+    modes = catalog / "canonical" / "skills" / "security" / "modes"
     for doc in (
-        MODES / "netcompat" / "examples.md",
-        MODES / "dashboard" / "examples.md",
+        modes / "netcompat" / "examples.md",
+        modes / "dashboard" / "examples.md",
         SPEC,
     ):
         assert "not_assessed" in doc.read_text(encoding="utf-8"), doc.name
-    examples = (MODES / "netcompat" / "examples.md").read_text(encoding="utf-8")
+    examples = (modes / "netcompat" / "examples.md").read_text(encoding="utf-8")
     assert "write `dlp_risk=not_assessed` for every repo" in examples
     assert "`high` / `medium` / `low` / `not_assessed`" in examples
     flat = " ".join(examples.split())
     assert "Blank terms are ignored" in flat and "`critical: ssn`" in flat
-    skill = (MODES / "netcompat" / "SKILL.md").read_text(encoding="utf-8")
+    skill = (modes / "netcompat" / "SKILL.md").read_text(encoding="utf-8")
     assert "dlp_risk=not_assessed" in skill and re.search(r"never `low`", skill)
 
 

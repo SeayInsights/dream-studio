@@ -43,6 +43,7 @@ def _installed_agents_dir() -> Path | None:
     catalog = content_root(REPO_ROOT)
     return (catalog / "canonical" / "agents") if catalog is not None else None
 
+
 #: Reviewer agents are prefixed so they never collide with a domain specialist and so an
 #: operator reading ~/.claude/agents/ can see at a glance which bench a file belongs to.
 PREFIX = "review-"

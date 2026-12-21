@@ -153,26 +153,19 @@ agent you already use — the system of record that agent has to answer to.
 
 ## Quick Start
 
-### Install as a Claude Code plugin (recommended)
+### Install Dream Studio and optional agent content
 
-Dream Studio is published to the Claude Code plugin marketplace. Inside Claude Code:
+Dream Studio's Python runtime and `ds` CLI install independently of any agent or skill
+catalog. The Claude Code plugin containing those cards has moved to the private
+`SeayInsights/dream-agent-skills` repository. Authenticate to that repository and use
+its `dream-catalog` installer or its Claude marketplace entry when you want those
+cards. You can choose agents, skills, both, or neither.
 
-```
-/plugin marketplace add SeayInsights/dream-studio
-/plugin install dream-studio@dream-studio
-```
-
-This installs Dream Studio's skills, agents, commands, and hooks into Claude Code. Dream
-Studio also runs a local Python runtime (the `ds` CLI + a SQLite authority database) — after
-adding the plugin, complete the one-time runtime setup:
-
-```powershell
-py -m interfaces.cli.ds rehearsal-install --rehearsal-home "$env:USERPROFILE\.dream-studio"
-py -m interfaces.cli.ds doctor
-```
-
-> Requires Python 3.12+. If you don't have the repo checked out, clone it first (see the manual
-> steps below) — the runtime bootstrap runs from the source tree.
+If you previously installed `dream-studio@dream-studio` as a Claude plugin, remove
+that old plugin before installing the catalog plugin to avoid duplicate cards. The
+Dream Studio marketplace listing is retired; Dream Studio's Python installation
+continues to provide its CLI and authority database. See the runtime install steps
+below. Python 3.12+ is required.
 
 ### Optional agent and skill catalog
 
@@ -187,11 +180,9 @@ ds integrate install claude_code --help
 ```
 
 The catalog also has its own `dream-catalog` installer for choosing agents,
-skills, or both without Dream Studio. The current Claude marketplace plugin
-still includes its legacy skill and agent projection; its removal is paired
-with the forthcoming verification harness so that plugin remains usable. The
-current Claude integration still uses its legacy hooks; the harness transition
-will replace that enforcement path.
+skills, or both without Dream Studio. Dream Studio's current Claude integration
+still uses legacy hooks; the separate verification-harness work will replace
+that enforcement path.
 
 ### One-line install (from source)
 
@@ -333,7 +324,7 @@ ds uninstall-check   # inventory the install targets (~/.claude entries, ~/.drea
 ds uninstall         # remove them
 ```
 
-If you installed via the plugin marketplace, also remove the plugin in Claude Code with
+If you previously installed the retired Dream Studio plugin, also remove it in Claude Code with
 `/plugin uninstall dream-studio@dream-studio`.
 
 ---

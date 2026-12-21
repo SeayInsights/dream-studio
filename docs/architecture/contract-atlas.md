@@ -60,6 +60,12 @@ The registry currently tracks these release-blocking domains:
 - Projects engine → DS-Project skill surface
 - Milestones engine → DS-Milestone skill surface
 
+Agent and skill definitions, their pack manifest, and Claude marketplace plugins now
+belong to the independent `dream-agent-skills` catalog. The Studio registry still
+tracks its own workflow definitions and the optional adapter boundary. Changes to
+`canonical/workflows/**` require a same-change-set refresh of `STRUCTURE.md`;
+catalog pack changes are validated in the catalog repository.
+
 Each domain declares:
 
 - source patterns;

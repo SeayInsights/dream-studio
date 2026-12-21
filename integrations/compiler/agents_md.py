@@ -282,17 +282,24 @@ def build_agents_md(
     were one function until 2026-09-21, and collapsing them meant trimming the
     repo copy silently stripped routing out of every fresh install.
     """
-    catalog = content_root(_REPO_ROOT) if canonical_root is None or packs_yaml_path is None else None
+    catalog = (
+        content_root(_REPO_ROOT) if canonical_root is None or packs_yaml_path is None else None
+    )
     root = canonical_root if canonical_root is not None else (catalog or _REPO_ROOT) / "canonical"
-    packs = packs_yaml_path if packs_yaml_path is not None else (catalog or _REPO_ROOT) / "packs.yaml"
+    packs = (
+        packs_yaml_path if packs_yaml_path is not None else (catalog or _REPO_ROOT) / "packs.yaml"
+    )
 
     routing_table = _build_routing_table(root, packs) if include_catalog_routing else None
 
     sections = [
         _GENERATED_NOTICE,
         _OPERATOR_HEADER.rstrip(),
-        (_SKILL_GUIDANCE + "\n## Skill Routing\n\n" + routing_table.rstrip())
-        if routing_table is not None else "",
+        (
+            (_SKILL_GUIDANCE + "\n## Skill Routing\n\n" + routing_table.rstrip())
+            if routing_table is not None
+            else ""
+        ),
         _wo_types_section(packs).rstrip(),
         _gates_section().rstrip(),
         _AUTHORITY_RULES.rstrip(),

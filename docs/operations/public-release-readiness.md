@@ -1,9 +1,10 @@
 # Public Release Readiness
 
-The release-blocker checklist gating a public Claude Code marketplace / plugin release of
-Dream Studio. The **ship gate** (`ds-core:ship`) and the `WO-REL-SHIP-CLOSEOUT` work order
-consult this checklist; a release is **NO-GO** until every blocker below is cleared and the
-operator records an explicit go.
+This page records the historical public Claude Code plugin release checklist. Dream Studio
+no longer publishes an agent-and-skill marketplace plugin. That plugin belongs to the
+private `SeayInsights/dream-agent-skills` catalog, which has its own release checks.
+Dream Studio's release still requires green CI, a clean publication boundary, a working
+Python install without catalog content, and an explicit operator go decision.
 
 ## Release-blocking checklist
 
@@ -17,8 +18,8 @@ operator records an explicit go.
    publication-safe — no secrets, no operator-local paths, and no private state
    (`studio.db` / `files.db` / diagnostics / private evidence) tracked or shipped. See
    `docs/PUBLICATION_BOUNDARY.md`.
-4. **Packaging finalized.** The plugin + marketplace manifests point at the public source and
-   install cleanly (`WO-REL-PACKAGING`).
+4. **Packaging finalized.** The Python distribution installs without catalog content; an
+   optional authorized catalog install remains separately usable.
 5. **Ship-closeout PASS + operator go/no-go.** `WO-REL-SHIP-CLOSEOUT` records a passing ship
    gate + installed-platform closeout and the operator's explicit **GO**.
 
@@ -45,51 +46,42 @@ operator records an explicit go.
 ## Versioning
 
 Dream Studio versions with **semver** (`MAJOR.MINOR.PATCH`). The top-level `VERSION` file is
-the single source of truth; `integrations/marketplace/plugin_manifest.py` reads it verbatim
-into `.claude-plugin/plugin.json`, and the once-per-day marketplace update check parses it as a
-version tuple. The release-readiness gate (`core/release/versioning.py`) rejects any version
-that is not valid semver.
+the single source of truth for the Python distribution. The release-readiness gate
+(`core/release/versioning.py`) rejects any version that is not valid semver.
 
 - **Pre-1.0 (current: `0.1.0`).** The public surface is real and installable but still evolving;
   a `0.MINOR.PATCH` line makes no stability guarantee across minor bumps. Breaking changes bump
   the minor while in `0.x`.
 - **`1.0.0`** is reserved for the first release that commits to a stable skill/CLI/route surface.
-- The plugin and marketplace manifests are **generated** (`build_plugin_manifest` /
-  `build_marketplace_manifest`) and parity-checked in `tests/unit/test_plugin_manifest.py`, so
-  the version and the public source never drift from the manifests on disk.
 - **Releases are cut by the `release` workflow** (manual `workflow_dispatch` with a semver
   version). It runs `core/release/changelog.py --apply`, which bumps the `VERSION` file and
   `pyproject.toml`, prepends the CHANGELOG section from the conventional commits since the last
-  release, and regenerates both manifests — then opens a release PR. There is no manual
-  "regenerate the manifests" step; the version bump and manifest regen are one automated action.
+  release, then opens a release PR.
 
 > Historical note: `VERSION` was previously date-based CalVer (`2026-07-02`). `WO-REL-PACKAGING`
 > switched it to semver — the release-readiness gate already required semver, and the update
 > check's version-tuple parse silently degraded on the date form.
 
-## Plugin delivery model
+## Former plugin delivery model (historical)
 
 A github-source marketplace install resolves a plugin's components (`skills/`, `agents/`,
 `.mcp.json`) relative to the plugin root and copies files verbatim — it cannot run Dream
 Studio's install-time frontmatter synthesis. The canonical skills ship **frontmatter-less**
 (single source = `packs.yaml` + `metadata.yml`), so the raw repo tree is not a loadable plugin.
 
-So the public plugin is a **synthesized artifact**, not the raw repo:
+Before the catalog extraction, the public plugin was a **synthesized artifact**:
 
-- `integrations/marketplace/plugin_dist.py::build_plugin_dist` assembles a loadable plugin root
+- `integrations/marketplace/plugin_dist.py::build_plugin_dist` assembled a loadable plugin root
   under `dist/plugin/` — synthesized `name`/`description` frontmatter on each skill (reusing the
   installer's own `synthesize_skill_frontmatter`), the agent cards, `.mcp.json`, and the plugin
   manifest.
-- The marketplace `source` is **git-subdir** → `dist/plugin` (a github/repo-root source would
-  resolve the un-loadable raw tree). The release flow (`core/release/changelog.py --apply`)
-  builds `dist/plugin` so a cut release keeps it fresh; `dist/plugin/` is the one un-ignored
-  path under the otherwise-ignored `dist/`.
-- **Skill surface contract:** the plugin ships the **routable pack set** (`packs.yaml`, the
+- The marketplace `source` was **git-subdir** → `dist/plugin` (a github/repo-root source would
+  have resolved the un-loadable raw tree). The former release flow built that artifact.
+- **Skill surface contract:** the plugin shipped the **routable pack set** (`packs.yaml`, the
   authoritative user-facing surface). `ds-bootstrap` is excluded — it is a passive system
   component, not a user-invocable skill. `commands` is not a declared component (Dream Studio
-  ships no top-level commands; skills replace them). `tests/unit/test_plugin_dist.py` guards all
-  of this — skill set == routable surface, every skill loadable, every declared component
-  delivered.
+  shipped no top-level commands; skills replaced them). The catalog repository now owns
+  current plugin assembly and validation.
 
 ## How this is enforced
 
