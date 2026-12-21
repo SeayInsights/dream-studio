@@ -331,6 +331,8 @@ def evaluate_claims(record: RunRecord) -> list[ClaimResult]:
     checks = {c["check_id"]: c for c in record.payloads("check")}
     results: list[ClaimResult] = []
     for claim in record.payloads("claim"):
+        if claim.get("tree_hash") not in (None, tree):
+            continue  # made about an earlier attempt's tree; the tree it described no longer exists
         reasons: list[str] = []
         contradicted = False
         file_links, check_links = claim.get("files") or [], claim.get("checks") or []
