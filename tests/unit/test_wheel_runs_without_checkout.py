@@ -199,6 +199,7 @@ def test_wheel_carries_every_runtime_data_file(installed):
         assert must in names
     assert "packs.yaml" not in names
     assert not any(n.startswith(("canonical/skills/", "canonical/agents/")) for n in names)
+    assert not any(n.startswith("runtime/hooks/enforce-native/target/") for n in names)
 
 
 def test_installed_ds_help_runs(installed):

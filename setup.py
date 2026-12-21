@@ -53,11 +53,16 @@ class build_py(_build_py):
         if getattr(self, "editable_mode", False):
             # An editable install imports from the checkout, which already has the files.
             return
-        # The optional catalog owns these trees. setuptools may still copy a few
-        # Python helper files as data of the parent canonical package; exclude
-        # the entire trees from the wheel after package discovery runs.
+        # The optional catalog owns the content trees. setuptools may still
+        # copy a few helper files from them as parent-package data. The native
+        # build tree is also local output and can exceed Windows path limits.
+        # Exclude them after package discovery runs.
         build_root = Path(self.build_lib).resolve()
-        for rel in ("canonical/skills", "canonical/agents"):
+        for rel in (
+            "canonical/skills",
+            "canonical/agents",
+            "runtime/hooks/enforce-native/target",
+        ):
             target = (build_root / rel).resolve()
             if target.is_relative_to(build_root) and target.is_dir():
                 shutil.rmtree(target)
