@@ -766,3 +766,26 @@ def test_a_task_runs_with_no_dream_command_no_catalog_no_hook_and_no_operator_ho
     assert outcome in (PASS, UNVERIFIED) and bad == "[]"
     record = read_record(tmp_path / "standalone-home" / "records" / "standalone" / "evidence.jsonl")
     assert record.payloads("catalog")[0]["available"] is False
+
+
+def test_the_provider_is_told_where_to_write_its_contract_only_when_contracts_are_required(
+    tmp_path,
+):
+    prompts = {}
+    for required in (True, False):
+        adapter = Scripted([add_files(ADD_GOOD)])
+        run_verified_task(
+            make_target(tmp_path / str(required), {"README.md": "x\n"}),
+            tmp_path / str(required) / "home",
+            TaskSpec("write add", budget=TaskBudget(max_attempts=1), require_contracts=required),
+            adapter,
+            run_id="demo-prompt",
+        )
+        prompts[required] = adapter.prompts[0]
+    assert prompts[True].startswith("write add") and "studio-contracts.json" in prompts[True]
+    assert len(prompts[True]) < 1100 and "assertion that can fail" in prompts[True]
+    assert prompts[False] == "write add"
+    record = read_record(tmp_path / "True" / "home" / "records" / "demo-prompt" / "evidence.jsonl")
+    assert (
+        record.payloads("request")[0]["prompt"] == "write add"
+    ), "the record keeps the user's own request"

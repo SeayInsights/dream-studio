@@ -1,0 +1,97 @@
+# Studio-managed verified runs: user guide
+
+Status: written 2026-12-21 for work order ad9e5e37. Commands shown here are exercised by
+`tests/unit/test_verified_run_cli.py` and `tests/unit/test_verified_run_end_to_end.py`, except the one real-provider
+run, which is an install check (`tests/install_checks/test_verified_run_claude_real.py`).
+
+## What it is
+
+`ds verified-run start` gives one task to a coding agent inside its own clone of your repository, mediates every tool
+call the agent makes, runs the verification commands you name on whatever the agent left, and records all of it in a
+tamper-evident file. It then gives you a review of what was asked, what changed, what was checked and what is still
+unproven. Your branch moves only if you ask (`--promote`) and the verdict is a pass for exactly the tree that was
+checked.
+
+It does not prove the agent's code is correct. A pass means: the agent finished under mediation, the named checks
+passed on the final tree, every completion claim is linked to observed files and a passing check, and (for
+Python) every added or changed function has a contract whose mapped tests were shown able to fail and no unresolved
+likely duplicate. It says so itself in every review.
+
+## Setup
+
+* Git, and Python (3.12 was used) with this repository's requirements. `hypothesis` is optional and is used only for properties
+  a contract states (`requirements-dev.txt` lists it).
+* For the Claude Code provider: the `claude` CLI installed and signed in. Nothing else is required.
+* Not required: Dream Command, the agent and skill catalog, the Dream Studio authority database, any Claude hook.
+  `ds verified-run capabilities` states this and creates nothing.
+* Runs and records live under `<studio home>/verified-runs` (`--runs-home` to choose). That folder must be outside
+  the repository you are working on. An owner key, if one is ever issued, is kept there too, outside every workspace.
+
+## Run one task
+
+```
+ds verified-run start --repo path/to/repo --branch main \
+  --request "Add slugify_handle to handles.py" \
+  --check "unit=pytest tests/test_handles.py" \
+  --max-attempts 3 --max-usd 0.50 --max-tokens 200000
+```
+
+* `--check ID=COMMAND` is run on the resulting tree with a restricted environment (no API keys) and a timeout. Give
+  at least one: a run with no check cannot be more than unverified. Commands are split with POSIX quoting; use forward
+  slashes in paths. `pytest ...` runs this interpreter's pytest.
+* Contracts are required for new or changed Python functions unless you pass `--no-contracts`. The provider is told
+  to write `studio-contracts.json` (summary, behaviors mapped to tests, a plan naming each check and its oracle). Tests
+  it writes run on this machine without a sandbox: read them before trusting a pass.
+* The exit status is 0 only for a pass. A review is printed; `--json` prints the same data.
+* The run id, the record's path, the clone's path and the **head hash** are printed. Copy the head somewhere the agent
+  and the run folder cannot write (a note, a ticket). `ds verified-run show RUN --anchor HEAD` then detects a record
+  that was rewritten whole or cut short, which the record alone cannot show.
+
+## Choose a provider
+
+| Provider | Status | What is established |
+|---|---|---|
+| `claude` | Implemented | Run headless with `--permission-prompt-tool stdio`, a fixed tool set, no MCP, no slash commands. Real runs on 2026-12-20 and 2026-12-21 (Claude Code 2.1.331, model alias `haiku`): init report matched, an edit was mediated and applied, usage reported; one whole task through the session driver ended in a pass on its recorded check with nothing promoted. Both are install checks, so they run only when asked. |
+| `codex` | Not implemented | Its app-server asks for approval of file changes and commands, but on the owner's Windows machine no Codex sandbox ran a shell, so an adapter cannot yet be shown to mediate it. See `provider-capability-map.md`. |
+| API model | Not implemented | The adapter interface (`providers/base.py`) takes a provider with no process and no flags; a test runs such an adapter. |
+
+A provider whose mode cannot be mediated is refused with the reason before it starts, and a run whose own report shows
+an open path (a bypass permission mode, an extra tool, an MCP server) is stopped and fails the gate. It is not retried.
+
+## Review the evidence
+
+`ds verified-run show RUN` prints, in order: the requested outcome and criteria; the provider and model; changed files
+with content hashes and, for Python, the functions added, changed, renamed and removed; duplicate candidates; the
+contract and test-effectiveness results; every check that ran with its exit status; completion claims and why any is
+unresolved; approvals (each denied tool call by name, a count of allowed ones, gate exceptions, duplicate overrides);
+attempts and the reason a task stopped; spend; the verdict; and what the view does not show.
+
+Read the gates, not just the verdict:
+
+| State | Meaning | Who can clear it |
+|---|---|---|
+| `fail` | Something observed is wrong: a failing check, a contradicted claim, tampering, an unmediated provider path, a cap stop. | Nobody by exception. The agent fixes it, or the task stops. |
+| `unverified` | The harness could not check it: no check ran, a claim has no linked verification, a file is in a language it does not analyse, the duplicate registry was not built. | The agent (by providing the missing verification) or the owner (by a recorded exception, where the gate allows one). |
+| `pass` | The recorded evidence satisfies the gate. It does not say the code is right. | |
+
+Spend shows billed, measured and estimated amounts separately, each with how many of the attempts it covers. An amount
+the provider did not report is `unknown`, never zero. The Claude figure is a list-price estimate, not what you were
+billed.
+
+## Limits you should know before relying on it
+
+* Python only. Other languages make the analysis `unverified` for those files, by name.
+* Only mediated tool calls are observed. The changed-file list compares base and final trees; it is not a capture of
+  every action. A provider that could run a shell and push to your repository's path would be caught after the fact.
+* Isolation is a separate clone, not a sandbox. The provider's network and environment are not contained, and the
+  `claude` CLI still loads your installed plugins and agents (whether `--setting-sources` removes them is untested).
+* Token and spend caps are checked between attempts; a single long turn cannot be stopped by them. A cap with no usage
+  reported stops the task.
+* The duplicate thresholds come from small samples read by one person (`duplicate-threshold-measurement.md`).
+* The record is tamper-evident, not immutable.
+* `approve`, a separate `promote` and `marker` commands are not built, so owner exceptions and duplicate overrides are
+  available only through the Python API.
+
+## Migration
+
+See `migration.md`: what every hook and plugin function becomes, and the order in which anything may be removed.

@@ -306,3 +306,60 @@ def test_the_module_inventory_matches_the_files_so_the_import_check_covers_them_
         if p.name != "__init__.py"
     }
     assert files <= walked
+
+
+DOCS = ROOT / "docs" / "verified-runs"
+
+
+def table_rows(text: str, header_start: str) -> list[list[str]]:
+    rows, inside = [], False
+    for line in text.splitlines():
+        if line.startswith(header_start):
+            inside = True
+            continue
+        if inside and line.startswith("|---"):
+            continue
+        if inside and line.startswith("|"):
+            rows.append([c.strip() for c in line.strip().strip("|").split("|")])
+        elif inside:
+            break
+    return rows
+
+
+def test_the_migration_document_lists_every_hook_with_the_role_the_map_gives_it():
+    rows = table_rows((DOCS / "migration.md").read_text(encoding="utf-8"), "| Hook script")
+    documented = {r[0].strip("`"): r[1] for r in rows}
+    assert documented == {path: entry.role for path, entry in mm.HOOKS.items()}
+
+
+def test_the_migration_document_lists_every_plugin_function_the_map_names():
+    rows = table_rows((DOCS / "migration.md").read_text(encoding="utf-8"), "| Plugin function")
+    keys = {r[0].split(":")[0].strip("`") for r in rows}
+    assert keys == set(mm.MARKETPLACE)
+
+
+def test_the_migration_document_says_nothing_is_removable_exactly_when_the_map_does():
+    text = (DOCS / "migration.md").read_text(encoding="utf-8")
+    assert "**Nothing is removable today.**" in text
+    assert [p for p in mm.HOOKS if mm.removable_now(p)] == []
+
+
+def test_every_flag_the_user_guide_shows_exists_on_the_command():
+    import argparse
+
+    from interfaces.cli.commands import verified_run
+
+    parser = argparse.ArgumentParser()
+    verified_run.register(parser.add_subparsers(dest="command"))
+    sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    verb = next(
+        a for a in sub.choices["verified-run"]._actions if isinstance(a, argparse._SubParsersAction)
+    )
+    known = {opt for p in verb.choices.values() for a in p._actions for opt in a.option_strings}
+    guide = (DOCS / "user-guide.md").read_text(encoding="utf-8")
+    examples = "\n".join(re.findall(r"```\n(.*?)```", guide, flags=re.S))
+    shown = set(re.findall(r"(?<![\w-])(--[a-z][a-z-]+)", examples))
+    assert shown and shown <= known, sorted(shown - known)
+    assert {"--check", "--max-attempts", "--request", "--repo"} <= shown
+    prose = set(re.findall(r"`(--[a-z][a-z-]+)`", guide)) - {"--setting-sources"}
+    assert prose <= known, sorted(prose - known)
