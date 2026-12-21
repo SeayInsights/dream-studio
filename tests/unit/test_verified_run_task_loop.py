@@ -210,7 +210,8 @@ def test_a_tool_call_cap_stops_the_provider_while_it_runs(workspace):
         and "tool call cap of 3" in result.reason
         and len(adapter.prompts) == 1
     )
-    assert result.attempts[0].outcome.stop_reason == "stopped"
+    # The free-text stop becomes the stop a verdict treats as a cap, which no owner exception can waive.
+    assert result.attempts[0].outcome.stop_reason == "budget_exceeded"
 
 
 def test_the_wall_time_cap_limits_each_attempts_timeout(workspace):
@@ -381,3 +382,49 @@ def test_the_task_records_one_spend_entry_per_attempt_in_the_evidence(workspace,
     assert [e["attempt"] for e in entries] == [1, 2] and entries[0]["measured"]["input_tokens"] == 7
     assert result.spend.measured_tokens == 20 and result.spend.estimated_usd == pytest.approx(0.002)
     assert result.verdict.outcome == PASS
+
+
+def test_a_run_stopped_by_the_tool_call_cap_is_recorded_as_a_cap_stop_and_never_passes(
+    workspace, tmp_path
+):
+    events = [ProviderEvent("tool_use", {"name": "Read"}) for _ in range(5)]
+    store = EvidenceStore(tmp_path / "rec.jsonl")
+
+    def always_pass(number, outcome, cap):
+        return decide([Gate("provider_run", "pass")], cap.tree_hash, "r1")
+
+    result = run_task(
+        ScriptedAdapter([GOOD], events=events),
+        WorkspacePolicy(workspace.path),
+        workspace,
+        "make add add",
+        TaskBudget(max_attempts=3, max_tool_calls_per_attempt=3),
+        always_pass,
+        store=store,
+    )
+    assert result.stop == "budget_exceeded"
+    last = read_record(tmp_path / "rec.jsonl").payloads("provider")[-1]
+    assert last["stop_reason"] == "budget_exceeded"
+    assert gate_provider(read_record(tmp_path / "rec.jsonl")).state == "fail"
+
+
+def test_a_run_that_hits_the_wall_time_cap_mid_attempt_is_a_cap_stop(workspace):
+    class TimesOut(ScriptedAdapter):
+        def run(self, spec, policy, on_event=None, stop_check=None):
+            return RunOutcome("timeout", "no turn end within the timeout", model="m")
+
+    result = run(workspace, TimesOut([GOOD]), TaskBudget(attempt_timeout_s=600, max_wall_s=30))
+    assert result.attempts[0].outcome.stop_reason == "budget_exceeded"
+    assert (
+        result.stop == "budget_exceeded"
+        and "wall time cap of 30s" in result.attempts[0].outcome.detail
+    )
+
+
+def test_an_attempt_timeout_below_the_wall_cap_is_still_a_plain_timeout(workspace):
+    class TimesOut(ScriptedAdapter):
+        def run(self, spec, policy, on_event=None, stop_check=None):
+            return RunOutcome("timeout", "no turn end within the timeout", model="m")
+
+    result = run(workspace, TimesOut([GOOD]), TaskBudget(attempt_timeout_s=5, max_wall_s=3000))
+    assert result.attempts[0].outcome.stop_reason == "timeout"

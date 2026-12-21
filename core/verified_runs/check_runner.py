@@ -15,6 +15,7 @@ file of the tree it was asked to check is not a check of that tree.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -44,6 +45,9 @@ ENV_NAMES = (
 )
 
 
+_PYTEST_PASSED = re.compile(r"\b[1-9]\d* passed\b")
+
+
 class CheckError(Exception):
     """A check was not run, with the reason (for example: the workspace is not at the captured tree)."""
 
@@ -63,6 +67,28 @@ def _git(ws: Path, *args: str) -> str:
         env=_git_env(),
     )
     return done.stdout.strip()
+
+
+def not_run_payload(
+    check_id: str, argv: Sequence[str], tree_hash: str, reason: str
+) -> dict[str, Any]:
+    """The ``check`` entry for a check that could not be run. It is a failed check, so it cannot be left out of a verdict."""
+    return {
+        "check_id": check_id,
+        "argv": list(argv),
+        "purpose": "",
+        "covers": [],
+        "tree_hash": tree_hash,
+        "exit_code": None,
+        "passed": False,
+        "timed_out": False,
+        "duration_s": 0.0,
+        "output_tail": "",
+        "output_chars": 0,
+        "tree_modified": [],
+        "notes": [f"not run: {reason}"],
+        "isolation": "none",
+    }
 
 
 def run_check(
@@ -86,6 +112,7 @@ def run_check(
     env.update(extra_env or {})
     ran = run_bounded(argv, workspace, env, timeout_s)
     modified = [n for n in _git(workspace, "diff", "--name-only", "HEAD").splitlines() if n]
+    after = _git(workspace, "rev-parse", "HEAD^{tree}")
     notes: list[str] = []
     passed = ran.exit_code == 0 and not ran.timed_out
     if ran.timed_out:
@@ -96,9 +123,20 @@ def run_check(
             "the command changed tracked files of the tree it was checking: "
             + ", ".join(modified[:5])
         )
-    if "pytest" in " ".join(argv) and (ran.exit_code == 5 or "no tests ran" in ran.output_tail):
+    if after != tree_hash:
         passed = False
-        notes.append("no tests were collected, so nothing was checked")
+        notes.append(
+            f"the command moved the workspace to tree {after}; the result is not for the captured tree"
+        )
+    if "pytest" in " ".join(argv):
+        if ran.exit_code == 5 or "no tests ran" in ran.output_tail:
+            passed = False
+            notes.append("no tests were collected, so nothing was checked")
+        elif ran.exit_code == 0 and not _PYTEST_PASSED.search(ran.output_tail):
+            passed = False
+            notes.append(
+                "pytest exited 0 but reported no passed test (all skipped or deselected), so nothing was checked"
+            )
     return {
         "check_id": check_id,
         "argv": list(argv),

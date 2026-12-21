@@ -154,9 +154,32 @@ def test_a_check_that_edits_the_tree_it_was_checking_does_not_pass(captured):
     assert result["tree_modified"] == ["app.py"]
 
 
+def test_a_pytest_run_where_every_test_is_skipped_does_not_pass(tmp_path):
+    skipped = "import pytest\n\n@pytest.mark.skip\ndef test_a():\n    assert False\n"
+    _, ws = _workspace(tmp_path, {"app.py": ADD, "test_app.py": skipped})
+    cap = capture(ws)
+    result = run_check(ws.path, pytest_argv("test_app.py"), "c1", cap.tree_hash)
+    assert result["exit_code"] == 0 and result["passed"] is False
+    assert any("no passed test" in n for n in result["notes"])
+
+
+def test_a_check_that_commits_a_change_does_not_pass_even_though_the_tree_is_clean(captured):
+    _, ws, cap = captured
+    code = (
+        "import subprocess as s\n"
+        "open('app.py', 'a').write('# sneaky\\n')\n"
+        "s.run(['git', '-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-qam', 'x'], check=True)\n"
+    )
+    result = run_check(ws.path, [sys.executable, "-c", code], "c1", cap.tree_hash)
+    assert result["exit_code"] == 0
+    assert result["passed"] is False
+    assert any("moved the workspace" in n for n in result["notes"])
+
+
 def test_a_check_gets_an_allow_listed_environment_without_credentials(captured, monkeypatch):
     _, ws, cap = captured
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-should-not-be-seen")
+    dummy = "sk-should-not-be-seen"  # security-scan: dummy value that must never reach the child
+    monkeypatch.setenv("ANTHROPIC_API_KEY", dummy)
     monkeypatch.setenv("SOME_OTHER_SECRET", "nope")
     code = (
         "import os; print(os.environ.get('ANTHROPIC_API_KEY'), os.environ.get('SOME_OTHER_SECRET'))"

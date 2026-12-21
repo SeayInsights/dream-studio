@@ -284,3 +284,33 @@ def test_contracts_are_required_unless_waived_by_the_flag_and_a_skipped_duplicat
         tmp_path / "b", target, monkeypatch, capsys, "--no-contracts", "--no-duplicate-check"
     )
     assert code == 1 and "duplicates: unverified: the duplicate check was not run" in out
+
+
+def test_a_record_rewritten_during_the_run_stops_it_with_a_message_and_exit_three(
+    tmp_path, target, monkeypatch, capsys
+):
+    import core.verified_runs.session as session
+    from core.verified_runs.evidence import EvidenceTampered
+
+    def rewritten(*args, **kwargs):
+        raise EvidenceTampered("the record was rewritten")
+
+    monkeypatch.setattr(session, "run_verified_task", rewritten)
+    use_scenario(monkeypatch, tmp_path, FINISH)
+    before = git(target, "rev-parse", "main")
+    code = cmd.dispatch(
+        parse(
+            "start",
+            "--repo",
+            str(target),
+            "--request",
+            "add x",
+            "--runs-home",
+            str(tmp_path / "h"),
+            "--no-contracts",
+            "--no-duplicate-check",
+        )
+    )
+    err = capsys.readouterr().err
+    assert code == 3 and "nothing was promoted" in err and "untrusted" in err
+    assert git(target, "rev-parse", "main") == before

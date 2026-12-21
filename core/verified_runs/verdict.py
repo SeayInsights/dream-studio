@@ -197,6 +197,29 @@ def gate_claims(record: RunRecord) -> Gate:
     )
 
 
+def gate_ignored(record: RunRecord) -> Gate:
+    """Files git ignores that the run left behind are not in the tree the checks ran on, so they are not verified.
+
+    Studio removes them before the checks run, so a pass is a pass on the captured tree alone. They are still a file
+    change the tree does not show, which is what a provider hiding work from capture would produce.
+    """
+    cap = record.capture()
+    if cap is None:
+        return Gate("ignored_files", "unverified", "the record has no capture to read", True)
+    ignored = cap.get("ignored_paths") or []
+    if not ignored:
+        return Gate("ignored_files", "pass", "the run left no file that git ignores")
+    more = " ..." if cap.get("ignored_truncated") or len(ignored) > 10 else ""
+    return Gate(
+        "ignored_files",
+        "unverified",
+        "the run left files git ignores; they were removed before the checks and are not in the verified tree: "
+        + ", ".join(ignored[:10])
+        + more,
+        True,
+    )
+
+
 def gate_analysis(changes: ChangeSet) -> Gate:
     if changes.verified:
         return Gate("change_analysis", "pass", "every changed file was analysed")

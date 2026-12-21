@@ -40,7 +40,15 @@ from core.verified_runs.verdict import PASS, PASS_BY_EXCEPTION, Verdict
 # Gates whose failure the agent can act on by changing files. A run that fails only on the others (the record, the
 # tree binding, an unmediated path) would fail again the same way, so it is not retried.
 AGENT_FIXABLE = frozenset(
-    {"checks", "claims", "change_analysis", "duplicates", "contracts", "test_effectiveness"}
+    {
+        "checks",
+        "claims",
+        "change_analysis",
+        "duplicates",
+        "contracts",
+        "test_effectiveness",
+        "ignored_files",
+    }
 )
 
 
@@ -197,6 +205,18 @@ def run_task(
                 ledger.for_task(task_id),
             )
             raise
+        # A cap this loop set is a budget stop, whatever words the stop carried. The provider adapter reports a stop
+        # check as "stopped" with free text, and a wall-time cap as an ordinary timeout; neither may read as an
+        # unknown stop that an owner could waive.
+        if capped_calls:
+            outcome.stop_reason = "budget_exceeded"
+        elif (
+            outcome.stop_reason == "timeout"
+            and remaining is not None
+            and remaining < budget.attempt_timeout_s
+        ):
+            outcome.stop_reason = "budget_exceeded"
+            outcome.detail = f"wall time cap of {budget.max_wall_s:g}s reached. " + outcome.detail
         entry = entry_from_usage(
             task_id, number, outcome.usage, outcome.model or model, prices_per_million
         )
@@ -226,10 +246,10 @@ def run_task(
             "note",
             {"attempt": number, "verdict": verdict.outcome, "stop_reason": outcome.stop_reason},
         )
+        if capped_calls or outcome.stop_reason == "budget_exceeded":
+            return finish("budget_exceeded", outcome.detail)
         if verdict.outcome in (PASS, PASS_BY_EXCEPTION):
             return finish("passed", f"passed on attempt {number}")
-        if capped_calls:
-            return finish("budget_exceeded", outcome.detail)
         if not _retriable(verdict):
             return finish(
                 "not_retriable",

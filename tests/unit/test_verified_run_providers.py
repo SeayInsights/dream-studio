@@ -572,3 +572,67 @@ def test_contract_is_provider_neutral(ws: Path):
     assert "claude" not in Path(base.__file__).read_text(encoding="utf-8").lower().replace(
         "claude code", ""
     )
+
+
+# ---- policy: run-control state and glob reach (review findings 1 and 12) ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    "tool, tool_input",
+    [
+        ("Write", {"file_path": ".git/hooks/pre-commit", "content": "x"}),
+        ("Edit", {"file_path": ".git/config"}),
+        ("Read", {"file_path": ".git/logs/HEAD"}),
+        ("Write", {"file_path": ".claude/settings.json", "content": "{}"}),
+        ("Read", {"file_path": "sub/../.git/config"}),
+        ("Read", {"file_path": "app.py:stream"}),
+        ("Glob", {"pattern": "../secret/*"}),
+        ("Glob", {"pattern": "C:/Users/*/.ssh/*"}),
+        ("Glob", {"pattern": "/etc/*"}),
+        ("Glob", {"pattern": "~/*"}),
+        ("Grep", {"pattern": "x", "glob": "../secret/*"}),
+        ("Read", {"filepath": "app.py"}),
+        ("Grep", {"pattern": "x", "directory": "."}),
+    ],
+)
+def test_policy_run_control_state_and_escaping_globs_are_refused(
+    ws: Path, tool: str, tool_input: dict
+):
+    policy = WorkspacePolicy(ws, protected_names=ClaudeCodeAdapter.protected_names)
+    assert not policy.decide(tool, tool_input).allow
+
+
+@pytest.mark.parametrize(
+    "tool, tool_input",
+    [
+        ("Read", {"file_path": "app.py"}),
+        ("Write", {"file_path": "pkg/new.py", "content": "x"}),
+        ("Glob", {"pattern": "**/*.py"}),
+        ("Grep", {"pattern": "^/usr|\\.\\./x", "glob": "*.py"}),
+        ("Read", {"file_path": ".gitignore"}),
+    ],
+)
+def test_policy_ordinary_workspace_work_is_still_allowed(ws: Path, tool: str, tool_input: dict):
+    policy = WorkspacePolicy(ws, protected_names=ClaudeCodeAdapter.protected_names)
+    assert policy.decide(tool, tool_input).allow
+
+
+def test_policy_an_adapter_without_its_own_names_still_protects_the_repository(ws: Path):
+    policy = WorkspacePolicy(ws)
+    assert not policy.decide("Write", {"file_path": ".git/hooks/pre-commit", "content": "x"}).allow
+    assert policy.decide("Write", {"file_path": ".claude/notes.md", "content": "x"}).allow
+
+
+def test_adapter_contract_a_turn_that_ends_without_the_provider_reporting_its_configuration_is_unmediated(
+    tmp_path: Path, ws: Path
+):
+    _, outcome = run_scenario(tmp_path, ws, {"no_init": True, "steps": [{"result": {}}]})
+    assert outcome.stop_reason == "unmediated"
+    assert "never reported its configuration" in outcome.detail
+
+
+def test_adapter_contract_a_turn_after_a_reported_configuration_is_still_completed(
+    tmp_path: Path, ws: Path
+):
+    _, outcome = run_scenario(tmp_path, ws, {"steps": [{"result": {}}]})
+    assert outcome.stop_reason == "completed"

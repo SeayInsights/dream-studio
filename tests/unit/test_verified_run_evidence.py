@@ -453,3 +453,30 @@ def test_an_entry_spliced_in_from_another_runs_record_is_detected(tmp_path):
     assert not report.ok
     assert any("does not follow the entry before it" in p for p in report.problems)
     assert not any("was changed after it was written" in p for p in report.problems)
+
+
+def test_an_earlier_attempts_raw_event_log_is_checked_too(store):
+    log_raw_lines(store, ['{"type":"result","n":1}'], name="raw-events-1.jsonl")
+    log_raw_lines(store, ['{"type":"result","n":2}'], name="raw-events-2.jsonl")
+    record = read_record(store.path)
+    assert verify_event_log(record) is None
+    store.path.with_name("raw-events-1.jsonl").write_text("{}\n", encoding="utf-8")
+    assert "raw-events-1.jsonl is not the one the record hashed" in verify_event_log(record)
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\u0085", "\x0b", "\x0c", "\x1c"])
+def test_a_payload_holding_a_unicode_line_separator_still_verifies(store, separator):
+    store.append("note", {"output": f"before{separator}after"})
+    store.append("note", {"output": "next"})
+    report = read_record(store.path).chain
+    assert report.ok and report.entries == 2
+
+
+def test_a_record_with_a_blank_line_or_a_changed_entry_still_does_not_verify(store):
+    store.append("note", {"a": 1})
+    store.append("note", {"a": 2})
+    text = store.path.read_text(encoding="utf-8")
+    store.path.write_text(text + "\n", encoding="utf-8")
+    assert not read_record(store.path).chain.ok
+    store.path.write_text(text.replace('"a":2', '"a":3'), encoding="utf-8")
+    assert not read_record(store.path).chain.ok

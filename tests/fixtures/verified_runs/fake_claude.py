@@ -7,7 +7,7 @@ scenario asks it to, and writes files where a scenario says the provider would. 
 parsing, mediation and stop logic run in a deterministic test; it proves nothing about the real CLI (the install check
 does).
 
-Scenario: {"argv_out": path, "prompt_out": path, "init": {...overrides}, "steps": [...]}
+Scenario: {"argv_out": path, "prompt_out": path, "init": {...overrides}, "no_init": bool, "steps": [...]}
 Steps: {"emit": obj} | {"raw": text} | {"write": {"path": p, "text": t}} | {"sleep": seconds} | {"exit": code}
        | {"request": {"id", "tool", "input"}, "on_allow": [steps], "on_deny": [steps]} | {"result": overrides}
 """
@@ -142,7 +142,8 @@ def main() -> int:
         "mcp_servers": [],
     }
     init.update(scenario.get("init", {}))
-    out(init)
+    if not scenario.get("no_init"):
+        out(init)
     run_steps(scenario.get("steps", []))
     # a provider closes its output when its input closes
     while True:
