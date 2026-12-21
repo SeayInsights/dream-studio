@@ -231,6 +231,17 @@ def test_isolation_capture_lists_changes_and_ignored_files(target: Path, runs: P
     assert "hidden.cache" in cap.ignored_paths
 
 
+def test_isolation_capture_lists_both_halves_of_a_moved_file_and_an_unusual_name(
+    target: Path, runs: Path
+):
+    """git diff --name-only alone reports only the new path of a rename, hiding the deletion from any analysis."""
+    ws = create_run_workspace(target, runs, "r1", target_branch="dev")
+    (ws.path / "app.py").rename(ws.path / "moved.py")
+    (ws.path / "caf\u00e9 note.txt").write_text("x\n", encoding="utf-8")
+    cap = capture(ws)
+    assert set(cap.changed_files) == {"app.py", "moved.py", "caf\u00e9 note.txt"}
+
+
 def test_isolation_capture_of_an_untouched_workspace_has_the_base_tree(target: Path, runs: Path):
     ws = create_run_workspace(target, runs, "r1", target_branch="main")
     cap = capture(ws)
