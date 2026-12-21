@@ -43,6 +43,7 @@ from typing import Any
 
 from core.event_store.studio_db import _connect
 from core.skills.queries import _load_packs
+from core.config.catalog import content_root
 
 _SKILL_SPECIFIER_RE = re.compile(r"^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$")
 
@@ -122,18 +123,19 @@ def load_skill_content(
     token, mode = bare.split(":", 1)
     packs_data = _load_packs(source_root)
     packs = packs_data.get("packs", {})
+    content_source = content_root(source_root)
 
     pack = _resolve_pack_token(token, packs)
-    if pack is None:
+    if pack is None or content_source is None:
         return {"ok": False, "error": unknown, "specifier": specifier}
     if mode not in packs[pack].get("modes", []):
         return {"ok": False, "error": unknown, "specifier": specifier}
 
     skill_path_key = packs[pack].get("skill_path")
     if skill_path_key:
-        skill_md = source_root / skill_path_key / "modes" / mode / "SKILL.md"
+        skill_md = content_source / skill_path_key / "modes" / mode / "SKILL.md"
     else:
-        skill_md = source_root / "canonical" / "skills" / pack / "modes" / mode / "SKILL.md"
+        skill_md = content_source / "canonical" / "skills" / pack / "modes" / mode / "SKILL.md"
 
     if not skill_md.is_file():
         return {
