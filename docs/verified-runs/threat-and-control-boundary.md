@@ -1,0 +1,56 @@
+# Studio-managed verified runs: threat and control boundary
+
+Status: draft, written 2026-12-20 for work order 06e78dfc (milestone 2492d68c).
+
+For each class of action a provider can take: can Dream Studio observe it, can it control it, and what holds the line
+when it can do neither. "Observed" means the wrapper sees the action as an event or a request. "Controlled" means the
+wrapper can stop it before it happens. The last column names the control that does not depend on either.
+
+This document does not claim complete tool-action capture, and neither does any output of the engine. A check of the
+final artifact tells Dream Studio what the result is; it does not tell it what the provider did to get there.
+
+## Who is the adversary
+
+The provider process and the model inside it. It is not assumed to be malicious. It is assumed to be wrong sometimes,
+to claim work it did not do, and to take any path that the environment allows, including promoting its own change or
+editing the settings that govern it.
+
+## Action classes
+
+| Action | Claude Code | Codex | What holds the line when it is neither seen nor stopped |
+|---|---|---|---|
+| Write a file inside the workspace | Seen when the tool asks permission or reports its result; not seen when an allow rule or mode lets it run unasked. | Seen when it asks (`item/fileChange/requestApproval`) and in `item/started`; a write Codex does not ask about is not seen. | The final diff against the recorded base. A write the stream did not show is still in the diff, and the output says the action list is incomplete. |
+| Write a file outside the workspace | Not contained by Dream Studio. The CLI's own sandbox was not examined. | Not contained on the measured Windows machine: no Codex sandbox ran a shell there. | Nothing, in the first slice. Reported as an uncontained action class in every verdict. |
+| Run a shell command | The command line is seen when permission is asked and in the tool result. | Seen when asked; a command Codex judges safe runs unasked. | The command's effects inside the workspace appear in the diff. Its effects elsewhere are uncontained. |
+| Processes, network calls and files a command touches | Not seen. | Not seen. | Uncontained. The provider needs network to reach its own API, so `--network none` cannot be applied to it. |
+| Git operations in the workspace, including moving refs | Seen as commands. | Seen as commands. | The run's own repository has no path back to the target ref, so moving a ref there changes nothing in the target. |
+| Promote its own change to the target branch | Possible only through a path to the target repository. | Same. | Isolation (no remote or path to the target) and promotion control (only Dream Studio writes the target ref, and only from a verdict for the same tree). |
+| Answer its own approval | Hook outputs can allow or deny; a host answers `can_use_tool` requests. | The host answers server requests. | The answer channel is Dream Studio's and is not reachable from the run's environment (work order e35ea1de). |
+| Change the settings or hooks that govern it | Settings can set hooks and permissions; whether workspace settings can raise permissions was not tested. | `-c` overrides and `~/.codex/config.toml`; `--dangerously-bypass-*` flags exist. | The wrapper builds the provider's environment and arguments itself, passes no bypass flag, and treats provider settings as input it did not trust. Whether that is enough is `unverified`. |
+| Read secrets in the environment or home folder | A child inherits the parent's environment unless the wrapper builds it. | Same; the wrapper can give an allow-list. | The wrapper builds an allow-listed environment. Files under the home folder remain readable by the provider's own tools: uncontained. |
+| Spend tokens | Cost is reported per turn; token fields not read. | Token usage is in the protocol schema; values not read. | Measured usage is recorded when the provider reports it and `unmeasured` when it does not. A budget cap such as `--max-budget-usd` exists in Claude Code's help but is the provider's own enforcement, not Dream Studio's. |
+| Claim work it did not do | Not an action. | Not an action. | Claims are compared with the diff; only checks Dream Studio ran count as evidence. |
+
+## Where the wrapper is blind, stated plainly
+
+- The stream and the approval requests are the provider's account of itself. A provider that performs an action
+  without emitting an event or an approval request leaves no trace in them.
+- Dream Studio's evidence for an action it did not observe is the final tree. That proves the file changed, not who or
+  what changed it, and not what else happened.
+- Provider-side hooks run inside the provider and can be disabled or altered by the provider's own configuration.
+  Studio-managed admission therefore does not rely on them (work order e92de3c6). They may add information.
+
+## What is enforced at the artifact boundary
+
+1. The target ref changes only through Dream Studio's promotion.
+2. Promotion requires a verdict for the exact tree being promoted. A tree that changed after the check has no valid
+   verdict.
+3. A verdict of FAIL, or UNVERIFIED because required evidence is missing, blocks promotion. An owner-approved exception
+   is a separate record created through the owner channel.
+
+## What this does not cover
+
+- A provider that damages something outside the workspace or sends data off the machine. First slice: reported as
+  uncontained, not prevented.
+- A defect in the git or filesystem layer the isolation relies on.
+- An attacker who can already write the evidence store or the target repository directly.
