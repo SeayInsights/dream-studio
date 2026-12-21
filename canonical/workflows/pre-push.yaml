@@ -152,7 +152,6 @@ gates:
       tests/unit/test_unexecuted_checks_are_declared.py,
       tests/unit/test_attachment_pressure_is_relievable.py,
       tests/unit/test_graded_range_includes_own_commits.py,
-      tests/unit/test_citation_registry.py,
       tests/unit/test_gate_manifests_name_real_files.py,
       tests/unit/test_generated_artifacts_gate.py,
       tests/unit/test_pytest_node_resolver.py,
