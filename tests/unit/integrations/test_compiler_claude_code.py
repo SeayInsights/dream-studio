@@ -52,7 +52,7 @@ def test_compile_pack_raises_when_skill_md_missing(tmp_path):
 
 
 def test_compile_pack_without_catalog_includes_studio_projection_only(monkeypatch):
-    monkeypatch.delenv("DREAM_STUDIO_CATALOG_ROOT", raising=False)
+    monkeypatch.setattr("core.config.catalog.content_root", lambda _root: None)
     pack = compile_pack(None)
     assert pack["tool"] == "claude_code"
     assert "skills/ds-bootstrap/SKILL.md" not in pack["files"]

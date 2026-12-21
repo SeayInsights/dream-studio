@@ -37,7 +37,7 @@ def test_known_skills_excludes_build_artifacts(catalog_root):
 
 
 def test_no_catalog_has_no_known_skills(monkeypatch):
-    monkeypatch.delenv("DREAM_STUDIO_CATALOG_ROOT", raising=False)
+    monkeypatch.setattr("core.config.catalog.content_root", lambda _root: None)
     assert _known_skills() == set()
 
 
