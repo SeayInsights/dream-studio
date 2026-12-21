@@ -25,7 +25,8 @@ likely duplicate. It says so itself in every review.
 * Not required: Dream Command, the agent and skill catalog, the Dream Studio authority database, any Claude hook.
   `ds verified-run capabilities` states this and creates nothing.
 * Runs and records live under `<studio home>/verified-runs` (`--runs-home` to choose). That folder must be outside
-  the repository you are working on. An owner key, if one is ever issued, is kept there too, outside every workspace.
+  the repository you are working on. The owner key is kept there too, outside every workspace. The provider's tools cannot
+  read it; a test the provider wrote and Studio then runs can (see Limits).
 
 ## Run one task
 
@@ -83,6 +84,9 @@ billed.
 * Python only. Other languages make the analysis `unverified` for those files, by name.
 * Only mediated tool calls are observed. The changed-file list compares base and final trees; it is not a capture of
   every action. A provider that could run a shell and push to your repository's path would be caught after the fact.
+* Checks run provider-written tests on your machine as you, with no sandbox. Such a test can read the owner key, move
+  your repository's branch by its path, and rewrite the record (a rewrite during the run is detected and stops the run;
+  the other two are not prevented). Run a task only where you would run its tests yourself.
 * Isolation is a separate clone, not a sandbox. The provider's network and environment are not contained, and the
   `claude` CLI still loads your installed plugins and agents (whether `--setting-sources` removes them is untested).
 * Token and spend caps are checked between attempts; a single long turn cannot be stopped by them. A cap with no usage

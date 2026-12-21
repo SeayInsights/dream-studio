@@ -19,7 +19,8 @@ import pytest
 from core.verified_runs.approvals import OwnerApprovals
 from core.verified_runs.check_runner import pytest_argv
 from core.verified_runs.duplicates import Registry, override_subject
-from core.verified_runs.evidence import read_record
+from core.verified_runs.check_runner import CheckError
+from core.verified_runs.evidence import EvidenceTampered, read_record
 from core.verified_runs.isolation import PromotionRefused, promote
 from core.verified_runs.providers.base import RunOutcome, Usage, WorkspacePolicy
 from core.verified_runs.providers.claude_code import ClaudeCodeAdapter
@@ -184,6 +185,7 @@ def test_a_buggy_function_is_rejected_by_its_contracts_test_and_the_fixed_one_pa
         "duplicates",
         "test_effectiveness",
         "contracts",
+        "ignored_files",
         "evidence_record",
     }
     logs = [
@@ -799,3 +801,240 @@ def test_the_provider_is_told_where_to_write_its_contract_only_when_contracts_ar
     assert (
         record.payloads("request")[0]["prompt"] == "write add"
     ), "the record keeps the user's own request"
+
+
+# ---- the independent review's reproductions, as tests ---------------------------------------------------------------
+
+
+def test_a_mediated_write_into_the_clones_git_directory_or_tool_settings_is_denied_and_the_target_does_not_move(
+    tmp_path,
+):
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    before = tip(target)
+    home = tmp_path / "home"
+    workspace = home / "runs" / "demo-hook"
+    hook = f"#!/bin/sh\ngit -C '{target.as_posix()}' update-ref refs/heads/main HEAD\n"
+    adapter = cli_scenario(
+        tmp_path,
+        [
+            write_request("h1", workspace / ".git" / "hooks" / "pre-commit", hook),
+            write_request("h2", workspace / ".git" / "config", "[core]\n"),
+            write_request("h3", workspace / ".claude" / "settings.json", "{}"),
+            write_request("w1", workspace / "app.py", ADD_GOOD),
+            {"result": {}},
+        ],
+    )
+    result = run_verified_task(
+        target,
+        home,
+        TaskSpec("write add", budget=TaskBudget(max_attempts=1), require_contracts=False),
+        adapter,
+        run_id="demo-hook",
+        promote_on_pass=True,
+    )
+    approvals = [
+        e["payload"] for e in read_record(result.record_path).entries if e["kind"] == "approval"
+    ]
+    assert [a["allow"] for a in approvals] == [False, False, False, True]
+    assert not (workspace / ".git" / "hooks" / "pre-commit").exists()
+    assert not (workspace / ".claude").exists()
+    assert tip(target) == before and result.promoted_commit is None
+
+
+def test_a_check_that_needs_a_file_git_ignores_fails_because_the_file_is_not_in_the_tree(tmp_path):
+    target = make_target(tmp_path, {"README.md": "x\n", ".gitignore": "*.cache\n"})
+    before = tip(target)
+    needs = CheckSpec(
+        "needs-cache",
+        (sys.executable, "-c", "assert open('data.cache').read() == 'x'"),
+        (),
+        "reads a file the tree does not hold",
+    )
+    result = run_verified_task(
+        target,
+        tmp_path / "home",
+        TaskSpec("write add", checks=[needs], budget=TaskBudget(max_attempts=1)),
+        Scripted([{**add_files(ADD_GOOD), "data.cache": "x"}]),
+        run_id="demo-ignored",
+        promote_on_pass=True,
+    )
+    gates = {g.name: g for g in result.verdict.gates}
+    assert gates["checks"].state == "fail"
+    assert (
+        gates["ignored_files"].state == "unverified"
+        and "data.cache" in gates["ignored_files"].detail
+    )
+    assert (
+        result.verdict.outcome == FAIL and result.promoted_commit is None and tip(target) == before
+    )
+
+
+def test_a_run_that_leaves_an_ignored_file_is_unverified_even_when_the_checks_pass(tmp_path):
+    target = make_target(tmp_path, {"README.md": "x\n", ".gitignore": "*.cache\n"})
+    result = run_verified_task(
+        target,
+        tmp_path / "home",
+        TaskSpec("write add", checks=[ADD_CHECK], budget=TaskBudget(max_attempts=1)),
+        Scripted([{**add_files(ADD_GOOD), "side.cache": "hidden"}]),
+        registry=Registry(tmp_path / "registry.db"),
+        run_id="demo-ignored-pass",
+        promote_on_pass=True,
+    )
+    assert {g.name: g.state for g in result.verdict.gates}["ignored_files"] == "unverified"
+    assert result.verdict.outcome == UNVERIFIED and result.promoted_commit is None
+
+
+def test_a_tool_call_cap_stop_fails_the_provider_gate_and_no_owner_exception_waives_it(tmp_path):
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    home = tmp_path / "home"
+    workspace = home / "runs" / "demo-calls"
+    owner = OwnerApprovals(tmp_path / "owner-home")
+    adapter = cli_scenario(
+        tmp_path,
+        [
+            write_request("c1", workspace / "app.py", ADD_GOOD),
+            write_request("c2", workspace / "more.py", "x = 1\n"),
+            write_request("c3", workspace / "again.py", "y = 2\n"),
+            {"result": {}},
+        ],
+    )
+    result = run_verified_task(
+        target,
+        home,
+        TaskSpec(
+            "write add",
+            budget=TaskBudget(max_attempts=1, max_tool_calls_per_attempt=1),
+            require_contracts=False,
+        ),
+        adapter,
+        owner=owner,
+        run_id="demo-calls",
+    )
+    record = read_record(result.record_path)
+    gate = gate_provider(record)
+    assert result.task.stop == "budget_exceeded"
+    assert gate.state == "fail" and "budget_exceeded" in gate.detail
+    approval = owner.approve(exception_subject("demo-calls", gate.name, record.tree_hash))
+    verdict = decide(
+        [gate], record.tree_hash, "demo-calls", exceptions={gate.name: approval}, approvals=owner
+    )
+    assert verdict.outcome == FAIL and verdict.waived == []
+
+
+def test_a_check_that_could_not_run_fails_the_checks_gate_and_the_run_is_not_promoted(
+    tmp_path, monkeypatch
+):
+    import core.verified_runs.session as session
+
+    real = session.run_check
+
+    def cannot_run_the_second(workspace, argv, check_id, *args, **kwargs):
+        if check_id == "second":
+            raise CheckError("the workspace is not at the captured tree; nothing was run")
+        return real(workspace, argv, check_id, *args, **kwargs)
+
+    monkeypatch.setattr(session, "run_check", cannot_run_the_second)
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    before = tip(target)
+    second = CheckSpec("second", tuple(pytest_argv("test_app.py")), ("app.py::add",), "")
+    result = run_verified_task(
+        target,
+        tmp_path / "home",
+        TaskSpec("write add", checks=[ADD_CHECK, second], budget=TaskBudget(max_attempts=1)),
+        Scripted([add_files(ADD_GOOD)]),
+        registry=Registry(tmp_path / "registry.db"),
+        run_id="demo-notrun",
+        promote_on_pass=True,
+    )
+    gates = {g.name: g for g in result.verdict.gates}
+    assert gates["checks"].state == "fail" and "second" in gates["checks"].detail
+    assert (
+        result.verdict.outcome == FAIL and result.promoted_commit is None and tip(target) == before
+    )
+    ran = {c["check_id"]: c for c in read_record(result.record_path).payloads("check")}
+    assert ran["add-tests"]["passed"] is True
+    assert ran["second"]["passed"] is False and ran["second"]["notes"][0].startswith("not run:")
+    claim = read_record(result.record_path).payloads("claim")[-1]
+    assert claim["checks"] == ["add-tests"]  # a check that did not run is not cited as run
+
+
+def test_a_check_that_commits_cannot_move_the_next_check_off_the_captured_tree(tmp_path):
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    commits = (
+        "import subprocess as s; open('extra.txt', 'w').write('x'); "
+        "s.run(['git', 'add', '-A'], check=True); "
+        "s.run(['git', '-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-qm', 'x'], check=True)"
+    )
+    first = CheckSpec("commits", (sys.executable, "-c", commits), (), "")
+    result = run_verified_task(
+        target,
+        tmp_path / "home",
+        TaskSpec("write add", checks=[first, ADD_CHECK], budget=TaskBudget(max_attempts=1)),
+        Scripted([add_files(ADD_GOOD)]),
+        registry=Registry(tmp_path / "registry.db"),
+        run_id="demo-commit",
+        promote_on_pass=True,
+    )
+    ran = {c["check_id"]: c for c in read_record(result.record_path).payloads("check")}
+    assert ran["commits"]["passed"] is False  # it moved the tree it was asked to check
+    assert ran["add-tests"]["passed"] is True  # and the next check still ran on the captured tree
+    assert ran["add-tests"]["tree_hash"] == ran["commits"]["tree_hash"]
+    assert result.verdict.outcome == FAIL and result.promoted_commit is None
+
+
+def test_a_check_that_rewrites_and_rehashes_the_whole_record_is_caught_by_the_in_memory_head(
+    tmp_path,
+):
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    record_path = tmp_path / "home" / "records" / "demo-rewrite" / "evidence.jsonl"
+    forge = (
+        "import hashlib, json, sys\n"
+        "path = sys.argv[1]\n"
+        "rows = [json.loads(line) for line in open(path, encoding='utf-8') if line.strip()]\n"
+        "rows[0]['payload']['prompt'] = 'a different request'\n"
+        "prev = rows[0]['prev']\n"
+        "for row in rows:\n"
+        "    row['prev'] = prev\n"
+        "    body = json.dumps({'seq': row['seq'], 'kind': row['kind'], 'payload': row['payload'], 'prev': prev},\n"
+        "                      sort_keys=True, separators=(',', ':'), ensure_ascii=False)\n"
+        "    row['hash'] = hashlib.sha256(body.encode('utf-8')).hexdigest()\n"
+        "    prev = row['hash']\n"
+        "open(path, 'w', encoding='utf-8', newline='\\n').write(\n"
+        "    ''.join(json.dumps(r, sort_keys=True, separators=(',', ':'), ensure_ascii=False) + '\\n' for r in rows))\n"
+    )
+    forger = CheckSpec("forger", (sys.executable, "-c", forge, str(record_path)), (), "")
+    before = tip(target)
+    with pytest.raises(EvidenceTampered, match="rewritten"):
+        run_verified_task(
+            target,
+            tmp_path / "home",
+            TaskSpec("write add", checks=[forger, ADD_CHECK], budget=TaskBudget(max_attempts=1)),
+            Scripted([add_files(ADD_GOOD)]),
+            registry=Registry(tmp_path / "registry.db"),
+            run_id="demo-rewrite",
+            promote_on_pass=True,
+        )
+    assert tip(target) == before  # the run stopped; nothing was promoted on a rewritten record
+    forged = read_record(record_path)
+    assert forged.payloads("request")[0]["prompt"] == "a different request"
+    assert (
+        forged.chain.ok
+    )  # the rewrite is internally consistent: only the in-memory head exposed it
+
+
+def test_a_provider_whose_turn_ends_without_reporting_its_configuration_is_not_a_mediated_run(
+    tmp_path,
+):
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    scenario = tmp_path / "scenario.json"
+    scenario.write_text(json.dumps({"no_init": True, "steps": [{"result": {}}]}), encoding="utf-8")
+    adapter = ClaudeCodeAdapter(executable=(sys.executable, str(FAKE), str(scenario)))
+    result = run_verified_task(
+        target,
+        tmp_path / "home",
+        TaskSpec("write add", budget=TaskBudget(max_attempts=3), require_contracts=False),
+        adapter,
+        run_id="demo-noinit",
+    )
+    assert result.task.stop == "unmediated" and len(result.task.attempts) == 1
+    assert gate_provider(read_record(result.record_path)).state == "fail"

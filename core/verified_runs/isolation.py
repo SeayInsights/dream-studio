@@ -28,6 +28,19 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _STUDIO_IDENT = ("-c", "user.name=dream-studio", "-c", "user.email=studio@localhost")
+
+
+def _hardened(ws: Path) -> tuple[str, ...]:
+    """git options for steps Studio runs inside a clone the provider could write to.
+
+    No repository hook runs and no file-system monitor is started, whatever the clone's own .git holds. (The policy
+    also refuses a mediated write under .git; this covers a clone someone else altered.)
+    """
+    empty = Path(ws).resolve().parent / ".studio-empty-hooks"
+    empty.mkdir(parents=True, exist_ok=True)
+    return ("-c", f"core.hooksPath={empty.as_posix()}", "-c", "core.fsmonitor=false")
+
+
 _ALLOWING_OUTCOMES = frozenset({"PASS", "PASS_BY_EXCEPTION"})
 _MAX_IGNORED_LISTED = 200
 
@@ -139,9 +152,17 @@ def capture(workspace: RunWorkspace) -> Capture:
     the tree is still a change the tests may have run against.
     """
     ws = workspace.path
-    _git(ws, "add", "-A")
+    safe = _hardened(ws)
+    _git(ws, *safe, "add", "-A")
     _git(
-        ws, *_STUDIO_IDENT, "commit", "-q", "--allow-empty", "-m", f"studio run {workspace.run_id}"
+        ws,
+        *safe,
+        *_STUDIO_IDENT,
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        f"studio run {workspace.run_id}",
     )
     commit = _git(ws, "rev-parse", "HEAD").stdout.strip()
     tree = _git(ws, "rev-parse", "HEAD^{tree}").stdout.strip()
@@ -155,8 +176,11 @@ def capture(workspace: RunWorkspace) -> Capture:
         if name
     ]
     ignored = _git(
-        ws, "ls-files", "--others", "--ignored", "--exclude-standard"
+        ws, *safe, "ls-files", "--others", "--ignored", "--exclude-standard"
     ).stdout.splitlines()
+    # What a check runs against must be exactly the captured tree. A file git ignores is listed above and then removed,
+    # so no check can pass on a file the tree does not contain.
+    restore(workspace, commit)
     return Capture(
         commit=commit,
         tree_hash=tree,
@@ -164,6 +188,26 @@ def capture(workspace: RunWorkspace) -> Capture:
         ignored_paths=tuple(ignored[:_MAX_IGNORED_LISTED]),
         ignored_truncated=len(ignored) > _MAX_IGNORED_LISTED,
     )
+
+
+def restore(workspace: RunWorkspace, commit: str) -> None:
+    """Make the working directory exactly ``commit``: tracked files reset, untracked and ignored files removed."""
+    ws = workspace.path
+    safe = _hardened(ws)
+    _git(ws, *safe, "reset", "-q", "--hard", commit)
+    _git(ws, *safe, "clean", "-ffdxq")
+
+
+def _worktree_holding(repo: Path, ref: str) -> Path | None:
+    """The working directory (the main checkout or a linked worktree) that has ``ref`` checked out, if any."""
+    listing = _git(repo, "worktree", "list", "--porcelain").stdout
+    path: Path | None = None
+    for line in listing.splitlines():
+        if line.startswith("worktree "):
+            path = Path(line.removeprefix("worktree "))
+        elif line.strip() == f"branch {ref}" and path is not None:
+            return path
+    return None
 
 
 def promote(workspace: RunWorkspace, cap: Capture, request: PromotionRequest) -> str:
@@ -187,14 +231,26 @@ def promote(workspace: RunWorkspace, cap: Capture, request: PromotionRequest) ->
             f"the target branch moved during the run (base {workspace.base_commit[:12]}, now {tip[:12]}); "
             "promotion by anything other than Dream Studio, or a newer change, is not silently overwritten"
         )
+    ancestor = _git(
+        workspace.path,
+        "merge-base",
+        "--is-ancestor",
+        workspace.base_commit,
+        cap.commit,
+        check=False,
+    )
+    if ancestor.returncode != 0:
+        raise PromotionRefused(
+            "the run's commit does not descend from the base it started at, so promoting it would drop history"
+        )
     _git(target, "fetch", "-q", str(workspace.path), cap.commit)
-    checked_out = _git(target, "symbolic-ref", "--short", "HEAD", check=False).stdout.strip()
-    if checked_out == workspace.target_branch:
-        if _git(target, "status", "--porcelain").stdout.strip():
+    holder = _worktree_holding(target, ref)
+    if holder is not None:
+        if _git(holder, "status", "--porcelain").stdout.strip():
             raise PromotionRefused(
-                "the target checkout has uncommitted changes; promotion will not touch them"
+                "the checkout that has the target branch has uncommitted changes; promotion will not touch them"
             )
-        _git(target, "merge", "--ff-only", cap.commit)
+        _git(holder, "merge", "--ff-only", cap.commit)
     else:
         _git(target, "update-ref", ref, cap.commit, tip)
     return cap.commit

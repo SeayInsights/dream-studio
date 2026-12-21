@@ -29,6 +29,25 @@ DEFAULT_ALLOWED_TOOLS = FILE_TOOLS_READ + FILE_TOOLS_WRITE
 
 # Input keys that name a path, per tool. A path-taking tool with none of these is checked against the workspace root.
 _PATH_KEYS = ("file_path", "path", "notebook_path")
+# Names under which a run's own repository lives. A run may not read or write them: writing a git hook or config there
+# runs code inside Studio's own capture step, and reading the clone's log names the target checkout. An adapter adds
+# the names where its own tool keeps settings (``protected_names`` on the adapter).
+DEFAULT_PROTECTED_NAMES = (".git",)
+# Tools whose input carries a glob over paths, and the key that holds it. A glob is not a path, so it is checked
+# for leaving the workspace rather than resolved. (Grep's own "pattern" is a regular expression, not a glob.)
+_GLOB_KEYS = {"Glob": "pattern", "Grep": "glob"}
+
+
+def _path_like_key(key: str) -> bool:
+    lowered = key.lower()
+    return any(word in lowered for word in ("path", "file", "dir"))
+
+
+def _pattern_escapes(pattern: str) -> bool:
+    text = pattern.replace("\\", "/")
+    return (
+        text.startswith(("/", "~")) or (len(text) > 1 and text[1] == ":") or ".." in text.split("/")
+    )
 
 
 @dataclass(frozen=True)
@@ -97,16 +116,29 @@ class WorkspacePolicy:
     """The default policy: reads and edits inside the workspace are allowed, everything else is denied.
 
     A tool the policy does not know is denied. A path is resolved before it is compared, so ``..`` and a symlink
-    leading out of the workspace do not pass.
+    leading out of the workspace do not pass. The run's own repository (and any names the adapter adds) are not task
+    content and are denied too, as is an input key that looks like a path but is not one the policy checks.
     """
 
-    def __init__(self, workspace: Path, allowed_tools: Sequence[str] = DEFAULT_ALLOWED_TOOLS):
+    def __init__(
+        self,
+        workspace: Path,
+        allowed_tools: Sequence[str] = DEFAULT_ALLOWED_TOOLS,
+        protected_names: Sequence[str] = DEFAULT_PROTECTED_NAMES,
+    ):
         self.workspace = Path(workspace).resolve()
         self.allowed_tools = tuple(allowed_tools)
+        self.protected_names = frozenset(name.lower() for name in protected_names)
 
     def decide(self, tool: str, tool_input: dict[str, Any]) -> Decision:
         if tool not in self.allowed_tools:
             return Decision(False, f"{tool} is not available to a Studio-managed run")
+        for key, value in tool_input.items():
+            if key not in _PATH_KEYS and _path_like_key(key):
+                return Decision(False, f"{tool}: {key} names a path the policy does not check")
+            if _GLOB_KEYS.get(tool) == key:
+                if not isinstance(value, str) or _pattern_escapes(value):
+                    return Decision(False, f"{tool}: {key} reaches outside the workspace")
         for key in _PATH_KEYS:
             value = tool_input.get(key)
             if value is None:
@@ -115,7 +147,21 @@ class WorkspacePolicy:
                 return Decision(False, f"{tool}: {key} is not a path")
             if not self._inside(value):
                 return Decision(False, f"{tool}: {value} is outside the workspace")
+            if self._protected(value):
+                return Decision(False, f"{tool}: {value} is run-control state, not task content")
         return Decision(True, f"{tool} inside the workspace")
+
+    def _protected(self, raw: str) -> bool:
+        """A path through the run's own repository or settings (or an NTFS stream name)."""
+        candidate = Path(raw)
+        if not candidate.is_absolute():
+            candidate = self.workspace / candidate
+        try:
+            resolved = candidate.resolve()
+            parts = resolved.relative_to(self.workspace).parts
+        except (OSError, ValueError):
+            return True
+        return any(part.lower() in self.protected_names or ":" in part for part in parts)
 
     def _inside(self, raw: str) -> bool:
         candidate = Path(raw)

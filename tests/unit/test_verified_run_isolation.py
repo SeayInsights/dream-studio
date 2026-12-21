@@ -266,3 +266,73 @@ def test_isolation_cleanup_lists_disk_use_and_removes_a_workspace_with_read_only
     remove_workspace(ws)
     assert not ws.path.exists()
     assert workspace_disk_use(runs) == {}
+
+
+# ---- review findings: hooks, ignored files, history, linked worktrees ------------------------------------------
+
+
+def test_isolation_capture_runs_no_hook_the_provider_planted(
+    target: Path, runs: Path, tmp_path: Path
+):
+    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+    marker = tmp_path / "hook-ran"
+    hook = ws.path / ".git" / "hooks" / "pre-commit"
+    hook.write_text(f"#!/bin/sh\necho ran > '{marker.as_posix()}'\n", encoding="utf-8")
+    hook.chmod(0o755)
+    (ws.path / ".git" / "config").write_text(
+        (ws.path / ".git" / "config").read_text(encoding="utf-8")
+        + f"[core]\n\thooksPath = {(ws.path / '.git' / 'hooks').as_posix()}\n",
+        encoding="utf-8",
+    )
+    edit_and_capture(ws)
+    assert not marker.exists()
+
+
+def test_isolation_capture_removes_ignored_files_so_checks_see_exactly_the_captured_tree(
+    target: Path, runs: Path
+):
+    ws = create_run_workspace(target, runs, "r1", target_branch="dev")
+    (ws.path / ".git" / "info" / "exclude").write_text("*.hidden\n", encoding="utf-8")
+    (ws.path / "helper.hidden").write_text("x = 1\n", encoding="utf-8")
+    cap = capture(ws)
+    assert "helper.hidden" in cap.ignored_paths
+    assert not (ws.path / "helper.hidden").exists()
+    assert git(ws.path, "status", "--porcelain", "--ignored") == ""
+
+
+def test_isolation_promotion_refuses_a_commit_that_does_not_descend_from_the_base(
+    target: Path, runs: Path
+):
+    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+    git(ws.path, "checkout", "-q", "--orphan", "other")
+    (ws.path / "app.py").write_text("def add(a, b):\n    return 0\n", encoding="utf-8")
+    cap = capture(ws)
+    with pytest.raises(PromotionRefused, match="descend"):
+        promote(ws, cap, verdict(cap))
+    assert git(target, "rev-parse", "main") == ws.base_commit
+
+
+def test_isolation_promotion_will_not_touch_a_dirty_linked_worktree_holding_the_branch(
+    target: Path, runs: Path, tmp_path: Path
+):
+    linked = tmp_path / "linked"
+    git(target, "worktree", "add", "-q", str(linked), "main")
+    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+    cap = edit_and_capture(ws)
+    (linked / "notes.txt").write_text("mine", encoding="utf-8")
+    git(linked, "add", "notes.txt")
+    with pytest.raises(PromotionRefused, match="uncommitted changes"):
+        promote(ws, cap, verdict(cap))
+    assert git(target, "rev-parse", "main") == ws.base_commit
+
+
+def test_isolation_promotion_updates_the_files_of_a_clean_linked_worktree(
+    target: Path, runs: Path, tmp_path: Path
+):
+    linked = tmp_path / "linked"
+    git(target, "worktree", "add", "-q", str(linked), "main")
+    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+    cap = edit_and_capture(ws)
+    promote(ws, cap, verdict(cap))
+    assert git(target, "rev-parse", "main") == cap.commit
+    assert "+ 0" in (linked / "app.py").read_text(encoding="utf-8")

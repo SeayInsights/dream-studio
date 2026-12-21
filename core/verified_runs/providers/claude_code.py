@@ -158,6 +158,9 @@ def _tool_names(raw: Any) -> tuple[str, ...] | None:
 
 class ClaudeCodeAdapter:
     name = "claude_code"
+    # Where this tool keeps its settings. The clone is the run's own, but a settings file the tool loads is not task
+    # content, so a mediated run may not write (or read) it.
+    protected_names = (".git", ".claude")
 
     def __init__(
         self,
@@ -465,7 +468,14 @@ class ClaudeCodeAdapter:
                 },
                 index,
             )
-            if not ok:
+            if outcome.permission_mode is None or outcome.tools_exposed is None:
+                # The init line is where the provider reports who decides and what it can do. A turn that ended without
+                # one was never shown to be mediated, so it is not counted as a mediated run.
+                outcome.stop_reason = "unmediated"
+                outcome.detail = (
+                    "the provider never reported its configuration; mediation was not confirmed"
+                )
+            elif not ok:
                 outcome.stop_reason = "provider_error"
                 outcome.detail = _bounded(
                     str(obj.get("result") or obj.get("subtype") or "the turn failed"), 500

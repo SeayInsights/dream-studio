@@ -125,7 +125,12 @@ def verify_chain(
     prev = GENESIS
     if Path(path).exists():
         raw = Path(path).read_bytes().decode("utf-8", errors="replace")
-        for number, line in enumerate(raw.splitlines(), 1):
+        # Entries end in "\n" and a JSON string cannot hold a raw one. str.splitlines() would also cut at U+2028, U+0085
+        # and similar characters that a provider's own test output can put into a payload.
+        lines = raw.split("\n")
+        if lines and lines[-1] == "":
+            lines.pop()
+        for number, line in enumerate(lines, 1):
             if not line.strip():
                 problems.append(f"line {number} is blank")
                 continue
@@ -161,6 +166,9 @@ class EvidenceStore:
 
     def __init__(self, path: Path):
         self.path = Path(path)
+        # The hash of the last entry THIS object wrote, held in memory. Code that runs on the same machine as the
+        # writer (a check the provider wrote) can rewrite the file and recompute every hash; it cannot change this.
+        self.written_head: str | None = None
 
     def head(self) -> str:
         """The hash of the last entry: the value to hold somewhere the writer cannot change (the anchor)."""
@@ -173,6 +181,10 @@ class EvidenceStore:
         if not report.ok:
             raise EvidenceTampered(
                 "refusing to extend a record that does not verify: " + report.statement()
+            )
+        if self.written_head is not None and report.head != self.written_head:
+            raise EvidenceTampered(
+                "refusing to extend a record whose head is not the one this run last wrote: it was rewritten"
             )
         seq = len(entries) + 1
         entry = {
@@ -189,6 +201,7 @@ class EvidenceStore:
             raise EvidenceWriteError(
                 f"the write of entry {seq} ({kind}) reported success but reading the store back does not show it"
             )
+        self.written_head = entry["hash"]
         return entry
 
     def _write(self, data: bytes) -> None:
@@ -249,15 +262,16 @@ def log_raw_lines(
 
 
 def verify_event_log(record: RunRecord) -> str | None:
-    """None when the raw event log beside the record is the one the record names; otherwise the reason it is not."""
+    """None when every raw event log beside the record is the one the record names; otherwise the reason it is not."""
     logs = record.payloads("event_log")
     if not logs:
         return "the record names no raw event log"
-    target = record.path.with_name(logs[-1]["file"])
-    if not target.exists():
-        return f"the raw event log {target.name} is missing"
-    if hashlib.sha256(target.read_bytes()).hexdigest() != logs[-1]["sha256"]:
-        return f"the raw event log {target.name} is not the one the record hashed"
+    for log in logs:
+        target = record.path.with_name(log["file"])
+        if not target.exists():
+            return f"the raw event log {target.name} is missing"
+        if hashlib.sha256(target.read_bytes()).hexdigest() != log["sha256"]:
+            return f"the raw event log {target.name} is not the one the record hashed"
     return None
 
 

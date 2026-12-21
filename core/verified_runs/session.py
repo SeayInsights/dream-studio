@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
-from core.verified_runs.check_runner import CheckError, run_check
+from core.verified_runs.check_runner import CheckError, not_run_payload, run_check
 from core.verified_runs.contract import (
     Contract,
     ContractReport,
@@ -42,10 +42,17 @@ from core.verified_runs.isolation import (
     _git_env,
     create_run_workspace,
     promote,
+    restore,
 )
 from core.verified_runs.mutation import Effectiveness, measure_effectiveness
 from core.verified_runs.property_checks import run_properties
-from core.verified_runs.providers.base import Policy, ProviderAdapter, RunOutcome, WorkspacePolicy
+from core.verified_runs.providers.base import (
+    DEFAULT_PROTECTED_NAMES,
+    Policy,
+    ProviderAdapter,
+    RunOutcome,
+    WorkspacePolicy,
+)
 from core.verified_runs.pyfunctions import analyze_capture
 from core.verified_runs.review import ReviewView, build_view, record_review_inputs
 from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
@@ -60,6 +67,7 @@ from core.verified_runs.verdict import (
     gate_effectiveness,
     gate_evidence,
     gate_provider,
+    gate_ignored,
     gate_tree,
 )
 
@@ -215,6 +223,7 @@ def run_verified_task(
         store.append("capture", observed)
         ran: list[str] = []
         for check in spec.checks:
+            was_run = True
             try:
                 payload = run_check(
                     workspace.path,
@@ -226,12 +235,17 @@ def run_verified_task(
                     check.timeout_s,
                 )
             except CheckError as exc:
-                store.append(
-                    "note", {"attempt": number, "check_not_run": check.check_id, "reason": str(exc)}
-                )
-                continue
+                # A check that could not run is a failed check. Recording it as a note would let the checks that did
+                # run carry the verdict.
+                payload = not_run_payload(check.check_id, check.argv, cap.tree_hash, str(exc))
+                was_run = False
+            finally:
+                # A check runs code the provider may have written. Whatever it left in the clone, the next check and
+                # the promotion see the captured tree and nothing else.
+                restore(workspace, cap.commit)
             store.append("check", payload)
-            ran.append(check.check_id)
+            if was_run:
+                ran.append(check.check_id)
         if outcome.final_text.strip():
             store.append(
                 "claim",
@@ -269,6 +283,7 @@ def run_verified_task(
         gates = [
             gate_provider(record),
             gate_tree(record, cap.tree_hash),
+            gate_ignored(record),
             gate_checks(record),
             gate_claims(record),
             gate_analysis(changes),
@@ -292,7 +307,11 @@ def run_verified_task(
 
     result = run_task(
         adapter,
-        policy or WorkspacePolicy(workspace.path),
+        policy
+        or WorkspacePolicy(
+            workspace.path,
+            protected_names=getattr(adapter, "protected_names", DEFAULT_PROTECTED_NAMES),
+        ),
         workspace,
         spec.request + contract_instructions(spec),
         spec.budget,

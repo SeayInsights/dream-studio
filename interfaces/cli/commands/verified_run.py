@@ -140,6 +140,7 @@ def _emit(view, as_json: bool, extra: list[str] | None = None) -> None:
 def _start(args: argparse.Namespace, home: Path) -> int:
     from core.verified_runs.approvals import OwnerApprovals
     from core.verified_runs.duplicates import Registry
+    from core.verified_runs.evidence import EvidenceTampered
     from core.verified_runs.providers.claude_code import ClaudeCodeAdapter
     from core.verified_runs.session import TaskSpec, run_verified_task
     from core.verified_runs.task_loop import TaskBudget
@@ -174,15 +175,23 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         target_branch=args.branch,
         require_contracts=not args.no_contracts,
     )
-    result = run_verified_task(
-        Path(args.repo),
-        home,
-        spec,
-        ClaudeCodeAdapter(),
-        registry=None if args.no_duplicate_check else Registry(home / "registry.db"),
-        owner=OwnerApprovals(home),
-        promote_on_pass=args.promote,
-    )
+    try:
+        result = run_verified_task(
+            Path(args.repo),
+            home,
+            spec,
+            ClaudeCodeAdapter(),
+            registry=None if args.no_duplicate_check else Registry(home / "registry.db"),
+            owner=OwnerApprovals(home),
+            promote_on_pass=args.promote,
+        )
+    except EvidenceTampered as exc:
+        print(
+            f"the run was stopped and nothing was promoted: {exc}\n"
+            "Treat the record in the run folder as untrusted.",
+            file=sys.stderr,
+        )
+        return 3
     note = [
         "",
         f"run: {result.run_id}",

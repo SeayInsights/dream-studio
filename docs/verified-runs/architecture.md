@@ -5,7 +5,7 @@ Status: written 2026-12-20 for work order 06e78dfc (milestone 2492d68c); the tab
 ## Purpose
 
 Dream Studio runs alone, as a provider-neutral verification harness. For a Studio-managed run it starts a provider
-(Claude Code, Codex) in a workspace the provider cannot use to promote its own change, records what it can observe,
+(Claude Code, Codex) in a workspace whose mediated tools cannot be used to promote its own change, records what it can observe,
 checks the result itself, and alone decides whether the result may reach the target branch. Dream Command is an
 optional consumer of the same interface; neither product depends on the other, and the optional agent and skill catalog
 is not needed by any component below.

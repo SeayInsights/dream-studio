@@ -6,8 +6,11 @@ order e35ea1de) holds a key in the Studio home, outside every run workspace; an 
 approved. A provider can only reach the files its mediated tools allow (``WorkspacePolicy``: inside the workspace), so it
 can neither read the key nor mint a MAC, and an approval for one subject is useless for another.
 
-THE LIMIT, stated. This stops the provider and the run environment. It does not stop a process on the owner's machine
-that runs as the owner and can read the key file: that process *is* the owner as far as the file system can tell.
+THE LIMIT, stated. This stops the provider's mediated tools. It does not stop code that runs as the owner and can read
+the key file: that process *is* the owner as far as the file system can tell. A check Studio runs is such code, and in a
+managed run its test files were written by the provider (``check_runner`` says ``isolation: none``). So a provider that
+can get a malicious test accepted into a check can read this key. Closing that needs the checks run in a sandbox that
+cannot see the Studio home; it is listed as open in ``docs/verified-runs/verification-status.md``.
 """
 
 from __future__ import annotations
