@@ -290,6 +290,8 @@ def test_the_whole_package_imports_with_every_hook_location_unavailable():
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         env={"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")},
         timeout=120,
     )

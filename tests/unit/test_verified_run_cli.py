@@ -26,7 +26,15 @@ def _no_machine_git_config(monkeypatch):
 
 
 def git(cwd: Path, *args: str) -> str:
-    done = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+    done = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     return done.stdout.strip()
 
 
@@ -91,6 +99,8 @@ def test_capabilities_say_what_the_interface_does_and_does_not_need_and_touch_no
         cwd=ROOT,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=120,
         env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull},
     )

@@ -141,3 +141,11 @@ def test_boundary_states_that_the_artifact_check_is_not_action_capture():
     text = BOUNDARY.read_text(encoding="utf-8")
     assert "does not claim complete tool-action capture" in text
     assert "Where the wrapper is blind" in text
+
+
+def test_the_research_gate_plan_says_a_matching_quote_is_provenance_and_not_truth_and_that_nothing_is_built():
+    text = (DOCS / "research-gate-plan.md").read_text(encoding="utf-8")
+    assert "establishes **provenance**" in text
+    assert "does not\nestablish that the statement is true" in text
+    assert "Nothing here is implemented" in text
+    assert "never gives a pass" not in text and "none gives a pass" in text

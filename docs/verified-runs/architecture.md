@@ -1,6 +1,6 @@
 # Studio-managed verified runs: architecture
 
-Status: draft, written 2026-12-20 for work order 06e78dfc (milestone 2492d68c). Nothing in the "planned" column exists yet.
+Status: written 2026-12-20 for work order 06e78dfc (milestone 2492d68c); the table "Built so far" was added 2026-12-21. The "Implemented today" and "Planned here" columns below are the state on 2026-12-20, kept as the record of what the work started from.
 
 ## Purpose
 
@@ -13,7 +13,8 @@ is not needed by any component below.
 ## Flow, from request to promotion decision
 
 1. A caller (the CLI, or an outside app through the versioned interface) sends the user request, acceptance criteria,
-   provider and model. A request with no acceptance criteria is refused before anything starts.
+   provider and model. Criteria are recorded with the request; what the verdict relies on is the checks the caller
+   names, and a run with no check cannot be more than unverified (it is not refused).
 2. Dream Studio creates the run's own repository from a recorded base commit, outside the target checkout.
 3. A provider adapter starts the provider in that workspace and normalizes its events. Approvals the provider asks for
    are answered by Dream Studio, never by a provider-side hook.
@@ -44,6 +45,26 @@ is not needed by any component below.
 The admission row was checked against the hook source (deny site, escape switch, absence of hooks in `dist/plugin`) on
 2026-12-20 after a delegated inventory. The full hook and marketplace map is work order ad9e5e37 and the hook-free
 admission is work order e92de3c6.
+
+## Built so far
+
+| Component | Module | Proved by |
+|---|---|---|
+| Isolated workspace and promotion | `core/verified_runs/isolation.py` | `test_verified_run_isolation.py` (a worktree moves the target ref; a clone cannot; promotion refuses a tree other than the verdict's) |
+| Provider contract, mediation, Claude Code adapter | `providers/base.py`, `providers/claude_code.py` | `test_verified_run_providers.py` (scripted CLI), `install_checks/test_verified_run_claude_real.py` (real CLI) |
+| Evidence record | `evidence.py` | `test_verified_run_evidence.py` |
+| Function analysis, claims versus diff | `pyfunctions.py`, `evidence.evaluate_claims` | `test_verified_run_pyfunctions.py` |
+| Duplicates and owner approval | `duplicates.py`, `approvals.py` | `test_verified_run_duplicates.py` |
+| Checks and verdict | `check_runner.py`, `verdict.py`, `proc.py` | `test_verified_run_verdict.py` |
+| Contracts, mutation, properties | `contract.py`, `mutation.py`, `property_checks.py` | `test_verified_run_contract.py` |
+| Retries, caps, spend | `task_loop.py`, `spend.py` | `test_verified_run_task_loop.py` |
+| Review view | `review.py` | `test_verified_run_review.py` |
+| One managed task | `session.py` | `test_verified_run_end_to_end.py` |
+| Interface | `interfaces/cli/commands/verified_run.py` | `test_verified_run_cli.py` |
+| Hook and plugin map | `migration_map.py` | `test_verified_run_migration_map.py` |
+
+Not built: the Codex adapter, `approve`, a separate `promote` and `marker` commands, research-claim citations, any
+language but Python, network containment, and a sandbox for provider-written tests.
 
 ## What each product owns
 

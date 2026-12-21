@@ -275,7 +275,15 @@ def _repo_with_change(tmp_path: Path):
     target.mkdir()
 
     def run(*a: str) -> None:
-        subprocess.run(["git", *a], cwd=target, check=True, capture_output=True, text=True)
+        subprocess.run(
+            ["git", *a],
+            cwd=target,
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
 
     run("init", "-q", "-b", "main")
     (target / "app.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
