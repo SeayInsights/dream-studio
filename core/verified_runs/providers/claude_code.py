@@ -20,6 +20,7 @@ provider process itself runs with the owner's file permissions and inherits only
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
@@ -98,6 +99,8 @@ ENV_ALLOW = (
 _MAX_FIELD = 2000
 _STDERR_TAIL = 3500
 _EXIT_WAIT_S = 10.0
+# What a line that is not JSON parses to, so the reader can tell it from any value the provider could have sent.
+_UNREADABLE = object()
 
 
 def _bounded(value: Any, limit: int = _MAX_FIELD) -> Any:
@@ -302,12 +305,13 @@ class ClaudeCodeAdapter:
 
         def send(obj: dict[str, Any]) -> bool:
             assert proc.stdin is not None
-            try:
+            with contextlib.suppress(
+                OSError, ValueError
+            ):  # a closed pipe is reported to the caller as False
                 proc.stdin.write(json.dumps(obj) + "\n")
                 proc.stdin.flush()
                 return True
-            except (OSError, ValueError):
-                return False
+            return False
 
         deadline = time.monotonic() + spec.timeout_s
         sent = send({"type": "user", "message": {"role": "user", "content": spec.prompt}})
@@ -346,10 +350,10 @@ class ClaudeCodeAdapter:
             if stop is not None or not ended:
                 kill_tree(proc)
             else:
-                try:
+                with contextlib.suppress(
+                    OSError
+                ):  # the process has ended its turn; its input is no longer needed
                     proc.stdin.close()  # type: ignore[union-attr]
-                except OSError:
-                    pass
                 try:
                     proc.wait(timeout=_EXIT_WAIT_S)
                 except subprocess.TimeoutExpired:
@@ -361,10 +365,10 @@ class ClaudeCodeAdapter:
             for pump in pumps:
                 pump.join(timeout=2)
             for stream in (proc.stdin, proc.stdout, proc.stderr):
-                try:
+                with contextlib.suppress(
+                    OSError, ValueError, AttributeError
+                ):  # cleanup after the process is gone
                     stream.close()  # type: ignore[union-attr]
-                except (OSError, ValueError, AttributeError):
-                    pass
 
         if stop is not None:
             outcome.stop_reason = stop
@@ -386,8 +390,10 @@ class ClaudeCodeAdapter:
     ) -> str | None:
         """Read one line. Returns None to go on, ``turn_ended`` at the result, or a stop reason."""
         try:
-            obj = json.loads(line)
+            obj: Any = json.loads(line)
         except json.JSONDecodeError:
+            obj = _UNREADABLE
+        if obj is _UNREADABLE:
             emit("unreadable", {"line": _bounded(line, 300)}, index)
             return None
         if not isinstance(obj, dict):

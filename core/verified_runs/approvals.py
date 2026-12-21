@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import json
 import secrets
 from dataclasses import dataclass
@@ -59,10 +60,10 @@ class OwnerApprovals:
         self.home.mkdir(parents=True, exist_ok=True)
         key = secrets.token_bytes(32)
         self.key_path.write_bytes(key)
-        try:
+        if (
+            os.name != "nt"
+        ):  # Windows has no owner-only mode to set; the location is what keeps the run out
             self.key_path.chmod(0o600)
-        except OSError:
-            pass  # not every file system has modes; the location, not the mode, is what keeps the run out
         return key
 
     @staticmethod

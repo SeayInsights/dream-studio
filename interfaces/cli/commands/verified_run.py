@@ -14,6 +14,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from core.config.paths import home_dir
+
 #: Bumped when the shape of `capabilities` or of `--json` output changes incompatibly.
 INTERFACE_VERSION = 1
 
@@ -91,7 +93,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
 def runs_home(args: argparse.Namespace, dream_studio_home: Path | None) -> Path:
     if getattr(args, "runs_home", None):
         return Path(args.runs_home)
-    return (dream_studio_home or Path.home() / ".dream-studio") / "verified-runs"
+    return (dream_studio_home or home_dir()) / "verified-runs"
 
 
 def capabilities() -> dict[str, Any]:

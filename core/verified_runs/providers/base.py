@@ -168,8 +168,10 @@ class WorkspacePolicy:
         if not candidate.is_absolute():
             candidate = self.workspace / candidate
         try:
-            resolved = candidate.resolve()
+            resolved: Path | None = candidate.resolve()
         except (OSError, ValueError):
+            resolved = None
+        if resolved is None:
             # A path the OS cannot resolve (for example one with a NUL byte) is never inside the workspace.
             return False
         return resolved == self.workspace or self.workspace in resolved.parents

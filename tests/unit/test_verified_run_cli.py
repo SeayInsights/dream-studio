@@ -314,3 +314,12 @@ def test_a_record_rewritten_during_the_run_stops_it_with_a_message_and_exit_thre
     err = capsys.readouterr().err
     assert code == 3 and "nothing was promoted" in err and "untrusted" in err
     assert git(target, "rev-parse", "main") == before
+
+
+def test_runs_live_under_the_dream_studio_home_the_environment_names(tmp_path, monkeypatch):
+    """`ds --home X` sets DREAM_STUDIO_HOME; a run must not be written into the real home instead."""
+    monkeypatch.setenv("DREAM_STUDIO_HOME", str(tmp_path / "named-home"))
+    args = parse("list")
+    assert cmd.runs_home(args, None) == tmp_path / "named-home" / "verified-runs"
+    explicit = parse("list", "--runs-home", str(tmp_path / "chosen"))
+    assert cmd.runs_home(explicit, None) == tmp_path / "chosen"
