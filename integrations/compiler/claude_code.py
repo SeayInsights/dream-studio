@@ -116,6 +116,9 @@ def _build_routing_table(
         raw = packs_yaml_path.read_text(encoding="utf-8")
         data = _yaml.safe_load(raw)
     except (OSError, Exception) as exc:
+        if packs_yaml_path == _PACKS_YAML and not packs_yaml_path.is_file():
+            # An installed Studio app may deliberately have no optional catalog.
+            return _empty_routing_table()
         warnings.warn(f"Cannot read packs.yaml: {exc}; routing table will be empty", stacklevel=2)
         return _empty_routing_table()
 
@@ -602,15 +605,23 @@ def compile_pack(
     # Phase 20: ship the generated universal AGENTS.md alongside CLAUDE.md so the
     # `@AGENTS.md` import in the installed CLAUDE.md resolves. Lazy import avoids a
     # module-load cycle (agents_md imports _build_routing_table from this module).
-    try:
-        from integrations.compiler.agents_md import build_agents_md
+    if has_catalog:
+        try:
+            from integrations.compiler.agents_md import build_agents_md
 
-        agents_md_content = build_agents_md(canonical_root=root, packs_yaml_path=packs_path)
-    except Exception as exc:  # pragma: no cover - generation must not break installs
-        import logging as _logging
+            agents_md_content = build_agents_md(canonical_root=root, packs_yaml_path=packs_path)
+        except Exception as exc:  # pragma: no cover - generation must not break installs
+            import logging as _logging
 
-        _logging.getLogger(__name__).warning("AGENTS.md generation failed (non-blocking): %s", exc)
-        agents_md_content = ""
+            _logging.getLogger(__name__).warning(
+                "AGENTS.md generation failed (non-blocking): %s", exc
+            )
+            agents_md_content = ""
+    else:
+        agents_md_content = (
+            "# Dream Studio\n\nNo agent or skill catalog is attached. "
+            "Use the `ds` CLI for project state, verification, and evidence.\n"
+        )
 
     pack: dict[str, Any] = {
         "tool": "claude_code",
