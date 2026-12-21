@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("reviewer_catalog")
+
 from integrations.compiler.reviewers import AGENTS_DIR
 from integrations.installer.specialist_agents_target import (
     SpecialistAgentsInstaller,
