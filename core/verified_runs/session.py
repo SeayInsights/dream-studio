@@ -30,6 +30,7 @@ from core.verified_runs.contract import (
 )
 from core.verified_runs.duplicates import DuplicateReport, Registry, check_duplicates
 from core.verified_runs.evidence import (
+    EvidenceTampered,
     EvidenceStore,
     catalog_payload,
     log_raw_lines,
@@ -169,6 +170,16 @@ def _effectiveness(
         if tests:
             results.append(measure_effectiveness(workspace, key, tests))
     return results
+
+
+def _require_anchored(store: EvidenceStore) -> None:
+    """The file must still end at the hash this process last wrote. Code a check started (a process that outlived the
+    check) can rewrite the record after the last append; this is where that is noticed."""
+    report = read_record(store.path, expected_head=store.written_head).chain
+    if not report.ok:
+        raise EvidenceTampered(
+            "the record no longer matches what this run wrote: " + report.statement()
+        )
 
 
 def run_verified_task(
@@ -321,13 +332,27 @@ def run_verified_task(
         task_id=run_id,
         prices_per_million=spec.prices_per_million,
     )
+    _require_anchored(store)  # a rewrite after the last append, before anything is promoted
     promoted: str | None = None
     verdict = result.verdict
-    if promote_on_pass and result.stop == "passed" and verdict is not None:
+    if (
+        promote_on_pass
+        and result.stop == "passed"
+        and result.over_budget is None
+        and verdict is not None
+    ):
         promoted = promote(workspace, result.attempts[-1].capture, verdict.promotion_request())
+    _require_anchored(store)
     record = read_record(store.path)
+    # The head returned is the one this run wrote, held in memory, not whatever the file ends with now.
     return SessionResult(
-        run_id, result, store.path, record.chain.head, build_view(record), workspace, promoted
+        run_id,
+        result,
+        store.path,
+        store.written_head or record.chain.head,
+        build_view(record),
+        workspace,
+        promoted,
     )
 
 

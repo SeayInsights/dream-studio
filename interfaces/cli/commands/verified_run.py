@@ -201,6 +201,11 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         f"workspace: {result.workspace.path}",
         f"head: {result.head}  (keep this somewhere the run folder is not; `show --anchor` checks against it)",
         f"stop: {result.task.stop}: {result.task.reason}",
+        *(
+            [f"OVER BUDGET: {result.task.over_budget} (not promoted automatically)"]
+            if result.task.over_budget
+            else []
+        ),
         f"promoted: {result.promoted_commit or 'no'}",
     ]
     _emit(result.view, args.as_json, note)

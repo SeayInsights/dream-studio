@@ -56,11 +56,21 @@ check result). Whatever the mediated tools are denied, that code is not denied. 
 
 What Studio does about it, and what that does not cover:
 
+- A pytest check passes only when pytest exits 0 AND its own final summary line shows at least one passed test and no
+  failure or error. The word "passed" elsewhere in the output is not a result. A provider-written `conftest.py` that
+  forces the exit code over a failing test is therefore caught; one that also forges the summary line is not (it is the
+  same unsandboxed-code class).
+- The workspace, its repository configuration and any file git ignores are reset to the captured state after every
+  check and before every capture, and Studio's git calls ignore `GIT_*` variables from the environment and replace
+  refs. A directory junction created inside the clone by code that can run a shell is followed by `git add` and its
+  contents would be captured; that needs a way to create the junction, which the mediated tools do not give.
 - The workspace is reset to the captured tree after every check, so a file or commit a check leaves behind does not reach
   the next check or the promotion. A check that moves the tree it was asked to check does not pass.
 - Studio holds the last hash it wrote in memory and refuses to extend a record that no longer ends there, so a rewrite
-  during the run stops the run (`EvidenceTampered`, exit code 3). Code that runs after the run, or an attacker who can
-  also change this process's memory, is not covered.
+  during the run stops the run (`EvidenceTampered`, exit code 3). The file is checked against that hash again before
+  anything is promoted and when the run returns, so a process a check left running that cuts or rewrites the record
+  afterwards is caught before promotion. A rewrite after the run has returned, or by an attacker who can also change
+  this process's memory, is not covered, and the leftover process itself is not killed.
 - Nothing stops that code from moving the target ref or reading the key. Closing it needs the checks to run in a
   sandbox that cannot see the target repository or the Studio home (`core/gates/lane_sandbox.py` is the candidate and
   is not wired). Until then, run a task only on a repository where you would run its tests anyway, and treat a verified
