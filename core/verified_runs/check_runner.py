@@ -1,0 +1,117 @@
+"""Run a verification command against the captured tree and record what happened (work order 0db2a9e5).
+
+Dream Studio runs the checks; the provider does not. A check runs in the run's own clone, at the tree that was captured,
+and its result is bound to that tree hash so a result for one tree cannot support a claim about another.
+
+WHAT THIS DOES NOT CONTAIN. A check executes test code, and in a Studio-managed run that code was written by the
+provider. This module runs it on the machine with an allow-listed environment and a timeout, and with no sandbox: no
+network cut, no filesystem limit. Every result says ``isolation: none``. The review lanes run in a container built from
+the commit (``core/gates/lane_sandbox.py``); running checks that way is the sandboxed option and is not wired here.
+
+A command that checks nothing does not pass. pytest exits 5 when it collected no tests, and a run that changes a tracked
+file of the tree it was asked to check is not a check of that tree.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any, Sequence
+
+from core.verified_runs.isolation import _git_env
+from core.verified_runs.proc import run_bounded
+
+ENV_NAMES = (
+    "PATH",
+    "PATHEXT",
+    "SYSTEMROOT",
+    "SystemRoot",
+    "COMSPEC",
+    "WINDIR",
+    "TEMP",
+    "TMP",
+    "HOME",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMDATA",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "LANG",
+    "LC_ALL",
+)
+
+
+class CheckError(Exception):
+    """A check was not run, with the reason (for example: the workspace is not at the captured tree)."""
+
+
+def pytest_argv(*nodes: str) -> list[str]:
+    return [sys.executable, "-m", "pytest", *nodes, "-q", "-p", "no:cacheprovider"]
+
+
+def _git(ws: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", *args],
+        cwd=str(ws),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=_git_env(),
+    )
+    return done.stdout.strip()
+
+
+def run_check(
+    workspace: Path,
+    argv: Sequence[str],
+    check_id: str,
+    tree_hash: str,
+    covers: Sequence[str] = (),
+    purpose: str = "",
+    timeout_s: float = 300.0,
+    extra_env: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Run ``argv`` in ``workspace`` and return the payload of a ``check`` evidence entry."""
+    actual = _git(workspace, "rev-parse", "HEAD^{tree}")
+    if actual != tree_hash:
+        raise CheckError(
+            f"the workspace is at tree {actual}, not the captured tree {tree_hash}; nothing was run"
+        )
+    env = {name: os.environ[name] for name in ENV_NAMES if name in os.environ}
+    env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"})
+    env.update(extra_env or {})
+    ran = run_bounded(argv, workspace, env, timeout_s)
+    modified = [n for n in _git(workspace, "diff", "--name-only", "HEAD").splitlines() if n]
+    notes: list[str] = []
+    passed = ran.exit_code == 0 and not ran.timed_out
+    if ran.timed_out:
+        notes.append(f"killed after {timeout_s:g} seconds")
+    if modified:
+        passed = False
+        notes.append(
+            "the command changed tracked files of the tree it was checking: "
+            + ", ".join(modified[:5])
+        )
+    if "pytest" in " ".join(argv) and (ran.exit_code == 5 or "no tests ran" in ran.output_tail):
+        passed = False
+        notes.append("no tests were collected, so nothing was checked")
+    return {
+        "check_id": check_id,
+        "argv": list(argv),
+        "purpose": purpose,
+        "covers": list(covers),
+        "tree_hash": tree_hash,
+        "exit_code": ran.exit_code,
+        "passed": passed,
+        "timed_out": ran.timed_out,
+        "duration_s": ran.duration_s,
+        "output_tail": ran.output_tail,
+        "output_chars": ran.output_chars,
+        "tree_modified": modified,
+        "notes": notes,
+        "isolation": "none",
+    }
