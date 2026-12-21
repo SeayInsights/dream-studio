@@ -1,0 +1,276 @@
+"""ds verified-run: the entry point, with the scripted CLI stand-in as the provider (work order e35ea1de)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from core.verified_runs.providers import claude_code
+from core.verified_runs.providers.claude_code import ClaudeCodeAdapter
+from interfaces.cli.commands import verified_run as cmd
+
+ROOT = Path(__file__).resolve().parents[2]
+FAKE = ROOT / "tests" / "fixtures" / "verified_runs" / "fake_claude.py"
+
+
+@pytest.fixture(autouse=True)
+def _no_machine_git_config(monkeypatch):
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+
+
+def git(cwd: Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+    return done.stdout.strip()
+
+
+@pytest.fixture
+def target(tmp_path) -> Path:
+    path = tmp_path / "target"
+    path.mkdir()
+    git(path, "init", "-q", "-b", "main")
+    (path / "README.md").write_text("x\n", encoding="utf-8")
+    git(path, "add", "-A")
+    git(path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
+    return path
+
+
+def parse(*argv: str) -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    cmd.register(parser.add_subparsers(dest="command", required=True))
+    return parser.parse_args(["verified-run", *argv])
+
+
+def use_scenario(monkeypatch, tmp_path: Path, steps: list[dict]) -> None:
+    scenario = tmp_path / "scenario.json"
+    scenario.write_text(json.dumps({"steps": steps}), encoding="utf-8")
+    monkeypatch.setattr(
+        claude_code,
+        "ClaudeCodeAdapter",
+        lambda: ClaudeCodeAdapter(executable=(sys.executable, str(FAKE), str(scenario))),
+    )
+
+
+def write_step(rid: str, path: Path, text: str) -> dict:
+    return {
+        "request": {"id": rid, "tool": "Write", "input": {"file_path": str(path)}},
+        "on_allow": [{"write": {"path": str(path), "text": text}}],
+        "on_deny": [],
+    }
+
+
+FINISH = [
+    {
+        "emit": {
+            "type": "assistant",
+            "message": {"role": "assistant", "content": [{"type": "text", "text": "done"}]},
+        }
+    },
+    {"result": {}},
+]
+
+
+def test_capabilities_say_what_the_interface_does_and_does_not_need_and_touch_nothing(tmp_path):
+    home = tmp_path / "studio-home"
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "interfaces.cli.ds",
+            "--home",
+            str(home),
+            "verified-run",
+            "capabilities",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull},
+    )
+    assert done.returncode == 0, done.stderr[-2000:]
+    data = json.loads(done.stdout)
+    assert data["interface_version"] == cmd.INTERFACE_VERSION
+    assert set(data["commands"]) == {"capabilities", "start", "list", "show"}
+    assert {"Dream Command", "the agent and skill catalog", "any Claude hook"} <= set(
+        data["standalone"]["does_not_require"]
+    )
+    assert "codex" in data["providers_not_implemented"] and "codex" not in data["providers"]
+    assert data["languages_analysed"] == ["python"]
+    assert not home.exists(), "reading the capabilities created a studio home"
+
+
+@pytest.mark.parametrize(
+    "extra, fragment",
+    [
+        (["--provider", "codex"], "no adapter yet"),
+        (["--provider", "nope"], "unknown provider"),
+        (["--check", "no-equals-sign"], "needs ID=COMMAND"),
+    ],
+)
+def test_a_request_the_interface_cannot_honour_is_refused_with_the_reason_and_runs_nothing(
+    tmp_path, target, capsys, extra, fragment
+):
+    args = parse(
+        "start", "--repo", str(target), "--request", "x", "--runs-home", str(tmp_path / "h"), *extra
+    )
+    assert cmd.dispatch(args) == 2
+    assert fragment in capsys.readouterr().err
+    assert not (tmp_path / "h").exists()
+
+
+def test_start_runs_a_task_prints_its_review_and_the_head_and_exits_by_the_verdict(
+    tmp_path, target, monkeypatch, capsys
+):
+    home = tmp_path / "h"
+    before = git(target, "rev-parse", "main")
+    use_scenario(
+        monkeypatch,
+        tmp_path,
+        [write_step("w1", home / "runs" / "R00000000000" / "x.py", "x = 1\n"), *FINISH],
+    )
+    monkeypatch.setattr("uuid.uuid4", lambda: type("U", (), {"hex": "R" + "0" * 31})())
+    code = cmd.dispatch(
+        parse(
+            "start",
+            "--repo",
+            str(target),
+            "--request",
+            "add x",
+            "--runs-home",
+            str(home),
+            "--no-contracts",
+            "--no-duplicate-check",
+            "--max-attempts",
+            "1",
+        )
+    )
+    out = capsys.readouterr().out
+    assert code == 1, "no check was given, so the verdict is not a pass"
+    assert "UNVERIFIED" in out and "head: " in out and "promoted: no" in out
+    assert (home / "records" / "R00000000000" / "evidence.jsonl").is_file()
+    assert git(target, "rev-parse", "main") == before
+    assert (home / "runs" / "R00000000000" / "x.py").read_text(encoding="utf-8") == "x = 1\n"
+
+
+def test_list_and_show_read_a_recorded_run_and_an_anchor_that_does_not_match_marks_it_tampered(
+    tmp_path, target, monkeypatch, capsys
+):
+    home = tmp_path / "h"
+    use_scenario(monkeypatch, tmp_path, FINISH)
+    cmd.dispatch(
+        parse(
+            "start",
+            "--repo",
+            str(target),
+            "--request",
+            "r",
+            "--runs-home",
+            str(home),
+            "--no-contracts",
+            "--no-duplicate-check",
+            "--max-attempts",
+            "1",
+        )
+    )
+    capsys.readouterr()
+    assert cmd.dispatch(parse("list", "--runs-home", str(home), "--json")) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert len(rows) == 1 and rows[0]["record"] == "complete" and rows[0]["verdict"] == "UNVERIFIED"
+    run_id = rows[0]["run_id"]
+    assert cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--json")) == 0
+    shown = json.loads(capsys.readouterr().out)
+    assert shown["run_status"] == "complete"
+    cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--anchor", "0" * 64, "--json"))
+    assert json.loads(capsys.readouterr().out)["run_status"] == "tampered"
+
+
+def test_show_for_an_unknown_run_is_a_usage_error(tmp_path, capsys):
+    assert cmd.dispatch(parse("show", "nope", "--runs-home", str(tmp_path))) == 2
+    assert "no record for run" in capsys.readouterr().err
+
+
+def test_a_check_given_as_pytest_runs_this_interpreters_pytest_and_a_bad_quote_is_refused():
+    check = cmd.parse_check("unit=pytest tests/a.py -k 'x y'")
+    assert check.check_id == "unit" and check.argv[:3] == (sys.executable, "-m", "pytest")
+    assert "tests/a.py" in check.argv and "x y" in check.argv
+    with pytest.raises(ValueError):
+        cmd.parse_check("=pytest")
+
+
+GOOD_FILES = {
+    "x.py": "def f():\n    return 1\n",
+    "test_x.py": "from x import f\n\n\ndef test_f():\n    assert f() == 1\n",
+}
+
+
+def run_good(tmp_path, target, monkeypatch, capsys, *flags: str):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    home = tmp_path / "h"
+    steps = [
+        write_step(f"w{i}", home / "runs" / "G00000000000" / name, text)
+        for i, (name, text) in enumerate(GOOD_FILES.items())
+    ]
+    use_scenario(monkeypatch, tmp_path, [*steps, *FINISH])
+    monkeypatch.setattr("uuid.uuid4", lambda: type("U", (), {"hex": "G" + "0" * 31})())
+    code = cmd.dispatch(
+        parse(
+            "start",
+            "--repo",
+            str(target),
+            "--request",
+            "add f",
+            "--runs-home",
+            str(home),
+            "--check",
+            "unit=pytest test_x.py",
+            "--max-attempts",
+            "1",
+            *flags,
+        )
+    )
+    return code, capsys.readouterr().out, home
+
+
+def test_a_passing_task_exits_zero_and_moves_the_target_only_when_asked_to(
+    tmp_path, target, monkeypatch, capsys
+):
+    before = git(target, "rev-parse", "main")
+    code, out, home = run_good(tmp_path, target, monkeypatch, capsys, "--no-contracts")
+    assert code == 0 and "VERDICT\n  PASS for tree" in out and "promoted: no" in out
+    assert git(target, "rev-parse", "main") == before
+
+
+def test_promote_moves_the_target_to_the_commit_that_was_verified(
+    tmp_path, target, monkeypatch, capsys
+):
+    before = git(target, "rev-parse", "main")
+    code, out, home = run_good(tmp_path, target, monkeypatch, capsys, "--no-contracts", "--promote")
+    after = git(target, "rev-parse", "main")
+    assert code == 0 and after != before and f"promoted: {after}" in out
+    assert git(target, "show", "main:x.py") == GOOD_FILES["x.py"].strip()
+
+
+def test_the_printed_head_is_the_records_head(tmp_path, target, monkeypatch, capsys):
+    from core.verified_runs.evidence import read_record
+
+    code, out, home = run_good(tmp_path, target, monkeypatch, capsys, "--no-contracts")
+    head = read_record(home / "records" / "G00000000000" / "evidence.jsonl").chain.head
+    assert f"head: {head}" in out
+
+
+def test_contracts_are_required_unless_waived_by_the_flag_and_a_skipped_duplicate_search_is_unverified(
+    tmp_path, target, monkeypatch, capsys
+):
+    code, out, _ = run_good(tmp_path / "a", target, monkeypatch, capsys)
+    assert code == 1 and "contracts: unverified" in out
+    code, out, _ = run_good(
+        tmp_path / "b", target, monkeypatch, capsys, "--no-contracts", "--no-duplicate-check"
+    )
+    assert code == 1 and "duplicates: unverified: the duplicate check was not run" in out
