@@ -268,6 +268,8 @@ def gate_effectiveness(results: Iterable[Effectiveness]) -> Gate:
             + "; ".join(f"{r.function} ({r.detail})" for r in weak),
             True,
         )
+    if not results:
+        return Gate("test_effectiveness", "pass", "no function had mapped tests to measure")
     return Gate(
         "test_effectiveness",
         "pass",

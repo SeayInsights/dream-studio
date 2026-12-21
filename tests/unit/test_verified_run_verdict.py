@@ -448,3 +448,10 @@ def test_a_raw_event_log_that_was_changed_after_it_was_hashed_fails_the_evidence
     store.path.with_name("raw-events.jsonl").write_text('{"edited": true}\n', encoding="utf-8")
     gate = gate_evidence(read_record(store.path))
     assert gate.state == "fail" and "is not the one the record hashed" in gate.detail
+
+
+def test_effectiveness_with_nothing_to_measure_says_so_instead_of_claiming_a_measurement():
+    from core.verified_runs.verdict import gate_effectiveness
+
+    gate = gate_effectiveness([])
+    assert gate.state == "pass" and gate.detail == "no function had mapped tests to measure"

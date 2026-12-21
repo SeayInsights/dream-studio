@@ -312,13 +312,22 @@ def _show(workspace: RunWorkspace, commit: str, rel: str) -> str | None:
     return done.stdout.decode("utf-8", errors="replace") if done.returncode == 0 else None
 
 
-def analyze_capture(workspace: RunWorkspace, cap: Capture) -> ChangeSet:
-    """Function-level changes between the run's base commit and what it left, for the changed Python files."""
+def analyze_capture(
+    workspace: RunWorkspace, cap: Capture, ignore_paths: Iterable[str] = ()
+) -> ChangeSet:
+    """Function-level changes between the run's base commit and what it left, for the changed Python files.
+
+    ``ignore_paths`` are files the harness asked the provider to write (a contract file); they are data for the
+    harness, not code the run delivers, so they are not reported as an unanalysed language.
+    """
+    ignored = set(ignore_paths)
     before: dict[str, dict[str, FunctionInfo]] = {}
     after: dict[str, dict[str, FunctionInfo]] = {}
     unsupported: list[str] = []
     unparsable: list[str] = []
     for rel in cap.changed_files:
+        if rel in ignored:
+            continue
         if not rel.endswith(SUPPORTED_SUFFIXES):
             unsupported.append(rel)
             continue

@@ -1,0 +1,310 @@
+"""One Studio-managed task from request to verdict.
+
+This is the entry point the pieces were built for: it creates the run's own clone, starts the provider through an
+adapter under Studio's policy, and after every attempt captures the tree, runs the named checks, writes the claim, the
+analysis, the duplicate and contract reports and the verdict into the evidence record. Nothing here reads a hook, and
+nothing moves the target branch unless the caller asks for promotion and the verdict is a pass for the exact tree.
+
+It is provider-neutral: it takes any adapter that implements ``providers.base`` (the Claude Code adapter, a scripted
+adapter in a test, a later API adapter).
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
+from core.verified_runs.check_runner import CheckError, run_check
+from core.verified_runs.contract import (
+    Contract,
+    ContractReport,
+    Gap,
+    check_contracts,
+    is_test_file,
+    parse_contracts,
+)
+from core.verified_runs.duplicates import DuplicateReport, Registry, check_duplicates
+from core.verified_runs.evidence import (
+    EvidenceStore,
+    catalog_payload,
+    log_raw_lines,
+    observe_capture,
+    read_record,
+)
+from core.verified_runs.isolation import (
+    Capture,
+    RunWorkspace,
+    _git_env,
+    create_run_workspace,
+    promote,
+)
+from core.verified_runs.mutation import Effectiveness, measure_effectiveness
+from core.verified_runs.property_checks import run_properties
+from core.verified_runs.providers.base import Policy, ProviderAdapter, RunOutcome, WorkspacePolicy
+from core.verified_runs.pyfunctions import analyze_capture
+from core.verified_runs.review import ReviewView, build_view, record_review_inputs
+from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
+from core.verified_runs.verdict import (
+    Verdict,
+    decide,
+    gate_analysis,
+    gate_checks,
+    gate_claims,
+    gate_contracts,
+    gate_duplicates,
+    gate_effectiveness,
+    gate_evidence,
+    gate_provider,
+    gate_tree,
+)
+
+#: Where the provider is asked to write its contracts. The harness reads it from the captured tree.
+CONTRACTS_PATH = "studio-contracts.json"
+
+
+@dataclass(frozen=True)
+class CheckSpec:
+    check_id: str
+    argv: tuple[str, ...]
+    covers: tuple[str, ...] = ()
+    purpose: str = ""
+    timeout_s: float = 300.0
+
+
+@dataclass
+class TaskSpec:
+    request: str
+    criteria: list[str] = field(default_factory=list)
+    checks: list[CheckSpec] = field(default_factory=list)
+    budget: TaskBudget = field(default_factory=TaskBudget)
+    model: str | None = None
+    target_branch: str | None = None
+    contracts_path: str = CONTRACTS_PATH
+    require_contracts: bool = True
+    #: {function key: {candidate key: reason}} -- the agent's recorded reasons for keeping a near duplicate.
+    justifications: dict[str, dict[str, str]] = field(default_factory=dict)
+    prices_per_million: dict[str, float] | None = None
+    catalog_versions: dict[str, str] | None = None
+
+
+@dataclass
+class SessionResult:
+    run_id: str
+    task: TaskResult
+    record_path: Path
+    #: The record's head hash. Keep it somewhere the provider and this machine's run folder cannot write.
+    head: str
+    view: ReviewView
+    workspace: RunWorkspace
+    promoted_commit: str | None = None
+
+    @property
+    def verdict(self) -> Verdict | None:
+        return self.task.verdict
+
+
+def _show(workspace: RunWorkspace, commit: str, rel: str) -> str | None:
+    done = subprocess.run(
+        ["git", "show", f"{commit}:{rel}"],
+        cwd=str(workspace.path),
+        capture_output=True,
+        env=_git_env(),
+    )
+    return done.stdout.decode("utf-8", errors="replace") if done.returncode == 0 else None
+
+
+def _contracts(
+    spec: TaskSpec, workspace: RunWorkspace, cap: Capture
+) -> tuple[dict[str, Contract], list[Gap]]:
+    text = _show(workspace, cap.commit, spec.contracts_path)
+    if text is None:
+        return {}, []
+    try:
+        return parse_contracts(json.loads(text))
+    except ValueError as exc:
+        return {}, [
+            Gap(spec.contracts_path, "contract", f"the contracts file is not valid JSON: {exc}")
+        ]
+
+
+def _effectiveness(
+    contracts: dict[str, Contract], report: ContractReport, workspace: Path
+) -> list[Effectiveness]:
+    """Measure only the contracts whose gaps are closed: a test that does not exist cannot be shown able to fail."""
+    open_functions = {g.function for g in report.gaps}
+    results = []
+    for key in report.checked:
+        contract = contracts.get(key)
+        if contract is None or key in open_functions or is_test_file(key.partition("::")[0]):
+            continue
+        tests = sorted({t for b in contract.behaviors for t in b.tests})
+        if tests:
+            results.append(measure_effectiveness(workspace, key, tests))
+    return results
+
+
+def run_verified_task(
+    target_repo: Path,
+    home: Path,
+    spec: TaskSpec,
+    adapter: ProviderAdapter,
+    *,
+    registry: Registry | None = None,
+    owner: OwnerApprovals | None = None,
+    overrides: dict[str, OwnerApproval] | None = None,
+    exceptions: dict[str, OwnerApproval] | None = None,
+    policy: Policy | None = None,
+    run_id: str | None = None,
+    promote_on_pass: bool = False,
+) -> SessionResult:
+    """Run one task. ``home`` holds the runs (clones) and records; it must not be inside ``target_repo``."""
+    run_id = run_id or uuid.uuid4().hex[:12]
+    home = Path(home)
+    workspace = create_run_workspace(
+        target_repo, home / "runs", run_id, target_branch=spec.target_branch
+    )
+    store = EvidenceStore(home / "records" / run_id / "evidence.jsonl")
+    store.append("request", {"prompt": spec.request, "target_branch": workspace.target_branch})
+    store.append("criteria", list(spec.criteria))
+    store.append("catalog", catalog_payload(spec.catalog_versions))
+    if registry is not None:
+        registry.refresh(target_repo, workspace.base_commit)
+
+    def evaluate(number: int, outcome: RunOutcome, cap: Capture) -> Verdict:
+        log_raw_lines(store, outcome.raw_lines, name=f"raw-events-{number}.jsonl")
+        requested = {
+            e.data["request_id"]: e.data.get("input")
+            for e in outcome.events
+            if e.kind == "approval_requested" and "request_id" in e.data
+        }
+        for event in outcome.events:
+            if event.kind == "approval_answered":
+                store.append(
+                    "approval",
+                    {
+                        "attempt": number,
+                        "request_id": event.data.get("request_id"),
+                        "tool": event.data.get("tool"),
+                        "input": requested.get(event.data.get("request_id")),
+                        "allow": bool(event.data.get("allow")),
+                        "reason": event.data.get("reason"),
+                        "decided_by": event.data.get("decided_by"),
+                    },
+                )
+        observed = observe_capture(workspace, cap)
+        store.append("capture", observed)
+        ran: list[str] = []
+        for check in spec.checks:
+            try:
+                payload = run_check(
+                    workspace.path,
+                    check.argv,
+                    check.check_id,
+                    cap.tree_hash,
+                    check.covers,
+                    check.purpose,
+                    check.timeout_s,
+                )
+            except CheckError as exc:
+                store.append(
+                    "note", {"attempt": number, "check_not_run": check.check_id, "reason": str(exc)}
+                )
+                continue
+            store.append("check", payload)
+            ran.append(check.check_id)
+        if outcome.final_text.strip():
+            store.append(
+                "claim",
+                {
+                    "claim_id": f"attempt-{number}",
+                    "text": outcome.final_text.strip()[:2000],
+                    "tree_hash": cap.tree_hash,
+                    "files": [f for f in observed["changed_files"] if f["sha256"] is not None],
+                    "checks": ran,
+                },
+            )
+        changes = analyze_capture(workspace, cap, ignore_paths=[spec.contracts_path])
+        contracts, parse_gaps = _contracts(spec, workspace, cap)
+        report = check_contracts(changes, contracts, lambda rel: _show(workspace, cap.commit, rel))
+        report.gaps = [*parse_gaps, *report.gaps]
+        extra_gaps: list[Gap] = []
+        for contract in contracts.values():
+            if contract.properties and contract.function in report.checked:
+                props = run_properties(workspace.path, cap.tree_hash, contract)
+                for payload in props.checks:
+                    store.append("check", payload)
+                extra_gaps += props.gaps
+        effectiveness = _effectiveness(contracts, report, workspace.path)
+        duplicates: DuplicateReport | None = None
+        if registry is not None:
+            duplicates = check_duplicates(
+                registry,
+                changes,
+                run_id,
+                spec.justifications,
+                overrides,
+                owner,
+            )
+        record = read_record(store.path)
+        gates = [
+            gate_provider(record),
+            gate_tree(record, cap.tree_hash),
+            gate_checks(record),
+            gate_claims(record),
+            gate_analysis(changes),
+            gate_duplicates(duplicates),
+            gate_effectiveness(effectiveness),
+        ]
+        if spec.require_contracts:
+            gates.append(gate_contracts(report, extra_gaps))
+        gates.append(gate_evidence(record))
+        verdict = decide(gates, cap.tree_hash, run_id, exceptions, owner)
+        record_review_inputs(
+            store,
+            number,
+            verdict=verdict,
+            duplicates=duplicates,
+            contracts=report,
+            effectiveness=effectiveness,
+            changes=changes,
+        )
+        return verdict
+
+    result = run_task(
+        adapter,
+        policy or WorkspacePolicy(workspace.path),
+        workspace,
+        spec.request,
+        spec.budget,
+        evaluate,
+        store=store,
+        model=spec.model,
+        task_id=run_id,
+        prices_per_million=spec.prices_per_million,
+    )
+    promoted: str | None = None
+    verdict = result.verdict
+    if promote_on_pass and result.stop == "passed" and verdict is not None:
+        promoted = promote(workspace, result.attempts[-1].capture, verdict.promotion_request())
+    record = read_record(store.path)
+    return SessionResult(
+        run_id, result, store.path, record.chain.head, build_view(record), workspace, promoted
+    )
+
+
+def standalone_statement() -> dict[str, Any]:
+    """What this entry point needs and what it does not, for `capabilities`."""
+    return {
+        "requires": ["git", "a provider adapter"],
+        "does_not_require": [
+            "Dream Command",
+            "the agent and skill catalog",
+            "any Claude hook",
+            "a Dream Studio authority database",
+        ],
+    }

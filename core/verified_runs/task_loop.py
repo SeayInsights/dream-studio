@@ -209,6 +209,12 @@ def run_task(
                 "stop_reason": outcome.stop_reason,
                 "detail": outcome.detail,
                 "attempt": number,
+                "version": outcome.provider_version,
+                "model": outcome.model or model,
+                "permission_mode": outcome.permission_mode,
+                "tools_exposed": (
+                    None if outcome.tools_exposed is None else list(outcome.tools_exposed)
+                ),
             },
         )
         cap = capture(workspace)

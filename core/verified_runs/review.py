@@ -378,6 +378,29 @@ def _spend(record: RunRecord) -> dict[str, Any]:
     }
 
 
+def _approval_lines(entries: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """Every denial by name, and the allowed tool calls as a count; the record holds each one."""
+    lines: list[dict[str, str]] = []
+    allowed = 0
+    for entry in entries:
+        if "allow" not in entry:
+            lines.append({"what": json.dumps(entry, sort_keys=True, default=str)})
+        elif entry["allow"]:
+            allowed += 1
+        else:
+            target = entry.get("input") if isinstance(entry.get("input"), dict) else {}
+            where = target.get("file_path") or target.get("path") or target.get("command") or ""
+            lines.append(
+                {
+                    "what": f"DENIED {entry.get('tool')} {where}: {entry.get('reason')} "
+                    f"(decided by {entry.get('decided_by')})"
+                }
+            )
+    if allowed:
+        lines.append({"what": f"{allowed} tool call(s) allowed by Studio policy"})
+    return lines
+
+
 def _check_view(check: dict[str, Any]) -> dict[str, Any]:
     return {
         "check_id": str(check.get("check_id")),
@@ -412,10 +435,10 @@ def build_view(record: RunRecord) -> ReviewView:
             attempts.setdefault(item["attempt"], {"attempt": item["attempt"]})["verdict"] = item[
                 "verdict"
             ]
-    first = providers[0] if providers else {}
-    approvals = [
-        {"what": json.dumps(a, sort_keys=True, default=str)} for a in _dicts(record, "approval")
-    ]
+    first = next(
+        (p for p in reversed(providers) if p.get("version")), providers[0] if providers else {}
+    )
+    approvals = _approval_lines(_dicts(record, "approval"))
     verdict = sections["verdict"]
     if verdict:
         approvals += [{"what": f"gate exception used: {name}"} for name in verdict["waived"]]

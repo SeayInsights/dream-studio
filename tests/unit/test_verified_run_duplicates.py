@@ -233,7 +233,8 @@ def test_a_new_function_that_copies_an_existing_one_is_flagged_and_the_check_is_
     assert (
         flag.key == "app/new.py::top_groups" and flag.candidates[0].key == "lib/util.py::summarize"
     )
-    assert "reuse the existing function or obtain the owner's approval" in flag.detail
+    assert "exact duplicate of lib/util.py::summarize" in flag.detail
+    assert "reuse it or obtain the owner's approval" in flag.detail
 
 
 def test_editing_a_function_in_place_does_not_flag_it_against_itself(tmp_path, repo, registry):

@@ -287,9 +287,8 @@ def check_duplicates(
             exact = [c for c in flag.candidates if c.kind == "exact"]
             given = (justifications or {}).get(flag.key, {})
             if exact:
-                flag.detail = (
-                    "exact duplicate: reuse the existing function or obtain the owner's approval"
-                )
+                where = ", ".join(c.key for c in exact[:3])
+                flag.detail = f"exact duplicate of {where}: reuse it or obtain the owner's approval"
                 if given:
                     report.rejected.append(
                         f"{flag.key}: an exact duplicate cannot be justified away"
