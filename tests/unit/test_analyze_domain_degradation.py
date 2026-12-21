@@ -23,15 +23,14 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PACK = REPO_ROOT / "canonical" / "skills" / "analyze"
 
 BREAKS = ("missing", "raises")
 
 
-def _install_copy(dest: Path, break_domains: str | None) -> Path:
+def _install_copy(source: Path, dest: Path, break_domains: str | None) -> Path:
     """Copy the pack to `dest`; optionally make `domains` unimportable there."""
     shutil.copytree(
-        PACK,
+        source,
         dest,
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "test_*.py"),
     )
@@ -77,8 +76,21 @@ def workdir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture(scope="module")
-def healthy(workdir: Path) -> Path:
-    return _install_copy(workdir / "healthy" / "analyze", None)
+def catalog_pack() -> Path:
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        pytest.skip("analyze pack requires the optional agent and skill catalog")
+    pack = catalog / "canonical" / "skills" / "analyze"
+    if not (pack / "repo-analyzer.py").is_file():
+        pytest.skip("attached catalog has no analyze runtime")
+    return pack
+
+
+@pytest.fixture(scope="module")
+def healthy(workdir: Path, catalog_pack: Path) -> Path:
+    return _install_copy(catalog_pack, workdir / "healthy" / "analyze", None)
 
 
 @pytest.fixture(scope="module")
@@ -87,8 +99,8 @@ def subject(workdir: Path) -> Path:
 
 
 @pytest.fixture(params=BREAKS, scope="module")
-def broken(request: pytest.FixtureRequest, workdir: Path) -> Path:
-    return _install_copy(workdir / f"broken-{request.param}" / "analyze", request.param)
+def broken(request: pytest.FixtureRequest, workdir: Path, catalog_pack: Path) -> Path:
+    return _install_copy(catalog_pack, workdir / f"broken-{request.param}" / "analyze", request.param)
 
 
 ENTRY_POINTS = (
