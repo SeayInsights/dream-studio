@@ -15,6 +15,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+pytestmark = pytest.mark.usefixtures("reviewer_catalog")
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LANES = REPO_ROOT / "canonical" / "review_lanes.yml"
 AGENTS_DIR = REPO_ROOT / "canonical" / "agents"

@@ -1028,3 +1028,20 @@ def guard_real_homedir(tmp_path, monkeypatch, request):
             _reporter.write_line(_notice)
         else:
             print(_notice, file=_sys.stderr)
+@pytest.fixture
+def reviewer_catalog(tmp_path, monkeypatch, request):
+    """Hermetic reviewer cards for Studio tests; production cards live in the catalog."""
+    from integrations.compiler import reviewers
+
+    agents = tmp_path / "canonical" / "agents"
+    agents.mkdir(parents=True)
+    (tmp_path / "canonical" / "skills").mkdir()
+    (tmp_path / "packs.yaml").write_text("schema_version: 2\npacks: {}\n", encoding="utf-8")
+    for seat, lanes in reviewers._load_seats().items():
+        card = agents / f"{reviewers._slug(seat)}.md"
+        card.write_text(reviewers.build_reviewer(seat, lanes), encoding="utf-8")
+    monkeypatch.setattr("core.config.catalog.content_root", lambda _root: tmp_path)
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(tmp_path))
+    monkeypatch.setattr(reviewers, "AGENTS_DIR", agents)
+    monkeypatch.setattr(request.module, "AGENTS_DIR", agents, raising=False)
+    return agents

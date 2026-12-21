@@ -15,6 +15,8 @@ import tomllib
 
 import pytest
 
+pytestmark = pytest.mark.usefixtures("reviewer_catalog")
+
 from integrations.installer.specialist_agents_codex_target import (
     CodexAgentsInstaller,
     _split_frontmatter,
@@ -23,24 +25,27 @@ from integrations.installer.specialist_agents_codex_target import (
     reviewer_files,
 )
 from integrations.targets.registry import translate_model
+from integrations.compiler import reviewers
+
+REVIEWER_SEATS = sorted(reviewers._load_seats())
 
 
 def test_reviewer_files_is_populated():
     assert reviewer_files()
 
 
-@pytest.mark.parametrize("path", reviewer_files(), ids=lambda p: p.stem)
-def test_codex_toml_parses_as_real_toml(path):
+@pytest.mark.parametrize("seat", REVIEWER_SEATS)
+def test_codex_toml_parses_as_real_toml(seat, reviewer_catalog):
     """Proves the output with a parser, not by eye -- text that merely looks like TOML
     is exactly what a hand-rolled writer with an escaping bug would also produce."""
-    body = path.read_text(encoding="utf-8")
+    body = (reviewer_catalog / f"{reviewers._slug(seat)}.md").read_text(encoding="utf-8")
     parsed = tomllib.loads(codex_toml_for_reviewer(body))
     assert set(parsed) == {"name", "description", "model", "developer_instructions"}
 
 
-@pytest.mark.parametrize("path", reviewer_files(), ids=lambda p: p.stem)
-def test_codex_toml_round_trips_the_source_content_byte_identical(path):
-    body = path.read_text(encoding="utf-8")
+@pytest.mark.parametrize("seat", REVIEWER_SEATS)
+def test_codex_toml_round_trips_the_source_content_byte_identical(seat, reviewer_catalog):
+    body = (reviewer_catalog / f"{reviewers._slug(seat)}.md").read_text(encoding="utf-8")
     fields, instructions = _split_frontmatter(body)
     parsed = tomllib.loads(codex_toml_for_reviewer(body))
     assert parsed["name"] == fields["name"]
@@ -48,9 +53,9 @@ def test_codex_toml_round_trips_the_source_content_byte_identical(path):
     assert parsed["developer_instructions"] == instructions
 
 
-@pytest.mark.parametrize("path", reviewer_files(), ids=lambda p: p.stem)
-def test_codex_toml_model_is_actually_translated(path):
-    body = path.read_text(encoding="utf-8")
+@pytest.mark.parametrize("seat", REVIEWER_SEATS)
+def test_codex_toml_model_is_actually_translated(seat, reviewer_catalog):
+    body = (reviewer_catalog / f"{reviewers._slug(seat)}.md").read_text(encoding="utf-8")
     fields, _ = _split_frontmatter(body)
     original_alias = fields["model"]
     parsed = tomllib.loads(codex_toml_for_reviewer(body))
