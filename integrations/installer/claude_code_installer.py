@@ -289,7 +289,9 @@ class ClaudeCodeInstaller(InstallerBase):
 
             catalog_source = content_root(_REPO_ROOT)
             canonical_root = (
-                catalog_source / "canonical" if catalog_source is not None else _REPO_ROOT / "canonical"
+                catalog_source / "canonical"
+                if catalog_source is not None
+                else _REPO_ROOT / "canonical"
             )
         else:
             catalog_source = self.canonical_root.parent
