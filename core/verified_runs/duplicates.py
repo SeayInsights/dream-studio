@@ -1,0 +1,316 @@
+"""The duplicate registry and the duplicate check (work order f4b0cb94).
+
+The registry is a SQLite file this harness owns. It is not studio.db and no Dream Studio migration touches it. It holds
+one row per Python function of the target repository at one recorded commit: location, the normalized-AST fingerprint
+(``pyfunctions``) and the structure grams used for near matches. ``refresh`` replaces its rows from a commit, so what it
+says always names the commit it was built from.
+
+WHAT IS FLAGGED. A function the run added, or changed beyond its docstring, is looked up:
+  exact - an existing function with the same normalized fingerprint (strength 1.0);
+  near  - an existing function whose structure similarity is at least ``NEAR_THRESHOLD``, with a reason saying it is a
+          similarity and not a match.
+Functions under ``MIN_NODES`` syntax nodes are not searched; short getters would match everything.
+
+WHAT RESOLVES A FLAG.
+  reuse         - the run no longer adds the function (or it shrank below the size floor); there is nothing to record,
+                  because the check is re-run on the final tree.
+  justification - for a near candidate only: a stated reason, per candidate, that the new function is not a reuse.
+                  A placeholder is not a reason. An exact duplicate cannot be justified away.
+  override      - the owner approved this function, in this run, at this fingerprint (``approvals.OwnerApprovals``).
+                  The provider and the run environment cannot make one.
+
+``NEAR_THRESHOLD`` and ``MIN_NODES`` come from ``docs/verified-runs/duplicate-threshold-measurement.md``, which records
+what the flags looked like on real functions before the numbers were fixed.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import subprocess
+from collections import Counter
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Iterable
+
+from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
+from core.verified_runs.isolation import _git_env
+from core.verified_runs.pyfunctions import ChangeSet, FunctionInfo, extract_functions
+
+MIN_NODES = 40
+NEAR_THRESHOLD = 0.80
+MIN_JUSTIFICATION_CHARS = 20
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS functions (
+    path TEXT NOT NULL, qualname TEXT NOT NULL, lineno INTEGER NOT NULL, end_lineno INTEGER NOT NULL,
+    fingerprint TEXT NOT NULL, nodes INTEGER NOT NULL, grams TEXT NOT NULL, commit_sha TEXT NOT NULL,
+    PRIMARY KEY (path, qualname)
+);
+CREATE INDEX IF NOT EXISTS functions_fingerprint ON functions (fingerprint);
+CREATE INDEX IF NOT EXISTS functions_nodes ON functions (nodes);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+"""
+
+
+@dataclass(frozen=True)
+class Candidate:
+    path: str
+    qualname: str
+    lineno: int
+    end_lineno: int
+    commit: str
+    strength: float
+    kind: str  # exact | near
+    reason: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.path}::{self.qualname}"
+
+
+@dataclass(frozen=True)
+class RefreshReport:
+    commit: str
+    files: int
+    functions: int
+
+
+class Registry:
+    def __init__(self, db_path: Path):
+        self.path = Path(db_path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as conn:
+            conn.executescript(_SCHEMA)
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.path)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def indexed_commit(self) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT value FROM meta WHERE key = 'commit'").fetchone()
+        return row["value"] if row else None
+
+    def refresh(
+        self, repo: Path, commit: str, exclude_prefixes: Iterable[str] = ("tests/",)
+    ) -> RefreshReport:
+        """Replace the registry's rows with the functions of ``repo`` at ``commit`` (a full sha is recorded)."""
+        sha = _git(repo, "rev-parse", "--verify", f"{commit}^{{commit}}").strip()
+        names = _git(repo, "ls-tree", "-r", "--name-only", sha).splitlines()
+        skip = tuple(exclude_prefixes)
+        rows = []
+        files = 0
+        for rel in names:
+            if not rel.endswith(".py") or rel.startswith(skip):
+                continue
+            source = _git_bytes(repo, "show", f"{sha}:{rel}").decode("utf-8", errors="replace")
+            try:
+                found = extract_functions(source, rel)
+            except SyntaxError:
+                continue
+            files += 1
+            for info in found.values():
+                rows.append(
+                    (
+                        info.path,
+                        info.qualname,
+                        info.lineno,
+                        info.end_lineno,
+                        info.fingerprint,
+                        info.nodes,
+                        json.dumps(info.grams),
+                        sha,
+                    )
+                )
+        with self._connect() as conn:
+            conn.execute("DELETE FROM functions")
+            conn.executemany("INSERT INTO functions VALUES (?,?,?,?,?,?,?,?)", rows)
+            conn.execute("INSERT OR REPLACE INTO meta VALUES ('commit', ?)", (sha,))
+        return RefreshReport(sha, files, len(rows))
+
+    def candidates(
+        self,
+        info: FunctionInfo,
+        exclude: Iterable[tuple[str, str]] = (),
+        min_nodes: int = MIN_NODES,
+        threshold: float = NEAR_THRESHOLD,
+    ) -> list[Candidate]:
+        """Existing functions that look like ``info``, strongest first. ``exclude`` holds (path, qualname) pairs that
+        are not candidates: the function itself and anything the run removed or renamed away."""
+        if info.nodes < min_nodes:
+            return []
+        skip = set(exclude) | {info.key}
+        low, high = int(info.nodes * 0.6), int(info.nodes * 1.6) + 5
+        out: list[Candidate] = []
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM functions WHERE nodes BETWEEN ? AND ?", (low, high)
+            ).fetchall()
+        mine = info.gram_counter()
+        for row in rows:
+            if (row["path"], row["qualname"]) in skip:
+                continue
+            if row["fingerprint"] == info.fingerprint:
+                strength, kind = 1.0, "exact"
+                reason = "identical after normalization: renamed locals, docstring, comments and layout do not matter"
+            else:
+                theirs = Counter({k: v for k, v in json.loads(row["grams"])})
+                keys = mine.keys() | theirs.keys()
+                union = sum(max(mine[k], theirs[k]) for k in keys)
+                strength = sum(min(mine[k], theirs[k]) for k in keys) / union if union else 0.0
+                if strength < threshold:
+                    continue
+                kind = "near"
+                reason = (
+                    f"same structure at {strength:.2f} (shared runs of syntax node types); this is a similarity, "
+                    "not a match: it differs in constants or names"
+                    if strength >= 0.999
+                    else f"similar structure at {strength:.2f} (shared runs of syntax node types); "
+                    "this is a similarity, not a match"
+                )
+            out.append(
+                Candidate(
+                    row["path"],
+                    row["qualname"],
+                    row["lineno"],
+                    row["end_lineno"],
+                    row["commit_sha"],
+                    round(strength, 4),
+                    kind,
+                    reason,
+                )
+            )
+        return sorted(out, key=lambda c: (-c.strength, c.path, c.qualname))
+
+
+def _git(repo: Path, *args: str) -> str:
+    return _git_bytes(repo, *args).decode("utf-8", errors="replace")
+
+
+def _git_bytes(repo: Path, *args: str) -> bytes:
+    done = subprocess.run(["git", *args], cwd=str(repo), capture_output=True, env=_git_env())
+    if done.returncode != 0:
+        raise RuntimeError(
+            f"git {' '.join(args)} failed: {done.stderr.decode('utf-8', errors='replace').strip()}"
+        )
+    return done.stdout
+
+
+# ---- the check -------------------------------------------------------------------------------------------------
+
+
+@dataclass
+class Flag:
+    function: FunctionInfo
+    candidates: list[Candidate]
+    status: str = "open"  # open | justified | overridden
+    detail: str = ""
+
+    @property
+    def key(self) -> str:
+        return f"{self.function.path}::{self.function.qualname}"
+
+
+@dataclass
+class DuplicateReport:
+    status: str  # UNVERIFIED | CLEAR | FLAGGED | RESOLVED
+    indexed_commit: str | None
+    flags: list[Flag] = field(default_factory=list)
+    overrides: list[str] = field(
+        default_factory=list
+    )  # function keys passed on the owner's approval
+    rejected: list[str] = field(
+        default_factory=list
+    )  # justifications and approvals that were refused, with why
+    detail: str = ""
+
+    @property
+    def satisfied(self) -> bool:
+        return self.status in ("CLEAR", "RESOLVED")
+
+
+def override_subject(run_id: str, info: FunctionInfo) -> dict[str, str]:
+    """What the owner approves: this function, at this exact normalized content, in this run."""
+    return {
+        "kind": "duplicate_override",
+        "run_id": run_id,
+        "function": f"{info.path}::{info.qualname}",
+        "fingerprint": info.fingerprint,
+    }
+
+
+def _valid_reason(text: object) -> bool:
+    return isinstance(text, str) and len(text.strip()) >= MIN_JUSTIFICATION_CHARS
+
+
+def check_duplicates(
+    registry: Registry,
+    changes: ChangeSet,
+    run_id: str,
+    justifications: dict[str, dict[str, str]] | None = None,
+    overrides: dict[str, OwnerApproval] | None = None,
+    approvals: OwnerApprovals | None = None,
+) -> DuplicateReport:
+    """Look up each added or behavior-changed function and decide whether every flag is resolved.
+
+    ``justifications`` maps a function key to {candidate key: reason}. ``overrides`` maps a function key to the owner's
+    approval of it; ``approvals`` is what checks them.
+    """
+    indexed = registry.indexed_commit()
+    if indexed is None:
+        return DuplicateReport(
+            "UNVERIFIED",
+            None,
+            detail="the duplicate registry has not been built from any commit, so nothing was searched",
+        )
+    gone = {r.key for r in changes.removed} | {r.before.key for r in changes.renamed}
+    subjects = [*changes.added, *[c.after for c in changes.changed if not c.docs_only]]
+    flags = [
+        Flag(info, found) for info in subjects if (found := registry.candidates(info, exclude=gone))
+    ]
+    report = DuplicateReport("CLEAR", indexed)
+    for flag in flags:
+        approval = (overrides or {}).get(flag.key)
+        if approval is not None:
+            if approvals is not None and approvals.verify(
+                approval, override_subject(run_id, flag.function)
+            ):
+                flag.status, flag.detail = "overridden", "approved by the owner"
+                report.overrides.append(flag.key)
+            else:
+                report.rejected.append(
+                    f"{flag.key}: the override is not an owner approval of this function in this run"
+                )
+        if flag.status == "open":
+            exact = [c for c in flag.candidates if c.kind == "exact"]
+            given = (justifications or {}).get(flag.key, {})
+            if exact:
+                flag.detail = (
+                    "exact duplicate: reuse the existing function or obtain the owner's approval"
+                )
+                if given:
+                    report.rejected.append(
+                        f"{flag.key}: an exact duplicate cannot be justified away"
+                    )
+            else:
+                missing = [c.key for c in flag.candidates if not _valid_reason(given.get(c.key))]
+                for key in missing:
+                    if key in given:
+                        report.rejected.append(
+                            f"{flag.key}: the reason given for {key} is not a reason"
+                        )
+                if missing:
+                    flag.detail = "no stated reason for: " + ", ".join(missing)
+                else:
+                    flag.status, flag.detail = (
+                        "justified",
+                        "a reason is recorded for every candidate",
+                    )
+    report.flags = flags
+    if any(f.status == "open" for f in flags):
+        report.status = "FLAGGED"
+    elif flags:
+        report.status = "RESOLVED"
+    return report

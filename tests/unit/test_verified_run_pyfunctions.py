@@ -5,6 +5,7 @@ Builds its own git repository in a temporary folder; reads nothing outside it.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from textwrap import dedent
@@ -19,6 +20,12 @@ from core.verified_runs.pyfunctions import (
     review_claims,
     similarity,
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_machine_git_config(monkeypatch):
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
 
 
 def fns(src: str, path: str = "m.py"):

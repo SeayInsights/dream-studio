@@ -145,7 +145,15 @@ def capture(workspace: RunWorkspace) -> Capture:
     )
     commit = _git(ws, "rev-parse", "HEAD").stdout.strip()
     tree = _git(ws, "rev-parse", "HEAD^{tree}").stdout.strip()
-    changed = _git(ws, "diff", "--name-only", workspace.base_commit, commit).stdout.splitlines()
+    # --no-renames: a moved file is its old path deleted and its new path added, and both are changes. Without it git
+    # reports only the new path, and the deleted half never reaches an analysis. -z keeps unusual names unquoted.
+    changed = [
+        name
+        for name in _git(
+            ws, "diff", "--name-only", "--no-renames", "-z", workspace.base_commit, commit
+        ).stdout.split("\0")
+        if name
+    ]
     ignored = _git(
         ws, "ls-files", "--others", "--ignored", "--exclude-standard"
     ).stdout.splitlines()

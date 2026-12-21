@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -31,6 +32,12 @@ from core.verified_runs.evidence import (
 from core.verified_runs.isolation import capture, create_run_workspace
 
 TREE = "t" * 40
+
+
+@pytest.fixture(autouse=True)
+def _no_machine_git_config(monkeypatch):
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
 
 
 def _entries(store: EvidenceStore, skip: tuple[str, ...] = ()) -> EvidenceStore:
@@ -276,9 +283,9 @@ def _repo_with_change(tmp_path: Path):
     run("add", "-A")
     run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
     ws = create_run_workspace(target, tmp_path / "runs", "r1", target_branch="main")
-    (ws.path / "app.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+    (ws.path / "app.py").write_bytes(b"def add(a, b):\n    return a + b\n")
     (ws.path / "old.py").unlink()
-    (ws.path / "new.py").write_text("y = 2\n", encoding="utf-8")
+    (ws.path / "new.py").write_bytes(b"y = 2\n")
     return ws, capture(ws)
 
 
