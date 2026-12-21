@@ -18,6 +18,7 @@ PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from core.config import paths
+from core.config.catalog import content_root
 
 # Import event emission bridge for dual-write pattern
 try:
@@ -293,17 +294,25 @@ def locate_skill_dir(skill_full: str, args_text: str, plugin_root: Path) -> Path
     pack_prefix = skill_full
     mode_name = args_text.split()[0] if args_text else ""
 
-    if pack_prefix in PACK_SKILL_DIRS and mode_name:
-        candidate = plugin_root / PACK_SKILL_DIRS[pack_prefix] / mode_name
-        if (candidate / "config.yml").exists() or (candidate / "SKILL.md").exists():
+    catalog = content_root(paths.code_root())
+    roots = [catalog] if catalog is not None else []
+    # A standalone catalog plugin may supply its projected skill tree directly.
+    roots.append(plugin_root)
+    for root in roots:
+        if pack_prefix in PACK_SKILL_DIRS:
+            modes_dir = root / PACK_SKILL_DIRS[pack_prefix]
+            if mode_name:
+                candidate = modes_dir / mode_name
+                if (candidate / "config.yml").exists() or (candidate / "SKILL.md").exists():
+                    return candidate
+            elif modes_dir.is_dir():
+                for candidate in sorted(modes_dir.iterdir()):
+                    if (candidate / "config.yml").exists() or (candidate / "SKILL.md").exists():
+                        return candidate
+        projected = root / "skills" / pack_prefix / "modes"
+        candidate = projected / mode_name if mode_name else projected
+        if mode_name and ((candidate / "config.yml").exists() or (candidate / "SKILL.md").exists()):
             return candidate
-
-    if pack_prefix in PACK_SKILL_DIRS and not mode_name:
-        modes_dir = plugin_root / PACK_SKILL_DIRS[pack_prefix]
-        if modes_dir.is_dir():
-            for d in sorted(modes_dir.iterdir()):
-                if (d / "config.yml").exists() or (d / "SKILL.md").exists():
-                    return d
 
     return None
 

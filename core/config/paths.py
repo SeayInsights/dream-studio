@@ -26,7 +26,7 @@ def code_root() -> Path:
     THE ONE PLACE THE CODE LOCATION IS RESOLVED. In a checkout this is the repository
     root. In an installed wheel it is the site-packages directory the packages were
     installed into, and the build (setup.py, pyproject's shipped-root-data) puts the
-    root-level data files -- VERSION, packs.yaml, docs/canonical/*.json, ... -- at the
+    root-level runtime data files -- VERSION, docs/canonical/*.json, ... -- at the
     same relative paths there, so `code_root() / "docs" / "canonical"` names the same
     thing in both. Resolved through importlib.resources rather than a `parents[N]` walk
     from some module's __file__, which silently meant "the checkout" wherever the module
@@ -54,8 +54,8 @@ def plugin_root() -> Path:
     until a `.claude-plugin/plugin.json` manifest is found — useful for
     tests and direct-script execution outside the Claude runtime.
 
-    Last resort: the plugin cache location inferred from this file's path,
-    so hooks degrade gracefully instead of crashing with RuntimeError.
+    Last resort: Dream Studio's code root, which remains present without the
+    separately installed agent and skill catalog.
     """
     # An installed app's plugin root is the app: CLAUDE_PLUGIN_ROOT, set by Claude Code for
     # plugin hooks, may name a checkout whose files must not be loaded into it.
@@ -68,18 +68,8 @@ def plugin_root() -> Path:
         if (candidate / ".claude-plugin" / "plugin.json").is_file():
             return candidate
 
-    # Fallback: the code root (a checkout, or an installed app's site-packages, which
-    # ships canonical/ and packs.yaml at the same relative paths). It used to be inferred
-    # from this file's location -- core/, which never holds those markers -- so an
-    # installed app raised here and every progressive skill mode stayed locked.
-    inferred = code_root()
-    if (inferred / "canonical" / "skills").is_dir() or (inferred / "packs.yaml").is_file():
-        return inferred
-
-    raise RuntimeError(
-        "Could not locate plugin root. Set CLAUDE_PLUGIN_ROOT or run "
-        "from inside a dream-studio checkout."
-    )
+    # Studio's code root remains valid when the optional catalog is absent.
+    return code_root()
 
 
 def plugin_version() -> str:
