@@ -326,7 +326,7 @@ class ClaudeCodeInstaller(InstallerBase):
         # in a PRIOR install (present in the manifest with a real write operation) that the
         # current canonical tree no longer produces — never a file it doesn't recognize.
         existing_manifest = read_manifest("claude_code", self.ds_home, self.config_root)
-        if existing_manifest is not None:
+        if catalog_source is not None and existing_manifest is not None:
             skills_root = self.config_root / "skills"
             for entry in existing_manifest.get("files", []):
                 path_str = entry.get("path", "")
