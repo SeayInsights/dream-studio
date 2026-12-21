@@ -265,7 +265,8 @@ tier rather than leaving it to guesswork.
 8. `on-context-threshold` — runtime/hooks/meta
 9. `on-pulse` — runtime/hooks/meta
 
-`on-prompt-route` routes Dream Studio command triggers from an attached catalog.
+`on-prompt-route` routes Studio commands from `core/skills/command_triggers.py`
+even when no catalog is attached.
 It does not suggest catalog skills merely because the catalog package is installed;
 the provider discovers the role packs the operator selected. The legacy behavior
 of routing every catalog skill trigger requires the explicit

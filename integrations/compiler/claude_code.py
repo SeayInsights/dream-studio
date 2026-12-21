@@ -162,30 +162,9 @@ def _build_routing_table(
 
         rows.append(f"| {display_name} | `{skill_id}` | {keyword_parts} |")
 
-    # COMMAND TRIGGERS BELONG IN THE TABLE TOO. Lifecycle work is commands, so some
-    # phrases reach a `ds` command rather than a skill. Leaving them out would make the
-    # routing table quietly wrong in the direction that matters: an agent reading it would
-    # conclude `resume:` routes nowhere, when the hook routes it to `ds project state`.
-    command_rows: list[str] = []
-    for spec in data.get("command_triggers", []) or []:
-        if not isinstance(spec, dict):
-            continue
-        command = str(spec.get("command") or "").strip()
-        triggers = [t for t in (spec.get("triggers") or []) if isinstance(t, str)]
-        if not command or not triggers:
-            continue
-        command_rows.append(f"| `{command}` | {', '.join(triggers)} |")
+    from core.skills.command_triggers import command_routing_table
 
-    table = header + "\n".join(rows) + "\n"
-    if command_rows:
-        table += (
-            "\n### Command Routing\n\n"
-            "These keywords reach a `ds` command, not a skill. Run the command; there is no "
-            "Skill to invoke.\n\n"
-            "| Command | Keywords |\n"
-            "|---------|----------|\n" + "\n".join(command_rows) + "\n"
-        )
-    return table
+    return header + "\n".join(rows) + "\n\n" + command_routing_table()
 
 
 def _read_mode_triggers(
@@ -384,10 +363,12 @@ def synthesize_skill_frontmatter(
 
 
 def _empty_routing_table() -> str:
+    from core.skills.command_triggers import command_routing_table
+
     return (
         "### Pack-Based Routing\n\n"
         "| Pack | Skill | Mode keywords |\n"
-        "|------|-------|---------------|\n"
+        "|------|-------|---------------|\n\n" + command_routing_table()
     )
 
 
@@ -626,9 +607,12 @@ def compile_pack(
             )
             agents_md_content = ""
     else:
+        from core.skills.command_triggers import command_routing_table
+
         agents_md_content = (
             "# Dream Studio\n\nNo agent or skill catalog is attached. "
-            "Use the `ds` CLI for project state, verification, and evidence.\n"
+            "Use the `ds` CLI for project state, verification, and evidence.\n\n"
+            + command_routing_table()
         )
 
     pack: dict[str, Any] = {
