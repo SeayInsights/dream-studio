@@ -1,0 +1,246 @@
+"""ds verified-run -- run one task under Dream Studio's own verification, and review what was recorded.
+
+This command does not read the Dream Studio authority database, the agent and skill catalog, Dream Command, or any
+Claude hook. It needs git and a provider. Output is a review of the evidence record, and the exit status says whether
+the verdict is a pass (0) or not (1); a usage error is 2.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shlex
+import sys
+from pathlib import Path
+from typing import Any
+
+#: Bumped when the shape of `capabilities` or of `--json` output changes incompatibly.
+INTERFACE_VERSION = 1
+
+PROVIDERS = {
+    "claude": "Claude Code, headless, every tool call mediated by Dream Studio (verified by a real run)",
+}
+NOT_IMPLEMENTED = {
+    "codex": "no adapter yet: see docs/verified-runs/provider-capability-map.md for what was observed",
+}
+
+
+def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
+    cmd = subcommands.add_parser(
+        "verified-run",
+        help="Run a task in its own clone under Studio's verification and review the evidence",
+    )
+    sub = cmd.add_subparsers(dest="verified_run_command", required=True)
+    sub.add_parser("capabilities", help="What this interface provides and does not need (JSON)")
+
+    start = sub.add_parser("start", help="Run one task and print its review")
+    start.add_argument("--repo", required=True, help="The git checkout the task is for")
+    start.add_argument("--request", required=True, help="What the provider is asked to do")
+    start.add_argument("--branch", help="Target branch (default: the checkout's current branch)")
+    start.add_argument("--provider", default="claude", help="claude (codex is not implemented)")
+    start.add_argument("--model", help="Provider model name or alias")
+    start.add_argument(
+        "--check",
+        action="append",
+        default=[],
+        metavar="ID=COMMAND",
+        help="A verification command run on the resulting tree, e.g. unit=pytest tests/test_x.py "
+        "(POSIX quoting; use forward slashes in paths). Repeatable. With none, the run is unverified.",
+    )
+    start.add_argument(
+        "--criterion", action="append", default=[], help="An acceptance criterion to record"
+    )
+    start.add_argument("--max-attempts", type=int, default=3)
+    start.add_argument("--max-tokens", type=int)
+    start.add_argument(
+        "--max-usd", type=float, help="Cap on the provider's estimated (list-price) spend"
+    )
+    start.add_argument("--max-tool-calls", type=int, help="Cap per attempt")
+    start.add_argument("--attempt-timeout", type=float, default=600.0)
+    start.add_argument("--max-wall", type=float, help="Cap on the whole task, in seconds")
+    start.add_argument(
+        "--no-contracts", action="store_true", help="Do not require behavior contracts"
+    )
+    start.add_argument(
+        "--no-duplicate-check",
+        action="store_true",
+        help="Skip the duplicate search (the run is then unverified)",
+    )
+    start.add_argument(
+        "--promote",
+        action="store_true",
+        help="Move the target branch if the verdict is a pass for this tree",
+    )
+    start.add_argument(
+        "--runs-home", help="Where runs and records are kept (default: <studio home>/verified-runs)"
+    )
+    start.add_argument("--json", action="store_true", dest="as_json")
+
+    for name, text in (("list", "List recorded runs"), ("show", "Review one recorded run")):
+        item = sub.add_parser(name, help=text)
+        item.add_argument("--runs-home")
+        item.add_argument("--json", action="store_true", dest="as_json")
+        if name == "show":
+            item.add_argument("run_id")
+            item.add_argument(
+                "--anchor",
+                help="The head hash printed when the run finished, to detect a rewritten record",
+            )
+
+
+def runs_home(args: argparse.Namespace, dream_studio_home: Path | None) -> Path:
+    if getattr(args, "runs_home", None):
+        return Path(args.runs_home)
+    return (dream_studio_home or Path.home() / ".dream-studio") / "verified-runs"
+
+
+def capabilities() -> dict[str, Any]:
+    from core.verified_runs.review import LIMITS
+    from core.verified_runs.session import standalone_statement
+
+    return {
+        "interface": "ds verified-run",
+        "interface_version": INTERFACE_VERSION,
+        "commands": ["capabilities", "start", "list", "show"],
+        "not_yet_implemented": ["approve", "promote (separate from start --promote)", "marker"],
+        "providers": PROVIDERS,
+        "providers_not_implemented": NOT_IMPLEMENTED,
+        "languages_analysed": ["python"],
+        "standalone": standalone_statement(),
+        "evidence": "hash-chained record; tamper-evident, not immutable; anchor the head hash elsewhere",
+        "limits": list(LIMITS),
+    }
+
+
+def parse_check(text: str):
+    from core.verified_runs.check_runner import pytest_argv
+    from core.verified_runs.session import CheckSpec
+
+    check_id, sep, command = text.partition("=")
+    if not sep or not check_id.strip() or not command.strip():
+        raise ValueError(f"--check needs ID=COMMAND, got {text!r}")
+    words = shlex.split(command, posix=True)
+    argv = tuple(pytest_argv(*words[1:])) if words[0] == "pytest" else tuple(words)
+    return CheckSpec(check_id.strip(), argv, purpose=command.strip())
+
+
+def _view_for(record_path: Path, anchor: str | None):
+    from core.verified_runs.evidence import read_record
+    from core.verified_runs.review import build_view
+
+    return build_view(read_record(record_path, expected_head=anchor))
+
+
+def _emit(view, as_json: bool, extra: list[str] | None = None) -> None:
+    print(view.to_json() if as_json else view.render())
+    for line in extra or []:
+        print(line, file=sys.stderr if as_json else sys.stdout)
+
+
+def _start(args: argparse.Namespace, home: Path) -> int:
+    from core.verified_runs.approvals import OwnerApprovals
+    from core.verified_runs.duplicates import Registry
+    from core.verified_runs.providers.claude_code import ClaudeCodeAdapter
+    from core.verified_runs.session import TaskSpec, run_verified_task
+    from core.verified_runs.task_loop import TaskBudget
+
+    if args.provider in NOT_IMPLEMENTED:
+        print(f"provider {args.provider!r}: {NOT_IMPLEMENTED[args.provider]}", file=sys.stderr)
+        return 2
+    if args.provider not in PROVIDERS:
+        print(
+            f"unknown provider {args.provider!r}; choose from: {', '.join(PROVIDERS)}",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        checks = [parse_check(c) for c in args.check]
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    spec = TaskSpec(
+        request=args.request,
+        criteria=list(args.criterion),
+        checks=checks,
+        budget=TaskBudget(
+            max_attempts=args.max_attempts,
+            max_tokens=args.max_tokens,
+            max_estimated_usd=args.max_usd,
+            max_tool_calls_per_attempt=args.max_tool_calls,
+            attempt_timeout_s=args.attempt_timeout,
+            max_wall_s=args.max_wall,
+        ),
+        model=args.model,
+        target_branch=args.branch,
+        require_contracts=not args.no_contracts,
+    )
+    result = run_verified_task(
+        Path(args.repo),
+        home,
+        spec,
+        ClaudeCodeAdapter(),
+        registry=None if args.no_duplicate_check else Registry(home / "registry.db"),
+        owner=OwnerApprovals(home),
+        promote_on_pass=args.promote,
+    )
+    note = [
+        "",
+        f"run: {result.run_id}",
+        f"record: {result.record_path}",
+        f"workspace: {result.workspace.path}",
+        f"head: {result.head}  (keep this somewhere the run folder is not; `show --anchor` checks against it)",
+        f"stop: {result.task.stop}: {result.task.reason}",
+        f"promoted: {result.promoted_commit or 'no'}",
+    ]
+    _emit(result.view, args.as_json, note)
+    verdict = result.verdict
+    return 0 if verdict is not None and verdict.outcome == "PASS" else 1
+
+
+def _list(home: Path, as_json: bool) -> int:
+    rows = []
+    for record in sorted((home / "records").glob("*/evidence.jsonl")):
+        view = _view_for(record, None)
+        verdict = view.sections.get("verdict")
+        rows.append(
+            {
+                "run_id": record.parent.name,
+                "record": view.run_status,
+                "verdict": verdict["outcome"] if verdict else "not recorded",
+                "request": view.request[:80],
+            }
+        )
+    if as_json:
+        print(json.dumps(rows, indent=2))
+    else:
+        for row in rows:
+            print(
+                f"{row['run_id']}  record {row['record']}  verdict {row['verdict']}  {row['request']}"
+            )
+        if not rows:
+            print("no runs recorded")
+    return 0
+
+
+def dispatch(
+    args: argparse.Namespace,
+    *,
+    source_root: Path | None = None,
+    dream_studio_home: Path | None = None,
+) -> int:
+    del source_root  # nothing here reads the Dream Studio authority or its source tree
+    command = args.verified_run_command
+    if command == "capabilities":
+        print(json.dumps(capabilities(), indent=2, sort_keys=True))
+        return 0
+    home = runs_home(args, dream_studio_home)
+    if command == "start":
+        return _start(args, home)
+    if command == "list":
+        return _list(home, args.as_json)
+    record = home / "records" / args.run_id / "evidence.jsonl"
+    if not record.is_file():
+        print(f"no record for run {args.run_id!r} under {home}", file=sys.stderr)
+        return 2
+    _emit(_view_for(record, args.anchor), args.as_json)
+    return 0
