@@ -37,6 +37,7 @@ _KEY = "seat_providers"
 #: The one provider id with no TargetSpec -- Claude Code uses its own dedicated
 #: installer (ClaudeCodeInstaller), not the generic multitool registry.
 _CLAUDE_CODE = "claude_code"
+ALLOWED_MODEL_ALIASES = frozenset({"haiku", "sonnet", "opus", "inherit"})
 
 
 def _valid_providers() -> frozenset[str]:
@@ -47,8 +48,6 @@ def _valid_providers() -> frozenset[str]:
 
 def _validate_model(provider: str, model: str) -> None:
     if provider == _CLAUDE_CODE:
-        from integrations.compiler.agents import ALLOWED_MODEL_ALIASES
-
         if model not in ALLOWED_MODEL_ALIASES:
             raise ValueError(
                 f"claude_code: unknown model alias {model!r};"
