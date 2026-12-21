@@ -1,0 +1,377 @@
+"""Bounded retries, budget caps, small failure context, interrupted runs and spend accounting (work orders cf5bd412, d52d7474).
+
+A scripted provider edits files in the run's own clone; no network and no model are used.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from core.verified_runs.evidence import EvidenceStore, read_record
+from core.verified_runs.isolation import create_run_workspace
+from core.verified_runs.providers.base import ProviderEvent, RunOutcome, Usage, WorkspacePolicy
+from core.verified_runs.spend import SpendEntry, SpendLedger, entry_from_usage, totals
+from core.verified_runs.task_loop import TaskBudget, retry_prompt, run_task
+from core.verified_runs.verdict import PASS, Gate, decide, gate_provider
+
+
+@pytest.fixture(autouse=True)
+def _no_machine_git_config(monkeypatch):
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.fixture
+def workspace(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    _git(target, "init", "-q", "-b", "main")
+    (target / "app.py").write_bytes(b"def add(a, b):\n    return a - b\n")
+    _git(target, "add", "-A")
+    _git(target, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
+    return create_run_workspace(target, tmp_path / "runs", "r1", target_branch="main")
+
+
+class ScriptedAdapter:
+    """A provider with no process and no flags: each attempt writes the next scripted content and reports usage."""
+
+    name = "scripted"
+
+    def __init__(self, contents, usage=None, events=(), raises=None, mediation=None):
+        self.contents, self.usage, self.events, self.raises, self.mediation = (
+            contents,
+            usage,
+            events,
+            raises,
+            mediation,
+        )
+        self.prompts: list[str] = []
+
+    def matrix(self):
+        return {}
+
+    def mediation_problem(self, spec):
+        return self.mediation
+
+    def run(self, spec, policy, on_event=None, stop_check=None):
+        self.prompts.append(spec.prompt)
+        if self.raises:
+            raise self.raises
+        for event in self.events:
+            reason = stop_check(event) if stop_check else None
+            if reason:
+                return RunOutcome("stopped", reason, usage=self.usage or Usage(), model="m")
+        n = len(self.prompts) - 1
+        text = self.contents[min(n, len(self.contents) - 1)]
+        (spec.workspace / "app.py").write_bytes(text)
+        return RunOutcome("completed", usage=self.usage or Usage(), model="m", final_text="done")
+
+
+GOOD, BAD = b"def add(a, b):\n    return a + b\n", b"def add(a, b):\n    return a - b\n"
+
+
+def evaluate(number, outcome, cap):
+    ok = b"a + b" in (Path(cap_ws[0]) / "app.py").read_bytes()
+    gates = [
+        Gate("provider_run", "pass"),
+        Gate("checks", "pass" if ok else "fail", "the add test fails: expected 3, got -1"),
+    ]
+    return decide(gates, cap.tree_hash, "r1")
+
+
+cap_ws: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def _bind_workspace(workspace):
+    cap_ws[:] = [str(workspace.path)]
+
+
+def run(workspace, adapter, budget, store=None, **kw):
+    return run_task(
+        adapter,
+        WorkspacePolicy(workspace.path),
+        workspace,
+        "make add add",
+        budget,
+        evaluate,
+        store=store,
+        **kw,
+    )
+
+
+# ---- attempts and caps -----------------------------------------------------------------------------------------------
+
+
+def test_a_task_that_passes_on_the_second_attempt_stops_there_and_retries_with_a_small_context(
+    workspace,
+):
+    adapter = ScriptedAdapter([BAD, GOOD])
+    result = run(workspace, adapter, TaskBudget(max_attempts=5))
+    assert result.stop == "passed" and len(result.attempts) == 2 and len(adapter.prompts) == 2
+    assert adapter.prompts[0] == "make add add"
+    assert "make add add" in adapter.prompts[1] and "the add test fails" in adapter.prompts[1]
+    assert len(adapter.prompts[1]) < 1500
+
+
+def test_a_task_stopped_by_the_retry_cap_runs_exactly_that_many_attempts_and_fails(
+    workspace, tmp_path
+):
+    store = EvidenceStore(tmp_path / "ev" / "evidence.jsonl")
+    adapter = ScriptedAdapter([BAD])
+    result = run(workspace, adapter, TaskBudget(max_attempts=2), store=store)
+    assert result.stop == "retry_limit" and len(adapter.prompts) == 2
+    record = read_record(store.path)
+    assert record.chain.ok
+    final = record.payloads("provider")[-1]
+    assert final["stop_reason"] == "retry_limit" and "2 attempt(s)" in final["detail"]
+    assert (
+        gate_provider(record).state == "fail"
+    )  # a cap stop cannot be waived and does not read as a finished run
+    assert gate_provider(record).waivable is False
+
+
+def test_a_token_cap_stops_the_task_between_attempts(workspace):
+    usage = Usage(input_tokens=400, output_tokens=200)
+    adapter = ScriptedAdapter([BAD], usage=usage)
+    result = run(workspace, adapter, TaskBudget(max_attempts=10, max_tokens=1000))
+    assert result.stop == "budget_exceeded" and len(adapter.prompts) == 2  # 600, then 1200 >= 1000
+    assert "1200 tokens used, cap 1000" in result.reason
+
+
+def test_a_cap_is_reached_when_usage_equals_it_not_only_when_it_passes_it(workspace):
+    adapter = ScriptedAdapter([BAD], usage=Usage(input_tokens=300, output_tokens=200))
+    result = run(workspace, adapter, TaskBudget(max_attempts=10, max_tokens=1000))
+    assert (
+        result.stop == "budget_exceeded"
+        and len(adapter.prompts) == 2
+        and "1000 tokens used" in result.reason
+    )
+
+
+def test_a_spend_cap_is_reached_when_the_estimate_equals_it(workspace):
+    usage = Usage(input_tokens=1, output_tokens=1, reported_cost_usd=0.025, cost_basis="list")
+    adapter = ScriptedAdapter([BAD], usage=usage)
+    result = run(workspace, adapter, TaskBudget(max_attempts=10, max_estimated_usd=0.05))
+    assert result.stop == "budget_exceeded" and len(adapter.prompts) == 2
+
+
+def test_a_provider_that_makes_exactly_the_allowed_tool_calls_is_not_stopped(workspace):
+    events = [ProviderEvent("tool_use", {"name": "Read"}) for _ in range(3)]
+    adapter = ScriptedAdapter([GOOD], events=events)
+    result = run(workspace, adapter, TaskBudget(max_attempts=2, max_tool_calls_per_attempt=3))
+    assert result.stop == "passed" and result.attempts[0].outcome.stop_reason == "completed"
+
+
+def test_a_spend_cap_uses_the_reported_estimate(workspace):
+    usage = Usage(input_tokens=1, output_tokens=1, reported_cost_usd=0.03, cost_basis="list")
+    adapter = ScriptedAdapter([BAD], usage=usage)
+    result = run(workspace, adapter, TaskBudget(max_attempts=10, max_estimated_usd=0.05))
+    assert result.stop == "budget_exceeded" and len(adapter.prompts) == 2
+
+
+def test_a_cap_that_cannot_be_measured_stops_the_task_instead_of_running_unmetered(workspace):
+    adapter = ScriptedAdapter([BAD], usage=Usage())  # the provider reported nothing
+    for budget in (
+        TaskBudget(max_attempts=10, max_tokens=1000),
+        TaskBudget(max_attempts=10, max_estimated_usd=1.0),
+    ):
+        adapter.prompts.clear()
+        result = run(workspace, adapter, budget)
+        assert (
+            result.stop == "budget_exceeded"
+            and "cannot be enforced" in result.reason
+            and len(adapter.prompts) == 1
+        )
+
+
+def test_a_tool_call_cap_stops_the_provider_while_it_runs(workspace):
+    events = [ProviderEvent("tool_use", {"name": "Read"}) for _ in range(5)]
+    adapter = ScriptedAdapter([GOOD], events=events)
+    result = run(workspace, adapter, TaskBudget(max_attempts=3, max_tool_calls_per_attempt=3))
+    assert (
+        result.stop == "budget_exceeded"
+        and "tool call cap of 3" in result.reason
+        and len(adapter.prompts) == 1
+    )
+    assert result.attempts[0].outcome.stop_reason == "stopped"
+
+
+def test_the_wall_time_cap_limits_each_attempts_timeout(workspace):
+    seen = []
+
+    class Spy(ScriptedAdapter):
+        def run(self, spec, policy, on_event=None, stop_check=None):
+            seen.append(spec.timeout_s)
+            return super().run(spec, policy, on_event, stop_check)
+
+    run(workspace, Spy([GOOD]), TaskBudget(attempt_timeout_s=600, max_wall_s=30))
+    assert 0 < seen[0] <= 30
+    done = run(workspace, ScriptedAdapter([BAD]), TaskBudget(max_attempts=3, max_wall_s=-1))
+    assert done.stop == "budget_exceeded" and "wall time cap" in done.reason and done.attempts == []
+
+
+def test_an_unmediated_provider_is_not_retried(workspace):
+    adapter = ScriptedAdapter([GOOD], mediation="scripted cannot be mediated in this mode")
+    result = run(workspace, adapter, TaskBudget(max_attempts=4))
+    assert (
+        result.stop == "unmediated" and adapter.prompts == []
+    )  # it never started, and was not tried again
+
+
+def test_a_failure_the_agent_cannot_change_is_not_retried(workspace):
+    adapter = ScriptedAdapter([BAD])
+
+    def only_the_record(number, outcome, cap):
+        return decide(
+            [Gate("evidence_record", "fail", "record does not verify")], cap.tree_hash, "r1"
+        )
+
+    result = run_task(
+        adapter,
+        WorkspacePolicy(workspace.path),
+        workspace,
+        "x",
+        TaskBudget(max_attempts=4),
+        only_the_record,
+    )
+    assert result.stop == "not_retriable" and len(adapter.prompts) == 1
+
+
+def test_the_failure_context_sent_back_is_bounded_and_leaves_the_evidence_out():
+    verdict = decide(
+        [
+            Gate("checks", "fail", "x" * 5000),
+            Gate("provider_run", "pass", "SECRET-EVIDENCE-DETAIL"),
+        ],
+        "t" * 40,
+        "r1",
+    )
+    prompt = retry_prompt("do the thing", verdict, 2, max_chars=300)
+    assert (
+        len(prompt) < 300 + 300
+        and "SECRET-EVIDENCE-DETAIL" not in prompt
+        and "[truncated]" in prompt
+    )
+
+
+# ---- interrupted runs -------------------------------------------------------------------------------------------------
+
+
+def test_an_interrupted_run_leaves_a_verifiable_record_that_says_so_and_promotes_nothing(
+    workspace, tmp_path
+):
+    store = EvidenceStore(tmp_path / "ev" / "evidence.jsonl")
+    store.append("request", {"prompt": "make add add"})
+    tip = _git(workspace.target_repo, "rev-parse", "main")
+    adapter = ScriptedAdapter([GOOD], raises=KeyboardInterrupt())
+    with pytest.raises(KeyboardInterrupt):
+        run(workspace, adapter, TaskBudget(), store=store)
+    record = read_record(store.path)
+    assert record.chain.ok and record.payloads("provider")[-1]["stop_reason"] == "interrupted"
+    assert gate_provider(record).state == "unverified"
+    assert _git(workspace.target_repo, "rev-parse", "main") == tip
+
+
+# ---- spend -----------------------------------------------------------------------------------------------------------
+
+
+def test_billed_measured_and_estimated_are_separate_and_never_summed_together():
+    usage = Usage(
+        input_tokens=10,
+        output_tokens=5,
+        cache_read_tokens=100,
+        reported_cost_usd=0.002,
+        cost_basis="list",
+    )
+    entry = entry_from_usage("t1", 1, usage, "haiku")
+    assert (
+        entry.measured_tokens == 115 and entry.estimated_usd == 0.002 and entry.billed_usd is None
+    )
+    assert entry.estimate_basis == "provider list price"
+    payload = entry.as_payload()
+    assert (
+        set(payload) >= {"measured", "estimated", "billed"}
+        and "total" not in payload
+        and "cost" not in payload
+    )
+    assert payload["billed"] == {"usd": None}
+
+
+def test_a_figure_the_provider_did_not_report_is_unknown_not_zero():
+    entry = entry_from_usage("t1", 1, Usage())
+    assert entry.measured_tokens is None and entry.estimated_usd is None
+    assert totals([entry]).measured_tokens is None and totals([entry]).estimated_usd is None
+
+
+def test_studio_estimates_from_a_supplied_price_table_only_and_says_it_did():
+    usage = Usage(input_tokens=1_000_000, output_tokens=500_000)
+    assert entry_from_usage("t", 1, usage).estimated_usd is None
+    entry = entry_from_usage("t", 1, usage, prices_per_million={"input": 1.0, "output": 2.0})
+    assert entry.estimated_usd == 2.0 and "studio price table" in entry.estimate_basis
+    non_list = entry_from_usage("t", 1, Usage(reported_cost_usd=0.5, cost_basis="billed"))
+    assert "provider-reported (billed)" in non_list.estimate_basis
+
+
+def test_totals_are_per_task_and_aggregate_and_say_how_many_entries_they_cover():
+    ledger = SpendLedger()
+    ledger.add(
+        entry_from_usage(
+            "a",
+            1,
+            Usage(input_tokens=10, output_tokens=0, reported_cost_usd=0.01, cost_basis="list"),
+        )
+    )
+    ledger.add(entry_from_usage("a", 2, Usage()))
+    ledger.add(
+        entry_from_usage(
+            "b",
+            1,
+            Usage(input_tokens=5, output_tokens=5, reported_cost_usd=0.02, cost_basis="list"),
+        )
+    )
+    per = ledger.per_task()
+    assert (
+        per["a"].measured_tokens == 10 and per["a"].measured_entries == 1 and per["a"].entries == 2
+    )
+    assert per["b"].measured_tokens == 10
+    whole = ledger.aggregate()
+    assert (
+        whole.measured_tokens == 20
+        and whole.estimated_usd == pytest.approx(0.03)
+        and whole.entries == 3
+    )
+    assert whole.billed_usd is None and whole.billed_entries == 0
+    assert "measured tokens: 20 (known for 2 of 3)" in whole.lines()
+    assert "billed usd: unknown (known for 0 of 3)" in whole.lines()
+
+
+def test_billed_amounts_total_only_when_a_billing_source_supplied_them():
+    base = entry_from_usage("t", 1, Usage(input_tokens=1, output_tokens=1))
+    billed = SpendEntry(**{**base.__dict__, "billed_usd": 0.25})
+    assert totals([base, billed]).billed_usd == 0.25 and totals([base, billed]).billed_entries == 1
+
+
+def test_the_task_records_one_spend_entry_per_attempt_in_the_evidence(workspace, tmp_path):
+    store = EvidenceStore(tmp_path / "ev" / "evidence.jsonl")
+    usage = Usage(input_tokens=7, output_tokens=3, reported_cost_usd=0.001, cost_basis="list")
+    result = run(
+        workspace,
+        ScriptedAdapter([BAD, GOOD], usage=usage),
+        TaskBudget(max_attempts=3),
+        store=store,
+    )
+    entries = read_record(store.path).payloads("usage")
+    assert [e["attempt"] for e in entries] == [1, 2] and entries[0]["measured"]["input_tokens"] == 7
+    assert result.spend.measured_tokens == 20 and result.spend.estimated_usd == pytest.approx(0.002)
+    assert result.verdict.outcome == PASS
