@@ -1,25 +1,10 @@
-"""Render the review skill's bench listing from the registry that defines it.
+"""Compare the optional catalog's review bench listing with Studio's lane registry.
 
-THE SECTION SAID IT WAS GENERATED AND WAS NOT. `canonical/skills/core/modes/review/
-SKILL.md` heads its lane listing with "this section is GENERATED from it", warns in its own
-next line that "a hand-maintained copy of a registry is a second vocabulary that silently
-disagrees with the first", and was then hand-maintained. Nothing rendered it: the
-generated-artifacts gate registered `canonical/review_lanes.yml` and the reviewer agents,
-and no third entry.
-
-So it drifted, and it drifted in the direction that matters. It announced a bench of **29
-seats** and enumerated seats the registry no longer has -- Merge-order steward,
-Test-integrity inquisitor, Distributed state and concurrency, Event-substrate custodian --
-while the live registry is 10 seats and 26 lanes. That is the document the dispatch rule
-points a subagent at, so the wrong bench is what a reviewer was told to convene.
-
-This renders it, and the gate checks it. The counts are computed, so no one can write a
-number here again.
-
-WHAT IT DOES NOT GENERATE. Only the bench listing, between the markers. Everything else in
-that skill -- the two-stage order, the dispatch loop, the operator rules -- is authored
-prose about a process, and a generator that owned it would be inventing the process from a
-data file that does not describe one.
+Studio owns ``canonical/review_lanes.yml``. The separate catalog owns the review
+skill card. This module renders the registry's bench summary for cross-repository
+checks when the catalog is attached. Studio's generated-artifacts gate does not
+claim ownership of the catalog card. Only the listing between the markers is
+generated; the rest of the card is authored guidance.
 """
 
 from __future__ import annotations
@@ -29,7 +14,16 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SKILL = REPO_ROOT / "canonical" / "skills" / "core" / "modes" / "review" / "SKILL.md"
+
+
+def _default_skill_path() -> Path:
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    return (catalog or REPO_ROOT) / "canonical/skills/core/modes/review/SKILL.md"
+
+
+SKILL = _default_skill_path()
 
 BEGIN = "<!-- GENERATED:bench begin -- py -m integrations.compiler.review_skill --write -->"
 END = "<!-- GENERATED:bench end -->"
@@ -112,7 +106,7 @@ def _splice(text: str, block: str) -> str:
 def check() -> tuple[bool, str]:
     """Is the skill's bench listing what the registry says today?"""
     if not SKILL.is_file():
-        return False, f"{SKILL.relative_to(REPO_ROOT)} is missing"
+        return False, f"{SKILL} is missing; attach the optional agent and skill catalog"
     text = SKILL.read_text(encoding="utf-8")
     if BEGIN not in text or END not in text:
         return False, "the review skill has no generated-bench markers"
