@@ -16,6 +16,7 @@ def _make_content(root: Path) -> None:
         "packs:\n  sample:\n    modes: [check]\n", encoding="utf-8"
     )
     (skill / "SKILL.md").write_text("Check the sample.\n", encoding="utf-8")
+    (skill.parents[1] / "SKILL.md").write_text("# Sample pack\n", encoding="utf-8")
 
 
 def test_uses_external_catalog_when_installed(monkeypatch, tmp_path: Path) -> None:
@@ -78,3 +79,32 @@ def test_compiler_and_installer_omit_catalog_content_when_absent(monkeypatch, tm
         "skills/ds-" in op.target.as_posix() or "/agents/" in op.target.as_posix()
         for op in plan.ops
     )
+
+
+def test_compiler_and_installer_read_external_catalog(monkeypatch, tmp_path: Path) -> None:
+    import core.config.catalog as catalog
+    from integrations.compiler.claude_code import compile_pack
+    from integrations.installer.claude_code_installer import ClaudeCodeInstaller
+
+    external = tmp_path / "external"
+    _make_content(external)
+    bootstrap = external / "canonical" / "skills" / "ds-bootstrap"
+    bootstrap.mkdir()
+    (bootstrap / "SKILL.md").write_text("External bootstrap.\n", encoding="utf-8")
+    agents = external / "canonical" / "agents"
+    agents.mkdir()
+    (agents / "sample-agent.md").write_text("---\nname: sample-agent\n---\nExternal agent.\n")
+    monkeypatch.setattr(catalog, "content_root", lambda _root: external)
+
+    pack = compile_pack()
+    assert pack["files"]["skills/ds-bootstrap/SKILL.md"] == "External bootstrap.\n"
+    installer = ClaudeCodeInstaller(
+        config_root=tmp_path / "claude",
+        ds_home=tmp_path / "studio-home",
+        scope="project",
+        hook_mode="module",
+        skip_hook_install=True,
+    )
+    targets = {op.target.as_posix() for op in installer.plan().ops}
+    assert any(path.endswith("/skills/ds-sample/SKILL.md") for path in targets)
+    assert any(path.endswith("/agents/sample-agent.md") for path in targets)
