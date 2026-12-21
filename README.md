@@ -174,6 +174,25 @@ py -m interfaces.cli.ds doctor
 > Requires Python 3.12+. If you don't have the repo checked out, clone it first (see the manual
 > steps below) — the runtime bootstrap runs from the source tree.
 
+### Optional agent and skill catalog
+
+The installed Dream Studio Python app runs without agent or skill content. An
+authorized checkout of the separately distributed catalog can be attached when
+you want Studio's CLI and Claude installer to read that content:
+
+```powershell
+$env:DREAM_STUDIO_CATALOG_ROOT = 'C:\path\to\dream-agent-skills'
+ds skill list
+ds integrate install claude_code --help
+```
+
+The catalog also has its own `dream-catalog` installer for choosing agents,
+skills, or both without Dream Studio. The current Claude marketplace plugin
+still includes its legacy skill and agent projection; its removal is paired
+with the forthcoming verification harness so that plugin remains usable. The
+current Claude integration still uses its legacy hooks; the harness transition
+will replace that enforcement path.
+
 ### One-line install (from source)
 
 After cloning the repo, run the install script for your platform:
