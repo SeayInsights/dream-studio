@@ -346,6 +346,15 @@ def projection_parity(repo_root: Path | None = None) -> dict[str, Any]:
     root = repo_root or REPO_ROOT
     canonical_root = root / "canonical" / "skills"
     projected_root = root / "dist" / "plugin" / "skills"
+    if (
+        (root / "core" / "config" / "catalog.py").is_file()
+        and not any(canonical_root.rglob("SKILL.md"))
+        and not projected_root.is_dir()
+    ):
+        return {
+            "status": "not_applicable",
+            "reason": "agent and skill content and its Claude plugin are owned by the separate catalog",
+        }
     if not canonical_root.is_dir():
         return _unknown(f"no canonical skills tree at {canonical_root}")
     if not projected_root.is_dir():
@@ -558,6 +567,8 @@ def facts_prompt_block(facts: dict[str, Any]) -> str:
             lines.append(f"    STALE PROJECTION: {_external(rel)}")
         for rel in unprojected[:5]:
             lines.append(f"    NOT PROJECTED: {_external(rel)} (missing is not fresh)")
+    elif parity.get("status") == "not_applicable":
+        lines.append(f"- Skill projection parity: not applicable ({parity['reason']}).")
     else:
         lines.append(f"- Skill projection parity: not determined ({parity.get('reason', '')}).")
 
