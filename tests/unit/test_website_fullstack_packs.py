@@ -62,8 +62,9 @@ def test_skill_list_shows_attached_catalog_modes(catalog, capsys):
 
 def test_skill_list_without_catalog_is_empty(tmp_path, monkeypatch, capsys):
     from interfaces.cli.ds import main
+    from core.skills import queries
 
-    monkeypatch.delenv("DREAM_STUDIO_CATALOG_ROOT", raising=False)
+    monkeypatch.setattr(queries, "content_root", lambda _root: None)
     monkeypatch.setenv("DREAM_STUDIO_HOME", str(tmp_path / "home"))
     assert main(["skill", "list"]) == 0
     data = json.loads(capsys.readouterr().out)
