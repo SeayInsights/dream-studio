@@ -92,25 +92,6 @@ gates:
       The compiler enforcement block has regressed back to CLI references.
       Restore the function-call form per A4/A5.
 
-  - id: skill-card
-    tier: blocking
-    description: >
-      A changed mode card validates against schemas/skill_card.schema.json, reports the
-      coordinates it actually sits at, and consumes only vocabulary some mode produces or
-      canonical/skill_vocabulary.json registers. The nine-field block was uniform across all
-      51 carded modes by convention with nothing reading it, and the first run found 12 cards
-      still describing themselves as domains modes after the website and fullstack sub-packs
-      were split out - stale in the field the routing table is generated from. Adds
-      write_posture (capabilities say what a mode can reach, not what it may do unattended)
-      and lifecycle (packs.yaml had no way to mark a mode superseded short of deleting it and
-      breaking every invocation that names it). Diff-scoped: 34 of 85 declared modes carry no
-      card yet, so whole-tree would be a wall; those drain as they are touched.
-    command: [py, -m, core.gates.skill_card]
-    fail_hint: >
-      A changed mode card is invalid, misreports its pack/mode, or consumes a token nothing
-      produces. Fix the card, or register a genuinely external input with
-      `py -m core.gates.skill_card --update`. Audit everything with --all.
-
   - id: test-suite
     tier: blocking
     description: >
@@ -118,26 +99,6 @@ gates:
       full test suite) to stay OOM-safe per the established testing policy.
     command: [py, -m, pytest, tests/evals, -q]
     fail_hint: "Eval failures block push — fix the failing eval before retry."
-
-  - id: skill-eval-coverage-census
-    tier: advisory
-    description: >
-      E19 systemic eval-discovery census. Every canonical/skills/**/SKILL.md
-      file must have an entry in canonical/skill_eval_registry.json —
-      no_output (router/reference/exempt), covered (names a real test file),
-      or gap (a real output exists with no verified test yet — tracked debt,
-      not a blocker, same ratchet fail-open-census uses for its baseline). A
-      manual, one-time audit (2026-09-26/27) found 104 skills with only 4,
-      then 17, then 33 having any output declared or tested; nothing would
-      have caught the 105th skill someone adds next month shipping silently
-      undeclared. Advisory: a documentation/coverage gap is hygiene, not a
-      correctness or authority-integrity defect.
-    command: [py, -m, core.gates.skill_eval_coverage_census]
-    warn_hint: >
-      A skill file has no registry entry, or a covered_by entry's test file
-      no longer exists. Add a canonical/skill_eval_registry.json entry
-      (status: no_output/covered/gap, each with a 20+ character reason) for
-      the named skill.
 
   - id: pin-tests
     tier: blocking
@@ -166,16 +127,12 @@ gates:
       names, or the resolver and its helpers, and Full CI runs it after every merge.
     command: [py, -m, pytest,
       tests/unit/test_duckdb_business_schema.py,
-      tests/unit/test_packs_yaml_integrity.py,
-      tests/unit/test_plugin_manifest.py,
       tests/unit/test_schema_debt_doc.py,
       tests/unit/test_hook_runtime_reliability.py,
       tests/unit/test_schema_tombstones.py,
       tests/unit/test_module_registry_contract.py,
       tests/unit/test_contract_atlas.py,
       tests/unit/test_state_contract_boundaries.py,
-      tests/unit/test_plugin_dist.py,
-      tests/unit/test_skill_module_paths_resolve.py,
       tests/unit/test_ds_update_skill_drift.py,
       tests/unit/test_work_order_boundary_is_declarable.py,
       tests/unit/test_fail_open_probe_gate.py,
@@ -198,7 +155,6 @@ gates:
       tests/unit/test_citation_registry.py,
       tests/unit/test_gate_manifests_name_real_files.py,
       tests/unit/test_generated_artifacts_gate.py,
-      tests/unit/test_pack_self_contained.py,
       tests/unit/test_pytest_node_resolver.py,
       tests/unit/test_pytest_collection_rules.py,
       tests/unit/test_pytest_collection_agreement.py,
@@ -240,16 +196,6 @@ gates:
       the enforcers it would have been checking, and 21 of 102 references went stale.
     command: [py, -m, core.gates.rule_enforcement]
     fail_hint: "A rule names an enforcer that is not there (a missing file, module, or a test that was renamed or deleted). Point it at the one that survived, or add `unenforced: <20+ characters saying what is gone and why>` and remove its enforced_by."
-
-  - id: agent-coverage
-    tier: blocking
-    description: |
-      Every skill mode either names the specialist compiled from it or says in writing why
-      it has none. Enforce-or-declare: a gap nobody wrote down is indistinguishable from a
-      choice nobody made. Measured when this landed: 85 modes, 9 agents, and the eleven
-      audit modes beside quality/accessibility -- which had one -- had none.
-    command: [py, -m, core.gates.agent_coverage]
-    fail_hint: "A mode is neither answered by a specialist nor accounted for. Add an `agent:` row to canonical/agents/coverage.yml and recompile, or add `no_agent: <20+ characters saying why>`."
 
   - id: instruction-commands
     tier: blocking

@@ -800,54 +800,6 @@ def test_an_attestation_declares_that_it_convened_nothing(tmp_path, monkeypatch)
     assert "attestation" in stored["round_table"]["why"]
 
 
-def test_the_review_skill_dispatches_the_subagent_through_the_table():
-    """The operator's rule, made a property of the skill rather than of anyone's memory.
-
-    A review is run by an agent that did not write the code, and that agent reviews
-    through the registry -- not through a checklist it invents on the spot. The subagent
-    section used to dispatch a "spec reviewer" and a "code quality reviewer" against a
-    generic JSON schema with no mention of the table at all, while the table appeared
-    only in a section addressed to the caller. So the bench existed and the dispatched
-    reviewer never saw it.
-
-    Asserted on the SUBAGENT SECTION specifically. The file mentions the table elsewhere,
-    and checking the whole document would pass on exactly the arrangement that was wrong.
-    """
-    text = (REPO_ROOT / "canonical/skills/core/modes/review/SKILL.md").read_text(encoding="utf-8")
-    start = text.index("## Subagent review")
-    end = text.index("## Findings format", start)
-    section = text[start:end]
-
-    assert "core.gates.round_table" in section, (
-        "the subagent dispatch does not name the round table, so a dispatched reviewer "
-        "has no instruction to convene it"
-    )
-    assert "ASKED OF YOU" in section, "the judgment lanes must be put to the subagent"
-    assert "not examined" in section, (
-        "a lane the reviewer did not examine must be reportable as such -- without it, "
-        "unexamined and clean are the same report"
-    )
-    assert "SELF-REVIEW" in section, "the circularity exception belongs in the dispatch"
-
-
-def test_the_shipped_skill_carries_the_same_dispatch_rule():
-    """A rule that lives only in canonical/ does not reach an installed adapter.
-
-    `dist/plugin` is the shipped projection and is tracked, so it goes stale the moment
-    canonical is edited without a rebuild -- which has happened four times in this repo
-    and is registered as WO e3b4713c. This is that defect's tripwire for this file.
-    """
-    shipped = REPO_ROOT / "dist/plugin/skills/ds-core/modes/review/SKILL.md"
-    assert shipped.is_file(), f"{shipped} is tracked and must exist in every checkout"
-
-    section = shipped.read_text(encoding="utf-8")
-    assert "core.gates.round_table" in section
-    assert "ASKED OF YOU" in section, (
-        "dist/plugin is stale: canonical instructs the subagent to convene the table and "
-        "the shipped copy does not. Rebuild with integrations.marketplace.plugin_dist"
-    )
-
-
 def test_no_lane_asks_more_than_its_enforcement_answers():
     """A detector's question must not be wider than the detector, silently.
 
@@ -1243,12 +1195,19 @@ _PATTERN_EXAMPLES: dict[str, tuple[str, str]] = {
         "canonical/skills/release/modes/pre-launch/templates/checklist.md",
     ),
     "docs/operations/**": ("docs/operations/gates.md", "docs/architecture/contract-atlas.md"),
-    "canonical/skills/**": ("canonical/skills/STRUCTURE.md", "canonical/agents/README.md"),
-    "canonical/agents/**": ("canonical/agents/README.md", "canonical/skills/STRUCTURE.md"),
-    ".mcp.json": (".mcp.json", "package.json"),
-    "integrations/marketplace/**": (
-        "integrations/marketplace/__init__.py",
-        "integrations/compiler/reviewers.py",
+    "core/config/catalog.py": ("core/config/catalog.py", "core/config/paths.py"),
+    "core/skills/**": ("core/skills/queries.py", "core/gates/round_table.py"),
+    "integrations/compiler/**": (
+        "integrations/compiler/claude_code.py",
+        "integrations/installer/claude_code_installer.py",
+    ),
+    "integrations/installer/**": (
+        "integrations/installer/claude_code_installer.py",
+        "integrations/compiler/claude_code.py",
+    ),
+    "integrations/targets/**": (
+        "integrations/targets/registry.py",
+        "integrations/compiler/claude_code.py",
     ),
     # Anchored to the REPO-ROOT canonical/ directory -- the old matcher also fired this lane
     # for tests/unit/canonical/ (a test-fixture directory) and docs/canonical/ (JSON schema

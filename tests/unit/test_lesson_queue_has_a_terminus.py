@@ -12,10 +12,7 @@ raw_lessons, so the columns are whatever a bootstrapped database actually has.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
-import yaml
 
 from core.event_store.event_reader import get_lessons
 from core.event_store.event_writer_lessons import (
@@ -23,9 +20,6 @@ from core.event_store.event_writer_lessons import (
     insert_lesson,
     promote_lesson,
 )
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-
 
 @pytest.fixture
 def authority(tmp_path):
@@ -88,22 +82,3 @@ def test_apply_is_reachable_from_the_cli():
     args = parser.parse_args(["apply", "L-1", "--to", "gotchas.yml@abc"])
     assert args.func is lesson_queue.cmd_apply
     assert args.to == "gotchas.yml@abc"
-
-
-def test_groom_mode_is_registered_and_routable():
-    packs = yaml.safe_load((REPO_ROOT / "packs.yaml").read_text(encoding="utf-8"))["packs"]
-    assert "groom" in packs["code-health"]["modes"]
-
-    card_path = REPO_ROOT / "canonical/skills/code-health/modes/groom/SKILL.md"
-    assert card_path.is_file()
-
-    router = (REPO_ROOT / "canonical/skills/code-health/SKILL.md").read_text(encoding="utf-8")
-    assert "modes/groom/SKILL.md" in router, "groom is registered but the router cannot reach it"
-
-
-def test_groom_stops_for_the_operator():
-    """A mode that edits the text steering every later session does not self-merge."""
-    from core.gates.skill_card import _all_cards
-
-    card = next(c for pack, mode, _, c in _all_cards() if (pack, mode) == ("code-health", "groom"))
-    assert card["write_posture"] == "hitl"
