@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from core.skills.audit.rules_scanner_shared import _skill_dir
+from core.skills.audit.rules_scanner_core import RulesScanner
 
 
 def test_rule_scanner_refuses_missing_catalog(monkeypatch) -> None:
@@ -32,3 +33,25 @@ def test_rule_scanner_uses_catalog_aliases(
     (target / "rules.yml").write_text("rules: []\n", encoding="utf-8")
     monkeypatch.setattr("core.config.catalog.content_root", lambda _root: tmp_path)
     assert _skill_dir(skill_id) == target
+
+
+def test_generic_rule_scan_uses_supplied_catalog_content(monkeypatch, tmp_path: Path) -> None:
+    mode = tmp_path / "catalog" / "canonical" / "skills" / "sample-pack" / "modes" / "sample"
+    mode.mkdir(parents=True)
+    (mode / "rules.yml").write_text(
+        "rules:\n"
+        "  - id: sample-001\n"
+        "    severity: high\n"
+        "    applies_to:\n      languages: [python]\n      file_types: ['.py']\n"
+        "    triggers: ['Avoid dynamic evaluation']\n"
+        "    detection:\n      type: static\n      static:\n        notes: '`eval(` → FIRE'\n",
+        encoding="utf-8",
+    )
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "unsafe.py").write_text("value = eval('1')\n", encoding="utf-8")
+    monkeypatch.setattr("core.config.catalog.content_root", lambda _root: tmp_path / "catalog")
+
+    result = RulesScanner("sample").scan(project, {})
+    assert result.files_scanned == 1
+    assert any(finding["rule_id"] == "sample-001" for finding in result.findings)
