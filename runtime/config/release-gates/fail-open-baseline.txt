@@ -747,10 +747,9 @@ runtime/hooks/meta/on-post-compact.py|19|bare-except-pass
 runtime/hooks/meta/on-post-compact.py|48|bare-except-pass
 runtime/hooks/meta/on-prompt-dispatch.py|31|bare-except-pass
 runtime/hooks/meta/on-prompt-dispatch.py|79|bare-except-pass
-runtime/hooks/meta/on-prompt-route.py|100|falsy-return
-runtime/hooks/meta/on-prompt-route.py|207|falsy-return
-runtime/hooks/meta/on-prompt-route.py|211|falsy-return
-runtime/hooks/meta/on-prompt-route.py|255|bare-except-pass
+runtime/hooks/meta/on-prompt-route.py|194|falsy-return
+runtime/hooks/meta/on-prompt-route.py|198|falsy-return
+runtime/hooks/meta/on-prompt-route.py|242|bare-except-pass
 runtime/hooks/meta/on-prompt-route.py|33|bare-except-pass
 runtime/hooks/meta/on-prompt-route.py|51|falsy-return
 runtime/hooks/meta/on-prompt-validate.py|108|falsy-return

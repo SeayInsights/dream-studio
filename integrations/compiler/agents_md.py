@@ -290,6 +290,8 @@ def build_agents_md(
         packs_yaml_path if packs_yaml_path is not None else (catalog or _REPO_ROOT) / "packs.yaml"
     )
 
+    from core.skills.command_triggers import command_routing_table
+
     routing_table = _build_routing_table(root, packs) if include_catalog_routing else None
 
     sections = [
@@ -298,7 +300,7 @@ def build_agents_md(
         (
             (_SKILL_GUIDANCE + "\n## Skill Routing\n\n" + routing_table.rstrip())
             if routing_table is not None
-            else ""
+            else command_routing_table()
         ),
         _wo_types_section(packs).rstrip(),
         _gates_section().rstrip(),

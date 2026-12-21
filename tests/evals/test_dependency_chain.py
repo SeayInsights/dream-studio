@@ -63,10 +63,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _compiled_pack() -> dict:
-    """What the Claude Code installer writes, built from this repository's canonical tree."""
+    """What a Studio-only Claude Code installer writes by default."""
     from integrations.compiler.claude_code import compile_pack
 
-    return compile_pack(REPO_ROOT / "canonical")
+    return compile_pack(include_catalog_routing=False)
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -74,16 +74,12 @@ def _compiled_pack() -> dict:
 # ═════════════════════════════════════════════════════════════════════════════
 
 
-def test_chain_1_link_1_claude_md_routing_table_present():
-    """C1-L1: User message -> CLAUDE.md routing table read. PROVEN.
-
-    Asserted against the CLAUDE.md the installer WRITES (``compile_pack``), not against
-    ``~/.claude/CLAUDE.md``: that file is whatever this machine's operator last installed,
-    so the test passed or skipped depending on the machine and could never fail on a
-    regression in the generator.
-    """
-    content = _compiled_pack()["files"]["CLAUDE.md"]
-    assert "MANDATORY" in content or "Skill Routing" in content, "CLAUDE.md missing routing markers"
+def test_chain_1_link_1_studio_commands_are_reachable_without_catalog():
+    """C1-L1: the Studio-only projection includes its own command route."""
+    files = _compiled_pack()["files"]
+    assert "@AGENTS.md" in files["CLAUDE.md"]
+    assert "ds project state" in files["AGENTS.md"]
+    assert "ds-core" not in files["AGENTS.md"]
 
 
 def test_chain_1_link_2_compiler_routing_table_unit_tested():
@@ -323,28 +319,11 @@ def test_chain_3_link_5_spool_ingest_wo_events_post_a0():
 # ═════════════════════════════════════════════════════════════════════════════
 
 
-def test_chain_4_link_1_workflow_trigger_in_installed_routing():
-    """C4-L1: 'idea-to-pr' -> workflow routing triggered. PROVEN post-18.1.15a.
-
-    Fixed: workflow trigger keywords added to ds-workflow pack routing table.
-    Post-Phase-20 the installed CLAUDE.md delegates the routing table via an
-    @AGENTS.md import, so the keyword may live in either file -- but a dangling
-    import (CLAUDE.md references an AGENTS.md the install never writes) must fail.
-
-    Asserted against what the installer writes (``compile_pack``), so it neither reads
-    ``~/.claude`` nor skips on a machine without an install.
-    """
+def test_chain_4_link_1_unselected_catalog_workflow_is_not_routed():
+    """C4-L1: an optional catalog workflow is absent from a Studio-only install."""
     files = _compiled_pack()["files"]
-    content = files["CLAUDE.md"]
-    if "workflow:" in content:
-        return
-    assert "@AGENTS.md" in content, "workflow: trigger keyword absent from installed CLAUDE.md"
-    agents_md = files.get("AGENTS.md", "")
-    assert agents_md, (
-        "installed CLAUDE.md imports @AGENTS.md but the install writes no AGENTS.md"
-        " -- routing table is unreachable"
-    )
-    assert "workflow:" in agents_md, "workflow: trigger keyword absent from installed AGENTS.md"
+    assert "@AGENTS.md" in files["CLAUDE.md"]
+    assert "workflow:" not in files["AGENTS.md"]
 
 
 @pytest.mark.xfail(
@@ -733,18 +712,8 @@ def test_chain_8_link_1_dynamic_plugin_root_path():
     ), "Expected dynamic plugin-root resolution marker in hooks.json"
 
 
-def test_chain_8_link_2_install_writes_all_files(tmp_path):
-    """C8-L2: integrate install --execute -> required files written. PROVEN post-18.1.15a.
-
-    Fixed: dispatcher entries present in hooks_template.json; user-scope install
-    confirmed to write mode-level SKILL.md for all 11 packs including ds-milestone,
-    ds-workorder, and ds-project/modes/manage.
-
-    Runs the real installer into a temporary config root and Dream Studio home. It used
-    to count the mode skills under ``~/.claude/skills`` and skip when there were none,
-    which tested whatever the operator had installed and so could not fail on a machine
-    without an install -- which is every CI runner.
-    """
+def test_chain_8_link_2_studio_only_install_writes_runtime_without_catalog_cards(tmp_path):
+    """C8-L2: a Studio-only install writes its own guidance and runtime hooks."""
     from integrations.installer.claude_code import ClaudeCodeInstaller
 
     config_root = tmp_path / "claude_config"
@@ -752,14 +721,13 @@ def test_chain_8_link_2_install_writes_all_files(tmp_path):
     ClaudeCodeInstaller(
         config_root,
         "user",
-        canonical_root=REPO_ROOT / "canonical",
         ds_home=tmp_path / "ds_home",
     ).install("execute")
 
     mode_skills = list((config_root / "skills").rglob("modes/*/SKILL.md"))
-    assert (
-        len(mode_skills) >= 3
-    ), f"Expected at least 3 mode-level SKILL.md files, found {len(mode_skills)}"
+    assert mode_skills == []
+    assert (config_root / "CLAUDE.md").is_file()
+    assert (config_root / "AGENTS.md").is_file()
     # Verify dispatcher in template
     template_path = REPO_ROOT / "integrations" / "targets" / "claude_code" / "hooks_template.json"
     if template_path.is_file():

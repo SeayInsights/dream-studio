@@ -45,8 +45,11 @@ def test_build_routing_table_reads_packs_yaml_and_produces_one_row_per_pack(tmp_
     assert "ds-core" in result
     assert "ds-quality" in result
     # One row per pack (count pipes)
+    pack_section = result.split("### Command Routing", 1)[0]
     rows = [
-        l for l in result.splitlines() if l.startswith("|") and "Pack" not in l and "----" not in l
+        l
+        for l in pack_section.splitlines()
+        if l.startswith("|") and "Pack" not in l and "----" not in l
     ]
     assert len(rows) == 2
 
@@ -267,9 +270,7 @@ def _operator_routing_catalog(tmp_path):
     packs.write_text(
         "schema_version: 2\n"
         "packs:\n  workflow:\n    skill: ds-workflow\n"
-        "    skill_path: canonical/skills/workflow\n"
-        "command_triggers:\n  - command: ds project state\n"
-        "    triggers: ['resume:', 'start building:']\n",
+        "    skill_path: canonical/skills/workflow\n",
         encoding="utf-8",
     )
     metadata = tmp_path / "canonical" / "skills" / "workflow" / "metadata.yml"
@@ -303,16 +304,12 @@ def test_every_resume_trigger_appears_in_the_command_row(tmp_path):
     packs.yaml. `start building:` is the one furthest from the command's name, so it is
     the one most likely to be dropped by a renderer that only prints what it recognises.
     """
-    import yaml
-
+    from core.skills.command_triggers import COMMAND_TRIGGERS
     from integrations.compiler.agents_md import build_agents_md
 
     canonical, packs = _operator_routing_catalog(tmp_path)
     agents_md = build_agents_md(canonical_root=canonical, packs_yaml_path=packs)
-    declared = yaml.safe_load(packs.read_text(encoding="utf-8"))
-    triggers = [
-        t for spec in declared.get("command_triggers", []) for t in (spec.get("triggers") or [])
-    ]
+    triggers = [trigger for _command, phrases in COMMAND_TRIGGERS for trigger in phrases]
     assert triggers, "no command triggers are declared"
     missing = [t for t in triggers if t not in agents_md]
     assert not missing, f"the routing table drops declared command triggers: {missing}"
