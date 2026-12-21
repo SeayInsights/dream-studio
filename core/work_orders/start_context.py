@@ -131,16 +131,28 @@ def write_work_order_context(
                 lines.append(f"- **{_lbl}:** {_val}")
         if brief_locked.get("design_system"):
             _ds = brief_locked["design_system"]
+            from core.config.catalog import content_root
+            from core.config.paths import code_root
+
+            catalog = content_root(code_root())
             lines += [
                 "",
                 "## Design System",
                 "",
                 f"System: {_ds}",
-                f"Reference: canonical/skills/website/design-systems/{_ds}/",
-                "",
-                "Apply the principles from this design system to all UI output in this"
-                " work order. Do not deviate from the system's token definitions.",
             ]
+            reference = (
+                catalog / "canonical" / "skills" / "website" / "design-systems" / str(_ds)
+                if catalog is not None
+                else None
+            )
+            if reference is not None and reference.is_dir():
+                lines += [
+                    f"Reference: {reference}",
+                    "",
+                    "Apply the principles from this design system to all UI output in this"
+                    " work order. Do not deviate from the system's token definitions.",
+                ]
     elif brief_warning:
         lines += [
             "",
