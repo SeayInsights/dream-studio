@@ -518,14 +518,6 @@ core/utils/milestone.py|82|falsy-return
 core/validation/structure.py|108|falsy-return
 core/validation/structure.py|55|falsy-return
 core/validation/structure.py|72|falsy-return
-core/verified_runs/approvals.py|64|bare-except-pass
-core/verified_runs/proc.py|30|bare-except-pass
-core/verified_runs/proc.py|34|bare-except-pass
-core/verified_runs/providers/base.py|172|falsy-return
-core/verified_runs/providers/claude_code.py|309|falsy-return
-core/verified_runs/providers/claude_code.py|351|bare-except-pass
-core/verified_runs/providers/claude_code.py|366|bare-except-pass
-core/verified_runs/providers/claude_code.py|390|falsy-return
 core/work_orders/artifact_envelope.py|119|falsy-return
 core/work_orders/artifact_envelope.py|166|falsy-return
 core/work_orders/artifact_envelope.py|94|falsy-return

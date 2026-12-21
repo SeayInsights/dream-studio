@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import subprocess
@@ -15,7 +16,9 @@ def kill_tree(proc: subprocess.Popen) -> None:
     """End the process and everything it started. A process that already ended is left alone."""
     if proc.poll() is not None:
         return
-    try:
+    # Best effort by design: a process can end between the poll and the kill, and every caller reads the exit code
+    # afterwards, which is where a process that survived would show.
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
         if os.name == "nt":
             subprocess.run(
                 ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
@@ -27,12 +30,8 @@ def kill_tree(proc: subprocess.Popen) -> None:
             )
         else:
             os.killpg(proc.pid, signal.SIGKILL)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    try:
+    with contextlib.suppress(OSError):
         proc.kill()
-    except OSError:
-        pass
 
 
 @dataclass(frozen=True)
