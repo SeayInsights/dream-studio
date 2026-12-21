@@ -42,3 +42,6 @@ bandit>=1.7
 # interfaces/cli/ci_gate.py's _ACCEPTED_DEV_CVES for the full account and why it is
 # suppressed as dev-only rather than floored.
 semgrep>=1.130
+
+# Studio-managed verified runs: property tests generated from a behavior contract (work order 31e0eacd)
+hypothesis>=6.100

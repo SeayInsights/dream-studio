@@ -23,13 +23,13 @@ from __future__ import annotations
 import json
 import os
 import queue
-import signal
 import subprocess
 import threading
 import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from core.verified_runs.proc import kill_tree
 from core.verified_runs.providers.base import (
     DEFAULT_ALLOWED_TOOLS,
     Decision,
@@ -109,30 +109,6 @@ def _bounded(value: Any, limit: int = _MAX_FIELD) -> Any:
     if isinstance(value, list):
         return [_bounded(v, limit) for v in value[:50]]
     return value
-
-
-def _kill_tree(proc: subprocess.Popen[str]) -> None:
-    """End the process and everything it started. A process that already ended is left alone."""
-    if proc.poll() is not None:
-        return
-    try:
-        if os.name == "nt":
-            subprocess.run(
-                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=20,
-            )
-        else:
-            os.killpg(proc.pid, signal.SIGKILL)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    try:
-        proc.kill()
-    except OSError:
-        pass
 
 
 def _usage_of(result: dict[str, Any]) -> Usage:
@@ -365,7 +341,7 @@ class ClaudeCodeAdapter:
                     stop = reason
         finally:
             if stop is not None or not ended:
-                _kill_tree(proc)
+                kill_tree(proc)
             else:
                 try:
                     proc.stdin.close()  # type: ignore[union-attr]
@@ -374,7 +350,7 @@ class ClaudeCodeAdapter:
                 try:
                     proc.wait(timeout=_EXIT_WAIT_S)
                 except subprocess.TimeoutExpired:
-                    _kill_tree(proc)
+                    kill_tree(proc)
             try:
                 outcome.exit_code = proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
