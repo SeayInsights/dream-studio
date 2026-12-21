@@ -49,7 +49,15 @@ def _no_machine_git_config(monkeypatch):
 
 
 def git(cwd: Path, *args: str) -> str:
-    done = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+    done = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     return done.stdout.strip()
 
 
@@ -757,6 +765,8 @@ def test_a_task_runs_with_no_dream_command_no_catalog_no_hook_and_no_operator_ho
         [sys.executable, "-c", code],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         env=env,
         timeout=300,
         cwd=str(tmp_path),
