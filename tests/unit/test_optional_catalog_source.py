@@ -52,14 +52,11 @@ def test_no_catalog_does_not_break_studio(monkeypatch, tmp_path: Path) -> None:
     assert "Unknown skill" in result["error"]
 
 
-def test_checkout_fallback_during_migration(monkeypatch, tmp_path: Path) -> None:
+def test_studio_checkout_never_acts_as_a_catalog(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setitem(sys.modules, "dream_catalog", None)
     _make_content(tmp_path)
-    assert content_root(tmp_path) == tmp_path
-    assert (
-        load_skill_content(specifier="sample:check", source_root=tmp_path)["skill_content"]
-        == "Check the sample.\n"
-    )
+    assert content_root(tmp_path) is None
+    assert load_skill_content(specifier="sample:check", source_root=tmp_path)["ok"] is False
 
 
 def test_explicit_catalog_checkout_takes_precedence(monkeypatch, tmp_path: Path) -> None:
@@ -123,7 +120,7 @@ def test_compiler_and_installer_omit_catalog_content_when_absent(
     )
 
 
-def test_compiler_and_installer_read_external_catalog(monkeypatch, tmp_path: Path) -> None:
+def test_compiler_can_read_external_catalog_without_installer_claiming_its_content(monkeypatch, tmp_path: Path) -> None:
     import core.config.catalog as catalog
     from integrations.compiler.claude_code import compile_pack
     from integrations.installer.claude_code_installer import ClaudeCodeInstaller
@@ -147,9 +144,11 @@ def test_compiler_and_installer_read_external_catalog(monkeypatch, tmp_path: Pat
         hook_mode="module",
         skip_hook_install=True,
     )
-    targets = {op.target.as_posix() for op in installer.plan().ops}
-    assert any(path.endswith("/skills/ds-sample/SKILL.md") for path in targets)
-    assert any(path.endswith("/agents/sample-agent.md") for path in targets)
+    plan = installer.plan()
+    targets = {op.target.as_posix() for op in plan.ops}
+    assert not any("/skills/" in path or "/agents/" in path for path in targets)
+    projection = next(op.source_content for op in plan.ops if op.target.name == "AGENTS.md")
+    assert "ds-sample" not in projection
 
 
 def test_no_catalog_does_not_prune_prior_managed_skills(monkeypatch, tmp_path: Path) -> None:

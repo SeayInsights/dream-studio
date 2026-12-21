@@ -240,18 +240,12 @@ def test_scope_mismatch_does_not_flag_the_whole_tree(canonical_copy: Path, monke
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
 
     drift = _canonical_skill_drift(canonical_copy, {"scope": "user", "files": []})
-    user_root = str(home / ".claude")
-
-    assert drift, "an empty manifest must flag planned files as never installed"
-    strays = [p for p in drift if not p.startswith(user_root)]
-    assert not strays, (
-        f"a user-scope manifest was compared against a different tree; {len(strays)} of "
-        f"{len(drift)} planned targets fall outside {user_root}, e.g. {strays[:3]}"
-    )
+    assert drift == [], "Studio must not claim drift in catalog-owned skill files"
 
 
 def test_a_comparison_that_cannot_run_raises_instead_of_reporting_clean(
     canonical_copy: Path,
+    attached_catalog: Path,
 ) -> None:
     """An unexaminable tree must raise, not come back empty.
 
@@ -266,7 +260,7 @@ def test_a_comparison_that_cannot_run_raises_instead_of_reporting_clean(
     guaranteed, and what this pins, is propagation.
     """
     manifest = _manifest_from_plan(canonical_copy)
-    shutil.rmtree(canonical_copy / "canonical" / "skills")
+    (attached_catalog / "packs.yaml").unlink()
 
     # Named rather than bare `Exception`: a broad catch here would also pass if this
     # test's own setup were broken, which is the failure mode being guarded against.
