@@ -178,7 +178,7 @@ def test_dispatch_review_round_raises_when_docker_is_unavailable(db, monkeypatch
 
 
 def test_dispatch_review_round_records_a_real_round_and_issues_credentials(
-    db, monkeypatch, fake_committed_paths
+    db, monkeypatch, fake_committed_paths, reviewer_catalog
 ):
     """Docker and git are faked; convene() and record_dispatch() run for real against
     this repo's own round table and the fixture's real work order."""
@@ -1394,7 +1394,7 @@ def test_a_finding_with_an_executable_check_is_filed_once(db):
 # ── the dispatch grouping ───────────────────────────────────────────────────
 
 
-def test_assignments_group_the_outstanding_lanes_by_reviewer():
+def test_assignments_group_the_outstanding_lanes_by_reviewer(reviewer_catalog):
     report = convene(run_detectors=False, all_seats=True)
     plan = assignments(report)
     assert len([a for a in plan if a["reviewer"]]) == 9
@@ -1403,7 +1403,7 @@ def test_assignments_group_the_outstanding_lanes_by_reviewer():
     assert len(assigned) == len(set(assigned))
 
 
-def test_the_chair_is_listed_with_no_reviewer_rather_than_dropped():
+def test_the_chair_is_listed_with_no_reviewer_rather_than_dropped(reviewer_catalog):
     plan = assignments(convene(run_detectors=False, all_seats=True))
     [chair] = [a for a in plan if a["reviewer"] is None]
     assert chair["seat"] == "Chair and verdict owner" and chair["lanes"]
@@ -1567,7 +1567,7 @@ def test_cli_a_flag_without_its_companion_is_refused_not_ignored(argv, home, mon
 
 
 def test_cli_dispatch_preview_returns_assignments_and_records_nothing(
-    db, home, monkeypatch, capsys
+    db, home, monkeypatch, capsys, reviewer_catalog
 ):
     code = _cli(["--dispatch", "--all", "--no-detectors"], home, monkeypatch)
     out = json.loads(capsys.readouterr().out)
@@ -1580,7 +1580,7 @@ def test_cli_dispatch_preview_returns_assignments_and_records_nothing(
 # ── the dispatch door is held to the registry ───────────────────────────────
 
 
-def test_a_dispatch_may_not_hand_a_reviewer_another_seats_lane(db):
+def test_a_dispatch_may_not_hand_a_reviewer_another_seats_lane(db, reviewer_catalog):
     """Round two's access-and-reach finding, against the REAL registry: dispatching
     review-access-and-reach a Publication and provenance lane was accepted, and a verified
     pass on it recorded. Round one's widening had moved to this door, not closed."""
@@ -1602,7 +1602,7 @@ def test_a_dispatch_may_not_hand_a_reviewer_another_seats_lane(db):
     assert ra.read_dispatch(WO_ID, db_path=db) is None, "a refused dispatch records nothing"
 
 
-def test_the_registry_ownership_gives_every_lane_exactly_one_owner():
+def test_the_registry_ownership_gives_every_lane_exactly_one_owner(reviewer_catalog):
     from core.gates.round_table import _lanes
 
     owned = ra.lane_ownership()
