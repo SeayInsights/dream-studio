@@ -56,3 +56,25 @@ def test_checkout_fallback_during_migration(monkeypatch, tmp_path: Path) -> None
     assert load_skill_content(specifier="sample:check", source_root=tmp_path)[
         "skill_content"
     ] == "Check the sample.\n"
+
+
+def test_compiler_and_installer_omit_catalog_content_when_absent(monkeypatch, tmp_path: Path) -> None:
+    import core.config.catalog as catalog
+    from integrations.compiler.claude_code import compile_pack
+    from integrations.installer.claude_code_installer import ClaudeCodeInstaller
+
+    monkeypatch.setattr(catalog, "content_root", lambda _root: None)
+    pack = compile_pack()
+    assert "skills/ds-bootstrap/SKILL.md" not in pack["files"]
+    installer = ClaudeCodeInstaller(
+        config_root=tmp_path / "claude",
+        ds_home=tmp_path / "studio-home",
+        scope="project",
+        hook_mode="module",
+        skip_hook_install=True,
+    )
+    plan = installer.plan()
+    assert not any(
+        "skills/ds-" in op.target.as_posix() or "/agents/" in op.target.as_posix()
+        for op in plan.ops
+    )
