@@ -302,8 +302,18 @@ def synthesize_skill_frontmatter(
     except ImportError:
         return None
 
-    canonical_root = canonical_root or (_REPO_ROOT / "canonical")
-    packs_yaml_path = packs_yaml_path or _PACKS_YAML
+    if canonical_root is None:
+        from core.config.catalog import content_root
+
+        source = content_root(_REPO_ROOT)
+        if source is None:
+            return None
+        canonical_root = source / "canonical"
+    packs_yaml_path = packs_yaml_path or (
+        canonical_root.parent / "packs.yaml"
+        if (canonical_root.parent / "packs.yaml").is_file()
+        else _PACKS_YAML
+    )
 
     try:
         data = _yaml.safe_load(packs_yaml_path.read_text(encoding="utf-8"))
@@ -562,18 +572,31 @@ def compile_pack(
 
     Raises FileNotFoundError if canonical/skills/ds-bootstrap/SKILL.md is missing.
     """
-    root = canonical_root if canonical_root is not None else _REPO_ROOT / "canonical"
+    if canonical_root is None:
+        from core.config.catalog import content_root
+
+        source = content_root(_REPO_ROOT)
+        root = source / "canonical" if source is not None else _REPO_ROOT / "canonical"
+        has_catalog = source is not None
+    else:
+        root = canonical_root
+        has_catalog = True
+    packs_path = (
+        root.parent / "packs.yaml"
+        if (root.parent / "packs.yaml").is_file()
+        else _PACKS_YAML
+    )
 
     skill_md_path = root / "skills" / "ds-bootstrap" / "SKILL.md"
-    if not skill_md_path.is_file():
+    if has_catalog and not skill_md_path.is_file():
         raise FileNotFoundError(
             f"canonical/skills/ds-bootstrap/SKILL.md not found at {skill_md_path}"
         )
-    skill_md_content = skill_md_path.read_text(encoding="utf-8")
+    skill_md_content = skill_md_path.read_text(encoding="utf-8") if has_catalog else None
     claude_md_content = _build_claude_md(
         _ADAPTER_PROJECTION,
         canonical_root=root,
-        packs_yaml_path=_PACKS_YAML,
+        packs_yaml_path=packs_path,
     )
 
     hooks_template = _load_hooks_template()
@@ -584,7 +607,7 @@ def compile_pack(
     try:
         from integrations.compiler.agents_md import build_agents_md
 
-        agents_md_content = build_agents_md(canonical_root=root, packs_yaml_path=_PACKS_YAML)
+        agents_md_content = build_agents_md(canonical_root=root, packs_yaml_path=packs_path)
     except Exception as exc:  # pragma: no cover - generation must not break installs
         import logging as _logging
 
@@ -595,7 +618,7 @@ def compile_pack(
         "tool": "claude_code",
         "canonical_root": str(root),
         "files": {
-            "skills/ds-bootstrap/SKILL.md": skill_md_content,
+            **({"skills/ds-bootstrap/SKILL.md": skill_md_content} if skill_md_content else {}),
             "CLAUDE.md": claude_md_content,
             "AGENTS.md": agents_md_content,
         },

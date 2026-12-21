@@ -284,18 +284,25 @@ class ClaudeCodeInstaller(InstallerBase):
 
     def plan(self) -> FileOpPlan:
         self._refuse_files_mode_into_an_app_home()
-        pack = compile_pack(self.canonical_root)
+        if self.canonical_root is None:
+            from core.config.catalog import content_root
+
+            catalog_source = content_root(_REPO_ROOT)
+            canonical_root = (
+                catalog_source / "canonical" if catalog_source is not None else _REPO_ROOT / "canonical"
+            )
+        else:
+            catalog_source = self.canonical_root.parent
+            canonical_root = self.canonical_root
+        pack = compile_pack(canonical_root if catalog_source is not None else None)
         ops: list[FileOp] = []
         ds_home = get_ds_home(self.ds_home)
         backup_base = self.backup_root(ds_home)
-        canonical_root = (
-            self.canonical_root if self.canonical_root is not None else (_REPO_ROOT / "canonical")
-        )
 
         # 1. Full skill directory sync — every file under canonical/skills/<pack>/
         skills_src_dir = canonical_root / "skills"
         skill_targets: set[str] = set()
-        if skills_src_dir.is_dir():
+        if catalog_source is not None and skills_src_dir.is_dir():
             for skill_dir in sorted(skills_src_dir.iterdir()):
                 if not skill_dir.is_dir() or not (skill_dir / "SKILL.md").is_file():
                     continue
@@ -498,7 +505,7 @@ class ClaudeCodeInstaller(InstallerBase):
 
         # 5. Agent profiles — install canonical/agents/**/*.md to config_root/agents/
         agents_src_dir = canonical_root / "agents"
-        if agents_src_dir.is_dir():
+        if catalog_source is not None and agents_src_dir.is_dir():
             for agent_file in sorted(agents_src_dir.rglob("*.md")):
                 if agent_file.name == "README.md":
                     continue
@@ -591,7 +598,7 @@ class ClaudeCodeInstaller(InstallerBase):
         # 6b. Workflow contract — copy docs/contracts/workflow-contract.md into ds-workflow skill
         source_root = self._get_source_root()
         contract_src = source_root / "docs" / "contracts" / "workflow-contract.md"
-        if contract_src.is_file():
+        if catalog_source is not None and contract_src.is_file():
             content = contract_src.read_text(encoding="utf-8")
             contract_target = (
                 self.config_root
