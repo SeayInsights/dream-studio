@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 
@@ -12,6 +13,13 @@ def content_root(studio_root: Path) -> Path | None:
     checkout fallback allows the existing Studio tree to operate until the
     extraction is complete; it disappears when the bundled sources are removed.
     """
+    override = os.environ.get("DREAM_STUDIO_CATALOG_ROOT")
+    if override:
+        root = Path(override).expanduser().resolve()
+        if not (root / "packs.yaml").is_file() or not (root / "canonical" / "skills").is_dir():
+            raise FileNotFoundError(f"DREAM_STUDIO_CATALOG_ROOT is not a catalog checkout: {root}")
+        return root
+
     try:
         from dream_catalog.catalog import catalog_root
     except ModuleNotFoundError as exc:

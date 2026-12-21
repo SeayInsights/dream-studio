@@ -59,6 +59,22 @@ def test_checkout_fallback_during_migration(monkeypatch, tmp_path: Path) -> None
     )
 
 
+def test_explicit_catalog_checkout_takes_precedence(monkeypatch, tmp_path: Path) -> None:
+    external = tmp_path / "external"
+    _make_content(external)
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(external))
+    monkeypatch.setitem(sys.modules, "dream_catalog", None)
+    assert content_root(tmp_path / "studio") == external
+
+
+def test_explicit_catalog_checkout_must_exist(monkeypatch, tmp_path: Path) -> None:
+    import pytest
+
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(tmp_path / "missing"))
+    with pytest.raises(FileNotFoundError, match="DREAM_STUDIO_CATALOG_ROOT"):
+        content_root(tmp_path / "studio")
+
+
 def test_compiler_and_installer_omit_catalog_content_when_absent(
     monkeypatch, tmp_path: Path
 ) -> None:
