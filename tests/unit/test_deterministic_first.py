@@ -86,8 +86,8 @@ def test_the_verdict_carries_computed_facts_not_grader_opinions():
         assert parity["compared"] > 50, f"the parity check must actually compare files: {parity}"
         assert parity["stale"] == [], f"projections are stale: {parity}"
     else:
-        assert parity["status"] == UNKNOWN
-        assert "skills tree" in parity["reason"]
+        assert parity["status"] == "not_applicable"
+        assert "separate catalog" in parity["reason"]
 
     criteria = facts["acceptance_criteria"]
     assert criteria["total"] == 2
@@ -127,7 +127,7 @@ def test_a_computed_fact_survives_a_grader_outage():
         repo_root=_REPO,
         check_node_ids=False,  # even with the one subprocess declined
     )
-    assert facts["projection_parity"]["status"] in {"computed", UNKNOWN}
+    assert facts["projection_parity"]["status"] in {"computed", "not_applicable"}
     assert facts["acceptance_criteria"]["executable"] == 1, "and so does reading the criteria"
     assert facts["node_ids"]["status"] == UNKNOWN
     assert facts["node_ids"]["reason"], "a declined computation states why"
@@ -531,6 +531,16 @@ def test_an_uncomputable_fact_is_recorded_as_unknown_with_a_reason():
     facts = deterministic_facts(tasks=[], repo_root=Path("/definitely/not/a/repo"))
     assert facts["projection_parity"]["status"] == UNKNOWN
     assert facts["projection_parity"]["reason"]
+
+
+def test_studio_without_a_bundled_catalog_does_not_report_missing_projection(tmp_path):
+    marker = tmp_path / "core" / "config" / "catalog.py"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("", encoding="utf-8")
+
+    parity = projection_parity(tmp_path)
+    assert parity["status"] == "not_applicable"
+    assert "separate catalog" in facts_prompt_block({"projection_parity": parity})
 
 
 def test_an_unprojected_canonical_skill_is_reported_not_ignored():
