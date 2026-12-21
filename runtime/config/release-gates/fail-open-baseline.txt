@@ -265,11 +265,9 @@ core/expansion/capability.py|430|falsy-return
 core/expansion/capability.py|468|falsy-return
 core/expansion/capability.py|51|falsy-return
 core/expansion/capability.py|569|falsy-return
-core/expansion/disambiguation.py|114|bare-except-pass
-core/expansion/disambiguation.py|130|bare-except-pass
-core/expansion/disambiguation.py|150|bare-except-pass
-core/expansion/disambiguation.py|152|bare-except-pass
-core/expansion/disambiguation.py|82|falsy-return
+core/expansion/disambiguation.py|162|bare-except-pass
+core/expansion/disambiguation.py|164|bare-except-pass
+core/expansion/disambiguation.py|91|falsy-return
 core/expansion/loader.py|193|falsy-return
 core/expansion/loader.py|214|falsy-return
 core/expansion/onboarding.py|160|falsy-return

@@ -91,9 +91,17 @@ def _read_spool_events(spool_root: Path) -> list[dict]:
 # ── load_skill_content ────────────────────────────────────────────────────────
 
 
-def test_load_skill_content_returns_ok_for_known_skill() -> None:
+def test_load_skill_content_returns_ok_for_known_skill(tmp_path, monkeypatch) -> None:
     from core.skills.invocation import load_skill_content
 
+    catalog = tmp_path / "catalog"
+    card = catalog / "canonical" / "skills" / "core" / "modes" / "build" / "SKILL.md"
+    card.parent.mkdir(parents=True)
+    card.write_text("# Build selected skill\n", encoding="utf-8")
+    (catalog / "packs.yaml").write_text(
+        "schema_version: 2\npacks:\n  core:\n    modes: [build]\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
     result = load_skill_content(specifier="core:build", source_root=REPO_ROOT)
     assert result["ok"] is True
     assert result["specifier"] == "core:build"
