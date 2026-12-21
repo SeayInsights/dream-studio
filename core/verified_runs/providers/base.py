@@ -1,0 +1,170 @@
+"""The contract every provider adapter implements, and the default policy that mediates a run's tool calls.
+
+An adapter starts a provider inside a workspace, normalizes what the provider emits into ``ProviderEvent`` records,
+puts the provider's permission requests to Dream Studio's policy (never to a provider-side hook), and reports usage as
+the provider reported it. Nothing here names a CLI: an API-model adapter that has no process and no flags implements
+the same contract (``test_contract_is_provider_neutral`` runs a scripted adapter that has neither).
+
+WHAT AN EVENT IS. Every raw line a provider prints is kept, in order, in the run's raw log; an event is the adapter's
+reading of one line and carries the line's index, so nothing the provider said is lost by normalizing it. A line the
+adapter cannot classify becomes an ``unclassified`` event, never an error and never dropped.
+
+MEDIATION. A run is mediated when every tool call goes through the policy. The default policy allows reads and edits
+inside the workspace and denies everything else, including a tool it has never heard of. A provider path that cannot
+be mediated is refused at start by ``mediation_problem`` with a reason that names the provider and the mode.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Protocol
+
+# Tools a provider may use under the default policy: they read or write files, and only inside the workspace.
+FILE_TOOLS_READ = ("Read", "Glob", "Grep")
+FILE_TOOLS_WRITE = ("Edit", "Write", "MultiEdit")
+DEFAULT_ALLOWED_TOOLS = FILE_TOOLS_READ + FILE_TOOLS_WRITE
+
+# Input keys that name a path, per tool. A path-taking tool with none of these is checked against the workspace root.
+_PATH_KEYS = ("file_path", "path", "notebook_path")
+
+
+@dataclass(frozen=True)
+class ProviderEvent:
+    """One normalized event. ``raw_index`` is the position of the line it was read from in the raw log."""
+
+    kind: str
+    data: dict[str, Any]
+    raw_index: int | None = None
+
+
+@dataclass(frozen=True)
+class Decision:
+    allow: bool
+    reason: str
+    decided_by: str = "studio_policy"
+
+
+@dataclass(frozen=True)
+class Usage:
+    """What the provider reported for a run. A figure it did not report is None, never zero."""
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cache_read_tokens: int | None = None
+    cache_creation_tokens: int | None = None
+    reported_cost_usd: float | None = None
+    cost_basis: str | None = None
+    models: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class RunSpec:
+    prompt: str
+    workspace: Path
+    model: str | None = None
+    timeout_s: float = 600.0
+    # Arguments the caller wants added to the provider command. A bypass flag in here makes the run unmediated.
+    extra_args: tuple[str, ...] = ()
+
+
+@dataclass
+class RunOutcome:
+    """How a provider run ended, with everything it emitted."""
+
+    stop_reason: str  # completed | provider_error | timeout | stopped | process_failed | unmediated | protocol_error
+    detail: str = ""
+    events: list[ProviderEvent] = field(default_factory=list)
+    raw_lines: list[str] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)
+    exit_code: int | None = None
+    final_text: str = ""
+    provider_version: str | None = None
+    model: str | None = None
+    permission_mode: str | None = None
+    tools_exposed: tuple[str, ...] | None = None
+    env_names_passed: tuple[str, ...] = ()
+    command: tuple[str, ...] = ()
+
+
+class Policy(Protocol):
+    def decide(self, tool: str, tool_input: dict[str, Any]) -> Decision: ...
+
+
+class WorkspacePolicy:
+    """The default policy: reads and edits inside the workspace are allowed, everything else is denied.
+
+    A tool the policy does not know is denied. A path is resolved before it is compared, so ``..`` and a symlink
+    leading out of the workspace do not pass.
+    """
+
+    def __init__(self, workspace: Path, allowed_tools: Sequence[str] = DEFAULT_ALLOWED_TOOLS):
+        self.workspace = Path(workspace).resolve()
+        self.allowed_tools = tuple(allowed_tools)
+
+    def decide(self, tool: str, tool_input: dict[str, Any]) -> Decision:
+        if tool not in self.allowed_tools:
+            return Decision(False, f"{tool} is not available to a Studio-managed run")
+        for key in _PATH_KEYS:
+            value = tool_input.get(key)
+            if value is None:
+                continue
+            if not isinstance(value, str) or not value:
+                return Decision(False, f"{tool}: {key} is not a path")
+            if not self._inside(value):
+                return Decision(False, f"{tool}: {value} is outside the workspace")
+        return Decision(True, f"{tool} inside the workspace")
+
+    def _inside(self, raw: str) -> bool:
+        candidate = Path(raw)
+        if not candidate.is_absolute():
+            candidate = self.workspace / candidate
+        try:
+            resolved = candidate.resolve()
+        except (OSError, ValueError):
+            # A path the OS cannot resolve (for example one with a NUL byte) is never inside the workspace.
+            return False
+        return resolved == self.workspace or self.workspace in resolved.parents
+
+
+class ProviderAdapter(Protocol):
+    name: str
+
+    def matrix(self) -> dict[str, str]:
+        """Per action class: observed, controlled, neither or unverified, as the capability map records."""
+
+    def mediation_problem(self, spec: RunSpec) -> str | None:
+        """None when the run can be mediated; otherwise the reason it is refused, naming provider and mode."""
+
+    def run(
+        self,
+        spec: RunSpec,
+        policy: Policy,
+        on_event: Callable[[ProviderEvent], None] | None = None,
+        stop_check: Callable[[ProviderEvent], str | None] | None = None,
+    ) -> RunOutcome:
+        """Run the provider to the end of its turn. ``stop_check`` may return a reason to end the run early."""
+
+
+def run_mediated(
+    adapter: ProviderAdapter,
+    spec: RunSpec,
+    policy: Policy,
+    on_event: Callable[[ProviderEvent], None] | None = None,
+    stop_check: Callable[[ProviderEvent], str | None] | None = None,
+) -> RunOutcome:
+    """Run a provider, refusing first if its path cannot be mediated. The one door a Studio-managed run goes through."""
+    problem = adapter.mediation_problem(spec)
+    if problem:
+        return RunOutcome(stop_reason="unmediated", detail=problem)
+    return adapter.run(spec, policy, on_event=on_event, stop_check=stop_check)
+
+
+def build_env(allowed_names: Sequence[str], extra: dict[str, str] | None = None) -> dict[str, str]:
+    """An allow-listed environment for a provider process: only the names given, never the caller's whole one."""
+    env = {name: os.environ[name] for name in allowed_names if name in os.environ}
+    if extra:
+        env.update(extra)
+    return env
