@@ -23,9 +23,30 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+import pytest
+
 from integrations.installer.claude_code_fileops import _collect_skill_dir_ops
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def catalog_root(tmp_path, monkeypatch):
+    catalog = tmp_path / "catalog"
+    (catalog / "canonical" / "skills").mkdir(parents=True)
+    (catalog / "packs.yaml").write_text(
+        "schema_version: 2\npacks:\n  core:\n    skill: ds-core\n"
+        "    description: Plan and build software\n    modes: [plan]\n",
+        encoding="utf-8",
+    )
+    passive = catalog / "canonical" / "skills" / "ds-bootstrap"
+    passive.mkdir()
+    (passive / "SKILL.md").write_text(
+        "# Bootstrap\n\nInvocation: Passive context only — not user-invocable via Skill tool\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
+    return catalog
 
 # NAMES THE SYMBOLS ON PURPOSE. `untested-fallback` clears a symbol on a textual mention
 # anywhere under tests/, and says so about itself: it "proves a name is KNOWN to the tests,
@@ -45,7 +66,7 @@ def _top_level_skill_op(ops):
     return next(op for op in ops if Path(op.target).name == "SKILL.md")
 
 
-def test_top_level_skill_md_is_installed_with_frontmatter(tmp_path: Path) -> None:
+def test_top_level_skill_md_is_installed_with_frontmatter(tmp_path: Path, catalog_root) -> None:
     """A routable pack's SKILL.md arrives with a description, or it never auto-invokes."""
     skill_dir = tmp_path / "canonical" / "ds-core"
     skill_dir.mkdir(parents=True)
@@ -61,7 +82,7 @@ def test_top_level_skill_md_is_installed_with_frontmatter(tmp_path: Path) -> Non
     assert "description:" in op.source_content.split("---")[1]
 
 
-def test_the_prepended_content_is_rehashed(tmp_path: Path) -> None:
+def test_the_prepended_content_is_rehashed(tmp_path: Path, catalog_root) -> None:
     """WO-AUTOACT-A-FIX: hashing the canonical file would make the rewrite a no-op."""
     skill_dir = tmp_path / "canonical" / "ds-core"
     skill_dir.mkdir(parents=True)
@@ -117,7 +138,7 @@ def _declares_itself_passive(skill_md: Path) -> bool:
     return "not user-invocable" in head or "passive context only" in head
 
 
-def test_a_skill_that_declares_itself_passive_is_not_framed() -> None:
+def test_a_skill_that_declares_itself_passive_is_not_framed(catalog_root) -> None:
     """Frontmatter is what enters a skill into the auto-invoker, so a passive one must
     not receive any.
 
@@ -138,7 +159,7 @@ def test_a_skill_that_declares_itself_passive_is_not_framed() -> None:
 
     passive = [
         d
-        for d in sorted((REPO_ROOT / "canonical" / "skills").iterdir())
+        for d in sorted((catalog_root / "canonical" / "skills").iterdir())
         if (d / "SKILL.md").is_file() and _declares_itself_passive(d / "SKILL.md")
     ]
     assert passive, "no skill declares itself passive — has the declaration been reworded?"
@@ -152,7 +173,7 @@ def test_a_skill_that_declares_itself_passive_is_not_framed() -> None:
             )
 
 
-def test_a_routable_pack_is_still_framed() -> None:
+def test_a_routable_pack_is_still_framed(catalog_root) -> None:
     """The positive control. Without it, a synthesizer that returned None for everything
     would satisfy the passive-skill assertion and silently stop every skill
     auto-invoking."""

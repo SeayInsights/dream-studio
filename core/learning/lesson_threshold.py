@@ -73,20 +73,20 @@ def _extract_skill_refs_from_db(source: str, lesson_id: str, known: set[str]) ->
 
 
 def _known_skills() -> set[str]:
-    """Pack and mode names, read from the tracked canonical source.
+    """Pack and mode names, read from the optional catalog source.
 
-    This read used to point at ``<repo>/skills``, which .gitignore excludes as a generated
-    projection. On this machine that directory held one entry, ``__pycache__``, so the known
-    set was ``{"__pycache__"}``, no lesson could ever match a skill name, and
-    ``get_escalation_candidates`` returned an empty list on every call -- including from
-    ``on-meta-review`` and ``control/review/engine``. A committed module depending on a path
-    git does not ship is the gitignore-phantom shape; that gate is diff-scoped and this file
-    had not been touched since it was written.
+    The catalog is independently installed. Studio has no built-in skill names to
+    search when it is absent, and never reads a leftover local projection directory.
 
     Mode names are included alongside pack names because a lesson's ``source`` records the
     mode that produced it (``build``, ``review``, ``debug``), not the pack.
     """
-    canonical = Path(__file__).resolve().parents[2] / "canonical" / "skills"
+    from core.config.catalog import content_root
+
+    catalog = content_root(PROJECT_ROOT)
+    if catalog is None:
+        return set()
+    canonical = catalog / "canonical" / "skills"
     if not canonical.is_dir():
         return set()
     names: set[str] = set()
