@@ -2128,7 +2128,9 @@ def test_a_repointed_criterion_records_what_it_was(db, tmp_path, monkeypatch):
     assert "typo" in payload["reason"]
 
 
-def test_a_corrected_task_title_updates_projection_and_preserves_prior_title(db, tmp_path, monkeypatch):
+def test_a_corrected_task_title_updates_projection_and_preserves_prior_title(
+    db, tmp_path, monkeypatch
+):
     import json as _json
     import sqlite3
 

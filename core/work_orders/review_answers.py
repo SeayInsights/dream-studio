@@ -1724,7 +1724,9 @@ def review_status(work_order_id: str, *, db_path: Path | None = None) -> dict[st
         if not dispatch.get("brief_version") or dispatch["brief_version"] != _latest_key(
             work_order_id, BRIEF_PREFIX, db_path=db_path
         ):
-            reasons.append("the feature brief changed after review dispatch; start a new work order")
+            reasons.append(
+                "the feature brief changed after review dispatch; start a new work order"
+            )
         decision = _round_record(work_order_id, round_no, db_path=db_path)
         if decision is None:
             reasons.append(f"round {round_no} has no chair decision")

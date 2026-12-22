@@ -178,7 +178,9 @@ def test_dispatch_does_not_certify_a_later_brief_version(tmp_path):
         db_path=db,
         project_root=tmp_path,
     )
-    assert dispatch["brief_version"] == process._latest_key("feature", process.BRIEF_PREFIX, db_path=db)
+    assert dispatch["brief_version"] == process._latest_key(
+        "feature", process.BRIEF_PREFIX, db_path=db
+    )
     # Simulate an overlapping brief write that passed its pre-dispatch check.
     assert set_wo_artifact(
         "feature",
@@ -223,17 +225,13 @@ def test_ungraded_or_major_finding_still_blocks_after_chair_decision(monkeypatch
     monkeypatch.setattr(
         process,
         "_round_record",
-        lambda *_a, **_k: {
-            "findings": [{**finding, "severity": "Major", "disposition": "kept"}]
-        },
+        lambda *_a, **_k: {"findings": [{**finding, "severity": "Major", "disposition": "kept"}]},
     )
     assert process.blocking_findings("feature", [finding]) == [finding]
     monkeypatch.setattr(
         process,
         "_round_record",
-        lambda *_a, **_k: {
-            "findings": [{**finding, "severity": "Minor", "disposition": "kept"}]
-        },
+        lambda *_a, **_k: {"findings": [{**finding, "severity": "Minor", "disposition": "kept"}]},
     )
     assert process.blocking_findings("feature", [finding]) == []
 
@@ -330,7 +328,13 @@ def test_duplicate_of_must_reference_another_kept_finding(monkeypatch):
     monkeypatch.setattr(process, "set_wo_artifact", lambda *_a, **_k: True)
     monkeypatch.setattr(process, "_latest_key", lambda *_a, **_k: "brief")
     findings = [
-        {"reviewer": "reviewer", "lane": "a", "severity": "Blocker", "disposition": "duplicate", "duplicate_of": "missing"},
+        {
+            "reviewer": "reviewer",
+            "lane": "a",
+            "severity": "Blocker",
+            "disposition": "duplicate",
+            "duplicate_of": "missing",
+        },
         {"reviewer": "reviewer", "lane": "b", "severity": "Blocker", "disposition": "kept"},
     ]
     decision = {"round": 1, "sha": "abc", "chair": "chair", "findings": findings}
