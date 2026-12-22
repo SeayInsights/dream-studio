@@ -54,3 +54,28 @@ def test_unknown_interface_version_refuses_before_any_state_change(tmp_path, cap
     envelope = json.loads(capsys.readouterr().out)
     assert envelope["error"]["code"] == "unsupported_interface_version"
     assert not home.exists()
+
+
+def test_show_json_is_one_envelope_with_run_identity(capsys):
+    view = SimpleNamespace(as_dict=lambda: {"tree_hash": None, "sections": {"verdict": None}})
+    verified_run._emit(view, True, command="show", metadata={"run_id": "run-one"})
+    envelope = json.loads(capsys.readouterr().out)
+    assert envelope["command"] == "show"
+    assert envelope["data"]["run_id"] == "run-one"
+    assert envelope["data"]["run"]["sections"]["verdict"] is None
+
+
+def test_marker_json_preserves_unreadable_state(tmp_path, capsys):
+    path = tmp_path / "missing"
+    assert verified_run.dispatch(_args("marker", str(path), "--json")) == 0
+    envelope = json.loads(capsys.readouterr().out)
+    assert envelope["command"] == "marker"
+    assert envelope["data"]["status"] == "not_managed"
+
+
+def test_start_json_refusal_is_machine_readable(tmp_path, capsys):
+    args = _args("start", "--repo", str(tmp_path / "missing"), "--request", "edit",
+                 "--provider", "claude", "--model", "sonnet", "--json")
+    assert verified_run.dispatch(args, dream_studio_home=tmp_path / "home") == 2
+    envelope = json.loads(capsys.readouterr().out)
+    assert envelope["error"]["code"] == "invalid_request"
