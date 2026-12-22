@@ -640,6 +640,61 @@ STANDARDS: dict[str, tuple[str, ...]] = {
 # lane is a defect nobody was asked about, while the cost of wrongly showing one is a line
 # of output. Absence here means "always relevant", not "forgotten".
 SCOPES: dict[str, tuple[str, ...]] = {
+    "Untrusted code with credentials": (
+        ".github/workflows/**",
+        ".github/actions/**",
+        ".gitlab-ci.yml",
+        ".circleci/**",
+        "azure-pipelines*.yml",
+        "/Jenkinsfile*",
+        "**/*oidc*",
+        "**/*iam*",
+        "**/*trust*",
+        "*.tf",
+    ),
+    "Credential lifetime and blast radius": (
+        "**/*token*",
+        "**/*credential*",
+        "**/secret*",
+        "**/auth/**",
+        "**/*key*",
+        "**/*session*",
+        "**/.env*",
+        "**/*compose*",
+        ".github/workflows/**",
+    ),
+    "Input reaching a dangerous call": (
+        "**/*.py",
+        "**/*.ts",
+        "**/*.js",
+        "**/*.go",
+        "**/*.sh",
+        "**/*.ps1",
+    ),
+    "A check that fails open": (
+        "**/*.py",
+        "**/*.ts",
+        "**/*.js",
+        "**/*.go",
+        "**/*rule*",
+        "**/*deny*",
+        "**/*policy*",
+        "**/*.rego",
+        ".github/workflows/**",
+    ),
+    "Misuse that leaves no record": (
+        "**/auth/**",
+        "**/*audit*",
+        "**/*logging*",
+        "**/*token*",
+        "**/*key*",
+        "**/*session*",
+        "**/*role*",
+        "**/*permission*",
+        "**/.env*",
+        "**/*compose*",
+        ".github/workflows/**",
+    ),
     "Cloud IAM and IaC": ("*.tf", "*.tfvars", "**/terraform/**", "**/*iam*"),
     "GitOps and rollout safety": (
         "**/k8s/**",
@@ -738,6 +793,11 @@ SCOPES: dict[str, tuple[str, ...]] = {
 # reviewer is ever dispatched it to answer, so a requirement here would bind nobody) --
 # genuinely connect to none of the four and are left out rather than forced in.
 METHOD_REQUIREMENTS: dict[str, tuple[str, ...]] = {
+    "untrusted-code-with-credentials": ("enumerate_paired_sites", "fetch_authoritative_docs"),
+    "credential-lifetime-and-blast-radius": ("enumerate_paired_sites",),
+    "input-reaching-a-dangerous-call": ("enumerate_paired_sites", "prove_the_break"),
+    "a-check-that-fails-open": ("enumerate_paired_sites", "prove_the_break"),
+    "misuse-that-leaves-no-record": ("enumerate_paired_sites",),
     # Literally about two sites deciding one question, and its own precedent is a
     # reproduced CONTROL (a disabled account proven through) -- the technique's own
     # textbook case.
@@ -1404,6 +1464,11 @@ REGISTRY = pathlib.Path(__file__).resolve().parents[1] / "canonical" / "review_l
 #:   shared technique is the viewpoint shift, which is why these four sit together and not
 #:   with the lanes whose topics they resemble.
 SEAT_MERGES: dict[str, str] = {
+    "Untrusted code with credentials": "Access and reach",
+    "Credential lifetime and blast radius": "Access and reach",
+    "Input reaching a dangerous call": "Boundary semantics",
+    "A check that fails open": "Boundary semantics",
+    "Misuse that leaves no record": "Boundary semantics",
     "Cloud IAM and IaC": "Access and reach",
     "Secrets and data-at-rest": "Access and reach",
     "AuthZ and identity": "Access and reach",
@@ -1430,6 +1495,51 @@ SEAT_MERGES: dict[str, str] = {
     "Evidence referee": "Finding integrity",
     "Reviewer's reviewer": "Finding integrity",
 }
+
+
+# These questions come from the operator's 2026-12-22 process draft. Its incident
+# examples are external to this repository, so the registry names their source
+# status without publishing operational details or treating them as verified here.
+seat(
+    "Untrusted code with credentials",
+    question="When branch, pull request, fork, or dependency code runs in CI, which credentials can it reach and which trust policy permits that reach?",
+    signature="An untrusted job can read a secret or assume a cloud role through its trigger, token permission, action reference, or role trust subject.",
+    precedent="The operator's December 2026 process draft describes a CI credential exposure; its primary incident record is external and has not been checked in this repository.",
+    measurement="Local workflow text can identify candidate triggers and permissions, but the role trust decision may live in a cloud account. The answer requires reviewing both ends.",
+    why="No complete machine-readable inventory joins CI jobs to external role trust policies here; a reviewer must inspect the live trust configuration and workflow together.",
+)
+seat(
+    "Credential lifetime and blast radius",
+    question="If a credential were copied today, how long would it remain valid, what could it do, and where would revocation have to occur?",
+    signature="A long-lived or overprivileged credential rests on a host or in CI, is shared across jobs, or cannot be inventoried and revoked promptly.",
+    precedent="The operator's December 2026 process draft describes misuse of a copied administrator credential; the incident record is external and is not verified in this repository.",
+    measurement="A source scan can find stored credential handling, but expiry and effective rights belong to the issuer and live grants. Counting secret references cannot answer this question.",
+    why="The issuing systems' token inventories, expiry settings, and effective grants are not present as one local model that a detector could evaluate.",
+)
+seat(
+    "Input reaching a dangerous call",
+    question="Which values can an outside actor control, and can any reach a command, path, query, request, interpreter search path, or unbounded read?",
+    signature="Attacker-controlled input reaches a sensitive operation without a check at the point of use, including an unsafe working directory or a missing size bound.",
+    precedent="The operator's process draft cites an external module-shadowing review and an oversized-input review; those source records have not been independently checked here.",
+    measurement="A call-name scan misses interpreter search paths and size limits, while a broad scan produces many harmless calls. Review must trace the value from entry to use.",
+    why="The repository has no complete model of which entry points an outside actor controls; the reviewer must trace a real input and try a failing case.",
+)
+seat(
+    "A check that fails open",
+    question="When a guard cannot decide because of an error, timeout, missing value, or malformed rule, what does its caller do and is that safe?",
+    signature="A failed lookup or parser is treated as permission, a malformed deny rule matches nothing, or a fallback silently discards a required restriction.",
+    precedent="The operator's process draft cites external deny-rule and version-parser failures; their primary review records have not been checked in this repository.",
+    measurement="An exception-handler count cannot distinguish safe fallback from unsafe permission and misses malformed rules without exceptions. The caller's behavior decides the result.",
+    why="The safety of an unknown result depends on the consuming decision, so a reviewer must pair the guard with its caller and reproduce the failure.",
+)
+seat(
+    "Misuse that leaves no record",
+    question="If this new capability were misused, which record would identify the actor, credential, action, and time, and who would receive an alert?",
+    signature="A privileged action has no audit event, the event lacks identity, logs are mutable or expire too soon, or no one receives a signal from them.",
+    precedent="The operator's December 2026 process draft describes an investigation limited by missing audit records; its underlying incident evidence has not been checked in this repository.",
+    measurement="An emitter count does not prove that this capability emits the right event or that the destination retains and monitors it. Both code and operations must be checked.",
+    why="Retention, tamper protection, and alert routing live in systems outside the source tree, and there is no local capability-to-audit-event contract yet.",
+)
 
 
 def _seat_name(seat: str) -> str:
