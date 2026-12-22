@@ -56,6 +56,52 @@ def test_detects_stale_removed_symbol_test(tmp_path: Path) -> None:
     ), "unrelated test must not be flagged"
 
 
+def test_migrated_catalog_content_is_not_a_removed_studio_symbol(tmp_path: Path) -> None:
+    _write(tmp_path / "tests/unit/test_page.py", "def test_page():\n    assert 'hero'\n")
+    diff = (
+        "diff --git a/canonical/skills/website/guide.md b/canonical/skills/website/guide.md\n"
+        "--- a/canonical/skills/website/guide.md\n"
+        "+++ /dev/null\n"
+        "@@ -1 +0,0 @@\n"
+        '-<section id="hero">example</section>\n'
+    )
+    assert detect_stale_removed_symbol_tests(diff, repo_root=tmp_path) == []
+
+
+def test_nested_worktree_does_not_hide_a_removed_studio_symbol(tmp_path: Path) -> None:
+    _write(
+        tmp_path / ".claude/worktrees/agent/core/svc.py",
+        "def removed_func():\n    return 1\n",
+    )
+    _write(
+        tmp_path / "tests/unit/test_svc.py",
+        "def test_svc():\n    core.svc.removed_func()\n",
+    )
+    diff = (
+        "diff --git a/core/svc.py b/core/svc.py\n"
+        "--- a/core/svc.py\n"
+        "+++ /dev/null\n"
+        "@@ -1,2 +0,0 @@\n"
+        "-def removed_func():\n"
+        "-    return 1\n"
+    )
+    findings = detect_stale_removed_symbol_tests(diff, repo_root=tmp_path)
+    assert any(f["symbol"] == "removed_func" for f in findings)
+
+
+def test_changed_test_fixture_is_not_a_studio_api_change(tmp_path: Path) -> None:
+    _write(tmp_path / "tests/unit/test_other.py", "def test_other():\n    broken(1)\n")
+    diff = (
+        "diff --git a/tests/unit/test_fixture.py b/tests/unit/test_fixture.py\n"
+        "--- a/tests/unit/test_fixture.py\n"
+        "+++ b/tests/unit/test_fixture.py\n"
+        "@@ -1 +1 @@\n"
+        "-def broken(value):\n"
+        "+def broken(value, catalog_pack):\n"
+    )
+    assert detect_changed_signature_callers(diff, repo_root=tmp_path) == []
+
+
 def test_stale_symbol_ignores_deleted_test_data_literals(tmp_path: Path) -> None:
     """WO d3221b4d: deleting a dead file whose fixture-like string literals coincide
     with an unchanged test's fixtures must NOT flag that test.
