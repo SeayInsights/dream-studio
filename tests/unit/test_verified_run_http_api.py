@@ -202,3 +202,17 @@ def test_invalid_query_and_unknown_route_use_api_envelope(tmp_path):
     missing = client.get("/api/v1/no-such-route", headers=headers)
     assert invalid.status_code == 422 and invalid.json()["api_version"] == 1
     assert missing.status_code == 404 and missing.json()["error"]["code"] == "not_found"
+
+
+def test_owner_actions_reject_unknown_flags_and_malformed_anchor(tmp_path):
+    client, home = _client(tmp_path)
+    token = auth.add_client(
+        "owner", capabilities=["verified_run:approve", "verified_run:promote"], dream_studio_home=home
+    )
+    headers = _bearer(token)
+    forced = client.post("/api/v1/runs/r1/promote", headers=headers,
+                         json={"confirmed": True, "force": True})
+    malformed = client.post("/api/v1/runs/r1/approve", headers=headers,
+                            json={"gate": "duplicates", "confirmed": True, "anchor": {}})
+    assert forced.status_code == malformed.status_code == 422
+    assert forced.json()["error"]["code"] == "invalid_request"
