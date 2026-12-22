@@ -204,6 +204,14 @@ def _is_test_path(path: str) -> bool:
     return p.startswith("tests/") and p.endswith(".py") and Path(p).name.startswith("test_")
 
 
+def _is_external_catalog_content(path: str) -> bool:
+    """Content moved to the separate catalog is not Studio's runtime API."""
+    p = _normalize(path)
+    return p.startswith(
+        ("canonical/skills/", "canonical/agents/", "dist/plugin/", ".claude-plugin/")
+    )
+
+
 def _is_non_runtime_writer(path: str) -> bool:
     """True for files that are NOT live-runtime table writers.
 
@@ -239,6 +247,8 @@ def _iter_code_files(repo_root: Path) -> Iterable[tuple[str, str]]:
     """Yield (relative_path, text) for code files under repo_root."""
     for path in repo_root.rglob("*"):
         if not path.is_file() or path.suffix not in _CODE_SUFFIXES:
+            continue
+        if path.relative_to(repo_root).parts[:2] == (".claude", "worktrees"):
             continue
         if any(part in _SKIP_DIRS for part in path.parts):
             continue
@@ -293,6 +303,8 @@ def detect_stale_removed_symbol_tests(
     removed_def: set[str] = set()
     added: set[str] = set()
     for f in files:
+        if _is_external_catalog_content(f["path"]):
+            continue
         ra, rd = _symbols_by_kind(f["removed"])
         removed_attr |= ra
         removed_def |= rd
@@ -1860,6 +1872,8 @@ def detect_changed_signature_callers(
     changed_sigs: dict[str, tuple[tuple[str, ...], tuple[str, ...], bool]] = {}
     sig_origin: dict[str, str] = {}
     for f in files:
+        if _is_external_catalog_content(f["path"]) or _is_test_path(f["path"]):
+            continue
         # name -> every (parameter text, is a Python `def`) in the file, in order. Only
         # Python parameter lists get the compatibility analysis: a default in JS is not a
         # keyword-only contract.
