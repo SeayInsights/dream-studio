@@ -2128,6 +2128,36 @@ def test_a_repointed_criterion_records_what_it_was(db, tmp_path, monkeypatch):
     assert "typo" in payload["reason"]
 
 
+def test_a_corrected_task_title_updates_projection_and_preserves_prior_title(db, tmp_path, monkeypatch):
+    import json as _json
+    import sqlite3
+
+    from core.work_orders.repoint_ac import repoint_acceptance_criteria
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, tid = _task_with_ac(db, "SQL-CHECK: SELECT 1")
+    result = repoint_acceptance_criteria(
+        task_id=tid,
+        acceptance_criteria="SQL-CHECK: SELECT 1",
+        title="Require a separate AI review",
+        reason="The operator corrected the reviewer from a person to a separate AI process.",
+        source_root=tmp_path,
+        dream_studio_home=tmp_path,
+    )
+    assert result["ok"], result
+    assert result["previous_title"] == "T"
+    with sqlite3.connect(str(db)) as conn:
+        title = conn.execute("SELECT title FROM business_tasks WHERE task_id=?", (tid,)).fetchone()[0]
+        rows = conn.execute(
+            "SELECT payload FROM business_canonical_events WHERE event_type='task.ac_repointed'"
+        ).fetchall()
+    assert title == "Require a separate AI review"
+    payload = _json.loads(rows[-1][0])
+    assert payload["previous_title"] == "T"
+    assert payload["title"] == title
+
+
 def test_a_criterion_cannot_be_repointed_at_nothing(db, tmp_path, monkeypatch):
     """THE GUARD THAT MAKES THIS A TYPO-FIXER RATHER THAN AN ESCAPE HATCH.
 
