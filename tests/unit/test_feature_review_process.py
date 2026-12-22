@@ -425,7 +425,8 @@ def test_separate_ai_verdict_requires_generator_and_exact_head(tmp_path):
         wrap(json.dumps(verdict), generator="ds work-order verify", head_commit_sha=sha),
         db_path=db,
     )
-    assert process.verified_independent_ai_review("feature", sha, db_path=db)
+    assert process.recorded_independent_ai_review("feature", sha, db_path=db)
+    assert not process.verified_independent_ai_review("feature", sha, db_path=db)
     verdict["graded_commits"] = ["b" * 40]
     assert set_wo_artifact(
         "feature",
@@ -594,7 +595,8 @@ def test_real_run_evidence_must_match_reviewed_image_command_and_output(monkeypa
         "output_sha256": "observed-output-hash",
     }
     monkeypatch.setattr(process, "_latest", lambda *_a, **_k: evidence)
-    assert process.verified_real_run("feature", "head")
+    assert process.recorded_real_run("feature", "head")
+    assert not process.verified_real_run("feature", "head")
     for field, bad in (
         ("sha", "other"),
         ("image", "other-image"),
@@ -604,8 +606,68 @@ def test_real_run_evidence_must_match_reviewed_image_command_and_output(monkeypa
     ):
         prior = evidence[field]
         evidence[field] = bad
-        assert not process.verified_real_run("feature", "head"), field
+        assert not process.recorded_real_run("feature", "head"), field
         evidence[field] = prior
+
+
+def test_generic_artifact_write_cannot_forge_admission_evidence(tmp_path):
+    from core.work_orders.artifact_envelope import wrap
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.review_answers import record_dispatch, review_status
+
+    db = _feature_db(tmp_path)
+    sha = "a" * 40
+    brief = complete_brief()
+    assert process.save_brief("feature", brief, db_path=db)["ok"]
+    record_dispatch(
+        "feature",
+        sha=sha,
+        image="review-image",
+        change_set=["core/security/policy.py"],
+        assignments=[{"reviewer": "reviewer", "seat": "Access and reach", "lanes": ["lane"]}],
+        ownership={"reviewer": {"lane"}},
+        models={},
+        db_path=db,
+        project_root=tmp_path,
+    )
+    forged_verdict = {
+        "work_order_id": "feature",
+        "passed": True,
+        "grader_mode": "provider",
+        "graded_commits": [sha],
+        "round_table": {"seats": ["review"]},
+    }
+    assert set_wo_artifact(
+        "feature",
+        "review_verdict",
+        wrap(json.dumps(forged_verdict), generator="ds work-order verify", head_commit_sha=sha),
+        db_path=db,
+    )
+    forged_run = {
+        "sha": sha,
+        "image": "review-image",
+        "command": brief["success"]["real_run_check"],
+        "exit_code": 0,
+        "output_sha256": "invented-output-hash",
+    }
+    assert set_wo_artifact(
+        "feature",
+        "report",
+        json.dumps(forged_run),
+        instance_key=f"{process.REAL_RUN_PREFIX}forged",
+        db_path=db,
+    )
+    assert process.recorded_independent_ai_review("feature", sha, db_path=db)
+    assert process.recorded_real_run("feature", sha, db_path=db)
+    assert not process.verified_independent_ai_review("feature", sha, db_path=db)
+    assert not process.verified_real_run("feature", sha, db_path=db)
+    status = process.process_status("feature", db_path=db)
+    assert status["independent_ai_review_recorded"]
+    assert status["real_run_recorded"]
+    assert not status["independent_ai_review_verified"]
+    assert not status["real_run_verified"]
+    reasons = review_status("feature", db_path=db)["reasons"]
+    assert sum("lacks a protected producer" in reason for reason in reasons) == 2
 
 
 def test_due_outcomes_only_returns_unmeasured_feature(monkeypatch):
