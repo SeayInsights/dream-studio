@@ -36,9 +36,9 @@ SERVER_NAME = "dream-studio"
 
 def _server_version() -> str:
     try:
-        from core.config.paths import plugin_version
+        from core.config.paths import studio_version
 
-        return plugin_version()
+        return studio_version()
     except Exception:
         return "0.0.0"
 

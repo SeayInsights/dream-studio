@@ -202,6 +202,27 @@ def test_wheel_carries_every_runtime_data_file(installed):
     assert not any(n.startswith("runtime/hooks/enforce-native/target/") for n in names)
 
 
+def test_installed_mcp_reports_studio_version_without_marketplace_plugin(installed):
+    tmp = installed["tmp"]
+    env = _isolated_env(tmp)
+    env["CLAUDE_PLUGIN_ROOT"] = str(tmp / "missing-plugin")
+    result = subprocess.run(
+        [
+            str(installed["py"]),
+            "-c",
+            "from integrations.mcp.server import _server_version; print(_server_version())",
+        ],
+        cwd=tmp,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+    )
+    assert result.stdout.strip() == (REPO / "VERSION").read_text(encoding="utf-8").strip()
+
+
 def test_installed_ds_help_runs(installed):
     ds = _scripts_dir(installed["venv"]) / ("ds.exe" if os.name == "nt" else "ds")
     proc = subprocess.run(

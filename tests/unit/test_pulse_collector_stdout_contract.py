@@ -36,7 +36,6 @@ CACHED_PULSE = {
 @pytest.fixture
 def cached_pulse_run(monkeypatch):
     """Drive run_pulse_check down its cached branch without touching the authority."""
-    monkeypatch.setattr(pc.paths, "warn_version_mismatch", lambda: None, raising=False)
     monkeypatch.setattr(pc.paths, "check_for_update", lambda: None, raising=False)
     monkeypatch.setattr(pc.state, "get_quiet_mode", lambda: 0, raising=False)
     monkeypatch.setattr(pc, "_cooldown_active", lambda: True, raising=False)
