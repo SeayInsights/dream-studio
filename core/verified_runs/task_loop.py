@@ -106,8 +106,21 @@ def _agent_can_fix(gate: Gate) -> bool:
     return gate.state != "pass" and gate.name in AGENT_FIXABLE
 
 
+# Gates that are unverified only because no check was named: the plan has nothing to cover, the mutation harness has
+# nothing to run, and no verification result exists for a claim to link to. The agent cannot supply a check the task
+# never named, so these do not earn another attempt. A *failed* one still does.
+_FOLLOWS_NO_NAMED_CHECK = frozenset({"contracts", "test_effectiveness", "claims"})
+
+
 def _retriable(verdict: Verdict) -> bool:
-    return any(_agent_can_fix(g) and g.name not in verdict.waived for g in verdict.gates)
+    no_check = any(g.name == "named_check" and g.state != "pass" for g in verdict.gates)
+
+    def worth_retrying(gate: Gate) -> bool:
+        if no_check and gate.state == "unverified" and gate.name in _FOLLOWS_NO_NAMED_CHECK:
+            return False
+        return _agent_can_fix(gate) and gate.name not in verdict.waived
+
+    return any(worth_retrying(g) for g in verdict.gates)
 
 
 def _over(budget: TaskBudget, totals: Totals) -> str | None:
@@ -162,6 +175,19 @@ def run_task(
         if stop in ("retry_limit", "budget_exceeded"):
             note("provider", {"name": name, "stop_reason": stop, "detail": reason})
         return result
+
+    def flag_over(number: int) -> None:
+        """Record, and keep on the result, that the task is over a cap or has a cap it could not measure."""
+        over = _over(budget, ledger.for_task(task_id))
+        if (
+            over is None
+            and budget.max_wall_s is not None
+            and time.monotonic() - started > budget.max_wall_s
+        ):
+            over = f"wall time cap of {budget.max_wall_s:g}s passed while the attempt was judged"
+        if over:
+            result.over_budget = over
+            note("note", {"attempt": number, "over_budget": over})
 
     for number in range(1, budget.max_attempts + 1):
         totals_so_far = ledger.for_task(task_id)
@@ -266,21 +292,12 @@ def run_task(
         if capped_calls or outcome.stop_reason == "budget_exceeded":
             return finish("budget_exceeded", outcome.detail)
         if verdict.outcome in (PASS, PASS_BY_EXCEPTION):
-            totals_now = ledger.for_task(task_id)
-            over = _over(budget, totals_now)
-            if (
-                over is None
-                and budget.max_wall_s is not None
-                and time.monotonic() - started > budget.max_wall_s
-            ):
-                over = (
-                    f"wall time cap of {budget.max_wall_s:g}s passed while the attempt was judged"
-                )
-            if over:
-                result.over_budget = over
-                note("note", {"attempt": number, "over_budget": over})
+            flag_over(number)
             return finish("passed", f"passed on attempt {number}")
         if not _retriable(verdict):
+            # The task ends here without a pass, but an owner who waives a gap and promotes must still see, and be
+            # stopped by, a cap the attempt went over.
+            flag_over(number)
             return finish(
                 "not_retriable",
                 "nothing the agent can change is outstanding: " + verdict.failure_context(300),

@@ -24,12 +24,21 @@ from __future__ import annotations
 
 import json
 import os
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Iterator, Mapping
 
 from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
-from core.verified_runs.evidence import EvidenceStore, EvidenceTampered, RunRecord, read_record
+from core.verified_runs.evidence import (
+    EvidenceStore,
+    EvidenceTampered,
+    RunRecord,
+    read_record,
+    record_promotion,
+)
 from core.verified_runs.isolation import Capture, PromotionRefused, RunWorkspace, promote
 from core.verified_runs.marker import MarkerReading, read_marker
 from core.verified_runs.providers.base import PROVIDER_ENV
@@ -73,6 +82,7 @@ def _approvals_file(home: Path, run_id: str) -> Path:
 
 
 def load_exceptions(home: Path, run_id: str) -> dict[str, OwnerApproval]:
+    """The approvals stored for a run. A file that is not what ``approve`` writes is refused, never half-read."""
     file = _approvals_file(home, run_id)
     if not file.is_file():
         return {}
@@ -80,15 +90,24 @@ def load_exceptions(home: Path, run_id: str) -> dict[str, OwnerApproval]:
         raw = json.loads(file.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise OwnerActionRefused(f"{file} cannot be read ({exc}); fix or remove it") from exc
+    items = raw.get("gate_exception") if isinstance(raw, dict) else None
+    if not isinstance(items, dict):
+        raise OwnerActionRefused(f"{file} is not an approvals file; fix or remove it")
     out: dict[str, OwnerApproval] = {}
-    for gate, item in (raw.get("gate_exception") or {}).items():
+    for gate, item in items.items():
+        fields = ("subject_hash", "issued_at", "mac")
+        if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in fields):
+            raise OwnerActionRefused(
+                f"{file}: the entry for gate {gate!r} is malformed; remove it and approve again"
+            )
         out[gate] = OwnerApproval(
-            item["subject_hash"], item["issued_at"], item["mac"], item.get("approver", "owner")
+            item["subject_hash"], item["issued_at"], item["mac"], str(item.get("approver", "owner"))
         )
     return out
 
 
 def _save_exceptions(home: Path, run_id: str, items: dict[str, OwnerApproval]) -> None:
+    """Write the whole file to a sibling and swap it in, so a reader never sees half of it."""
     file = _approvals_file(home, run_id)
     file.parent.mkdir(parents=True, exist_ok=True)
     body = {
@@ -102,7 +121,54 @@ def _save_exceptions(home: Path, run_id: str, items: dict[str, OwnerApproval]) -
             for gate, a in sorted(items.items())
         }
     }
-    file.write_text(json.dumps(body, indent=2, sort_keys=True), encoding="utf-8")
+    staging = file.with_name(f"{file.name}.{os.getpid()}.tmp")
+    staging.write_text(json.dumps(body, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(staging, file)
+
+
+_LOCK_STALE_S = 60.0
+
+
+@contextmanager
+def _approvals_lock(home: Path, run_id: str, wait_s: float = 15.0) -> Iterator[None]:
+    """One approve at a time per run, so two answers cannot overwrite each other."""
+    lock = _approvals_file(home, run_id).with_suffix(".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + wait_s
+    while True:
+        try:
+            handle = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            if time.time() - lock.stat().st_mtime > _LOCK_STALE_S:
+                lock.unlink(missing_ok=True)  # left by a process that died
+                continue
+            if time.monotonic() > deadline:
+                raise OwnerActionRefused(
+                    f"another approval for run {run_id} holds {lock}; remove it if no approve is running"
+                ) from None
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        os.close(handle)
+        lock.unlink(missing_ok=True)
+
+
+def _log_refusal(home: Path, run_id: str, action: str, outcome: str, reason: str) -> None:
+    """Keep a refused owner action. It is NOT written to the hash chain: a refusal changes no evidence, and adding it
+    there would move the head the owner anchored, making every later anchored command report the record rewritten.
+    """
+    path = record_path(home, run_id).with_name("owner-actions.jsonl")
+    entry = {
+        "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "action": action,
+        "result": "refused",
+        "outcome": outcome,
+        "reason": reason,
+    }
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
 # ---- deciding again from the record --------------------------------------------------------------------------------
@@ -183,7 +249,6 @@ def decide_from_record(
         was = Gate(item["name"], item["state"], item["detail"], bool(item["waivable"]))
         now = fresh.pop(item["name"], None)
         gates.append(was if now is None else _worse(was, now))
-    gates.extend(fresh.values())
     verdict = decide(gates, tree, run_id, exceptions, owner)
     over = next(
         (
@@ -206,16 +271,34 @@ class ApprovalAnswer:
     approval: OwnerApproval
 
 
+def waiver_blockers(verdict: Verdict, over: str | None) -> list[str]:
+    """Why waiving any one gate would not let this run pass: a failed gate, a gate that cannot be waived, or a cap."""
+    reasons = [
+        f"{g.name}: {g.state}: {g.detail}"
+        for g in verdict.gates
+        if g.name not in verdict.waived
+        and (g.state == "fail" or (g.state != "pass" and not g.waivable))
+    ]
+    if over:
+        reasons.append(f"over budget: {over}")
+    return reasons
+
+
 def pending_exceptions(home: Path, run_id: str, anchor: str | None = None) -> list[Gate]:
-    """The gates of this run that an owner may waive, for the owner to choose from."""
+    """The gates of this run that an owner may waive, for the owner to choose from. Empty when nothing the owner can
+    waive would let the run pass (see ``why_nothing_to_waive``)."""
     record = _load(home, run_id, anchor)
     owner = OwnerApprovals(home)
-    verdict, _, _ = decide_from_record(record, run_id, load_exceptions(home, run_id), owner)
-    return [
-        g
-        for g in verdict.gates
-        if g.state == "unverified" and g.waivable and g.name not in verdict.waived
-    ]
+    verdict, _, over = decide_from_record(record, run_id, load_exceptions(home, run_id), owner)
+    if waiver_blockers(verdict, over):
+        return []
+    return [g for g in verdict.gates if g.state == "unverified" and g.name not in verdict.waived]
+
+
+def why_nothing_to_waive(home: Path, run_id: str, anchor: str | None = None) -> list[str]:
+    record = _load(home, run_id, anchor)
+    verdict, _, over = decide_from_record(record, run_id, {}, OwnerApprovals(home))
+    return waiver_blockers(verdict, over)
 
 
 def approve_exception(
@@ -226,15 +309,12 @@ def approve_exception(
         raise OwnerActionRefused("an approval needs the owner's explicit yes; none was given")
     record = _load(home, run_id, anchor)
     owner = OwnerApprovals(home)
-    existing = load_exceptions(home, run_id)
-    verdict, _, _ = decide_from_record(record, run_id, {}, owner)
+    verdict, _, over = decide_from_record(record, run_id, {}, owner)
     named = {g.name: g for g in verdict.gates}
     if gate not in named:
         raise OwnerActionRefused(
             f"run {run_id} has no gate {gate!r}; its gates are: {', '.join(sorted(named))}"
         )
-    if gate in existing:
-        return ApprovalAnswer(gate, False, existing[gate])
     target = named[gate]
     if target.state != "unverified" or not target.waivable:
         why = (
@@ -243,9 +323,20 @@ def approve_exception(
             else "it passed" if target.state == "pass" else "it cannot be waived"
         )
         raise OwnerActionRefused(f"gate {gate!r} is {target.state} and {why}: nothing to waive")
-    approval = owner.approve(exception_subject(run_id, gate, verdict.tree_hash))
-    existing[gate] = approval
-    _save_exceptions(home, run_id, existing)
+    blockers = waiver_blockers(verdict, over)
+    if blockers:
+        raise OwnerActionRefused(
+            f"waiving {gate!r} would not let run {run_id} pass; outstanding: " + "; ".join(blockers)
+        )
+    subject = exception_subject(run_id, gate, verdict.tree_hash)
+    with _approvals_lock(home, run_id):
+        existing = load_exceptions(home, run_id)
+        if gate in existing and owner.verify(existing[gate], subject):
+            return ApprovalAnswer(gate, False, existing[gate])
+        # none yet, or one that no longer verifies (another tree or key): issue a fresh one in its place
+        approval = owner.approve(subject)
+        existing[gate] = approval
+        _save_exceptions(home, run_id, existing)
     return ApprovalAnswer(gate, True, approval)
 
 
@@ -274,9 +365,14 @@ def _workspace_from_marker(
         )
     body = reading.marker
     capture = record.capture() or {}
-    if capture.get("base_commit") != body["base_commit"]:
+    asked = (record.payloads("request") or [{}])[0]
+    if (
+        capture.get("base_commit") != body["base_commit"]
+        or asked.get("target_repo") != body["target_repo"]
+        or asked.get("target_branch") != body["target_branch"]
+    ):
         raise OwnerActionRefused(
-            "the marker's base commit is not the one the record was captured against; "
+            "the marker does not name the repository, branch and base commit the record was made for; "
             "the marker or the record is not for this run"
         )
     workspace = RunWorkspace(
@@ -309,59 +405,42 @@ def promote_recorded(
         raise OwnerActionRefused(
             f"run {run_id} was already promoted to {earlier.get('commit')}; nothing to do"
         )
-    owner = OwnerApprovals(home)
-    verdict, attempt, over = decide_from_record(
-        record, run_id, load_exceptions(home, run_id), owner
-    )
-    store = EvidenceStore(record.path)
+    exceptions = load_exceptions(home, run_id)
+    verdict, attempt, over = decide_from_record(record, run_id, exceptions, OwnerApprovals(home))
+
+    def refuse(outcome: str, reason: str, message: str) -> OwnerActionRefused:
+        _log_refusal(home, run_id, "promote", outcome, reason)
+        return OwnerActionRefused(message)
+
     if verdict.outcome not in (PASS, PASS_BY_EXCEPTION):
-        store.append(
-            "promotion",
-            {"result": "refused", "outcome": verdict.outcome, "reason": verdict.summary()},
-        )
         reasons = [
             f"{g.name}: {g.state}: {g.detail}"
             for g in verdict.gates
             if g.state != "pass" and g.name not in verdict.waived
         ]
-        raise OwnerActionRefused(
-            f"verdict {verdict.outcome}; nothing is promoted. Outstanding: " + "; ".join(reasons)
+        raise refuse(
+            verdict.outcome,
+            verdict.summary(),
+            f"verdict {verdict.outcome}; nothing is promoted. Outstanding: " + "; ".join(reasons),
         )
     if over:
-        store.append("promotion", {"result": "refused", "outcome": verdict.outcome, "reason": over})
-        raise OwnerActionRefused(
-            f"the run is over its budget ({over}); it is not promoted automatically"
+        raise refuse(
+            verdict.outcome,
+            over,
+            f"the run is over its budget ({over}); it is not promoted automatically",
         )
     workspace, cap = _workspace_from_marker(home, run_id, record)
-    for name in verdict.waived:
-        approval = load_exceptions(home, run_id)[name]
-        store.append(
-            "exception",
-            {
-                "gate": name,
-                "attempt": attempt,
-                "tree_hash": verdict.tree_hash,
-                "subject_hash": approval.subject_hash,
-                "issued_at": approval.issued_at,
-                "approver": approval.approver,
-            },
-        )
     try:
         commit = promote(workspace, cap, verdict.promotion_request())
     except PromotionRefused as exc:
-        store.append(
-            "promotion", {"result": "refused", "outcome": verdict.outcome, "reason": str(exc)}
-        )
-        raise OwnerActionRefused(str(exc)) from exc
-    entry = store.append(
-        "promotion",
-        {
-            "result": "promoted",
-            "outcome": verdict.outcome,
-            "commit": commit,
-            "tree_hash": verdict.tree_hash,
-            "cites_exceptions": list(verdict.waived),
-        },
+        raise refuse(verdict.outcome, str(exc), str(exc)) from exc
+    entry = record_promotion(
+        EvidenceStore(record.path),
+        outcome=verdict.outcome,
+        tree_hash=verdict.tree_hash,
+        commit=commit,
+        attempt=attempt,
+        waived={name: exceptions[name] for name in verdict.waived},
     )
     return PromotionAnswer(
         verdict.outcome, commit, verdict.tree_hash, tuple(verdict.waived), entry["hash"]
@@ -373,6 +452,8 @@ __all__ = [
     "OwnerActionRefused",
     "approve_exception",
     "pending_exceptions",
+    "waiver_blockers",
+    "why_nothing_to_waive",
     "promote_recorded",
     "read_marker",
     "refuse_inside_provider",

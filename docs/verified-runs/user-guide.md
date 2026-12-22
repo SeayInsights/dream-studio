@@ -45,7 +45,7 @@ ds verified-run start --repo path/to/repo --branch main \
   it writes run on this machine without a sandbox: read them before trusting a pass.
 * The exit status is 0 only for a pass. A review is printed; `--json` prints the same data.
 * The run id, the record's path, the clone's path and the **head hash** are printed. Copy the head somewhere the agent
-  and the run folder cannot write (a note, a ticket). `ds verified-run show RUN --anchor HEAD` then detects a record
+  and the run folder cannot write (a note, a ticket). `ds verified-run show RUN --anchor <the head hash printed at the end of the run>` then detects a record
   that was rewritten whole or cut short, which the record alone cannot show.
 
 ## Choose a provider
@@ -95,10 +95,14 @@ billed.
   an attempt is counted only after the fact.
 * The duplicate thresholds come from small samples read by one person (`duplicate-threshold-measurement.md`).
 * The record is tamper-evident, not immutable.
+* The mediated Glob and Grep refuse any pattern that could name `.git` or the tool's settings folder, on purpose and
+  more widely than strictly needed: `*.*`, `src/*.*` and `**/*t*` are refused because they can match `.git`. Ask for a
+  folder or an extension (`src/**/*.py`) and the search works. Whether the real tools would have matched `.git` on
+  those patterns was not tested.
 * An owner's override of a flagged duplicate is available only through the Python API; `approve` waives gates, not
   duplicate flags.
-* `approve` and `promote` refuse a process that carries the marker Studio puts in every provider and check process.
-  That stops a provider that inherited its environment from approving its own run. It is not a boundary against code
+* `approve` and `promote` refuse a process that carries the marker Studio puts in every provider, check and mutation
+  process. That stops a provider that inherited its environment from approving its own run. It is not a boundary against code
   running as you, which can clear an environment variable (the same limit as the unsandboxed checks above).
 
 ## Approve, promote and read a marker
@@ -109,16 +113,24 @@ can be waived, one gate at a time, after the fact:
 ```
 ds verified-run approve RUN                       # list the gates you may waive
 ds verified-run approve RUN --gate duplicates     # waive one for this run and this tree (asks; --yes skips the prompt)
-ds verified-run promote RUN --anchor HEAD         # move the target branch, if the verdict allows it
+ds verified-run promote RUN --anchor HASH         # HASH is the head printed when the run ended; moves the target branch if the verdict allows it
 ds verified-run marker PATH                       # managed | not_managed | unreadable
 ```
 
 * `approve` answers once: a second `approve` of the same gate says `already approved` and issues nothing. A failed gate,
-  a gate that cannot be waived and an unknown gate are refused, and the refusal names why. Both commands need your
-  explicit yes: `--yes`, or typing `yes` at a terminal. With no terminal and no `--yes` they refuse.
+  a gate that cannot be waived and an unknown gate are refused, and the refusal names why. So is a gate whose waiver
+  would change nothing because the run also has a failed gate, a gate that cannot be waived, or is over its budget:
+  `approve RUN` with no gate then prints those reasons instead of an empty list. Both commands need your explicit yes:
+  `--yes`, or typing `yes` at a terminal. With no terminal and no `--yes` they refuse.
+* A task given no named check ends `UNVERIFIED` at once (one attempt, no retries). The open gates are the missing
+  check and the claim with nothing to link to (and the duplicate check, when no registry was given). A waiver is per
+  gate, so each needs its own `approve`.
 * `promote` decides again from the record. Gates that can be recomputed from the record are, so a cap stop or a rewrite
   recorded after the verdict still counts, and an over-budget run is not promoted. Each waiver is written to the record
-  as an `exception` entry and the `promotion` entry cites it. A refusal is recorded too. A run is promoted once.
+  as an `exception` entry and the `promotion` entry cites it. A refusal is written to `owner-actions.jsonl` beside the
+  record, not into the record, so it does not move the head you anchored. A run is promoted once, whether `promote` or
+  the run itself (`--promote`) did it. Promotion refuses a file the run adds where your checkout already has a file git
+  does not list (an excluded file, a file where a folder would go, a link), however the run spelled the path.
 * `marker` reads the file Studio leaves beside each run workspace. A directory that claims to be a Studio run (its
   branch is `studio/run/...`, or a marker file sits beside it) but whose marker is missing, unparsable, another run's
   or inconsistent is `unreadable` (exit 1), never `not_managed`.

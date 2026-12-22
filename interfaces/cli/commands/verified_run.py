@@ -277,6 +277,7 @@ def _owner(command: str, args: argparse.Namespace, home: Path) -> int:
         approve_exception,
         pending_exceptions,
         promote_recorded,
+        why_nothing_to_waive,
     )
 
     try:
@@ -286,6 +287,8 @@ def _owner(command: str, args: argparse.Namespace, home: Path) -> int:
                 print(f"{gate.name}: {gate.detail}")
             if not gates:
                 print("nothing in this run can be waived")
+                for reason in why_nothing_to_waive(home, args.run_id, args.anchor):
+                    print(f"  {reason}")
             return 0
         if command == "approve":
             question = f"Waive gate {args.gate!r} for run {args.run_id}?"
