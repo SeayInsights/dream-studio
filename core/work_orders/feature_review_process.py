@@ -368,7 +368,10 @@ def round_permission(
     work_order_id: str, prior_round: int, *, db_path: Path | None = None
 ) -> tuple[bool, str, set[str]]:
     """Decide whether another round may begin and which old lanes it may carry."""
-    if not policy_applies(_work_order_description(work_order_id, db_path=db_path)):
+    description = _work_order_description(work_order_id, db_path=db_path)
+    if description is None:
+        return False, "work order is absent from authority", set()
+    if not policy_applies(description):
         return True, "legacy work order", set()
     if prior_round == 0:
         return True, "first round", set()
