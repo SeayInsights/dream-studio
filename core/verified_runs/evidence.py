@@ -45,6 +45,8 @@ KINDS = (
     "claim",
     "catalog",
     "note",
+    "exception",
+    "promotion",
 )
 
 # Entry kinds a run must have at least one of for the record to be complete. approval, check, claim and note may

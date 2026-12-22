@@ -22,8 +22,8 @@ Status: written 2026-12-21 for work order ad9e5e37. Every row below is checked a
 
 1. Implement and test the replacement. Done for the write boundary, the verdict, evidence, spend and review; each is
    cited by a test in the table below. Not done: a Studio rule for the `.planning` convention.
-2. Provide a functional entry point. `ds verified-run` exists (start, list, show, capabilities); `approve`,
-   a separate `promote` and `marker` do not, and the Codex adapter does not.
+2. Provide a functional entry point. `ds verified-run` exists (start, list, show, capabilities, approve, promote, marker);
+   the owner's duplicate override is Python API only, and the Codex adapter does not exist.
 3. Only then may an enforcement hook be removed from the shipped configurations, one at a time, with the map entry
    changed in the same commit so the guard sees the change.
 4. Keep the plugin install path (`dist/plugin`, `.claude-plugin/marketplace.json`) until a user has completed a

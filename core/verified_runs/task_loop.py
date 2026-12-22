@@ -35,7 +35,7 @@ from core.verified_runs.providers.base import (
     run_mediated,
 )
 from core.verified_runs.spend import SpendLedger, Totals, entry_from_usage
-from core.verified_runs.verdict import PASS, PASS_BY_EXCEPTION, Verdict
+from core.verified_runs.verdict import PASS, PASS_BY_EXCEPTION, Gate, Verdict
 
 # Gates whose failure the agent can act on by changing files. A run that fails only on the others (the record, the
 # tree binding, an unmediated path) would fail again the same way, so it is not retried.
@@ -94,11 +94,20 @@ def retry_prompt(request: str, verdict: Verdict, attempt: int, max_chars: int = 
     )
 
 
+def _agent_can_fix(gate: Gate) -> bool:
+    """A gate the provider could do something about on another attempt.
+
+    An unverified duplicates gate says the duplicate check did not run (no registry, or it could not index): that is
+    Studio's configuration, so retrying only spends the cap and ends in a non-waivable ``retry_limit``. A *flagged*
+    duplicate is a failure the agent fixes by reusing the existing function.
+    """
+    if gate.name == "duplicates" and gate.state == "unverified":
+        return False
+    return gate.state != "pass" and gate.name in AGENT_FIXABLE
+
+
 def _retriable(verdict: Verdict) -> bool:
-    return any(
-        g.state != "pass" and g.name in AGENT_FIXABLE and g.name not in verdict.waived
-        for g in verdict.gates
-    )
+    return any(_agent_can_fix(g) and g.name not in verdict.waived for g in verdict.gates)
 
 
 def _over(budget: TaskBudget, tokens: int | None, usd: float | None, entries: int) -> str | None:
