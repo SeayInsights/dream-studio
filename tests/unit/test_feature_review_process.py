@@ -161,6 +161,78 @@ def test_dispatch_refuses_missing_brief_and_ungraded_second_round(tmp_path):
         record_dispatch(sha="b" * 40, **args)
 
 
+def test_dispatch_does_not_certify_a_later_brief_version(tmp_path):
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.review_answers import record_dispatch, review_status
+
+    db = _feature_db(tmp_path)
+    assert process.save_brief("feature", complete_brief(), db_path=db)["ok"]
+    dispatch = record_dispatch(
+        "feature",
+        sha="a" * 40,
+        image="review-image",
+        change_set=["core/code.py"],
+        assignments=[{"reviewer": "reviewer", "seat": "Access and reach", "lanes": ["lane"]}],
+        ownership={"reviewer": {"lane"}},
+        models={},
+        db_path=db,
+        project_root=tmp_path,
+    )
+    assert dispatch["brief_version"] == process._latest_key("feature", process.BRIEF_PREFIX, db_path=db)
+    # Simulate an overlapping brief write that passed its pre-dispatch check.
+    assert set_wo_artifact(
+        "feature",
+        "report",
+        json.dumps(complete_brief()),
+        instance_key=f"{process.BRIEF_PREFIX}99991231T235959999999Z",
+        db_path=db,
+    )
+    status = review_status("feature", db_path=db)
+    assert status["blocking"]
+    assert any("brief changed after review dispatch" in reason for reason in status["reasons"])
+
+
+def test_unknown_work_order_cannot_record_review_dispatch(tmp_path):
+    from core.work_orders.review_answers import record_dispatch
+
+    db = _feature_db(tmp_path)
+    with pytest.raises(ValueError, match="no work order"):
+        record_dispatch(
+            "missing",
+            sha="a" * 40,
+            image="review-image",
+            change_set=[],
+            assignments=[],
+            ownership={},
+            models={},
+            db_path=db,
+        )
+    assert process.process_status("missing", db_path=db)["ok"] is False
+
+
+def test_ungraded_or_major_finding_still_blocks_after_chair_decision(monkeypatch):
+    monkeypatch.setattr(process, "_work_order_description", lambda *_a, **_k: process.POLICY_MARKER)
+    finding = {"round": 1, "reviewer": "reviewer", "lane": "lane"}
+    monkeypatch.setattr(process, "_round_record", lambda *_a, **_k: None)
+    assert process.blocking_findings("feature", [finding]) == [finding]
+    monkeypatch.setattr(
+        process,
+        "_round_record",
+        lambda *_a, **_k: {
+            "findings": [{**finding, "severity": "Major", "disposition": "kept"}]
+        },
+    )
+    assert process.blocking_findings("feature", [finding]) == [finding]
+    monkeypatch.setattr(
+        process,
+        "_round_record",
+        lambda *_a, **_k: {
+            "findings": [{**finding, "severity": "Minor", "disposition": "kept"}]
+        },
+    )
+    assert process.blocking_findings("feature", [finding]) == []
+
+
 def test_start_refuses_a_marked_feature_before_any_code_work(monkeypatch, tmp_path):
     from core.work_orders import start_main
 
@@ -236,6 +308,34 @@ def test_round_decision_cannot_hide_a_recorded_finding(monkeypatch):
     )
     assert not result["ok"]
     assert "missing" in result["errors"][0]
+
+
+def test_duplicate_of_must_reference_another_kept_finding(monkeypatch):
+    monkeypatch.setattr(process, "_work_order_description", lambda *_a, **_k: process.POLICY_MARKER)
+    monkeypatch.setattr(
+        "core.work_orders.review_answers.read_dispatch",
+        lambda *_a, **_k: {"round": 1, "sha": "abc"},
+    )
+    monkeypatch.setattr(
+        "core.work_orders.review_answers.review_status", lambda *_a, **_k: {"unanswered": {}}
+    )
+    monkeypatch.setattr(
+        process, "_round_findings", lambda *_a, **_k: {("reviewer", "a"), ("reviewer", "b")}
+    )
+    monkeypatch.setattr(process, "set_wo_artifact", lambda *_a, **_k: True)
+    monkeypatch.setattr(process, "_latest_key", lambda *_a, **_k: "brief")
+    findings = [
+        {"reviewer": "reviewer", "lane": "a", "severity": "Blocker", "disposition": "duplicate", "duplicate_of": "missing"},
+        {"reviewer": "reviewer", "lane": "b", "severity": "Blocker", "disposition": "kept"},
+    ]
+    decision = {"round": 1, "sha": "abc", "chair": "chair", "findings": findings}
+    result = process.save_round_decision("feature", decision)
+    assert not result["ok"]
+    assert any("duplicate_of must name another kept finding" in error for error in result["errors"])
+    findings[0]["duplicate_of"] = "reviewer:a"
+    assert not process.save_round_decision("feature", decision)["ok"]
+    findings[0]["duplicate_of"] = "reviewer:b"
+    assert process.save_round_decision("feature", decision)["ok"]
 
 
 def test_malformed_round_finding_returns_error(monkeypatch):
@@ -353,6 +453,32 @@ def test_security_boundary_matches_ci_and_credentials():
     assert not process.security_boundary(["docs/readme.md"])
 
 
+def test_security_change_status_requires_separate_ai_verdict(tmp_path):
+    from core.work_orders.review_answers import record_dispatch, review_status
+
+    db = _feature_db(tmp_path)
+    brief = complete_brief()
+    brief["security_boundary"] = False
+    assert process.save_brief("feature", brief, db_path=db)["ok"]
+    record_dispatch(
+        "feature",
+        sha="a" * 40,
+        image="review-image",
+        change_set=[".github/workflows/release.yml"],
+        assignments=[{"reviewer": "reviewer", "seat": "Access and reach", "lanes": ["lane"]}],
+        ownership={"reviewer": {"lane"}},
+        models={},
+        db_path=db,
+        project_root=tmp_path,
+    )
+    status = process.process_status("feature", db_path=db)
+    assert status["security_boundary"] is True
+    assert status["independent_ai_review_verified"] is False
+    review = review_status("feature", db_path=db)
+    assert review["blocking"]
+    assert any("separate AI verification" in reason for reason in review["reasons"])
+
+
 def test_process_status_reports_due_outcome_and_findings(monkeypatch):
     brief = complete_brief()
     monkeypatch.setattr(process, "_work_order_description", lambda *_a, **_k: process.POLICY_MARKER)
@@ -442,6 +568,35 @@ def test_real_run_uses_dispatched_image_and_refuses_failed_command(monkeypatch):
     assert result["evidence"]["sha"] == "head"
     assert result["evidence"]["exit_code"] == 1
     assert stored
+
+
+def test_real_run_evidence_must_match_reviewed_image_command_and_output(monkeypatch):
+    brief = complete_brief()
+    monkeypatch.setattr(process, "latest_brief", lambda *_a, **_k: brief)
+    monkeypatch.setattr(
+        "core.work_orders.review_answers.read_dispatch",
+        lambda *_a, **_k: {"sha": "head", "image": "review-image"},
+    )
+    evidence = {
+        "sha": "head",
+        "image": "review-image",
+        "command": brief["success"]["real_run_check"],
+        "exit_code": 0,
+        "output_sha256": "observed-output-hash",
+    }
+    monkeypatch.setattr(process, "_latest", lambda *_a, **_k: evidence)
+    assert process.verified_real_run("feature", "head")
+    for field, bad in (
+        ("sha", "other"),
+        ("image", "other-image"),
+        ("command", "true"),
+        ("exit_code", 1),
+        ("output_sha256", ""),
+    ):
+        prior = evidence[field]
+        evidence[field] = bad
+        assert not process.verified_real_run("feature", "head"), field
+        evidence[field] = prior
 
 
 def test_due_outcomes_only_returns_unmeasured_feature(monkeypatch):

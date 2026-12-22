@@ -10,6 +10,7 @@ from __future__ import annotations
 import getpass
 import json
 import logging
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,11 @@ SECURITY_FILE_HINTS = (
     "permission",
     "role",
 )
+
+
+def _new_version() -> str:
+    """Keep authority records distinct even when two writes share a clock tick."""
+    return f"{datetime.now(UTC):%Y%m%dT%H%M%S%fZ}-{uuid.uuid4().hex[:12]}"
 
 
 def policy_applies(description: str | None) -> bool:
@@ -247,7 +253,7 @@ def save_brief(work_order_id: str, brief: Any, *, db_path: Path | None = None) -
                 "the brief is locked after review dispatch; redesign needs a new work order"
             ],
         }
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    stamp = _new_version()
     stored = set_wo_artifact(
         work_order_id,
         "report",
@@ -493,6 +499,16 @@ def save_round_decision(
             f"chair grades must cover exactly the round's findings; missing={sorted(expected - actual)}, extra={sorted(actual - expected)}"
         )
     valid_items = [item for item in raw if isinstance(item, dict)]
+    kept = {
+        f"{item.get('reviewer')}:{item.get('lane')}"
+        for item in valid_items
+        if item.get("disposition") == "kept"
+    }
+    for item in valid_items:
+        if item.get("disposition") == "duplicate" and item.get("duplicate_of") not in kept:
+            errors.append(
+                "duplicate_of must name another kept finding as reviewer:lane in this round"
+            )
     if round_no > 1:
         previous = _round_record(work_order_id, round_no - 1, db_path=db_path)
         if previous is None:
@@ -526,7 +542,7 @@ def save_round_decision(
         work_order_id,
         "report",
         json.dumps(record, sort_keys=True),
-        instance_key=f"{ROUND_PREFIX}{round_no}:{datetime.now(UTC).strftime('%Y%m%dT%H%M%S%fZ')}",
+        instance_key=f"{ROUND_PREFIX}{round_no}:{_new_version()}",
         db_path=db_path,
         generator="ds work-order process round",
     )
@@ -640,7 +656,7 @@ def save_outcome(
             errors.append("outcome.observed_at must be an ISO date")
     if errors:
         return {"ok": False, "errors": errors}
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    stamp = _new_version()
     stored = set_wo_artifact(
         work_order_id,
         "report",
@@ -744,7 +760,7 @@ def save_real_run(
         "output_tail": str(run.get("output_tail") or "")[-1000:],
         "observed_at": datetime.now(UTC).isoformat(),
     }
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    stamp = _new_version()
     stored = set_wo_artifact(
         work_order_id,
         "report",
@@ -766,8 +782,23 @@ def save_real_run(
 
 
 def verified_real_run(work_order_id: str, sha: str, *, db_path: Path | None = None) -> bool:
+    from core.work_orders.review_answers import read_dispatch
+
     evidence = _latest(work_order_id, REAL_RUN_PREFIX, db_path=db_path)
-    return bool(evidence and evidence.get("sha") == sha and evidence.get("exit_code") == 0)
+    brief = latest_brief(work_order_id, db_path=db_path)
+    dispatch = read_dispatch(work_order_id, db_path=db_path)
+    return bool(
+        evidence
+        and brief
+        and dispatch
+        and evidence.get("sha") == sha == dispatch.get("sha")
+        and evidence.get("image") == dispatch.get("image")
+        and isinstance(brief.get("success"), dict)
+        and evidence.get("command") == brief["success"].get("real_run_check")
+        and isinstance(evidence.get("output_sha256"), str)
+        and evidence["output_sha256"]
+        and evidence.get("exit_code") == 0
+    )
 
 
 def save_release(
@@ -786,7 +817,7 @@ def save_release(
             errors.append("release.released_at must be an ISO date")
     if errors:
         return {"ok": False, "errors": errors}
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    stamp = _new_version()
     stored = set_wo_artifact(
         work_order_id,
         "report",
