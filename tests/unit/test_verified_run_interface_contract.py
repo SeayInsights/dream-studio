@@ -98,3 +98,18 @@ def test_capabilities_name_codex_gap_without_claiming_complete_capture():
     assert data["provider_capabilities"]["codex"]["approval"] == "unavailable"
     assert data["provider_capabilities"]["claude"]["approval"] == "controlled"
     assert any("codex" in gap.lower() for gap in data["coverage_gaps"])
+
+
+def test_version_two_public_json_contract_guard():
+    """Removing or retyping a required field needs a deliberate major-version edit."""
+    assert verified_run.INTERFACE_VERSION == 2
+    envelope = verified_run._envelope("show", data={"run_id": "r", "run": {}})
+    assert set(envelope) == {"interface_version", "command", "ok", "data", "error"}
+    assert envelope["interface_version"] == 2
+    assert isinstance(envelope["ok"], bool)
+    capabilities = verified_run.capabilities()
+    required = {"interface_version", "commands", "providers", "provider_capabilities",
+                "coverage_gaps", "standalone", "evidence", "limits"}
+    assert required <= set(capabilities)
+    assert isinstance(capabilities["commands"], list)
+    assert isinstance(capabilities["provider_capabilities"], dict)
