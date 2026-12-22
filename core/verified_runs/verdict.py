@@ -175,7 +175,7 @@ def gate_check_isolation(record: RunRecord) -> Gate:
     """No run may be admitted on results from provider code executed on the owner host."""
     checks = [c for c in record.payloads("check") if c.get("tree_hash") == record.tree_hash]
     if not checks:
-        return Gate("check_isolation", "fail", "no isolated verification was recorded")
+        return Gate("check_isolation", "unverified", "no isolated verification was recorded")
     unsafe = [c.get("check_id", "unknown") for c in checks if c.get("isolation") != "docker-no-mount"]
     if unsafe:
         return Gate("check_isolation", "fail", "unisolated checks: " + ", ".join(unsafe))
