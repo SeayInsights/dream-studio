@@ -137,6 +137,18 @@ def _already_promoted(record: RunRecord) -> dict[str, Any] | None:
     return done[-1] if done else None
 
 
+_SEVERITY = {"pass": 0, "unverified": 1, "fail": 2}
+
+
+def _worse(was: Gate, now: Gate) -> Gate:
+    """The gate as recorded at verdict time, or as the record reads now, whichever is less favourable.
+
+    The recomputed gate can only add what the record learned since (a cap stop, a rewrite). It never lifts a gate the
+    run itself held back: a gate the session judged from more than the record (no named check) stays held.
+    """
+    return now if _SEVERITY[now.state] > _SEVERITY[was.state] else was
+
+
 def decide_from_record(
     record: RunRecord,
     run_id: str,
@@ -168,10 +180,9 @@ def decide_from_record(
     }
     gates: list[Gate] = []
     for item in recorded["gates"]:
-        gates.append(
-            fresh.pop(item["name"], None)
-            or Gate(item["name"], item["state"], item["detail"], bool(item["waivable"]))
-        )
+        was = Gate(item["name"], item["state"], item["detail"], bool(item["waivable"]))
+        now = fresh.pop(item["name"], None)
+        gates.append(was if now is None else _worse(was, now))
     gates.extend(fresh.values())
     verdict = decide(gates, tree, run_id, exceptions, owner)
     over = next(

@@ -74,6 +74,14 @@ class EvidenceTampered(Exception):
     """The record does not verify; the message lists what is wrong."""
 
 
+class RecordRewrittenAfterPromotion(EvidenceTampered):
+    """The record stopped verifying after the target branch had already moved. The branch is NOT unchanged."""
+
+    def __init__(self, message: str, promoted: str):
+        super().__init__(message)
+        self.promoted = promoted
+
+
 class EvidenceTreeMismatch(Exception):
     """Evidence was presented for a tree other than the one it was recorded against."""
 

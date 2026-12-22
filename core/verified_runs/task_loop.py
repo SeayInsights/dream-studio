@@ -110,18 +110,28 @@ def _retriable(verdict: Verdict) -> bool:
     return any(_agent_can_fix(g) and g.name not in verdict.waived for g in verdict.gates)
 
 
-def _over(budget: TaskBudget, tokens: int | None, usd: float | None, entries: int) -> str | None:
-    """The reason the task may not start another attempt on account of tokens or spend, or None."""
+def _over(budget: TaskBudget, totals: Totals) -> str | None:
+    """The reason the task may not start another attempt on account of tokens or spend, or None.
+
+    A cap is enforceable only when every attempt reported its figure: a total over the attempts that did report is a
+    lower bound, and a task that spent an unknown amount on the others is not known to be under the cap.
+    """
     if budget.max_tokens is not None:
-        if tokens is None and entries:
-            return "the provider reported no token usage, so the token cap cannot be enforced"
-        if tokens is not None and tokens >= budget.max_tokens:
-            return f"{tokens} tokens used, cap {budget.max_tokens}"
+        if totals.entries and totals.measured_entries < totals.entries:
+            return (
+                f"token usage is known for {totals.measured_entries} of {totals.entries} attempt(s), "
+                "so the token cap cannot be enforced"
+            )
+        if totals.measured_tokens is not None and totals.measured_tokens >= budget.max_tokens:
+            return f"{totals.measured_tokens} tokens used, cap {budget.max_tokens}"
     if budget.max_estimated_usd is not None:
-        if usd is None and entries:
-            return "no cost was reported or estimated, so the spend cap cannot be enforced"
-        if usd is not None and usd >= budget.max_estimated_usd:
-            return f"estimated spend {usd:.4f} usd, cap {budget.max_estimated_usd}"
+        if totals.entries and totals.estimated_entries < totals.entries:
+            return (
+                f"cost is known for {totals.estimated_entries} of {totals.entries} attempt(s), "
+                "so the spend cap cannot be enforced"
+            )
+        if totals.estimated_usd is not None and totals.estimated_usd >= budget.max_estimated_usd:
+            return f"estimated spend {totals.estimated_usd:.4f} usd, cap {budget.max_estimated_usd}"
     return None
 
 
@@ -155,12 +165,7 @@ def run_task(
 
     for number in range(1, budget.max_attempts + 1):
         totals_so_far = ledger.for_task(task_id)
-        reason = _over(
-            budget,
-            totals_so_far.measured_tokens,
-            totals_so_far.estimated_usd,
-            totals_so_far.entries,
-        )
+        reason = _over(budget, totals_so_far)
         if reason:
             return finish("budget_exceeded", reason)
         remaining = (
@@ -262,9 +267,7 @@ def run_task(
             return finish("budget_exceeded", outcome.detail)
         if verdict.outcome in (PASS, PASS_BY_EXCEPTION):
             totals_now = ledger.for_task(task_id)
-            over = _over(
-                budget, totals_now.measured_tokens, totals_now.estimated_usd, totals_now.entries
-            )
+            over = _over(budget, totals_now)
             if (
                 over is None
                 and budget.max_wall_s is not None
@@ -283,5 +286,5 @@ def run_task(
                 "nothing the agent can change is outstanding: " + verdict.failure_context(300),
             )
     totals_now = ledger.for_task(task_id)
-    reason = _over(budget, totals_now.measured_tokens, totals_now.estimated_usd, totals_now.entries)
+    reason = _over(budget, totals_now)
     return finish("budget_exceeded", reason) if reason else finish("retry_limit", result.reason)

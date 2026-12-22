@@ -428,6 +428,7 @@ class ClaudeCodeAdapter:
         elif kind == "assistant":
             content = (obj.get("message") or {}).get("content")
             for block in content if isinstance(content, list) else []:
+                event = None
                 btype = block.get("type") if isinstance(block, dict) else None
                 if btype == "text":
                     outcome.final_text = block.get("text", "")
@@ -444,6 +445,12 @@ class ClaudeCodeAdapter:
                     )
                 elif btype == "thinking":
                     event = emit("thinking", {"chars": len(block.get("thinking") or "")}, index)
+                if event is not None and stop_check is not None:
+                    # Each block is judged on its own: a line that carries three tool calls is three calls to the cap.
+                    reason = stop_check(event)
+                    if reason:
+                        return reason
+            event = None
         elif kind == "user":
             content = (obj.get("message") or {}).get("content")
             for block in content if isinstance(content, list) else []:
