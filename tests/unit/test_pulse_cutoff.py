@@ -1,6 +1,6 @@
 """The pulse may not hold a prompt open, and a cut-short pulse must not run again on the next one.
 
-THE DEFECT (measured 2026-12-22). The pulse runs in the UserPromptSubmit hook. Its full run
+THE DEFECT (measured 2026-12-21). The pulse runs in the UserPromptSubmit hook. Its full run
 walks the whole Dream Studio home (`check_storage`): 733,281 files, 59.8 GB, 37.7 s. The hook
 is killed at about 30 s, so the pulse never wrote its snapshot, the one-hour cooldown never
 started, and every following prompt began the same walk and was killed the same way. Result:
@@ -10,6 +10,13 @@ Three things hurt if wrong, one test each:
   1. the walk stays inside a budget, and says it stopped;
   2. stopping early does not turn a runtime that is already over its limit into a healthy one;
   3. a pulse that dies part-way still starts the cooldown.
+
+THE REVIEW'S FINDING (round 3, five lanes, one defect). The first cut stamped the cooldown by
+overwriting `timestamp`, so a killed run left OLD numbers under a NEW "Collected" time, the next
+prompt said "Pulse check complete (cached) - HEALTHY" for an hour about a run that never
+finished, and the `completed` flag written beside it had no reader. `timestamp` stays "when the
+data was collected"; `attempted_at` is when a run last started; a run is unfinished when it is
+newer. The tests after the first three pin that, and the stamp's position.
 """
 
 from __future__ import annotations
@@ -81,26 +88,94 @@ def test_stopping_early_does_not_hide_a_runtime_already_over_its_limit(slow_home
     assert any("on disk" in i for i in issues), issues
 
 
-def test_a_pulse_that_dies_part_way_still_starts_the_cooldown(monkeypatch):
-    stored: dict = {}
+class _Killed(BaseException):
+    """The hook's timeout: it is not an Exception, so `except Exception` does not stop it."""
+
+
+class _Broke(Exception):
+    """An ordinary failure inside the pulse (on-pulse.py swallows it)."""
+
+
+OLD = "2026-01-01T00:00:00+00:00"
+
+
+def _wire(monkeypatch, stored: dict, *, die=_Killed, buffer_dies: bool = False):
+    """The pulse with its state in a dict, and one step of the run made to fail."""
     monkeypatch.setattr(pulse_collector.state, "read_pulse", lambda: dict(stored))
-    monkeypatch.setattr(pulse_collector.state, "write_pulse", lambda data: stored.update(data))
+    monkeypatch.setattr(pulse_collector.state, "write_pulse", lambda data: (stored.clear(), stored.update(data)))
     monkeypatch.setattr(pulse_collector.state, "get_quiet_mode", lambda: 0)
     monkeypatch.setattr(pulse_collector.paths, "warn_version_mismatch", lambda: None)
     monkeypatch.setattr(pulse_collector.paths, "check_for_update", lambda: None)
-    monkeypatch.setattr(pulse_collector, "_import_and_rotate_buffer", lambda: 0)
 
-    class _Killed(BaseException):
-        """The hook's timeout: it is not an Exception, so `except Exception` does not stop it."""
+    def fail():
+        raise die
 
-    def die():
-        raise _Killed
+    monkeypatch.setattr(pulse_collector, "_import_and_rotate_buffer", fail if buffer_dies else (lambda: 0))
+    monkeypatch.setattr(pulse_collector, "generate_pulse", fail)
 
-    monkeypatch.setattr(pulse_collector, "generate_pulse", die)
 
-    with pytest.raises(_Killed):
+def _run_and_die(die=_Killed):
+    with pytest.raises(die):
         pulse_collector.run_pulse_check()
 
+
+def test_a_pulse_that_dies_part_way_still_starts_the_cooldown(monkeypatch):
+    stored: dict = {}
+    _wire(monkeypatch, stored)
+    _run_and_die()
     assert pulse_collector._cooldown_active(), (
         "the pulse died before it wrote anything, so the next prompt runs the whole pulse again"
     )
+
+
+def test_the_stamp_comes_before_every_slow_step_not_just_the_report(monkeypatch):
+    # The slow work starts with the buffer import. A stamp placed after it leaves a kill there
+    # with no cooldown, and the comment above the stamp says "before the work".
+    stored: dict = {}
+    _wire(monkeypatch, stored, buffer_dies=True)
+    _run_and_die()
+    assert pulse_collector._cooldown_active()
+
+
+def test_a_killed_pulse_does_not_change_when_the_data_was_collected(monkeypatch):
+    stored = {"timestamp": OLD, "health": "HEALTHY", "open_prs": 3}
+    _wire(monkeypatch, stored)
+    _run_and_die()
+    assert stored["timestamp"] == OLD, "`ds pulse` prints this as 'Collected'; it must stay true"
+    assert stored["attempted_at"] > OLD and stored["open_prs"] == 3
+
+
+@pytest.mark.parametrize("die", [_Killed, _Broke], ids=["killed", "ordinary-exception"])
+@pytest.mark.parametrize("prior", [{}, {"timestamp": OLD, "health": "HEALTHY", "storage_issues": 0}], ids=["no-earlier-pulse", "earlier-healthy"])
+def test_the_next_prompt_says_the_last_pulse_did_not_finish(monkeypatch, capsys, prior, die):
+    stored = dict(prior)
+    _wire(monkeypatch, stored, die=die)
+    _run_and_die(die)
+    capsys.readouterr()
+    pulse_collector.run_pulse_check()  # the next prompt: inside the cooldown, the cached branch
+    err = capsys.readouterr().err
+    assert "did not finish" in err, err
+    if not prior:
+        # nothing was ever measured: no verdict and no zero counts that read as measurements
+        assert "HEALTHY" not in err and "Storage warnings: 0" not in err, err
+    else:
+        assert OLD in err, "the figures shown must say when they were collected"
+
+
+@pytest.mark.parametrize("prior", [{}, {"timestamp": OLD, "health": "HEALTHY", "open_prs": 3}], ids=["no-earlier-pulse", "earlier-healthy"])
+def test_ds_pulse_does_not_present_an_unfinished_run_as_collected(monkeypatch, capsys, prior):
+    import argparse
+
+    from interfaces.cli.commands import pulse as pulse_cmd
+
+    stored = dict(prior)
+    _wire(monkeypatch, stored)
+    _run_and_die()
+    capsys.readouterr()
+    pulse_cmd.handle(argparse.Namespace(refresh=False))
+    out = capsys.readouterr().out
+    assert "did not finish" in out, out
+    if prior:
+        assert "Collected" in out and OLD in out, out
+    else:
+        assert "Collected" not in out and "Pulse - " not in out, out
