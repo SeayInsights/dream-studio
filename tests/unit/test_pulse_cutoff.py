@@ -102,7 +102,9 @@ OLD = "2026-01-01T00:00:00+00:00"
 def _wire(monkeypatch, stored: dict, *, die=_Killed, buffer_dies: bool = False):
     """The pulse with its state in a dict, and one step of the run made to fail."""
     monkeypatch.setattr(pulse_collector.state, "read_pulse", lambda: dict(stored))
-    monkeypatch.setattr(pulse_collector.state, "write_pulse", lambda data: (stored.clear(), stored.update(data)))
+    monkeypatch.setattr(
+        pulse_collector.state, "write_pulse", lambda data: (stored.clear(), stored.update(data))
+    )
     monkeypatch.setattr(pulse_collector.state, "get_quiet_mode", lambda: 0)
     monkeypatch.setattr(pulse_collector.paths, "warn_version_mismatch", lambda: None)
     monkeypatch.setattr(pulse_collector.paths, "check_for_update", lambda: None)
@@ -110,7 +112,9 @@ def _wire(monkeypatch, stored: dict, *, die=_Killed, buffer_dies: bool = False):
     def fail():
         raise die
 
-    monkeypatch.setattr(pulse_collector, "_import_and_rotate_buffer", fail if buffer_dies else (lambda: 0))
+    monkeypatch.setattr(
+        pulse_collector, "_import_and_rotate_buffer", fail if buffer_dies else (lambda: 0)
+    )
     monkeypatch.setattr(pulse_collector, "generate_pulse", fail)
 
 
@@ -123,9 +127,9 @@ def test_a_pulse_that_dies_part_way_still_starts_the_cooldown(monkeypatch):
     stored: dict = {}
     _wire(monkeypatch, stored)
     _run_and_die()
-    assert pulse_collector._cooldown_active(), (
-        "the pulse died before it wrote anything, so the next prompt runs the whole pulse again"
-    )
+    assert (
+        pulse_collector._cooldown_active()
+    ), "the pulse died before it wrote anything, so the next prompt runs the whole pulse again"
 
 
 def test_the_stamp_comes_before_every_slow_step_not_just_the_report(monkeypatch):
@@ -146,7 +150,11 @@ def test_a_killed_pulse_does_not_change_when_the_data_was_collected(monkeypatch)
 
 
 @pytest.mark.parametrize("die", [_Killed, _Broke], ids=["killed", "ordinary-exception"])
-@pytest.mark.parametrize("prior", [{}, {"timestamp": OLD, "health": "HEALTHY", "storage_issues": 0}], ids=["no-earlier-pulse", "earlier-healthy"])
+@pytest.mark.parametrize(
+    "prior",
+    [{}, {"timestamp": OLD, "health": "HEALTHY", "storage_issues": 0}],
+    ids=["no-earlier-pulse", "earlier-healthy"],
+)
 def test_the_next_prompt_says_the_last_pulse_did_not_finish(monkeypatch, capsys, prior, die):
     stored = dict(prior)
     _wire(monkeypatch, stored, die=die)
@@ -162,7 +170,11 @@ def test_the_next_prompt_says_the_last_pulse_did_not_finish(monkeypatch, capsys,
         assert OLD in err, "the figures shown must say when they were collected"
 
 
-@pytest.mark.parametrize("prior", [{}, {"timestamp": OLD, "health": "HEALTHY", "open_prs": 3}], ids=["no-earlier-pulse", "earlier-healthy"])
+@pytest.mark.parametrize(
+    "prior",
+    [{}, {"timestamp": OLD, "health": "HEALTHY", "open_prs": 3}],
+    ids=["no-earlier-pulse", "earlier-healthy"],
+)
 def test_ds_pulse_does_not_present_an_unfinished_run_as_collected(monkeypatch, capsys, prior):
     import argparse
 
@@ -187,8 +199,14 @@ def _finish_normally(monkeypatch, stored: dict):
 
     _wire(monkeypatch, stored)
     stats = {
-        "health": "HEALTHY", "stale_branches": 0, "overdue_milestones": 0, "open_prs": 0,
-        "pending_drafts": 0, "stale_agents": 0, "storage_issues": 0, "degraded_skills": 0,
+        "health": "HEALTHY",
+        "stale_branches": 0,
+        "overdue_milestones": 0,
+        "open_prs": 0,
+        "pending_drafts": 0,
+        "stale_agents": 0,
+        "storage_issues": 0,
+        "degraded_skills": 0,
     }
     monkeypatch.setattr(pulse_collector, "generate_pulse", lambda: ("report", dict(stats)))
     # the snapshot insert goes to the authority; keep the test off the real machine
@@ -198,7 +216,10 @@ def _finish_normally(monkeypatch, stored: dict):
 def test_a_pulse_that_finishes_leaves_nothing_unfinished(monkeypatch, capsys):
     # The finished-run write is what removes `attempted_at`. If it stops happening, the hook says
     # "the last run did not finish" every hour about runs that did (review round 4).
-    stored: dict = {"timestamp": OLD, "attempted_at": "2026-01-02T00:00:00+00:00"}  # an earlier kill
+    stored: dict = {
+        "timestamp": OLD,
+        "attempted_at": "2026-01-02T00:00:00+00:00",
+    }  # an earlier kill
     _finish_normally(monkeypatch, stored)
     pulse_collector.run_pulse_check()
     assert stored["timestamp"] > OLD and stored["health"] == "HEALTHY", stored
@@ -234,7 +255,13 @@ def test_ds_pulse_refresh_replaces_the_snapshot_and_clears_an_earlier_kill(monke
         {"timestamp": "not a time", "attempted_at": "also not"},
         {"timestamp": 123, "attempted_at": ["2026-01-02T00:00:00+00:00"]},
     ],
-    ids=["naive-collected", "naive-attempt-aware-collected", "both-naive", "garbage", "not-strings"],
+    ids=[
+        "naive-collected",
+        "naive-attempt-aware-collected",
+        "both-naive",
+        "garbage",
+        "not-strings",
+    ],
 )
 def test_a_snapshot_with_a_naive_or_unreadable_time_does_not_raise(monkeypatch, snapshot):
     # The original `_cooldown_active` caught this and ran the pulse. The hook swallows an
