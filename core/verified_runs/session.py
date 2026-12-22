@@ -30,6 +30,7 @@ from core.verified_runs.contract import (
 )
 from core.verified_runs.duplicates import DuplicateReport, Registry, check_duplicates
 from core.verified_runs.evidence import (
+    RecordRewrittenAfterPromotion,
     EvidenceTampered,
     EvidenceStore,
     catalog_payload,
@@ -58,6 +59,7 @@ from core.verified_runs.pyfunctions import analyze_capture
 from core.verified_runs.review import ReviewView, build_view, record_review_inputs
 from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
 from core.verified_runs.verdict import (
+    Gate,
     Verdict,
     decide,
     gate_analysis,
@@ -279,6 +281,8 @@ def run_verified_task(
                 for payload in props.checks:
                     store.append("check", payload)
                 extra_gaps += props.gaps
+                # Hypothesis leaves .hypothesis/ behind; the next capture must not see it.
+                restore(workspace, cap.commit)
         effectiveness = _effectiveness(contracts, report, workspace.path)
         duplicates: DuplicateReport | None = None
         if registry is not None:
@@ -291,11 +295,21 @@ def run_verified_task(
                 owner,
             )
         record = read_record(store.path)
+        checks_gate = gate_checks(record)
+        if not spec.checks and checks_gate.state == "pass":
+            # A generated property test is recorded as a check, but nobody named a verification for this task: a
+            # run with no check cannot be more than unverified.
+            checks_gate = Gate(
+                "checks",
+                "unverified",
+                "no check was named for this task; a generated property test is not a named verification",
+                True,
+            )
         gates = [
             gate_provider(record),
             gate_tree(record, cap.tree_hash),
             gate_ignored(record),
-            gate_checks(record),
+            checks_gate,
             gate_claims(record),
             gate_analysis(changes),
             gate_duplicates(duplicates),
@@ -342,7 +356,12 @@ def run_verified_task(
         and verdict is not None
     ):
         promoted = promote(workspace, result.attempts[-1].capture, verdict.promotion_request())
-    _require_anchored(store)
+    try:
+        _require_anchored(store)
+    except EvidenceTampered as exc:
+        if promoted is None:
+            raise
+        raise RecordRewrittenAfterPromotion(str(exc), promoted) from exc
     record = read_record(store.path)
     # The head returned is the one this run wrote, held in memory, not whatever the file ends with now.
     return SessionResult(
