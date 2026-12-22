@@ -57,7 +57,16 @@ class MarkerReading:
 
 def _branch_of(path: Path) -> str | None:
     """The branch HEAD names, read from the file, so no git process and no inherited GIT_* variable is involved."""
-    head = path / ".git" / "HEAD"
+    dot_git = path / ".git"
+    if dot_git.is_file():
+        # A linked worktree: ``.git`` is a file that says where its own git folder, and so its HEAD, is.
+        pointer = dot_git.read_text(encoding="utf-8").strip()
+        if not pointer.startswith("gitdir:"):
+            return None
+        git_dir = Path(pointer.removeprefix("gitdir:").strip())
+        head = (git_dir if git_dir.is_absolute() else path / git_dir) / "HEAD"
+    else:
+        head = dot_git / "HEAD"
     if not head.is_file():
         return None
     text = head.read_text(encoding="utf-8").strip()

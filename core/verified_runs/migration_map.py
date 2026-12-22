@@ -204,7 +204,7 @@ MARKETPLACE: dict[str, MarketplaceEntry] = {
     ),
     "skills": MarketplaceEntry(
         "Former dist/plugin/skills skill packs.",
-        "Not passed to the provider; a managed run's init report is checked for an empty skill set.",
+        "Not passed to the provider. The init report's skill, plugin and agent lists are kept verbatim in the run's hashed raw event log, not checked or refused: the CLI loads the operator's own.",
         "Moved to the optional catalog, independently selectable from agents.",
     ),
     ".mcp.json": MarketplaceEntry(

@@ -137,12 +137,16 @@ def _usage_of(result: dict[str, Any]) -> Usage:
         output_tokens=num("output_tokens"),
         cache_read_tokens=num("cache_read_input_tokens"),
         cache_creation_tokens=num("cache_creation_input_tokens"),
-        reported_cost_usd=(
-            float(cost) if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None
-        ),
+        reported_cost_usd=cost,  # Usage drops a figure that is not a quantity spent
         cost_basis=basis,
         models=tuple(sorted(model_usage)),
     )
+
+
+def _content_of(obj: dict[str, Any]) -> Any:
+    """The ``content`` of a line's ``message``, or None when the message is not an object."""
+    message = obj.get("message")
+    return message.get("content") if isinstance(message, dict) else None
 
 
 def _tool_names(raw: Any) -> tuple[str, ...] | None:
@@ -392,7 +396,8 @@ class ClaudeCodeAdapter:
         """Read one line. Returns None to go on, ``turn_ended`` at the result, or a stop reason."""
         try:
             obj: Any = json.loads(line)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
+            # Not JSON, a number past the integer-digit limit, or nested past the parser's depth: all unreadable.
             obj = _UNREADABLE
         if obj is _UNREADABLE:
             emit("unreadable", {"line": _bounded(line, 300)}, index)
@@ -426,7 +431,7 @@ class ClaudeCodeAdapter:
                 outcome.detail = problem
                 return "unmediated"
         elif kind == "assistant":
-            content = (obj.get("message") or {}).get("content")
+            content = _content_of(obj)
             for block in content if isinstance(content, list) else []:
                 event = None
                 btype = block.get("type") if isinstance(block, dict) else None
@@ -452,7 +457,7 @@ class ClaudeCodeAdapter:
                         return reason
             event = None
         elif kind == "user":
-            content = (obj.get("message") or {}).get("content")
+            content = _content_of(obj)
             for block in content if isinstance(content, list) else []:
                 if isinstance(block, dict) and block.get("type") == "tool_result":
                     event = emit(

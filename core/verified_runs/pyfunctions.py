@@ -29,6 +29,9 @@ from core.verified_runs.isolation import Capture, RunWorkspace, _git_env
 
 GRAM = 3
 SUPPORTED_SUFFIXES = (".py",)
+# What a file the parser cannot take in raises: a syntax error, a null byte, or an expression nested or chained
+# deeper than the parser's recursion limit (a provider can write one on purpose).
+UNREADABLE_SOURCE = (SyntaxError, ValueError, RecursionError, MemoryError)
 
 
 @dataclass(frozen=True)
@@ -197,16 +200,63 @@ def _info(path: str, qualname: str, fn: ast.FunctionDef | ast.AsyncFunctionDef) 
     )
 
 
+OCCURRENCE = "#"
+
+
+def split_occurrence(qualname: str) -> tuple[str, int]:
+    """``("Cls.calc", 2)`` for ``"Cls.calc#2"``; the first definition of a name is occurrence 1 and has no suffix."""
+    base, sep, number = qualname.rpartition(OCCURRENCE)
+    if sep and number.isdigit() and int(number) >= 2:
+        return base, int(number)
+    return qualname, 1
+
+
+def _lambda_function(name: str, stmt: ast.stmt, value: ast.Lambda) -> ast.FunctionDef:
+    """``name = lambda ...`` read as the function it is, so its logic is analysed like any other."""
+    fn = ast.FunctionDef(
+        name=name,
+        args=value.args,
+        body=[ast.Return(value=value.body)],
+        decorator_list=[],
+        returns=None,
+        type_comment=None,
+        type_params=[],
+    )
+    ast.copy_location(fn, stmt)
+    fn.end_lineno = stmt.end_lineno
+    return ast.fix_missing_locations(fn)
+
+
 def extract_functions(source: str, path: str) -> dict[str, FunctionInfo]:
-    """Module-level functions and methods in ``source``, keyed by qualified name. Raises SyntaxError if it does not parse."""
+    """Module-level functions and methods in ``source``, keyed by qualified name. Raises SyntaxError if it does not parse.
+
+    A name defined more than once in the same scope (a property getter and its setter, ``singledispatch``
+    implementations, the two arms of an ``if``) has every definition: the first under the plain name, the rest as
+    ``name#2``, ``name#3``. A name bound to a lambda is a function too. Statements at module level that are not
+    definitions are not functions and are not analysed (see the module docstring).
+    """
     tree = ast.parse(source)
     found: dict[str, FunctionInfo] = {}
+
+    def add(qual: str, stmt: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        key, n = qual, 1
+        while key in found:
+            n += 1
+            key = f"{qual}{OCCURRENCE}{n}"
+        found[key] = _info(path, key, stmt)
 
     def visit(body: Iterable[ast.stmt], prefix: str) -> None:
         for stmt in body:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                qual = prefix + stmt.name
-                found[qual] = _info(path, qual, stmt)
+                add(prefix + stmt.name, stmt)
+            elif (
+                isinstance(stmt, (ast.Assign, ast.AnnAssign))
+                and isinstance(stmt.value, ast.Lambda)
+                and len(targets := stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target])
+                == 1
+                and isinstance(targets[0], ast.Name)
+            ):
+                add(prefix + targets[0].id, _lambda_function(targets[0].id, stmt, stmt.value))
             elif isinstance(stmt, ast.ClassDef):
                 visit(stmt.body, f"{prefix}{stmt.name}.")
             else:
@@ -340,11 +390,11 @@ def analyze_capture(
         )
         try:
             before[rel] = extract_functions(old_src, rel) if old_src is not None else {}
-        except SyntaxError:
+        except UNREADABLE_SOURCE:
             before[rel] = {}  # it did not parse before either; nothing to compare against
         try:
             after[rel] = extract_functions(new_src, rel) if new_src is not None else {}
-        except SyntaxError:
+        except UNREADABLE_SOURCE:
             unparsable.append(rel)
             after[rel] = {}
     result = diff_functions(before, after)

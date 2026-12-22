@@ -93,11 +93,15 @@ billed.
   reported stops the task. An attempt that passes but leaves the task over a cap (or with a cap that could not be
   measured) keeps its verdict, is printed as `OVER BUDGET`, and is not promoted by `--promote`; wall time spent judging
   an attempt is counted only after the fact. A total exactly at a cap uses the budget up (no further attempt starts)
-  but is not over it.
+  but is not over it. A usage figure that is not a quantity spent (NaN, infinite, negative, too large for a number) counts
+  as not reported, so a cap that needs it stops the task; a `--max-*` value must be finite and above zero.
 * A `--check` whose command cannot be started (a program that is not there) is recorded as a check that did not run and
   fails the checks gate; the run still ends with a verdict. Nothing validates the command before the provider runs, so
   a mistyped one costs the run.
-* The duplicate thresholds come from small samples read by one person (`duplicate-threshold-measurement.md`).
+* The duplicate thresholds come from small samples read by one person (`duplicate-threshold-measurement.md`). A small
+  deliberate rewrite of a copy (inverting a guard clause, a conditional expression for an `if`) can fall under the near
+  threshold and is then not flagged. Logic at module level that is not a def, or a lambda bound to a name, is not
+  analysed as a function.
 * The record is tamper-evident, not immutable. `show` and `list` on a record that does not verify say so and do not
   interpret what it holds. An owner command on a record whose entries are not shaped as Studio writes them (one
   rewritten with its hashes recomputed, which a read with no anchor cannot tell from the original) refuses.
@@ -144,7 +148,8 @@ ds verified-run marker PATH                       # managed | not_managed | unre
   does not list (an excluded file, a file where a folder would go, a link or junction where a folder would go, even a
   dangling one), however the run spelled the path.
 * Every way a promotion cannot go ahead is a refusal that says why: a dirty checkout, a moved branch, a target branch
-  or folder that is gone, a checkout that could not take the result. In the last case the checkout is put back to the
+  or folder that is gone, a checkout with a file marked assume-unchanged (git does not report edits to one, so
+  promotion cannot tell whether it would overwrite your work), a checkout that could not take the result. In the last case the checkout is put back to the
   branch tip, and if even that could not be done the refusal names the checkout and the command that restores it.
   `start --promote` that is refused after the run prints the run, the record and the head, then `PROMOTION REFUSED`,
   and exits 1; `promote RUN` can be used once the cause is fixed. Every refused `approve` or `promote` of a run that has

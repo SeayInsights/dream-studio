@@ -92,6 +92,15 @@ def _canonical(obj: Any) -> str:
     )
 
 
+def _encodable(text: str) -> str:
+    """``text`` with any character UTF-8 cannot encode (a lone surrogate a provider's output can carry) made a ``?``.
+
+    The record is written as UTF-8 and hashed over the same bytes, so such a character would stop the run with an
+    encoding error after the attempt was paid for. It is recorded as a ``?``, not dropped silently with the entry.
+    """
+    return text.encode("utf-8", errors="replace").decode("utf-8")
+
+
 def _refuse(value: Any) -> Any:
     raise TypeError(
         f"{type(value).__name__} is not recordable evidence; convert it to plain data first"
@@ -156,7 +165,8 @@ def verify_chain(
                     and isinstance(claimed_hash, str)
                 ):
                     raise TypeError("an entry field has the wrong type")
-            except (ValueError, KeyError, TypeError):
+            except (ValueError, KeyError, TypeError, RecursionError):
+                # RecursionError: a line nested past the parser's depth. It is not a readable entry either.
                 problems.append(f"line {number} is not a readable entry")
                 continue
             expected_seq = len(entries) + 1
@@ -166,7 +176,11 @@ def verify_chain(
                 )
             if claimed_prev != prev:
                 problems.append(f"entry {seq} does not follow the entry before it")
-            if _entry_hash(seq, kind, payload, claimed_prev) != claimed_hash:
+            try:
+                actual_hash: str | None = _entry_hash(seq, kind, payload, claimed_prev)
+            except (UnicodeEncodeError, RecursionError, TypeError, ValueError):
+                actual_hash = None  # text that cannot be encoded, or nested too deep to hash: not what was written
+            if actual_hash != claimed_hash:
                 problems.append(f"entry {seq} ({kind}) was changed after it was written")
             entries.append(entry)
             prev = claimed_hash
@@ -208,7 +222,7 @@ class EvidenceStore:
         entry = {
             "seq": seq,
             "kind": kind,
-            "payload": json.loads(_canonical(payload)),
+            "payload": json.loads(_encodable(_canonical(payload))),
             "prev": report.head,
         }
         entry["hash"] = _entry_hash(seq, kind, entry["payload"], report.head)
@@ -395,10 +409,22 @@ def require_tree(record: RunRecord, tree_hash: str) -> None:
         )
 
 
+def capture_files(capture: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The changed files a capture lists that are shaped like ones Studio writes (an object with a text path).
+
+    A record is read back from a file that can have been rewritten with its hashes recomputed, so a list of strings or a
+    number where the list of files should be is not trusted to be one.
+    """
+    listed = capture.get("changed_files") if isinstance(capture, dict) else None
+    if not isinstance(listed, list):
+        return []
+    return [f for f in listed if isinstance(f, dict) and isinstance(f.get("path"), str)]
+
+
 def evaluate_claims(record: RunRecord) -> list[ClaimResult]:
     """Mark each completion claim verified, contradicted or unverified from what was observed and recorded."""
     capture = record.capture()
-    observed = {f["path"]: f["sha256"] for f in capture["changed_files"]} if capture else {}
+    observed = {f["path"]: f.get("sha256") for f in capture_files(capture)}
     tree = record.tree_hash
     checks = {c["check_id"]: c for c in record.payloads("check")}
     results: list[ClaimResult] = []

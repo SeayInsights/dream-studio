@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from core.verified_runs.pyfunctions import ChangeSet, FunctionInfo
+from core.verified_runs.pyfunctions import OCCURRENCE, ChangeSet, FunctionInfo
 
 MAX_SUMMARY = 400
 MIN_SUMMARY = 15
@@ -43,6 +43,15 @@ _STRATEGIES = {
 }
 _ORACLE_BUILTINS = frozenset(
     "sorted sum len abs min max reversed list set tuple any all round str int float bool range enumerate zip dict isinstance".split()
+)
+# Methods of the plain value types an expectation computes with. An attribute outside this set is refused: the
+# generated expectation may not reach a frame, a global, a code object or a module through ``gi_frame``,
+# ``f_globals`` and the like, which a "does not start with an underscore" rule lets through.
+_ORACLE_ATTRS = frozenset(
+    name
+    for kind in (str, bytes, list, tuple, dict, set, frozenset, int, float, complex)
+    for name in dir(kind)
+    if not name.startswith("_") and name not in ("format", "format_map")
 )
 _ORACLE_NODES = (
     ast.Expression,
@@ -402,6 +411,12 @@ def _expected_expression(
             )
         if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
             raise PropertyRejected("the expectation reaches a private or dunder attribute")
+    # After the loop, so a name the expectation should not use is reported as that, not as the attribute on it.
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr not in _ORACLE_ATTRS:
+            raise PropertyRejected(
+                f"the expectation uses the attribute {node.attr!r}, which is not a method of a plain value type"
+            )
     if (
         fn_node is not None
         and prop.kind == "equals"
@@ -446,6 +461,10 @@ def generate_property_test(prop: Property, target: FunctionInfo, source: str) ->
     if "." in target.qualname:
         raise PropertyRejected(
             "properties are generated for module-level functions; methods are not supported"
+        )
+    if OCCURRENCE in target.qualname:
+        raise PropertyRejected(
+            "the name is defined more than once in the module, so a property cannot say which definition it is about"
         )
     if prop.kind not in ("equals", "holds"):
         raise PropertyRejected(f"property kind {prop.kind!r} is not one of: equals, holds")
