@@ -12,6 +12,23 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 
+@pytest.fixture
+def catalog_reviewers(tmp_path, monkeypatch):
+    """Attach only the reviewer cards these CLI selection tests request."""
+    catalog = tmp_path / "catalog"
+    (catalog / "canonical" / "skills").mkdir(parents=True)
+    agents = catalog / "canonical" / "agents"
+    agents.mkdir()
+    (catalog / "packs.yaml").write_text("{}\n", encoding="utf-8")
+    for slug in ("review-finding-integrity", "review-boundary-semantics"):
+        (agents / f"{slug}.md").write_text(
+            f"---\nname: {slug}\ndescription: Test reviewer\nmodel: sonnet\n---\n\nReview the assigned lane.\n",
+            encoding="utf-8",
+        )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
+    return catalog
+
+
 def test_integrate_install_supports_new_tools(tmp_path, monkeypatch):
     """`ds integrate install codex --execute` writes AGENTS.md to the project root."""
     from interfaces.cli.ds import main as ds_main
@@ -21,7 +38,7 @@ def test_integrate_install_supports_new_tools(tmp_path, monkeypatch):
     assert rc == 0
     written = tmp_path / "AGENTS.md"
     assert written.is_file(), "codex install must write AGENTS.md to the project root"
-    assert "Pack-Based Routing" in written.read_text(encoding="utf-8")
+    assert "## Work Order Types" in written.read_text(encoding="utf-8")
 
 
 def test_install_requires_mode(tmp_path, monkeypatch):
@@ -42,7 +59,7 @@ def test_detect_all_includes_new_targets():
         assert expected in ids, f"detect_all missing {expected}"
 
 
-def test_install_agents_subset_via_the_real_cli(tmp_path, monkeypatch):
+def test_install_agents_subset_via_the_real_cli(tmp_path, monkeypatch, catalog_reviewers):
     """The actual gap an operator hit right after per-seat model shipped: installing
     codex and gemini_cli each gave all nine reviewers to both, with no way to split a
     mixed roster (some seats on one tool, some on another) between them. --agents is
@@ -71,7 +88,9 @@ def test_install_agents_subset_via_the_real_cli(tmp_path, monkeypatch):
     assert written == {"review-finding-integrity.toml", "review-boundary-semantics.toml"}
 
 
-def test_install_agents_subset_dry_run_reports_the_files_via_the_real_cli(tmp_path, monkeypatch):
+def test_install_agents_subset_dry_run_reports_the_files_via_the_real_cli(
+    tmp_path, monkeypatch, catalog_reviewers
+):
     import json
 
     from interfaces.cli.ds import main as ds_main
@@ -140,7 +159,9 @@ def test_install_scope_project_via_the_real_cli_matches_omitting_it(tmp_path, mo
     assert (tmp_path / "AGENTS.md").is_file()
 
 
-def test_install_agents_subset_on_claude_code_via_the_real_cli(tmp_path, monkeypatch):
+def test_install_agents_subset_on_claude_code_via_the_real_cli(
+    tmp_path, monkeypatch, catalog_reviewers
+):
     """claude_code's reviewers are installed by a separate, older path
     (ClaudeCodeInstaller) than codex/gemini_cli/cursor's -- --agents narrowed those
     three but silently did nothing here, so claude_code still got all nine regardless
@@ -165,9 +186,8 @@ def test_install_agents_subset_on_claude_code_via_the_real_cli(tmp_path, monkeyp
     agents_dir = tmp_path / ".claude" / "agents"
     reviewer_names = {p.name for p in agents_dir.glob("review-*.md")}
     assert reviewer_names == {"review-finding-integrity.md"}
-    # Domain specialists are a different bench --agents has never covered; at least
-    # one must still be present, proving the subset didn't silently narrow those too.
-    assert any(not p.name.startswith("review-") for p in agents_dir.glob("*.md"))
+    # Domain specialists are installed separately from the catalog.
+    assert not any(not p.name.startswith("review-") for p in agents_dir.glob("*.md"))
 
 
 def test_end_to_end(tmp_path, monkeypatch):

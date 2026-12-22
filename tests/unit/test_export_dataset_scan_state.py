@@ -335,8 +335,13 @@ def test_build_functions_take_the_attempt_coverage_per_name() -> None:
 
 
 def test_the_dashboard_doc_states_how_the_scan_store_is_read() -> None:
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
     doc = (
-        REPO_ROOT / "canonical" / "skills" / "security" / "modes" / "dashboard" / "examples.md"
+        catalog / "canonical" / "skills" / "security" / "modes" / "dashboard" / "examples.md"
     ).read_text(encoding="utf-8")
     flat = " ".join(doc.split())
     assert "only directories named `{date}` or `{date}-not-scanned` are attempts" in flat

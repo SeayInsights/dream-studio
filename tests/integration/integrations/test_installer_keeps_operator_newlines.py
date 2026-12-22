@@ -97,22 +97,22 @@ def test_a_second_install_changes_nothing(tmp_path: Path):
     assert (config_root / "CLAUDE.md").read_bytes() == first
 
 
-def test_projected_skill_files_stay_lf_even_next_to_crlf_operator_files(tmp_path: Path):
+def test_projected_hook_files_stay_lf_even_next_to_crlf_operator_files(tmp_path: Path):
     config_root = _install(tmp_path, {"CLAUDE.md": OPERATOR_MD.replace("\n", "\r\n").encode()})
-    skill = (config_root / "skills" / "ds-security" / "SKILL.md").read_bytes()
-    assert b"\r\n" not in skill
+    hook = (config_root / "hooks" / "dispatch" / "hooks.py").read_bytes()
+    assert b"\r\n" not in hook
 
 
 def test_a_projected_file_that_changed_is_rewritten_as_lf_whatever_it_held(tmp_path: Path):
     """The newline of the operator's own files is theirs to keep; a file the installer
     projects is its own, and comes back as the committed LF even over an edited CRLF copy."""
     config_root = _install(tmp_path, {})
-    skill = config_root / "skills" / "ds-security" / "templates" / "security" / "README.md"
-    skill.write_bytes(b"edited by someone\r\nwith windows line ends\r\n")
+    hook = config_root / "hooks" / "dispatch" / "hooks.py"
+    hook.write_bytes(b"edited by someone\r\nwith windows line ends\r\n")
     ClaudeCodeInstaller(
         config_root, "user", canonical_root=REPO_ROOT / "canonical", ds_home=tmp_path / "ds_home"
     ).install("execute")
-    data = skill.read_bytes()
+    data = hook.read_bytes()
     assert b"edited by someone" not in data and b"\r\n" not in data
 
 

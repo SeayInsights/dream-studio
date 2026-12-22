@@ -20,6 +20,8 @@ from integrations.installer.specialist_agents_target import (
 )
 from integrations.targets.registry import translate_model
 
+pytestmark = pytest.mark.usefixtures("reviewer_catalog")
+
 MD_FRONTMATTER_TOOLS = ("gemini_cli", "cursor")
 
 
@@ -78,14 +80,14 @@ def test_installer_rejects_dry_run_without_writing(tool_id, tmp_path):
 
 
 @pytest.mark.parametrize("tool_id", MD_FRONTMATTER_TOOLS)
-def test_dry_run_still_reports_which_files_it_would_write(tool_id, tmp_path):
+def test_dry_run_without_selection_does_not_offer_catalog_reviewers(tool_id, tmp_path):
     """A dry-run that reports only written: [] answers "did anything happen" (no) but
     not "what would happen" -- the actual question a dry-run exists to answer, and the
     one an operator ran --dry-run to get. Caught directly after this installer shipped:
     the real CLI's --dry-run gave a target_dir and an empty list, nothing else."""
     installer = SpecialistAgentsInstaller(tool_id, project_root=tmp_path, home=tmp_path)
     result = installer.install("dry_run")
-    assert set(result["files"]) == {f.name for f in reviewer_files()}
+    assert result["files"] == []
 
 
 @pytest.mark.parametrize("tool_id", MD_FRONTMATTER_TOOLS)
@@ -120,10 +122,15 @@ def test_agents_subset_with_an_unknown_name_raises_before_writing_anything(tool_
 
 
 @pytest.mark.parametrize("tool_id", MD_FRONTMATTER_TOOLS)
-def test_installer_writes_every_reviewer_with_its_model_translated(tool_id, tmp_path):
+def test_explicit_selection_writes_every_reviewer_with_its_model_translated(tool_id, tmp_path):
     # See the comment on test_installer_rejects_dry_run_without_writing: home=tmp_path
     # is required for every tool here, not just the ones whose scope currently needs it.
-    installer = SpecialistAgentsInstaller(tool_id, project_root=tmp_path, home=tmp_path)
+    installer = SpecialistAgentsInstaller(
+        tool_id,
+        project_root=tmp_path,
+        home=tmp_path,
+        agents=[f.stem for f in reviewer_files()],
+    )
     result = installer.install("execute")
 
     files = reviewer_files()
@@ -190,17 +197,16 @@ def test_an_unfiltered_install_includes_the_project_root_s_own_seat(tool_id, tmp
     result = installer.install("execute")
 
     assert "review-pci-scope.md" in result["written"]
-    assert set(result["written"]) == {f.name for f in reviewer_files()} | {"review-pci-scope.md"}
+    assert set(result["written"]) == {"review-pci-scope.md"}
 
 
 @pytest.mark.parametrize("tool_id", MD_FRONTMATTER_TOOLS)
-def test_a_project_root_with_no_marker_installs_only_the_ds_bench(tool_id, tmp_path):
-    """The composition is additive, not automatic-everywhere: a project_root with no
-    marker installs exactly what it always did, nothing more."""
+def test_a_project_root_with_no_marker_installs_no_catalog_reviewers(tool_id, tmp_path):
+    """Attaching the catalog alone does not select its reviewer agents."""
     installer = SpecialistAgentsInstaller(tool_id, project_root=tmp_path, home=tmp_path)
     result = installer.install("execute")
 
-    assert set(result["written"]) == {f.name for f in reviewer_files()}
+    assert result["written"] == []
 
 
 @pytest.mark.parametrize("tool_id", MD_FRONTMATTER_TOOLS)

@@ -25,9 +25,7 @@ def test_plan_available_when_canonical_readable(tmp_path, ds_home):
     config_root = tmp_path / ".claude"
     config_root.mkdir()
     canonical_root = tmp_path / "canonical"
-    skill_dir = canonical_root / "skills" / "ds-bootstrap"
-    skill_dir.mkdir(parents=True)
-    (skill_dir / "SKILL.md").write_text("# Bootstrap", encoding="utf-8")
+    (canonical_root / "workflows").mkdir(parents=True)
 
     result = doctor("claude_code", config_root, ds_home=ds_home, canonical_root=canonical_root)
     assert result["state"] == IntegrationState.PLAN_AVAILABLE.value

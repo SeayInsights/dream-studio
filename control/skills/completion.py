@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from datetime import datetime, UTC
 from pathlib import Path
 
@@ -13,11 +12,8 @@ try:
 except ImportError:
     _yaml = None  # type: ignore[assignment]
 
-# Add project root to path for canonical imports
-PROJECT_ROOT = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
-
 from core.config import paths
+from core.config.catalog import content_root
 
 # Import event emission bridge for dual-write pattern
 try:
@@ -61,15 +57,6 @@ def _get_bridge():
             return None
     return _bridge_instance
 
-
-PACK_SKILL_DIRS: dict[str, str] = {
-    "ds-core": "canonical/skills/core/modes",
-    "ds-quality": "canonical/skills/quality/modes",
-    "ds-security": "canonical/skills/security/modes",
-    "ds-analyze": "canonical/skills/analyze/modes",
-    "ds-domains": "canonical/skills/domains/modes",
-    "ds-setup": "canonical/skills/setup/modes",
-}
 
 UI_EXTENSIONS = {".tsx", ".vue", ".svelte", ".astro", ".css", ".scss", ".jsx"}
 
@@ -293,17 +280,36 @@ def locate_skill_dir(skill_full: str, args_text: str, plugin_root: Path) -> Path
     pack_prefix = skill_full
     mode_name = args_text.split()[0] if args_text else ""
 
-    if pack_prefix in PACK_SKILL_DIRS and mode_name:
-        candidate = plugin_root / PACK_SKILL_DIRS[pack_prefix] / mode_name
-        if (candidate / "config.yml").exists() or (candidate / "SKILL.md").exists():
-            return candidate
+    catalog = content_root(paths.code_root())
+    if catalog is not None:
+        from core.skills.queries import _load_packs
 
-    if pack_prefix in PACK_SKILL_DIRS and not mode_name:
-        modes_dir = plugin_root / PACK_SKILL_DIRS[pack_prefix]
-        if modes_dir.is_dir():
-            for d in sorted(modes_dir.iterdir()):
-                if (d / "config.yml").exists() or (d / "SKILL.md").exists():
-                    return d
+        for key, spec in (_load_packs(paths.code_root()).get("packs") or {}).items():
+            if not isinstance(spec, dict):
+                continue
+            skill_id = str(spec.get("skill") or key)
+            if not skill_id.startswith("ds-"):
+                skill_id = f"ds-{skill_id}"
+            if pack_prefix not in {key, skill_id}:
+                continue
+            if mode_name and mode_name not in (spec.get("modes") or []):
+                return None
+            modes_dir = catalog / (spec.get("skill_path") or f"canonical/skills/{key}") / "modes"
+            candidates = (
+                [modes_dir / mode_name]
+                if mode_name
+                else sorted(modes_dir.iterdir()) if modes_dir.is_dir() else []
+            )
+            for candidate in candidates:
+                if (candidate / "config.yml").exists() or (candidate / "SKILL.md").exists():
+                    return candidate
+            break
+
+    # A standalone catalog plugin may supply its projected skill tree directly.
+    projected = plugin_root / "skills" / pack_prefix / "modes"
+    candidate = projected / mode_name if mode_name else projected
+    if mode_name and ((candidate / "config.yml").exists() or (candidate / "SKILL.md").exists()):
+        return candidate
 
     return None
 

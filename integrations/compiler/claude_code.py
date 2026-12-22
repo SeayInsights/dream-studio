@@ -116,6 +116,9 @@ def _build_routing_table(
         raw = packs_yaml_path.read_text(encoding="utf-8")
         data = _yaml.safe_load(raw)
     except (OSError, Exception) as exc:
+        if packs_yaml_path == _PACKS_YAML and not packs_yaml_path.is_file():
+            # An installed Studio app may deliberately have no optional catalog.
+            return _empty_routing_table()
         warnings.warn(f"Cannot read packs.yaml: {exc}; routing table will be empty", stacklevel=2)
         return _empty_routing_table()
 
@@ -126,7 +129,7 @@ def _build_routing_table(
     header = (
         "### Pack-Based Routing\n\n"
         "Each pack is one skill with modes. Use the host tool's skill invocation when "
-        "available. Without one, read `dist/plugin/skills/ds-<pack>/SKILL.md` and its "
+        "available. Without one, read the installed catalog's `ds-<pack>/SKILL.md` and its "
         "selected mode instructions. If the user's message matches a keyword, invoke "
         "that pack and mode.\n\n"
         "| Pack | Skill | Mode keywords |\n"
@@ -159,30 +162,9 @@ def _build_routing_table(
 
         rows.append(f"| {display_name} | `{skill_id}` | {keyword_parts} |")
 
-    # COMMAND TRIGGERS BELONG IN THE TABLE TOO. Lifecycle work is commands, so some
-    # phrases reach a `ds` command rather than a skill. Leaving them out would make the
-    # routing table quietly wrong in the direction that matters: an agent reading it would
-    # conclude `resume:` routes nowhere, when the hook routes it to `ds project state`.
-    command_rows: list[str] = []
-    for spec in data.get("command_triggers", []) or []:
-        if not isinstance(spec, dict):
-            continue
-        command = str(spec.get("command") or "").strip()
-        triggers = [t for t in (spec.get("triggers") or []) if isinstance(t, str)]
-        if not command or not triggers:
-            continue
-        command_rows.append(f"| `{command}` | {', '.join(triggers)} |")
+    from core.skills.command_triggers import command_routing_table
 
-    table = header + "\n".join(rows) + "\n"
-    if command_rows:
-        table += (
-            "\n### Command Routing\n\n"
-            "These keywords reach a `ds` command, not a skill. Run the command; there is no "
-            "Skill to invoke.\n\n"
-            "| Command | Keywords |\n"
-            "|---------|----------|\n" + "\n".join(command_rows) + "\n"
-        )
-    return table
+    return header + "\n".join(rows) + "\n\n" + command_routing_table()
 
 
 def _read_mode_triggers(
@@ -302,8 +284,18 @@ def synthesize_skill_frontmatter(
     except ImportError:
         return None
 
-    canonical_root = canonical_root or (_REPO_ROOT / "canonical")
-    packs_yaml_path = packs_yaml_path or _PACKS_YAML
+    if canonical_root is None:
+        from core.config.catalog import content_root
+
+        source = content_root(_REPO_ROOT)
+        if source is None:
+            return None
+        canonical_root = source / "canonical"
+    packs_yaml_path = packs_yaml_path or (
+        canonical_root.parent / "packs.yaml"
+        if (canonical_root.parent / "packs.yaml").is_file()
+        else _PACKS_YAML
+    )
 
     try:
         data = _yaml.safe_load(packs_yaml_path.read_text(encoding="utf-8"))
@@ -371,10 +363,12 @@ def synthesize_skill_frontmatter(
 
 
 def _empty_routing_table() -> str:
+    from core.skills.command_triggers import command_routing_table
+
     return (
         "### Pack-Based Routing\n\n"
         "| Pack | Skill | Mode keywords |\n"
-        "|------|-------|---------------|\n"
+        "|------|-------|---------------|\n\n" + command_routing_table()
     )
 
 
@@ -534,6 +528,8 @@ def compile_pack(
     canonical_root: Path | None = None,
     db_path: Path | None = None,
     include_experimental: bool = False,
+    *,
+    include_catalog_routing: bool = True,
 ) -> dict[str, Any]:
     """Read canonical/ and produce the Claude Code integration pack.
 
@@ -562,18 +558,31 @@ def compile_pack(
 
     Raises FileNotFoundError if canonical/skills/ds-bootstrap/SKILL.md is missing.
     """
-    root = canonical_root if canonical_root is not None else _REPO_ROOT / "canonical"
+    if canonical_root is None:
+        from core.config.catalog import content_root
+
+        source = content_root(_REPO_ROOT)
+        root = source / "canonical" if source is not None else _REPO_ROOT / "canonical"
+        has_catalog = source is not None
+    else:
+        root = canonical_root
+        has_catalog = True
+    packs_path = (
+        root.parent / "packs.yaml" if (root.parent / "packs.yaml").is_file() else _PACKS_YAML
+    )
 
     skill_md_path = root / "skills" / "ds-bootstrap" / "SKILL.md"
-    if not skill_md_path.is_file():
+    if has_catalog and include_catalog_routing and not skill_md_path.is_file():
         raise FileNotFoundError(
             f"canonical/skills/ds-bootstrap/SKILL.md not found at {skill_md_path}"
         )
-    skill_md_content = skill_md_path.read_text(encoding="utf-8")
+    skill_md_content = (
+        skill_md_path.read_text(encoding="utf-8") if skill_md_path.is_file() else None
+    )
     claude_md_content = _build_claude_md(
         _ADAPTER_PROJECTION,
         canonical_root=root,
-        packs_yaml_path=_PACKS_YAML,
+        packs_yaml_path=packs_path,
     )
 
     hooks_template = _load_hooks_template()
@@ -581,21 +590,36 @@ def compile_pack(
     # Phase 20: ship the generated universal AGENTS.md alongside CLAUDE.md so the
     # `@AGENTS.md` import in the installed CLAUDE.md resolves. Lazy import avoids a
     # module-load cycle (agents_md imports _build_routing_table from this module).
-    try:
-        from integrations.compiler.agents_md import build_agents_md
+    if has_catalog:
+        try:
+            from integrations.compiler.agents_md import build_agents_md
 
-        agents_md_content = build_agents_md(canonical_root=root, packs_yaml_path=_PACKS_YAML)
-    except Exception as exc:  # pragma: no cover - generation must not break installs
-        import logging as _logging
+            agents_md_content = build_agents_md(
+                canonical_root=root,
+                packs_yaml_path=packs_path,
+                include_catalog_routing=include_catalog_routing,
+            )
+        except Exception as exc:  # pragma: no cover - generation must not break installs
+            import logging as _logging
 
-        _logging.getLogger(__name__).warning("AGENTS.md generation failed (non-blocking): %s", exc)
-        agents_md_content = ""
+            _logging.getLogger(__name__).warning(
+                "AGENTS.md generation failed (non-blocking): %s", exc
+            )
+            agents_md_content = ""
+    else:
+        from core.skills.command_triggers import command_routing_table
+
+        agents_md_content = (
+            "# Dream Studio\n\nNo agent or skill catalog is attached. "
+            "Use the `ds` CLI for project state, verification, and evidence.\n\n"
+            + command_routing_table()
+        )
 
     pack: dict[str, Any] = {
         "tool": "claude_code",
         "canonical_root": str(root),
         "files": {
-            "skills/ds-bootstrap/SKILL.md": skill_md_content,
+            **({"skills/ds-bootstrap/SKILL.md": skill_md_content} if skill_md_content else {}),
             "CLAUDE.md": claude_md_content,
             "AGENTS.md": agents_md_content,
         },

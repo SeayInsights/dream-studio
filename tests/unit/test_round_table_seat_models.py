@@ -27,7 +27,7 @@ def _lanes() -> list[dict]:
 def test_every_lane_declares_a_model():
     """Guards the registry directly, independent of the gate that also checks it --
     two readings of the same fact, not one."""
-    from integrations.compiler.agents import ALLOWED_MODEL_ALIASES
+    from core.config.seat_providers import ALLOWED_MODEL_ALIASES
 
     lanes = _lanes()
     assert lanes, "no lanes found -- has the registry been truncated?"

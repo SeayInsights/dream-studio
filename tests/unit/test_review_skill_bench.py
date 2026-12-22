@@ -12,8 +12,28 @@ These hold the listing to the registry and hold the gate to the listing.
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
 from core.gates import generated_artifacts
 from integrations.compiler import review_skill
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def review_card(monkeypatch):
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
+    card = catalog / "canonical/skills/core/modes/review/SKILL.md"
+    assert card.is_file()
+    monkeypatch.setattr(review_skill, "SKILL", card)
+    return card
+
 
 #: The seats the stale listing still named. Kept as the regression, not as a list of
 #: forbidden words: if the registry ever re-seats one of these, the first test below
@@ -55,7 +75,7 @@ def test_every_registry_lane_is_named_and_no_other():
     assert named == ids, f"listed but not in the registry: {sorted(named - ids)}"
 
 
-def test_the_retired_seats_are_gone_from_the_skill():
+def test_the_retired_seats_are_gone_from_the_skill(review_card):
     """The regression itself: the listing a reviewer was told to convene named seats that
     no longer exist."""
     live = {str(lane.get("seat")) for lane in _registry()}
@@ -68,12 +88,12 @@ def test_the_retired_seats_are_gone_from_the_skill():
         assert seat not in block, f"the skill still lists the retired seat {seat!r}"
 
 
-def test_the_committed_skill_is_fresh():
+def test_the_committed_skill_is_fresh(review_card):
     ok, detail = review_skill.check()
     assert ok, f"{detail} -- run `py -m integrations.compiler.review_skill --write`"
 
 
-def test_a_hand_edit_to_the_listing_is_caught(tmp_path, monkeypatch):
+def test_a_hand_edit_to_the_listing_is_caught(tmp_path, monkeypatch, review_card):
     """A check that passes on a drifted file is the defect this replaces, so drift is
     manufactured and the check must refuse it."""
     stale = tmp_path / "SKILL.md"
@@ -94,8 +114,7 @@ def test_missing_markers_are_reported_not_passed(tmp_path, monkeypatch):
     assert not ok
 
 
-def test_the_gate_runs_this_check():
-    """A generator the gate does not call is a correct check wired to nothing -- which is
-    exactly how the listing drifted while claiming to be generated."""
+def test_studio_gate_does_not_claim_to_generate_catalog_skill():
+    """Studio cannot gate a catalog-owned file as one of its own artifacts."""
     names = [name for name, _cmd, _check in generated_artifacts.ARTIFACTS]
-    assert any("review/SKILL.md" in name for name in names), names
+    assert not any("review/SKILL.md" in name for name in names), names

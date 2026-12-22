@@ -556,9 +556,15 @@ class TestCapabilityValidator:
         with patch(
             "core.expansion.validation.CapabilityValidator._read_baseline", return_value=0.85
         ):
-            with patch("core.eval.runner.EvalRunner") as MockRunner:
-                MockRunner.return_value.run_case.return_value = mock_result
-                result = validator.validate(ext_id)
+            # This case isolates the evaluator verdict. Catalog comparison is
+            # exercised separately and requires an explicitly attached catalog.
+            with patch(
+                "core.expansion.disambiguation.load_canonical_descriptions",
+                return_value=[],
+            ):
+                with patch("core.eval.runner.EvalRunner") as MockRunner:
+                    MockRunner.return_value.run_case.return_value = mock_result
+                    result = validator.validate(ext_id)
 
         assert result.success
         assert result.current_eval_score == 0.88

@@ -94,15 +94,12 @@ _TRUST_KEYS = frozenset({"exempt_from_verification"})
 
 
 def default_manifest_path() -> Path:
-    """The ``packs.yaml`` of the running checkout or installed app.
-
-    ``code_root()`` is the one place the code location is resolved: the repository root in a
-    checkout, the site-packages directory in an installed app, whose wheel ships ``packs.yaml``
-    at the same relative path (pyproject's shipped-root-data).
-    """
+    """The optional catalog manifest, or an absent sentinel under Studio's code root."""
+    from core.config.catalog import content_root
     from core.config.paths import code_root
 
-    return code_root() / MANIFEST_NAME
+    studio = code_root()
+    return (content_root(studio) or studio) / MANIFEST_NAME
 
 
 def default_trust_path(home: str | None = None) -> Path:
@@ -387,6 +384,8 @@ def read_pack_work_order_types(
     None the operator's trust file (``trust_path``, default ``<home>/pack-trust.yaml``) is read.
     """
     path = Path(packs_yaml_path) if packs_yaml_path is not None else default_manifest_path()
+    if packs_yaml_path is None and not path.exists():
+        return ()
     entries = _declarations(path, _read(path))
     # Only read the operator's trust file when something needs it: a manifest that declares no
     # exemption must not fail because an unrelated trust file is malformed.
@@ -436,7 +435,7 @@ def load_pack_work_order_types(
     idempotent entry point.
     """
     path = Path(packs_yaml_path) if packs_yaml_path is not None else default_manifest_path()
-    built = read_pack_work_order_types(path, trust_path=trust_path, trusted=trusted)
+    built = read_pack_work_order_types(packs_yaml_path, trust_path=trust_path, trusted=trusted)
     with type_registry.loading():
         registered: list[WorkOrderType] = []
         for declared in built:

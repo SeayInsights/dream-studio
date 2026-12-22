@@ -24,6 +24,21 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
+def minimal_skill_catalog(tmp_path, monkeypatch):
+    """Exercise Studio's artifact seeding with optional, separately owned skill cards."""
+    catalog = tmp_path / "catalog"
+    for pack, mode in (("website", "critique"), ("security", "scan")):
+        card = catalog / "canonical" / "skills" / pack / "modes" / mode / "SKILL.md"
+        card.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text(f"# {pack}:{mode}\n", encoding="utf-8")
+    (catalog / "packs.yaml").write_text(
+        "packs:\n  website:\n    modes: [critique]\n  security:\n    modes: [scan]\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
+
+
+@pytest.fixture
 def db_home(tmp_path):
     db_path = tmp_path / "state" / "studio.db"
     db_path.parent.mkdir(parents=True)
@@ -238,7 +253,9 @@ def test_design_critique_gate_fails_when_score_pending(db_home, tmp_path, monkey
 # ── 11. skill invoke website:critique --work-order writes artifact template ───
 
 
-def test_skill_invoke_critique_writes_artifact_template(tmp_path, monkeypatch):
+def test_skill_invoke_critique_writes_artifact_template(
+    tmp_path, monkeypatch, minimal_skill_catalog
+):
     monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "spool-root"))
     planning_root = tmp_path / ".planning"
     rc = main(
@@ -265,7 +282,9 @@ def test_skill_invoke_critique_writes_artifact_template(tmp_path, monkeypatch):
 # ── 12. skill invoke security:scan --work-order writes artifact template ──────
 
 
-def test_skill_invoke_security_scan_writes_artifact_template(tmp_path, monkeypatch):
+def test_skill_invoke_security_scan_writes_artifact_template(
+    tmp_path, monkeypatch, minimal_skill_catalog
+):
     monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "spool-root"))
     planning_root = tmp_path / ".planning"
     rc = main(

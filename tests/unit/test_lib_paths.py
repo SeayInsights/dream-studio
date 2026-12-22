@@ -23,10 +23,10 @@ def no_ambient_claude_identity(monkeypatch):
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
 
 
-# ── plugin_root: RuntimeError when no markers found (line 39) ─────────────
+# ── plugin_root: code root remains valid without a catalog ─────────────
 
 
-def test_plugin_root_raises_when_no_markers(monkeypatch):
+def test_plugin_root_uses_code_root_when_no_markers(monkeypatch):
     monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
     orig_is_file = Path.is_file
     orig_is_dir = Path.is_dir
@@ -45,8 +45,7 @@ def test_plugin_root_raises_when_no_markers(monkeypatch):
 
     monkeypatch.setattr(Path, "is_file", no_plugin_json)
     monkeypatch.setattr(Path, "is_dir", no_skills_or_rules)
-    with pytest.raises(RuntimeError, match="Could not locate plugin root"):
-        lp.plugin_root()
+    assert lp.plugin_root() == lp.code_root()
 
 
 # ── plugin_version: exception returns "unknown" (lines 54-56) ─────────────

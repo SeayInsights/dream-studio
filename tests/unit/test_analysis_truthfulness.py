@@ -84,7 +84,12 @@ def test_architecture_audit_returns_report_without_writing_deleted_tables(
 
 
 def test_intelligence_skill_advertises_only_implemented_modes():
-    mode_dir = Path(__file__).resolve().parents[2] / "canonical/skills/analyze/modes/intelligence"
+    from core.config.catalog import content_root
+
+    catalog = content_root(Path(__file__).resolve().parents[2])
+    if catalog is None:
+        pytest.skip("analyze guidance requires the optional agent and skill catalog")
+    mode_dir = catalog / "canonical/skills/analyze/modes/intelligence"
     guidance = "\n".join(
         path.read_text(encoding="utf-8")
         for path in (

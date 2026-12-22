@@ -252,13 +252,21 @@ def _mcp_client_identity(name="fulcrum", capabilities=("work_order:task_mutate",
 
 
 @pytest.fixture
-def dispatched(bootstrapped_home):
-    """bootstrapped_home's work order, with a real dispatch round recorded against
-    this repo's own registry -- review-finding-integrity really does own
-    evidence-referee, so record_dispatch's ownership check passes for real, not via a
-    fake ownership map. Returns (home, reviewer, credential)."""
+def dispatched(bootstrapped_home, tmp_path, monkeypatch):
+    """A real round with the reviewer card supplied by an attached catalog."""
     from core.installed_runtime import resolve_installed_runtime_paths
     from core.work_orders.review_answers import record_dispatch
+
+    catalog = tmp_path / "catalog"
+    (catalog / "canonical" / "skills").mkdir(parents=True)
+    agents = catalog / "canonical" / "agents"
+    agents.mkdir()
+    (agents / "review-finding-integrity.md").write_text(
+        "---\nname: review-finding-integrity\nmodel: sonnet\n---\n# Finding integrity\n",
+        encoding="utf-8",
+    )
+    (catalog / "packs.yaml").write_text("schema_version: 2\npacks: {}\n", encoding="utf-8")
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
 
     db_path = resolve_installed_runtime_paths(dream_studio_home=bootstrapped_home).sqlite_path
     doc = record_dispatch(

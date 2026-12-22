@@ -24,14 +24,46 @@ def config_root(tmp_path):
     return cr
 
 
-def test_plan_includes_skill_md_create(config_root, canonical_root, ds_home):
+def test_standalone_studio_install_plans_no_catalog_content(config_root, ds_home, monkeypatch):
+    monkeypatch.setattr("core.config.catalog.content_root", lambda _root: None)
+    plan = ClaudeCodeInstaller(config_root, "user", ds_home=ds_home).plan()
+    assert not any("skills" in op.target.parts or "agents" in op.target.parts for op in plan.ops)
+
+
+def test_attached_catalog_does_not_auto_install_or_advertise_roles(
+    config_root, ds_home, tmp_path, monkeypatch
+):
+    catalog = tmp_path / "catalog"
+    skill = catalog / "canonical" / "skills" / "project-management"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("# Project management\n", encoding="utf-8")
+    agents = catalog / "canonical" / "agents"
+    agents.mkdir()
+    (agents / "project-manager.md").write_text("# Project manager\n", encoding="utf-8")
+    (catalog / "packs.yaml").write_text(
+        "schema_version: 2\npacks:\n  project-management:\n"
+        "    skill: project-management\n    modes: [plan]\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
+    installer = ClaudeCodeInstaller(config_root, "user", ds_home=ds_home, hook_mode="module")
+    plan = installer.plan()
+    assert not any("skills" in op.target.parts or "agents" in op.target.parts for op in plan.ops)
+    projection = next(op.source_content for op in plan.ops if op.target.name == "AGENTS.md")
+    assert "ds-project-management" not in projection
+    assert "## Gate Definitions" in projection
+    installer.install("execute")
+    assert not (config_root / "skills").exists()
+    assert not (config_root / "agents").exists()
+
+
+def test_plan_does_not_copy_catalog_skill(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     plan = installer.plan()
     ops = {op.target.name: op for op in plan.ops}
-    assert "SKILL.md" in ops
-    assert ops["SKILL.md"].op == "create"
+    assert "SKILL.md" not in ops
 
 
 def test_plan_includes_settings_json_merge(config_root, canonical_root, ds_home):
@@ -84,15 +116,14 @@ def test_dry_run_writes_nothing(config_root, canonical_root, ds_home):
     assert not skill_target.exists()
 
 
-def test_execute_writes_skill_md(config_root, canonical_root, ds_home):
+def test_execute_does_not_copy_catalog_skill(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     result = installer.install("execute")
     assert result["mode"] == "execute"
     skill_md = config_root / "skills" / "ds-bootstrap" / "SKILL.md"
-    assert skill_md.exists()
-    assert "ds-bootstrap" in skill_md.read_text(encoding="utf-8")
+    assert not skill_md.exists()
 
 
 def test_execute_writes_settings_json(config_root, canonical_root, ds_home):
@@ -173,9 +204,7 @@ def _seed_prior_manifest_with_orphan(config_root, ds_home, orphan_path):
     write_manifest("claude_code", manifest, ds_home)
 
 
-def test_plan_prunes_orphaned_skill_file_no_longer_in_canonical(
-    config_root, canonical_root, ds_home
-):
+def test_plan_does_not_prune_catalog_skill_file(config_root, canonical_root, ds_home):
     orphan = config_root / "skills" / "ds-quality" / "modes" / "database" / "SKILL.md"
     _seed_prior_manifest_with_orphan(config_root, ds_home, orphan)
     installer = ClaudeCodeInstaller(
@@ -183,7 +212,7 @@ def test_plan_prunes_orphaned_skill_file_no_longer_in_canonical(
     )
     plan = installer.plan()
     delete_targets = {str(op.target) for op in plan.ops if op.op == "delete"}
-    assert str(orphan) in delete_targets
+    assert str(orphan) not in delete_targets
 
 
 def test_plan_does_not_prune_a_skill_file_canonical_still_produces(
@@ -200,29 +229,29 @@ def test_plan_does_not_prune_a_skill_file_canonical_still_produces(
     assert str(bootstrap_skill_md) not in delete_targets
 
 
-def test_execute_removes_orphaned_skill_file_and_backs_it_up(config_root, canonical_root, ds_home):
+def test_execute_preserves_catalog_skill_file(config_root, canonical_root, ds_home):
     orphan = config_root / "skills" / "ds-quality" / "modes" / "database" / "SKILL.md"
     _seed_prior_manifest_with_orphan(config_root, ds_home, orphan)
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     result = installer.install("execute")
-    assert not orphan.exists()
-    assert result["skills"]["files_removed"] == 1
+    assert orphan.read_text(encoding="utf-8") == "STALE PRE-MOVE CONTENT"
+    assert result["skills"]["files_removed"] == 0
     backup_dir = ds_home / "backups" / "claude_code"
     backups = list(backup_dir.rglob("SKILL.md*.bak")) if backup_dir.exists() else []
-    assert any(b.read_text(encoding="utf-8") == "STALE PRE-MOVE CONTENT" for b in backups)
+    assert not backups
 
 
-def test_execute_prunes_now_empty_orphan_directories(config_root, canonical_root, ds_home):
+def test_execute_preserves_catalog_skill_directories(config_root, canonical_root, ds_home):
     orphan = config_root / "skills" / "ds-quality" / "modes" / "database" / "SKILL.md"
     _seed_prior_manifest_with_orphan(config_root, ds_home, orphan)
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     installer.install("execute")
-    assert not orphan.parent.exists()
-    assert not (config_root / "skills" / "ds-quality").exists()
+    assert orphan.parent.exists()
+    assert (config_root / "skills" / "ds-quality").exists()
     assert (config_root / "skills").exists()
 
 
@@ -373,12 +402,32 @@ def test_execute_writes_the_project_seat_into_the_agents_dir(
 # reviewers regardless. Caught by an operator diffing --agents' real behavior across
 # tools (codex correctly narrowed; claude_code silently didn't).
 #
-# canonical_root is omitted here (real repo canonical/agents/), not the bare-bones
-# fixture the tests above use, because there is nothing to filter otherwise -- this
-# still writes only into config_root=tmp_path, never into a real ~/.claude/.
+# The attached catalog fixture carries one reviewer and domain specialist. The
+# subset behavior is independent of the repository's optional catalog install.
 
 
-def test_agents_subset_installs_only_that_reviewer_on_claude_code(config_root, ds_home):
+@pytest.fixture
+def reviewer_catalog(tmp_path, monkeypatch):
+    catalog = tmp_path / "catalog"
+    canonical = catalog / "canonical"
+    skill = canonical / "skills" / "ds-bootstrap"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("# Bootstrap\n", encoding="utf-8")
+    agents = canonical / "agents"
+    agents.mkdir()
+    (agents / "review-finding-integrity.md").write_text(
+        "---\nname: review-finding-integrity\nmodel: sonnet\n---\n# Finding integrity\n",
+        encoding="utf-8",
+    )
+    (agents / "accessibility-expert.md").write_text("# Accessibility expert\n", encoding="utf-8")
+    (catalog / "packs.yaml").write_text("schema_version: 2\npacks: {}\n", encoding="utf-8")
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
+    return canonical
+
+
+def test_agents_subset_installs_only_that_reviewer_on_claude_code(
+    config_root, ds_home, reviewer_catalog
+):
     installer = ClaudeCodeInstaller(
         config_root, "user", ds_home=ds_home, agents=["Finding integrity"]
     )
@@ -387,10 +436,10 @@ def test_agents_subset_installs_only_that_reviewer_on_claude_code(config_root, d
     assert reviewer_names == {"review-finding-integrity.md"}
 
 
-def test_agents_subset_leaves_domain_specialists_untouched_on_claude_code(config_root, ds_home):
-    """--agents has only ever meant "the round table's reviewers" -- Dream Studio's
-    domain specialists (accessibility-expert.md and friends) are a different bench
-    with no subset concept, and must keep installing in full."""
+def test_agents_subset_does_not_install_catalog_domain_specialists(
+    config_root, ds_home, reviewer_catalog
+):
+    """Selecting a reviewer does not silently select unrelated catalog agents."""
     installer_full = ClaudeCodeInstaller(config_root, "user", ds_home=ds_home)
     full_plan = installer_full.plan()
     domain_specialist_names = {
@@ -398,7 +447,7 @@ def test_agents_subset_leaves_domain_specialists_untouched_on_claude_code(config
         for op in full_plan.ops
         if "agents" in op.target.parts and not op.target.name.startswith("review-")
     }
-    assert domain_specialist_names, "fixture guard: no domain specialists found to compare against"
+    assert domain_specialist_names == set()
 
     installer_subset = ClaudeCodeInstaller(
         config_root, "user", ds_home=ds_home, agents=["Finding integrity"]
@@ -409,7 +458,7 @@ def test_agents_subset_leaves_domain_specialists_untouched_on_claude_code(config
         for op in subset_plan.ops
         if "agents" in op.target.parts and not op.target.name.startswith("review-")
     }
-    assert subset_domain_names == domain_specialist_names
+    assert subset_domain_names == set()
 
 
 def test_agents_subset_can_also_name_a_project_seat_on_claude_code(
