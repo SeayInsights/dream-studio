@@ -29,3 +29,12 @@ def content_root(studio_root: Path) -> Path | None:
         return catalog_root()
 
     return None
+
+
+def catalog_path(root: Path, relative_path: Path) -> Path:
+    """Resolve a catalog file without allowing metadata to read outside the catalog."""
+    resolved_root = root.resolve()
+    resolved_path = (resolved_root / relative_path).resolve()
+    if not resolved_path.is_relative_to(resolved_root):
+        raise ValueError("Catalog path escapes the catalog root")
+    return resolved_path

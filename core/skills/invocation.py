@@ -43,7 +43,7 @@ from typing import Any
 
 from core.event_store.studio_db import _connect
 from core.skills.queries import _load_packs
-from core.config.catalog import content_root
+from core.config.catalog import catalog_path, content_root
 
 _SKILL_SPECIFIER_RE = re.compile(r"^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$")
 
@@ -132,10 +132,16 @@ def load_skill_content(
         return {"ok": False, "error": unknown, "specifier": specifier}
 
     skill_path_key = packs[pack].get("skill_path")
-    if skill_path_key:
-        skill_md = content_source / skill_path_key / "modes" / mode / "SKILL.md"
-    else:
-        skill_md = content_source / "canonical" / "skills" / pack / "modes" / mode / "SKILL.md"
+    relative = (
+        (Path(skill_path_key) if skill_path_key else Path("canonical/skills") / pack)
+        / "modes"
+        / mode
+        / "SKILL.md"
+    )
+    try:
+        skill_md = catalog_path(content_source, relative)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc), "specifier": specifier}
 
     if not skill_md.is_file():
         return {
