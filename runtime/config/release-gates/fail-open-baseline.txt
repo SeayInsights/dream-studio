@@ -167,11 +167,8 @@ core/config/hookq.py|130|bare-except-pass
 core/config/hookq.py|136|bare-except-pass
 core/config/hookq.py|80|falsy-return
 core/config/hookq.py|97|falsy-return
-core/config/paths.py|319|falsy-return
-core/config/paths.py|384|bare-except-pass
-core/config/paths.py|422|bare-except-pass
-core/config/paths.py|424|bare-except-pass
-core/config/paths.py|83|bare-except-pass
+core/config/paths.py|320|falsy-return
+core/config/paths.py|375|bare-except-pass
 core/config/platform.py|145|bare-except-pass
 core/config/retention.py|206|falsy-return
 core/config/retention.py|230|falsy-return
@@ -662,7 +659,7 @@ interfaces/cli/pulse_collector.py|554|bare-except-pass
 interfaces/cli/pulse_collector.py|577|bare-except-pass
 interfaces/cli/pulse_collector.py|719|falsy-return
 interfaces/cli/pulse_collector.py|76|falsy-return
-interfaces/cli/pulse_collector.py|786|bare-except-pass
+interfaces/cli/pulse_collector.py|785|bare-except-pass
 interfaces/cli/resume_from_handoff.py|120|falsy-return
 interfaces/cli/resume_from_handoff.py|153|falsy-return
 interfaces/cli/resume_from_handoff.py|173|falsy-return

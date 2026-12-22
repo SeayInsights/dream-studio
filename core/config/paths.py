@@ -72,17 +72,18 @@ def plugin_root() -> Path:
     return code_root()
 
 
-def plugin_version() -> str:
-    """Return the plugin version string from plugin.json, or 'unknown'."""
+def studio_version() -> str:
+    """Return the running Studio app version from its shipped VERSION file."""
     try:
-        manifest = plugin_root() / ".claude-plugin" / "plugin.json"
-        if manifest.is_file():
-            import json as _json
+        version = (code_root() / "VERSION").read_text(encoding="utf-8").strip()
+        return version or "unknown"
+    except OSError:
+        return "unknown"
 
-            return str(_json.loads(manifest.read_text(encoding="utf-8")).get("version", "unknown"))
-    except Exception:
-        pass
-    return "unknown"
+
+def plugin_version() -> str:
+    """Compatibility alias for callers that used the former Claude plugin version."""
+    return studio_version()
 
 
 def home_dir() -> Path:
@@ -341,12 +342,7 @@ def check_for_update() -> None:
             return
         sentinel.write_text("", encoding="utf-8")
 
-        try:
-            manifest = plugin_root() / ".claude-plugin" / "plugin.json"
-            repo_url = _json.loads(manifest.read_text(encoding="utf-8")).get("repository", "")
-            repo = repo_url.rstrip("/").removeprefix("https://github.com/")
-        except Exception:
-            repo = "SeayInsights/dream-studio"
+        repo = "SeayInsights/dream-studio"
 
         request = _req.Request(
             f"https://api.github.com/repos/{repo}/releases/latest",
@@ -371,55 +367,10 @@ def check_for_update() -> None:
         if _ver(latest) <= _ver(source_ver):
             return
 
-        try:
-            root = plugin_root()
-        except RuntimeError:
-            root = "your dream-studio directory"
-
         print(
             f"\n[dream-studio] Update available: v{latest} (installed: v{source_ver})\n"
-            f"  → cd {root} && git pull && make setup\n",
+            "  See `ds self-install --help` for upgrade options.\n",
             file=_sys.stderr,
         )
-    except Exception:
-        pass
-
-
-def warn_version_mismatch() -> None:
-    """Emit a one-time stderr warning if plugin source and cache versions differ.
-
-    Compares plugin.json version from the running hooks location against the
-    version stored in the plugin cache. Writes a sentinel to avoid repeating
-    the warning more than once per day.
-    """
-    import sys as _sys
-
-    try:
-        source_ver = plugin_version()
-        if source_ver == "unknown":
-            return
-        sentinel = state_dir() / f".version-warned-{source_ver}"
-        if sentinel.exists():
-            return
-        # Check optional Claude Code adapter cache version.
-        cache_root = claude_config_root() / "plugins" / "cache" / "dream-studio"
-        if cache_root.exists():
-            for version_dir in sorted(cache_root.glob("*/*/plugin.json")):
-                try:
-                    import json as _json
-
-                    cache_ver = str(
-                        _json.loads(version_dir.read_text(encoding="utf-8")).get("version", "")
-                    )
-                    if cache_ver and cache_ver != source_ver:
-                        print(
-                            f"[dream-studio] Version mismatch: source={source_ver}, "
-                            f"cache={cache_ver}. Run: cp -r skills rules docs templates "
-                            f"~/.claude/plugins/cache/dream-studio/dream-studio/{cache_ver}/",
-                            file=_sys.stderr,
-                        )
-                        sentinel.write_text(source_ver)
-                except Exception:
-                    pass
     except Exception:
         pass
