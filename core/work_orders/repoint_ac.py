@@ -75,6 +75,7 @@ def repoint_acceptance_criteria(
     source_root: Path,
     dream_studio_home: Path | None = None,
     title: str | None = None,
+    description: str | None = None,
 ) -> dict[str, Any]:
     """Replace a task's acceptance criterion, recording what it was and why."""
     from .start_shared import _require_db
@@ -97,7 +98,7 @@ def repoint_acceptance_criteria(
     try:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
-            "SELECT task_id, work_order_id, project_id, title, acceptance_criteria"
+            "SELECT task_id, work_order_id, project_id, title, description, acceptance_criteria"
             " FROM business_tasks WHERE task_id = ?",
             (task_id,),
         ).fetchone()
@@ -108,10 +109,18 @@ def repoint_acceptance_criteria(
 
     previous = row["acceptance_criteria"] or ""
     previous_title = str(row["title"] or "")
+    previous_description = str(row["description"] or "")
     new_title = title.strip() if title is not None else None
+    new_description = description.strip() if description is not None else None
     if new_title is not None and len(new_title) < 8:
         return {"ok": False, "error": "A corrected task title needs at least 8 characters."}
-    if previous.strip() == new_ac and (new_title is None or new_title == previous_title):
+    if new_description is not None and len(new_description) < 12:
+        return {"ok": False, "error": "A corrected task description needs at least 12 characters."}
+    if (
+        previous.strip() == new_ac
+        and (new_title is None or new_title == previous_title)
+        and (new_description is None or new_description == previous_description)
+    ):
         return {"ok": False, "error": "That is already the criterion; nothing to repoint."}
 
     if previous.strip() != new_ac:
@@ -155,6 +164,14 @@ def repoint_acceptance_criteria(
                         if new_title is not None
                         else {}
                     ),
+                    **(
+                        {
+                            "description": new_description,
+                            "previous_description": previous_description,
+                        }
+                        if new_description is not None
+                        else {}
+                    ),
                 },
                 timestamp=now,
                 severity="info",
@@ -179,6 +196,8 @@ def repoint_acceptance_criteria(
         "work_order_id": row["work_order_id"],
         "title": new_title or previous_title,
         "previous_title": previous_title if new_title is not None else None,
+        "description": new_description or previous_description,
+        "previous_description": previous_description if new_description is not None else None,
         "previous": previous,
         "acceptance_criteria": new_ac,
         "reason": text,

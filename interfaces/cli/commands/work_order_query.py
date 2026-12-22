@@ -685,6 +685,7 @@ def _work_order_repoint_ac(
     source_root: Path,
     dream_studio_home: Path | None,
     title: str | None = None,
+    description: str | None = None,
 ) -> int:
     """Correct a task's acceptance criterion through the recorded path."""
     from core.work_orders.repoint_ac import repoint_acceptance_criteria
@@ -694,6 +695,7 @@ def _work_order_repoint_ac(
         acceptance_criteria=acceptance_criteria,
         reason=reason,
         title=title,
+        description=description,
         source_root=source_root,
         dream_studio_home=dream_studio_home,
     )

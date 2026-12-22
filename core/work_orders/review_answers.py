@@ -391,16 +391,28 @@ def record_dispatch(
     )
 
     prior = read_dispatch(work_order_id, db_path=db_path)
+    brief_version: str | None = None
     if prior is None:
-        from .feature_review_process import _work_order_description, brief_refusal
+        from .feature_review_process import (
+            BRIEF_PREFIX,
+            _latest_key,
+            _work_order_description,
+            brief_refusal,
+            policy_applies,
+        )
 
+        description = _work_order_description(work_order_id, db_path=db_path)
         refusal = brief_refusal(
             work_order_id,
-            _work_order_description(work_order_id, db_path=db_path),
+            description,
             db_path=db_path,
         )
         if refusal:
             raise ValueError(refusal)
+        if policy_applies(description):
+            brief_version = _latest_key(work_order_id, BRIEF_PREFIX, db_path=db_path)
+    else:
+        brief_version = prior.get("brief_version")
     if (
         prior is not None
         and not force_new_round
@@ -467,6 +479,8 @@ def record_dispatch(
         "carried_open_findings": carried,
         "at": _now(),
     }
+    if brief_version is not None:
+        doc["brief_version"] = brief_version
 
     from core.work_orders.artifacts import set_wo_artifact
 
@@ -1694,6 +1708,8 @@ def review_status(work_order_id: str, *, db_path: Path | None = None) -> dict[st
         )
 
     from .feature_review_process import (
+        BRIEF_PREFIX,
+        _latest_key,
         _round_record,
         _significant_lanes,
         _work_order_description,
@@ -1705,6 +1721,10 @@ def review_status(work_order_id: str, *, db_path: Path | None = None) -> dict[st
     if dispatch is not None and policy_applies(
         _work_order_description(work_order_id, db_path=db_path)
     ):
+        if not dispatch.get("brief_version") or dispatch["brief_version"] != _latest_key(
+            work_order_id, BRIEF_PREFIX, db_path=db_path
+        ):
+            reasons.append("the feature brief changed after review dispatch; start a new work order")
         decision = _round_record(work_order_id, round_no, db_path=db_path)
         if decision is None:
             reasons.append(f"round {round_no} has no chair decision")

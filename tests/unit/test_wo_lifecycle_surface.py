@@ -2141,6 +2141,7 @@ def test_a_corrected_task_title_updates_projection_and_preserves_prior_title(db,
         task_id=tid,
         acceptance_criteria="SQL-CHECK: SELECT 1",
         title="Require a separate AI review",
+        description="Acceptance: a provider-run verdict on the reviewed commit blocks or clears the gate.",
         reason="The operator corrected the reviewer from a person to a separate AI process.",
         source_root=tmp_path,
         dream_studio_home=tmp_path,
@@ -2148,14 +2149,19 @@ def test_a_corrected_task_title_updates_projection_and_preserves_prior_title(db,
     assert result["ok"], result
     assert result["previous_title"] == "T"
     with sqlite3.connect(str(db)) as conn:
-        title = conn.execute("SELECT title FROM business_tasks WHERE task_id=?", (tid,)).fetchone()[0]
+        title, description = conn.execute(
+            "SELECT title, description FROM business_tasks WHERE task_id=?", (tid,)
+        ).fetchone()
         rows = conn.execute(
             "SELECT payload FROM business_canonical_events WHERE event_type='task.ac_repointed'"
         ).fetchall()
     assert title == "Require a separate AI review"
+    assert description.startswith("Acceptance: a provider-run verdict")
     payload = _json.loads(rows[-1][0])
     assert payload["previous_title"] == "T"
     assert payload["title"] == title
+    assert payload["previous_description"] == ""
+    assert payload["description"] == description
 
 
 def test_a_criterion_cannot_be_repointed_at_nothing(db, tmp_path, monkeypatch):
