@@ -61,10 +61,11 @@ admission is work order e92de3c6.
 | Review view | `review.py` | `test_verified_run_review.py` |
 | One managed task | `session.py` | `test_verified_run_end_to_end.py` |
 | Interface | `interfaces/cli/commands/verified_run.py` | `test_verified_run_cli.py` |
+| Owner commands (approve, promote, marker) | `owner.py`, `marker.py` | `test_verified_run_owner.py` |
 | Hook and plugin map | `migration_map.py` | `test_verified_run_migration_map.py` |
 
-Not built: the Codex adapter, `approve`, a separate `promote` and `marker` commands, research-claim citations, any
-language but Python, network containment, and a sandbox for provider-written tests.
+Not built: the Codex adapter, a command for the owner's duplicate override (Python API only), research-claim
+citations, any language but Python, network containment, and a sandbox for provider-written tests.
 
 ## What each product owns
 

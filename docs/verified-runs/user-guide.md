@@ -95,8 +95,33 @@ billed.
   an attempt is counted only after the fact.
 * The duplicate thresholds come from small samples read by one person (`duplicate-threshold-measurement.md`).
 * The record is tamper-evident, not immutable.
-* `approve`, a separate `promote` and `marker` commands are not built, so owner exceptions and duplicate overrides are
-  available only through the Python API.
+* An owner's override of a flagged duplicate is available only through the Python API; `approve` waives gates, not
+  duplicate flags.
+* `approve` and `promote` refuse a process that carries the marker Studio puts in every provider and check process.
+  That stops a provider that inherited its environment from approving its own run. It is not a boundary against code
+  running as you, which can clear an environment variable (the same limit as the unsandboxed checks above).
+
+## Approve, promote and read a marker
+
+A run that ends `UNVERIFIED` because of a gap only you can accept (for example, the duplicate check could not run)
+can be waived, one gate at a time, after the fact:
+
+```
+ds verified-run approve RUN                       # list the gates you may waive
+ds verified-run approve RUN --gate duplicates     # waive one for this run and this tree (asks; --yes skips the prompt)
+ds verified-run promote RUN --anchor HEAD         # move the target branch, if the verdict allows it
+ds verified-run marker PATH                       # managed | not_managed | unreadable
+```
+
+* `approve` answers once: a second `approve` of the same gate says `already approved` and issues nothing. A failed gate,
+  a gate that cannot be waived and an unknown gate are refused, and the refusal names why. Both commands need your
+  explicit yes: `--yes`, or typing `yes` at a terminal. With no terminal and no `--yes` they refuse.
+* `promote` decides again from the record. Gates that can be recomputed from the record are, so a cap stop or a rewrite
+  recorded after the verdict still counts, and an over-budget run is not promoted. Each waiver is written to the record
+  as an `exception` entry and the `promotion` entry cites it. A refusal is recorded too. A run is promoted once.
+* `marker` reads the file Studio leaves beside each run workspace. A directory that claims to be a Studio run (its
+  branch is `studio/run/...`, or a marker file sits beside it) but whose marker is missing, unparsable, another run's
+  or inconsistent is `unreadable` (exit 1), never `not_managed`.
 
 ## Migration
 

@@ -78,6 +78,33 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     )
     start.add_argument("--json", action="store_true", dest="as_json")
 
+    approve = sub.add_parser(
+        "approve",
+        help="Owner: waive one waivable gate of a recorded run (no gate named: list what can be waived)",
+    )
+    approve.add_argument("run_id")
+    approve.add_argument("--gate", help="The gate to waive for this run and tree")
+    approve.add_argument(
+        "--yes", action="store_true", help="The owner's explicit yes, without a prompt"
+    )
+    promote_cmd = sub.add_parser(
+        "promote",
+        help="Owner: move the target branch to a recorded run's result, if the verdict allows it",
+    )
+    promote_cmd.add_argument("run_id")
+    promote_cmd.add_argument(
+        "--yes", action="store_true", help="The owner's explicit yes, without a prompt"
+    )
+    marker = sub.add_parser("marker", help="Is a directory a Studio-managed run workspace?")
+    marker.add_argument("path")
+    marker.add_argument("--json", action="store_true", dest="as_json")
+    for owner_cmd in (approve, promote_cmd):
+        owner_cmd.add_argument("--runs-home")
+        owner_cmd.add_argument(
+            "--anchor",
+            help="The head hash printed when the run finished, to detect a rewritten record",
+        )
+
     for name, text in (("list", "List recorded runs"), ("show", "Review one recorded run")):
         item = sub.add_parser(name, help=text)
         item.add_argument("--runs-home")
@@ -103,8 +130,8 @@ def capabilities() -> dict[str, Any]:
     return {
         "interface": "ds verified-run",
         "interface_version": INTERFACE_VERSION,
-        "commands": ["capabilities", "start", "list", "show"],
-        "not_yet_implemented": ["approve", "promote (separate from start --promote)", "marker"],
+        "commands": ["capabilities", "start", "list", "show", "approve", "promote", "marker"],
+        "not_yet_implemented": ["duplicate-override approval (Python API only)"],
         "providers": PROVIDERS,
         "providers_not_implemented": NOT_IMPLEMENTED,
         "languages_analysed": ["python"],
@@ -188,11 +215,13 @@ def _start(args: argparse.Namespace, home: Path) -> int:
             promote_on_pass=args.promote,
         )
     except EvidenceTampered as exc:
-        print(
-            f"the run was stopped and nothing was promoted: {exc}\n"
-            "Treat the record in the run folder as untrusted.",
-            file=sys.stderr,
+        promoted = getattr(exc, "promoted", None)
+        said = (
+            f"the target branch WAS already moved to {promoted}, then the record stopped verifying: {exc}"
+            if promoted
+            else f"the run was stopped and nothing was promoted: {exc}"
         )
+        print(f"{said}\nTreat the record in the run folder as untrusted.", file=sys.stderr)
         return 3
     note = [
         "",
@@ -210,7 +239,83 @@ def _start(args: argparse.Namespace, home: Path) -> int:
     ]
     _emit(result.view, args.as_json, note)
     verdict = result.verdict
+    if result.task.over_budget:
+        return 1  # a script that runs `start --promote && deploy` must not go on when nothing was promoted
     return 0 if verdict is not None and verdict.outcome == "PASS" else 1
+
+
+def _marker(args: argparse.Namespace) -> int:
+    from core.verified_runs.marker import read_marker
+
+    try:
+        reading = read_marker(Path(args.path))
+    except NotADirectoryError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    body = {"status": reading.status, "detail": reading.detail, "marker": reading.marker}
+    print(
+        json.dumps(body, indent=2, sort_keys=True)
+        if args.as_json
+        else f"{reading.status}: {reading.detail}"
+    )
+    return 1 if reading.status == "unreadable" else 0
+
+
+def _confirmed(args: argparse.Namespace, question: str) -> bool:
+    """The owner's yes: --yes, or a typed `yes` at a terminal. Anything else, including no terminal, is a no."""
+    if args.yes:
+        return True
+    if not sys.stdin.isatty():
+        return False
+    return input(f"{question} Type yes to go ahead: ").strip().lower() == "yes"
+
+
+def _owner(command: str, args: argparse.Namespace, home: Path) -> int:
+    from core.verified_runs.evidence import EvidenceTampered
+    from core.verified_runs.owner import (
+        OwnerActionRefused,
+        approve_exception,
+        pending_exceptions,
+        promote_recorded,
+    )
+
+    try:
+        if command == "approve" and not args.gate:
+            gates = pending_exceptions(home, args.run_id, args.anchor)
+            for gate in gates:
+                print(f"{gate.name}: {gate.detail}")
+            if not gates:
+                print("nothing in this run can be waived")
+            return 0
+        if command == "approve":
+            question = f"Waive gate {args.gate!r} for run {args.run_id}?"
+            answer = approve_exception(
+                home,
+                args.run_id,
+                args.gate,
+                confirmed=_confirmed(args, question),
+                anchor=args.anchor,
+            )
+            print(
+                f"{'approved' if answer.created else 'already approved'}: {answer.gate} for run {args.run_id}"
+                f" (issued {answer.approval.issued_at})"
+            )
+            return 0
+        question = f"Move the target branch to run {args.run_id}'s result?"
+        done = promote_recorded(
+            home, args.run_id, confirmed=_confirmed(args, question), anchor=args.anchor
+        )
+        print(
+            f"promoted {done.commit} ({done.outcome}; waived: {', '.join(done.waived) or 'none'})"
+        )
+        print(f"head: {done.head}  (keep this somewhere the run folder is not)")
+        return 0
+    except OwnerActionRefused as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 1
+    except EvidenceTampered as exc:
+        print(f"refused: the record does not verify: {exc}", file=sys.stderr)
+        return 3
 
 
 def _list(home: Path, as_json: bool) -> int:
@@ -249,7 +354,11 @@ def dispatch(
     if command == "capabilities":
         print(json.dumps(capabilities(), indent=2, sort_keys=True))
         return 0
+    if command == "marker":
+        return _marker(args)
     home = runs_home(args, dream_studio_home)
+    if command in ("approve", "promote"):
+        return _owner(command, args, home)
     if command == "start":
         return _start(args, home)
     if command == "list":

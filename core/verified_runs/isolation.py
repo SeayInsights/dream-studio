@@ -27,6 +27,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.verified_runs.marker import marker_file, write_marker
+
 _STUDIO_IDENT = ("-c", "user.name=dream-studio", "-c", "user.email=studio@localhost")
 
 
@@ -160,7 +162,9 @@ def create_run_workspace(
     # The clone's configuration as Studio left it. A provider that got a line into .git/config (a filter or signing
     # program git would run) is undone before every capture and after every check.
     shutil.copyfile(path / ".git" / "config", _pristine_config(path))
-    return RunWorkspace(run_id, path, target_repo, branch, base, run_branch)
+    workspace = RunWorkspace(run_id, path, target_repo, branch, base, run_branch)
+    write_marker(workspace)
+    return workspace
 
 
 def _pristine_config(ws: Path) -> Path:
@@ -281,7 +285,22 @@ def promote(workspace: RunWorkspace, cap: Capture, request: PromotionRequest) ->
             raise PromotionRefused(
                 "the checkout that has the target branch has uncommitted changes; promotion will not touch them"
             )
-        _git(holder, "merge", "--ff-only", cap.commit)
+        # `status` does not list a file git ignores or excludes locally. A path the run adds would overwrite it.
+        added = _git(
+            holder, "diff", "--name-only", "--diff-filter=A", tip, cap.commit
+        ).stdout.split("\n")
+        shadowed = [rel for rel in added if rel and (holder / rel).exists()]
+        if shadowed:
+            raise PromotionRefused(
+                "the checkout that has the target branch holds files git does not list that the run adds, so "
+                f"promotion would overwrite them: {', '.join(shadowed[:5])}"
+            )
+        try:
+            _git(holder, "merge", "--ff-only", cap.commit)
+        except IsolationError as exc:
+            raise PromotionRefused(
+                f"the checkout could not take the result (for example a filter such as LFS could not run): {exc}"
+            ) from exc
     else:
         _git(target, "update-ref", ref, cap.commit, tip)
     return cap.commit
@@ -327,3 +346,4 @@ def remove_workspace(workspace: RunWorkspace) -> None:
 
     shutil.rmtree(workspace.path, onexc=_writable)
     _pristine_config(workspace.path).unlink(missing_ok=True)
+    marker_file(workspace.path).unlink(missing_ok=True)

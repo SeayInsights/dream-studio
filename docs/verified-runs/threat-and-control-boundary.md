@@ -58,8 +58,9 @@ What Studio does about it, and what that does not cover:
 
 - A pytest check passes only when pytest exits 0 AND its own final summary line shows at least one passed test and no
   failure or error. The word "passed" elsewhere in the output is not a result. A provider-written `conftest.py` that
-  forces the exit code over a failing test is therefore caught; one that also forges the summary line is not (it is the
-  same unsandboxed-code class).
+  forces the exit code over a failing test is therefore caught. Test code that also forges the summary line is not: a
+  failing test with an `atexit` hook that prints a `1 passed` line, or a local `pytest.py`, was reproduced by the third
+  reviewer without any conftest (the same unsandboxed-code class).
 - The workspace, its repository configuration and any file git ignores are reset to the captured state after every
   check and before every capture, and Studio's git calls ignore `GIT_*` variables from the environment and replace
   refs. A directory junction created inside the clone by code that can run a shell is followed by `git add` and its

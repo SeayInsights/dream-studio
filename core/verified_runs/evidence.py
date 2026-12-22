@@ -45,6 +45,8 @@ KINDS = (
     "claim",
     "catalog",
     "note",
+    "exception",
+    "promotion",
 )
 
 # Entry kinds a run must have at least one of for the record to be complete. approval, check, claim and note may
@@ -70,6 +72,14 @@ class EvidenceWriteError(Exception):
 
 class EvidenceTampered(Exception):
     """The record does not verify; the message lists what is wrong."""
+
+
+class RecordRewrittenAfterPromotion(EvidenceTampered):
+    """The record stopped verifying after the target branch had already moved. The branch is NOT unchanged."""
+
+    def __init__(self, message: str, promoted: str):
+        super().__init__(message)
+        self.promoted = promoted
 
 
 class EvidenceTreeMismatch(Exception):
