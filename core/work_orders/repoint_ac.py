@@ -74,6 +74,7 @@ def repoint_acceptance_criteria(
     reason: str,
     source_root: Path,
     dream_studio_home: Path | None = None,
+    title: str | None = None,
 ) -> dict[str, Any]:
     """Replace a task's acceptance criterion, recording what it was and why."""
     from .start_shared import _require_db
@@ -106,29 +107,34 @@ def repoint_acceptance_criteria(
         return {"ok": False, "error": f"Task not found: {task_id}"}
 
     previous = row["acceptance_criteria"] or ""
-    if previous.strip() == new_ac:
+    previous_title = str(row["title"] or "")
+    new_title = title.strip() if title is not None else None
+    if new_title is not None and len(new_title) < 8:
+        return {"ok": False, "error": "A corrected task title needs at least 8 characters."}
+    if previous.strip() == new_ac and (new_title is None or new_title == previous_title):
         return {"ok": False, "error": "That is already the criterion; nothing to repoint."}
 
-    project_root = None
-    try:
-        from .verify_executor import resolve_project_root
-
-        resolved = resolve_project_root(row["work_order_id"], db_path)
-        project_root = Path(resolved) if resolved else None
-    except Exception:
+    if previous.strip() != new_ac:
         project_root = None
+        try:
+            from .verify_executor import resolve_project_root
 
-    resolvable, detail = _resolves(new_ac, db_path, project_root)
-    if not resolvable:
-        return {
-            "ok": False,
-            "error": (
-                f"Refused — {detail}. A criterion may only be repointed to a check that "
-                f"can actually be found and run; otherwise this becomes a way to point a "
-                f"check at nothing. (A check that RUNS and fails is fine — that is just "
-                f"work still to do.)"
-            ),
-        }
+            resolved = resolve_project_root(row["work_order_id"], db_path)
+            project_root = Path(resolved) if resolved else None
+        except Exception:
+            project_root = None
+
+        resolvable, detail = _resolves(new_ac, db_path, project_root)
+        if not resolvable:
+            return {
+                "ok": False,
+                "error": (
+                    f"Refused — {detail}. A criterion may only be repointed to a check that "
+                    f"can actually be found and run; otherwise this becomes a way to point a "
+                    f"check at nothing. (A check that RUNS and fails is fine — that is just "
+                    f"work still to do.)"
+                ),
+            }
 
     now = datetime.now(UTC).isoformat()
     try:
@@ -144,6 +150,11 @@ def repoint_acceptance_criteria(
                     "acceptance_criteria": new_ac,
                     "previous": previous,
                     "reason": text,
+                    **(
+                        {"title": new_title, "previous_title": previous_title}
+                        if new_title is not None
+                        else {}
+                    ),
                 },
                 timestamp=now,
                 severity="info",
@@ -166,7 +177,8 @@ def repoint_acceptance_criteria(
         "ok": True,
         "task_id": task_id,
         "work_order_id": row["work_order_id"],
-        "title": row["title"],
+        "title": new_title or previous_title,
+        "previous_title": previous_title if new_title is not None else None,
         "previous": previous,
         "acceptance_criteria": new_ac,
         "reason": text,

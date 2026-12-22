@@ -256,6 +256,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     wo_repoint.add_argument(
         "--reason", required=True, help="Enough to tell a typo fix from a moved goalpost"
     )
+    wo_repoint.add_argument("--title", help="Correct the task title in the same recorded event")
 
     # A BOUNDARY WAS THE ONE FIELD WITH NO CORRECTION PATH. It is composed into the
     # description at create time, and the admission Surveyor lane judges attribution
@@ -611,6 +612,7 @@ def dispatch(
             task_id=args.task_id,
             acceptance_criteria=args.acceptance_criteria,
             reason=args.reason,
+            title=args.title,
             source_root=source_root,
             dream_studio_home=dream_studio_home,
         )

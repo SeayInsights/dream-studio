@@ -126,10 +126,14 @@ class TaskProjection(Projection):
         new_ac = payload.get("acceptance_criteria")
         if not new_ac:
             return 0
+        new_title = payload.get("title")
+        if new_title is not None and (not isinstance(new_title, str) or not new_title.strip()):
+            return 0
         conn.execute(
-            f"UPDATE {_TABLE} SET acceptance_criteria = ?, source_event_id = ?, updated_at = ?"
+            f"UPDATE {_TABLE} SET acceptance_criteria = ?, title = COALESCE(?, title),"
+            " source_event_id = ?, updated_at = ?"
             " WHERE task_id = ?",
-            (new_ac, event_id, now, task_id),
+            (new_ac, new_title, event_id, now, task_id),
         )
         return 1
 
