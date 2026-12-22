@@ -58,6 +58,10 @@ _PYTHON_OWNED_TABLES: dict[str, str] = {
     # ds_files — file-tracking table created by FileStore at module load.
     # Not in studio.db; no migration file.
     "ds_files": "core/files/store.py:25",
+    # Verified-run duplicate registry is its own SQLite file, not studio.db.
+    # Registry.__init__ creates these tables on demand; studio.db migrations do not.
+    "functions": "core/verified_runs/duplicates.py:45",
+    "meta": "core/verified_runs/duplicates.py:52",
 }
 
 # Dual-owned tables — both Python and a migration create them with IF NOT EXISTS.
