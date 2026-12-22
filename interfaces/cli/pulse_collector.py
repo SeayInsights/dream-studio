@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta
@@ -40,6 +41,13 @@ COOLDOWN_SEC = int(os.environ.get("PULSE_COOLDOWN_SEC", "3600"))
 #: A health check may not hold the prompt open. 15s per call against five
 #: endpoints is 75s of worst case in front of the operator.
 GH_TIMEOUT_SEC = float(os.environ.get("PULSE_GH_TIMEOUT_SEC", "4"))
+
+#: How long the storage walk may run. The pulse runs inside the UserPromptSubmit hook, which is
+#: killed at about 30 s; walking a 733,281-file, 59.8 GB home took 37.7 s (measured 2026-12-22),
+#: so the pulse was killed every time and every prompt paid the 30 s again. The walk stops at
+#: the budget and reports that it did not finish; a runtime already over its limit is still
+#: reported, because what was counted so far is a lower bound.
+STORAGE_WALK_BUDGET_SEC = float(os.environ.get("PULSE_STORAGE_BUDGET_SEC", "3"))
 MAX_PENDING_DRAFTS = 100
 DRAFT_STALE_DAYS = 30
 
@@ -311,18 +319,32 @@ def check_storage() -> list[str]:
     issues: list[str] = []
 
     total = 0
+    files = 0
+    cut_short = False
+    deadline = time.monotonic() + STORAGE_WALK_BUDGET_SEC
     try:
         for entry in home.rglob("*"):
+            if time.monotonic() > deadline:
+                cut_short = True
+                break
             if entry.is_file():
                 try:
                     total += entry.stat().st_size
                 except OSError:
                     continue
+                files += 1
     except OSError:
         return []  # an unreadable home is the doctor's finding, not the pulse's
 
     if total > STORAGE_LIMITS["total_bytes"]:
-        issues.append(f"runtime is using {total / 1e9:.1f} GB on disk ({home})")
+        # A walk that stopped has only a lower bound, and says so.
+        qualifier = "at least " if cut_short else ""
+        issues.append(f"runtime is using {qualifier}{total / 1e9:.1f} GB on disk ({home})")
+    if cut_short:
+        issues.append(
+            f"storage not fully measured: the walk stopped after {files:,} files "
+            f"at its {STORAGE_WALK_BUDGET_SEC:g}s budget"
+        )
 
     wal = home / "state" / "studio.db-wal"
     try:
@@ -761,6 +783,12 @@ def run_pulse_check() -> None:
             file=sys.stderr,
         )
         return
+    # START THE COOLDOWN BEFORE THE WORK, NOT AFTER IT. This runs inside a hook that is killed
+    # at a time limit; a run killed before the snapshot below left no record, so the cooldown
+    # never began and the next prompt ran the whole pulse again, and was killed again (1,064
+    # killed runs, 2026-12-15 to 2026-12-22). The stamp keeps the last full result and is
+    # replaced by the real one when the run finishes.
+    state.write_pulse({**state.read_pulse(), "timestamp": utcnow().isoformat(), "completed": False})
     imported = _import_and_rotate_buffer()
     report, stats = generate_pulse()
 
