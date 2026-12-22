@@ -21,18 +21,13 @@ from core.work_orders.artifacts import (
     list_wo_artifacts,
     set_wo_artifact,
 )
+from core.work_orders.type_registry import CODE, DATA, builtin_work_order_types
 
 POLICY_MARKER = "[review-process: feature-v1]"
 FEATURE_TYPES = frozenset(
-    {
-        "saas_feature",
-        "api_endpoint",
-        "authentication",
-        "data_pipeline",
-        "game_mechanic",
-        "ui_component",
-        "ui_page",
-    }
+    declared.name
+    for declared in builtin_work_order_types()
+    if declared.artifact_class in {CODE, DATA}
 )
 BRIEF_PREFIX = "feature-brief-v1:"
 ROUND_PREFIX = "review-round-v1:"
