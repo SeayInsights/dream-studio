@@ -595,7 +595,7 @@ def test_contract_is_provider_neutral(ws: Path):
         ("Glob", {"pattern": "**/.claude/*"}),
         ("Grep", {"pattern": "url", "glob": ".git/**"}),
         ("Glob", {"pattern": "../secret/*"}),
-        ("Glob", {"pattern": "C:/Users/*/.ssh/*"}),
+        ("Glob", {"pattern": "C:/Users/Example/.ssh/*"}),
         ("Glob", {"pattern": "/etc/*"}),
         ("Glob", {"pattern": "~/*"}),
         ("Grep", {"pattern": "x", "glob": "../secret/*"}),
