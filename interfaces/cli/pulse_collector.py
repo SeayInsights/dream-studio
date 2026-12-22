@@ -722,7 +722,6 @@ def _cooldown_active() -> bool:
 
 def run_pulse_check() -> None:
     """Main pulse check implementation."""
-    paths.warn_version_mismatch()
     paths.check_for_update()
     # Quiet mode: suppress advisory hooks for N turns (user-configured)
     remaining = state.get_quiet_mode()
