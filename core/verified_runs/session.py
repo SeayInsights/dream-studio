@@ -44,6 +44,7 @@ from core.verified_runs.isolation import (
     RunWorkspace,
     _git_env,
     create_run_workspace,
+    PromotionRefused,
     promote,
     restore,
 )
@@ -114,6 +115,9 @@ class SessionResult:
     view: ReviewView
     workspace: RunWorkspace
     promoted_commit: str | None = None
+    #: Why a requested promotion did not happen (the target had uncommitted changes, the branch moved...). The run
+    #: itself finished and is recorded; this is the one thing the caller must still be told.
+    promotion_refused: str | None = None
 
     @property
     def verdict(self) -> Verdict | None:
@@ -357,6 +361,7 @@ def run_verified_task(
     )
     _require_anchored(store)  # a rewrite after the last append, before anything is promoted
     promoted: str | None = None
+    refused: str | None = None
     verdict = result.verdict
     if (
         promote_on_pass
@@ -364,7 +369,12 @@ def run_verified_task(
         and result.over_budget is None
         and verdict is not None
     ):
-        promoted = promote(workspace, result.attempts[-1].capture, verdict.promotion_request())
+        try:
+            promoted = promote(workspace, result.attempts[-1].capture, verdict.promotion_request())
+        except PromotionRefused as exc:
+            # The paid run is done and recorded. Raising here would hide the run id, the head and the review.
+            refused = str(exc)
+    if promoted is not None and verdict is not None:
         # Written as the owner's promote writes it, so a later `promote RUN` sees this run was already promoted.
         try:
             record_promotion(
@@ -393,6 +403,7 @@ def run_verified_task(
         build_view(record),
         workspace,
         promoted,
+        refused,
     )
 
 

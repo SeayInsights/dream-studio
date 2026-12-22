@@ -106,10 +106,11 @@ def _agent_can_fix(gate: Gate) -> bool:
     return gate.state != "pass" and gate.name in AGENT_FIXABLE
 
 
-# Gates that are unverified only because no check was named: the plan has nothing to cover, the mutation harness has
-# nothing to run, and no verification result exists for a claim to link to. The agent cannot supply a check the task
-# never named, so these do not earn another attempt. A *failed* one still does.
-_FOLLOWS_NO_NAMED_CHECK = frozenset({"contracts", "test_effectiveness", "claims"})
+# Gates that are unverified only because no check was named: no verification result exists for a claim to link to.
+# The agent cannot supply a check the task never named, so that does not earn another attempt. A contract or a test the
+# agent did not write is a different thing: the agent can write it, so it is retried here as it is when a check was
+# named. A *failed* claim still earns an attempt.
+_FOLLOWS_NO_NAMED_CHECK = frozenset({"claims"})
 
 
 def _retriable(verdict: Verdict) -> bool:
@@ -123,8 +124,11 @@ def _retriable(verdict: Verdict) -> bool:
     return any(worth_retrying(g) for g in verdict.gates)
 
 
-def _over(budget: TaskBudget, totals: Totals) -> str | None:
+def _over(budget: TaskBudget, totals: Totals, *, spent: bool = True) -> str | None:
     """The reason the task may not start another attempt on account of tokens or spend, or None.
+
+    ``spent=True`` is the question "is any budget left to start another attempt", so a total AT the cap answers yes,
+    there is none. ``spent=False`` is "did the task go past its cap": a total exactly at the cap did not.
 
     A cap is enforceable only when every attempt reported its figure: a total over the attempts that did report is a
     lower bound, and a task that spent an unknown amount on the others is not known to be under the cap.
@@ -135,7 +139,11 @@ def _over(budget: TaskBudget, totals: Totals) -> str | None:
                 f"token usage is known for {totals.measured_entries} of {totals.entries} attempt(s), "
                 "so the token cap cannot be enforced"
             )
-        if totals.measured_tokens is not None and totals.measured_tokens >= budget.max_tokens:
+        if totals.measured_tokens is not None and (
+            totals.measured_tokens >= budget.max_tokens
+            if spent
+            else totals.measured_tokens > budget.max_tokens
+        ):
             return f"{totals.measured_tokens} tokens used, cap {budget.max_tokens}"
     if budget.max_estimated_usd is not None:
         if totals.entries and totals.estimated_entries < totals.entries:
@@ -143,7 +151,11 @@ def _over(budget: TaskBudget, totals: Totals) -> str | None:
                 f"cost is known for {totals.estimated_entries} of {totals.entries} attempt(s), "
                 "so the spend cap cannot be enforced"
             )
-        if totals.estimated_usd is not None and totals.estimated_usd >= budget.max_estimated_usd:
+        if totals.estimated_usd is not None and (
+            totals.estimated_usd >= budget.max_estimated_usd
+            if spent
+            else totals.estimated_usd > budget.max_estimated_usd
+        ):
             return f"estimated spend {totals.estimated_usd:.4f} usd, cap {budget.max_estimated_usd}"
     return None
 
@@ -178,7 +190,7 @@ def run_task(
 
     def flag_over(number: int) -> None:
         """Record, and keep on the result, that the task is over a cap or has a cap it could not measure."""
-        over = _over(budget, ledger.for_task(task_id))
+        over = _over(budget, ledger.for_task(task_id), spent=False)
         if (
             over is None
             and budget.max_wall_s is not None

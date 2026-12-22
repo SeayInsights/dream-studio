@@ -56,14 +56,31 @@ def _name_key(part: str) -> str:
 
 _DEVICES = frozenset(
     {"con", "prn", "aux", "nul", "conin$", "conout$"}
-    | {f"com{n}" for n in range(1, 10)}
-    | {f"lpt{n}" for n in range(1, 10)}
+    | {f"com{n}" for n in (*range(1, 10), "\u00b9", "\u00b2", "\u00b3")}
+    | {f"lpt{n}" for n in (*range(1, 10), "\u00b9", "\u00b2", "\u00b3")}
 )
+_SHORT_NAME = re.compile(r"~\d")
 
 
 def _is_device_name(part: str) -> bool:
     """A Windows device name (``CON``, ``nul.txt``, ``COM1``...): not a file in the workspace, whatever follows the dot."""
     return part.lower().split(".", 1)[0].rstrip(" ") in _DEVICES
+
+
+def _glob_keys(raw: str) -> list[str]:
+    """Every way a glob engine could read one segment, for comparing with a protected name.
+
+    The engine may match case-sensitively or not, so the segment is kept as written and also folded (a negated class
+    such as ``.gi[!T]`` matches ``.git`` only when case is kept). ``[^x]`` negates in a glob engine, and ``fnmatch``
+    reads it as a literal ``^``, so it is also given as ``[!x]``.
+    """
+    plain = raw.lstrip("!").rstrip(". ")
+    out: list[str] = []
+    for text in (plain, plain.lower()):
+        for form in (text, text.replace("[^", "[!")):
+            if form not in out:
+                out.append(form)
+    return out
 
 
 def _brace_expansions(segment: str) -> list[str] | None:
@@ -189,10 +206,15 @@ class WorkspacePolicy:
         workspace: Path,
         allowed_tools: Sequence[str] = DEFAULT_ALLOWED_TOOLS,
         protected_names: Sequence[str] = DEFAULT_PROTECTED_NAMES,
+        windows: bool | None = None,
     ):
         self.workspace = Path(workspace).resolve()
         self.allowed_tools = tuple(allowed_tools)
         self.protected_names = frozenset(name.lower() for name in protected_names)
+        # Windows device names, NTFS streams and 8.3 aliases are Windows file-system behaviour: they are denied on
+        # Windows, where they would reach run-control state or a device, and are ordinary names elsewhere. Tests
+        # pass the platform, so one machine can check both.
+        self.windows = os.name == "nt" if windows is None else windows
 
     def decide(self, tool: str, tool_input: dict[str, Any]) -> Decision:
         if tool not in self.allowed_tools:
@@ -231,13 +253,16 @@ class WorkspacePolicy:
         """
         for variant in variants:
             for raw in variant.split("/"):
-                key = _name_key(raw.lstrip("!"))
-                if not key.strip("*"):
+                keys = _glob_keys(raw)
+                if not keys[0].strip("*"):
                     continue
-                if any(mark in key for mark in ("(", ")", "[:", "{", "}")):
+                if any(mark in key for key in keys for mark in ("(", ")", "[:", "{", "}")):
+                    return True
+                if self.windows and any(":" in key or _SHORT_NAME.search(key) for key in keys):
+                    # An NTFS stream (``.git::$INDEX_ALLOCATION``) or an 8.3 alias (``GIT~1``) names the same folder.
                     return True
                 for name in self.protected_names:
-                    if key == name or fnmatch.fnmatchcase(name, key):
+                    if any(key == name or fnmatch.fnmatchcase(name, key) for key in keys):
                         return True
         return False
 
@@ -252,7 +277,9 @@ class WorkspacePolicy:
         except (OSError, ValueError):
             return True
         return any(
-            _name_key(part) in self.protected_names or ":" in part or _is_device_name(part)
+            _name_key(part) in self.protected_names
+            or ":" in part
+            or (self.windows and _is_device_name(part))
             for part in parts
         )
 

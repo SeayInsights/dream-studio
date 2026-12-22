@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from core.verified_runs.check_runner import pytest_argv, run_check
+from core.verified_runs.check_runner import CheckError, pytest_argv, run_check
 from core.verified_runs.contract import Contract, Gap, PropertyRejected, generate_property_test
 from core.verified_runs.pyfunctions import extract_functions
 
@@ -65,16 +65,22 @@ def run_properties(
         with tempfile.TemporaryDirectory(prefix="studio-property-") as tmp:
             test_file = Path(tmp) / f"test_property_{prop.id}.py"
             test_file.write_text(text, encoding="utf-8")
-            result = run_check(
-                workspace,
-                pytest_argv(str(test_file), "--rootdir", tmp),
-                check_id=f"property:{contract.function}:{prop.id}",
-                tree_hash=tree_hash,
-                covers=[contract.function],
-                purpose=f"generated property test: {' '.join(prop.text.split())}",
-                timeout_s=timeout_s,
-                extra_env={"PYTHONPATH": str(workspace)},
-            )
+            try:
+                result = run_check(
+                    workspace,
+                    pytest_argv(str(test_file), "--rootdir", tmp),
+                    check_id=f"property:{contract.function}:{prop.id}",
+                    tree_hash=tree_hash,
+                    covers=[contract.function],
+                    purpose=f"generated property test: {' '.join(prop.text.split())}",
+                    timeout_s=timeout_s,
+                    extra_env={"PYTHONPATH": str(workspace)},
+                )
+            except CheckError as exc:
+                out.gaps.append(
+                    Gap(contract.function, prop.id, f"the property test could not be run: {exc}")
+                )
+                continue
         result["kind"] = "generated_property"
         result["evidence_for"] = (
             f"the property as stated ({prop.id}), on the inputs Hypothesis generated; this is not a proof of correctness"

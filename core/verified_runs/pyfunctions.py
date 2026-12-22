@@ -209,11 +209,15 @@ def extract_functions(source: str, path: str) -> dict[str, FunctionInfo]:
                 found[qual] = _info(path, qual, stmt)
             elif isinstance(stmt, ast.ClassDef):
                 visit(stmt.body, f"{prefix}{stmt.name}.")
-            elif isinstance(stmt, (ast.If, ast.Try, ast.With, ast.For, ast.While)):
-                for attr in ("body", "orelse", "finalbody"):
-                    visit(getattr(stmt, attr, []) or [], prefix)
-                for handler in getattr(stmt, "handlers", []) or []:
-                    visit(handler.body, prefix)
+            else:
+                # Any other compound statement (if, try, try-star, with, for, while, their async
+                # forms, match): its nested statements are found from the tree, not from a list of
+                # statement types that would miss the next one Python adds.
+                for child in ast.iter_child_nodes(stmt):
+                    if isinstance(child, ast.stmt):
+                        visit([child], prefix)
+                    elif isinstance(child, (ast.ExceptHandler, ast.match_case)):
+                        visit(child.body, prefix)
 
     visit(tree.body, "")
     return found

@@ -234,14 +234,38 @@ def restore(workspace: RunWorkspace, commit: str) -> None:
 
 
 def _occupied(root: Path, rel: str) -> bool:
-    """True when adding ``rel`` under ``root`` would overwrite something there: the path itself, or a file where a
-    folder would have to go."""
-    if (root / rel).exists() or (root / rel).is_symlink():
+    """True when adding ``rel`` under ``root`` would overwrite something there: the path itself, a file where a
+    folder would have to go, or a link (even one to a folder, even a dangling one) where a real folder would go.
+    """
+    if (root / rel).exists() or _is_link(root / rel):
         return True
     return any(
-        (root / parent).exists() and not (root / parent).is_dir()
+        _is_link(root / parent) or ((root / parent).exists() and not (root / parent).is_dir())
         for parent in Path(rel).parents
         if str(parent) != "."
+    )
+
+
+def _is_link(path: Path) -> bool:
+    """A symbolic link or, on Windows, a junction: either one stands in for a folder that is not there."""
+    return path.is_symlink() or os.path.isjunction(path)
+
+
+def _restore_holder(holder: Path, tip: str) -> str:
+    """Put a checkout back to ``tip`` after a merge failed partway; the sentence to append to the refusal.
+
+    The checkout was clean before the merge (promote checked), so what a failed merge left is the merge's own partial
+    work. Empty when the checkout is clean again; otherwise it says the checkout is not, because a refusal that left
+    the owner's files changed and said nothing would be worse than the failure.
+    """
+    _git(holder, "reset", "-q", "--hard", tip, check=False)
+    left = _git(holder, "status", "--porcelain", check=False).stdout.strip()
+    if not left:
+        return ""
+    return (
+        f"; the checkout at {holder} was left with changes that are not yours "
+        f"({', '.join(line.strip() for line in left.splitlines()[:5])}); run `git reset --hard {tip[:12]}` there "
+        "once the cause is fixed"
     )
 
 
@@ -260,7 +284,22 @@ def _worktree_holding(repo: Path, ref: str) -> Path | None:
 def promote(workspace: RunWorkspace, cap: Capture, request: PromotionRequest) -> str:
     """Move the target branch to the run's commit, only if the verdict allows this exact tree. Returns the commit.
 
-    The only function that writes the target ref. Every refusal leaves the target untouched.
+    Every way this cannot go ahead is a ``PromotionRefused``, including a target git cannot answer about (the branch is
+    gone, the folder is gone), so a caller handles one exception, not a traceback from whichever git call failed.
+    """
+    try:
+        return _promote(workspace, cap, request)
+    except PromotionRefused:
+        raise
+    except (IsolationError, OSError) as exc:
+        raise PromotionRefused(f"promotion could not be checked or carried out: {exc}") from exc
+
+
+def _promote(workspace: RunWorkspace, cap: Capture, request: PromotionRequest) -> str:
+    """The checks and the write of ``promote``.
+
+    The only function that writes the target ref. A refusal never moves the ref. One that comes after the checkout was
+    touched (a filter failed partway) restores the checkout, and says so in the refusal if it could not.
     """
     if request.outcome not in _ALLOWING_OUTCOMES:
         raise PromotionRefused(f"verdict {request.outcome!r} does not allow promotion")
@@ -313,6 +352,7 @@ def promote(workspace: RunWorkspace, cap: Capture, request: PromotionRequest) ->
         except IsolationError as exc:
             raise PromotionRefused(
                 f"the checkout could not take the result (for example a filter such as LFS could not run): {exc}"
+                f"{_restore_holder(holder, tip)}"
             ) from exc
     else:
         _git(target, "update-ref", ref, cap.commit, tip)

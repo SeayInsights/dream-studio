@@ -148,6 +148,14 @@ def verify_chain(
                 entry = json.loads(line)
                 seq, kind, payload = entry["seq"], entry["kind"], entry["payload"]
                 claimed_prev, claimed_hash = entry["prev"], entry["hash"]
+                if not (
+                    isinstance(seq, int)
+                    and not isinstance(seq, bool)
+                    and isinstance(kind, str)
+                    and isinstance(claimed_prev, str)
+                    and isinstance(claimed_hash, str)
+                ):
+                    raise TypeError("an entry field has the wrong type")
             except (ValueError, KeyError, TypeError):
                 problems.append(f"line {number} is not a readable entry")
                 continue
@@ -366,7 +374,8 @@ def read_record(path: Path, expected_head: str | None = None) -> RunRecord:
     present = {e["kind"] for e in entries}
     missing = tuple(k for k in REQUIRED_KINDS if k not in present)
     captures = [e["payload"] for e in entries if e["kind"] == "capture"]
-    tree = captures[-1].get("tree_hash") if captures else None
+    last = captures[-1] if captures else None
+    tree = last.get("tree_hash") if isinstance(last, dict) else None
     if not report.ok:
         status = "tampered"
     else:
