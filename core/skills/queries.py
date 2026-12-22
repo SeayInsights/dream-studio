@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from config.skill_profiles import resolve_skill_model
-from core.config.catalog import content_root
+from core.config.catalog import catalog_path, content_root
 
 _SKILL_FM_RE = re.compile(r"^---\s*\n(.*?)\n---", re.DOTALL)
 
@@ -48,18 +48,16 @@ def list_skills(
             continue
         for mode_name in pack_info.get("modes", []):
             _skill_path_key = pack_info.get("skill_path")
-            if _skill_path_key:
-                skill_md = content_source / _skill_path_key / "modes" / mode_name / "SKILL.md"
-            else:
-                skill_md = (
-                    content_source
-                    / "canonical"
-                    / "skills"
-                    / pack_name
-                    / "modes"
-                    / mode_name
-                    / "SKILL.md"
-                )
+            relative = (
+                (Path(_skill_path_key) if _skill_path_key else Path("canonical/skills") / pack_name)
+                / "modes"
+                / mode_name
+                / "SKILL.md"
+            )
+            try:
+                skill_md = catalog_path(content_source, relative)
+            except ValueError as exc:
+                return {"ok": False, "error": str(exc), "skills": []}
             config_yml = skill_md.parent / "config.yml"
 
             config_tier: str | None = None

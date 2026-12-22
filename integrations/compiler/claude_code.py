@@ -11,6 +11,8 @@ import warnings
 from pathlib import Path
 from typing import Any
 
+from core.config.catalog import catalog_path
+
 _COMPILER_DIR = Path(__file__).resolve().parent
 _INTEGRATIONS_DIR = _COMPILER_DIR.parent
 _REPO_ROOT = _INTEGRATIONS_DIR.parent
@@ -171,13 +173,13 @@ def _read_mode_triggers(
     mode: str, pack_key: str, skill_path_override: str | None, canonical_root: Path
 ) -> list[str] | None:
     """Return triggers list from metadata.yml for a mode, or None if not found."""
-    # Determine base skill directory
-    if skill_path_override:
-        skill_dir = canonical_root.parent / skill_path_override
-    else:
-        skill_dir = canonical_root / "skills" / pack_key
-
-    metadata_path = skill_dir / "modes" / mode / "metadata.yml"
+    relative = (
+        (Path(skill_path_override) if skill_path_override else Path("canonical/skills") / pack_key)
+        / "modes"
+        / mode
+        / "metadata.yml"
+    )
+    metadata_path = catalog_path(canonical_root.parent, relative)
     if not metadata_path.is_file():
         return None
 
@@ -204,12 +206,10 @@ def _read_pack_triggers(
     pack_key: str, skill_path_override: str | None, canonical_root: Path
 ) -> list[str] | None:
     """Return triggers list from pack-level metadata.yml, or None if not found."""
-    if skill_path_override:
-        skill_dir = canonical_root.parent / skill_path_override
-    else:
-        skill_dir = canonical_root / "skills" / pack_key
-
-    metadata_path = skill_dir / "metadata.yml"
+    relative = (
+        Path(skill_path_override) if skill_path_override else Path("canonical/skills") / pack_key
+    ) / "metadata.yml"
+    metadata_path = catalog_path(canonical_root.parent, relative)
     if not metadata_path.is_file():
         return None
 
