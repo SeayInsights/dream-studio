@@ -124,8 +124,6 @@ class TaskProjection(Projection):
         the stream in order lands on the same final criterion.
         """
         new_ac = payload.get("acceptance_criteria")
-        if not new_ac:
-            return 0
         new_title = payload.get("title")
         if new_title is not None and (not isinstance(new_title, str) or not new_title.strip()):
             return 0
@@ -134,8 +132,13 @@ class TaskProjection(Projection):
             not isinstance(new_description, str) or not new_description.strip()
         ):
             return 0
+        if new_ac is not None and (not isinstance(new_ac, str) or not new_ac.strip()):
+            return 0
+        if new_ac is None and new_title is None and new_description is None:
+            return 0
         conn.execute(
-            f"UPDATE {_TABLE} SET acceptance_criteria = ?, title = COALESCE(?, title),"
+            f"UPDATE {_TABLE} SET acceptance_criteria = COALESCE(?, acceptance_criteria),"
+            " title = COALESCE(?, title),"
             " description = COALESCE(?, description), source_event_id = ?, updated_at = ?"
             " WHERE task_id = ?",
             (new_ac, new_title, new_description, event_id, now, task_id),

@@ -247,11 +247,11 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     # string.
     wo_repoint = work_order_sub.add_parser(
         "repoint-ac",
-        help="Correct a task's acceptance criterion, recording the prior value and why",
+        help="Correct a task's criterion, title, or description with prior values recorded",
     )
     wo_repoint.add_argument("task_id", help="Task UUID")
     wo_repoint.add_argument(
-        "--acceptance", required=True, dest="acceptance_criteria", help="The corrected criterion"
+        "--acceptance", dest="acceptance_criteria", help="The corrected criterion, when changing it"
     )
     wo_repoint.add_argument(
         "--reason", required=True, help="Enough to tell a typo fix from a moved goalpost"
