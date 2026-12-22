@@ -20,12 +20,7 @@ def fake_claude_config(tmp_path):
 @pytest.fixture
 def canonical_root(tmp_path):
     root = tmp_path / "canonical"
-    skill_dir = root / "skills" / "ds-bootstrap"
-    skill_dir.mkdir(parents=True)
-    (skill_dir / "SKILL.md").write_text(
-        "# ds-bootstrap\nWhen Dream Studio is installed, prefer to check applicable DS skills.",
-        encoding="utf-8",
-    )
+    (root / "workflows").mkdir(parents=True)
     return root
 
 
@@ -60,7 +55,8 @@ def test_dry_run_plan_lists_intended_targets(fake_claude_config, canonical_root,
     )
     result = installer.install("dry_run")
     ops_by_name = {Path(op["target"]).name: op for op in result["plan"]}
-    assert "SKILL.md" in ops_by_name
+    assert "SKILL.md" not in ops_by_name
+    assert "CLAUDE.md" in ops_by_name
     assert "settings.json" in ops_by_name
     assert "settings.local.json" in ops_by_name
     assert ops_by_name["settings.local.json"]["op"] == "skip"
@@ -75,8 +71,8 @@ def test_execute_after_dry_run_actually_writes(fake_claude_config, canonical_roo
 
     execute = installer.install("execute")
     assert len(execute["files_written"]) >= 1
-    skill_md = fake_claude_config / "skills" / "ds-bootstrap" / "SKILL.md"
-    assert skill_md.exists()
+    assert (fake_claude_config / "CLAUDE.md").exists()
+    assert not (fake_claude_config / "skills").exists()
 
 
 def test_dry_run_plan_validates_tool_and_scope(fake_claude_config, canonical_root, ds_home):

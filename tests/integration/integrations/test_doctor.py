@@ -13,9 +13,7 @@ from integrations.installer.claude_code import ClaudeCodeInstaller
 @pytest.fixture
 def canonical_root(tmp_path):
     root = tmp_path / "canonical"
-    skill_dir = root / "skills" / "ds-bootstrap"
-    skill_dir.mkdir(parents=True)
-    (skill_dir / "SKILL.md").write_text("# ds-bootstrap", encoding="utf-8")
+    (root / "workflows").mkdir(parents=True)
     return root
 
 
@@ -57,8 +55,8 @@ def test_installed_drifted_after_file_mutation(tmp_path, canonical_root, ds_home
     )
     installer.install("execute")
 
-    skill_md = config_root / "skills" / "ds-bootstrap" / "SKILL.md"
-    skill_md.write_text("# mutated content", encoding="utf-8")
+    claude_md = config_root / "CLAUDE.md"
+    claude_md.write_text("# mutated content", encoding="utf-8")
 
     result = doctor("claude_code", config_root, ds_home=ds_home)
     assert result["state"] == IntegrationState.INSTALLED_DRIFTED.value

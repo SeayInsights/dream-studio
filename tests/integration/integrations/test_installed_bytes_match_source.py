@@ -31,7 +31,7 @@ from integrations.installer.claude_code import ClaudeCodeInstaller
 from integrations.manifest import read_manifest, verify_file_hashes
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SOURCE = REPO_ROOT / "templates" / "security"
+SOURCE = REPO_ROOT / "runtime" / "dispatch" / "hooks.py"
 
 
 @pytest.fixture()
@@ -45,12 +45,8 @@ def fresh(tmp_path: Path):
     return config_root, ds_home
 
 
-def _tree_files() -> list[Path]:
-    return sorted(
-        p
-        for p in SOURCE.rglob("*")
-        if p.is_file() and "__pycache__" not in p.parts and p.suffix not in (".pyc", ".pyo")
-    )
+def _installed_hook(config_root: Path) -> Path:
+    return config_root / "hooks" / "dispatch" / "hooks.py"
 
 
 def test_a_fresh_install_reads_healthy_in_the_integration_doctor(fresh):
@@ -73,54 +69,27 @@ def test_the_manifest_verifies_clean_after_a_fresh_install(fresh):
     assert verify_file_hashes(manifest) == []
 
 
-def test_every_security_file_is_installed_as_exactly_the_committed_bytes(fresh):
-    """Byte equality for every file type in the ds-security tree: .j2, .yaml, .py, .md, ...
-    (the working-tree source may be CRLF where git converted it; the committed blob and the
-    installed file are LF)."""
+def test_studio_hook_is_installed_as_exactly_the_source_bytes(fresh):
+    """The installed Studio hook has LF bytes even when the checkout has CRLF."""
     config_root, _ = fresh
-    installed_root = config_root / "skills" / "ds-security" / "templates" / "security"
-    suffixes = set()
-    for source in _tree_files():
-        installed = installed_root / source.relative_to(SOURCE)
-        suffixes.add(source.suffix)
-        assert installed.is_file(), source
-        want = source.read_bytes().replace(b"\r\n", b"\n")
-        assert installed.read_bytes() == want, f"{source.relative_to(SOURCE)} is not byte-equal"
-    assert {".j2", ".py", ".yaml", ".md"} <= suffixes  # the types the tree actually holds
+    installed = _installed_hook(config_root)
+    assert installed.is_file()
+    assert installed.read_bytes() == SOURCE.read_bytes().replace(b"\r\n", b"\n")
 
 
-def test_no_installed_skill_text_file_has_platform_newlines_the_source_lacks(fresh):
+def test_no_installed_hook_has_platform_newlines_the_source_lacks(fresh):
     config_root, _ = fresh
     crlf = [
         p.relative_to(config_root).as_posix()
-        for p in (config_root / "skills").rglob("*")
-        if p.is_file()
-        and p.suffix in {".j2", ".mjs", ".ps1", ".html", ".csv", ".ts", ".md", ".py"}
-        and b"\r\n" in p.read_bytes()
-        and b"\r\n" not in _source_bytes_for(config_root, p)
+        for p in (config_root / "hooks").rglob("*.py")
+        if b"\r\n" in p.read_bytes()
     ]
     assert crlf == []
 
 
-def _source_bytes_for(config_root: Path, installed: Path) -> bytes:
-    rel = installed.relative_to(config_root / "skills")
-    skill_id, rest = rel.parts[0], Path(*rel.parts[1:])
-    key = skill_id.removeprefix("ds-")
-    candidates = [
-        REPO_ROOT / "canonical" / "skills" / skill_id / rest,
-        REPO_ROOT / "canonical" / "skills" / key / rest,
-        REPO_ROOT / rest,
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate.read_bytes().replace(b"\r\n", b"\n")
-    return b""
-
-
 def test_an_operator_edited_file_is_still_drift(fresh):
     config_root, ds_home = fresh
-    target = config_root / "skills" / "ds-security" / "templates" / "security" / "binary"
-    edited = next(target.glob("*.j2"))
+    edited = _installed_hook(config_root)
     edited.write_bytes(edited.read_bytes() + b"# edited by the operator\n")
     manifest = read_manifest("claude_code", ds_home, config_root)
     drift = verify_file_hashes(manifest)
@@ -133,7 +102,7 @@ def test_an_operator_edited_file_is_still_drift(fresh):
 
 def test_a_deleted_file_is_still_drift(fresh):
     config_root, ds_home = fresh
-    gone = config_root / "skills" / "ds-security" / "templates" / "security" / "README.md"
+    gone = _installed_hook(config_root)
     gone.unlink()
     drift = verify_file_hashes(read_manifest("claude_code", ds_home, config_root))
     assert drift == [f"missing: {gone}"]
@@ -143,12 +112,12 @@ def test_a_line_ending_only_edit_is_not_drift_for_text_but_a_content_edit_is(fre
     """The doctor folds newlines for text, so a CRLF save (an editor on Windows) of an
     otherwise identical file is not reported; changing a character is."""
     config_root, ds_home = fresh
-    target = config_root / "skills" / "ds-security" / "templates" / "security" / "README.md"
+    target = _installed_hook(config_root)
     original = target.read_bytes()
     target.write_bytes(original.replace(b"\n", b"\r\n"))
     manifest = read_manifest("claude_code", ds_home, config_root)
     assert verify_file_hashes(manifest) == []
-    target.write_bytes(original.replace(b"Templates", b"Tempolates", 1))
+    target.write_bytes(original + b"# changed\n")
     assert verify_file_hashes(manifest) == [f"hash_mismatch: {target}"]
 
 
@@ -166,7 +135,7 @@ def test_a_line_ending_only_edit_is_not_drift_for_text_but_a_content_edit_is(fre
 )
 def test_the_newline_fold_folds_only_crlf_and_nothing_else_is_forgiven(fresh, variant):
     config_root, ds_home = fresh
-    target = config_root / "skills" / "ds-security" / "templates" / "security" / "README.md"
+    target = _installed_hook(config_root)
     original = target.read_bytes()
     target.write_bytes(variant(original))
     manifest = read_manifest("claude_code", ds_home, config_root)
@@ -211,12 +180,7 @@ def test_an_install_made_before_the_fix_still_verifies(fresh):
     files, and the file on disk was written with platform newlines: both forms verify."""
     config_root, ds_home = fresh
     manifest = read_manifest("claude_code", ds_home, config_root)
-    entry = next(
-        e
-        for e in manifest["files"]
-        if str(e["path"]).endswith("binary" + "\\analyze.sh.j2")
-        or str(e["path"]).endswith("binary/analyze.sh.j2")
-    )
+    entry = next(e for e in manifest["files"] if Path(e["path"]) == _installed_hook(config_root))
     path = Path(entry["path"])
     crlf_bytes = path.read_bytes().replace(b"\n", b"\r\n")
     path.write_bytes(crlf_bytes)  # what an older install wrote on Windows
