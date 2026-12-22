@@ -65,6 +65,13 @@ def contract(properties: list[dict] | None = None) -> str:
     return json.dumps({"contracts": [body]})
 
 
+def covered_contract() -> str:
+    """The contract with its property covered by the plan, so the only thing open is what the test is about."""
+    body = json.loads(contract([COMMUTES]))
+    body["contracts"][0]["plan"]["checks"][0]["covers"] = ["b1", "p1"]
+    return json.dumps(body)
+
+
 COMMUTES = {
     "id": "p1",
     "text": "addition commutes",
@@ -311,7 +318,7 @@ def test_a_run_with_no_named_check_is_unverified_even_when_a_generated_property_
         target,
         tmp_path / "home",
         TaskSpec("write add", checks=[], budget=TaskBudget(max_attempts=1)),
-        Scripted([(ADD_GOOD, None)], contract([COMMUTES]), final_text=""),
+        Scripted([(ADD_GOOD, None)], covered_contract(), final_text=""),
         registry=Registry(tmp_path / "registry.db"),
         run_id="r1",
         promote_on_pass=True,
@@ -331,7 +338,7 @@ def test_the_owner_command_does_not_lift_the_no_named_check_hold_when_it_recompu
         target,
         tmp_path / "home",
         TaskSpec("write add", checks=[], budget=TaskBudget(max_attempts=1)),
-        Scripted([(ADD_GOOD, None)], contract([COMMUTES]), final_text=""),
+        Scripted([(ADD_GOOD, None)], covered_contract(), final_text=""),
         registry=Registry(tmp_path / "registry.db"),
         run_id="r1",
     )
@@ -411,6 +418,7 @@ def _fake_result(over_budget: str | None, outcome: str = "PASS"):
         head="h",
         task=SimpleNamespace(stop="passed", reason="ok", over_budget=over_budget),
         promoted_commit=None,
+        promotion_refused=None,
         verdict=SimpleNamespace(outcome=outcome),
         view=view,
     )

@@ -275,6 +275,19 @@ def test_promote_moves_the_target_to_the_commit_that_was_verified(
     assert git(target, "show", "main:x.py") == GOOD_FILES["x.py"].strip()
 
 
+def test_a_promotion_refused_after_the_run_still_prints_the_run_and_exits_nonzero(
+    tmp_path, target, monkeypatch, capsys
+):
+    """Fifth review, C7: a dirty target raised out of ``start --promote`` after the paid run, hiding the run id."""
+    (target / "README.md").write_text("uncommitted\n", encoding="utf-8")
+    before = git(target, "rev-parse", "main")
+    code, out, home = run_good(tmp_path, target, monkeypatch, capsys, "--no-contracts", "--promote")
+    assert code == 1
+    assert "run: G00000000000" in out and "head: " in out
+    assert "PROMOTION REFUSED" in out and "uncommitted" in out and "promoted: no" in out
+    assert git(target, "rev-parse", "main") == before
+
+
 def test_the_printed_head_is_the_records_head(tmp_path, target, monkeypatch, capsys):
     from core.verified_runs.evidence import read_record
 

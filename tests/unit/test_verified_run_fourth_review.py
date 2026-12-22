@@ -261,13 +261,14 @@ def test_an_ordinary_addition_still_promotes(tmp_path):
 # ---- D2: the policy against glob spellings and device names ----------------------------------------------------------
 
 
-def make_policy() -> WorkspacePolicy:
+def make_policy(windows: bool | None = None) -> WorkspacePolicy:
     ws = Path(tempfile.mkdtemp())
     (ws / ".git").mkdir()
     return WorkspacePolicy(
         ws,
         ("Read", "Glob", "Grep", "Edit", "Write", "MultiEdit"),
         protected_names=(".git", ".claude"),
+        windows=windows,
     )
 
 
@@ -317,8 +318,11 @@ def test_a_denied_glob_says_what_to_ask_for_instead():
     "name", ["CON", "con", "NUL", "aux.txt", "COM1", "lpt9.log", "CONIN$", "CONOUT$", "PRN.md"]
 )
 def test_a_windows_device_name_is_denied_as_a_path_part(name):
-    """A device name opens a device on Windows whatever the folder; it is never a file of the run."""
-    policy = make_policy()
+    """A device name opens a device on Windows whatever the folder; it is never a file of the run.
+
+    Windows is passed, not read from the machine: off Windows these are ordinary names (fifth review, C11).
+    """
+    policy = make_policy(windows=True)
     assert not policy.decide("Write", {"file_path": f"sub/{name}"}).allow
     assert not policy.decide("Read", {"file_path": name}).allow
 
@@ -402,18 +406,16 @@ def test_a_task_with_no_named_check_stops_at_once_and_is_not_retried(tmp_path):
     assert states["named_check"] == "unverified"
 
 
-def test_unverified_gates_that_only_follow_from_no_named_check_do_not_cost_attempts():
-    """D6: with nothing named, the plan cannot be covered and the mutation harness has nothing to run; neither is fixable."""
+def test_an_unverified_claim_that_only_follows_from_no_named_check_does_not_cost_attempts():
+    """D6: with nothing named, no verification result exists for a claim to link to; the agent cannot supply one.
+
+    A missing contract or weak test is another matter, and the fifth review (C10) showed it must still be retried.
+    """
 
     def gate(name: str, state: str) -> Gate:
         return Gate(name, state, "detail", True)
 
-    gates = [
-        gate("named_check", "unverified"),
-        gate("contracts", "unverified"),
-        gate("test_effectiveness", "unverified"),
-        gate("claims", "unverified"),
-    ]
+    gates = [gate("named_check", "unverified"), gate("claims", "unverified")]
     assert not task_loop_module._retriable(_Stub(gates))
     # a real failure the agent can fix still earns an attempt, named check or not
     assert task_loop_module._retriable(_Stub([*gates, gate("change_analysis", "fail")]))

@@ -186,7 +186,8 @@ class ReviewView:
         add(f"RUN {self.run_status.upper()}  tree {self.tree_hash or 'none captured'}")
         if self.run_status == "tampered":
             add(
-                "THE RECORD DOES NOT VERIFY. Nothing below is evidence; it is what the file now says."
+                "THE RECORD DOES NOT VERIFY. Nothing below is evidence, and its contents are not interpreted "
+                "here: read the file itself to see what it now says."
             )
         add(f"record: {self.chain}  (head {self.head or 'none'})")
         if self.missing_kinds:
@@ -416,6 +417,10 @@ def _check_view(check: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_view(record: RunRecord) -> ReviewView:
+    if record.status == "tampered":
+        # What a record that does not verify holds is not read: its entries can have any shape, and a reader that
+        # trusted one would fail on it instead of saying the record is tampered. The chain statement is the finding.
+        record = RunRecord([], record.chain, record.status, record.missing, None, record.path)
     sections = _latest(record)
     capture = record.capture() or {}
     requests = _dicts(record, "request")

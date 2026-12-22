@@ -131,7 +131,12 @@ def run_check(
     env = {name: os.environ[name] for name in ENV_NAMES if name in os.environ}
     env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", PROVIDER_ENV: "1"})
     env.update(extra_env or {})
-    ran = run_bounded(argv, workspace, env, timeout_s)
+    try:
+        ran = run_bounded(argv, workspace, env, timeout_s)
+    except OSError as exc:
+        # The command does not exist or cannot be started (a missing program, or a .cmd shim with no shell). That is a
+        # check that did not run, which the caller records as a failed check; it is not a crash of the whole run.
+        raise CheckError(f"the command could not be started: {exc}") from exc
     modified = [n for n in _git(workspace, "diff", "--name-only", "HEAD").splitlines() if n]
     after = _git(workspace, "rev-parse", "HEAD^{tree}")
     notes: list[str] = []

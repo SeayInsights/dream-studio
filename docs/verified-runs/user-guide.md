@@ -92,13 +92,22 @@ billed.
 * Token and spend caps are checked between attempts; a single long turn cannot be stopped by them. A cap with no usage
   reported stops the task. An attempt that passes but leaves the task over a cap (or with a cap that could not be
   measured) keeps its verdict, is printed as `OVER BUDGET`, and is not promoted by `--promote`; wall time spent judging
-  an attempt is counted only after the fact.
+  an attempt is counted only after the fact. A total exactly at a cap uses the budget up (no further attempt starts)
+  but is not over it.
+* A `--check` whose command cannot be started (a program that is not there) is recorded as a check that did not run and
+  fails the checks gate; the run still ends with a verdict. Nothing validates the command before the provider runs, so
+  a mistyped one costs the run.
 * The duplicate thresholds come from small samples read by one person (`duplicate-threshold-measurement.md`).
-* The record is tamper-evident, not immutable.
+* The record is tamper-evident, not immutable. `show` and `list` on a record that does not verify say so and do not
+  interpret what it holds. An owner command on a record whose entries are not shaped as Studio writes them (one
+  rewritten with its hashes recomputed, which a read with no anchor cannot tell from the original) refuses.
 * The mediated Glob and Grep refuse any pattern that could name `.git` or the tool's settings folder, on purpose and
   more widely than strictly needed: `*.*`, `src/*.*` and `**/*t*` are refused because they can match `.git`. Ask for a
-  folder or an extension (`src/**/*.py`) and the search works. Whether the real tools would have matched `.git` on
-  those patterns was not tested.
+  folder or an extension (`src/**/*.py`) and the search works. A pattern is read both as a case-sensitive and a
+  case-insensitive glob, and `[^x]` as a negation, so `.gi[!T]` is refused too. Whether the real tools would have
+  matched `.git` on those patterns was not tested. On Windows the policy also refuses Windows device names (`CON`,
+  `aux.txt`, `COM1`, `COM¹`), NTFS stream names and 8.3 short names (`GIT~1`, so `foo~1/*.py` is refused as well);
+  elsewhere those are ordinary names.
 * An owner's override of a flagged duplicate is available only through the Python API; `approve` waives gates, not
   duplicate flags.
 * `approve` and `promote` refuse a process that carries the marker Studio puts in every provider, check and mutation
@@ -122,15 +131,25 @@ ds verified-run marker PATH                       # managed | not_managed | unre
   would change nothing because the run also has a failed gate, a gate that cannot be waived, or is over its budget:
   `approve RUN` with no gate then prints those reasons instead of an empty list. Both commands need your explicit yes:
   `--yes`, or typing `yes` at a terminal. With no terminal and no `--yes` they refuse.
-* A task given no named check ends `UNVERIFIED` at once (one attempt, no retries). The open gates are the missing
-  check and the claim with nothing to link to (and the duplicate check, when no registry was given). A waiver is per
-  gate, so each needs its own `approve`.
+* A task given no named check can end no better than `UNVERIFIED`. The open gates are the missing check and the claim
+  with nothing to link to (and the duplicate check, when no registry was given). Those are not retried, because the
+  agent cannot supply a check the task never named; a missing contract or a weak test is, as it is with a named check,
+  so such a run ends after one attempt unless something the agent can fix was outstanding. A waiver is per gate, so
+  each needs its own `approve`.
 * `promote` decides again from the record. Gates that can be recomputed from the record are, so a cap stop or a rewrite
   recorded after the verdict still counts, and an over-budget run is not promoted. Each waiver is written to the record
   as an `exception` entry and the `promotion` entry cites it. A refusal is written to `owner-actions.jsonl` beside the
   record, not into the record, so it does not move the head you anchored. A run is promoted once, whether `promote` or
   the run itself (`--promote`) did it. Promotion refuses a file the run adds where your checkout already has a file git
-  does not list (an excluded file, a file where a folder would go, a link), however the run spelled the path.
+  does not list (an excluded file, a file where a folder would go, a link or junction where a folder would go, even a
+  dangling one), however the run spelled the path.
+* Every way a promotion cannot go ahead is a refusal that says why: a dirty checkout, a moved branch, a target branch
+  or folder that is gone, a checkout that could not take the result. In the last case the checkout is put back to the
+  branch tip, and if even that could not be done the refusal names the checkout and the command that restores it.
+  `start --promote` that is refused after the run prints the run, the record and the head, then `PROMOTION REFUSED`,
+  and exits 1; `promote RUN` can be used once the cause is fixed. Every refused `approve` or `promote` of a run that has
+  a record is logged in `owner-actions.jsonl`; one for a run id with no record folder is not, so a mistyped id creates
+  nothing.
 * `marker` reads the file Studio leaves beside each run workspace. A directory that claims to be a Studio run (its
   branch is `studio/run/...`, or a marker file sits beside it) but whose marker is missing, unparsable, another run's
   or inconsistent is `unreadable` (exit 1), never `not_managed`.

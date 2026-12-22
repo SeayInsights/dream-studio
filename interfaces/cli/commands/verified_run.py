@@ -236,10 +236,11 @@ def _start(args: argparse.Namespace, home: Path) -> int:
             else []
         ),
         f"promoted: {result.promoted_commit or 'no'}",
+        *([f"PROMOTION REFUSED: {result.promotion_refused}"] if result.promotion_refused else []),
     ]
     _emit(result.view, args.as_json, note)
     verdict = result.verdict
-    if result.task.over_budget:
+    if result.task.over_budget or result.promotion_refused:
         return 1  # a script that runs `start --promote && deploy` must not go on when nothing was promoted
     return 0 if verdict is not None and verdict.outcome == "PASS" else 1
 
