@@ -160,7 +160,12 @@ def make_policy() -> WorkspacePolicy:
         ".claude.../x",
         ".claude /x",
         ".CLAUDE./settings.local.json",
-        ".claude.\\settings.json",
+        pytest.param(
+            ".claude.\\settings.json",
+            marks=pytest.mark.skipif(
+                os.name != "nt", reason="a backslash separates folders only on Windows"
+            ),
+        ),
         ".GIT/config",
         ".git./config",
     ],
