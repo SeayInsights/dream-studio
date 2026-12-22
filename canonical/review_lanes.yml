@@ -6,7 +6,7 @@
 # "a lot of prose laid on top of each other as suggestions with no rules, evals, or really
 # any real test that doing anything they are supposed to."
 #
-# THE BENCH. 10 seats asking 26 lanes, derived from real review history with
+# THE BENCH. 10 seats asking 31 lanes, derived from real review history with
 # unit counts per theme, including the Event-substrate custodian, which asks whether a row
 # survives being rebuilt from its own events -- a property of this substrate with no
 # equivalent on the bench. These two numbers are computed at render time: the header said
@@ -878,3 +878,161 @@ lanes:
       The leanness gate already measures this and is advisory on purpose, because the count is
       large and the severity is contextual. This lane exists so the advisory output has a seat
       that owns triaging it.
+  - id: untrusted-code-with-credentials
+    seat: "Access and reach"
+    model: sonnet
+    question: >-
+      When branch, pull request, fork, or dependency code runs in CI, which credentials can it
+      reach and which trust policy permits that reach?
+    signature: >-
+      An untrusted job can read a secret or assume a cloud role through its trigger, token
+      permission, action reference, or role trust subject.
+    precedent: >-
+      The operator's December 2026 process draft describes a CI credential exposure; its primary
+      incident record is external and has not been checked in this repository.
+    measurement: >-
+      Local workflow text can identify candidate triggers and permissions, but the role trust
+      decision may live in a cloud account. The answer requires reviewing both ends.
+    scope:
+      - ".github/workflows/**"
+      - ".github/actions/**"
+      - ".gitlab-ci.yml"
+      - ".circleci/**"
+      - "azure-pipelines*.yml"
+      - "/Jenkinsfile*"
+      - "**/*oidc*"
+      - "**/*iam*"
+      - "**/*trust*"
+      - "*.tf"
+    method_requirements:
+      - "enumerate_paired_sites"
+      - "fetch_authoritative_docs"
+    judgment: true
+    why: >-
+      No complete machine-readable inventory joins CI jobs to external role trust policies here; a
+      reviewer must inspect the live trust configuration and workflow together.
+  - id: credential-lifetime-and-blast-radius
+    seat: "Access and reach"
+    model: sonnet
+    question: >-
+      If a credential were copied today, how long would it remain valid, what could it do, and
+      where would revocation have to occur?
+    signature: >-
+      A long-lived or overprivileged credential rests on a host or in CI, is shared across jobs,
+      or cannot be inventoried and revoked promptly.
+    precedent: >-
+      The operator's December 2026 process draft describes misuse of a copied administrator
+      credential; the incident record is external and is not verified in this repository.
+    measurement: >-
+      A source scan can find stored credential handling, but expiry and effective rights belong to
+      the issuer and live grants. Counting secret references cannot answer this question.
+    scope:
+      - "**/*token*"
+      - "**/*credential*"
+      - "**/secret*"
+      - "**/auth/**"
+      - "**/*key*"
+      - "**/*session*"
+      - "**/.env*"
+      - "**/*compose*"
+      - ".github/workflows/**"
+    method_requirements:
+      - "enumerate_paired_sites"
+    judgment: true
+    why: >-
+      The issuing systems' token inventories, expiry settings, and effective grants are not
+      present as one local model that a detector could evaluate.
+  - id: input-reaching-a-dangerous-call
+    seat: "Boundary semantics"
+    model: sonnet
+    question: >-
+      Which values can an outside actor control, and can any reach a command, path, query,
+      request, interpreter search path, or unbounded read?
+    signature: >-
+      Attacker-controlled input reaches a sensitive operation without a check at the point of use,
+      including an unsafe working directory or a missing size bound.
+    precedent: >-
+      The operator's process draft cites an external module-shadowing review and an
+      oversized-input review; those source records have not been independently checked here.
+    measurement: >-
+      A call-name scan misses interpreter search paths and size limits, while a broad scan
+      produces many harmless calls. Review must trace the value from entry to use.
+    scope:
+      - "**/*.py"
+      - "**/*.ts"
+      - "**/*.js"
+      - "**/*.go"
+      - "**/*.sh"
+      - "**/*.ps1"
+    method_requirements:
+      - "enumerate_paired_sites"
+      - "prove_the_break"
+    judgment: true
+    why: >-
+      The repository has no complete model of which entry points an outside actor controls; the
+      reviewer must trace a real input and try a failing case.
+  - id: a-check-that-fails-open
+    seat: "Boundary semantics"
+    model: sonnet
+    question: >-
+      When a guard cannot decide because of an error, timeout, missing value, or malformed rule,
+      what does its caller do and is that safe?
+    signature: >-
+      A failed lookup or parser is treated as permission, a malformed deny rule matches nothing,
+      or a fallback silently discards a required restriction.
+    precedent: >-
+      The operator's process draft cites external deny-rule and version-parser failures; their
+      primary review records have not been checked in this repository.
+    measurement: >-
+      An exception-handler count cannot distinguish safe fallback from unsafe permission and
+      misses malformed rules without exceptions. The caller's behavior decides the result.
+    scope:
+      - "**/*.py"
+      - "**/*.ts"
+      - "**/*.js"
+      - "**/*.go"
+      - "**/*rule*"
+      - "**/*deny*"
+      - "**/*policy*"
+      - "**/*.rego"
+      - ".github/workflows/**"
+    method_requirements:
+      - "enumerate_paired_sites"
+      - "prove_the_break"
+    judgment: true
+    why: >-
+      The safety of an unknown result depends on the consuming decision, so a reviewer must pair
+      the guard with its caller and reproduce the failure.
+  - id: misuse-that-leaves-no-record
+    seat: "Boundary semantics"
+    model: sonnet
+    question: >-
+      If this new capability were misused, which record would identify the actor, credential,
+      action, and time, and who would receive an alert?
+    signature: >-
+      A privileged action has no audit event, the event lacks identity, logs are mutable or expire
+      too soon, or no one receives a signal from them.
+    precedent: >-
+      The operator's December 2026 process draft describes an investigation limited by missing
+      audit records; its underlying incident evidence has not been checked in this repository.
+    measurement: >-
+      An emitter count does not prove that this capability emits the right event or that the
+      destination retains and monitors it. Both code and operations must be checked.
+    scope:
+      - "**/auth/**"
+      - "**/*audit*"
+      - "**/*logging*"
+      - "**/*token*"
+      - "**/*key*"
+      - "**/*session*"
+      - "**/*role*"
+      - "**/*permission*"
+      - "**/.env*"
+      - "**/*compose*"
+      - ".github/workflows/**"
+    method_requirements:
+      - "enumerate_paired_sites"
+    judgment: true
+    why: >-
+      Retention, tamper protection, and alert routing live in systems outside the source tree, and
+      there is no local capability-to-audit-event contract yet.
