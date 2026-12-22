@@ -105,7 +105,9 @@ def test_capabilities_say_what_the_interface_does_and_does_not_need_and_touch_no
         env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull},
     )
     assert done.returncode == 0, done.stderr[-2000:]
-    data = json.loads(done.stdout)
+    envelope = json.loads(done.stdout)
+    assert envelope["command"] == "capabilities" and envelope["ok"] is True
+    data = envelope["data"]
     assert data["interface_version"] == cmd.INTERFACE_VERSION
     assert set(data["commands"]) == {
         "capabilities",
@@ -136,7 +138,9 @@ def test_a_request_the_interface_cannot_honour_is_refused_with_the_reason_and_ru
     tmp_path, target, capsys, extra, fragment
 ):
     args = parse(
-        "start", "--repo", str(target), "--request", "x", "--runs-home", str(tmp_path / "h"), *extra
+        "start", "--repo", str(target), "--request", "x", "--model", "sonnet",
+        "--criterion", "x works", "--runs-home", str(tmp_path / "h"),
+        *([] if "--provider" in extra else ["--provider", "claude"]), *extra
     )
     assert cmd.dispatch(args) == 2
     assert fragment in capsys.readouterr().err
@@ -161,6 +165,7 @@ def test_start_runs_a_task_prints_its_review_and_the_head_and_exits_by_the_verdi
             str(target),
             "--request",
             "add x",
+            "--provider", "claude", "--model", "sonnet", "--criterion", "x exists",
             "--runs-home",
             str(home),
             "--no-contracts",
@@ -189,6 +194,7 @@ def test_list_and_show_read_a_recorded_run_and_an_anchor_that_does_not_match_mar
             str(target),
             "--request",
             "r",
+            "--provider", "claude", "--model", "sonnet", "--criterion", "run completes",
             "--runs-home",
             str(home),
             "--no-contracts",
@@ -199,14 +205,20 @@ def test_list_and_show_read_a_recorded_run_and_an_anchor_that_does_not_match_mar
     )
     capsys.readouterr()
     assert cmd.dispatch(parse("list", "--runs-home", str(home), "--json")) == 0
-    rows = json.loads(capsys.readouterr().out)
+    rows = json.loads(capsys.readouterr().out)["data"]
     assert len(rows) == 1 and rows[0]["record"] == "complete" and rows[0]["verdict"] == "UNVERIFIED"
     run_id = rows[0]["run_id"]
     assert cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--json")) == 0
-    shown = json.loads(capsys.readouterr().out)
+    shown_data = json.loads(capsys.readouterr().out)["data"]
+    shown = shown_data["run"]
     assert shown["run_status"] == "complete"
+    assert shown_data["events"] and shown_data["next_cursor"] == len(shown_data["events"])
+    assert cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--json",
+                              "--cursor", str(shown_data["next_cursor"]))) == 0
+    followed = json.loads(capsys.readouterr().out)["data"]
+    assert followed["events"] == [] and followed["next_cursor"] == shown_data["next_cursor"]
     cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--anchor", "0" * 64, "--json"))
-    assert json.loads(capsys.readouterr().out)["run_status"] == "tampered"
+    assert json.loads(capsys.readouterr().out)["data"]["run"]["run_status"] == "tampered"
 
 
 def test_show_for_an_unknown_run_is_a_usage_error(tmp_path, capsys):
@@ -244,6 +256,7 @@ def run_good(tmp_path, target, monkeypatch, capsys, *flags: str):
             str(target),
             "--request",
             "add f",
+            "--provider", "claude", "--model", "sonnet", "--criterion", "f returns one",
             "--runs-home",
             str(home),
             "--check",
@@ -326,6 +339,7 @@ def test_a_record_rewritten_during_the_run_stops_it_with_a_message_and_exit_thre
             str(target),
             "--request",
             "add x",
+            "--provider", "claude", "--model", "sonnet", "--criterion", "x exists",
             "--runs-home",
             str(tmp_path / "h"),
             "--no-contracts",
