@@ -70,7 +70,7 @@ def _resolves(
 def repoint_acceptance_criteria(
     *,
     task_id: str,
-    acceptance_criteria: str,
+    acceptance_criteria: str | None,
     reason: str,
     source_root: Path,
     dream_studio_home: Path | None = None,
@@ -89,9 +89,9 @@ def repoint_acceptance_criteria(
                 "typo fix from a moved goalpost."
             ),
         }
-    new_ac = (acceptance_criteria or "").strip()
-    if not new_ac:
-        return {"ok": False, "error": "No acceptance criterion given."}
+    new_ac = acceptance_criteria.strip() if acceptance_criteria is not None else None
+    if new_ac is not None and not new_ac:
+        return {"ok": False, "error": "An acceptance criterion cannot be blank."}
 
     db_path = _require_db(source_root, dream_studio_home)
     conn = sqlite3.connect(str(db_path))
@@ -116,14 +116,15 @@ def repoint_acceptance_criteria(
         return {"ok": False, "error": "A corrected task title needs at least 8 characters."}
     if new_description is not None and len(new_description) < 12:
         return {"ok": False, "error": "A corrected task description needs at least 12 characters."}
+    effective_ac = new_ac if new_ac is not None else previous or None
     if (
-        previous.strip() == new_ac
+        (new_ac is None or previous.strip() == new_ac)
         and (new_title is None or new_title == previous_title)
         and (new_description is None or new_description == previous_description)
     ):
-        return {"ok": False, "error": "That is already the criterion; nothing to repoint."}
+        return {"ok": False, "error": "No task field would change."}
 
-    if previous.strip() != new_ac:
+    if new_ac is not None and previous.strip() != new_ac:
         project_root = None
         try:
             from .verify_executor import resolve_project_root
@@ -156,7 +157,7 @@ def repoint_acceptance_criteria(
                 event_type="task.ac_repointed",
                 session_id=None,
                 payload={
-                    "acceptance_criteria": new_ac,
+                    "acceptance_criteria": effective_ac,
                     "previous": previous,
                     "reason": text,
                     **(
@@ -199,6 +200,6 @@ def repoint_acceptance_criteria(
         "description": new_description or previous_description,
         "previous_description": previous_description if new_description is not None else None,
         "previous": previous,
-        "acceptance_criteria": new_ac,
+        "acceptance_criteria": effective_ac,
         "reason": text,
     }

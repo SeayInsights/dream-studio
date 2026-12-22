@@ -680,14 +680,14 @@ def _work_order_amend_boundary(
 def _work_order_repoint_ac(
     *,
     task_id: str,
-    acceptance_criteria: str,
+    acceptance_criteria: str | None,
     reason: str,
     source_root: Path,
     dream_studio_home: Path | None,
     title: str | None = None,
     description: str | None = None,
 ) -> int:
-    """Correct a task's acceptance criterion through the recorded path."""
+    """Correct a task field through the recorded event and projection path."""
     from core.work_orders.repoint_ac import repoint_acceptance_criteria
 
     result = repoint_acceptance_criteria(

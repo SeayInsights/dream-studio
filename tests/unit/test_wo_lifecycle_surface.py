@@ -2016,7 +2016,7 @@ def test_the_split_is_recorded_on_both_work_orders(db, tmp_path, monkeypatch):
 # -- WO 17f20d48: a misaddressed criterion can be corrected without --force -------
 
 
-def _task_with_ac(db: Path, ac: str) -> tuple[str, str]:
+def _task_with_ac(db: Path, ac: str | None) -> tuple[str, str]:
     """A project + milestone + work order + one task carrying *ac*. Returns (wo, task)."""
     import sqlite3
     import uuid
@@ -2164,6 +2164,31 @@ def test_a_corrected_task_title_updates_projection_and_preserves_prior_title(
     assert payload["title"] == title
     assert payload["previous_description"] == ""
     assert payload["description"] == description
+
+
+def test_a_task_without_a_criterion_can_correct_its_description(db, tmp_path, monkeypatch):
+    import sqlite3
+
+    from core.work_orders.repoint_ac import repoint_acceptance_criteria
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, tid = _task_with_ac(db, None)
+    result = repoint_acceptance_criteria(
+        task_id=tid,
+        acceptance_criteria=None,
+        description="Acceptance: this task records an observable result.",
+        reason="The task needs an observable description while the executable check is pending.",
+        source_root=tmp_path,
+        dream_studio_home=tmp_path,
+    )
+    assert result["ok"], result
+    with sqlite3.connect(str(db)) as conn:
+        description, criterion = conn.execute(
+            "SELECT description, acceptance_criteria FROM business_tasks WHERE task_id=?", (tid,)
+        ).fetchone()
+    assert description.startswith("Acceptance:")
+    assert criterion is None
 
 
 def test_a_criterion_cannot_be_repointed_at_nothing(db, tmp_path, monkeypatch):
