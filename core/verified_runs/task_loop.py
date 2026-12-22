@@ -1,0 +1,278 @@
+"""One task, a bounded number of attempts, and the caps that end it (work order cf5bd412).
+
+The loop runs the provider through ``run_mediated``, captures what it left, asks ``evaluate`` for a verdict, and retries
+only while the verdict can be acted on and the caps allow. Everything it decides is recorded in the evidence store.
+
+WHAT A CAP CAN AND CANNOT STOP.
+  attempts, wall time, tool calls per attempt - enforced while the provider runs (wall time is the process timeout; tool
+                      calls are counted from the event stream and the run is stopped when the cap is passed).
+  tokens, estimated spend - the provider reports usage when its turn ends, so these are checked after each attempt and
+                      before the next. One attempt can overshoot them. If a token or spend cap is set and the provider
+                      reported nothing to measure it against, the loop stops rather than carry on unmetered.
+A task stopped by a cap ends with a ``provider`` evidence entry whose stop reason is ``retry_limit`` or
+``budget_exceeded``; the verdict reads FAIL from it, and a cap stop cannot be waived by an owner exception.
+
+THE AGENT GETS THE SMALLEST USEFUL FAILURE CONTEXT. A retry prompt carries the original request and the verdict's list of
+outstanding items, bounded in length. The evidence, the raw event log and the other attempts stay in the record for the
+operator; they are not fed back to the provider.
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from core.verified_runs.evidence import EvidenceStore
+from core.verified_runs.isolation import Capture, RunWorkspace, capture
+from core.verified_runs.providers.base import (
+    Policy,
+    ProviderAdapter,
+    ProviderEvent,
+    RunOutcome,
+    RunSpec,
+    run_mediated,
+)
+from core.verified_runs.spend import SpendLedger, Totals, entry_from_usage
+from core.verified_runs.verdict import PASS, PASS_BY_EXCEPTION, Verdict
+
+# Gates whose failure the agent can act on by changing files. A run that fails only on the others (the record, the
+# tree binding, an unmediated path) would fail again the same way, so it is not retried.
+AGENT_FIXABLE = frozenset(
+    {
+        "checks",
+        "claims",
+        "change_analysis",
+        "duplicates",
+        "contracts",
+        "test_effectiveness",
+        "ignored_files",
+    }
+)
+
+
+@dataclass(frozen=True)
+class TaskBudget:
+    max_attempts: int = 3
+    max_tokens: int | None = None
+    max_estimated_usd: float | None = None
+    max_tool_calls_per_attempt: int | None = None
+    attempt_timeout_s: float = 600.0
+    max_wall_s: float | None = None
+
+
+@dataclass
+class Attempt:
+    number: int
+    outcome: RunOutcome
+    capture: Capture
+    verdict: Verdict
+
+
+@dataclass
+class TaskResult:
+    stop: str  # passed | retry_limit | budget_exceeded | not_retriable | unmediated | interrupted
+    reason: str
+    attempts: list[Attempt] = field(default_factory=list)
+    spend: Totals | None = None
+    # Set when an attempt passed but the task was over a cap (tokens, spend, wall time) or a cap could not be measured.
+    # The verdict is still the verdict; the task is not promoted on its own, and the reason is here and in the record.
+    over_budget: str | None = None
+
+    @property
+    def verdict(self) -> Verdict | None:
+        return self.attempts[-1].verdict if self.attempts else None
+
+
+def retry_prompt(request: str, verdict: Verdict, attempt: int, max_chars: int = 1200) -> str:
+    return (
+        f"{request}\n\n"
+        f"Attempt {attempt - 1} did not pass verification. Only these items are outstanding:\n"
+        f"{verdict.failure_context(max_chars)}\n"
+        "Fix them in the existing files, then stop."
+    )
+
+
+def _retriable(verdict: Verdict) -> bool:
+    return any(
+        g.state != "pass" and g.name in AGENT_FIXABLE and g.name not in verdict.waived
+        for g in verdict.gates
+    )
+
+
+def _over(budget: TaskBudget, tokens: int | None, usd: float | None, entries: int) -> str | None:
+    """The reason the task may not start another attempt on account of tokens or spend, or None."""
+    if budget.max_tokens is not None:
+        if tokens is None and entries:
+            return "the provider reported no token usage, so the token cap cannot be enforced"
+        if tokens is not None and tokens >= budget.max_tokens:
+            return f"{tokens} tokens used, cap {budget.max_tokens}"
+    if budget.max_estimated_usd is not None:
+        if usd is None and entries:
+            return "no cost was reported or estimated, so the spend cap cannot be enforced"
+        if usd is not None and usd >= budget.max_estimated_usd:
+            return f"estimated spend {usd:.4f} usd, cap {budget.max_estimated_usd}"
+    return None
+
+
+def run_task(
+    adapter: ProviderAdapter,
+    policy: Policy,
+    workspace: RunWorkspace,
+    request: str,
+    budget: TaskBudget,
+    evaluate: Callable[[int, RunOutcome, Capture], Verdict],
+    store: EvidenceStore | None = None,
+    model: str | None = None,
+    task_id: str | None = None,
+    prices_per_million: dict[str, float] | None = None,
+) -> TaskResult:
+    task_id = task_id or uuid.uuid4().hex[:12]
+    ledger = SpendLedger()
+    result = TaskResult("retry_limit", f"{budget.max_attempts} attempt(s) made and none passed")
+    started = time.monotonic()
+    name = getattr(adapter, "name", "provider")
+
+    def note(kind: str, payload: dict) -> None:
+        if store is not None:
+            store.append(kind, payload)
+
+    def finish(stop: str, reason: str) -> TaskResult:
+        result.stop, result.reason, result.spend = stop, reason, ledger.for_task(task_id)
+        if stop in ("retry_limit", "budget_exceeded"):
+            note("provider", {"name": name, "stop_reason": stop, "detail": reason})
+        return result
+
+    for number in range(1, budget.max_attempts + 1):
+        totals_so_far = ledger.for_task(task_id)
+        reason = _over(
+            budget,
+            totals_so_far.measured_tokens,
+            totals_so_far.estimated_usd,
+            totals_so_far.entries,
+        )
+        if reason:
+            return finish("budget_exceeded", reason)
+        remaining = (
+            None if budget.max_wall_s is None else budget.max_wall_s - (time.monotonic() - started)
+        )
+        if remaining is not None and remaining <= 0:
+            return finish("budget_exceeded", f"wall time cap of {budget.max_wall_s:g}s reached")
+        timeout = (
+            budget.attempt_timeout_s
+            if remaining is None
+            else min(budget.attempt_timeout_s, remaining)
+        )
+        prompt = (
+            request if number == 1 else retry_prompt(request, result.attempts[-1].verdict, number)
+        )
+        calls = 0
+        capped_calls = False
+
+        def stop_check(event: ProviderEvent) -> str | None:
+            nonlocal calls, capped_calls
+            if event.kind == "tool_use":
+                calls += 1
+                if (
+                    budget.max_tool_calls_per_attempt is not None
+                    and calls > budget.max_tool_calls_per_attempt
+                ):
+                    capped_calls = True
+                    return (
+                        f"tool call cap of {budget.max_tool_calls_per_attempt} per attempt passed"
+                    )
+            return None
+
+        try:
+            outcome = run_mediated(
+                adapter,
+                RunSpec(prompt, workspace.path, model, timeout),
+                policy,
+                stop_check=stop_check,
+            )
+        except (
+            BaseException
+        ) as exc:  # an interrupted task leaves a record that says so; nothing was promoted
+            note(
+                "provider",
+                {
+                    "name": name,
+                    "stop_reason": "interrupted",
+                    "detail": f"attempt {number}: {type(exc).__name__}",
+                },
+            )
+            result.stop, result.reason, result.spend = (
+                "interrupted",
+                f"attempt {number} was interrupted",
+                ledger.for_task(task_id),
+            )
+            raise
+        # A cap this loop set is a budget stop, whatever words the stop carried. The provider adapter reports a stop
+        # check as "stopped" with free text, and a wall-time cap as an ordinary timeout; neither may read as an
+        # unknown stop that an owner could waive.
+        if capped_calls:
+            outcome.stop_reason = "budget_exceeded"
+        elif (
+            outcome.stop_reason == "timeout"
+            and remaining is not None
+            and remaining < budget.attempt_timeout_s
+        ):
+            outcome.stop_reason = "budget_exceeded"
+            outcome.detail = f"wall time cap of {budget.max_wall_s:g}s reached. " + outcome.detail
+        entry = entry_from_usage(
+            task_id, number, outcome.usage, outcome.model or model, prices_per_million
+        )
+        ledger.add(entry)
+        note("usage", entry.as_payload())
+        note(
+            "provider",
+            {
+                "name": name,
+                "stop_reason": outcome.stop_reason,
+                "detail": outcome.detail,
+                "attempt": number,
+                "version": outcome.provider_version,
+                "model": outcome.model or model,
+                "permission_mode": outcome.permission_mode,
+                "tools_exposed": (
+                    None if outcome.tools_exposed is None else list(outcome.tools_exposed)
+                ),
+            },
+        )
+        cap = capture(workspace)
+        verdict = evaluate(number, outcome, cap)
+        result.attempts.append(Attempt(number, outcome, cap, verdict))
+        if outcome.stop_reason == "unmediated":
+            return finish("unmediated", outcome.detail)
+        note(
+            "note",
+            {"attempt": number, "verdict": verdict.outcome, "stop_reason": outcome.stop_reason},
+        )
+        if capped_calls or outcome.stop_reason == "budget_exceeded":
+            return finish("budget_exceeded", outcome.detail)
+        if verdict.outcome in (PASS, PASS_BY_EXCEPTION):
+            totals_now = ledger.for_task(task_id)
+            over = _over(
+                budget, totals_now.measured_tokens, totals_now.estimated_usd, totals_now.entries
+            )
+            if (
+                over is None
+                and budget.max_wall_s is not None
+                and time.monotonic() - started > budget.max_wall_s
+            ):
+                over = (
+                    f"wall time cap of {budget.max_wall_s:g}s passed while the attempt was judged"
+                )
+            if over:
+                result.over_budget = over
+                note("note", {"attempt": number, "over_budget": over})
+            return finish("passed", f"passed on attempt {number}")
+        if not _retriable(verdict):
+            return finish(
+                "not_retriable",
+                "nothing the agent can change is outstanding: " + verdict.failure_context(300),
+            )
+    totals_now = ledger.for_task(task_id)
+    reason = _over(budget, totals_now.measured_tokens, totals_now.estimated_usd, totals_now.entries)
+    return finish("budget_exceeded", reason) if reason else finish("retry_limit", result.reason)

@@ -1,0 +1,329 @@
+"""The workspace a Studio-managed run executes in, and the only code that moves the target branch.
+
+WHY A CLONE AND NOT A WORKTREE. A git worktree shares the repository's refs and object store with the checkout it
+came from, so a provider working inside one can move the target branch (``git branch -f main <sha>``) without any
+approval from Dream Studio. ``tests/unit/test_verified_run_isolation.py`` runs exactly that against a worktree to show
+it, and against this module's workspace to show it does not happen. A run therefore gets its own repository: a clone
+made with ``--no-hardlinks`` and with the remote removed, so no push path back to the target is configured.
+
+WHAT THIS DOES NOT CONTAIN, and says so. A provider process that can run a shell can still name the target
+repository's path and push to it, read or write files outside the workspace and reach the network. This module does not
+sandbox the process. Two controls cover that and neither is this module's alone: mediation (the provider adapter
+denies shell and network tools by default) and the detective check in ``promote``, which refuses when the target
+branch has moved since the run's recorded base. ``containment_report`` lists what stays uncontained so a verdict can
+carry it.
+
+PROMOTION is the only function here that writes the target ref. It refuses unless the verdict it is given names the
+exact tree that is about to be promoted and allows promotion, so a tree changed after the check cannot ride on an old
+verdict.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import stat
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+_STUDIO_IDENT = ("-c", "user.name=dream-studio", "-c", "user.email=studio@localhost")
+
+
+def _hardened(ws: Path) -> tuple[str, ...]:
+    """git options for steps Studio runs inside a clone the provider could write to.
+
+    No repository hook runs and no file-system monitor is started, whatever the clone's own .git holds. (The policy
+    also refuses a mediated write under .git; this covers a clone someone else altered.)
+    """
+    empty = Path(ws).resolve().parent / ".studio-empty-hooks"
+    empty.mkdir(parents=True, exist_ok=True)
+    return (
+        "-c",
+        f"core.hooksPath={empty.as_posix()}",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "commit.gpgsign=false",
+    )
+
+
+_ALLOWING_OUTCOMES = frozenset({"PASS", "PASS_BY_EXCEPTION"})
+_MAX_IGNORED_LISTED = 200
+
+
+class IsolationError(Exception):
+    """A workspace could not be created, captured or promoted, with the reason."""
+
+
+class PromotionRefused(IsolationError):
+    """Promotion did not happen; the message names the reason and the target is unchanged."""
+
+
+@dataclass(frozen=True)
+class RunWorkspace:
+    run_id: str
+    path: Path
+    target_repo: Path
+    target_branch: str
+    base_commit: str
+    run_branch: str
+
+
+@dataclass(frozen=True)
+class Capture:
+    """What the run left behind, as Dream Studio saw it after the provider stopped."""
+
+    commit: str
+    tree_hash: str
+    changed_files: tuple[str, ...]
+    ignored_paths: tuple[str, ...]
+    ignored_truncated: bool
+
+
+@dataclass(frozen=True)
+class PromotionRequest:
+    """The part of a verdict promotion needs. The verdict engine supplies these two facts and nothing else."""
+
+    outcome: str
+    tree_hash: str
+
+
+def _git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(
+        ["git", *args],
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=_git_env(),
+    )
+    if check and result.returncode != 0:
+        raise IsolationError(
+            f"git {' '.join(args)} failed in {cwd}: {result.stderr.strip() or result.stdout.strip()}"
+        )
+    return result
+
+
+# The only GIT_* variables a Studio git call inherits: which config files to read. Any other (GIT_DIR, GIT_WORK_TREE,
+# GIT_INDEX_FILE, an object directory) would point the call at a repository Studio did not choose.
+_GIT_ENV_KEPT = frozenset(
+    {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM", "GIT_EXEC_PATH"}
+)
+
+
+def _git_env() -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k in _GIT_ENV_KEPT}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    # A replace ref the provider wrote in the clone would change what the ancestry and diff questions answer.
+    env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    return env
+
+
+def create_run_workspace(
+    target_repo: Path,
+    runs_root: Path,
+    run_id: str,
+    target_branch: str | None = None,
+    base_ref: str | None = None,
+) -> RunWorkspace:
+    """Clone ``target_repo`` into ``runs_root/run_id`` at the tip of ``target_branch``.
+
+    ``target_branch`` defaults to the branch the target checkout has checked out. ``base_ref`` starts the run
+    somewhere other than the branch tip. The workspace lives outside the target checkout and the clone's remote is
+    removed, so nothing in it can push back.
+    """
+    target_repo = Path(target_repo).resolve()
+    runs_root = Path(runs_root).resolve()
+    if runs_root == target_repo or target_repo in runs_root.parents:
+        raise IsolationError("the runs folder must be outside the target checkout")
+    branch = (
+        target_branch
+        or _git(target_repo, "symbolic-ref", "--short", "HEAD", check=False).stdout.strip()
+    )
+    if not branch:
+        raise IsolationError(
+            "the target checkout is on a detached HEAD; name a branch to promote to first"
+        )
+    base = _git(
+        target_repo, "rev-parse", "--verify", f"{base_ref or branch}^{{commit}}"
+    ).stdout.strip()
+    path = runs_root / run_id
+    if path.exists():
+        raise IsolationError(f"workspace already exists: {path}")
+    runs_root.mkdir(parents=True, exist_ok=True)
+    _git(runs_root, "clone", "--no-hardlinks", "--no-checkout", str(target_repo), str(path))
+    run_branch = f"studio/run/{run_id}"
+    _git(path, "checkout", "-q", "-b", run_branch, base)
+    _git(path, "remote", "remove", "origin")
+    # The clone's configuration as Studio left it. A provider that got a line into .git/config (a filter or signing
+    # program git would run) is undone before every capture and after every check.
+    shutil.copyfile(path / ".git" / "config", _pristine_config(path))
+    return RunWorkspace(run_id, path, target_repo, branch, base, run_branch)
+
+
+def _pristine_config(ws: Path) -> Path:
+    return Path(ws).resolve().parent / f".studio-{Path(ws).name}.gitconfig"
+
+
+def _reset_config(ws: Path) -> None:
+    saved = _pristine_config(ws)
+    if saved.exists():
+        shutil.copyfile(saved, Path(ws) / ".git" / "config")
+
+
+def capture(workspace: RunWorkspace) -> Capture:
+    """Commit what the provider left in the workspace and return the tree hash and commit.
+
+    Done by Dream Studio after the provider has stopped, so the tree the evidence is bound to is the tree on disk, not
+    the provider's account of it. Files the provider wrote that git ignores are listed, because a change hidden from
+    the tree is still a change the tests may have run against.
+    """
+    ws = workspace.path
+    _reset_config(ws)
+    safe = _hardened(ws)
+    _git(ws, *safe, "add", "-A")
+    _git(
+        ws,
+        *safe,
+        *_STUDIO_IDENT,
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        f"studio run {workspace.run_id}",
+    )
+    commit = _git(ws, "rev-parse", "HEAD").stdout.strip()
+    tree = _git(ws, "rev-parse", "HEAD^{tree}").stdout.strip()
+    # --no-renames: a moved file is its old path deleted and its new path added, and both are changes. Without it git
+    # reports only the new path, and the deleted half never reaches an analysis. -z keeps unusual names unquoted.
+    changed = [
+        name
+        for name in _git(
+            ws, "diff", "--name-only", "--no-renames", "-z", workspace.base_commit, commit
+        ).stdout.split("\0")
+        if name
+    ]
+    ignored = _git(
+        ws, *safe, "ls-files", "--others", "--ignored", "--exclude-standard"
+    ).stdout.splitlines()
+    # What a check runs against must be exactly the captured tree. A file git ignores is listed above and then removed,
+    # so no check can pass on a file the tree does not contain.
+    restore(workspace, commit)
+    return Capture(
+        commit=commit,
+        tree_hash=tree,
+        changed_files=tuple(changed),
+        ignored_paths=tuple(ignored[:_MAX_IGNORED_LISTED]),
+        ignored_truncated=len(ignored) > _MAX_IGNORED_LISTED,
+    )
+
+
+def restore(workspace: RunWorkspace, commit: str) -> None:
+    """Make the working directory exactly ``commit``: tracked files reset, untracked and ignored files removed."""
+    ws = workspace.path
+    _reset_config(ws)
+    safe = _hardened(ws)
+    _git(ws, *safe, "reset", "-q", "--hard", commit)
+    _git(ws, *safe, "clean", "-ffdxq")
+
+
+def _worktree_holding(repo: Path, ref: str) -> Path | None:
+    """The working directory (the main checkout or a linked worktree) that has ``ref`` checked out, if any."""
+    listing = _git(repo, "worktree", "list", "--porcelain").stdout
+    path: Path | None = None
+    for line in listing.splitlines():
+        if line.startswith("worktree "):
+            path = Path(line.removeprefix("worktree "))
+        elif line.strip() == f"branch {ref}" and path is not None:
+            return path
+    return None
+
+
+def promote(workspace: RunWorkspace, cap: Capture, request: PromotionRequest) -> str:
+    """Move the target branch to the run's commit, only if the verdict allows this exact tree. Returns the commit.
+
+    The only function that writes the target ref. Every refusal leaves the target untouched.
+    """
+    if request.outcome not in _ALLOWING_OUTCOMES:
+        raise PromotionRefused(f"verdict {request.outcome!r} does not allow promotion")
+    actual_tree = _git(workspace.path, "rev-parse", f"{cap.commit}^{{tree}}").stdout.strip()
+    if actual_tree != request.tree_hash or cap.tree_hash != request.tree_hash:
+        raise PromotionRefused(
+            f"the verdict is for tree {request.tree_hash}, the workspace holds {actual_tree}: a change after the check "
+            "has no verdict"
+        )
+    target = workspace.target_repo
+    ref = f"refs/heads/{workspace.target_branch}"
+    tip = _git(target, "rev-parse", "--verify", ref).stdout.strip()
+    if tip != workspace.base_commit:
+        raise PromotionRefused(
+            f"the target branch moved during the run (base {workspace.base_commit[:12]}, now {tip[:12]}); "
+            "promotion by anything other than Dream Studio, or a newer change, is not silently overwritten"
+        )
+    ancestor = _git(
+        workspace.path,
+        "merge-base",
+        "--is-ancestor",
+        workspace.base_commit,
+        cap.commit,
+        check=False,
+    )
+    if ancestor.returncode != 0:
+        raise PromotionRefused(
+            "the run's commit does not descend from the base it started at, so promoting it would drop history"
+        )
+    _git(target, "fetch", "-q", str(workspace.path), cap.commit)
+    holder = _worktree_holding(target, ref)
+    if holder is not None:
+        if _git(holder, "status", "--porcelain").stdout.strip():
+            raise PromotionRefused(
+                "the checkout that has the target branch has uncommitted changes; promotion will not touch them"
+            )
+        _git(holder, "merge", "--ff-only", cap.commit)
+    else:
+        _git(target, "update-ref", ref, cap.commit, tip)
+    return cap.commit
+
+
+def containment_report() -> dict[str, object]:
+    """What this isolation does and does not contain, for the capabilities output and every verdict."""
+    return {
+        "contained": [
+            "the target repository's refs and objects: the run has its own repository and no configured remote",
+            "the target branch: only promote() writes it, and only for a verdict naming the exact tree",
+        ],
+        "not_contained": [
+            "filesystem reads and writes by the provider process outside the workspace",
+            "network access by the provider process (it needs its own API)",
+            "environment variables the provider process inherits unless the adapter builds the environment",
+            "a push to the target repository by a provider that can run a shell and knows its path "
+            "(detected afterwards by promote(), not prevented)",
+        ],
+        "sandbox": "none",
+    }
+
+
+def workspace_disk_use(runs_root: Path) -> dict[str, int]:
+    """Bytes used by each run workspace under ``runs_root``."""
+    usage: dict[str, int] = {}
+    root = Path(runs_root)
+    if not root.is_dir():
+        return usage
+    for child in sorted(p for p in root.iterdir() if p.is_dir()):
+        usage[child.name] = sum(f.stat().st_size for f in child.rglob("*") if f.is_file())
+    return usage
+
+
+def remove_workspace(workspace: RunWorkspace) -> None:
+    """Delete a run's workspace. Git object files are read-only on Windows, so clear that first."""
+
+    def _writable(
+        func, path, _exc
+    ):  # called only when a delete failed, as on a read-only object file
+        os.chmod(path, stat.S_IWRITE)
+        func(path)
+
+    shutil.rmtree(workspace.path, onexc=_writable)
+    _pristine_config(workspace.path).unlink(missing_ok=True)

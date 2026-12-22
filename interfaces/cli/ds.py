@@ -48,6 +48,7 @@ from interfaces.cli.commands import diagnostics  # noqa: E402
 from interfaces.cli.commands import eval as eval_cmd  # noqa: E402
 from interfaces.cli.commands import integrate  # noqa: E402
 from interfaces.cli.commands import mcp as mcp_cmd  # noqa: E402
+from interfaces.cli.commands import verified_run as verified_run_cmd  # noqa: E402
 from interfaces.cli.commands import milestone  # noqa: E402
 from interfaces.cli.commands import prd  # noqa: E402
 from interfaces.cli.commands import pulse as pulse_cmd  # noqa: E402
@@ -155,6 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
     config.register(subcommands)
     diagnostics.register(subcommands)
     mcp_cmd.register(subcommands)
+    verified_run_cmd.register(subcommands)
     self_install_cmd.register(subcommands)
 
     # -----------------------------------------------------------------------
@@ -362,6 +364,8 @@ def _run(parser, args, source_root: Path, home: Path | None) -> int:
             return config.dispatch(args, source_root=source_root, dream_studio_home=home)
         if args.command == "mcp":
             return mcp_cmd.dispatch(args, source_root=source_root, dream_studio_home=home)
+        if args.command == "verified-run":
+            return verified_run_cmd.dispatch(args, source_root=source_root, dream_studio_home=home)
         if args.command == "self-install":
             return self_install_cmd.dispatch(args, dream_studio_home=home)
         if args.command == "grader":
