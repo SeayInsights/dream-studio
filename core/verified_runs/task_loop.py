@@ -19,6 +19,7 @@ operator; they are not fed back to the provider.
 
 from __future__ import annotations
 
+import math
 import time
 import uuid
 from collections.abc import Callable
@@ -60,6 +61,24 @@ class TaskBudget:
     max_tool_calls_per_attempt: int | None = None
     attempt_timeout_s: float = 600.0
     max_wall_s: float | None = None
+
+    def __post_init__(self) -> None:
+        """A cap that is NaN or infinite never stops the task; a spend cap or attempt timeout of zero never lets one start.
+
+        A wall-time cap already used up (zero or less) is a legitimate cap, and stops the task before an attempt starts.
+        """
+        for name in ("max_estimated_usd", "max_wall_s", "attempt_timeout_s"):
+            value = getattr(self, name)
+            if value is not None and not math.isfinite(value):
+                raise ValueError(f"{name} must be a finite number, not {value!r}")
+        for name in ("max_estimated_usd", "attempt_timeout_s"):
+            value = getattr(self, name)
+            if value is not None and value <= 0:
+                raise ValueError(f"{name} must be above zero, not {value!r}")
+        for name in ("max_attempts", "max_tokens", "max_tool_calls_per_attempt"):
+            value = getattr(self, name)
+            if value is not None and (isinstance(value, bool) or value < 1):
+                raise ValueError(f"{name} must be at least 1, not {value!r}")
 
 
 @dataclass

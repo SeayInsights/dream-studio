@@ -73,6 +73,21 @@ class CheckError(Exception):
     """A check was not run, with the reason (for example: the workspace is not at the captured tree)."""
 
 
+def runs_pytest(argv: Sequence[str]) -> bool:
+    """True when the command IS pytest: a program named pytest or ``-m pytest``, not a command that mentions the word
+    (a ``python -c`` script, a file named after it), whose clean exit would otherwise be refused for want of a summary.
+    """
+    for index, arg in enumerate(argv):
+        name = arg.replace("\\", "/").rsplit("/", 1)[-1].lower()
+        for suffix in (".exe", ".cmd", ".bat"):
+            name = name.removesuffix(suffix)
+        if name in ("pytest", "py.test"):
+            return True
+        if arg == "-m" and index + 1 < len(argv) and argv[index + 1] == "pytest":
+            return True
+    return False
+
+
 def pytest_argv(*nodes: str) -> list[str]:
     return [sys.executable, "-m", "pytest", *nodes, "-q", "-p", "no:cacheprovider"]
 
@@ -154,7 +169,7 @@ def run_check(
         notes.append(
             f"the command moved the workspace to tree {after}; the result is not for the captured tree"
         )
-    if "pytest" in " ".join(argv):
+    if runs_pytest(argv):
         if ran.exit_code == 5 or "no tests ran" in ran.output_tail:
             passed = False
             notes.append("no tests were collected, so nothing was checked")

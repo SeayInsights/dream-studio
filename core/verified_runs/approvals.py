@@ -42,6 +42,9 @@ class OwnerApproval:
     approver: str = "owner"
 
 
+MIN_KEY_BYTES = 16
+
+
 class OwnerApprovals:
     """Issue and check approvals with a key kept in ``home``, which must be outside any run workspace."""
 
@@ -54,16 +57,19 @@ class OwnerApprovals:
 
     def _key(self, create: bool) -> bytes | None:
         if self.key_path.exists():
-            return self.key_path.read_bytes()
+            existing = self.key_path.read_bytes()
+            # A key of a few bytes (or none) is one anybody can compute a valid approval with: it is no key.
+            if len(existing) >= MIN_KEY_BYTES:
+                return existing
         if not create:
             return None
         self.home.mkdir(parents=True, exist_ok=True)
         key = secrets.token_bytes(32)
-        self.key_path.write_bytes(key)
-        if (
-            os.name != "nt"
-        ):  # Windows has no owner-only mode to set; the location is what keeps the run out
-            self.key_path.chmod(0o600)
+        # Created owner-only from the start, not written under the default umask and narrowed afterwards. Windows
+        # has no owner-only mode to set; the location is what keeps the run out.
+        fd = os.open(str(self.key_path), os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(key)
         return key
 
     @staticmethod
@@ -89,6 +95,10 @@ class OwnerApprovals:
             return False
         if approval.subject_hash != _subject_hash(subject):
             return False
+        expected = self._mac(key, approval.subject_hash, approval.issued_at)
+        if not isinstance(approval.mac, str):
+            return False
+        # Bytes: compare_digest refuses a str with a character outside ASCII, and the file holding it is not trusted.
         return hmac.compare_digest(
-            approval.mac, self._mac(key, approval.subject_hash, approval.issued_at)
+            approval.mac.encode("utf-8", "replace"), expected.encode("ascii")
         )

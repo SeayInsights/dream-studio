@@ -26,6 +26,7 @@ what the flags looked like on real functions before the numbers were fixed.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import subprocess
 from collections import Counter
@@ -35,11 +36,17 @@ from typing import Iterable
 
 from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
 from core.verified_runs.isolation import _git_env
-from core.verified_runs.pyfunctions import ChangeSet, FunctionInfo, extract_functions
+from core.verified_runs.pyfunctions import (
+    UNREADABLE_SOURCE,
+    ChangeSet,
+    FunctionInfo,
+    extract_functions,
+)
 
 MIN_NODES = 40
 NEAR_THRESHOLD = 0.80
 MIN_JUSTIFICATION_CHARS = 20
+MIN_REASON_WORDS = 4  # distinct words that are not placeholders
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS functions (
@@ -98,7 +105,8 @@ class Registry:
     ) -> RefreshReport:
         """Replace the registry's rows with the functions of ``repo`` at ``commit`` (a full sha is recorded)."""
         sha = _git(repo, "rev-parse", "--verify", f"{commit}^{{commit}}").strip()
-        names = _git(repo, "ls-tree", "-r", "--name-only", sha).splitlines()
+        # -z: git quotes a name with a non-ASCII character unless told not to, and a quoted name never ends in ".py".
+        names = _git(repo, "ls-tree", "-r", "-z", "--name-only", sha).split("\0")
         skip = tuple(exclude_prefixes)
         rows = []
         files = 0
@@ -108,7 +116,7 @@ class Registry:
             source = _git_bytes(repo, "show", f"{sha}:{rel}").decode("utf-8", errors="replace")
             try:
                 found = extract_functions(source, rel)
-            except SyntaxError:
+            except UNREADABLE_SOURCE:
                 continue
             files += 1
             for info in found.values():
@@ -241,8 +249,18 @@ def override_subject(run_id: str, info: FunctionInfo) -> dict[str, str]:
     }
 
 
+_PLACEHOLDERS = frozenset(
+    "tbd todo fixme xxx na none null nil test asdf lorem ipsum foo bar baz".split()
+)
+_WORD = re.compile(r"[^\W\d_]{2,}")
+
+
 def _valid_reason(text: object) -> bool:
-    return isinstance(text, str) and len(text.strip()) >= MIN_JUSTIFICATION_CHARS
+    """A reason is long enough and says something: a run of one letter, or of "TBD", is a placeholder, not a reason."""
+    if not isinstance(text, str) or len(text.strip()) < MIN_JUSTIFICATION_CHARS:
+        return False
+    words = {w.lower() for w in _WORD.findall(text)} - _PLACEHOLDERS
+    return len(words) >= MIN_REASON_WORDS
 
 
 def check_duplicates(

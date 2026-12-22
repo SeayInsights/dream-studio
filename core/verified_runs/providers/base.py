@@ -17,6 +17,7 @@ be mediated is refused at start by ``mediation_problem`` with a reason that name
 from __future__ import annotations
 
 import fnmatch
+import math
 import os
 import re
 from collections.abc import Callable, Sequence
@@ -158,6 +159,31 @@ class Usage:
     reported_cost_usd: float | None = None
     cost_basis: str | None = None
     models: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        """A figure that cannot be a quantity spent (negative, NaN, infinite, not a number) is a figure not reported.
+
+        The provider writes these numbers. Left as they came, a negative one lowers a running total and a NaN makes
+        every comparison with a cap false, so the cap stops holding; as "not reported" they stop the task instead.
+        """
+        for name in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens"):
+            value = getattr(self, name)
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 0
+            ):
+                object.__setattr__(self, name, None)
+        cost = self.reported_cost_usd
+        if cost is not None:
+            try:
+                ok = not isinstance(cost, bool) and isinstance(cost, (int, float))
+                number = float(cost) if ok else math.nan
+            except OverflowError:  # an integer too large for a float
+                number = math.nan
+            object.__setattr__(
+                self,
+                "reported_cost_usd",
+                number if math.isfinite(number) and number >= 0 else None,
+            )
 
 
 @dataclass(frozen=True)

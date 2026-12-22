@@ -88,7 +88,7 @@ replacement because nothing in a managed run consults them.
 |---|---|---|
 | `install-path`: Former Studio marketplace entry at dist/plugin. | Not used. A managed run starts its provider itself and loads no plugin of its own choosing. | Retired from Studio; optional industry packs are listed by the private catalog. |
 | `agents`: Former dist/plugin/agents role definitions. | Not passed to the provider: the provider is started with a fixed tool set and no plugin directory. | Moved to the optional catalog, which owns selection and installation. |
-| `skills`: Former dist/plugin/skills skill packs. | Not passed to the provider; a managed run's init report is checked for an empty skill set. | Moved to the optional catalog, independently selectable from agents. |
+| `skills`: Former dist/plugin/skills skill packs. | Not passed to the provider. The init report's skill, plugin and agent lists are kept verbatim in the run's hashed raw event log, not checked or refused: the CLI loads the operator's own. | Moved to the optional catalog, independently selectable from agents. |
 | `.mcp.json`: Former dist/plugin/.mcp.json with no declared MCP server. | A run is started with --strict-mcp-config and a report with any MCP server is refused as unmediated. | Retired with the Studio marketplace artifact. |
 | `hook-install`: ds integrate install / ds update (settings merge) and sync-plugin-cache.ps1, which place the hook entries in the operator's Claude settings. | Not consulted. A managed run does not read the operator's hooks. | Retained for interactive Studio integrations while enforcement-hook duties remain open. |
 

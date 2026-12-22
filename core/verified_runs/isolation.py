@@ -138,6 +138,11 @@ def create_run_workspace(
     """
     target_repo = Path(target_repo).resolve()
     runs_root = Path(runs_root).resolve()
+    if not target_repo.is_dir():
+        raise IsolationError(f"{target_repo} is not a folder")
+    inside = _git(target_repo, "rev-parse", "--is-inside-work-tree", check=False)
+    if inside.returncode != 0 or inside.stdout.strip() != "true":
+        raise IsolationError(f"{target_repo} is not a git working tree")
     if runs_root == target_repo or target_repo in runs_root.parents:
         raise IsolationError("the runs folder must be outside the target checkout")
     branch = (
@@ -254,8 +259,8 @@ def _is_link(path: Path) -> bool:
 def _restore_holder(holder: Path, tip: str) -> str:
     """Put a checkout back to ``tip`` after a merge failed partway; the sentence to append to the refusal.
 
-    The checkout was clean before the merge (promote checked), so what a failed merge left is the merge's own partial
-    work. Empty when the checkout is clean again; otherwise it says the checkout is not, because a refusal that left
+    The checkout was clean before the merge (promote checked, and refused one with an assume-unchanged file, whose edits
+    git does not report), so what a failed merge left is the merge's own partial work. Empty when the checkout is clean again; otherwise it says the checkout is not, because a refusal that left
     the owner's files changed and said nothing would be worse than the failure.
     """
     _git(holder, "reset", "-q", "--hard", tip, check=False)
@@ -335,6 +340,19 @@ def _promote(workspace: RunWorkspace, cap: Capture, request: PromotionRequest) -
         if _git(holder, "status", "--porcelain").stdout.strip():
             raise PromotionRefused(
                 "the checkout that has the target branch has uncommitted changes; promotion will not touch them"
+            )
+        # `status` does not list an edit to a file marked assume-unchanged, and the cleanup after a failed merge
+        # (`reset --hard`) would overwrite it. Git cannot say whether such a file holds work, so promotion does not go on.
+        hidden = [
+            entry[2:]
+            for entry in _git(holder, "ls-files", "-v", "-z").stdout.split("\0")
+            if entry[:1].islower()
+        ]
+        if hidden:
+            raise PromotionRefused(
+                "the checkout that has the target branch has files marked assume-unchanged, which git does not "
+                "report when they are edited, so promotion cannot tell whether it would overwrite work: "
+                f"{', '.join(hidden[:5])}"
             )
         # `status` does not list a file git ignores or excludes locally. A path the run adds would overwrite it.
         # -z: no quoting of unusual names. --no-renames: a rename onto a path is an add of that path.

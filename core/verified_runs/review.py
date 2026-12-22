@@ -21,6 +21,7 @@ from core.verified_runs.evidence import (
     DETECTS,
     EvidenceStore,
     RunRecord,
+    capture_files,
     evaluate_claims,
     verify_event_log,
 )
@@ -466,7 +467,7 @@ def build_view(record: RunRecord) -> ReviewView:
         ),
         provider={k: first.get(k) for k in ("name", "version", "model", "permission_mode")},
         tree_hash=record.tree_hash,
-        changed_files=list(capture.get("changed_files", [])),
+        changed_files=capture_files(capture),
         sections=sections,
         checks=[_check_view(c) for c in _dicts(record, "check")],
         claims=[
