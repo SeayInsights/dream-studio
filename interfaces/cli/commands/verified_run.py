@@ -215,11 +215,13 @@ def _start(args: argparse.Namespace, home: Path) -> int:
             promote_on_pass=args.promote,
         )
     except EvidenceTampered as exc:
-        print(
-            f"the run was stopped and nothing was promoted: {exc}\n"
-            "Treat the record in the run folder as untrusted.",
-            file=sys.stderr,
+        promoted = getattr(exc, "promoted", None)
+        said = (
+            f"the target branch WAS already moved to {promoted}, then the record stopped verifying: {exc}"
+            if promoted
+            else f"the run was stopped and nothing was promoted: {exc}"
         )
+        print(f"{said}\nTreat the record in the run folder as untrusted.", file=sys.stderr)
         return 3
     note = [
         "",
@@ -237,6 +239,8 @@ def _start(args: argparse.Namespace, home: Path) -> int:
     ]
     _emit(result.view, args.as_json, note)
     verdict = result.verdict
+    if result.task.over_budget:
+        return 1  # a script that runs `start --promote && deploy` must not go on when nothing was promoted
     return 0 if verdict is not None and verdict.outcome == "PASS" else 1
 
 

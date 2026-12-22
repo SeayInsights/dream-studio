@@ -285,7 +285,22 @@ def promote(workspace: RunWorkspace, cap: Capture, request: PromotionRequest) ->
             raise PromotionRefused(
                 "the checkout that has the target branch has uncommitted changes; promotion will not touch them"
             )
-        _git(holder, "merge", "--ff-only", cap.commit)
+        # `status` does not list a file git ignores or excludes locally. A path the run adds would overwrite it.
+        added = _git(
+            holder, "diff", "--name-only", "--diff-filter=A", tip, cap.commit
+        ).stdout.split("\n")
+        shadowed = [rel for rel in added if rel and (holder / rel).exists()]
+        if shadowed:
+            raise PromotionRefused(
+                "the checkout that has the target branch holds files git does not list that the run adds, so "
+                f"promotion would overwrite them: {', '.join(shadowed[:5])}"
+            )
+        try:
+            _git(holder, "merge", "--ff-only", cap.commit)
+        except IsolationError as exc:
+            raise PromotionRefused(
+                f"the checkout could not take the result (for example a filter such as LFS could not run): {exc}"
+            ) from exc
     else:
         _git(target, "update-ref", ref, cap.commit, tip)
     return cap.commit

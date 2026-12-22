@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,6 +43,38 @@ _GLOB_KEYS = {"Glob": "pattern", "Grep": "glob"}
 def _path_like_key(key: str) -> bool:
     lowered = key.lower()
     return any(word in lowered for word in ("path", "file", "dir"))
+
+
+_BRACES = re.compile(r"\{([^{}]*)\}")
+_MAX_EXPANSIONS = 64
+
+
+def _name_key(part: str) -> str:
+    """A path or glob segment as the file system will compare it: Windows drops trailing dots and spaces."""
+    return part.lower().rstrip(". ")
+
+
+def _brace_expansions(segment: str) -> list[str]:
+    """Every alternative a ``{a,b}`` glob stands for. Past a bound it returns ``?*``, which matches any name, so a
+    pattern too branchy to expand is refused rather than waved through."""
+    out = [segment]
+    while True:
+        nxt: list[str] = []
+        changed = False
+        for item in out:
+            found = _BRACES.search(item)
+            if found is None:
+                nxt.append(item)
+                continue
+            changed = True
+            end = found.end()
+            for alt in found.group(1).split(","):
+                nxt.append(item[: found.start()] + alt + item[end:])
+        out = nxt
+        if not changed:
+            return out
+        if len(out) > _MAX_EXPANSIONS:
+            return ["?*"]
 
 
 def _pattern_escapes(pattern: str) -> bool:
@@ -157,11 +190,19 @@ class WorkspacePolicy:
         return Decision(True, f"{tool} inside the workspace")
 
     def _glob_names_protected(self, pattern: str) -> bool:
-        """A glob segment that is, or is a dot-led wildcard that could match, one of the protected names."""
-        for segment in pattern.replace("\\", "/").lower().split("/"):
-            for name in self.protected_names:
-                if segment == name or (segment.startswith(".") and fnmatch.fnmatch(name, segment)):
-                    return True
+        """A glob segment that is, or after brace expansion could match, one of the protected names.
+
+        A segment made only of ``*`` is not examined: refusing every ``*`` would refuse every search. That broad case
+        (``**/*``) is open and listed as such in ``docs/verified-runs/verification-status.md``.
+        """
+        for raw in pattern.replace("\\", "/").split("/"):
+            for segment in _brace_expansions(raw.lstrip("!")):
+                key = _name_key(segment)
+                if not key.strip("*"):
+                    continue
+                for name in self.protected_names:
+                    if key == name or fnmatch.fnmatchcase(name, key):
+                        return True
         return False
 
     def _protected(self, raw: str) -> bool:
@@ -174,7 +215,7 @@ class WorkspacePolicy:
             parts = resolved.relative_to(self.workspace).parts
         except (OSError, ValueError):
             return True
-        return any(part.lower() in self.protected_names or ":" in part for part in parts)
+        return any(_name_key(part) in self.protected_names or ":" in part for part in parts)
 
     def _inside(self, raw: str) -> bool:
         if raw.startswith("~"):
