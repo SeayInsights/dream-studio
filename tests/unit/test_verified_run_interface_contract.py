@@ -91,3 +91,10 @@ def test_owner_actions_have_json_refusals(tmp_path, capsys):
         envelope = json.loads(capsys.readouterr().out)
         assert envelope["command"] == command
         assert envelope["error"]["code"] == "owner_action_refused"
+
+
+def test_capabilities_name_codex_gap_without_claiming_complete_capture():
+    data = verified_run.capabilities()
+    assert data["provider_capabilities"]["codex"]["approval"] == "unavailable"
+    assert data["provider_capabilities"]["claude"]["approval"] == "controlled"
+    assert any("codex" in gap.lower() for gap in data["coverage_gaps"])
