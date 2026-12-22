@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import subprocess
+import sys
 
+from core.verified_runs.check_runner import run_check
 from core.verified_runs.receipts import ProtectedReceipts
+from core.verified_runs.verdict import gate_check_isolation
 
 
 def test_forged_artifact_cannot_admit(tmp_path):
@@ -41,3 +45,41 @@ def test_receipt_from_another_owner_cannot_be_replayed(tmp_path):
         "payload_sha256": "b" * 64,
     }
     assert not second.verify(first.issue(**fields), **fields)
+
+
+def test_host_executed_check_cannot_support_admission():
+    class Record:
+        tree_hash = "a" * 40
+
+        def __init__(self, isolation):
+            self.isolation = isolation
+
+        def payloads(self, kind):
+            assert kind == "check"
+            return [{"check_id": "test", "tree_hash": self.tree_hash,
+                     "passed": True, "isolation": self.isolation}]
+
+    unsafe = gate_check_isolation(Record("none"))
+    assert unsafe.state == "fail" and not unsafe.waivable
+    assert gate_check_isolation(Record("docker-no-mount")).state == "pass"
+
+
+def test_legacy_host_check_can_read_outside_run_and_is_labeled_unsafe(tmp_path):
+    owner = tmp_path / "owner-secret"
+    owner.write_text("sentinel", encoding="utf-8")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True,
+                              text=True, encoding="utf-8").stdout.strip()
+
+    git("init", "-q")
+    (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+    git("add", "app.py")
+    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "base")
+    tree = git("rev-parse", "HEAD^{tree}")
+    code = f"from pathlib import Path; print(Path({str(owner)!r}).read_text())"
+    result = run_check(repo, (sys.executable, "-c", code), "probe", tree)
+    assert result["passed"] and "sentinel" in result["output_tail"]
+    assert result["isolation"] == "none"
