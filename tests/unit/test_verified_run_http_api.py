@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from integrations.mcp import auth
@@ -91,3 +92,52 @@ def test_serve_defaults_to_loopback_and_initializes_auth(tmp_path, monkeypatch):
     assert calls[0][1]["host"] == "127.0.0.1"
     assert calls[0][1]["port"] == 8774
     assert auth.read_token(tmp_path)
+
+
+def test_start_passes_bounded_spec_to_engine_without_promoting(tmp_path, monkeypatch):
+    import core.verified_runs.session as session
+
+    client, home = _client(tmp_path)
+    token = auth.add_client("worker", capabilities=["verified_run:start"], dream_studio_home=home)
+    captured = []
+
+    def fake_run(repo, run_home, spec, adapter, **options):
+        captured.append((repo, run_home, spec, adapter.name, options))
+        return SimpleNamespace(run_id="r1", head="a" * 64,
+                               view=SimpleNamespace(as_dict=lambda: {"run_status": "complete"}),
+                               verdict=SimpleNamespace(outcome="UNVERIFIED"))
+
+    monkeypatch.setattr(session, "run_verified_task", fake_run)
+    response = client.post("/api/v1/runs", headers=_bearer(token), json={
+        "repo": str(tmp_path), "request": "add function", "provider": "claude",
+        "model": "sonnet", "criteria": ["unit test passes"],
+        "checks": [{"id": "unit", "argv": ["python", "-m", "pytest", "test_app.py"]}],
+    })
+    assert response.status_code == 200
+    assert response.json()["data"]["verdict"] == "UNVERIFIED"
+    assert captured[0][2].checks[0].check_id == "unit"
+    assert captured[0][2].budget.max_tokens == 20000
+    assert captured[0][4]["promote_on_pass"] is False
+
+
+def test_owner_endpoints_refuse_unknown_runs_even_with_owner_scope(tmp_path):
+    client, home = _client(tmp_path)
+    token = auth.add_client("owner", capabilities=["verified_run:approve", "verified_run:promote"],
+                            dream_studio_home=home)
+    headers = _bearer(token)
+    approval = client.post("/api/v1/runs/missing/approve", headers=headers,
+                           json={"gate": "duplicates", "confirmed": True})
+    promotion = client.post("/api/v1/runs/missing/promote", headers=headers,
+                            json={"confirmed": True})
+    assert approval.status_code == promotion.status_code == 409
+    assert approval.json()["error"]["code"] == "owner_action_refused"
+
+
+def test_auth_is_checked_before_body_and_bad_json_has_api_envelope(tmp_path):
+    client, home = _client(tmp_path)
+    anonymous = client.post("/api/v1/runs", data="{")
+    assert anonymous.status_code == 401
+    token = auth.add_client("worker", capabilities=["verified_run:start"], dream_studio_home=home)
+    malformed = client.post("/api/v1/runs", headers=_bearer(token), data="{")
+    assert malformed.status_code == 400
+    assert malformed.json()["error"]["code"] == "invalid_json"
