@@ -571,8 +571,8 @@ core/work_orders/range_attribution.py|330|falsy-return
 core/work_orders/range_attribution.py|97|falsy-return
 core/work_orders/reconcile.py|112|falsy-return
 core/work_orders/review_answers.py|206|falsy-return
-core/work_orders/review_answers.py|507|falsy-return
-core/work_orders/review_answers.py|516|falsy-return
+core/work_orders/review_answers.py|521|falsy-return
+core/work_orders/review_answers.py|530|falsy-return
 core/work_orders/review_rules.py|269|falsy-return
 core/work_orders/start_brief.py|200|bare-except-pass
 core/work_orders/start_brief.py|212|bare-except-pass
