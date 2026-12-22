@@ -11,7 +11,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # Add project root to path for canonical imports
@@ -729,10 +729,20 @@ def generate_pulse() -> tuple[str, dict]:
 
 
 def _parse(ts: object) -> datetime | None:
-    try:
-        return datetime.fromisoformat(ts) if ts else None  # type: ignore[arg-type]
-    except (ValueError, TypeError):
+    """An ISO time as an aware datetime, or None when it is absent or unreadable.
+
+    A time with no offset is read as UTC, which is what the pulse writes everywhere. Comparing a
+    naive and an aware datetime raises, and the hook swallows the exception, so a snapshot with
+    one naive time (hand-edited, or from another writer) would silently stop the pulse running.
+    The code before the `attempted_at` change caught the same case and ran the pulse.
+    """
+    if not isinstance(ts, str) or not ts:
         return None
+    try:
+        parsed = datetime.fromisoformat(ts)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
 def pulse_unfinished(snapshot: dict) -> bool:

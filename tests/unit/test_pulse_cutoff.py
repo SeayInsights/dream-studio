@@ -179,3 +179,59 @@ def test_ds_pulse_does_not_present_an_unfinished_run_as_collected(monkeypatch, c
         assert "Collected" in out and OLD in out, out
     else:
         assert "Collected" not in out and "Pulse - " not in out, out
+
+
+def _finish_normally(monkeypatch, stored: dict):
+    """The pulse with its state in a dict and every step succeeding."""
+    import core.event_store.studio_db as studio_db
+
+    _wire(monkeypatch, stored)
+    stats = {
+        "health": "HEALTHY", "stale_branches": 0, "overdue_milestones": 0, "open_prs": 0,
+        "pending_drafts": 0, "stale_agents": 0, "storage_issues": 0, "degraded_skills": 0,
+    }
+    monkeypatch.setattr(pulse_collector, "generate_pulse", lambda: ("report", dict(stats)))
+    # the snapshot insert goes to the authority; keep the test off the real machine
+    monkeypatch.setattr(studio_db, "insert_operational_snapshot", lambda **_: None)
+
+
+def test_a_pulse_that_finishes_leaves_nothing_unfinished(monkeypatch, capsys):
+    # The finished-run write is what removes `attempted_at`. If it stops happening, the hook says
+    # "the last run did not finish" every hour about runs that did (review round 4).
+    stored: dict = {"timestamp": OLD, "attempted_at": "2026-01-02T00:00:00+00:00"}  # an earlier kill
+    _finish_normally(monkeypatch, stored)
+    pulse_collector.run_pulse_check()
+    assert stored["timestamp"] > OLD and stored["health"] == "HEALTHY", stored
+    assert "attempted_at" not in stored and not pulse_collector.pulse_unfinished(stored), stored
+    capsys.readouterr()
+    pulse_collector.run_pulse_check()  # the next prompt, inside the cooldown
+    err = capsys.readouterr().err
+    assert "did not finish" not in err and "Pulse check complete (cached)" in err, err
+
+
+@pytest.mark.parametrize(
+    "snapshot",
+    [
+        {"timestamp": "2026-01-01T00:00:00"},
+        {"timestamp": OLD, "attempted_at": "2026-01-02T00:00:00"},
+        {"timestamp": "2026-01-01T00:00:00", "attempted_at": "2026-01-02T00:00:00"},
+        {"timestamp": "not a time", "attempted_at": "also not"},
+    ],
+    ids=["naive-collected", "naive-attempt-aware-collected", "both-naive", "garbage"],
+)
+def test_a_snapshot_with_a_naive_or_unreadable_time_does_not_raise(monkeypatch, snapshot):
+    # The original `_cooldown_active` caught this and ran the pulse. The hook swallows an
+    # exception, so one that escapes means the pulse silently never runs again.
+    monkeypatch.setattr(pulse_collector.state, "read_pulse", lambda: dict(snapshot))
+    assert isinstance(pulse_collector._cooldown_active(), bool)
+    assert isinstance(pulse_collector.pulse_unfinished(snapshot), bool)
+
+
+def test_a_recent_naive_time_still_holds_the_cooldown(monkeypatch):
+    # Naive means UTC here, as everything else the pulse writes is UTC; "unreadable" would have
+    # been the lazy fix, and would run the full pulse again on every prompt.
+    from datetime import datetime, timezone
+
+    recent = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()  # naive, UTC wall clock
+    monkeypatch.setattr(pulse_collector.state, "read_pulse", lambda: {"timestamp": recent})
+    assert pulse_collector._cooldown_active()
