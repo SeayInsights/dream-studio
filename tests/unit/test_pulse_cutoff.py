@@ -82,8 +82,10 @@ def test_the_walk_stays_inside_its_budget_and_says_it_stopped(slow_home):
 
 
 def test_stopping_early_does_not_hide_a_runtime_already_over_its_limit(slow_home):
-    # Each file is a tenth of the limit: the total is over it after eleven files.
-    slow_home(size=STORAGE_LIMITS["total_bytes"] // 10)
+    # One file is already twice the limit, so the total is over it however few files a slow
+    # machine reaches before the budget stops the walk (a tenth-of-the-limit file needed eleven,
+    # and the macOS runner got four).
+    slow_home(size=STORAGE_LIMITS["total_bytes"] * 2)
     issues = check_storage()
     assert any("on disk" in i for i in issues), issues
 
