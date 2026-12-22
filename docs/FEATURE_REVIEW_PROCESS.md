@@ -35,8 +35,8 @@ The JSON fields are:
 | `workarounds` | For each temporary path: outside condition, version, regression test, exit ticket, and how paths stay aligned. Use an empty list if none exists. |
 | `words_to_keep_true` | Statements in docs, comments, specs, or changelog whose truth must be checked. |
 
-`ds work-order process status <id>` shows the current brief version and missing
-review or outcome evidence. `ds work-order process due` lists work orders whose
+`ds work-order process status <id>` shows the current brief version, recorded
+evidence, verified evidence, and missing outcome evidence. `ds work-order process due` lists work orders whose
 planned 30-day readback is due and still unrecorded.
 
 ## Review rounds
@@ -79,16 +79,24 @@ container run of the reviewed commit. If the feature's real environment cannot
 be represented by that image, the work order remains blocked until a suitable
 check is added; a claimed manual pass is not substituted for executed evidence.
 
-Every marked feature also needs a passing `ds work-order verify <id>` verdict
-from fresh AI grader processes. The gate checks the authority verdict's
-generator, provider-run mode, work-order ID, passing result, convened lanes,
-and that the exact commit appears in the graded diff. A typed reviewer name, mock grader, or copied
-answer does not satisfy it. The
-credentialed lane review also records each reviewer answer and reruns its
-reproduction in the reviewed image. This provides a separate AI review without
-a GitHub reviewer or another person. It establishes a separate review process;
-the existing dispatcher holds reviewer credentials and cannot prove which
-provider or model produced an answer.
+Every marked feature also calls `ds work-order verify <id>` for a fresh AI
+review. The command and real-run command record results in authority, and
+status reports whether those records match the reviewed commit. **These records
+cannot yet admit a feature.** The generic artifact writer accepts caller supplied
+generator metadata, and a local coding agent can write the same authority
+database. A forged passing verdict or real-run report can therefore look like
+one produced by the verifier. The gate fails closed even when both records look
+valid. The credentialed lane review still reruns its reproductions in the
+reviewed image; its reviewer credential does not establish the provider's
+process identity.
+
+To enable admission, the producer must execute outside the agent's writable
+boundary, write an attestable receipt for the exact work order and commit, and
+keep its signing or storage authority inaccessible to the agent. The gate must
+validate that receipt and refuse a generic artifact copy. On this machine,
+process separation under the same user and a hash-chained file alone do not
+provide that boundary. Until it exists, planned feature work orders using this
+protocol remain blocked at admission.
 
 ## After release
 

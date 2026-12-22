@@ -582,14 +582,13 @@ def blocking_findings(
     return blocked
 
 
-def verified_independent_ai_review(
+def recorded_independent_ai_review(
     work_order_id: str, sha: str, *, db_path: Path | None = None
 ) -> bool:
-    """Require a passing fresh-context AI review tied to the dispatched commit.
+    """Check the recorded review's shape and commit, without attesting its producer.
 
-    ``ds work-order verify`` launches separate grader processes and stores a verdict
-    envelope in authority. A typed reviewer name, lane credential, or copied verdict
-    without that generator and commit provenance is insufficient here.
+    The envelope's generator is caller supplied. This check is useful for reporting,
+    but does not establish that a separate grader actually produced the verdict.
     """
     raw, envelope = get_wo_artifact_envelope(work_order_id, "review_verdict", db_path=db_path)
     if not raw or not envelope:
@@ -620,6 +619,18 @@ def verified_independent_ai_review(
             for commit in commits
         )
     )
+
+
+def verified_independent_ai_review(
+    work_order_id: str, sha: str, *, db_path: Path | None = None
+) -> bool:
+    """Fail closed until the review producer is isolated from authority writes.
+
+    The current verifier and a coding agent can run as the same local user. Either can
+    call the generic artifact writer, so a matching generator string and commit are
+    not an admission credential. No protected producer receipt exists yet.
+    """
+    return False
 
 
 def _latest_key(work_order_id: str, prefix: str, *, db_path: Path | None = None) -> str | None:
@@ -722,8 +733,17 @@ def process_status(work_order_id: str, *, db_path: Path | None = None) -> dict[s
         "release": release,
         "outcome_recorded": outcome is not None,
         "outcome": outcome,
+        "real_run_recorded": bool(
+            dispatch and recorded_real_run(work_order_id, str(dispatch.get("sha")), db_path=db_path)
+        ),
         "real_run_verified": bool(
             dispatch and verified_real_run(work_order_id, str(dispatch.get("sha")), db_path=db_path)
+        ),
+        "independent_ai_review_recorded": bool(
+            dispatch
+            and recorded_independent_ai_review(
+                work_order_id, str(dispatch.get("sha")), db_path=db_path
+            )
         ),
         "independent_ai_review_verified": bool(
             dispatch
@@ -731,6 +751,7 @@ def process_status(work_order_id: str, *, db_path: Path | None = None) -> dict[s
                 work_order_id, str(dispatch.get("sha")), db_path=db_path
             )
         ),
+        "evidence_producer_boundary": "unavailable: reviewer and real-run records share generic authority writes",
         "security_boundary": security_change,
     }
 
@@ -784,7 +805,8 @@ def save_real_run(
     }
 
 
-def verified_real_run(work_order_id: str, sha: str, *, db_path: Path | None = None) -> bool:
+def recorded_real_run(work_order_id: str, sha: str, *, db_path: Path | None = None) -> bool:
+    """Check the recorded command result's shape, without attesting its producer."""
     from core.work_orders.review_answers import read_dispatch
 
     evidence = _latest(work_order_id, REAL_RUN_PREFIX, db_path=db_path)
@@ -802,6 +824,11 @@ def verified_real_run(work_order_id: str, sha: str, *, db_path: Path | None = No
         and evidence["output_sha256"]
         and evidence.get("exit_code") == 0
     )
+
+
+def verified_real_run(work_order_id: str, sha: str, *, db_path: Path | None = None) -> bool:
+    """Fail closed until a protected runner attests the Docker command result."""
+    return False
 
 
 def save_release(

@@ -1714,6 +1714,8 @@ def review_status(work_order_id: str, *, db_path: Path | None = None) -> dict[st
         _significant_lanes,
         _work_order_description,
         policy_applies,
+        recorded_independent_ai_review,
+        recorded_real_run,
         verified_independent_ai_review,
         verified_real_run,
     )
@@ -1733,11 +1735,21 @@ def review_status(work_order_id: str, *, db_path: Path | None = None) -> dict[st
         elif _significant_lanes(decision):
             reasons.append(f"round {round_no} still holds significant findings")
         if not verified_real_run(work_order_id, str(dispatch.get("sha")), db_path=db_path):
-            reasons.append("the brief's real-run check has not passed on this reviewed commit")
+            reasons.append(
+                "the brief's real-run result is recorded but lacks a protected producer"
+                if recorded_real_run(work_order_id, str(dispatch.get("sha")), db_path=db_path)
+                else "the brief's real-run check has not passed on this reviewed commit"
+            )
         if not verified_independent_ai_review(
             work_order_id, str(dispatch.get("sha")), db_path=db_path
         ):
-            reasons.append("a separate AI verification must pass on this reviewed commit")
+            reasons.append(
+                "a separate AI verdict is recorded but lacks a protected producer"
+                if recorded_independent_ai_review(
+                    work_order_id, str(dispatch.get("sha")), db_path=db_path
+                )
+                else "a separate AI verification must pass on this reviewed commit"
+            )
 
     # READ BACK FROM THE DISPATCH, not re-resolved live: the model that matters here is
     # the one THIS ROUND actually recorded (`resolve_round_content`'s own "model" key,
