@@ -207,6 +207,11 @@ def test_unknown_work_order_cannot_record_review_dispatch(tmp_path):
             models={},
             db_path=db,
         )
+    assert process.round_permission("missing", 0, db_path=db) == (
+        False,
+        "work order is absent from authority",
+        set(),
+    )
     assert process.process_status("missing", db_path=db)["ok"] is False
 
 
