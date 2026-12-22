@@ -54,9 +54,21 @@ def _name_key(part: str) -> str:
     return part.lower().rstrip(". ")
 
 
-def _brace_expansions(segment: str) -> list[str]:
-    """Every alternative a ``{a,b}`` glob stands for. Past a bound it returns ``?*``, which matches any name, so a
-    pattern too branchy to expand is refused rather than waved through."""
+_DEVICES = frozenset(
+    {"con", "prn", "aux", "nul", "conin$", "conout$"}
+    | {f"com{n}" for n in range(1, 10)}
+    | {f"lpt{n}" for n in range(1, 10)}
+)
+
+
+def _is_device_name(part: str) -> bool:
+    """A Windows device name (``CON``, ``nul.txt``, ``COM1``...): not a file in the workspace, whatever follows the dot."""
+    return part.lower().split(".", 1)[0].rstrip(" ") in _DEVICES
+
+
+def _brace_expansions(segment: str) -> list[str] | None:
+    """Every alternative a ``{a,b}`` glob stands for, or None when the pattern is too branchy to expand, which the
+    caller must treat as a refusal rather than wave through."""
     out = [segment]
     while True:
         nxt: list[str] = []
@@ -74,7 +86,23 @@ def _brace_expansions(segment: str) -> list[str]:
         if not changed:
             return out
         if len(out) > _MAX_EXPANSIONS:
-            return ["?*"]
+            return None
+
+
+def _glob_variants(pattern: str) -> list[str] | None:
+    """Every spelling of ``pattern`` the tool could mean, or None when there are too many to reason about.
+
+    Braces are expanded over the WHOLE pattern (an alternative may carry its own slashes or a leading ``/``, ``~``,
+    ``$``). A backslash is read both as a separator (Windows) and as an escape (the glob engine), so ``.g\\it`` is
+    also ``.git``.
+    """
+    out: list[str] = []
+    for form in {pattern.replace("\\", "/"), pattern.replace("\\", "")}:
+        expanded = _brace_expansions(form)
+        if expanded is None:
+            return None
+        out.extend(expanded)
+    return out
 
 
 def _pattern_escapes(pattern: str) -> bool:
@@ -173,10 +201,15 @@ class WorkspacePolicy:
             if key not in _PATH_KEYS and _path_like_key(key):
                 return Decision(False, f"{tool}: {key} names a path the policy does not check")
             if _GLOB_KEYS.get(tool) == key:
-                if not isinstance(value, str) or _pattern_escapes(value):
+                variants = _glob_variants(value) if isinstance(value, str) else None
+                if variants is None or any(_pattern_escapes(v) for v in variants):
                     return Decision(False, f"{tool}: {key} reaches outside the workspace")
-                if self._glob_names_protected(value):
-                    return Decision(False, f"{tool}: {key} reaches run-control state")
+                if self._glob_names_protected(variants):
+                    return Decision(
+                        False,
+                        f"{tool}: {key} could match run-control state (.git or the tool's settings); "
+                        "name the folder or the extension (for example src/**/*.py) instead",
+                    )
         for key in _PATH_KEYS:
             value = tool_input.get(key)
             if value is None:
@@ -189,17 +222,20 @@ class WorkspacePolicy:
                 return Decision(False, f"{tool}: {value} is run-control state, not task content")
         return Decision(True, f"{tool} inside the workspace")
 
-    def _glob_names_protected(self, pattern: str) -> bool:
-        """A glob segment that is, or after brace expansion could match, one of the protected names.
+    def _glob_names_protected(self, variants: Sequence[str]) -> bool:
+        """A glob segment that is, or could match, one of the protected names, in any spelling of the pattern.
 
         A segment made only of ``*`` is not examined: refusing every ``*`` would refuse every search. That broad case
-        (``**/*``) is open and listed as such in ``docs/verified-runs/verification-status.md``.
+        (``**/*``) is open and listed as such in ``docs/verified-runs/verification-status.md``. A segment this policy
+        cannot reason about (extended-glob groups, POSIX classes, an unbalanced brace) is refused.
         """
-        for raw in pattern.replace("\\", "/").split("/"):
-            for segment in _brace_expansions(raw.lstrip("!")):
-                key = _name_key(segment)
+        for variant in variants:
+            for raw in variant.split("/"):
+                key = _name_key(raw.lstrip("!"))
                 if not key.strip("*"):
                     continue
+                if any(mark in key for mark in ("(", ")", "[:", "{", "}")):
+                    return True
                 for name in self.protected_names:
                     if key == name or fnmatch.fnmatchcase(name, key):
                         return True
@@ -215,7 +251,10 @@ class WorkspacePolicy:
             parts = resolved.relative_to(self.workspace).parts
         except (OSError, ValueError):
             return True
-        return any(_name_key(part) in self.protected_names or ":" in part for part in parts)
+        return any(
+            _name_key(part) in self.protected_names or ":" in part or _is_device_name(part)
+            for part in parts
+        )
 
     def _inside(self, raw: str) -> bool:
         if raw.startswith("~"):
