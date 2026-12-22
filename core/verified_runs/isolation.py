@@ -27,6 +27,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.verified_runs.marker import marker_file, write_marker
+
 _STUDIO_IDENT = ("-c", "user.name=dream-studio", "-c", "user.email=studio@localhost")
 
 
@@ -160,7 +162,9 @@ def create_run_workspace(
     # The clone's configuration as Studio left it. A provider that got a line into .git/config (a filter or signing
     # program git would run) is undone before every capture and after every check.
     shutil.copyfile(path / ".git" / "config", _pristine_config(path))
-    return RunWorkspace(run_id, path, target_repo, branch, base, run_branch)
+    workspace = RunWorkspace(run_id, path, target_repo, branch, base, run_branch)
+    write_marker(workspace)
+    return workspace
 
 
 def _pristine_config(ws: Path) -> Path:
@@ -327,3 +331,4 @@ def remove_workspace(workspace: RunWorkspace) -> None:
 
     shutil.rmtree(workspace.path, onexc=_writable)
     _pristine_config(workspace.path).unlink(missing_ok=True)
+    marker_file(workspace.path).unlink(missing_ok=True)

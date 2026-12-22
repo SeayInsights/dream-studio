@@ -23,6 +23,7 @@ from typing import Any, Sequence
 
 from core.verified_runs.isolation import _git_env
 from core.verified_runs.proc import run_bounded
+from core.verified_runs.providers.base import PROVIDER_ENV
 
 ENV_NAMES = (
     "PATH",
@@ -128,7 +129,7 @@ def run_check(
             f"the workspace is at tree {actual}, not the captured tree {tree_hash}; nothing was run"
         )
     env = {name: os.environ[name] for name in ENV_NAMES if name in os.environ}
-    env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"})
+    env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", PROVIDER_ENV: "1"})
     env.update(extra_env or {})
     ran = run_bounded(argv, workspace, env, timeout_s)
     modified = [n for n in _git(workspace, "diff", "--name-only", "HEAD").splitlines() if n]

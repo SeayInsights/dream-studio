@@ -39,6 +39,7 @@ from core.verified_runs.providers.base import (
     RunOutcome,
     RunSpec,
     Usage,
+    PROVIDER_ENV,
     build_env,
 )
 
@@ -242,7 +243,7 @@ class ClaudeCodeAdapter:
     ) -> RunOutcome:
         problem = self.mediation_problem(spec)
         command = tuple(self.build_command(spec))
-        env = build_env(ENV_ALLOW)
+        env = build_env(ENV_ALLOW, {PROVIDER_ENV: "1"})
         outcome = RunOutcome(
             stop_reason="process_failed", command=command, env_names_passed=tuple(sorted(env))
         )

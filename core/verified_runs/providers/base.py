@@ -227,6 +227,10 @@ def run_mediated(
     return adapter.run(spec, policy, on_event=on_event, stop_check=stop_check)
 
 
+#: Set in every provider process Studio starts. The owner commands (approve, promote) refuse when it is present.
+PROVIDER_ENV = "DS_VERIFIED_RUN_PROVIDER"
+
+
 def build_env(allowed_names: Sequence[str], extra: dict[str, str] | None = None) -> dict[str, str]:
     """An allow-listed environment for a provider process: only the names given, never the caller's whole one."""
     env = {name: os.environ[name] for name in allowed_names if name in os.environ}
