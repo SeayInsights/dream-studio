@@ -63,6 +63,8 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     start.add_argument("--branch", help="Target branch (default: the checkout's current branch)")
     start.add_argument("--provider", default="claude", help="claude (codex is not implemented)")
     start.add_argument("--model", help="Provider model name or alias")
+    start.add_argument("--check-image", default=None,
+                       help="Local Docker image with the target project's test dependencies")
     start.add_argument(
         "--check",
         action="append",
@@ -211,6 +213,8 @@ def _start(args: argparse.Namespace, home: Path) -> int:
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
+    from core.verified_runs.protected_checks import DEFAULT_IMAGE
+
     spec = TaskSpec(
         request=args.request,
         criteria=list(args.criterion),
@@ -224,6 +228,7 @@ def _start(args: argparse.Namespace, home: Path) -> int:
             max_wall_s=args.max_wall,
         ),
         model=args.model,
+        check_image=args.check_image or DEFAULT_IMAGE,
         target_branch=args.branch,
         require_contracts=not args.no_contracts,
     )

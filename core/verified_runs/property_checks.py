@@ -30,7 +30,8 @@ def hypothesis_available() -> bool:
 
 
 def run_properties(
-    workspace: Path, tree_hash: str, contract: Contract, timeout_s: float = 180.0
+    workspace: Path, tree_hash: str, contract: Contract, timeout_s: float = 180.0,
+    *, isolated: bool = False, check_image: str | None = None,
 ) -> PropertyRun:
     """Generate and run every property of ``contract``. A property that cannot be turned into a test is a gap."""
     out = PropertyRun()
@@ -66,15 +67,20 @@ def run_properties(
             test_file = Path(tmp) / f"test_property_{prop.id}.py"
             test_file.write_text(text, encoding="utf-8")
             try:
+                container_test = f"/workspace/test_studio_property_{prop.id}.py"
                 result = run_check(
                     workspace,
-                    pytest_argv(str(test_file), "--rootdir", tmp),
+                    pytest_argv(container_test if isolated else str(test_file),
+                                "--rootdir", "/workspace" if isolated else tmp),
                     check_id=f"property:{contract.function}:{prop.id}",
                     tree_hash=tree_hash,
                     covers=[contract.function],
                     purpose=f"generated property test: {' '.join(prop.text.split())}",
                     timeout_s=timeout_s,
                     extra_env={"PYTHONPATH": str(workspace)},
+                    isolated=isolated,
+                    check_image=check_image,
+                    extra_files={test_file: container_test} if isolated else None,
                 )
             except CheckError as exc:
                 out.gaps.append(

@@ -50,6 +50,7 @@ from core.verified_runs.isolation import (
 )
 from core.verified_runs.mutation import Effectiveness, measure_effectiveness
 from core.verified_runs.property_checks import run_properties
+from core.verified_runs.protected_checks import DEFAULT_IMAGE
 from core.verified_runs.providers.base import (
     DEFAULT_PROTECTED_NAMES,
     Policy,
@@ -66,6 +67,7 @@ from core.verified_runs.verdict import (
     decide,
     gate_analysis,
     gate_checks,
+    gate_check_isolation,
     gate_claims,
     gate_contracts,
     gate_duplicates,
@@ -96,6 +98,7 @@ class TaskSpec:
     checks: list[CheckSpec] = field(default_factory=list)
     budget: TaskBudget = field(default_factory=TaskBudget)
     model: str | None = None
+    check_image: str = DEFAULT_IMAGE
     target_branch: str | None = None
     contracts_path: str = CONTRACTS_PATH
     require_contracts: bool = True
@@ -168,7 +171,8 @@ def _contracts(
 
 
 def _effectiveness(
-    contracts: dict[str, Contract], report: ContractReport, workspace: Path
+    contracts: dict[str, Contract], report: ContractReport, workspace: Path,
+    check_image: str,
 ) -> list[Effectiveness]:
     """Measure only the contracts whose gaps are closed: a test that does not exist cannot be shown able to fail."""
     open_functions = {g.function for g in report.gaps}
@@ -179,7 +183,8 @@ def _effectiveness(
             continue
         tests = sorted({t for b in contract.behaviors for t in b.tests})
         if tests:
-            results.append(measure_effectiveness(workspace, key, tests))
+            results.append(measure_effectiveness(workspace, key, tests,
+                                                  isolated=True, check_image=check_image))
     return results
 
 
@@ -262,6 +267,8 @@ def run_verified_task(
                     check.covers,
                     check.purpose,
                     check.timeout_s,
+                    isolated=True,
+                    check_image=spec.check_image,
                 )
             except CheckError as exc:
                 # A check that could not run is a failed check. Recording it as a note would let the checks that did
@@ -293,13 +300,14 @@ def run_verified_task(
         extra_gaps: list[Gap] = []
         for contract in contracts.values():
             if contract.properties and contract.function in report.checked:
-                props = run_properties(workspace.path, cap.tree_hash, contract)
+                props = run_properties(workspace.path, cap.tree_hash, contract,
+                                       isolated=True, check_image=spec.check_image)
                 for payload in props.checks:
                     store.append("check", payload)
                 extra_gaps += props.gaps
                 # Hypothesis leaves .hypothesis/ behind; the next capture must not see it.
                 restore(workspace, cap.commit)
-        effectiveness = _effectiveness(contracts, report, workspace.path)
+        effectiveness = _effectiveness(contracts, report, workspace.path, spec.check_image)
         duplicates: DuplicateReport | None = None
         if registry is not None:
             duplicates = check_duplicates(
@@ -327,6 +335,7 @@ def run_verified_task(
             gate_tree(record, cap.tree_hash),
             gate_ignored(record),
             checks_gate,
+            gate_check_isolation(record),
             gate_claims(record),
             gate_analysis(changes),
             gate_duplicates(duplicates),
