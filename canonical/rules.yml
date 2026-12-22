@@ -169,7 +169,7 @@ rules:
     enforced_by:
       - tests/unit/test_work_order_type_manifest.py::test_a_bad_declaration_is_refused_naming_the_file_and_the_pack
       - tests/unit/test_work_order_type_manifest.py::test_a_manifest_with_one_bad_entry_registers_none_of_its_entries
-      - tests/unit/test_work_order_type_manifest.py::test_an_unreadable_running_manifest_is_an_explicit_error_on_every_read_until_fixed
+      - tests/unit/test_work_order_type_manifest.py::test_an_invalid_running_manifest_is_an_explicit_error_on_every_read_until_fixed
       - tests/unit/test_work_order_type_manifest.py::test_each_public_reader_loads_the_manifest_before_it_answers
       - tests/unit/test_work_order_type_manifest.py::test_importing_the_registry_reads_no_manifest_and_the_first_read_does
       - tests/unit/test_work_order_type_registry.py::test_a_type_registered_after_import_is_advertised_by_tools_list
@@ -196,7 +196,7 @@ rules:
       - tests/unit/test_work_order_type_manifest.py::test_a_pack_cannot_allow_itself
       - tests/unit/test_work_order_type_manifest.py::test_the_flags_that_switch_governance_have_no_default
       - tests/unit/test_work_order_type_manifest.py::test_a_name_core_writes_cannot_be_declared
-      - tests/unit/test_work_order_type_manifest.py::test_the_shipped_manifest_passes_every_governance_rule_and_its_profile_is_pinned
+      - tests/unit/test_work_order_type_manifest.py::test_no_catalog_has_no_pack_governance_profile
       - tests/unit/test_work_order_type_manifest.py::test_an_alias_bomb_is_refused_cheaply_and_the_message_stays_small
       - tests/unit/test_work_order_type_names_core_writes.py::test_every_type_name_core_writes_is_built_in_or_reserved
       - tests/unit/test_broken_manifest_does_not_break_ds.py::test_doctor_reports_the_broken_manifest_as_a_finding_not_a_crash
@@ -695,22 +695,17 @@ rules:
       exemption granted by an error is the shape it exists to refuse.
   - id: dispatched-review-convenes-the-round-table
     statement: >
-      A review run by a dispatched agent is conducted through the lane registry, not
-      through a checklist the agent invents, and every lane it does not examine is
-      reported as not examined rather than omitted.
-    source: canonical/skills/core/modes/review/SKILL.md
+      A work-order review verdict must include round-table lane evidence; a verdict
+      that convened no lane is refused at close.
+    source: core/work_orders/close_gates.py
     enforced_by:
-      - tests/unit/test_round_table.py::test_the_review_skill_dispatches_the_subagent_through_the_table
-      - tests/unit/test_round_table.py::test_the_shipped_skill_carries_the_same_dispatch_rule
       - tests/unit/test_close_gates.py::test_a_verdict_that_convened_no_lane_is_refused
     note: >
       The operator's standing instruction, made a property of the substrate rather than of
       anyone's memory: "i wanted the separate agent you spin up to use the roundtable".
-      Three layers hold it. The skill text instructs the dispatch, the shipped projection
-      under dist/plugin must carry the same text so an installed adapter reads it too, and
-      independent_review refuses a verdict whose round-table section convened no lane --
-      so the rule survives an agent that ignores the prose. Before this, convene() had two
-      callers: its own CLI and its own test.
+      The independent_review gate refuses a verdict whose round-table section convened
+      no lane. Skill dispatch instructions now belong to the separate catalog and are
+      checked there, not by Dream Studio's work-order gate.
 
   - id: detector-lane-declares-what-it-leaves-undecided
     statement: >
@@ -768,7 +763,7 @@ rules:
     statement: >
       Every work order must declare the paths it owns, so an edit is attributed by a
       declared boundary rather than by which work order started most recently.
-    source: canonical/skills/ds-workorder/SKILL.md
+    source: core/work_orders/mutations.py
     enforced_by:
       - tests/unit/test_work_order_boundary_is_declarable.py::test_the_create_door_requires_a_boundary
       - tests/unit/test_work_order_boundary_is_declarable.py::test_a_composed_boundary_round_trips_through_the_real_parser
@@ -815,17 +810,6 @@ rules:
       whose remedy cannot be performed drives the operator to the two outcomes it exists
       to prevent: a false record, or a bypass.
 
-  - id: shipped-skill-paths-resolve
-    statement: >
-      A path a skill tells an agent to open must exist in the tree the agent stands in.
-    source: canonical/skills
-    enforced_by:
-      - tests/unit/test_skill_module_paths_resolve.py::test_no_shipped_skill_points_at_a_file_no_install_has
-    note: >
-      Operator report: an install "couldn't do the reviews because it didn't have some of
-      the files needed". 111 references across 3 packs resolved nowhere, because projection
-      renames the pack directory and the references were written canonical-relative.
-
   - id: skill-change-reaches-installs
     statement: >
       A canonical skill change must reach an existing install even without a version bump.
@@ -871,7 +855,7 @@ rules:
   - id: tests-run-by-a-different-agent
     statement: >
       Tests and evals are always run by a different agent than the one that authored them.
-    source: canonical/skills/core/modes/review/SKILL.md
+    source: tests/unit/test_check_records_its_runner.py
     enforced_by:
       - tests/unit/test_check_records_its_runner.py::test_every_check_result_carries_a_runner
       - tests/unit/test_check_records_its_runner.py::test_an_absent_session_is_recorded_as_unknown_not_omitted

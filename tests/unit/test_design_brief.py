@@ -484,7 +484,34 @@ def test_work_order_start_includes_design_system_section(db_home, tmp_path, monk
     assert content is not None
     assert "## Design System" in content
     assert "tech-minimal" in content
-    assert "canonical/skills/website/design-systems/tech-minimal/" in content
+    assert "canonical/skills/website/design-systems/tech-minimal/" not in content
+
+
+def test_work_order_start_links_an_attached_design_system(db_home, tmp_path, monkeypatch):
+    _insert_brief(db_home, status="locked", design_system="tech-minimal")
+    catalog = tmp_path / "catalog"
+    design_system = catalog / "canonical" / "skills" / "website" / "design-systems" / "tech-minimal"
+    design_system.mkdir(parents=True)
+    (catalog / "packs.yaml").write_text("packs: {}\n", encoding="utf-8")
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
+
+    rc = main(
+        [
+            "--home",
+            str(db_home),
+            "work-order",
+            "start",
+            WO_UI_ID,
+            "--planning-root",
+            str(tmp_path / ".planning"),
+        ]
+    )
+    assert rc == 0
+    from core.work_orders.artifacts import get_wo_artifact
+
+    content = get_wo_artifact(WO_UI_ID, "context", db_path=db_home / "state" / "studio.db")
+    assert content is not None
+    assert f"Reference: {design_system}" in content
 
 
 # ── 15. work-order start warns when no brief for UI type ─────────────────────

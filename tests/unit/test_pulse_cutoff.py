@@ -106,7 +106,6 @@ def _wire(monkeypatch, stored: dict, *, die=_Killed, buffer_dies: bool = False):
         pulse_collector.state, "write_pulse", lambda data: (stored.clear(), stored.update(data))
     )
     monkeypatch.setattr(pulse_collector.state, "get_quiet_mode", lambda: 0)
-    monkeypatch.setattr(pulse_collector.paths, "warn_version_mismatch", lambda: None)
     monkeypatch.setattr(pulse_collector.paths, "check_for_update", lambda: None)
 
     def fail():

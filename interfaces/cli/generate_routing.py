@@ -363,8 +363,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--skills-dir",
-        default=str(Path(__file__).resolve().parents[2] / "canonical" / "skills"),
-        help="Path to skills/ directory (default: repo root/skills)",
+        default=None,
+        help="Path to skills/ directory (default: installed optional catalog)",
     )
     parser.add_argument(
         "--dry-run",
@@ -373,9 +373,19 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    if args.skills_dir is None:
+        from core.config.catalog import content_root
+
+        root = content_root(Path(__file__).resolve().parents[2])
+        if root is None:
+            parser.error("No agent and skill catalog is installed; pass --skills-dir")
+        skills_dir = root / "canonical" / "skills"
+    else:
+        skills_dir = Path(args.skills_dir)
+
     update_claude_md(
         claude_md_path=Path(args.claude_md),
-        skills_dir=Path(args.skills_dir),
+        skills_dir=skills_dir,
         dry_run=args.dry_run,
     )
 

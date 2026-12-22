@@ -311,8 +311,13 @@ def test_the_power_bi_query_tolerates_a_findings_csv_without_the_new_columns() -
 
 
 def test_the_dashboard_doc_describes_the_scan_store_inputs_and_the_new_columns() -> None:
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
     doc = (
-        REPO_ROOT / "canonical" / "skills" / "security" / "modes" / "dashboard" / "examples.md"
+        catalog / "canonical" / "skills" / "security" / "modes" / "dashboard" / "examples.md"
     ).read_text(encoding="utf-8")
     flat = " ".join(doc.split())
     assert "not_scanned_targets" in flat and "`--scans-dir`" in flat

@@ -17,11 +17,11 @@ import re
 from pathlib import Path
 from typing import Any, Literal
 
-from integrations.compiler.reviewers import (
+from integrations.compiler.reviewers import (  # noqa: F401 - compatibility re-export
     project_reviewer_files,
+    reviewer_files as reviewer_files,
     resolve_agent_names,
     resolve_seat_assignment,
-    reviewer_files,
     seat_name_for_file,
 )
 from integrations.targets.registry import (
@@ -118,7 +118,7 @@ def codex_toml_for_reviewer(
 
 
 class CodexAgentsInstaller:
-    """Install every compiled reviewer onto Codex CLI, as TOML."""
+    """Install project reviewers and selected catalog reviewers onto Codex as TOML."""
 
     def __init__(
         self,
@@ -150,7 +150,7 @@ class CodexAgentsInstaller:
         if agents is not None:
             self._files = resolve_agent_names(agents, repo_root=self.project_root)
         else:
-            self._files = reviewer_files() + project_reviewer_files(self.project_root)
+            self._files = project_reviewer_files(self.project_root)
 
     def plan(self) -> dict[str, Any]:
         """Delegates to install() -- see SpecialistAgentsInstaller.plan() for why."""

@@ -715,7 +715,7 @@ def test_the_integration_preview_lists_only_what_will_change(si, repo, home, tmp
     # The installed hook interpreter differs (the new app's), so settings.json may change.
     assert sum(preview["operations"].values()) <= 3, preview["operations"]
     assert len(preview["backups"]) <= 3, preview["backups"][:5]
-    assert preview["unchanged"] > 100
+    assert preview["unchanged"] >= 4, "the installed Studio files should compare unchanged"
 
 
 def _backup_dir(root: Path, name: str, age: int) -> Path:

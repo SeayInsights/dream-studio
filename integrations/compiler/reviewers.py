@@ -35,6 +35,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 LANES = REPO_ROOT / "canonical" / "review_lanes.yml"
 AGENTS_DIR = REPO_ROOT / "canonical" / "agents"
 
+
+def _installed_agents_dir() -> Path | None:
+    """Read shipped reviewer cards from the optional catalog, when present."""
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    return (catalog / "canonical" / "agents") if catalog is not None else None
+
+
 #: Reviewer agents are prefixed so they never collide with a domain specialist and so an
 #: operator reading ~/.claude/agents/ can see at a glance which bench a file belongs to.
 PREFIX = "review-"
@@ -197,7 +206,8 @@ def reviewer_files() -> list[Path]:
     "two sites deciding one fact" shape the round table's own first lane exists to
     catch, found here on the module that compiles the very thing those two glob for.
     """
-    return sorted(AGENTS_DIR.glob(f"{PREFIX}*.md"))
+    directory = _installed_agents_dir()
+    return sorted(directory.glob(f"{PREFIX}*.md")) if directory is not None else []
 
 
 def _project_seats(repo_root: Path) -> dict[str, Path]:
@@ -378,7 +388,8 @@ def reviewer_for_seat(seat: str, *, repo_root: Path | None = None) -> str | None
     `_ensure_project_reviewer_cached`.
     """
     slug = _slug(seat)
-    if (AGENTS_DIR / f"{slug}.md").is_file():
+    directory = _installed_agents_dir()
+    if directory is not None and (directory / f"{slug}.md").is_file():
         return slug
     if repo_root is not None and _ensure_project_reviewer_cached(seat, repo_root) is not None:
         return slug

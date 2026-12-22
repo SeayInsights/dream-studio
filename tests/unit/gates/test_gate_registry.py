@@ -31,8 +31,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 def test_module_form_resolves_to_its_dotted_name():
     assert (
-        registry.module_name_from_command(["py", "-m", "core.gates.agent_coverage"])
-        == "core.gates.agent_coverage"
+        registry.module_name_from_command(["py", "-m", "core.gates.review_lane_registry"])
+        == "core.gates.review_lane_registry"
     )
 
 
@@ -76,19 +76,19 @@ def test_black_and_pytest_gates_are_never_imported():
 def test_a_foreign_repo_root_falls_back_to_subprocess(tmp_path):
     """The one case this registry refuses to guess at (see module docstring)."""
     result = registry.run_in_process(
-        "agent-coverage",
-        ["py", "-m", "core.gates.agent_coverage"],
+        "review-lane-registry",
+        ["py", "-m", "core.gates.review_lane_registry"],
         repo_root=tmp_path,
     )
     assert result is None
 
 
 def test_extra_argv_to_a_no_argv_main_falls_back_rather_than_dropping_it():
-    """agent_coverage's main() takes no argv at all; a manifest that somehow passed one
+    """review_lane_registry's main() takes no argv at all; a manifest that somehow passed one
     must not have it silently discarded."""
     result = registry.run_in_process(
-        "agent-coverage",
-        ["py", "-m", "core.gates.agent_coverage", "--unexpected"],
+        "review-lane-registry",
+        ["py", "-m", "core.gates.review_lane_registry", "--unexpected"],
         repo_root=REPO_ROOT,
     )
     assert result is None
@@ -100,17 +100,17 @@ def test_extra_argv_to_a_no_argv_main_falls_back_rather_than_dropping_it():
 def test_in_process_matches_subprocess_for_a_real_cheap_gate():
     """The actual C12 claim: importing a real gate must not change its verdict.
 
-    agent-coverage is deterministic and fast either way, which is what makes this a fair
+    review-lane-registry is deterministic and fast either way, which is what makes this a fair
     comparison rather than a race against gate state changing between the two calls.
     """
-    command = ["py", "-m", "core.gates.agent_coverage"]
+    command = ["py", "-m", "core.gates.review_lane_registry"]
 
-    in_process = registry.run_in_process("agent-coverage", command, repo_root=REPO_ROOT)
-    assert in_process is not None, "agent-coverage should be registry-eligible"
+    in_process = registry.run_in_process("review-lane-registry", command, repo_root=REPO_ROOT)
+    assert in_process is not None, "review-lane-registry should be registry-eligible"
     in_process_exit, in_process_stdout, _ = in_process
 
     subprocess_result = subprocess.run(
-        [sys.executable, "-m", "core.gates.agent_coverage"],
+        [sys.executable, "-m", "core.gates.review_lane_registry"],
         cwd=str(REPO_ROOT),
         capture_output=True,
         text=True,
@@ -146,16 +146,16 @@ def test_run_gate_uses_the_registry_for_a_real_manifest_style_entry(monkeypatch)
     monkeypatch.setattr(pre_push_module._registry, "run_in_process", _spy)
 
     result = run_gate(
-        {"id": "agent-coverage", "command": ["py", "-m", "core.gates.agent_coverage"]},
+        {"id": "review-lane-registry", "command": ["py", "-m", "core.gates.review_lane_registry"]},
         repo_root=REPO_ROOT,
     )
 
     assert len(calls) == 1, "run_gate did not consult the registry at all"
     gate_id, command, took_in_process_path = calls[0]
-    assert gate_id == "agent-coverage"
+    assert gate_id == "review-lane-registry"
     assert took_in_process_path, "the registry was consulted but declined, so this ran subprocess"
     assert result.passed is True
-    assert "mode(s)" in result.stdout_tail
+    assert "lane(s)" in result.stdout_tail
 
 
 def test_a_gate_env_override_still_forces_subprocess():
@@ -164,8 +164,8 @@ def test_a_gate_env_override_still_forces_subprocess():
     using the subprocess path regardless of registry eligibility."""
     result = run_gate(
         {
-            "id": "agent-coverage",
-            "command": [sys.executable, "-m", "core.gates.agent_coverage"],
+            "id": "review-lane-registry",
+            "command": [sys.executable, "-m", "core.gates.review_lane_registry"],
             "env": {"SOME_VAR": "1"},
         },
         repo_root=REPO_ROOT,

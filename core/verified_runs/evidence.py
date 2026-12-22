@@ -45,6 +45,8 @@ KINDS = (
     "claim",
     "catalog",
     "note",
+    "exception",
+    "promotion",
 )
 
 # Entry kinds a run must have at least one of for the record to be complete. approval, check, claim and note may
@@ -70,6 +72,14 @@ class EvidenceWriteError(Exception):
 
 class EvidenceTampered(Exception):
     """The record does not verify; the message lists what is wrong."""
+
+
+class RecordRewrittenAfterPromotion(EvidenceTampered):
+    """The record stopped verifying after the target branch had already moved. The branch is NOT unchanged."""
+
+    def __init__(self, message: str, promoted: str):
+        super().__init__(message)
+        self.promoted = promoted
 
 
 class EvidenceTreeMismatch(Exception):
@@ -209,6 +219,45 @@ class EvidenceStore:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
+
+
+def record_promotion(
+    store: EvidenceStore,
+    *,
+    outcome: str,
+    tree_hash: str,
+    commit: str,
+    attempt: int,
+    waived: dict[str, Any],
+) -> dict[str, Any]:
+    """Write that the target branch moved, and (first, as their own entries) each owner exception it relied on.
+
+    ``waived`` maps a gate name to the approval that waived it. Only the approval's subject hash, issue time and approver
+    are kept, never its MAC. Used by the owner's ``promote`` and by a session that promotes as it ends, so a run is
+    recorded as promoted whichever way it was.
+    """
+    for name, approval in waived.items():
+        store.append(
+            "exception",
+            {
+                "gate": name,
+                "attempt": attempt,
+                "tree_hash": tree_hash,
+                "subject_hash": approval.subject_hash,
+                "issued_at": approval.issued_at,
+                "approver": approval.approver,
+            },
+        )
+    return store.append(
+        "promotion",
+        {
+            "result": "promoted",
+            "outcome": outcome,
+            "commit": commit,
+            "tree_hash": tree_hash,
+            "cites_exceptions": list(waived),
+        },
+    )
 
 
 def sha256_file(path: Path) -> str:

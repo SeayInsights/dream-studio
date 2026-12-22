@@ -33,7 +33,12 @@ _SKILL_FILES = [
 
 @pytest.mark.parametrize("rel_path", _SKILL_FILES)
 def test_skill_instructs_fit_check_and_ask(rel_path: str) -> None:
-    text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        pytest.skip("skill text requires the optional agent and skill catalog")
+    text = (catalog / rel_path).read_text(encoding="utf-8")
     # The concrete, runnable invocation path — not just a vague "consider fit".
     assert "ds project fit-check" in text, f"{rel_path} must reference the fit-check command"
     # The stop-and-ask instruction (the operator's "ask rather than do" requirement).

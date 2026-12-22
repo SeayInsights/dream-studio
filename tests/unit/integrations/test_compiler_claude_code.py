@@ -51,10 +51,13 @@ def test_compile_pack_raises_when_skill_md_missing(tmp_path):
         compile_pack(empty_root)
 
 
-def test_compile_pack_uses_default_canonical_when_none():
+def test_compile_pack_without_catalog_includes_studio_projection_only(monkeypatch):
+    monkeypatch.setattr("core.config.catalog.content_root", lambda _root: None)
     pack = compile_pack(None)
     assert pack["tool"] == "claude_code"
-    assert "skills/ds-bootstrap/SKILL.md" in pack["files"]
+    assert "skills/ds-bootstrap/SKILL.md" not in pack["files"]
+    assert "CLAUDE.md" in pack["files"]
+    assert "AGENTS.md" in pack["files"]
 
 
 def test_operator_instructions_name_available_cli_instead_of_retired_skill_and_mcp_calls():

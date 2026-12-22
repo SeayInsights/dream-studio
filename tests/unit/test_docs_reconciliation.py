@@ -39,12 +39,12 @@ def test_changelog_has_versioned_release_entry() -> None:
     ), f"CHANGELOG must document the current VERSION {version!r}; found release entries {entries}"
 
 
-def test_readme_covers_marketplace_install_and_uninstall() -> None:
-    """WO-REL-DOCS T1: the README must document the public plugin path — marketplace install,
-    first-run runtime setup, and uninstall — for public plugin users."""
+def test_readme_covers_separate_catalog_and_uninstall() -> None:
+    """The runtime install remains documented after its Claude marketplace retirement."""
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8").lower()
-    assert "/plugin marketplace add" in readme, "README must document the marketplace install"
-    assert "seayinsights/dream-studio" in readme, "README must reference the public repo"
+    assert "dream-agent-skills" in readme, "README must point to the separate catalog"
+    assert "marketplace listing is retired" in readme
+    assert "agents, skills, both, or neither" in readme
     assert "ds uninstall" in readme, "README must document how to uninstall"
     # No stale reference to the non-public dev repo name.
     assert "dream-studio-clean" not in readme, "README must not reference the non-public repo name"

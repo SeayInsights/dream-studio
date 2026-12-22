@@ -75,9 +75,9 @@ operator stood in, and no other project could be gated at all.
 
 `DIR/.dream-studio/pre-push.yaml` is the convention, and a project that has no
 manifest there is **refused, not judged by Dream Studio's gates.** There is
-deliberately no fallback: these gates measure *this* repository — `skill-sync`
-compares canonical skills to their projections, `pin-tests` compares
-`dist/plugin` to its generator, `migration-risk` watches this repo's DDL sites.
+deliberately no fallback: these gates measure *this* repository — its runtime,
+workflows and migrations. Catalog content has separate gates in the private
+`dream-agent-skills` repository; `migration-risk` watches this repo's DDL sites.
 Run against somebody else's checkout they pass vacuously or fail for reasons
 about this one, and a green result that means nothing is worse than a refusal,
 because only one of the two ever gets fixed. The refusal names the path to write

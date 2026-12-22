@@ -26,7 +26,6 @@ from runtime.lib import enforcement
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILL_LOAD_HOOK = REPO_ROOT / "runtime" / "hooks" / "meta" / "on-skill-load.py"
-COACH_CARD = REPO_ROOT / "canonical" / "skills" / "core" / "modes" / "coach" / "SKILL.md"
 
 
 @pytest.fixture
@@ -64,8 +63,14 @@ def test_recording_an_incomplete_posture_is_a_no_op(session_id):
 
 def test_on_skill_load_captures_the_posture_off_a_real_card(session_id):
     """Drive the hook the way the harness does: a Read payload on stdin."""
-    assert COACH_CARD.is_file()
-    payload = json.dumps({"tool_name": "Read", "tool_input": {"file_path": str(COACH_CARD)}})
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
+    coach_card = catalog / "canonical" / "skills" / "core" / "modes" / "coach" / "SKILL.md"
+    assert coach_card.is_file()
+    payload = json.dumps({"tool_name": "Read", "tool_input": {"file_path": str(coach_card)}})
     env = {
         **os.environ,
         "CLAUDE_SESSION_ID": session_id,

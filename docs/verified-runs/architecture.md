@@ -39,11 +39,11 @@ is not needed by any component below.
 | Check runner | `core/work_orders/verify_executor.py` runs `SQL-CHECK`, `TEST-CHECK` and `API-CHECK` criteria of a work order in the target repository, including a stack-agnostic `cmd:` form. | Run a run's declared checks in the isolated workspace and record command, exit status and output hash. | 0db2a9e5 |
 | Verdict | Review verdicts and close gates for work orders (`independent_review`, `all_tests_pass` in the gate table of the global instructions). | PASS, FAIL, UNVERIFIED for a run, bound to a tree. | 0db2a9e5 |
 | Promotion control | Work orders close through gates; no component promotes a provider's result. | The only writer of the target ref. | ee9f8328 |
-| Admission | One provider hook can deny today: `runtime/hooks/meta/on-edit-enforce.py` returns `permissionDecision: "deny"` for writes to `.planning` on disk (`zero_disk_planning`), with a Rust port under `runtime/hooks/enforce-native`. It is switched off by `DS_ENFORCE=0` or a lower `DS_ENFORCE_TIER`, a setting in the environment of the process being governed. The Stop hook and the other edit checks record observations and do not block. `dist/plugin`, which a marketplace install delivers, contains no hooks. | Admission that does not depend on a provider hook. | e92de3c6 |
+| Admission | One provider hook can deny today: `runtime/hooks/meta/on-edit-enforce.py` returns `permissionDecision: "deny"` for writes to `.planning` on disk (`zero_disk_planning`), with a Rust port under `runtime/hooks/enforce-native`. It is switched off by `DS_ENFORCE=0` or a lower `DS_ENFORCE_TIER`, a setting in the environment of the process being governed. The Stop hook and the other edit checks record observations and do not block. Studio's former `dist/plugin` marketplace artifact has been retired. | Admission that does not depend on a provider hook. | e92de3c6 |
 | Interface | `ds mcp serve` exposes a curated slice of the authority over MCP (`docs/contracts/mcp-server-contract.md`). It has no verified-run tools. | `ds verified-run` commands with a versioned contract. | e35ea1de |
 
-The admission row was checked against the hook source (deny site, escape switch, absence of hooks in `dist/plugin`) on
-2026-12-20 after a delegated inventory. The full hook and marketplace map is work order ad9e5e37 and the hook-free
+The admission row was checked against the hook source (deny site and escape switch) on
+2026-12-20 after a delegated inventory. The full hook and former marketplace map is work order ad9e5e37 and the hook-free
 admission is work order e92de3c6.
 
 ## Built so far
@@ -61,10 +61,11 @@ admission is work order e92de3c6.
 | Review view | `review.py` | `test_verified_run_review.py` |
 | One managed task | `session.py` | `test_verified_run_end_to_end.py` |
 | Interface | `interfaces/cli/commands/verified_run.py` | `test_verified_run_cli.py` |
+| Owner commands (approve, promote, marker) | `owner.py`, `marker.py` | `test_verified_run_owner.py` |
 | Hook and plugin map | `migration_map.py` | `test_verified_run_migration_map.py` |
 
-Not built: the Codex adapter, `approve`, a separate `promote` and `marker` commands, research-claim citations, any
-language but Python, network containment, and a sandbox for provider-written tests.
+Not built: the Codex adapter, a command for the owner's duplicate override (Python API only), research-claim
+citations, any language but Python, network containment, and a sandbox for provider-written tests.
 
 ## What each product owns
 

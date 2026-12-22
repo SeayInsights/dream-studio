@@ -54,7 +54,29 @@ def test_each_target_places_agents_md_correctly(tmp_path):
         assert want.is_file(), f"{tool_id}: AGENTS.md not written to {want}"
         content = want.read_text(encoding="utf-8")
         assert "Dream Studio — Universal Agent Instructions" in content
-        assert "Pack-Based Routing" in content
+        assert "## Gate Definitions" in content
+        assert "## Skill Routing" not in content
+
+
+def test_attached_catalog_does_not_advertise_unselected_skills_on_native_targets(
+    tmp_path, monkeypatch
+):
+    catalog = tmp_path / "catalog"
+    skills = catalog / "canonical" / "skills"
+    skills.mkdir(parents=True)
+    (catalog / "packs.yaml").write_text(
+        "schema_version: 2\npacks:\n  product-management:\n"
+        "    skill: product-management\n    modes: [discover]\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
+    project = tmp_path / "project"
+    project.mkdir()
+    installer = AgentsTargetInstaller("codex", project_root=project, home=tmp_path)
+    installer.install("execute")
+    content = (project / "AGENTS.md").read_text(encoding="utf-8")
+    assert "ds-product-management" not in content
+    assert "## Gate Definitions" in content
 
 
 def test_unknown_target_rejected():

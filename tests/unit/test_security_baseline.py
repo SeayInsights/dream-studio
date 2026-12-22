@@ -41,7 +41,9 @@ def test_scheduled_scan_and_single_source_config():
     # drift.
     assert BASELINE.is_file(), "the single lint baseline must exist"
     others = [
-        p for p in REPO.glob("**/flake8-baseline*.txt") if ".git" not in p.parts and p != BASELINE
+        p
+        for p in REPO.glob("**/flake8-baseline*.txt")
+        if ".git" not in p.parts and ".claude" not in p.parts and p != BASELINE
     ]
     assert not others, f"duplicate lint baseline pin(s) found: {others}"
 

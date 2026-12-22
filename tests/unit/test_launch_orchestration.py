@@ -19,6 +19,15 @@ from tests.helpers.fixture_projects import consumer_service, developer_tool
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.fixture(scope="module")
+def require_catalog():
+    """Launch rules are supplied by the optional agent and skill catalog."""
+    from core.config.catalog import content_root
+
+    if content_root(REPO_ROOT) is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
+
+
 # ── LaunchResult unit tests ───────────────────────────────────────────────
 
 
@@ -54,13 +63,16 @@ class TestLaunchResultDataclass:
 # ── Escalation config tests ───────────────────────────────────────────────
 
 
+@pytest.mark.usefixtures("require_catalog")
 class TestEscalationConfig:
     def test_escalation_config_exists_in_pre_launch_config(self):
         """launch_escalation section must be in pre-launch/config.yml (source of truth)."""
         import yaml
 
+        from core.config.catalog import content_root
+
         config_path = (
-            REPO_ROOT / "canonical" / "skills" / "release" / "modes" / "pre-launch" / "config.yml"
+            content_root(REPO_ROOT) / "canonical/skills/release/modes/pre-launch/config.yml"
         )
         cfg = yaml.safe_load(config_path.read_text())
         assert "launch_escalation" in cfg, (
@@ -71,8 +83,10 @@ class TestEscalationConfig:
     def test_escalation_config_has_all_four_service_types(self):
         import yaml
 
+        from core.config.catalog import content_root
+
         config_path = (
-            REPO_ROOT / "canonical" / "skills" / "release" / "modes" / "pre-launch" / "config.yml"
+            content_root(REPO_ROOT) / "canonical/skills/release/modes/pre-launch/config.yml"
         )
         cfg = yaml.safe_load(config_path.read_text())
         escalation = cfg["launch_escalation"]
@@ -83,8 +97,10 @@ class TestEscalationConfig:
         """pl-001 must block on consumer, be silent on developer-tool."""
         import yaml
 
+        from core.config.catalog import content_root
+
         config_path = (
-            REPO_ROOT / "canonical" / "skills" / "release" / "modes" / "pre-launch" / "config.yml"
+            content_root(REPO_ROOT) / "canonical/skills/release/modes/pre-launch/config.yml"
         )
         cfg = yaml.safe_load(config_path.read_text())
         escalation = cfg["launch_escalation"]
@@ -96,7 +112,7 @@ class TestEscalationConfig:
 
 
 @pytest.fixture(scope="module")
-def repo_launch():
+def repo_launch(require_catalog):
     """One launch audit of this repository, shared by the tests that only read it.
 
     ``launch`` scans the whole repository (about half a minute on a CI runner), and nine
@@ -106,6 +122,7 @@ def repo_launch():
     return SkillDispatcher.launch(REPO_ROOT)
 
 
+@pytest.mark.usefixtures("require_catalog")
 class TestSkillDispatcherLaunch:
     def test_launch_dream_studio_clean_returns_launch_result(self, repo_launch):
         result = repo_launch
@@ -260,6 +277,7 @@ class TestSkillDispatcherLaunch:
 # changed whenever that project did.
 
 
+@pytest.mark.usefixtures("require_catalog")
 class TestConsumerServiceLaunch:
     def test_launch_consumer_service_is_consumer(self, tmp_path):
         result = SkillDispatcher.launch(consumer_service(tmp_path / "svc"))

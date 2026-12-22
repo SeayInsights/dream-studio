@@ -348,14 +348,12 @@ _CONTRACT_DOMAINS_OPS: tuple[dict[str, Any], ...] = (
         "public_export_boundary": "skill_surface_docs_are_agent_contracts_not_public_api",
     },
     {
-        # STRUCTURE.md has a hand-written directory tree that drifts as packs evolve.
-        # Adding packs.yaml as a source here means any pack/mode change requires STRUCTURE.md
-        # to be updated in the same changeset — enforcing the AUTO-DIRECTORY-TREE contract.
+        # Studio's workflow tree remains local after agent and skill packs move to the
+        # independent catalog. Its structure documentation should follow workflow changes.
         "domain_id": "repo_structure_navigation",
         "domain_name": "Repository Structure And Navigation",
         "source_patterns": [
-            "packs.yaml",
-            "packs/**",
+            "canonical/workflows/**",
         ],
         "contract_refs": [
             "STRUCTURE.md",
@@ -367,7 +365,7 @@ _CONTRACT_DOMAINS_OPS: tuple[dict[str, Any], ...] = (
             "STRUCTURE.md",
         ],
         "release_blocking": True,
-        "freshness_policy": "pack_definition_changes_require_structure_doc_refresh",
+        "freshness_policy": "workflow_definition_changes_require_structure_doc_refresh",
         "public_export_boundary": "structure_docs_public_runtime_state_private",
     },
 )

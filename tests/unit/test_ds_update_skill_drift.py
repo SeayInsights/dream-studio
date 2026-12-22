@@ -25,8 +25,6 @@ from interfaces.cli.commands.system_health import (
     _canonical_skill_drift,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-
 
 def _plan_for(source_root: Path):
     from integrations.detector import detect_claude_code
@@ -60,23 +58,32 @@ def _manifest_from_plan(source_root: Path) -> dict:
     }
 
 
+@pytest.fixture(autouse=True)
+def attached_catalog(tmp_path: Path, monkeypatch) -> Path:
+    """Every drift case has a real, isolated optional catalog to compare."""
+    catalog = tmp_path / "catalog"
+    mode = catalog / "canonical" / "skills" / "core" / "modes" / "review"
+    mode.mkdir(parents=True)
+    (catalog / "canonical" / "skills" / "core" / "SKILL.md").write_text(
+        "# Core\n", encoding="utf-8"
+    )
+    (mode / "SKILL.md").write_text("# Review\n", encoding="utf-8")
+    bootstrap = catalog / "canonical" / "skills" / "ds-bootstrap"
+    bootstrap.mkdir()
+    (bootstrap / "SKILL.md").write_text("# Bootstrap\n", encoding="utf-8")
+    (catalog / "packs.yaml").write_text(
+        "schema_version: 2\npacks:\n  core:\n    skill: ds-core\n    modes: [review]\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
+    return catalog
+
+
 @pytest.fixture
-def canonical_copy(tmp_path: Path) -> Path:
-    """A source root whose canonical/ is a real copy, so plan() behaves as in production."""
-    src = REPO_ROOT / "canonical"
-    assert src.is_dir(), "canonical/ is tracked and must exist in every checkout"
-    shutil.copytree(
-        src,
-        tmp_path / "canonical",
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-    )
-    # the support trees a skill ships inside its directory (SKILL_SUPPORT_TREES) are part of
-    # the source root the plan is built from
-    shutil.copytree(
-        REPO_ROOT / "templates" / "security",
-        tmp_path / "templates" / "security",
-        ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
-    )
+def canonical_copy(tmp_path: Path, attached_catalog: Path) -> Path:
+    """A temporary source root with the same catalog content for explicit installer calls."""
+    shutil.copytree(attached_catalog / "canonical", tmp_path / "canonical")
+    shutil.copyfile(attached_catalog / "packs.yaml", tmp_path / "packs.yaml")
     return tmp_path
 
 
@@ -234,18 +241,12 @@ def test_scope_mismatch_does_not_flag_the_whole_tree(canonical_copy: Path, monke
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
 
     drift = _canonical_skill_drift(canonical_copy, {"scope": "user", "files": []})
-    user_root = str(home / ".claude")
-
-    assert drift, "an empty manifest must flag planned files as never installed"
-    strays = [p for p in drift if not p.startswith(user_root)]
-    assert not strays, (
-        f"a user-scope manifest was compared against a different tree; {len(strays)} of "
-        f"{len(drift)} planned targets fall outside {user_root}, e.g. {strays[:3]}"
-    )
+    assert drift == [], "Studio must not claim drift in catalog-owned skill files"
 
 
 def test_a_comparison_that_cannot_run_raises_instead_of_reporting_clean(
     canonical_copy: Path,
+    attached_catalog: Path,
 ) -> None:
     """An unexaminable tree must raise, not come back empty.
 
@@ -260,7 +261,7 @@ def test_a_comparison_that_cannot_run_raises_instead_of_reporting_clean(
     guaranteed, and what this pins, is propagation.
     """
     manifest = _manifest_from_plan(canonical_copy)
-    shutil.rmtree(canonical_copy / "canonical" / "skills")
+    (attached_catalog / "packs.yaml").unlink()
 
     # Named rather than bare `Exception`: a broad catch here would also pass if this
     # test's own setup were broken, which is the failure mode being guarded against.

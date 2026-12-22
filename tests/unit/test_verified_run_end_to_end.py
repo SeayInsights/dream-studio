@@ -292,7 +292,7 @@ def test_a_completion_claim_with_no_observed_verification_is_marked_unverified_a
         promote_on_pass=True,
     )
     gates = {g.name: g for g in result.verdict.gates}
-    assert gates["claims"].state == "unverified" and gates["checks"].state == "unverified"
+    assert gates["claims"].state == "unverified" and gates["named_check"].state == "unverified"
     assert result.verdict.outcome == UNVERIFIED
     assert [c["status"] for c in result.view.unresolved_claims] == ["unverified"]
     assert "All done; the tests pass." in result.view.render()

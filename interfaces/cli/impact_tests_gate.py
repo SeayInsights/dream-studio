@@ -78,11 +78,9 @@ ALWAYS_RUN = (
     "tests/unit/test_hanging_detectors.py",
     "tests/unit/test_impact_selection.py",
     "tests/unit/test_locale_decode_gate.py",
-    "tests/unit/test_plugin_dist.py",
     "tests/unit/test_release_gate_lint_baseline_policy.py",
     "tests/unit/test_release_gates_dependency_rules.py",
     "tests/unit/test_seam_payload_to_projection.py",
-    "tests/unit/test_skill_module_paths_resolve.py",
     "tests/unit/test_test_isolation_gate.py",
 )
 

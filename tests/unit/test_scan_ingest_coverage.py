@@ -29,8 +29,16 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ETL = REPO_ROOT / "templates" / "security" / "etl"
 PARSER = ETL / "parse_sarif.py"
-SCAN_SKILL = REPO_ROOT / "canonical" / "skills" / "security" / "modes" / "scan" / "SKILL.md"
-SCAN_EXAMPLES = REPO_ROOT / "canonical" / "skills" / "security" / "modes" / "scan" / "examples.md"
+
+
+def _catalog_doc(name: str) -> Path:
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
+    return catalog / "canonical" / "skills" / "security" / "modes" / "scan" / name
+
 
 sys.path.insert(0, str(ETL))
 import parse_sarif  # noqa: E402
@@ -503,7 +511,7 @@ def test_sample_mode_is_marked_unknown(tmp_path: Path) -> None:
 
 def _documented_meta(conclusion: str, scanner_status: str = "ran") -> dict:
     """The scan-meta.json example in the ingest steps, placeholders filled in."""
-    text = SCAN_SKILL.read_text(encoding="utf-8")
+    text = _catalog_doc("SKILL.md").read_text(encoding="utf-8")
     block = next(
         b for b in re.findall(r"```json\n(.*?)```", text, re.S) if '"steps"' in b and '"run"' in b
     )
@@ -534,12 +542,12 @@ def test_the_documented_run_record_parses_to_the_documented_coverage(tmp_path: P
 
 
 def test_the_ingest_steps_tell_the_agent_to_record_the_run_and_the_scanners() -> None:
-    text = SCAN_SKILL.read_text(encoding="utf-8")
+    text = _catalog_doc("SKILL.md").read_text(encoding="utf-8")
     assert "gh run view" in text and "--json jobs" in text  # per-scanner job results
     assert "conclusion" in text and "`run`" in text
     assert "parse_sarif.py" in text and "--coverage-output" in text
     assert "unknown" in text  # a local file has no run record
-    examples = SCAN_EXAMPLES.read_text(encoding="utf-8")
+    examples = _catalog_doc("examples.md").read_text(encoding="utf-8")
     assert '"steps"' in examples and '"run"' in examples and "planned_steps" in examples
     assert "findings may be partial" not in text  # no longer only a chat warning
     flat = " ".join(text.split())
@@ -553,7 +561,7 @@ def test_scan_status_knows_a_not_scanned_directory_and_the_other_modes_directori
     """`scan status` lists what is under scans/{client}/, where dast and binary-scan also write.
     A fresh `{date}-not-scanned` directory must never read as the latest scan (CURRENT), and a
     dast or binary target is not a repo."""
-    text = " ".join(SCAN_SKILL.read_text(encoding="utf-8").split())
+    text = " ".join(_catalog_doc("SKILL.md").read_text(encoding="utf-8").split())
     status = text.split("### Mode: `status`")[1]
     inventory = status.split("#### Step T2")[1].split("#### Step T3")[0]
     assert (

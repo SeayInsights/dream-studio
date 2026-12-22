@@ -43,10 +43,10 @@ py-modules = ["compat"]
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["core*", "runtime*", "interfaces*", "spool*", "projections*", "emitters*", "canonical*", "control*", "shared*", "guardrails*", "integrations*", "config", "config.*"]
-exclude = ["tests*", "docs*", ".planning*", ".audit*", "*.__pycache__", "*.tests", "*.tests.*"]
+exclude = ["tests*", "docs*", ".planning*", ".audit*", "canonical.skills*", "canonical.agents*", "*.__pycache__", "*.tests", "*.tests.*"]
 
 # Runtime data that lives INSIDE a package directory ships as package data. "*" covers
-# every package (namespace packages included, so canonical/skills/**, the migrations and
+# every package (namespace packages included, so the migrations and
 # the CLI templates are all reached); the second entry names the one dotfile the runtime
 # reads, which "*" does not match.
 [tool.setuptools.package-data]
@@ -60,12 +60,11 @@ exclude = ["tests*", "docs*", ".planning*", ".audit*", "*.__pycache__", "*.tests
 # Runtime data that lives OUTSIDE every package, at the repository root. setup.py's
 # build_py copies each match into the wheel at the same relative path, so an installed
 # code_root() (core.config.paths) has the layout a checkout has and a
-# `code_root() / "packs.yaml"` read works unchanged in both. The wheel is meant for a
+# root-level runtime-data reads work unchanged in both. The wheel is meant for a
 # dedicated virtual environment (`ds self-install` creates one per app version): its
 # top-level packages already have generic names (core, config, runtime, shared).
 shipped-root-data = [
     "VERSION",
-    "packs.yaml",
     "config.yml",
     "docs/canonical/*.json",
     "docs/contracts/**/*",

@@ -3,7 +3,7 @@
 All project metadata lives in pyproject.toml. This file exists for one reason:
 setuptools can only ship files that sit inside a package directory, and Dream
 Studio's runtime reads a handful of files from the repository root (VERSION,
-packs.yaml, config.yml, the canonical event schemas under docs/canonical, ...).
+config.yml, the canonical event schemas under docs/canonical, ...).
 A wheel built without them installs a `ds` that cannot validate an event or
 read its own version.
 
@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import glob
 import os
+import shutil
 import tomllib
+from pathlib import Path
 
 from setuptools import setup
 from setuptools.command.build_py import build_py as _build_py
@@ -51,6 +53,19 @@ class build_py(_build_py):
         if getattr(self, "editable_mode", False):
             # An editable install imports from the checkout, which already has the files.
             return
+        # The optional catalog owns the content trees. setuptools may still
+        # copy a few helper files from them as parent-package data. The native
+        # build tree is also local output and can exceed Windows path limits.
+        # Exclude them after package discovery runs.
+        build_root = Path(self.build_lib).resolve()
+        for rel in (
+            "canonical/skills",
+            "canonical/agents",
+            "runtime/hooks/enforce-native/target",
+        ):
+            target = (build_root / rel).resolve()
+            if target.is_relative_to(build_root) and target.is_dir():
+                shutil.rmtree(target)
         for rel in shipped_root_data():
             dest = os.path.join(self.build_lib, *rel.split("/"))
             self.mkpath(os.path.dirname(dest))

@@ -30,6 +30,7 @@ from core.work_orders import type_manifest, type_registry
 from core.work_orders.type_manifest import (
     governance_profile,
     load_pack_work_order_types,
+    read_pack_work_order_types,
     read_pack_trust,
 )
 from core.work_orders.type_registry import (
@@ -143,10 +144,11 @@ def test_a_manifest_with_no_contributes_registers_nothing(tmp_path):
         assert work_order_type_names() == builtin_work_order_type_names()
 
 
-def test_this_repositorys_own_manifest_declares_no_type():
-    """The premise of the byte-identical AGENTS.md claim, checked rather than assumed."""
+def test_no_catalog_declares_no_type(monkeypatch, tmp_path):
+    """Studio's built-in work-order types work without optional content."""
+    _running_manifest(monkeypatch, tmp_path / "absent-packs.yaml")
     with scoped_registration():
-        assert _load(REPO_ROOT / "packs.yaml") == ()
+        assert read_pack_work_order_types() == ()
 
 
 def _bad(entry: str, *, pack: str = "legal", extra: str = "") -> str:
@@ -460,14 +462,11 @@ def test_reserved_names_are_not_built_in_and_each_says_why():
     assert all(len(reason) > 20 for reason in RESERVED_WORK_ORDER_TYPES.values())
 
 
-def test_the_shipped_manifest_passes_every_governance_rule_and_its_profile_is_pinned():
-    """Every type the repository's own packs.yaml declares loads with NO operator allowance (so
-    none is exempt), and its governance profile is recorded here, so adding a type to the
-    shipped manifest is a reviewed change to this table. It declares none today."""
+def test_no_catalog_has_no_pack_governance_profile(monkeypatch, tmp_path):
+    """With no catalog, only Studio's built-in governance profile applies."""
+    _running_manifest(monkeypatch, tmp_path / "absent-packs.yaml")
     with scoped_registration():
-        declared = load_pack_work_order_types(
-            packs_yaml_path=REPO_ROOT / "packs.yaml", trusted=frozenset()
-        )
+        declared = load_pack_work_order_types(trusted=frozenset())
         profiles = {t.name: governance_profile(t) for t in declared}
     shipped_profiles: dict[str, dict] = {}
     assert profiles == shipped_profiles, (
@@ -739,12 +738,12 @@ def test_the_readers_that_must_not_load_do_not(new_process, tmp_path, monkeypatc
     assert type_registry._STATE["loaded"] is False
 
 
-def test_an_unreadable_running_manifest_is_an_explicit_error_on_every_read_until_fixed(
+def test_an_invalid_running_manifest_is_an_explicit_error_on_every_read_until_fixed(
     new_process, tmp_path, monkeypatch
 ):
-    _running_manifest(monkeypatch, tmp_path / "nowhere" / "packs.yaml")
+    _running_manifest(monkeypatch, _manifest(tmp_path, "packs: [invalid"))
     for _ in range(2):
-        with pytest.raises(PackManifestError, match="cannot read the pack manifest"):
+        with pytest.raises(PackManifestError):
             work_order_type_names()
     assert type_registry._STATE["loaded"] is False, "a failed load is not remembered as done"
     _running_manifest(monkeypatch, _manifest(tmp_path, GOOD, name="fixed.yaml"))
@@ -772,14 +771,16 @@ def test_the_running_manifest_cannot_exempt_itself_either(new_process, tmp_path,
         work_order_type_names()
 
 
-def test_the_default_manifest_is_the_code_roots_packs_yaml():
-    """code_root(), not the working directory and not a path walked up from this module: the
-    checkout in a checkout, site-packages in an installed app, whose wheel ships packs.yaml at
-    the same relative path (pyproject shipped-root-data; test_wheel_runs_without_checkout)."""
+def test_the_default_manifest_uses_the_optional_catalog(monkeypatch, tmp_path):
+    """Studio uses an external manifest when attached and needs none otherwise."""
+    from core.config import catalog
     from core.config.paths import code_root
 
+    monkeypatch.setattr(catalog, "content_root", lambda _root: tmp_path)
+    assert type_manifest.default_manifest_path() == tmp_path / "packs.yaml"
+    monkeypatch.setattr(catalog, "content_root", lambda _root: None)
     assert type_manifest.default_manifest_path() == code_root() / "packs.yaml"
-    assert type_manifest.default_manifest_path().is_file()
+    assert not type_manifest.default_manifest_path().is_file()
 
 
 def test_the_default_trust_file_is_in_the_home_not_in_the_code_root(monkeypatch, tmp_path):
