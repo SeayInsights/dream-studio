@@ -797,7 +797,12 @@ def run_pulse_check() -> None:
                 file=sys.stderr,
                 flush=True,
             )
-            print(json.dumps({"status": "ok", "hook": "on-pulse", "cached": True, "unfinished": True}), file=sys.stderr)
+            print(
+                json.dumps(
+                    {"status": "ok", "hook": "on-pulse", "cached": True, "unfinished": True}
+                ),
+                file=sys.stderr,
+            )
             return
         headline = (
             f"Pulse: the last run did not finish (started {cached.get('attempted_at')}); "
@@ -830,7 +835,15 @@ def run_pulse_check() -> None:
         # payload is status, not a hook directive, and it is already persisted to
         # the authority, so it has no claim on the directive channel.
         print(
-            json.dumps({"status": "ok", "hook": "on-pulse", **cached, "cached": True, "unfinished": unfinished}),
+            json.dumps(
+                {
+                    "status": "ok",
+                    "hook": "on-pulse",
+                    **cached,
+                    "cached": True,
+                    "unfinished": unfinished,
+                }
+            ),
             file=sys.stderr,
         )
         return
