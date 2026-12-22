@@ -66,7 +66,8 @@ def test_show_json_is_one_envelope_with_run_identity(capsys):
 
 
 def test_marker_json_preserves_unreadable_state(tmp_path, capsys):
-    path = tmp_path / "missing"
+    path = tmp_path / "plain"
+    path.mkdir()
     assert verified_run.dispatch(_args("marker", str(path), "--json")) == 0
     envelope = json.loads(capsys.readouterr().out)
     assert envelope["command"] == "marker"
@@ -79,3 +80,14 @@ def test_start_json_refusal_is_machine_readable(tmp_path, capsys):
     assert verified_run.dispatch(args, dream_studio_home=tmp_path / "home") == 2
     envelope = json.loads(capsys.readouterr().out)
     assert envelope["error"]["code"] == "invalid_request"
+
+
+def test_owner_actions_have_json_refusals(tmp_path, capsys):
+    for command in ("approve", "promote"):
+        words = [command, "missing-run", "--yes", "--json"]
+        if command == "approve":
+            words += ["--gate", "duplicates"]
+        assert verified_run.dispatch(_args(*words), dream_studio_home=tmp_path) == 1
+        envelope = json.loads(capsys.readouterr().out)
+        assert envelope["command"] == command
+        assert envelope["error"]["code"] == "owner_action_refused"
