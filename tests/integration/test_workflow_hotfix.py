@@ -42,7 +42,15 @@ def test_hotfix_build_depends_on_debug():
     assert "build" in depends
 
 
-def test_hotfix_validates_clean():
+def test_hotfix_validates_clean_with_catalog(tmp_path, monkeypatch):
+    catalog = tmp_path / "catalog"
+    skills = catalog / "canonical" / "skills"
+    for name in ("debug", "build", "verify", "ship"):
+        skill_dir = skills / name
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text(f"# {name}\n", encoding="utf-8")
+    (catalog / "packs.yaml").write_text("{}\n", encoding="utf-8")
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
     wf = parse_workflow(str(HOTFIX_YAML))
     errors = validate(wf, PLUGIN_ROOT)
     assert errors == [], f"Validation errors: {errors}"
