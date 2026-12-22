@@ -40,6 +40,14 @@ def handle(args: argparse.Namespace) -> int:
             return 0
         report = None
 
+    unfinished = pulse_collector.pulse_unfinished(stats)
+    if unfinished and not stats.get("timestamp"):
+        print(
+            f"No completed pulse yet: the last run (started {stats['attempted_at']}) did not "
+            "finish. Run `ds pulse --refresh`."
+        )
+        return 0
+
     health = stats.get("health", "UNKNOWN")
     print(f"\n[dream-studio] Pulse - {health}")
     for label, key in (
@@ -56,6 +64,8 @@ def handle(args: argparse.Namespace) -> int:
             print(f"  {label:<24} {value}")
     if stats.get("timestamp"):
         print(f"  {'Collected':<24} {stats['timestamp']}")
+    if unfinished:
+        print(f"  {'Last run':<24} started {stats['attempted_at']} and did not finish")
     if report:
         print(f"\n{report}")
     else:
