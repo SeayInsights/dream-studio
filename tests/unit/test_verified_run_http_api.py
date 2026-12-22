@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from integrations.mcp import auth
 from integrations.run_api.app import build_app
+from interfaces.cli.commands import verified_run
 
 
 def _client(tmp_path):
@@ -63,3 +64,30 @@ def test_no_named_identity_can_hold_start_and_approval(tmp_path):
     with pytest.raises(ValueError, match="cannot hold both"):
         auth.add_client("collapsed", capabilities=["verified_run:start", "verified_run:approve"],
                         dream_studio_home=tmp_path)
+
+
+def test_start_rejects_unbounded_budget_before_running_provider(tmp_path):
+    client, home = _client(tmp_path)
+    token = auth.add_client("worker", capabilities=["verified_run:start"], dream_studio_home=home)
+    response = client.post("/api/v1/runs", headers=_bearer(token), json={
+        "repo": str(tmp_path), "request": "edit", "provider": "claude", "model": "sonnet",
+        "criteria": ["file exists"], "max_tokens": 999999999,
+    })
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_request"
+    assert not (home / "verified-runs").exists()
+
+
+def test_serve_defaults_to_loopback_and_initializes_auth(tmp_path, monkeypatch):
+    import argparse
+    import uvicorn
+
+    parser = argparse.ArgumentParser()
+    verified_run.register(parser.add_subparsers(dest="command", required=True))
+    args = parser.parse_args(["verified-run", "serve", "--port", "8774"])
+    calls = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: calls.append((app, options)))
+    assert verified_run.dispatch(args, dream_studio_home=tmp_path) == 0
+    assert calls[0][1]["host"] == "127.0.0.1"
+    assert calls[0][1]["port"] == 8774
+    assert auth.read_token(tmp_path)
