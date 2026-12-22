@@ -119,8 +119,15 @@ def _parse_scalar(val: str):
 
 
 def _resolve_skill(skill: str, plugin_root: Path) -> Path | None:
-    """Find SKILL.md for a skill name, checking canonical/skills/ and skills/."""
-    for skills_base in (plugin_root / "canonical" / "skills", plugin_root / "skills"):
+    """Find a skill in the optional catalog or a projected provider payload."""
+    from core.config.catalog import content_root
+
+    catalog = content_root(plugin_root)
+    bases = []
+    if catalog is not None:
+        bases.append(catalog / "canonical" / "skills")
+    bases.append(plugin_root / "skills")
+    for skills_base in bases:
         flat = skills_base / skill / "SKILL.md"
         if flat.is_file():
             return flat

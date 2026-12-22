@@ -45,7 +45,6 @@ def test_plan_omits_git_hook_when_no_git_repo_root(config_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root,
         "user",
-        canonical_root=REPO_ROOT / "canonical",
         ds_home=ds_home,
     )
     plan = installer.plan()
@@ -59,7 +58,6 @@ def test_plan_includes_git_hook_when_git_repo_root_provided(config_root, ds_home
     installer = ClaudeCodeInstaller(
         config_root,
         "user",
-        canonical_root=REPO_ROOT / "canonical",
         ds_home=ds_home,
         git_repo_root=repo,
     )
@@ -80,7 +78,6 @@ def test_install_writes_git_hook_to_fake_repo(config_root, ds_home, tmp_path):
     installer = ClaudeCodeInstaller(
         config_root,
         "user",
-        canonical_root=REPO_ROOT / "canonical",
         ds_home=ds_home,
         git_repo_root=repo,
     )
@@ -98,7 +95,6 @@ def test_plan_omits_git_hook_when_dot_git_missing(config_root, ds_home, tmp_path
     installer = ClaudeCodeInstaller(
         config_root,
         "user",
-        canonical_root=REPO_ROOT / "canonical",
         ds_home=ds_home,
         git_repo_root=repo,
     )

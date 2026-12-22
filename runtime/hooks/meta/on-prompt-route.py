@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Hook: on-prompt-route — deterministic ds-* dispatch on an explicit trigger.
+"""Hook: on-prompt-route — deterministic Studio command dispatch on an explicit trigger.
 
 Runs under UserPromptSubmit via on-prompt-dispatch.py HANDLERS. Classifies the
-prompt against the Dream Studio pack trigger keywords (packs.yaml + each mode's
-metadata.yml) and, when a trigger matches, writes a <dream-studio-routing> block
-to stdout so the model knows exactly which Skill(skill=..., args=<mode>) to
-invoke. This is the "push" half of auto-activation (WO-AUTOACT-B): skill
-description frontmatter (WO-AUTOACT-A) lets Claude Code auto-discover skills;
-this handler makes an explicit trigger deterministic rather than a matter of the
-model choosing to read the AGENTS.md prose table.
+prompt against Studio-owned command triggers and writes a
+<dream-studio-routing> block when one matches. Catalog skills belong to their
+own installer or marketplace entry; merely having the catalog package on disk
+must not route to skills the operator did not select. Native provider skill
+discovery handles installed role packs. The legacy skill-trigger behavior is
+available only with explicit DREAM_STUDIO_ROUTE_CATALOG_SKILLS=1.
 
 Output: a plain-text <dream-studio-routing> block to stdout (added as context).
-Fail-open: any error (missing PyYAML, unreadable packs.yaml, etc.) produces empty
-output; the handler never blocks the prompt. Escape hatch: DS_ROUTING=0 disables.
+Catalog lookup errors retain Studio command routes; the handler never blocks
+the prompt. Escape hatch: DS_ROUTING=0 disables.
 """
 
 from __future__ import annotations
@@ -76,40 +75,36 @@ def _read_triggers(path: Path) -> list[str]:
     return out
 
 
-def _load_trigger_map(plugin_root: Path) -> list[tuple[str, str, str]]:
+def _load_trigger_map(plugin_root: Path) -> list[tuple[str, str, str, str]]:
     """Build [(trigger_lower, target, mode, kind)], longest trigger first.
 
-    Longest-first so a specific trigger ('review pr:') wins over a shorter
-    prefix of another ('review:'). Derived from the same single source as the
-    routing table — packs.yaml modes + mode metadata.yml triggers.
-
-    `kind` is "skill" or "command". A COMMAND TRIGGER names a `ds` command instead of a
-    skill, declared under packs.yaml's `command_triggers`. It exists because lifecycle
-    work is commands: dissolving ds-project would otherwise have deleted `resume:`,
-    `continue:` and `what's next:` along with the prose, when the capability behind them
-    is `ds project state` and only the wrapper was going away.
+    Studio commands are available without the catalog. Optional catalog skill
+    triggers are added only when the operator explicitly enables that routing.
     """
+    from core.skills.command_triggers import COMMAND_TRIGGERS
+
+    entries: list[tuple[str, str, str, str]] = [
+        (trigger.lower(), command, "", "command")
+        for command, triggers in COMMAND_TRIGGERS
+        for trigger in triggers
+    ]
+    if os.environ.get("DREAM_STUDIO_ROUTE_CATALOG_SKILLS") != "1":
+        entries.sort(key=lambda e: len(e[0]), reverse=True)
+        return entries
+
     try:
         import yaml
 
-        data = yaml.safe_load((plugin_root / "packs.yaml").read_text(encoding="utf-8")) or {}
+        from core.config.catalog import content_root
+
+        catalog = content_root(plugin_root)
+        if catalog is None:
+            return entries
+        data = yaml.safe_load((catalog / "packs.yaml").read_text(encoding="utf-8")) or {}
     except Exception:
-        return []
+        return entries
 
-    canonical = plugin_root / "canonical"
-    entries: list[tuple[str, str, str, str]] = []
-
-    # Commands first in construction order; the longest-first sort below is what actually
-    # decides precedence, so declaration order carries no meaning.
-    for spec in data.get("command_triggers", []) or []:
-        if not isinstance(spec, dict):
-            continue
-        command = str(spec.get("command") or "").strip()
-        if not command:
-            continue
-        for trig in spec.get("triggers", []) or []:
-            if isinstance(trig, str) and trig.strip():
-                entries.append((trig.strip().lower(), command, "", "command"))
+    canonical = catalog / "canonical"
 
     for pack_key, cfg in (data.get("packs", {}) or {}).items():
         if not isinstance(cfg, dict):
@@ -118,7 +113,7 @@ def _load_trigger_map(plugin_root: Path) -> list[tuple[str, str, str]]:
         if not skill_id.startswith("ds-"):
             skill_id = f"ds-{skill_id}"
         skill_path = cfg.get("skill_path")
-        base = (plugin_root / skill_path) if skill_path else (canonical / "skills" / pack_key)
+        base = (catalog / skill_path) if skill_path else (canonical / "skills" / pack_key)
         modes = cfg.get("modes", []) or []
         if modes:
             for mode in modes:

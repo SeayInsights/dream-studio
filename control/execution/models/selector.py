@@ -201,9 +201,8 @@ def _resolve_skill_md(skill_specifier: str) -> Path | None:
       "code-health debug"            → canonical/skills/code-health/modes/debug/SKILL.md
       "debug"                        → searches all packs for modes/debug/SKILL.md
     """
-    try:
-        root = _plugin_root_cached()
-    except Exception:
+    root = _plugin_root_cached()
+    if root is None:
         return None
 
     spec = skill_specifier.strip()
@@ -245,20 +244,12 @@ def _resolve_skill_md(skill_specifier: str) -> Path | None:
     return None
 
 
-def _plugin_root_cached() -> Path:
-    if not hasattr(_plugin_root_cached, "_val"):
-        try:
-            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-            from core.config import paths  # type: ignore[import]
+def _plugin_root_cached() -> Path | None:
+    """Resolve optional catalog content for model-tier lookup."""
+    from core.config.catalog import content_root
+    from core.config.paths import code_root
 
-            _plugin_root_cached._val = paths.plugin_root()
-        except Exception:
-            candidate = Path(__file__).resolve().parents[3]
-            if (candidate / "canonical" / "skills").is_dir() or (candidate / "skills").is_dir():
-                _plugin_root_cached._val = candidate
-            else:
-                raise
-    return _plugin_root_cached._val
+    return content_root(code_root())
 
 
 def _read_config_yml_tier(config_yml: Path) -> str | None:

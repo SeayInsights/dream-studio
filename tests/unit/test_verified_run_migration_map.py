@@ -206,26 +206,19 @@ def test_the_configuration_check_would_notice_a_dropped_hook(tmp_path):
 
 
 def test_every_plugin_component_and_the_install_path_are_mapped():
-    plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    manifest = json.loads(
-        (ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8")
-    )
-    components = set(plugin["components"])
-    assert components, "plugin.json lists no component"
-    assert components <= set(mm.MARKETPLACE), sorted(components - set(mm.MARKETPLACE))
-    sources = [p["source"]["path"] for p in manifest["plugins"]]
-    assert sources == ["dist/plugin"], sources
-    assert {"install-path", "hook-install"} <= set(mm.MARKETPLACE)
-    for key in components:
-        assert (ROOT / "dist" / "plugin" / key).exists(), key
+    assert not (ROOT / ".claude-plugin" / "plugin.json").exists()
+    assert not (ROOT / ".claude-plugin" / "marketplace.json").exists()
+    for former_component in ("agents", "skills", ".mcp.json"):
+        assert not (ROOT / "dist" / "plugin" / former_component).exists()
+    assert {"install-path", "agents", "skills", ".mcp.json", "hook-install"} == set(mm.MARKETPLACE)
     for entry in mm.MARKETPLACE.values():
-        assert entry.in_managed_run and entry.moves_when
+        assert entry.in_managed_run and entry.transition_status
 
 
-def test_the_plugin_ships_no_hook_so_the_hook_install_function_is_separate_from_it():
-    plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert "hooks" not in plugin and "hooks" not in plugin["components"]
+def test_interactive_hook_install_remains_separate_from_retired_marketplace_plugin():
     assert not (ROOT / "dist" / "plugin" / "hooks").exists()
+    assert (ROOT / "integrations" / "targets" / "claude_code" / "hooks_template.json").exists()
+    assert "interactive" in mm.MARKETPLACE["hook-install"].transition_status
 
 
 def admission_modules() -> list[Path]:

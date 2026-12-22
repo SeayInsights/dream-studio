@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from collections.abc import Iterator
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CANONICAL_ROOT = REPO_ROOT / "canonical"
 
@@ -128,14 +130,15 @@ def test_audit_function_returns_list_of_findings():
 
 
 def _load_valid_skill_ids() -> set[str]:
-    import sys
+    from core.config.catalog import content_root
 
-    if str(REPO_ROOT) not in sys.path:
-        sys.path.insert(0, str(REPO_ROOT))
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
     try:
         import yaml as _yaml
 
-        packs_yaml = REPO_ROOT / "packs.yaml"
+        packs_yaml = catalog / "packs.yaml"
         data = _yaml.safe_load(packs_yaml.read_text(encoding="utf-8"))
         packs = data.get("packs", {})
         skills: set[str] = set()

@@ -32,7 +32,21 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ETL = REPO_ROOT / "templates" / "security" / "etl"
 PARSER = ETL / "parse_binary.py"
-EXAMPLES = REPO_ROOT / "canonical" / "skills" / "security" / "modes" / "binary-scan" / "examples.md"
+
+
+@pytest.fixture
+def examples_doc() -> Path:
+    """The optional catalog owns the binary-scan instructions."""
+    from core.config.catalog import content_root
+
+    root = content_root(REPO_ROOT)
+    if root is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
+    path = root / "canonical" / "skills" / "security" / "modes" / "binary-scan" / "examples.md"
+    if not path.is_file():
+        pytest.skip("the attached catalog does not contain binary-scan examples")
+    return path
+
 
 sys.path.insert(0, str(ETL))
 import scan_coverage  # noqa: E402
@@ -1296,12 +1310,12 @@ def test_notes_are_capped_and_the_overflow_is_counted(tmp_path: Path):
 # -- the mode doc and the parser must agree ------------------------------------------------------------
 
 
-def test_documented_run_record_names_the_steps_the_parser_plans_for():
+def test_documented_run_record_names_the_steps_the_parser_plans_for(examples_doc: Path):
     """If the doc's schema or step list drifts from PLANNED_STEPS the record is never `complete`."""
     sys.path.insert(0, str(REPO_ROOT))
     import parse_binary
 
-    text = EXAMPLES.read_text(encoding="utf-8")
+    text = examples_doc.read_text(encoding="utf-8")
     assert tuple(parse_binary.PLANNED_STEPS) == ALL_STEPS
     for step in parse_binary.PLANNED_STEPS:
         assert f'{{"step": "{step}"' in text, f"examples.md scan-meta.json omits step {step}"
@@ -1309,16 +1323,16 @@ def test_documented_run_record_names_the_steps_the_parser_plans_for():
     assert "`unknown`" in text
 
 
-def test_documented_result_files_are_the_ones_the_parser_reads():
+def test_documented_result_files_are_the_ones_the_parser_reads(examples_doc: Path):
     """A6/I1 named different files for strings, and A7 stored nothing. Pin doc == parser."""
-    text = EXAMPLES.read_text(encoding="utf-8")
+    text = examples_doc.read_text(encoding="utf-8")
     for step, (name, _content) in OUTPUTS.items():
         assert name in text, f"examples.md never names {name}, the file read for {step}"
     assert "strings-findings.json" not in text
 
 
-def test_doc_tells_the_agent_to_write_utf8_and_says_what_ingest_accepts():
-    text = " ".join(EXAMPLES.read_text(encoding="utf-8").split())
+def test_doc_tells_the_agent_to_write_utf8_and_says_what_ingest_accepts(examples_doc: Path):
+    text = " ".join(examples_doc.read_text(encoding="utf-8").split())
     assert "Write every result file as UTF-8" in text
     assert "Out-File -Encoding utf8" in text
     assert "UTF-16" in text and "BOM" in text
@@ -1560,10 +1574,10 @@ def test_merging_scans_is_order_independent(tmp_path: Path):
         assert {f["coverage"] for f in findings if f["scanner"] == "yara"} == {"partial"}
 
 
-def test_doc_describes_unread_exactly_as_the_code_behaves():
+def test_doc_describes_unread_exactly_as_the_code_behaves(examples_doc: Path):
     """An empty strings-findings.txt is a result (grep matched nothing), so the doc must not
     list "empty" among the things that make a ran step partial."""
-    text = " ".join(EXAMPLES.read_text(encoding="utf-8").split())
+    text = " ".join(examples_doc.read_text(encoding="utf-8").split())
     assert "missing, empty" not in text and "empty or unparseable" not in text
     assert "missing or unparseable" in text
     assert "an empty `strings-findings.txt` is a result" in text

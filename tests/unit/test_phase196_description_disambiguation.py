@@ -926,3 +926,48 @@ class TestAdditiveOnly:
         assert (
             "disambiguation" not in import_text
         ), "loader.py must not import from disambiguation module"
+
+
+def test_missing_catalog_cannot_report_a_mode_addition_clean(monkeypatch):
+    from core.config import catalog
+    from core.expansion.disambiguation import check_extension_description
+
+    monkeypatch.setattr(catalog, "content_root", lambda _root: None)
+    extension = {
+        "extension_id": "missing-catalog",
+        "extension_type": "mode_addition",
+        "content": json.dumps({"description": "A new analysis mode"}),
+    }
+    result = check_extension_description(extension)
+    assert result.status == "critical"
+    assert "comparison unavailable" in result.verdict_reason
+
+
+def test_description_comparison_reads_an_attached_catalog(tmp_path, monkeypatch):
+    from core.config import catalog
+    from core.expansion.disambiguation import load_canonical_descriptions
+
+    metadata = tmp_path / "canonical/skills/core/modes/plan/metadata.yml"
+    metadata.parent.mkdir(parents=True)
+    metadata.write_text("description: Plan a change\n", encoding="utf-8")
+    monkeypatch.setattr(catalog, "content_root", lambda _root: tmp_path)
+    assert load_canonical_descriptions() == [("core/modes/plan", "Plan a change")]
+
+
+def test_unreadable_catalog_metadata_cannot_report_clean(tmp_path, monkeypatch):
+    from core.config import catalog
+    from core.expansion.disambiguation import check_extension_description
+
+    metadata = tmp_path / "canonical/skills/core/modes/plan/metadata.yml"
+    metadata.parent.mkdir(parents=True)
+    metadata.write_text("description: [unclosed\n", encoding="utf-8")
+    monkeypatch.setattr(catalog, "content_root", lambda _root: tmp_path)
+    result = check_extension_description(
+        {
+            "extension_id": "bad-catalog",
+            "extension_type": "mode_addition",
+            "content": json.dumps({"description": "A new plan mode"}),
+        }
+    )
+    assert result.status == "critical"
+    assert "cannot read catalog skill description" in result.verdict_reason

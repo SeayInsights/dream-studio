@@ -2,50 +2,14 @@
 # Existing findings are tracked debt, not release blockers unless they increase.
 # Regenerate with: python interfaces/cli/lint_baseline.py write-baseline
 
-canonical/skills/analyze/domains/career.py:25:1: E402 module level import not at top of file
-canonical/skills/analyze/domains/design.py:255:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:25:1: E402 module level import not at top of file
-canonical/skills/analyze/domains/design.py:315:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:422:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:466:33: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:473:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:479:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:510:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:520:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:526:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:534:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:571:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:579:33: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/design.py:631:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/finance.py:25:1: E402 module level import not at top of file
-canonical/skills/analyze/domains/finance.py:585:29: F541 f-string is missing placeholders
-canonical/skills/analyze/domains/real_estate.py:25:1: E402 module level import not at top of file
-canonical/skills/analyze/domains/registry.py:15:1: E402 module level import not at top of file
-canonical/skills/analyze/repo-analyzer.py:50:1: E402 module level import not at top of file
-canonical/skills/analyze/repo-analyzer.py:51:1: E402 module level import not at top of file
-canonical/skills/analyze/repo_analysis/analyzer.py:368:19: F541 f-string is missing placeholders
-canonical/skills/analyze/repo_analysis/analyzer.py:372:19: F541 f-string is missing placeholders
-canonical/skills/analyze/test_analyzer.py:16:1: E402 module level import not at top of file
-canonical/skills/analyze/test_domains.py:10:1: E402 module level import not at top of file
-canonical/skills/analyze/test_remaining_domains.py:12:1: E402 module level import not at top of file
-canonical/skills/analyze/test_remaining_domains.py:13:1: E402 module level import not at top of file
-canonical/skills/analyze/test_remaining_domains.py:14:1: E402 module level import not at top of file
-canonical/skills/website/scripts/brand-compliance.py:57:5: E741 ambiguous variable name 'l'
-canonical/skills/website/scripts/generate-tokens.py:108:11: E741 ambiguous variable name 'l'
-canonical/skills/website/scripts/generate-tokens.py:27:31: E203 whitespace before ':'
-canonical/skills/website/scripts/generate-tokens.py:33:38: E741 ambiguous variable name 'l'
-control/analysis/audit.py:17:1: E402 module level import not at top of file
-control/analysis/audit.py:18:1: E402 module level import not at top of file
-control/analysis/audit.py:19:1: E402 module level import not at top of file
-control/analysis/audit.py:88:25: E741 ambiguous variable name 'l'
+control/analysis/audit.py:82:25: E741 ambiguous variable name 'l'
 control/analysis/discovery.py:232:29: E741 ambiguous variable name 'l'
-control/execution/models/selector.py:211:31: E203 whitespace before ':'
+control/execution/models/selector.py:210:31: E203 whitespace before ':'
 control/execution/workflow/cost.py:148:26: F541 f-string is missing placeholders
 control/execution/workflow/engine.py:169:43: E203 whitespace before ':'
 control/execution/workflow/engine.py:247:51: E203 whitespace before ':'
 control/execution/workflow/registry.py:67:23: E741 ambiguous variable name 'l'
 control/execution/workflow/validate.py:100:28: E203 whitespace before ':'
-control/skills/completion.py:20:1: E402 module level import not at top of file
 control/skills/loader.py:11:1: E402 module level import not at top of file
 control/skills/metrics.py:12:1: E402 module level import not at top of file
 control/skills/router.py:26:1: E402 module level import not at top of file
@@ -171,6 +135,6 @@ tests/unit/test_studio_db.py:10:1: E402 module level import not at top of file
 tests/unit/test_workflow_cost.py:10:1: E402 module level import not at top of file
 tests/unit/test_workflow_registry.py:18:1: E402 module level import not at top of file
 tests/unit/test_workflow_runner.py:14:1: E402 module level import not at top of file
-tests/unit/test_workflow_runtime_reliability.py:216:59: E203 whitespace before ':'
-tests/unit/test_workflow_runtime_reliability.py:266:47: E203 whitespace before ':'
-tests/unit/test_workflow_runtime_reliability.py:272:48: E203 whitespace before ':'
+tests/unit/test_workflow_runtime_reliability.py:215:59: E203 whitespace before ':'
+tests/unit/test_workflow_runtime_reliability.py:265:47: E203 whitespace before ':'
+tests/unit/test_workflow_runtime_reliability.py:271:48: E203 whitespace before ':'

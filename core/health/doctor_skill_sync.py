@@ -12,19 +12,24 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from core.config.catalog import content_root
+
 from .doctor_shared import _ROUTING_BEGIN, _ROUTING_END, _CLI_REFERENCE_PATTERN
 
 
 def _get_expected_skill_ids(source_root: Path) -> list[str]:
-    skills_dir = source_root / "canonical" / "skills"
+    catalog = content_root(source_root)
+    if catalog is None:
+        return []
+    skills_dir = catalog / "canonical" / "skills"
     if not skills_dir.is_dir():
-        return ["ds-bootstrap"]
+        return []
     ids = [
         (d.name if d.name.startswith("ds-") else f"ds-{d.name}")
         for d in sorted(skills_dir.iterdir())
         if d.is_dir() and (d / "SKILL.md").is_file()
     ]
-    return ids or ["ds-bootstrap"]
+    return ids
 
 
 def _compute_directory_hash(
@@ -301,7 +306,7 @@ def _check_skills_installed(claude_dir: Path, source_root: Path | None = None) -
       * ``triggers_unrouted`` — metadata.yml triggers absent from the installed CLAUDE.md routing block
       * ``enforcement_block_cli_refs`` — CLI patterns found in the source enforcement block (A4/A5 regression guard)
     """
-    expected = _get_expected_skill_ids(source_root) if source_root is not None else ["ds-bootstrap"]
+    expected = _get_expected_skill_ids(source_root) if source_root is not None else []
     empty_sync_fields = {
         "stale": [],
         "pack_modes_missing": [],
@@ -326,11 +331,12 @@ def _check_skills_installed(claude_dir: Path, source_root: Path | None = None) -
             **empty_sync_fields,
         }
 
-    if source_root is None:
+    catalog = content_root(source_root) if source_root is not None else None
+    if catalog is None:
         return result
 
-    canonical_skills_dir = source_root / "canonical" / "skills"
-    packs_yaml_path = source_root / "packs.yaml"
+    canonical_skills_dir = catalog / "canonical" / "skills"
+    packs_yaml_path = catalog / "packs.yaml"
     installed_claude_md = claude_dir / "CLAUDE.md"
 
     result["stale"] = _check_skill_freshness(canonical_skills_dir, skills_dir, expected)

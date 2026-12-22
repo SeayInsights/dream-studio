@@ -42,8 +42,10 @@ class AgentsTargetInstaller:
 
     def _content(self) -> str:
         if self.canonical_root is not None:
-            return build_agents_md(canonical_root=self.canonical_root)
-        return build_agents_md()
+            return build_agents_md(
+                canonical_root=self.canonical_root, include_catalog_routing=False
+            )
+        return build_agents_md(include_catalog_routing=False)
 
     def plan(self) -> dict[str, Any]:
         """Dry-run description of what install would do."""

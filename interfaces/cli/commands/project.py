@@ -609,7 +609,6 @@ def _project_onboard(
     installer = ClaudeCodeInstaller(
         detected.config_root,
         "project",
-        canonical_root=source_root / "canonical",
         ds_home=dream_studio_home or get_ds_home(),
         git_repo_root=(target if git_hook else None),
     )

@@ -39,8 +39,8 @@ function Write-Usage {
     Write-Host "  clean                Remove local Python/test cache artifacts"
     Write-Host ""
     Write-Host "Makefile parity targets:"
-    Write-Host "  install-dev, security, setup, setup-check, ci-gate, install, docs,"
-    Write-Host "  sync-cache, validate-analysts, analytics, dashboard, dashboard-check,"
+    Write-Host "  install-dev, security, setup, setup-check, ci-gate, docs,"
+    Write-Host "  validate-analysts, analytics, dashboard, dashboard-check,"
     Write-Host "  adapters, install-statusline"
     Write-Host ""
     Write-Host "Examples:"
@@ -244,16 +244,8 @@ switch ($Target) {
         Invoke-Python @("interfaces/cli/ci_gate.py")
     }
 
-    "install" {
-        Invoke-Python @("interfaces/cli/generate_routing.py")
-    }
-
     "docs" {
         Invoke-Python @("interfaces/cli/sync_docs.py")
-    }
-
-    "sync-cache" {
-        Invoke-External "powershell.exe" @("-ExecutionPolicy", "Bypass", "-File", "interfaces/cli/sync-cache.ps1")
     }
 
     "validate-analysts" {

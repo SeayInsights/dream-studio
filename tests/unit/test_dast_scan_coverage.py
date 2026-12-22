@@ -28,7 +28,21 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ETL = REPO_ROOT / "templates" / "security" / "etl"
 PARSER = ETL / "parse_dast.py"
-EXAMPLES = REPO_ROOT / "canonical" / "skills" / "security" / "modes" / "dast" / "examples.md"
+
+
+@pytest.fixture
+def examples_doc() -> Path:
+    """The optional catalog owns the DAST instructions."""
+    from core.config.catalog import content_root
+
+    root = content_root(REPO_ROOT)
+    if root is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
+    path = root / "canonical" / "skills" / "security" / "modes" / "dast" / "examples.md"
+    if not path.is_file():
+        pytest.skip("the attached catalog does not contain DAST examples")
+    return path
+
 
 ZAP_REPORT = {
     "@version": "2.14.0",
@@ -596,12 +610,12 @@ def test_a_wrongly_named_top_level_file_is_named_in_the_limitations(
     assert not any("see the other limitations" in lim for lim in scan["limitations"])
 
 
-def test_documented_run_record_names_the_steps_the_parser_plans_for():
+def test_documented_run_record_names_the_steps_the_parser_plans_for(examples_doc: Path):
     sys.path.insert(0, str(ETL))
     sys.path.insert(0, str(REPO_ROOT))
     import parse_dast
 
-    text = EXAMPLES.read_text(encoding="utf-8")
+    text = examples_doc.read_text(encoding="utf-8")
     assert tuple(parse_dast.PLANNED_STEPS) == ALL_STEPS
     for step in parse_dast.PLANNED_STEPS:
         assert f'{{"step": "{step}"' in text, f"examples.md scan-meta.json omits step {step}"
@@ -611,10 +625,10 @@ def test_documented_run_record_names_the_steps_the_parser_plans_for():
     assert "`failed`" in text
 
 
-def test_doc_describes_unread_exactly_as_the_code_behaves():
+def test_doc_describes_unread_exactly_as_the_code_behaves(examples_doc: Path):
     """An empty nuclei-output.jsonl is a result (Nuclei found nothing), so the doc must not
     list "empty" among the things that make a ran scanner partial."""
-    text = " ".join(EXAMPLES.read_text(encoding="utf-8").split())
+    text = " ".join(examples_doc.read_text(encoding="utf-8").split())
     assert "missing, empty" not in text and "empty or malformed" not in text
     assert "missing or malformed" in text
     assert "an empty file is a result" in text
@@ -873,8 +887,10 @@ def test_a_not_scanned_record_beside_a_same_day_real_scan_leaves_that_scan_alone
     assert findings and {f["coverage"] for f in findings} == {"complete"}  # real findings unharmed
 
 
-def test_the_doc_puts_the_record_in_its_own_directory_and_never_in_the_scan_directory():
-    text = " ".join(EXAMPLES.read_text(encoding="utf-8").split())
+def test_the_doc_puts_the_record_in_its_own_directory_and_never_in_the_scan_directory(
+    examples_doc: Path,
+):
+    text = " ".join(examples_doc.read_text(encoding="utf-8").split())
     record = text.split("#### Not-scanned record")[1].split("```json")[0]
     assert "`~/.dream-studio/security/scans/{client}/{target}/{date}-not-scanned/`" in record
     assert "never written into `{date}`" in record and "replace" in record
@@ -883,8 +899,8 @@ def test_the_doc_puts_the_record_in_its_own_directory_and_never_in_the_scan_dire
     assert "`{date}-not-scanned` directory" in locate and "skip" in locate
 
 
-def _documented_not_scanned(reason: str) -> dict:
-    text = EXAMPLES.read_text(encoding="utf-8")
+def _documented_not_scanned(reason: str, examples_doc: Path) -> dict:
+    text = examples_doc.read_text(encoding="utf-8")
     block = next(
         b
         for b in re.findall(r"```json\n(.*?)```", text, re.S)
@@ -895,8 +911,10 @@ def _documented_not_scanned(reason: str) -> dict:
     return json.loads(block)
 
 
-def test_the_documented_not_scanned_record_is_the_record_the_parser_reads(tmp_path: Path):
-    meta = _documented_not_scanned(UNREACHABLE)
+def test_the_documented_not_scanned_record_is_the_record_the_parser_reads(
+    tmp_path: Path, examples_doc: Path
+):
+    meta = _documented_not_scanned(UNREACHABLE, examples_doc)
     assert meta["outcome"] == "not_scanned" and meta["scanners"] == []
     assert [s["step"] for s in meta["steps"]] == list(ALL_STEPS)
     d = _scan(tmp_path / "scans", "web", meta, zap=None, nuclei=None)
@@ -905,11 +923,11 @@ def test_the_documented_not_scanned_record_is_the_record_the_parser_reads(tmp_pa
     assert UNREACHABLE in " ".join(coverage["scans"][0]["limitations"])
 
 
-def test_the_run_steps_record_both_ways_a_target_goes_unscanned():
+def test_the_run_steps_record_both_ways_a_target_goes_unscanned(examples_doc: Path):
     """R2 step 1 (URL does not answer: skip that target) and step 2 (ZAP missing: stop the
     run) both write the record; the ZAP stop writes one for every target in scope, so there
     is a single mechanism and `dast status` reads one place."""
-    text = " ".join(EXAMPLES.read_text(encoding="utf-8").split())
+    text = " ".join(examples_doc.read_text(encoding="utf-8").split())
     pre = text.split("### Step R2: Pre-flight Checks")[1].split("### Step R3")[0]
     assert "skip this target, and write its not-scanned record" in pre
     assert "**stop** the run, and write the not-scanned record" in pre

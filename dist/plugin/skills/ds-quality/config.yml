@@ -1,6 +1,0 @@
-name: quality
-model_tier: sonnet
-description: 'Code quality, learning, and structural discipline: harden, types-deps.'
-argument-hint: harden | types-deps
-user_invocable: true
-args: mode

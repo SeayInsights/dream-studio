@@ -392,11 +392,12 @@ def _stale_under_trust() -> bool:
 
 
 def ensure_loaded() -> None:
-    """Apply the running checkout's (or installed app's) ``packs.yaml`` to the registry, once.
+    """Apply the optional catalog's ``packs.yaml`` to the registry, once.
 
     Called by every accessor below and by ``register_work_order_type``; nothing else needs to
-    remember to. Idempotent and thread-safe. Raises ``PackManifestError`` if the manifest is
-    unreadable or invalid, on every call until it is fixed, and leaves the registry as it was.
+    remember to. Without a catalog, the built-in types remain available. Idempotent and
+    thread-safe. Raises ``PackManifestError`` if a present manifest is unreadable or invalid,
+    on every call until it is fixed, and leaves the registry as it was.
     A failure is remembered against the manifest's and the trust file's size and mtime and the
     home, so a broken manifest is parsed once, not on every request, and is parsed again the
     moment any of them changes.

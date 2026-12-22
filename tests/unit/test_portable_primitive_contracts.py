@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 CONTRACTS = {
@@ -150,11 +152,16 @@ def test_contract_docs_define_required_fields_and_authority_boundaries():
 
 
 def test_active_skill_ids_use_canonical_ds_slug_form():
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
     offenders: list[str] = []
     # The tracked source of every skill. This used to read the checkout's gitignored
     # ``.claude/skills`` projection and skip when there was none, so on CI -- and on any clone
     # that was never projected -- it checked nothing and could not fail.
-    skill_files = sorted((REPO_ROOT / "canonical" / "skills").rglob("SKILL.md"))
+    skill_files = sorted((catalog / "canonical" / "skills").rglob("SKILL.md"))
     assert skill_files, "canonical/skills holds no SKILL.md: the layout moved, or the path is wrong"
 
     for path in skill_files:
@@ -163,7 +170,7 @@ def test_active_skill_ids_use_canonical_ds_slug_form():
             continue
         for skill_id in re.findall(r"^\s*skill_id:\s*([^\s#]+)", frontmatter, re.MULTILINE):
             if not re.fullmatch(r"ds-[a-z0-9-]+", skill_id):
-                offenders.append(f"{_rel(path)}: {skill_id}")
+                offenders.append(f"{path.relative_to(catalog).as_posix()}: {skill_id}")
 
     assert offenders == []
 

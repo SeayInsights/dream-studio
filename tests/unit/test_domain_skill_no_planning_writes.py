@@ -10,50 +10,58 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from core.config.catalog import content_root
+
 REPO = Path(__file__).resolve().parents[2]
-DOMAINS = REPO / "canonical" / "skills" / "domains" / "modes"
 
 # Concrete .planning artifact paths the domain skills must no longer reference (write or
 # read). Bare ".planning" is allowed — the flipped text explains that ".planning/ disk
 # writes are denied" — so we assert only the specific artifact-path prefixes are gone.
 FORBIDDEN_PATHS = (".planning/api-contract", ".planning/direction-lock", ".planning/brand")
 
-# `fullstack` and `website` were routable packs living inside the domains tree; they now
-# sit at canonical/skills/<pack>/ like every other pack. The rule these files carry is
-# unchanged — only where they live.
-# DOMAINS already ends in /modes, so the skills root is two levels up.
-SKILLS = DOMAINS.parent.parent
-FULLSTACK = SKILLS / "fullstack"
-WEBSITE = SKILLS / "website"
 
-DOMAIN_SKILL_FILES = [
-    FULLSTACK / "SKILL.md",
-    FULLSTACK / "templates" / "api-contract.md",
-    FULLSTACK / "modes" / "frontend" / "SKILL.md",
-    FULLSTACK / "modes" / "backend" / "SKILL.md",
-    FULLSTACK / "modes" / "integrate" / "SKILL.md",
-    WEBSITE / "modes" / "direction" / "SKILL.md",
-    WEBSITE / "modes" / "brand" / "SKILL.md",
-]
+@pytest.fixture
+def catalog_skills() -> Path:
+    root = content_root(REPO)
+    if root is None:
+        pytest.skip("the optional agent and skill catalog is not attached")
+    return root / "canonical" / "skills"
 
 
-def test_domain_skills_have_no_planning_artifact_paths():
+def test_domain_skills_have_no_planning_artifact_paths(catalog_skills: Path):
+    fullstack = catalog_skills / "fullstack"
+    website = catalog_skills / "website"
+    domain_skill_files = [
+        fullstack / "SKILL.md",
+        fullstack / "templates" / "api-contract.md",
+        fullstack / "modes" / "frontend" / "SKILL.md",
+        fullstack / "modes" / "backend" / "SKILL.md",
+        fullstack / "modes" / "integrate" / "SKILL.md",
+        website / "modes" / "direction" / "SKILL.md",
+        website / "modes" / "brand" / "SKILL.md",
+    ]
     offenders = []
-    for f in DOMAIN_SKILL_FILES:
+    for f in domain_skill_files:
         assert f.is_file(), f"expected domain skill file missing: {f}"
         text = f.read_text(encoding="utf-8")
         for bad in FORBIDDEN_PATHS:
             if bad in text:
-                offenders.append(f"{f.relative_to(REPO).as_posix()} still references {bad!r}")
+                offenders.append(
+                    f"{f.relative_to(catalog_skills).as_posix()} still references {bad!r}"
+                )
     assert not offenders, "domain skills still write/read .planning disk artifacts:\n" + "\n".join(
         offenders
     )
 
 
-def test_flipped_directives_use_the_docstore():
-    fullstack = (FULLSTACK / "SKILL.md").read_text(encoding="utf-8")
+def test_flipped_directives_use_the_docstore(catalog_skills: Path):
+    fullstack = (catalog_skills / "fullstack" / "SKILL.md").read_text(encoding="utf-8")
     assert 'ds files write "api-contract.json" --category planning' in fullstack
     assert 'ds files read "api-contract.json"' in fullstack
 
-    direction = (WEBSITE / "modes" / "direction" / "SKILL.md").read_text(encoding="utf-8")
+    direction = (catalog_skills / "website" / "modes" / "direction" / "SKILL.md").read_text(
+        encoding="utf-8"
+    )
     assert 'ds files write "direction-lock.json" --category planning' in direction
