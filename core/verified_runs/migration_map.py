@@ -17,8 +17,9 @@ A hook is one of three things.
 * ``advisory`` -- it adds context or a reminder to an interactive session. It has no
   harness counterpart and needs none.
 
-``MARKETPLACE`` lists what the plugin install path carries, with the condition under
-which each part may move. Nothing in this slice moves any of it.
+``MARKETPLACE`` records where the former Studio marketplace components went.
+The optional catalog owns agents and skills; Studio retains interactive hook
+installation while managed runs use their own evidence and admission path.
 """
 
 from __future__ import annotations
@@ -185,39 +186,37 @@ class MarketplaceEntry:
     what: str
     #: What a Studio-managed run does with it today.
     in_managed_run: str
-    #: The condition that must hold before this part may leave the Studio tree.
-    moves_when: str
+    #: Current disposition after the catalog extraction.
+    transition_status: str
 
 
-#: Keys are the plugin components and install functions the Claude marketplace path carries.
+#: Keys name the former plugin components and the retained interactive hook installer.
 MARKETPLACE: dict[str, MarketplaceEntry] = {
     "install-path": MarketplaceEntry(
-        "Marketplace entry (git-subdir dist/plugin) that Claude Code installs from.",
+        "Former Studio marketplace entry (git-subdir dist/plugin).",
         "Not used. A managed run starts its provider itself and loads no plugin of its own choosing.",
-        "Preserved until `ds verified-run` exists and a user has completed a run through it "
-        "without the plugin installed.",
+        "Retired from Studio; optional industry packs are listed by the private catalog.",
     ),
     "agents": MarketplaceEntry(
-        "dist/plugin/agents: role definitions loaded by Claude Code.",
+        "Former dist/plugin/agents role definitions.",
         "Not passed to the provider: the provider is started with a fixed tool set and no plugin directory.",
-        "Moves to the optional catalog after the entry point works and the catalog owner "
-        "agrees to the change; this slice edits nothing in the catalog.",
+        "Moved to the optional catalog, which owns selection and installation.",
     ),
     "skills": MarketplaceEntry(
-        "dist/plugin/skills: the ds-* skill packs.",
+        "Former dist/plugin/skills skill packs.",
         "Not passed to the provider; a managed run's init report is checked for an empty skill set.",
-        "Same condition as agents.",
+        "Moved to the optional catalog, independently selectable from agents.",
     ),
     ".mcp.json": MarketplaceEntry(
-        "dist/plugin/.mcp.json: MCP servers the plugin declares (currently none).",
+        "Former dist/plugin/.mcp.json with no declared MCP server.",
         "A run is started with --strict-mcp-config and a report with any MCP server is refused as unmediated.",
-        "Nothing to move while it declares no server.",
+        "Retired with the Studio marketplace artifact.",
     ),
     "hook-install": MarketplaceEntry(
         "ds integrate install / ds update (settings merge) and sync-plugin-cache.ps1, which place "
         "the hook entries in the operator's Claude settings.",
         "Not consulted. A managed run does not read the operator's hooks.",
-        "Kept while any enforcement hook in HOOKS is not removable.",
+        "Retained for interactive Studio integrations while enforcement-hook duties remain open.",
     ),
 }
 
