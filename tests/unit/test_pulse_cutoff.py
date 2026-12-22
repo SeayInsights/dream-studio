@@ -209,6 +209,22 @@ def test_a_pulse_that_finishes_leaves_nothing_unfinished(monkeypatch, capsys):
     assert "did not finish" not in err and "Pulse check complete (cached)" in err, err
 
 
+def test_ds_pulse_refresh_replaces_the_snapshot_and_clears_an_earlier_kill(monkeypatch, capsys):
+    # `ds pulse --refresh` is the command the "did not finish" message tells the operator to run.
+    # Its write must replace the snapshot like the hook's does: keeping the old timestamp or
+    # `attempted_at` would leave the run looking unfinished and the figures looking old (round 5).
+    import argparse
+
+    from interfaces.cli.commands import pulse as pulse_cmd
+
+    stored: dict = {"timestamp": OLD, "attempted_at": "2026-01-02T00:00:00+00:00"}
+    _finish_normally(monkeypatch, stored)
+    pulse_cmd.handle(argparse.Namespace(refresh=True))
+    out = capsys.readouterr().out
+    assert stored["timestamp"] > OLD and "attempted_at" not in stored, stored
+    assert "did not finish" not in out and "Pulse - HEALTHY" in out, out
+
+
 @pytest.mark.parametrize(
     "snapshot",
     [
@@ -216,8 +232,9 @@ def test_a_pulse_that_finishes_leaves_nothing_unfinished(monkeypatch, capsys):
         {"timestamp": OLD, "attempted_at": "2026-01-02T00:00:00"},
         {"timestamp": "2026-01-01T00:00:00", "attempted_at": "2026-01-02T00:00:00"},
         {"timestamp": "not a time", "attempted_at": "also not"},
+        {"timestamp": 123, "attempted_at": ["2026-01-02T00:00:00+00:00"]},
     ],
-    ids=["naive-collected", "naive-attempt-aware-collected", "both-naive", "garbage"],
+    ids=["naive-collected", "naive-attempt-aware-collected", "both-naive", "garbage", "not-strings"],
 )
 def test_a_snapshot_with_a_naive_or_unreadable_time_does_not_raise(monkeypatch, snapshot):
     # The original `_cooldown_active` caught this and ran the pulse. The hook swallows an
