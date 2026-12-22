@@ -105,7 +105,7 @@ billed.
   more widely than strictly needed: `*.*`, `src/*.*` and `**/*t*` are refused because they can match `.git`. Ask for a
   folder or an extension (`src/**/*.py`) and the search works. A pattern is read both as a case-sensitive and a
   case-insensitive glob, and `[^x]` as a negation, so `.gi[!T]` is refused too. Whether the real tools would have
-  matched `.git` on those patterns was not tested. On Windows the policy also refuses Windows device names (`CON`,
+  matched `.git` on those patterns was not tested. A `:` in a path part is refused everywhere. On Windows the policy also refuses Windows device names (`CON`,
   `aux.txt`, `COM1`, `COM¹`), NTFS stream names and 8.3 short names (`GIT~1`, so `foo~1/*.py` is refused as well);
   elsewhere those are ordinary names.
 * An owner's override of a flagged duplicate is available only through the Python API; `approve` waives gates, not

@@ -285,6 +285,14 @@ def test_a_glob_that_names_an_alias_of_run_state_is_denied_on_windows_and_a_plai
     assert _glob(WorkspacePolicy(tmp_path, protected_names=protected, windows=False), pattern).allow
 
 
+@pytest.mark.parametrize("windows", [False, True])
+def test_a_colon_in_a_path_part_is_refused_on_every_platform(tmp_path, windows):
+    """CI on Linux and macOS: ``app.py:stream`` is an NTFS stream on Windows, and was refused everywhere before the
+    device-name denial was made Windows-only; only the device names are platform behaviour."""
+    policy = WorkspacePolicy(tmp_path, windows=windows)
+    assert not policy.decide("Read", {"file_path": "app.py:stream"}).allow
+
+
 def test_git_stays_protected_off_windows(tmp_path):
     ws = WorkspacePolicy(tmp_path, windows=False)
     assert not ws.decide("Read", {"file_path": str(tmp_path / ".git" / "config")}).allow

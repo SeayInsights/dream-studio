@@ -278,7 +278,8 @@ class WorkspacePolicy:
             return True
         return any(
             _name_key(part) in self.protected_names
-            or (self.windows and (":" in part or _is_device_name(part)))
+            or ":" in part
+            or (self.windows and _is_device_name(part))
             for part in parts
         )
 
