@@ -23,6 +23,7 @@ from pathlib import Path
 from core.verified_runs.check_runner import ENV_NAMES, pytest_argv
 from core.verified_runs.proc import run_bounded
 from core.verified_runs.providers.base import PROVIDER_ENV
+from core.verified_runs.pyfunctions import split_occurrence
 
 _BIN = {
     ast.Add: ast.Sub,
@@ -54,18 +55,18 @@ class Mutant:
 
 
 def _find_function(tree: ast.Module, qualname: str) -> ast.AST | None:
+    """The definition ``qualname`` names, ``name#2`` being the second definition of ``name`` in its scope."""
     scope: list[ast.stmt] = tree.body
-    parts = qualname.split(".")
+    base, occurrence = split_occurrence(qualname)
+    parts = base.split(".")
     for part in parts[:-1]:
         scope = next((n.body for n in scope if isinstance(n, ast.ClassDef) and n.name == part), [])
-    return next(
-        (
-            n
-            for n in scope
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == parts[-1]
-        ),
-        None,
-    )
+    matches = [
+        n
+        for n in scope
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == parts[-1]
+    ]
+    return matches[occurrence - 1] if len(matches) >= occurrence else None
 
 
 def _sites(fn: ast.AST) -> list[tuple[int, str]]:

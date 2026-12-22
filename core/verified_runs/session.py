@@ -157,9 +157,13 @@ def _contracts(
         return {}, []
     try:
         return parse_contracts(json.loads(text))
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:  # the second: nested deeper than the parser reads
         return {}, [
-            Gap(spec.contracts_path, "contract", f"the contracts file is not valid JSON: {exc}")
+            Gap(
+                spec.contracts_path,
+                "contract",
+                f"the contracts file is not valid JSON, or is nested too deep to read: {type(exc).__name__}",
+            )
         ]
 
 

@@ -37,6 +37,7 @@ from core.verified_runs.evidence import (
     EvidenceStore,
     EvidenceTampered,
     RunRecord,
+    capture_files,
     read_record,
     record_promotion,
 )
@@ -143,8 +144,17 @@ def _approvals_lock(home: Path, run_id: str, wait_s: float = 15.0) -> Iterator[N
         try:
             handle = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             break
-        except (FileExistsError, PermissionError):
+        except (FileExistsError, PermissionError) as exc:
             # PermissionError: on Windows a lock being deleted by the process that held it refuses a new open.
+            # With no lock there and a folder this process may not write to, it is not a lock at all.
+            if (
+                isinstance(exc, PermissionError)
+                and not lock.exists()
+                and not os.access(lock.parent, os.W_OK)
+            ):
+                raise OwnerActionRefused(
+                    f"cannot create {lock}: this account may not write to {lock.parent}"
+                ) from None
             try:
                 age = time.time() - lock.stat().st_mtime
             except FileNotFoundError:
@@ -164,6 +174,11 @@ def _approvals_lock(home: Path, run_id: str, wait_s: float = 15.0) -> Iterator[N
         lock.unlink(missing_ok=True)
 
 
+def _is_folder_name(run_id: str) -> bool:
+    """True for a name that is one folder under the records folder: not empty, not ``.`` or ``..``, no separator."""
+    return bool(run_id) and run_id not in (".", "..") and run_id == Path(run_id).name
+
+
 def _logged(action: str):
     """Keep every refusal of an owner action that names a recorded run, whatever refused it.
 
@@ -179,7 +194,7 @@ def _logged(action: str):
             except (OwnerActionRefused, EvidenceTampered) as exc:
                 if (
                     not getattr(exc, "logged", False)
-                    and run_id == Path(run_id).name
+                    and _is_folder_name(run_id)
                     and record_path(home, run_id).parent.is_dir()
                 ):
                     _log_refusal(home, run_id, action, "", str(exc))
@@ -265,11 +280,18 @@ def decide_from_record(
     """
     try:
         return _decide_from_record(record, run_id, exceptions, owner)
-    except (KeyError, TypeError, AttributeError, ValueError, IndexError) as exc:
-        raise OwnerActionRefused(
-            f"the record is not shaped like one Studio writes ({type(exc).__name__}: {exc}); "
-            "it cannot be acted on"
-        ) from exc
+    except _UNSHAPED as exc:
+        raise _unshaped(exc) from exc
+
+
+_UNSHAPED = (KeyError, TypeError, AttributeError, ValueError, IndexError)
+
+
+def _unshaped(exc: Exception) -> OwnerActionRefused:
+    return OwnerActionRefused(
+        f"the record is not shaped like one Studio writes ({type(exc).__name__}: {exc}); "
+        "it cannot be acted on"
+    )
 
 
 def _decide_from_record(
@@ -439,7 +461,7 @@ def _workspace_from_marker(
     cap = Capture(
         capture["commit"],
         capture["tree_hash"],
-        tuple(f["path"] for f in capture.get("changed_files", [])),
+        tuple(f["path"] for f in capture_files(capture)),
         tuple(capture.get("ignored_paths", [])),
         bool(capture.get("ignored_truncated", False)),
     )
@@ -485,7 +507,10 @@ def promote_recorded(
             over,
             f"the run is over its budget ({over}); it is not promoted automatically",
         )
-    workspace, cap = _workspace_from_marker(home, run_id, record)
+    try:
+        workspace, cap = _workspace_from_marker(home, run_id, record)
+    except _UNSHAPED as exc:
+        raise _unshaped(exc) from exc
     try:
         commit = promote(workspace, cap, verdict.promotion_request())
     except PromotionRefused as exc:

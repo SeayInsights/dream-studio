@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shlex
 import sys
 from pathlib import Path
@@ -25,6 +26,27 @@ PROVIDERS = {
 NOT_IMPLEMENTED = {
     "codex": "no adapter yet: see docs/verified-runs/provider-capability-map.md for what was observed",
 }
+
+
+def _whole(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
+
+
+def _amount(text: str) -> float:
+    """A number above zero that is not NaN or infinite: ``nan`` parses as a float and compares false with every cap."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError("must be a finite number above zero")
+    return value
 
 
 def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -52,14 +74,14 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     start.add_argument(
         "--criterion", action="append", default=[], help="An acceptance criterion to record"
     )
-    start.add_argument("--max-attempts", type=int, default=3)
-    start.add_argument("--max-tokens", type=int)
+    start.add_argument("--max-attempts", type=_whole, default=3)
+    start.add_argument("--max-tokens", type=_whole)
     start.add_argument(
-        "--max-usd", type=float, help="Cap on the provider's estimated (list-price) spend"
+        "--max-usd", type=_amount, help="Cap on the provider's estimated (list-price) spend"
     )
-    start.add_argument("--max-tool-calls", type=int, help="Cap per attempt")
-    start.add_argument("--attempt-timeout", type=float, default=600.0)
-    start.add_argument("--max-wall", type=float, help="Cap on the whole task, in seconds")
+    start.add_argument("--max-tool-calls", type=_whole, help="Cap per attempt")
+    start.add_argument("--attempt-timeout", type=_amount, default=600.0)
+    start.add_argument("--max-wall", type=_amount, help="Cap on the whole task, in seconds")
     start.add_argument(
         "--no-contracts", action="store_true", help="Do not require behavior contracts"
     )
@@ -170,6 +192,7 @@ def _start(args: argparse.Namespace, home: Path) -> int:
     from core.verified_runs.approvals import OwnerApprovals
     from core.verified_runs.duplicates import Registry
     from core.verified_runs.evidence import EvidenceTampered
+    from core.verified_runs.isolation import IsolationError
     from core.verified_runs.providers.claude_code import ClaudeCodeAdapter
     from core.verified_runs.session import TaskSpec, run_verified_task
     from core.verified_runs.task_loop import TaskBudget
@@ -214,6 +237,9 @@ def _start(args: argparse.Namespace, home: Path) -> int:
             owner=OwnerApprovals(home),
             promote_on_pass=args.promote,
         )
+    except IsolationError as exc:
+        print(f"the task could not be set up or captured: {exc}", file=sys.stderr)
+        return 1
     except EvidenceTampered as exc:
         promoted = getattr(exc, "promoted", None)
         said = (
