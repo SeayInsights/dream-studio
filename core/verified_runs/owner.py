@@ -22,6 +22,7 @@ variable; the same limit as ``approvals`` and ``check_runner`` state, and it is 
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import time
@@ -60,6 +61,9 @@ from core.verified_runs.verdict import (
 
 class OwnerActionRefused(Exception):
     """An owner action did not happen; the message says why and nothing was changed."""
+
+    #: True once the refusal is in the run's ``owner-actions.jsonl`` (with the outcome it was refused for).
+    logged: bool = False
 
 
 # ---- who may call --------------------------------------------------------------------------------------------------
@@ -139,8 +143,13 @@ def _approvals_lock(home: Path, run_id: str, wait_s: float = 15.0) -> Iterator[N
         try:
             handle = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
             break
-        except FileExistsError:
-            if time.time() - lock.stat().st_mtime > _LOCK_STALE_S:
+        except (FileExistsError, PermissionError):
+            # PermissionError: on Windows a lock being deleted by the process that held it refuses a new open.
+            try:
+                age = time.time() - lock.stat().st_mtime
+            except FileNotFoundError:
+                age = 0.0  # released between the open and the stat: try again
+            if age > _LOCK_STALE_S:
                 lock.unlink(missing_ok=True)  # left by a process that died
                 continue
             if time.monotonic() > deadline:
@@ -153,6 +162,32 @@ def _approvals_lock(home: Path, run_id: str, wait_s: float = 15.0) -> Iterator[N
     finally:
         os.close(handle)
         lock.unlink(missing_ok=True)
+
+
+def _logged(action: str):
+    """Keep every refusal of an owner action that names a recorded run, whatever refused it.
+
+    A run id that is not a folder name, or has no record folder, has nothing to attach a log to and is not given one:
+    a mistyped id must not create folders.
+    """
+
+    def wrap(func):
+        @functools.wraps(func)
+        def inner(home: Path, run_id: str, *args: Any, **kwargs: Any):
+            try:
+                return func(home, run_id, *args, **kwargs)
+            except (OwnerActionRefused, EvidenceTampered) as exc:
+                if (
+                    not getattr(exc, "logged", False)
+                    and run_id == Path(run_id).name
+                    and record_path(home, run_id).parent.is_dir()
+                ):
+                    _log_refusal(home, run_id, action, "", str(exc))
+                raise
+
+        return inner
+
+    return wrap
 
 
 def _log_refusal(home: Path, run_id: str, action: str, outcome: str, reason: str) -> None:
@@ -224,8 +259,25 @@ def decide_from_record(
     """The verdict as it stands now: record-derived gates recomputed, the rest taken from what the run recorded.
 
     Returns the verdict, the attempt it is for, and a reason the result must not be promoted even when it passes
-    (an over-budget stop recorded for that attempt), or None.
+    (an over-budget stop recorded for that attempt), or None. A record whose entries are not shaped as Studio writes
+    them (one rewritten with its hashes recomputed, which an unanchored read cannot tell from the original) is a
+    refusal, not a traceback.
     """
+    try:
+        return _decide_from_record(record, run_id, exceptions, owner)
+    except (KeyError, TypeError, AttributeError, ValueError, IndexError) as exc:
+        raise OwnerActionRefused(
+            f"the record is not shaped like one Studio writes ({type(exc).__name__}: {exc}); "
+            "it cannot be acted on"
+        ) from exc
+
+
+def _decide_from_record(
+    record: RunRecord,
+    run_id: str,
+    exceptions: dict[str, OwnerApproval],
+    owner: OwnerApprovals,
+) -> tuple[Verdict, int, str | None]:
     recorded = _last_review(record, "verdict")
     if recorded is None:
         raise OwnerActionRefused(
@@ -301,6 +353,7 @@ def why_nothing_to_waive(home: Path, run_id: str, anchor: str | None = None) -> 
     return waiver_blockers(verdict, over)
 
 
+@_logged("approve")
 def approve_exception(
     home: Path, run_id: str, gate: str, *, confirmed: bool, anchor: str | None = None
 ) -> ApprovalAnswer:
@@ -393,6 +446,7 @@ def _workspace_from_marker(
     return workspace, cap
 
 
+@_logged("promote")
 def promote_recorded(
     home: Path, run_id: str, *, confirmed: bool, anchor: str | None = None
 ) -> PromotionAnswer:
@@ -410,7 +464,9 @@ def promote_recorded(
 
     def refuse(outcome: str, reason: str, message: str) -> OwnerActionRefused:
         _log_refusal(home, run_id, "promote", outcome, reason)
-        return OwnerActionRefused(message)
+        refused = OwnerActionRefused(message)
+        refused.logged = True
+        return refused
 
     if verdict.outcome not in (PASS, PASS_BY_EXCEPTION):
         reasons = [
