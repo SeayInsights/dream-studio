@@ -3,8 +3,7 @@
 Defect of record, 2026-10-21 (issue #911): ``pytest --rootdir <repo> <absolute paths>`` run from
 a temporary directory failed 15 tests and errored 2 more -- ``test_exit_codes`` (a ``python -m
 interfaces.cli.ds`` subprocess with no ``cwd=``), ``test_admission`` (a ``TEST-CHECK`` path
-resolved against the working directory), ``test_agent_inlined_imports`` (``Path("canonical/
-skills")``) -- and ``test_the_end_is_stamped_before_close_grades_anything`` reads
+resolved against the working directory), and ``test_the_end_is_stamped_before_close_grades_anything`` reads
 ``Path("core/work_orders/close_main.py")``. Each assumed the process started in the checkout.
 
 ``tests/conftest.py`` now starts every test in the repository root. These run the very files
@@ -26,7 +25,6 @@ _WERE_FAILING = (
     "tests/unit/cli/test_exit_codes.py::test_read_only_command_exits_zero",
     "tests/unit/test_admission.py::test_a_duplicate_title_is_refused",
     "tests/unit/test_admission.py::test_the_node_id_path_check_is_unchanged",
-    "tests/unit/test_agent_inlined_imports.py",
     "tests/unit/test_delivery_boundary.py::test_the_end_is_stamped_before_close_grades_anything",
 )
 

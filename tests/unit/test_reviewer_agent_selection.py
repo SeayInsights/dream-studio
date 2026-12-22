@@ -19,6 +19,8 @@ import pytest
 from integrations.compiler.reviewers import reviewer_files, seat_names
 from integrations.compiler.reviewers import resolve_agent_names
 
+pytestmark = pytest.mark.usefixtures("reviewer_catalog")
+
 
 def test_resolves_by_agent_slug():
     resolved = resolve_agent_names(["review-finding-integrity"])

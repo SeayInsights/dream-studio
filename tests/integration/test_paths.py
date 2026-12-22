@@ -86,15 +86,12 @@ def test_plugin_root_walks_up_to_manifest(tmp_path, monkeypatch):
     assert (root / ".claude-plugin" / "plugin.json").is_file()
 
 
-def test_plugin_root_raises_when_no_manifest(tmp_path, monkeypatch):
-    """No manifest upward and a code root without canonical/skills or packs.yaml: error.
-
-    The fallback is the code root (core.config.paths.code_root), not this file's
-    location, so the code root is what gets relocated here."""
+def test_plugin_root_falls_back_to_studio_code_root_without_manifest(tmp_path, monkeypatch):
+    """Studio's code root remains usable without the optional catalog plugin."""
     monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
     fake_lib = tmp_path / "fake_lib"
     fake_lib.mkdir()
     monkeypatch.setattr(paths, "__file__", str(fake_lib / "paths.py"))
-    monkeypatch.setattr(paths, "code_root", lambda: tmp_path / "fake_code_root")
-    with pytest.raises(RuntimeError, match="Could not locate plugin root"):
-        paths.plugin_root()
+    code_root = tmp_path / "fake_code_root"
+    monkeypatch.setattr(paths, "code_root", lambda: code_root)
+    assert paths.plugin_root() == code_root

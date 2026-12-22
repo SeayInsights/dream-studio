@@ -2,8 +2,8 @@ name: release
 
 # Native semver release automation (R5 T3). Manually dispatched — cutting a release is a
 # human decision — it generates release notes from the conventional commits since the last
-# release, bumps the semver version (VERSION + pyproject) and regenerates the plugin +
-# marketplace manifests, and opens a release PR for review. No external release action; the
+# release, bumps the semver version (VERSION + pyproject), and opens a release PR
+# for review. No external release action; the
 # notes come from core/release/changelog.py. Merging the PR cuts the release.
 on:
   workflow_dispatch:
@@ -41,7 +41,7 @@ jobs:
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "date=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
-      - name: Apply release notes + semver version bump + manifest regen
+      - name: Apply release notes and semver version bump
         run: |
           python -m core.release.changelog --apply \
             --version "${{ steps.ver.outputs.version }}" \
@@ -59,4 +59,4 @@ jobs:
           git push -u origin "$BRANCH"
           gh pr create --base main --head "$BRANCH" \
             --title "chore(release): ${{ steps.ver.outputs.version }}" \
-            --body "Automated release PR — CHANGELOG + semver version bump (VERSION + pyproject) and regenerated plugin/marketplace manifests for ${{ steps.ver.outputs.version }} (notes derived from conventional commits since the last release). Review and merge to cut the release."
+            --body "Automated release PR — CHANGELOG and semver version bump (VERSION + pyproject) for ${{ steps.ver.outputs.version }} (notes derived from conventional commits since the last release). Review and merge to cut the release."

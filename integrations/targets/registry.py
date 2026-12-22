@@ -15,7 +15,7 @@ which not every tool has a primitive for. Verified against each tool's own curre
 before being declared here (2026-09) -- codex.chatgpt.com's subagents page, geminicli.com's
 subagents docs, cursor.com's subagents docs -- rather than assumed from the AGENTS.md
 convention alone. `specialist_agent_format=None` is the honest default for a tool with no
-such primitive (or one not yet researched), matching `canonical/agents/coverage.yml`'s
+such primitive (or one not yet researched), matching the optional catalog's coverage.yml
 `no_agent: <reason>` convention: undeclared is a fact to state, not an omission to fix
 opportunistically.
 """
@@ -29,7 +29,7 @@ from typing import Literal
 Scope = Literal["project", "user"]
 
 #: Dream Studio's own vocabulary for a seat's reasoning tier -- the same set
-#: `integrations/compiler/agents.py`'s ALLOWED_MODEL_ALIASES declares for Claude Code
+#: `core/config/seat_providers.py`'s ALLOWED_MODEL_ALIASES declares for Claude Code
 #: (plus a concrete `claude-*` id, which no other tool's map needs to carry since it is
 #: Claude-specific by construction). A tool's `model_alias_map` translates each of these
 #: into whatever string that tool's own subagent config actually accepts.

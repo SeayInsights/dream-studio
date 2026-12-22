@@ -47,7 +47,7 @@ from pathlib import Path
 
 import yaml
 
-from integrations.compiler.agents import ALLOWED_MODEL_ALIASES
+from core.config.seat_providers import ALLOWED_MODEL_ALIASES
 from core.work_orders.review_answers import METHOD_VOCABULARY
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

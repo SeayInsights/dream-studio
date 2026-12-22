@@ -129,7 +129,8 @@ def test_onboarding_writes_the_authority_row_and_the_adapter_surface(home, check
 
     # Half two: the checkout knows about Dream Studio.
     assert (checkout / ".claude").is_dir(), "no adapter surface was written"
-    assert (checkout / ".claude" / "skills").is_dir()
+    assert (checkout / ".claude" / "CLAUDE.md").is_file(), "no adapter guidance was written"
+    assert not (checkout / ".claude" / "skills").exists(), "onboarding installed catalog skills"
     assert (checkout / ".dream-studio-project").is_file(), "no attribution marker"
 
 

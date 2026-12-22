@@ -7,7 +7,6 @@
 #
 # Suppressed paths (globally, never scan these):
 #   guardrails/**                   — guard's own source (recursive would be wrong)
-#   canonical/skills/security/modes/review/**  — security rules documenting patterns
 #   tests/**                        — test fixtures (may contain positive examples)
 #   docs/**                         — documentation may quote patterns legitimately
 #   node_modules/**                 — vendored
@@ -30,7 +29,6 @@
 
 suppressed_paths:
   - "guardrails/**"
-  - "canonical/skills/security/modes/review/**"
   - "tests/**"
   - "docs/**"
   - "node_modules/**"

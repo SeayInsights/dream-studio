@@ -275,7 +275,14 @@ def test_the_always_run_files_exist_and_are_the_only_hardcoded_list():
     """
     missing = [p for p in gate.ALWAYS_RUN if not (REPO_ROOT / p).is_file()]
     assert not missing, f"ALWAYS_RUN names files that are not in the tree: {missing}"
-    assert len(gate.ALWAYS_RUN) >= 16, "the always-run list shrank; was that deliberate?"
+    required = {
+        "tests/unit/test_fail_open_probe_gate.py",
+        "tests/unit/test_fixture_schema_parity_gate.py",
+        "tests/unit/test_locale_decode_gate.py",
+        "tests/unit/test_seam_payload_to_projection.py",
+        "tests/unit/test_test_isolation_gate.py",
+    }
+    assert required <= set(gate.ALWAYS_RUN), "a cross-cutting guard was dropped"
 
 
 def test_ci_no_longer_carries_a_second_list_of_tests_to_run():

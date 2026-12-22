@@ -14,9 +14,7 @@ from integrations.installer.claude_code import ClaudeCodeInstaller
 @pytest.fixture
 def canonical_root(tmp_path):
     root = tmp_path / "canonical"
-    skill_dir = root / "skills" / "ds-bootstrap"
-    skill_dir.mkdir(parents=True)
-    (skill_dir / "SKILL.md").write_text("# ds-bootstrap", encoding="utf-8")
+    (root / "workflows").mkdir(parents=True)
     return root
 
 

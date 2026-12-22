@@ -107,7 +107,15 @@ def test_capabilities_say_what_the_interface_does_and_does_not_need_and_touch_no
     assert done.returncode == 0, done.stderr[-2000:]
     data = json.loads(done.stdout)
     assert data["interface_version"] == cmd.INTERFACE_VERSION
-    assert set(data["commands"]) == {"capabilities", "start", "list", "show"}
+    assert set(data["commands"]) == {
+        "capabilities",
+        "start",
+        "list",
+        "show",
+        "approve",
+        "promote",
+        "marker",
+    }
     assert {"Dream Command", "the agent and skill catalog", "any Claude hook"} <= set(
         data["standalone"]["does_not_require"]
     )

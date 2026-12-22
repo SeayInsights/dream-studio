@@ -37,47 +37,29 @@ def _make_installer(config_root, ds_home):
     )
 
 
-# ── Skills from real canonical tree ──────────────────────────────────────────
+# ── Optional catalog content ─────────────────────────────────────────────────
 
 
-def test_install_deploys_all_canonical_skills(config_root, ds_home):
-    """All SKILL.md files in canonical/skills/ are installed to config_root/skills/."""
+def test_install_does_not_bundle_catalog_skills(config_root, ds_home):
     installer = _make_installer(config_root, ds_home)
     installer.install("execute")
-
-    canonical_skills = REPO_ROOT / "canonical" / "skills"
-    for skill_dir in canonical_skills.iterdir():
-        if skill_dir.is_dir() and (skill_dir / "SKILL.md").is_file():
-            name = skill_dir.name
-            skill_id = name if name.startswith("ds-") else f"ds-{name}"
-            target = config_root / "skills" / skill_id / "SKILL.md"
-            assert target.is_file(), f"Expected skill {skill_id} not installed at {target}"
+    assert not (config_root / "skills").exists()
 
 
-def test_install_skill_content_matches_canonical(config_root, ds_home):
-    """Installed SKILL.md content matches source canonical file."""
+def test_install_writes_studio_projection_without_catalog(config_root, ds_home):
     installer = _make_installer(config_root, ds_home)
     installer.install("execute")
-
-    bootstrap_src = REPO_ROOT / "canonical" / "skills" / "ds-bootstrap" / "SKILL.md"
-    bootstrap_dst = config_root / "skills" / "ds-bootstrap" / "SKILL.md"
-    assert bootstrap_dst.read_text(encoding="utf-8") == bootstrap_src.read_text(encoding="utf-8")
+    assert (config_root / "CLAUDE.md").is_file()
+    assert (config_root / "AGENTS.md").is_file()
 
 
-# ── Agents from real canonical tree ──────────────────────────────────────────
+# ── Agents selected separately from the catalog ─────────────────────────────
 
 
-def test_install_deploys_all_canonical_agents(config_root, ds_home):
-    """All agent *.md files in canonical/agents/ (excluding README) are installed."""
+def test_install_does_not_bundle_catalog_agents(config_root, ds_home):
     installer = _make_installer(config_root, ds_home)
     installer.install("execute")
-
-    agents_src = REPO_ROOT / "canonical" / "agents"
-    for agent_file in agents_src.glob("*.md"):
-        if agent_file.name == "README.md":
-            continue
-        target = config_root / "agents" / agent_file.name
-        assert target.is_file(), f"Agent {agent_file.name} not installed"
+    assert not (config_root / "agents").exists()
 
 
 def test_install_does_not_write_readme_agent(config_root, ds_home):
@@ -90,9 +72,7 @@ def test_installed_agent_count_matches_source(config_root, ds_home):
     installer = _make_installer(config_root, ds_home)
     result = installer.install("execute")
 
-    agents_src = REPO_ROOT / "canonical" / "agents"
-    expected = [f for f in agents_src.glob("*.md") if f.name != "README.md"]
-    assert len(result["agents_installed"]) == len(expected)
+    assert result["agents_installed"] == []
 
 
 # ── Dispatcher hooks in settings.json ────────────────────────────────────────
@@ -193,8 +173,8 @@ def test_install_result_validation_passes(config_root, ds_home):
     installer = _make_installer(config_root, ds_home)
     result = installer.install("execute")
     v = result["validation"]
-    assert v["skills_found"] > 0
-    assert v["agents_found"] > 0
+    assert v["skills_found"] == 0
+    assert v["agents_found"] == 0
     assert v["dispatcher_hooks_ok"] is True
     assert v["pass"] is True
 
@@ -203,7 +183,7 @@ def test_install_result_validation_passes(config_root, ds_home):
 
 
 def test_doctor_checks_pass_after_install(config_root, ds_home, tmp_path):
-    """After a full install, doctor dispatcher + skills + agents checks should pass."""
+    """After a Studio-only install, doctor reports no required catalog content."""
     import sys
 
     if str(REPO_ROOT) not in sys.path:
@@ -221,9 +201,9 @@ def test_doctor_checks_pass_after_install(config_root, ds_home, tmp_path):
     assert _check_dispatcher_hooks(config_root) is True
 
     skills_info = _check_skills_installed(config_root, source_root=REPO_ROOT)
-    assert skills_info["installed"] > 0
+    assert skills_info["installed"] == 0
     assert skills_info["missing"] == []
 
     agents_info = _check_agents_installed(config_root, source_root=REPO_ROOT)
-    assert agents_info["installed"] > 0
+    assert agents_info["installed"] == 0
     assert agents_info["missing"] == []

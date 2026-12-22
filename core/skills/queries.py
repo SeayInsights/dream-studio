@@ -7,12 +7,16 @@ from pathlib import Path
 from typing import Any
 
 from config.skill_profiles import resolve_skill_model
+from core.config.catalog import catalog_path, content_root
 
 _SKILL_FM_RE = re.compile(r"^---\s*\n(.*?)\n---", re.DOTALL)
 
 
 def _load_packs(source_root: Path) -> dict[str, Any]:
-    packs_path = source_root / "packs.yaml"
+    root = content_root(source_root)
+    if root is None:
+        return {}
+    packs_path = root / "packs.yaml"
     if not packs_path.is_file():
         return {}
     try:
@@ -34,6 +38,9 @@ def list_skills(
 
     packs_data = _load_packs(source_root)
     packs = packs_data.get("packs", {})
+    content_source = content_root(source_root)
+    if content_source is None:
+        return {"ok": True, "skills": []}
 
     skills: list[dict[str, Any]] = []
     for pack_name, pack_info in packs.items():
@@ -41,18 +48,16 @@ def list_skills(
             continue
         for mode_name in pack_info.get("modes", []):
             _skill_path_key = pack_info.get("skill_path")
-            if _skill_path_key:
-                skill_md = source_root / _skill_path_key / "modes" / mode_name / "SKILL.md"
-            else:
-                skill_md = (
-                    source_root
-                    / "canonical"
-                    / "skills"
-                    / pack_name
-                    / "modes"
-                    / mode_name
-                    / "SKILL.md"
-                )
+            relative = (
+                (Path(_skill_path_key) if _skill_path_key else Path("canonical/skills") / pack_name)
+                / "modes"
+                / mode_name
+                / "SKILL.md"
+            )
+            try:
+                skill_md = catalog_path(content_source, relative)
+            except ValueError as exc:
+                return {"ok": False, "error": str(exc), "skills": []}
             config_yml = skill_md.parent / "config.yml"
 
             config_tier: str | None = None

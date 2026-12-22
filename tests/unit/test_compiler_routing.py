@@ -45,8 +45,11 @@ def test_build_routing_table_reads_packs_yaml_and_produces_one_row_per_pack(tmp_
     assert "ds-core" in result
     assert "ds-quality" in result
     # One row per pack (count pipes)
+    pack_section = result.split("### Command Routing", 1)[0]
     rows = [
-        l for l in result.splitlines() if l.startswith("|") and "Pack" not in l and "----" not in l
+        l
+        for l in pack_section.splitlines()
+        if l.startswith("|") and "Pack" not in l and "----" not in l
     ]
     assert len(rows) == 2
 
@@ -262,7 +265,21 @@ def test_mode_with_no_metadata_uses_mode_name_as_keyword(tmp_path):
     assert "plan:" in result
 
 
-def test_the_resume_keywords_reach_a_command_row():
+def _operator_routing_catalog(tmp_path):
+    packs = tmp_path / "packs.yaml"
+    packs.write_text(
+        "schema_version: 2\n"
+        "packs:\n  workflow:\n    skill: ds-workflow\n"
+        "    skill_path: canonical/skills/workflow\n",
+        encoding="utf-8",
+    )
+    metadata = tmp_path / "canonical" / "skills" / "workflow" / "metadata.yml"
+    metadata.parent.mkdir(parents=True)
+    metadata.write_text("triggers:\n  - 'workflow:'\n", encoding="utf-8")
+    return tmp_path / "canonical", packs
+
+
+def test_the_resume_keywords_reach_a_command_row(tmp_path):
     """The generated routing table names the command the resume keywords reach.
 
     This asserted that "scope" and "resume" appeared somewhere in AGENTS.md, when both
@@ -273,28 +290,26 @@ def test_the_resume_keywords_reach_a_command_row():
     """
     from integrations.compiler.agents_md import build_agents_md
 
-    agents_md = build_agents_md()
+    canonical, packs = _operator_routing_catalog(tmp_path)
+    agents_md = build_agents_md(canonical_root=canonical, packs_yaml_path=packs)
     assert "### Command Routing" in agents_md, "the routing table has no command section"
     assert "ds project state" in agents_md, "the command the resume keywords reach is missing"
     assert "resume:" in agents_md, "the resume trigger is not listed"
 
 
-def test_every_resume_trigger_appears_in_the_command_row():
+def test_every_resume_trigger_appears_in_the_command_row(tmp_path):
     """Every declared resume trigger reaches the table, not just the obvious one.
 
     The eleven phrases were a mode's metadata.yml; they are now a command trigger in
     packs.yaml. `start building:` is the one furthest from the command's name, so it is
     the one most likely to be dropped by a renderer that only prints what it recognises.
     """
-    import yaml
-
+    from core.skills.command_triggers import COMMAND_TRIGGERS
     from integrations.compiler.agents_md import build_agents_md
 
-    agents_md = build_agents_md()
-    declared = yaml.safe_load((REPO_ROOT / "packs.yaml").read_text(encoding="utf-8"))
-    triggers = [
-        t for spec in declared.get("command_triggers", []) for t in (spec.get("triggers") or [])
-    ]
+    canonical, packs = _operator_routing_catalog(tmp_path)
+    agents_md = build_agents_md(canonical_root=canonical, packs_yaml_path=packs)
+    triggers = [trigger for _command, phrases in COMMAND_TRIGGERS for trigger in phrases]
     assert triggers, "no command triggers are declared"
     missing = [t for t in triggers if t not in agents_md]
     assert not missing, f"the routing table drops declared command triggers: {missing}"
@@ -325,10 +340,9 @@ def test_meta_pack_uses_workflow_keyword_not_meta(tmp_path):
     assert "meta:" not in result, f"'meta:' must not appear in routing table row, got: {result}"
 
 
-def test_meta_pack_workflow_keyword_in_live_compile():
+def test_meta_pack_workflow_keyword_in_live_compile(tmp_path):
     """Generated AGENTS.md routing table contains 'workflow:' for the meta/workflow pack."""
     from integrations.compiler.agents_md import build_agents_md
 
-    assert (
-        "workflow:" in build_agents_md()
-    ), "routing table should include 'workflow:' trigger from workflow pack-level metadata.yml"
+    canonical, packs = _operator_routing_catalog(tmp_path)
+    assert "workflow:" in build_agents_md(canonical_root=canonical, packs_yaml_path=packs)

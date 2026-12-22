@@ -17,6 +17,7 @@ import pytest
 
 from core.verified_runs.providers.base import (
     DEFAULT_ALLOWED_TOOLS,
+    PROVIDER_ENV,
     Decision,
     ProviderEvent,
     RunOutcome,
@@ -166,7 +167,10 @@ def test_adapter_contract_the_provider_process_gets_only_the_allow_listed_enviro
     assert "CLAUDECODE" not in outcome.env_names_passed
     assert "CLAUDE_CODE_SESSION_ID" not in outcome.env_names_passed
     assert "SOME_PRIVATE_TOKEN" not in outcome.env_names_passed
-    assert set(outcome.env_names_passed) <= set(ENV_ALLOW)
+    assert set(outcome.env_names_passed) - {PROVIDER_ENV} <= set(ENV_ALLOW)
+    assert (
+        PROVIDER_ENV in outcome.env_names_passed
+    )  # the owner commands refuse a process that has it
     assert build_env(["NOT_SET_ANYWHERE_X"]) == {}
 
 
@@ -595,7 +599,7 @@ def test_contract_is_provider_neutral(ws: Path):
         ("Glob", {"pattern": "**/.claude/*"}),
         ("Grep", {"pattern": "url", "glob": ".git/**"}),
         ("Glob", {"pattern": "../secret/*"}),
-        ("Glob", {"pattern": "C:/Users/*/.ssh/*"}),
+        ("Glob", {"pattern": "C:/Users/Example/.ssh/*"}),
         ("Glob", {"pattern": "/etc/*"}),
         ("Glob", {"pattern": "~/*"}),
         ("Grep", {"pattern": "x", "glob": "../secret/*"}),

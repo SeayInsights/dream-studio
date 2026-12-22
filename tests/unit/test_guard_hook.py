@@ -123,9 +123,11 @@ class TestSuppression:
         assert is_suppressed("guardrails/scanners/rebuff_validator.py", suppressed_globs)
         assert is_suppressed("guardrails/rules/guard-patterns.yaml", suppressed_globs)
 
-    def test_security_skill_suppressed(self, suppressed_globs):
-        """Security skill directory is suppressed (contains injection patterns as docs)."""
-        assert is_suppressed("canonical/skills/security/modes/review/rules.yml", suppressed_globs)
+    def test_extracted_security_skill_is_not_a_studio_suppression(self, suppressed_globs):
+        """An uninstalled catalog path must not create a Studio scanner blind spot."""
+        assert not is_suppressed(
+            "canonical/skills/security/modes/review/rules.yml", suppressed_globs
+        )
 
     def test_tests_dir_suppressed(self, suppressed_globs):
         """tests/ directory is suppressed (fixtures may contain positive examples)."""

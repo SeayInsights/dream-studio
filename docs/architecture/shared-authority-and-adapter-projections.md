@@ -1,15 +1,19 @@
 # Shared Authority And Adapter Projections
 
-Dream Studio is the source of truth for local-first AI orchestration and
-operational intelligence. Claude, Codex, Cursor, Copilot, ChatGPT, MCP, local
-models, shell tools, and future tools are adapters over Dream Studio authority.
+Dream Studio is the source of truth for its local orchestration, verification,
+work orders, and evidence. Claude, Codex, Cursor, Copilot, ChatGPT, MCP, local
+models, shell tools, and future tools can use it through adapters. Agent and
+skill definitions are independently owned by `dream-agent-skills`; neither
+repository is required to install the other.
 
 ## Canonical Authority
 
 Canonical records live in:
 
-- repo source for product code, schemas, skills, workflows, hooks, docs, and
-  tests; an installed app (`ds self-install`, `<home>/app/current`) is a
+- Studio repo source for product code, schemas, workflows, hooks, docs, and
+  tests; the separate catalog repo owns agent and skill cards, its pack manifest,
+  and Claude marketplace plugins. An installed Studio app (`ds self-install`,
+  `<home>/app/current`) is a
   non-editable build of one commit of that source and is never written at runtime;
 - operator-local SQLite for Work Orders, route decisions, telemetry facts,
   learning events, adapter profiles, model/provider profiles, context packets,
@@ -26,9 +30,9 @@ Adapters execute, review, explain, or project context. They do not own source
 of truth.
 
 Adapter-specific files such as `CLAUDE.md`, `AGENTS.md`, Cursor rules, Copilot
-instructions, MCP command templates, and shell launchers are projections from
-Dream Studio authority. They should say what authority they project from and
-should be refreshed when SQLite/repo authority changes.
+instructions, MCP command templates, and shell launchers project Studio
+authority and any explicitly selected catalog cards. They should say which
+repository owns each part and be refreshed when that authority changes.
 
 Repo-root `CLAUDE.md` and `AGENTS.md` are the active Claude/Codex project
 surfaces when those adapters load the repository. Files under
@@ -44,11 +48,11 @@ The distinction is who reads them:
 
 | surface | written by | read by | carries |
 |---|---|---|---|
-| `~/.claude/CLAUDE.md` + its `@AGENTS.md` | the installer, spliced between `AUTO-ROUTING` markers | anyone running Dream Studio | routing, work-order types, close gates |
+| `~/.claude/CLAUDE.md` + its `@AGENTS.md` | the installer, spliced between `AUTO-ROUTING` markers | anyone running Dream Studio | work-order types and close gates; selected catalog routes only when installed |
 | repo-root `CLAUDE.md`, `AGENTS.md` | committed by hand / `agents_md.py` | an agent working **on** this repository | how to test, gate, and commit here |
 
-Nobody installing Dream Studio reads the repo-root files: the product ships from
-`dist/plugin`, which contains neither. So operator content placed there is a
+Nobody installing Dream Studio reads the repo-root files: the installed runtime
+does not project either contributor file as operator guidance. Operator content placed there is a
 duplicate of the installer's projection when the product is installed, and a
 pointer at skills, an authority database and hooks that do not exist when it is
 not — while still being loaded automatically by every agent that opens the
@@ -62,10 +66,10 @@ refuses them outright — a refusal its own docstring records as having been
 accidental before it was made a rule.
 
 `integrations/compiler/agents_md.py` therefore builds two files, not one:
-`build_agents_md` for the operator projection the installer ships, which keeps
-the routing table, and `build_repo_agents_md` for the committed contributor file,
-which does not. Collapsing them is what made trimming the repo copy strip routing
-out of every fresh install.
+`build_agents_md` for operator guidance, with catalog routing only for an
+explicitly attached selection, and `build_repo_agents_md` for the committed
+contributor file. Collapsing them would mix runtime instructions with repository
+contributor instructions.
 
 The generated operator guidance names supported CLI commands for project status,
 work-order tasks, review, and close. An adapter resolves the nearest

@@ -259,21 +259,26 @@ from core.health.doctor_checks import (  # noqa: E402, F401
 
 
 def _get_expected_skill_ids(source_root: Path) -> list[str]:
-    """Derive expected Claude Code skill IDs from canonical/skills/ directory."""
-    skills_dir = source_root / "canonical" / "skills"
+    """Derive expected Claude Code skill IDs from the optional catalog."""
+    from core.config.catalog import content_root
+
+    catalog = content_root(source_root)
+    if catalog is None:
+        return []
+    skills_dir = catalog / "canonical" / "skills"
     if not skills_dir.is_dir():
-        return ["ds-bootstrap"]
+        return []
     ids = [
         (d.name if d.name.startswith("ds-") else f"ds-{d.name}")
         for d in sorted(skills_dir.iterdir())
         if d.is_dir() and (d / "SKILL.md").is_file()
     ]
-    return ids or ["ds-bootstrap"]
+    return ids
 
 
 def _check_skills_installed(claude_dir: Path, source_root: Path | None = None) -> dict[str, Any]:
     """Return skills install status — checks all canonical skill IDs."""
-    expected = _get_expected_skill_ids(source_root) if source_root is not None else ["ds-bootstrap"]
+    expected = _get_expected_skill_ids(source_root) if source_root is not None else []
     try:
         skills_dir = claude_dir / "skills"
         installed = [sid for sid in expected if (skills_dir / sid / "SKILL.md").is_file()]
@@ -433,6 +438,11 @@ def _canonical_skill_drift(source_root: Path, manifest: dict) -> list[str]:
     fails in ``compile_pack`` long before the plan could come back empty. A guard whose
     condition cannot occur is not caution, it is dead code that reads like a guarantee.
     """
+    from core.config.catalog import content_root
+
+    if content_root(source_root) is None:
+        return []
+
     recorded: dict[str, str] = {}
     for entry in manifest.get("files", []):
         if entry.get("operation") == "skip":
@@ -463,7 +473,6 @@ def _canonical_skill_drift(source_root: Path, manifest: dict) -> list[str]:
     planned = ClaudeCodeInstaller(
         config_root,
         scope,
-        canonical_root=source_root / "canonical",
         ds_home=get_ds_home(),
     ).plan()
 
@@ -659,7 +668,10 @@ def _update_command(
     from integrations.installer.claude_code import ClaudeCodeInstaller
     from integrations.manifest import get_ds_home
 
-    canonical_root = source_root / "canonical"
+    from core.config.catalog import content_root
+
+    catalog = content_root(source_root)
+    canonical_root = catalog / "canonical" if catalog is not None else None
     ds_home = dream_studio_home or get_ds_home()
 
     try:

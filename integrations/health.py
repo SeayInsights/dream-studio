@@ -25,11 +25,10 @@ class IntegrationState(str, Enum):
 
 
 def _canonical_readable(canonical_root: Path | None) -> bool:
-    """True if canonical/skills/ds-bootstrap/SKILL.md is readable."""
+    """True if Studio's own workflow source is available for an integration plan."""
     if canonical_root is None:
         return False
-    skill_md = canonical_root / "skills" / "ds-bootstrap" / "SKILL.md"
-    return skill_md.is_file()
+    return (canonical_root / "workflows").is_dir()
 
 
 def _check_spool(spool_root: Path | None, tool_id: str) -> str | None:

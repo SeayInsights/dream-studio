@@ -8,6 +8,9 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+import pytest
+
+from core.config.catalog import content_root
 from core.skills.dispatcher import (
     AuditFinding,
     AuditResult,
@@ -141,6 +144,18 @@ class TestAuditResultDataclass:
 # ── SkillDispatcher.audit() integration tests ─────────────────────────────
 
 
+def test_rules_audit_reports_unavailable_without_catalog(tmp_path, monkeypatch):
+    """A missing optional catalog is visible as an audit error, not a clean scan."""
+    monkeypatch.setattr("core.config.catalog.content_root", lambda _root: None)
+    result = SkillDispatcher.audit(tmp_path, skill_filter=["testing"])
+    assert result.per_skill["testing"].verdict == "ERROR"
+    assert "optional agent and skill catalog" in result.per_skill["testing"].error
+
+
+@pytest.mark.skipif(
+    content_root(REPO_ROOT) is None,
+    reason="catalog content assertions require an attached catalog",
+)
 class TestSkillDispatcherAudit:
     def test_audit_dream_studio_clean_returns_audit_result(self):
         """Full audit on dream-studio-clean produces an AuditResult with all skills."""
@@ -361,6 +376,10 @@ class TestSkillDispatcherAudit:
 # anywhere else and the test result changed whenever that project did.
 
 
+@pytest.mark.skipif(
+    content_root(REPO_ROOT) is None,
+    reason="catalog content assertions require an attached catalog",
+)
 class TestConsumerServiceAudit:
     def test_audit_consumer_service_pl001_fires(self, tmp_path):
         """pl-001 (Terms of Service) fires on a consumer service with none."""

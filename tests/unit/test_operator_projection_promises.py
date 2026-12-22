@@ -37,7 +37,12 @@ def projection() -> str:
 
 def _declared_packs() -> set[str]:
     """Pack ids as an install sees them: the shipped `ds-` name."""
-    packs = yaml.safe_load((REPO_ROOT / "packs.yaml").read_text(encoding="utf-8"))["packs"]
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    if catalog is None:
+        return set()
+    packs = yaml.safe_load((catalog / "packs.yaml").read_text(encoding="utf-8"))["packs"]
     out = set()
     for key, cfg in packs.items():
         skill = (cfg or {}).get("skill", key)

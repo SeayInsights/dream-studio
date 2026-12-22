@@ -35,7 +35,7 @@ from core.verified_runs.providers.base import (
     run_mediated,
 )
 from core.verified_runs.spend import SpendLedger, Totals, entry_from_usage
-from core.verified_runs.verdict import PASS, PASS_BY_EXCEPTION, Verdict
+from core.verified_runs.verdict import PASS, PASS_BY_EXCEPTION, Gate, Verdict
 
 # Gates whose failure the agent can act on by changing files. A run that fails only on the others (the record, the
 # tree binding, an unmediated path) would fail again the same way, so it is not retried.
@@ -94,25 +94,57 @@ def retry_prompt(request: str, verdict: Verdict, attempt: int, max_chars: int = 
     )
 
 
+def _agent_can_fix(gate: Gate) -> bool:
+    """A gate the provider could do something about on another attempt.
+
+    An unverified duplicates gate says the duplicate check did not run (no registry, or it could not index): that is
+    Studio's configuration, so retrying only spends the cap and ends in a non-waivable ``retry_limit``. A *flagged*
+    duplicate is a failure the agent fixes by reusing the existing function.
+    """
+    if gate.name == "duplicates" and gate.state == "unverified":
+        return False
+    return gate.state != "pass" and gate.name in AGENT_FIXABLE
+
+
+# Gates that are unverified only because no check was named: the plan has nothing to cover, the mutation harness has
+# nothing to run, and no verification result exists for a claim to link to. The agent cannot supply a check the task
+# never named, so these do not earn another attempt. A *failed* one still does.
+_FOLLOWS_NO_NAMED_CHECK = frozenset({"contracts", "test_effectiveness", "claims"})
+
+
 def _retriable(verdict: Verdict) -> bool:
-    return any(
-        g.state != "pass" and g.name in AGENT_FIXABLE and g.name not in verdict.waived
-        for g in verdict.gates
-    )
+    no_check = any(g.name == "named_check" and g.state != "pass" for g in verdict.gates)
+
+    def worth_retrying(gate: Gate) -> bool:
+        if no_check and gate.state == "unverified" and gate.name in _FOLLOWS_NO_NAMED_CHECK:
+            return False
+        return _agent_can_fix(gate) and gate.name not in verdict.waived
+
+    return any(worth_retrying(g) for g in verdict.gates)
 
 
-def _over(budget: TaskBudget, tokens: int | None, usd: float | None, entries: int) -> str | None:
-    """The reason the task may not start another attempt on account of tokens or spend, or None."""
+def _over(budget: TaskBudget, totals: Totals) -> str | None:
+    """The reason the task may not start another attempt on account of tokens or spend, or None.
+
+    A cap is enforceable only when every attempt reported its figure: a total over the attempts that did report is a
+    lower bound, and a task that spent an unknown amount on the others is not known to be under the cap.
+    """
     if budget.max_tokens is not None:
-        if tokens is None and entries:
-            return "the provider reported no token usage, so the token cap cannot be enforced"
-        if tokens is not None and tokens >= budget.max_tokens:
-            return f"{tokens} tokens used, cap {budget.max_tokens}"
+        if totals.entries and totals.measured_entries < totals.entries:
+            return (
+                f"token usage is known for {totals.measured_entries} of {totals.entries} attempt(s), "
+                "so the token cap cannot be enforced"
+            )
+        if totals.measured_tokens is not None and totals.measured_tokens >= budget.max_tokens:
+            return f"{totals.measured_tokens} tokens used, cap {budget.max_tokens}"
     if budget.max_estimated_usd is not None:
-        if usd is None and entries:
-            return "no cost was reported or estimated, so the spend cap cannot be enforced"
-        if usd is not None and usd >= budget.max_estimated_usd:
-            return f"estimated spend {usd:.4f} usd, cap {budget.max_estimated_usd}"
+        if totals.entries and totals.estimated_entries < totals.entries:
+            return (
+                f"cost is known for {totals.estimated_entries} of {totals.entries} attempt(s), "
+                "so the spend cap cannot be enforced"
+            )
+        if totals.estimated_usd is not None and totals.estimated_usd >= budget.max_estimated_usd:
+            return f"estimated spend {totals.estimated_usd:.4f} usd, cap {budget.max_estimated_usd}"
     return None
 
 
@@ -144,14 +176,22 @@ def run_task(
             note("provider", {"name": name, "stop_reason": stop, "detail": reason})
         return result
 
+    def flag_over(number: int) -> None:
+        """Record, and keep on the result, that the task is over a cap or has a cap it could not measure."""
+        over = _over(budget, ledger.for_task(task_id))
+        if (
+            over is None
+            and budget.max_wall_s is not None
+            and time.monotonic() - started > budget.max_wall_s
+        ):
+            over = f"wall time cap of {budget.max_wall_s:g}s passed while the attempt was judged"
+        if over:
+            result.over_budget = over
+            note("note", {"attempt": number, "over_budget": over})
+
     for number in range(1, budget.max_attempts + 1):
         totals_so_far = ledger.for_task(task_id)
-        reason = _over(
-            budget,
-            totals_so_far.measured_tokens,
-            totals_so_far.estimated_usd,
-            totals_so_far.entries,
-        )
+        reason = _over(budget, totals_so_far)
         if reason:
             return finish("budget_exceeded", reason)
         remaining = (
@@ -252,27 +292,16 @@ def run_task(
         if capped_calls or outcome.stop_reason == "budget_exceeded":
             return finish("budget_exceeded", outcome.detail)
         if verdict.outcome in (PASS, PASS_BY_EXCEPTION):
-            totals_now = ledger.for_task(task_id)
-            over = _over(
-                budget, totals_now.measured_tokens, totals_now.estimated_usd, totals_now.entries
-            )
-            if (
-                over is None
-                and budget.max_wall_s is not None
-                and time.monotonic() - started > budget.max_wall_s
-            ):
-                over = (
-                    f"wall time cap of {budget.max_wall_s:g}s passed while the attempt was judged"
-                )
-            if over:
-                result.over_budget = over
-                note("note", {"attempt": number, "over_budget": over})
+            flag_over(number)
             return finish("passed", f"passed on attempt {number}")
         if not _retriable(verdict):
+            # The task ends here without a pass, but an owner who waives a gap and promotes must still see, and be
+            # stopped by, a cap the attempt went over.
+            flag_over(number)
             return finish(
                 "not_retriable",
                 "nothing the agent can change is outstanding: " + verdict.failure_context(300),
             )
     totals_now = ledger.for_task(task_id)
-    reason = _over(budget, totals_now.measured_tokens, totals_now.estimated_usd, totals_now.entries)
+    reason = _over(budget, totals_now)
     return finish("budget_exceeded", reason) if reason else finish("retry_limit", result.reason)

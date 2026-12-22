@@ -103,14 +103,27 @@ def test_the_env_var_name_normalises_punctuation():
     assert mode_env_var("core:think") == "DS_SKILL_MODEL_CORE_THINK"
 
 
-def test_the_registry_resolves_every_declared_mode(monkeypatch):
-    """Regression pin: the live registry resolves, and cards are no longer inert."""
+def test_the_registry_resolves_every_declared_mode(monkeypatch, tmp_path):
+    """A selected catalog resolves its declared modes and card model tiers."""
     from pathlib import Path
 
     from core.skills.queries import list_skills
 
     for name in ("DS_SKILL_MODEL_STUB", "DS_SKILL_MODEL_CONFIG"):
         monkeypatch.delenv(name, raising=False)
+
+    catalog = tmp_path / "catalog"
+    for mode, tier in (("build", "opus"), ("review", "haiku")):
+        card = catalog / "canonical" / "skills" / "core" / "modes" / mode / "SKILL.md"
+        card.parent.mkdir(parents=True, exist_ok=True)
+        card.write_text(
+            f"---\ndream_studio:\n  model_preference: {tier}\n---\n# {mode}\n",
+            encoding="utf-8",
+        )
+    (catalog / "packs.yaml").write_text(
+        "schema_version: 2\npacks:\n  core:\n    modes: [build, review]\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
 
     repo_root = Path(__file__).resolve().parents[2]
     result = list_skills(source_root=repo_root, dream_studio_home=repo_root)

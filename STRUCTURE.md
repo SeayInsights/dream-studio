@@ -3,11 +3,11 @@
 Dream Studio is a local-first AI orchestration and operational intelligence platform.
 
 - **Layer architecture** → [`docs/reference/layer-map.md`](docs/reference/layer-map.md)
-- **All skills, packs, and routing** → [`docs/reference/skills-index.md`](docs/reference/skills-index.md)
+- **Optional agents, skills, and domain packs** → private `SeayInsights/dream-agent-skills`
 
 ---
 
-<!-- BEGIN DIRECTORY-TREE: hand-maintained, not generated. A pack or top-level
+<!-- BEGIN DIRECTORY-TREE: hand-maintained, not generated. A top-level
      directory change requires updating this section in the same changeset --
      enforced by the repo_structure_navigation docs-drift domain
      (core/shared_intelligence/contract_registry_domains_ops.py), not by a script.
@@ -16,23 +16,8 @@ Dream Studio is a local-first AI orchestration and operational intelligence plat
 
 ```text
 dream-studio/
-  canonical/                         constitutional source — skills, workflows, adapter authority
-    skills/                          skill packs (one subdir per pack, see packs.yaml)
-      core/                          build lifecycle (ds-core)
-      quality/                       code quality (ds-quality)
-      code-health/                   quality, architecture, structure, and test discipline (ds-code-health)
-      analyze/                       analysis engine (ds-analyze)
-      domains/                       domain builders (ds-domains)
-      data/                          database quality + data engineering (ds-data)
-      infra/                         CI/CD, Kubernetes, and infrastructure as code (ds-infra)
-      apps/                          SaaS, mobile, game, and MCP-server builders (ds-apps)
-      workflow/                      workflow orchestration (ds-workflow)
-      security/                      security analysis (ds-security)
-      website/                       website builder (ds-website)
-      fullstack/                     fullstack builder (ds-fullstack)
-      release/                       release and launch readiness (ds-release)
-      setup/                         setup (ds-setup)
-    workflows/                       YAML workflow definitions (e.g. idea-to-pr.yaml)
+  canonical/                         Studio rules and workflow definitions
+    workflows/                       YAML workflows (e.g. idea-to-pr.yaml)
   core/                              authority, telemetry, release, work-order, shared-intelligence
   control/                           session, research, execution models
   projections/                       API and dashboard projection surfaces
@@ -41,7 +26,7 @@ dream-studio/
   runtime/                           hooks, config, release gates
   docs/                              public product and architecture documentation
   tests/                             unit, integration, runtime, and validation tests
-  packs.yaml                         single source of truth for pack × mode matrix
+  core/config/catalog.py             optional external catalog resolver
 ```
 <!-- END DIRECTORY-TREE -->
 
@@ -61,6 +46,10 @@ Operator-local runtime state is never committed:
 ## Adapter Boundary
 
 `.claude/` describes the Claude Code adapter projection. Dream Studio supports adapter projections for other tools (Codex, Cursor, Copilot, MCP systems, shell tools). No adapter is the source of truth — `~/.dream-studio/state/studio.db` is.
+
+<!-- Reviewed 2026-12-20: canonical skill and agent source, packs.yaml, and the Claude
+marketplace plugin moved to the independent private catalog repository. Studio
+keeps optional catalog consumption but does not distribute those cards. -->
 
 <!-- Last reviewed 2026-06-13 — WO 20ead828: idea-validation mode removed from ds-domains (packs.yaml line 29); it correctly lives under ds-analyze. No directory-tree layout change. -->
 <!-- Last reviewed 2026-07-03 — WO-CI-442-FOLLOWUP (79f56243, #443): packs.yaml meta pack hook list gains on-edit-enforce and on-stop-enforce (the blocking SQLite-enforcement hooks under runtime/hooks/meta/, added by #442). No directory-tree layout change. -->

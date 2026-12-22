@@ -31,7 +31,16 @@ logger = logging.getLogger(__name__)
 WARNING_THRESHOLD = 0.70
 CRITICAL_THRESHOLD = 0.85
 
-_CANONICAL_SKILLS_ROOT = Path(__file__).parents[2] / "canonical" / "skills"
+_STUDIO_ROOT = Path(__file__).parents[2]
+
+
+def _catalog_skills_root() -> Path:
+    from core.config.catalog import content_root
+
+    catalog = content_root(_STUDIO_ROOT)
+    if catalog is None:
+        raise FileNotFoundError("agent and skill catalog is required for description comparison")
+    return catalog / "canonical" / "skills"
 
 
 @dataclass
@@ -93,6 +102,7 @@ def load_canonical_descriptions(skill_id: str | None = None) -> list[tuple[str, 
     If skill_id given, returns only that skill's rules from its rules.yml.
     Otherwise returns all canonical skill descriptions from metadata.yml.
     """
+    skills_root = _catalog_skills_root()
     results: list[tuple[str, str]] = []
 
     if skill_id:
@@ -100,7 +110,7 @@ def load_canonical_descriptions(skill_id: str | None = None) -> list[tuple[str, 
         parts = skill_id.replace("ds-", "").split(":")
         if len(parts) >= 2:
             pack, mode = parts[0], parts[1]
-            rules_path = _CANONICAL_SKILLS_ROOT / pack / "modes" / mode / "rules.yml"
+            rules_path = skills_root / pack / "modes" / mode / "rules.yml"
             if rules_path.exists():
                 try:
                     import yaml
@@ -111,12 +121,14 @@ def load_canonical_descriptions(skill_id: str | None = None) -> list[tuple[str, 
                         desc = rule.get("description", "")
                         if rule_id and desc:
                             results.append((f"{skill_id}:{rule_id}", desc))
-                except Exception:
-                    pass
+                except Exception as exc:
+                    raise ValueError(
+                        f"cannot read catalog rule descriptions: {rules_path}"
+                    ) from exc
         return results
 
     # For mode_addition: load all canonical skill descriptions
-    for meta_path in sorted(_CANONICAL_SKILLS_ROOT.rglob("metadata.yml")):
+    for meta_path in sorted(skills_root.rglob("metadata.yml")):
         try:
             import yaml
 
@@ -125,10 +137,10 @@ def load_canonical_descriptions(skill_id: str | None = None) -> list[tuple[str, 
             if not desc:
                 continue
             # Use the skill's path as the identifier
-            rel = meta_path.parent.relative_to(_CANONICAL_SKILLS_ROOT).as_posix()
+            rel = meta_path.parent.relative_to(skills_root).as_posix()
             results.append((rel, desc))
-        except Exception:
-            pass
+        except Exception as exc:
+            raise ValueError(f"cannot read catalog skill description: {meta_path}") from exc
 
     return results
 
@@ -191,13 +203,21 @@ def check_extension_description(
         )
 
     # Load comparison set
-    if ext_type == "mode_addition":
-        comparisons = load_canonical_descriptions()
-        if conn:
-            comparisons += load_active_mode_descriptions(conn)
-    else:
-        # gap_filler: within-skill only
-        comparisons = load_canonical_descriptions(skill_id)
+    try:
+        if ext_type == "mode_addition":
+            comparisons = load_canonical_descriptions()
+            if conn:
+                comparisons += load_active_mode_descriptions(conn)
+        else:
+            # gap_filler: within-skill only
+            comparisons = load_canonical_descriptions(skill_id)
+    except Exception as exc:
+        return CollisionResult(
+            status="critical",
+            extension_id=extension_id,
+            candidate_description=candidate_desc,
+            verdict_reason=f"description comparison unavailable: {exc}",
+        )
 
     # Compute pairwise scores
     worst_score = 0.0

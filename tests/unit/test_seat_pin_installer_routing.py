@@ -23,6 +23,8 @@ from integrations.installer.claude_code_installer import ClaudeCodeInstaller
 from integrations.installer.specialist_agents_codex_target import CodexAgentsInstaller
 from integrations.installer.specialist_agents_target import SpecialistAgentsInstaller
 
+pytestmark = pytest.mark.usefixtures("reviewer_catalog")
+
 _PROJECT_LANE_YAML = """
 mode: add
 lanes:
@@ -68,13 +70,14 @@ def _some_seat() -> str:
 
 
 def test_unfiltered_install_skips_a_seat_pinned_elsewhere(tmp_path):
-    seat = _some_seat()
-    expected_file = reviewer_files()[0].name
+    (tmp_path / ".ds-review-lanes.yml").write_text(_PROJECT_LANE_YAML, encoding="utf-8")
+    seat = "PCI Scope"
+    expected_file = "review-pci-scope.md"
     seat_providers.set_seat_provider(seat, provider="codex")
     installer = SpecialistAgentsInstaller("gemini_cli", project_root=tmp_path, home=tmp_path)
     result = installer.install("execute")
     assert result["skipped"] == [{"seat": seat, "file": expected_file, "pinned_to": "codex"}]
-    assert len(result["written"]) == len(reviewer_files()) - 1
+    assert result["written"] == []
     assert not (installer.target_dir / expected_file).exists()
 
 
@@ -90,12 +93,13 @@ def test_explicit_agents_request_installs_a_seat_pinned_elsewhere_anyway(tmp_pat
 
 
 def test_a_seat_pinned_to_the_same_tool_installs_normally(tmp_path):
-    seat = _some_seat()
+    (tmp_path / ".ds-review-lanes.yml").write_text(_PROJECT_LANE_YAML, encoding="utf-8")
+    seat = "PCI Scope"
     seat_providers.set_seat_provider(seat, provider="gemini_cli")
     installer = SpecialistAgentsInstaller("gemini_cli", project_root=tmp_path, home=tmp_path)
     result = installer.install("execute")
     assert result["skipped"] == []
-    assert len(result["written"]) == len(reviewer_files())
+    assert result["written"] == ["review-pci-scope.md"]
 
 
 def test_a_pinned_model_override_is_applied_not_the_files_own_alias(tmp_path):
@@ -111,20 +115,21 @@ def test_a_pinned_model_override_is_applied_not_the_files_own_alias(tmp_path):
     assert f"model: {translate_model('gemini_cli', 'opus')}" in written.read_text(encoding="utf-8")
 
 
-def test_an_unpinned_seat_installs_exactly_as_before(tmp_path):
+def test_an_unpinned_catalog_seat_requires_explicit_selection(tmp_path):
     installer = SpecialistAgentsInstaller("gemini_cli", project_root=tmp_path, home=tmp_path)
     result = installer.install("execute")
     assert result["skipped"] == []
-    assert len(result["written"]) == len(reviewer_files())
+    assert result["written"] == []
 
 
 def test_dry_run_reports_skipped_without_writing_anything(tmp_path):
-    seat = _some_seat()
+    (tmp_path / ".ds-review-lanes.yml").write_text(_PROJECT_LANE_YAML, encoding="utf-8")
+    seat = "PCI Scope"
     seat_providers.set_seat_provider(seat, provider="codex")
     installer = SpecialistAgentsInstaller("gemini_cli", project_root=tmp_path, home=tmp_path)
     result = installer.install("dry_run")
     assert result["skipped"] == [
-        {"seat": seat, "file": reviewer_files()[0].name, "pinned_to": "codex"}
+        {"seat": seat, "file": "review-pci-scope.md", "pinned_to": "codex"}
     ]
     assert not installer.target_dir.exists()
 
@@ -133,12 +138,13 @@ def test_dry_run_reports_skipped_without_writing_anything(tmp_path):
 
 
 def test_codex_installer_skips_a_seat_pinned_elsewhere(tmp_path):
-    seat = _some_seat()
+    (tmp_path / ".ds-review-lanes.yml").write_text(_PROJECT_LANE_YAML, encoding="utf-8")
+    seat = "PCI Scope"
     seat_providers.set_seat_provider(seat, provider="gemini_cli")
     installer = CodexAgentsInstaller(project_root=tmp_path, home=tmp_path)
     result = installer.install("execute")
     assert result["skipped"] == [
-        {"seat": seat, "file": reviewer_files()[0].name, "pinned_to": "gemini_cli"}
+        {"seat": seat, "file": "review-pci-scope.md", "pinned_to": "gemini_cli"}
     ]
 
 
@@ -172,11 +178,11 @@ def test_codex_installer_does_not_apply_effort_from_a_pin_for_a_different_tool(t
     assert "model_reasoning_effort" not in written.read_text(encoding="utf-8")
 
 
-def test_an_unpinned_seat_installs_on_codex_exactly_as_before(tmp_path):
+def test_an_unpinned_catalog_seat_requires_explicit_selection_on_codex(tmp_path):
     installer = CodexAgentsInstaller(project_root=tmp_path, home=tmp_path)
     result = installer.install("execute")
     assert result["skipped"] == []
-    assert len(result["written"]) == len(reviewer_files())
+    assert result["written"] == []
 
 
 # ── Claude Code's own native install path ───────────────────────────────

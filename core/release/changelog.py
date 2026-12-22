@@ -174,8 +174,8 @@ def main(argv: list[str] | None = None) -> int:
         "--apply",
         action="store_true",
         help=(
-            "Bump the release in place: write VERSION + pyproject.toml, prepend CHANGELOG.md, "
-            "and regenerate the plugin + marketplace manifests (default: print notes only)"
+            "Bump the release in place: write VERSION + pyproject.toml and prepend "
+            "CHANGELOG.md (default: print notes only)"
         ),
     )
     args = parser.parse_args(argv)
@@ -192,25 +192,7 @@ def main(argv: list[str] | None = None) -> int:
         prepend_changelog(notes, REPO_ROOT / "CHANGELOG.md")
         bump_pyproject_version(args.version, REPO_ROOT / "pyproject.toml")
         bump_version_file(args.version, REPO_ROOT / "VERSION")
-        # Regenerate the manifests so the cut release publishes the bumped plugin version
-        # (VERSION is their single source of truth). Imported lazily to keep this module's
-        # import graph light for the pure-render unit tests.
-        from integrations.marketplace.plugin_dist import build_plugin_dist
-        from integrations.marketplace.plugin_manifest import (
-            write_marketplace_manifest,
-            write_plugin_manifest,
-        )
-
-        write_plugin_manifest()
-        write_marketplace_manifest()
-        # Build the synthesized plugin artifact the marketplace git-subdir source resolves
-        # (dist/plugin). Canonical skills ship frontmatter-less; this injects the synthesized
-        # frontmatter so a github-source install gets a loadable plugin root (WO 90a13043).
-        build_plugin_dist(REPO_ROOT / "dist" / "plugin")
-        print(
-            f"Applied release {args.version} to VERSION + pyproject.toml + CHANGELOG.md, "
-            "regenerated .claude-plugin/{plugin,marketplace}.json, and built dist/plugin"
-        )
+        print(f"Applied release {args.version} to VERSION + pyproject.toml + CHANGELOG.md")
     else:
         print(notes)
     return 0

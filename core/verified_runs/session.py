@@ -30,6 +30,8 @@ from core.verified_runs.contract import (
 )
 from core.verified_runs.duplicates import DuplicateReport, Registry, check_duplicates
 from core.verified_runs.evidence import (
+    RecordRewrittenAfterPromotion,
+    record_promotion,
     EvidenceTampered,
     EvidenceStore,
     catalog_payload,
@@ -58,6 +60,7 @@ from core.verified_runs.pyfunctions import analyze_capture
 from core.verified_runs.review import ReviewView, build_view, record_review_inputs
 from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
 from core.verified_runs.verdict import (
+    Gate,
     Verdict,
     decide,
     gate_analysis,
@@ -203,7 +206,14 @@ def run_verified_task(
         target_repo, home / "runs", run_id, target_branch=spec.target_branch
     )
     store = EvidenceStore(home / "records" / run_id / "evidence.jsonl")
-    store.append("request", {"prompt": spec.request, "target_branch": workspace.target_branch})
+    store.append(
+        "request",
+        {
+            "prompt": spec.request,
+            "target_branch": workspace.target_branch,
+            "target_repo": str(workspace.target_repo),
+        },
+    )
     store.append("criteria", list(spec.criteria))
     store.append("catalog", catalog_payload(spec.catalog_versions))
     if registry is not None:
@@ -279,6 +289,8 @@ def run_verified_task(
                 for payload in props.checks:
                     store.append("check", payload)
                 extra_gaps += props.gaps
+                # Hypothesis leaves .hypothesis/ behind; the next capture must not see it.
+                restore(workspace, cap.commit)
         effectiveness = _effectiveness(contracts, report, workspace.path)
         duplicates: DuplicateReport | None = None
         if registry is not None:
@@ -291,11 +303,22 @@ def run_verified_task(
                 owner,
             )
         record = read_record(store.path)
+        checks_gate = gate_checks(record)
+        if not spec.checks and checks_gate.state != "fail":
+            # Nobody named a verification for this task (a generated property test is not one): a run with no check
+            # cannot be more than unverified. It is its own gate, outside what the agent can fix, so the task stops
+            # as unverified at once instead of spending its attempts, and the owner can still waive it.
+            checks_gate = Gate(
+                "named_check",
+                "unverified",
+                "no check was named for this task; a generated property test is not a named verification",
+                True,
+            )
         gates = [
             gate_provider(record),
             gate_tree(record, cap.tree_hash),
             gate_ignored(record),
-            gate_checks(record),
+            checks_gate,
             gate_claims(record),
             gate_analysis(changes),
             gate_duplicates(duplicates),
@@ -342,7 +365,24 @@ def run_verified_task(
         and verdict is not None
     ):
         promoted = promote(workspace, result.attempts[-1].capture, verdict.promotion_request())
-    _require_anchored(store)
+        # Written as the owner's promote writes it, so a later `promote RUN` sees this run was already promoted.
+        try:
+            record_promotion(
+                store,
+                outcome=verdict.outcome,
+                tree_hash=verdict.tree_hash,
+                commit=promoted,
+                attempt=result.attempts[-1].number,
+                waived={name: (exceptions or {})[name] for name in verdict.waived},
+            )
+        except EvidenceTampered as exc:  # the branch has moved: say so, not "nothing was promoted"
+            raise RecordRewrittenAfterPromotion(str(exc), promoted) from exc
+    try:
+        _require_anchored(store)
+    except EvidenceTampered as exc:
+        if promoted is None:
+            raise
+        raise RecordRewrittenAfterPromotion(str(exc), promoted) from exc
     record = read_record(store.path)
     # The head returned is the one this run wrote, held in memory, not whatever the file ends with now.
     return SessionResult(

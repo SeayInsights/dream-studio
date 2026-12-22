@@ -44,9 +44,6 @@ logger = logging.getLogger(__name__)
 
 ONBOARDING_TIMEOUT = int(os.environ.get("DREAM_STUDIO_CLASSIFIER_TIMEOUT", "30"))
 
-# Canonical skills root for optional SKILL.md context
-_CANONICAL_SKILLS_ROOT = Path(__file__).parents[2] / "canonical" / "skills"
-
 ONBOARDING_PROMPT_TEMPLATE = """You are writing operator-facing documentation for a developer AI tool skill.
 
 CONTEXT:
@@ -277,15 +274,14 @@ class OnboardingCompiler:
 
     def _load_skill_description(self, skill_id: str) -> str:
         """Optionally read the skill's SKILL.md for additional context."""
-        # skill_id like "ds-security:review" → canonical/skills/security/modes/review/SKILL.md
+        # The optional catalog may be absent; onboarding can still compile from the signal.
         try:
-            parts = skill_id.replace("ds-", "").split(":")
-            if len(parts) >= 2:
-                pack, mode = parts[0], parts[1]
-                skill_md = _CANONICAL_SKILLS_ROOT / pack / "modes" / mode / "SKILL.md"
-                if skill_md.exists():
-                    text = skill_md.read_text(encoding="utf-8")[:1000]
-                    return f"SKILL DOCUMENTATION (first 1000 chars):\n{text}"
+            from core.skills.invocation import load_skill_content
+
+            result = load_skill_content(specifier=skill_id, source_root=Path(__file__).parents[2])
+            if result.get("ok"):
+                text = result["skill_content"][:1000]
+                return f"SKILL DOCUMENTATION (first 1000 chars):\n{text}"
         except Exception:
             pass
         return ""
