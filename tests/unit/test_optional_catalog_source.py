@@ -7,9 +7,11 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 from core.config.catalog import content_root
 from core.skills.invocation import load_skill_content
-from core.skills.queries import _load_packs
+from core.skills.queries import _load_packs, list_skills
 
 
 def _make_content(root: Path) -> None:
@@ -44,9 +46,14 @@ def test_uses_external_catalog_when_installed(monkeypatch, tmp_path: Path) -> No
 
 
 def test_no_catalog_does_not_break_studio(monkeypatch, tmp_path: Path) -> None:
+    from integrations.compiler.claude_code import synthesize_skill_frontmatter
+
+    monkeypatch.delenv("DREAM_STUDIO_CATALOG_ROOT", raising=False)
     monkeypatch.setitem(sys.modules, "dream_catalog", None)
     assert content_root(tmp_path) is None
     assert _load_packs(tmp_path) == {}
+    assert list_skills(source_root=tmp_path) == {"ok": True, "skills": []}
+    assert synthesize_skill_frontmatter("ds-sample") is None
     result = load_skill_content(specifier="sample:check", source_root=tmp_path)
     assert result["ok"] is False
     assert "Unknown skill" in result["error"]
@@ -65,6 +72,58 @@ def test_explicit_catalog_checkout_takes_precedence(monkeypatch, tmp_path: Path)
     monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(external))
     monkeypatch.setitem(sys.modules, "dream_catalog", None)
     assert content_root(tmp_path / "studio") == external
+
+
+def test_frontmatter_uses_explicit_catalog_instead_of_studio_checkout(
+    monkeypatch, tmp_path: Path
+) -> None:
+    from integrations.compiler.claude_code import synthesize_skill_frontmatter
+
+    studio = tmp_path / "studio"
+    external = tmp_path / "external"
+    _make_content(studio)
+    _make_content(external)
+    (external / "packs.yaml").write_text(
+        "packs:\n  sample:\n    skill: ds-sample\n    description: External catalog skill\n"
+        "    modes: [check]\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(external))
+    monkeypatch.setitem(sys.modules, "dream_catalog", None)
+
+    frontmatter = synthesize_skill_frontmatter("ds-sample")
+    assert frontmatter is not None
+    assert "External catalog skill" in frontmatter
+
+
+@pytest.mark.parametrize("outside_path", ["../outside", "absolute"])
+def test_catalog_skill_path_cannot_read_outside_files(
+    monkeypatch, tmp_path: Path, outside_path: str
+) -> None:
+    from integrations.compiler.claude_code import synthesize_skill_frontmatter
+
+    external = tmp_path / "external"
+    _make_content(external)
+    outside = tmp_path / "outside"
+    outside_skill = outside / "modes" / "check"
+    outside_skill.mkdir(parents=True)
+    (outside_skill / "SKILL.md").write_text("Outside secret.\n", encoding="utf-8")
+    (outside / "metadata.yml").write_text("triggers: [outside]\n", encoding="utf-8")
+    bad_path = outside.as_posix() if outside_path == "absolute" else outside_path
+    (external / "packs.yaml").write_text(
+        "packs:\n  sample:\n    skill: ds-sample\n    description: Sample\n"
+        f"    skill_path: {bad_path}\n    modes: [check]\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(external))
+    monkeypatch.setitem(sys.modules, "dream_catalog", None)
+
+    loaded = load_skill_content(specifier="sample:check", source_root=tmp_path)
+    listed = list_skills(source_root=tmp_path)
+    assert loaded["ok"] is False and "escapes the catalog" in loaded["error"]
+    assert listed["ok"] is False and "escapes the catalog" in listed["error"]
+    with pytest.raises(ValueError, match="escapes the catalog"):
+        synthesize_skill_frontmatter("ds-sample")
 
 
 def test_explicit_catalog_checkout_must_exist(monkeypatch, tmp_path: Path) -> None:
