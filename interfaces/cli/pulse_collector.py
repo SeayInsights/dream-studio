@@ -43,7 +43,7 @@ COOLDOWN_SEC = int(os.environ.get("PULSE_COOLDOWN_SEC", "3600"))
 GH_TIMEOUT_SEC = float(os.environ.get("PULSE_GH_TIMEOUT_SEC", "4"))
 
 #: How long the storage walk may run. The pulse runs inside the UserPromptSubmit hook, which is
-#: killed at about 30 s; walking a 733,281-file, 59.8 GB home took 37.7 s (measured 2026-12-22),
+#: killed at about 30 s; walking a 733,281-file, 59.8 GB home took 37.7 s (measured 2026-12-21),
 #: so the pulse was killed every time and every prompt paid the 30 s again. The walk stops at
 #: the budget and reports that it did not finish; a runtime already over its limit is still
 #: reported, because what was counted so far is a lower bound.
@@ -728,18 +728,39 @@ def generate_pulse() -> tuple[str, dict]:
     return report, stats
 
 
-def _cooldown_active() -> bool:
-    """Return True if the last pulse ran less than PULSE_COOLDOWN_SEC ago."""
-    last = state.read_pulse()
-    ts = last.get("timestamp")
-    if not ts:
-        return False
+def _parse(ts: object) -> datetime | None:
     try:
-        last_run = datetime.fromisoformat(ts)
-        elapsed = (utcnow() - last_run).total_seconds()
-        return elapsed < COOLDOWN_SEC
+        return datetime.fromisoformat(ts) if ts else None  # type: ignore[arg-type]
     except (ValueError, TypeError):
+        return None
+
+
+def pulse_unfinished(snapshot: dict) -> bool:
+    """True when the last full run started and never wrote its result.
+
+    `timestamp` is when the data was COLLECTED and keeps that meaning; `attempted_at` is when a
+    run last STARTED (written before the slow work, see `run_pulse_check`). A finished run
+    replaces the whole snapshot and carries no `attempted_at`, so an attempt that is newer than
+    the collection, or an attempt with no collection at all, is a run that was killed or failed.
+    """
+    attempted = _parse(snapshot.get("attempted_at"))
+    if attempted is None:
         return False
+    collected = _parse(snapshot.get("timestamp"))
+    return collected is None or attempted > collected
+
+
+def _cooldown_active() -> bool:
+    """Return True if a full pulse STARTED less than PULSE_COOLDOWN_SEC ago.
+
+    Counts an attempt as well as a collection: a run that was killed part-way is still a run the
+    next prompt must not repeat at once.
+    """
+    last = state.read_pulse()
+    stamps = [t for t in (_parse(last.get("timestamp")), _parse(last.get("attempted_at"))) if t]
+    if not stamps:
+        return False
+    return (utcnow() - max(stamps)).total_seconds() < COOLDOWN_SEC
 
 
 def run_pulse_check() -> None:
@@ -754,9 +775,29 @@ def run_pulse_check() -> None:
     if _cooldown_active():
         # Return cached pulse data instead of re-running checks
         cached = state.read_pulse()
+        unfinished = pulse_unfinished(cached)
+        if unfinished and not cached.get("timestamp"):
+            # Nothing was ever collected. Printing a verdict and zero counts here would be a
+            # measurement nobody made (the original storage blind spot, in a new place).
+            print(
+                f"\n[dream-studio] Pulse: the last run did not finish (started "
+                f"{cached.get('attempted_at')}), and no earlier pulse exists, so nothing "
+                f"has been measured: no health verdict and no branch, PR or storage figures. "
+                f"It runs again after the cooldown; `ds pulse --refresh` runs it now.\n",
+                file=sys.stderr,
+                flush=True,
+            )
+            print(json.dumps({"status": "ok", "hook": "on-pulse", "cached": True, "unfinished": True}), file=sys.stderr)
+            return
+        headline = (
+            f"Pulse: the last run did not finish (started {cached.get('attempted_at')}); "
+            f"showing the last completed result, collected {cached.get('timestamp')}"
+            if unfinished
+            else "Pulse check complete (cached)"
+        )
 
         print(
-            f"\n[dream-studio] Pulse check complete (cached) — {cached.get('health', 'UNKNOWN')}\n"
+            f"\n[dream-studio] {headline} — {cached.get('health', 'UNKNOWN')}\n"
             f"  -> Stale branches: {cached.get('stale_branches', 0)}\n"
             f"  -> Overdue milestones: {cached.get('overdue_milestones', 0)}\n"
             f"  -> Open PRs: {cached.get('open_prs', 0)}\n"
@@ -779,16 +820,19 @@ def run_pulse_check() -> None:
         # payload is status, not a hook directive, and it is already persisted to
         # the authority, so it has no claim on the directive channel.
         print(
-            json.dumps({"status": "ok", "hook": "on-pulse", **cached, "cached": True}),
+            json.dumps({"status": "ok", "hook": "on-pulse", **cached, "cached": True, "unfinished": unfinished}),
             file=sys.stderr,
         )
         return
     # START THE COOLDOWN BEFORE THE WORK, NOT AFTER IT. This runs inside a hook that is killed
     # at a time limit; a run killed before the snapshot below left no record, so the cooldown
     # never began and the next prompt ran the whole pulse again, and was killed again (1,064
-    # killed runs, 2026-12-15 to 2026-12-22). The stamp keeps the last full result and is
-    # replaced by the real one when the run finishes.
-    state.write_pulse({**state.read_pulse(), "timestamp": utcnow().isoformat(), "completed": False})
+    # killed runs, 2026-12-15 to 2026-12-21). The stamp is `attempted_at` ONLY: `timestamp` stays
+    # "when the data was collected", so `ds pulse` and the cached line cannot show old figures as
+    # fresh. A finished run replaces the whole snapshot (no `attempted_at`); a run that did not
+    # finish is `pulse_unfinished`. An ordinary exception out of the pulse now holds the cooldown
+    # as well, where it used to retry on the next prompt.
+    state.write_pulse({**state.read_pulse(), "attempted_at": utcnow().isoformat()})
     imported = _import_and_rotate_buffer()
     report, stats = generate_pulse()
 
