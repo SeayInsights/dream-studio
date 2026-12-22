@@ -22,6 +22,7 @@ from pathlib import Path
 
 from core.verified_runs.check_runner import ENV_NAMES, pytest_argv
 from core.verified_runs.proc import run_bounded
+from core.verified_runs.providers.base import PROVIDER_ENV
 
 _BIN = {
     ast.Add: ast.Sub,
@@ -159,7 +160,14 @@ class Effectiveness:
 
 def _run_tests(root: Path, test_ids: list[str], timeout_s: float) -> tuple[bool, int | None]:
     env = {n: os.environ[n] for n in ENV_NAMES if n in os.environ}
-    env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", "PYTHONPATH": str(root)})
+    env.update(
+        {
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "PYTHONUTF8": "1",
+            "PYTHONPATH": str(root),
+            PROVIDER_ENV: "1",  # this runs provider-written tests: the owner commands must refuse it
+        }
+    )
     ran = run_bounded(pytest_argv(*test_ids), root, env, timeout_s)
     return ran.timed_out, ran.exit_code
 

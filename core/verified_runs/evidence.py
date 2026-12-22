@@ -221,6 +221,45 @@ class EvidenceStore:
             os.fsync(handle.fileno())
 
 
+def record_promotion(
+    store: EvidenceStore,
+    *,
+    outcome: str,
+    tree_hash: str,
+    commit: str,
+    attempt: int,
+    waived: dict[str, Any],
+) -> dict[str, Any]:
+    """Write that the target branch moved, and (first, as their own entries) each owner exception it relied on.
+
+    ``waived`` maps a gate name to the approval that waived it. Only the approval's subject hash, issue time and approver
+    are kept, never its MAC. Used by the owner's ``promote`` and by a session that promotes as it ends, so a run is
+    recorded as promoted whichever way it was.
+    """
+    for name, approval in waived.items():
+        store.append(
+            "exception",
+            {
+                "gate": name,
+                "attempt": attempt,
+                "tree_hash": tree_hash,
+                "subject_hash": approval.subject_hash,
+                "issued_at": approval.issued_at,
+                "approver": approval.approver,
+            },
+        )
+    return store.append(
+        "promotion",
+        {
+            "result": "promoted",
+            "outcome": outcome,
+            "commit": commit,
+            "tree_hash": tree_hash,
+            "cites_exceptions": list(waived),
+        },
+    )
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:

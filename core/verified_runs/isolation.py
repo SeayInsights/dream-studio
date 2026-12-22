@@ -233,6 +233,18 @@ def restore(workspace: RunWorkspace, commit: str) -> None:
     _git(ws, *safe, "clean", "-ffdxq")
 
 
+def _occupied(root: Path, rel: str) -> bool:
+    """True when adding ``rel`` under ``root`` would overwrite something there: the path itself, or a file where a
+    folder would have to go."""
+    if (root / rel).exists() or (root / rel).is_symlink():
+        return True
+    return any(
+        (root / parent).exists() and not (root / parent).is_dir()
+        for parent in Path(rel).parents
+        if str(parent) != "."
+    )
+
+
 def _worktree_holding(repo: Path, ref: str) -> Path | None:
     """The working directory (the main checkout or a linked worktree) that has ``ref`` checked out, if any."""
     listing = _git(repo, "worktree", "list", "--porcelain").stdout
@@ -286,10 +298,11 @@ def promote(workspace: RunWorkspace, cap: Capture, request: PromotionRequest) ->
                 "the checkout that has the target branch has uncommitted changes; promotion will not touch them"
             )
         # `status` does not list a file git ignores or excludes locally. A path the run adds would overwrite it.
+        # -z: no quoting of unusual names. --no-renames: a rename onto a path is an add of that path.
         added = _git(
-            holder, "diff", "--name-only", "--diff-filter=A", tip, cap.commit
-        ).stdout.split("\n")
-        shadowed = [rel for rel in added if rel and (holder / rel).exists()]
+            holder, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", tip, cap.commit
+        ).stdout.split("\0")
+        shadowed = [rel for rel in added if rel and _occupied(holder, rel)]
         if shadowed:
             raise PromotionRefused(
                 "the checkout that has the target branch holds files git does not list that the run adds, so "

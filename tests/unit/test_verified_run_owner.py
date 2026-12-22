@@ -199,18 +199,30 @@ def test_every_process_studio_starts_for_a_run_carries_the_marker_the_owner_comm
 # ---- promote -------------------------------------------------------------------------------------------------------
 
 
-def test_promote_refuses_an_unverified_run_and_records_the_refusal_without_moving_the_target(
-    tmp_path,
-):
-    target, home, _ = run(tmp_path)
+def refusals(home: Path, run_id: str = "r1") -> list[dict]:
+    """The owner actions that were refused, kept beside the record and outside its hash chain."""
+    log = record_path(home, run_id).with_name("owner-actions.jsonl")
+    if not log.is_file():
+        return []
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+
+def test_promote_refuses_an_unverified_run_and_logs_the_refusal_outside_the_chain(tmp_path):
+    target, home, result = run(tmp_path)
     before = tip(target)
+    head_before = read_record(record_path(home, "r1")).chain.head
     with pytest.raises(OwnerActionRefused, match="UNVERIFIED") as raised:
         promote_recorded(home, "r1", confirmed=True)
     assert "duplicates" in str(raised.value)
     assert tip(target) == before
     record = read_record(record_path(home, "r1"))
     assert record.status == "complete"
-    assert [p["result"] for p in record.payloads("promotion")] == ["refused"]
+    # D5: the refusal did not move the head the owner anchored, so `--anchor` still verifies.
+    assert record.chain.head == head_before == result.head
+    assert record.payloads("promotion") == []
+    assert [(r["action"], r["result"], r["outcome"]) for r in refusals(home)] == [
+        ("promote", "refused", "UNVERIFIED")
+    ]
 
 
 def test_an_approved_exception_gives_pass_by_exception_and_the_record_cites_it(tmp_path):
@@ -337,7 +349,7 @@ def test_a_rewritten_record_is_caught_by_the_anchor_the_run_printed(tmp_path):
         promote_recorded(home, "r1", confirmed=True, anchor=anchor)
 
 
-def test_promote_refuses_when_the_target_moved_and_says_so_in_the_record(tmp_path):
+def test_promote_refuses_when_the_target_moved_and_says_so_in_the_refusal_log(tmp_path):
     target, home, _ = run(tmp_path, registry=True)
     (target / "other.txt").write_text("y\n", encoding="utf-8")
     git(target, "add", "-A")
@@ -346,7 +358,8 @@ def test_promote_refuses_when_the_target_moved_and_says_so_in_the_record(tmp_pat
     with pytest.raises(OwnerActionRefused, match="moved"):
         promote_recorded(home, "r1", confirmed=True)
     assert tip(target) == moved
-    assert read_record(record_path(home, "r1")).payloads("promotion")[-1]["result"] == "refused"
+    assert [r["result"] for r in refusals(home)] == ["refused"]
+    assert read_record(record_path(home, "r1")).payloads("promotion") == []
 
 
 def test_promote_refuses_a_run_whose_workspace_marker_is_gone(tmp_path):

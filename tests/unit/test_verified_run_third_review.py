@@ -318,8 +318,9 @@ def test_a_run_with_no_named_check_is_unverified_even_when_a_generated_property_
     )
     recorded = [c for c in read_record(result.record_path).payloads("check") if c["passed"]]
     assert recorded and recorded[0]["kind"] == "generated_property"
-    checks = next(g for g in result.verdict.gates if g.name == "checks")
-    assert checks.state == "unverified" and "no check was named" in checks.detail
+    named = next(g for g in result.verdict.gates if g.name == "named_check")
+    assert named.state == "unverified" and "no check was named" in named.detail
+    assert result.task.stop == "not_retriable" and len(result.task.attempts) == 1
     assert result.verdict.outcome == "UNVERIFIED" and result.promoted_commit is None
     assert tip(target) == before
 
@@ -335,7 +336,7 @@ def test_the_owner_command_does_not_lift_the_no_named_check_hold_when_it_recompu
         run_id="r1",
     )
     before = tip(target)
-    with pytest.raises(OwnerActionRefused, match="checks"):
+    with pytest.raises(OwnerActionRefused, match="named_check"):
         promote_recorded(tmp_path / "home", "r1", confirmed=True)
     assert tip(target) == before
 

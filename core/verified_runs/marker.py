@@ -65,10 +65,21 @@ def _branch_of(path: Path) -> str | None:
     return text.removeprefix(prefix) if text.startswith(prefix) else None
 
 
+def _checkout_root(path: Path) -> Path:
+    """The folder that holds the ``.git`` this path is inside, or the path itself when there is none."""
+    for candidate in (path, *path.parents):
+        if (candidate / ".git").exists():
+            return candidate
+    return path
+
+
 def read_marker(workspace_path: Path) -> MarkerReading:
+    """The answer for the checkout ``workspace_path`` is in: a relative path, ``.``, or a sub-folder of a run is read
+    as the run it belongs to."""
     path = Path(workspace_path)
     if not path.is_dir():
         raise NotADirectoryError(f"{path} is not a directory")
+    path = _checkout_root(path.resolve())
     try:
         branch = _branch_of(path)
     except (OSError, ValueError) as exc:
