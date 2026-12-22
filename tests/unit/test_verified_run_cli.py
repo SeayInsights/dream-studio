@@ -117,6 +117,7 @@ def test_capabilities_say_what_the_interface_does_and_does_not_need_and_touch_no
         "approve",
         "promote",
         "marker",
+        "serve",
     }
     assert {"Dream Command", "the agent and skill catalog", "any Claude hook"} <= set(
         data["standalone"]["does_not_require"]
