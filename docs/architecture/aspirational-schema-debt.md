@@ -21,6 +21,12 @@ because SQLite and Python both allow forward references that compile successfull
 but fail at runtime. Findings here feed directly into 18.4.6 (Aspirational Schema
 Audit).
 
+**Verified-run registry (2026-12-22):** `core/verified_runs/duplicates.py`
+creates `functions` and `meta` in a separate, on-demand SQLite file. They are
+registered in `_PYTHON_OWNED_TABLES` so the staleness guard recognizes their
+Python-owned DDL. They are not `studio.db` tables and need no Studio migration.
+The audit reports no new high or medium schema debt from this registry.
+
 **Pattern name:** "Aspirational Schemas Surface Late" — schema references compile
 without error but fail at runtime. Two directions:
 
