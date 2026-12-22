@@ -49,6 +49,16 @@ def _amount(text: str) -> float:
     return value
 
 
+def _port(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("port must be a whole number") from None
+    if not 1 <= value <= 65535:
+        raise argparse.ArgumentTypeError("port must be from 1 through 65535")
+    return value
+
+
 def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     cmd = subcommands.add_parser(
         "verified-run",
@@ -58,6 +68,9 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
                      help="Major JSON interface version required by this caller")
     sub = cmd.add_subparsers(dest="verified_run_command", required=True)
     sub.add_parser("capabilities", help="What this interface provides and does not need (JSON)")
+    serve = sub.add_parser("serve", help="Serve the authenticated local HTTP run API")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=_port, default=8774)
 
     start = sub.add_parser("start", help="Run one task and print its review")
     start.add_argument("--repo", required=True, help="The git checkout the task is for")
@@ -162,7 +175,7 @@ def capabilities() -> dict[str, Any]:
     return {
         "interface": "ds verified-run",
         "interface_version": INTERFACE_VERSION,
-        "commands": ["capabilities", "start", "list", "show", "approve", "promote", "marker"],
+        "commands": ["capabilities", "start", "list", "show", "approve", "promote", "marker", "serve"],
         "not_yet_implemented": ["duplicate-override approval (Python API only)"],
         "providers": PROVIDERS,
         "providers_not_implemented": NOT_IMPLEMENTED,
@@ -464,6 +477,15 @@ def dispatch(
         return 2
     if command == "capabilities":
         _print_json("capabilities", data=capabilities())
+        return 0
+    if command == "serve":
+        import uvicorn
+
+        from integrations.mcp.auth import ensure_token
+        from integrations.run_api.app import build_app
+
+        ensure_token(dream_studio_home)
+        uvicorn.run(build_app(dream_studio_home=dream_studio_home), host=args.host, port=args.port)
         return 0
     if command == "marker":
         return _marker(args)

@@ -186,10 +186,10 @@ def test_owner_endpoints_refuse_unknown_runs_even_with_owner_scope(tmp_path):
 
 def test_auth_is_checked_before_body_and_bad_json_has_api_envelope(tmp_path):
     client, home = _client(tmp_path)
-    anonymous = client.post("/api/v1/runs", data="{")
+    anonymous = client.post("/api/v1/runs", content="{")
     assert anonymous.status_code == 401
     token = auth.add_client("worker", capabilities=["verified_run:start"], dream_studio_home=home)
-    malformed = client.post("/api/v1/runs", headers=_bearer(token), data="{")
+    malformed = client.post("/api/v1/runs", headers=_bearer(token), content="{")
     assert malformed.status_code == 400
     assert malformed.json()["error"]["code"] == "invalid_json"
 
@@ -207,12 +207,18 @@ def test_invalid_query_and_unknown_route_use_api_envelope(tmp_path):
 def test_owner_actions_reject_unknown_flags_and_malformed_anchor(tmp_path):
     client, home = _client(tmp_path)
     token = auth.add_client(
-        "owner", capabilities=["verified_run:approve", "verified_run:promote"], dream_studio_home=home
+        "owner",
+        capabilities=["verified_run:approve", "verified_run:promote"],
+        dream_studio_home=home,
     )
     headers = _bearer(token)
-    forced = client.post("/api/v1/runs/r1/promote", headers=headers,
-                         json={"confirmed": True, "force": True})
-    malformed = client.post("/api/v1/runs/r1/approve", headers=headers,
-                            json={"gate": "duplicates", "confirmed": True, "anchor": {}})
+    forced = client.post(
+        "/api/v1/runs/r1/promote", headers=headers, json={"confirmed": True, "force": True}
+    )
+    malformed = client.post(
+        "/api/v1/runs/r1/approve",
+        headers=headers,
+        json={"gate": "duplicates", "confirmed": True, "anchor": {}},
+    )
     assert forced.status_code == malformed.status_code == 422
     assert forced.json()["error"]["code"] == "invalid_request"
