@@ -1,0 +1,271 @@
+"""Run provider-written checks in a disposable container with no host mounts.
+
+The Docker daemon is a trusted local prerequisite. Failure to create or inspect the
+container is a failed verification, never a reason to execute the check on the host.
+"""
+
+from __future__ import annotations
+
+import re
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Mapping, Sequence
+
+from core.verified_runs.proc import BoundedRun, run_bounded
+
+DEFAULT_IMAGE = "dream-studio/verified-check:py312-v1"
+_CONTAINER_ID = re.compile(r"^[a-f0-9]{12,64}$")
+_IMAGE_ID = re.compile(r"^sha256:[a-f0-9]{64}$")
+_LOG = logging.getLogger(__name__)
+
+
+class IsolationUnavailable(RuntimeError):
+    """The check could not be run behind the required boundary."""
+
+
+@dataclass(frozen=True)
+class IsolatedRun:
+    exit_code: int | None
+    timed_out: bool
+    output_tail: str
+    output_chars: int
+    duration_s: float
+    isolation: str = "docker-no-mount"
+
+
+def _docker(*args: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
+    try:
+        result = subprocess.run(
+            ["docker", *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise IsolationUnavailable(f"Docker could not run: {exc}") from exc
+    if result.returncode:
+        raise IsolationUnavailable(
+            f"Docker {args[0]} failed: {(result.stderr or result.stdout).strip()[-500:]}"
+        )
+    return result
+
+
+def _container_argv(argv: Sequence[str]) -> list[str]:
+    if not argv:
+        raise IsolationUnavailable("an empty check command cannot run")
+    out = list(argv)
+    executable = out[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
+    if (
+        executable in {"python", "python.exe", "python3", "python3.exe", "py", "py.exe"}
+        or out[0] == sys.executable
+    ):
+        out[0] = "python"
+    elif executable in {"pytest", "pytest.exe", "py.test", "py.test.exe"}:
+        out[0:1] = ["python", "-m", "pytest"]
+    elif Path(out[0]).is_absolute():
+        raise IsolationUnavailable(f"host executable is not available in the container: {out[0]}")
+    return out
+
+
+def _ensure_image(image: str) -> None:
+    if image != DEFAULT_IMAGE:
+        _docker("image", "inspect", image)
+        return
+    try:
+        inspected = subprocess.run(
+            ["docker", "image", "inspect", image], capture_output=True, timeout=30
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise IsolationUnavailable(f"Docker image lookup failed: {exc}") from exc
+    if inspected.returncode == 0:
+        return
+    dockerfile = Path(__file__).with_name("Dockerfile.check").read_text(encoding="utf-8")
+    try:
+        built = subprocess.run(
+            ["docker", "build", "--pull=false", "-t", image, "-"],
+            input=dockerfile,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=600,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise IsolationUnavailable(f"default verification image could not be built: {exc}") from exc
+    if built.returncode:
+        raise IsolationUnavailable(
+            "default verification image build failed: " + (built.stderr or built.stdout)[-500:]
+        )
+
+
+def run_isolated(
+    source: Path,
+    argv: Sequence[str],
+    *,
+    image: str = DEFAULT_IMAGE,
+    timeout_s: float = 300,
+    extra_files: Mapping[Path, str] | None = None,
+    max_output: int = 4000,
+) -> IsolatedRun:
+    """Copy a snapshot into a no-network, read-only, non-root container and run a check.
+
+    ``extra_files`` maps owner-generated tests to absolute container paths. Only the
+    harness should supply it. Source files are copied, never bind mounted.
+    """
+    if not source.is_dir():
+        raise IsolationUnavailable(f"check source is not a directory: {source}")
+    if not image or image.startswith("-") or any(c.isspace() for c in image):
+        raise IsolationUnavailable("invalid verification image")
+    _ensure_image(image)
+    command = _container_argv(argv)
+    started = time.monotonic()
+    container = ""
+    staging = ""
+    snapshot_image = ""
+    snapshot_dir: tempfile.TemporaryDirectory[str] | None = None
+    try:
+        snapshot_dir = tempfile.TemporaryDirectory(prefix="studio-check-snapshot-")
+        snapshot = Path(snapshot_dir.name) / "workspace"
+        for candidate in source.rglob("*"):
+            if candidate.is_symlink() or (
+                hasattr(candidate, "is_junction") and candidate.is_junction()
+            ):
+                raise IsolationUnavailable(
+                    f"verification source contains a link: {candidate.relative_to(source)}"
+                )
+        shutil.copytree(
+            source,
+            snapshot,
+            ignore=shutil.ignore_patterns(
+                ".git", "__pycache__", ".pytest_cache", ".hypothesis", ".dream-studio"
+            ),
+        )
+        prepared = _docker("create", "--workdir", "/workspace", image, "true", timeout=60)
+        staging = prepared.stdout.strip()
+        if not _CONTAINER_ID.fullmatch(staging):
+            raise IsolationUnavailable("Docker returned an invalid staging identifier")
+        _docker("cp", str(snapshot) + "/.", f"{staging}:/workspace", timeout=120)
+        for host, target in (extra_files or {}).items():
+            if (
+                not host.is_file()
+                or not target.startswith("/workspace/")
+                or ".." in Path(target).parts
+            ):
+                raise IsolationUnavailable(
+                    "an extra verification file has an invalid source or target"
+                )
+            _docker("cp", str(host), f"{staging}:{target}", timeout=30)
+        snapshot_image = _docker("commit", staging, timeout=120).stdout.strip()
+        if not _IMAGE_ID.fullmatch(snapshot_image):
+            raise IsolationUnavailable("Docker returned an invalid snapshot image identifier")
+        _docker("rm", "--force", staging)
+        staging = ""
+        created = _docker(
+            "create",
+            "--network",
+            "none",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--pids-limit",
+            "128",
+            "--memory",
+            "1g",
+            "--cpus",
+            "2",
+            "--user",
+            "65534:65534",
+            "--workdir",
+            "/workspace",
+            "--env",
+            "HOME=/tmp",
+            "--env",
+            "PYTHONPATH=/workspace",
+            "--env",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "--tmpfs",
+            "/tmp:rw,nosuid,nodev,size=64m",
+            snapshot_image,
+            *command,
+            timeout=60,
+        )
+        container = created.stdout.strip()
+        if not _CONTAINER_ID.fullmatch(container):
+            raise IsolationUnavailable("Docker returned an invalid container identifier")
+        configured = _docker("inspect", "--format", "{{json .}}", container)
+        try:
+            details = json.loads(configured.stdout)
+            host = details["HostConfig"]
+            secure = (
+                host["NetworkMode"] == "none"
+                and host["ReadonlyRootfs"] is True
+                and not host.get("Binds")
+                and not host.get("Mounts")
+                and "ALL" in host.get("CapDrop", [])
+                and "no-new-privileges" in host.get("SecurityOpt", [])
+                and details["Config"]["User"] == "65534:65534"
+            )
+        except (KeyError, TypeError, ValueError):
+            secure = False
+        if not secure:
+            raise IsolationUnavailable("Docker did not apply the required check boundary")
+        ran: BoundedRun = run_bounded(
+            ["docker", "start", "--attach", container],
+            source,
+            {"PATH": os.environ.get("PATH", "")},
+            timeout_s,
+            max_output=max_output,
+        )
+        if ran.timed_out:
+            return IsolatedRun(
+                None, True, ran.output_tail, ran.output_chars, round(time.monotonic() - started, 3)
+            )
+        inspected = _docker("inspect", "--format", "{{.State.ExitCode}}", container)
+        try:
+            exit_code = int(inspected.stdout.strip())
+        except ValueError as exc:
+            raise IsolationUnavailable("Docker did not report the check exit code") from exc
+        return IsolatedRun(
+            exit_code,
+            False,
+            ran.output_tail,
+            ran.output_chars,
+            round(time.monotonic() - started, 3),
+        )
+    except OSError as exc:
+        raise IsolationUnavailable(f"the isolated check could not start: {exc}") from exc
+    finally:
+        for candidate in (container, staging):
+            if not candidate or not _CONTAINER_ID.fullmatch(candidate):
+                continue
+            try:
+                removed = subprocess.run(
+                    ["docker", "rm", "--force", candidate], capture_output=True, timeout=30
+                )
+                if removed.returncode:
+                    _LOG.warning("Docker container cleanup failed for %s", candidate)
+            except (OSError, subprocess.SubprocessError) as exc:
+                _LOG.warning("Docker container cleanup failed for %s: %s", candidate, exc)
+        if snapshot_image and _IMAGE_ID.fullmatch(snapshot_image):
+            try:
+                removed = subprocess.run(
+                    ["docker", "image", "rm", snapshot_image], capture_output=True, timeout=30
+                )
+                if removed.returncode:
+                    _LOG.warning("Docker image cleanup failed for %s", snapshot_image)
+            except (OSError, subprocess.SubprocessError) as exc:
+                _LOG.warning("Docker image cleanup failed for %s: %s", snapshot_image, exc)
+        if snapshot_dir is not None:
+            snapshot_dir.cleanup()

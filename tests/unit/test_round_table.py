@@ -1214,7 +1214,109 @@ _PATTERN_EXAMPLES: dict[str, tuple[str, str]] = {
     # exports), neither of which is the governance surface this lane means.
     "canonical/**": ("canonical/rules.yml", "tests/unit/canonical/test_types.py"),
     "**/*.md": ("AGENTS.md", "core/gates/round_table.py"),
+    ".github/actions/**": (".github/actions/setup/action.yml", ".github/workflows/ci.yml"),
+    ".gitlab-ci.yml": (".gitlab-ci.yml", "docs/gitlab-ci.yml"),
+    ".circleci/**": (".circleci/config.yml", ".github/workflows/ci.yml"),
+    "azure-pipelines*.yml": ("azure-pipelines-prod.yml", "docs/azure-pipelines.md"),
+    "/Jenkinsfile*": ("Jenkinsfile.prod", "docs/Jenkinsfile.md"),
+    "**/*oidc*": ("core/auth/oidc_client.py", "core/auth/session.py"),
+    "**/*trust*": ("infra/trust-policy.json", "infra/access-policy.json"),
+    "**/*token*": ("core/auth/token_store.py", "core/auth/session.py"),
+    "**/*key*": ("core/security/api_keys.py", "core/security/session.py"),
+    "**/*session*": ("core/security/session.py", "core/security/api_keys.py"),
+    "**/.env*": (".env.example", "docs/environment.md"),
+    "**/*compose*": ("docker-compose.yml", "Dockerfile"),
+    "**/auth/**": ("core/auth/session.py", "core/gates/round_table.py"),
+    "**/*.py": ("core/gates/round_table.py", "core/gates/round_table.md"),
+    "**/*.go": ("tools/cmd/main.go", "tools/cmd/main.py"),
+    "**/*.sh": ("scripts/install.sh", "scripts/install.ps1"),
+    "**/*.ps1": ("scripts/install.ps1", "scripts/install.sh"),
+    "**/*rule*": ("config/deny_rules.yaml", "config/limits.yaml"),
+    "**/*deny*": ("config/deny_rules.yaml", "config/allow_rules.yaml"),
+    "**/*policy*": ("policy/deny.json", "config/limits.yaml"),
+    "**/*.rego": ("policy/allow.rego", "policy/allow.json"),
+    "**/*role*": ("core/security/roles.py", "core/security/session.py"),
+    "**/*permission*": ("core/security/permissions.py", "core/security/session.py"),
+    "**/*audit*": ("core/events/audit_log.py", "core/events/round_table.py"),
+    "**/*logging*": ("core/observability/logging_config.py", "core/observability/metrics.py"),
 }
+
+
+def test_incident_lanes_are_registered_under_existing_seats():
+    lanes = {lane["id"]: lane for lane in round_table._lanes()}
+    expected = {
+        "untrusted-code-with-credentials": "Access and reach",
+        "credential-lifetime-and-blast-radius": "Access and reach",
+        "input-reaching-a-dangerous-call": "Boundary semantics",
+        "a-check-that-fails-open": "Boundary semantics",
+        "misuse-that-leaves-no-record": "Boundary semantics",
+    }
+    for lane_id, seat in expected.items():
+        lane = lanes[lane_id]
+        assert lane["seat"] == seat
+        assert lane["judgment"] is True
+        assert lane["scope"]
+        assert lane["method_requirements"]
+        precedent = lane["precedent"].lower()
+        assert "process draft" in precedent
+        assert any(
+            marker in precedent
+            for marker in (
+                "not been checked",
+                "not verified",
+                "external",
+                "not been independently checked",
+            )
+        )
+
+
+def test_incident_lanes_fire_only_for_relevant_changes():
+    relevant = {
+        "untrusted-code-with-credentials": ".github/workflows/ci.yml",
+        "credential-lifetime-and-blast-radius": "core/auth/token_store.py",
+        "input-reaching-a-dangerous-call": "core/work_orders/project_roots.py",
+        "a-check-that-fails-open": "core/work_orders/project_roots.py",
+        "misuse-that-leaves-no-record": "core/events/audit_log.py",
+    }
+    for lane_id, path in relevant.items():
+        report = round_table.convene(run_detectors=False, paths=[path])
+        assert lane_id in {lane["lane"] for lane in report["lanes"]}, lane_id
+
+    unrelated = round_table.convene(
+        run_detectors=False, paths=["projections/frontend/static/dashboard.css"]
+    )
+    selected = {lane["lane"] for lane in unrelated["lanes"]}
+    assert not selected.intersection(relevant)
+
+
+def test_incident_lanes_cover_policy_credentials_and_other_ci_runners():
+    expected = {
+        "config/deny_rules.yaml": {"a-check-that-fails-open"},
+        "policy/deny.json": {"a-check-that-fails-open"},
+        "policy/allow.rego": {"a-check-that-fails-open"},
+        "core/security/api_keys.py": {
+            "credential-lifetime-and-blast-radius",
+            "misuse-that-leaves-no-record",
+        },
+        "core/security/session.py": {
+            "credential-lifetime-and-blast-radius",
+            "misuse-that-leaves-no-record",
+        },
+        ".env.example": {
+            "credential-lifetime-and-blast-radius",
+            "misuse-that-leaves-no-record",
+        },
+        "docker-compose.yml": {
+            "credential-lifetime-and-blast-radius",
+            "misuse-that-leaves-no-record",
+        },
+        ".gitlab-ci.yml": {"untrusted-code-with-credentials"},
+        "Jenkinsfile": {"untrusted-code-with-credentials"},
+        "infra/trust-policy.json": {"untrusted-code-with-credentials"},
+    }
+    for path, lanes in expected.items():
+        report = round_table.convene(run_detectors=False, paths=[path])
+        assert lanes <= {lane["lane"] for lane in report["lanes"]}, path
 
 
 def test_every_real_lane_pattern_has_worked_examples():

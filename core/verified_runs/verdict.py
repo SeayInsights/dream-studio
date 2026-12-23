@@ -171,6 +171,19 @@ def gate_checks(record: RunRecord) -> Gate:
     return Gate("checks", "pass", f"{len(checks)} check(s) passed on this tree")
 
 
+def gate_check_isolation(record: RunRecord) -> Gate:
+    """No run may be admitted on results from provider code executed on the owner host."""
+    checks = [c for c in record.payloads("check") if c.get("tree_hash") == record.tree_hash]
+    if not checks:
+        return Gate("check_isolation", "unverified", "no isolated verification was recorded")
+    unsafe = [
+        c.get("check_id", "unknown") for c in checks if c.get("isolation") != "docker-no-mount"
+    ]
+    if unsafe:
+        return Gate("check_isolation", "fail", "unisolated checks: " + ", ".join(unsafe))
+    return Gate("check_isolation", "pass", "all checks ran without host mounts or network")
+
+
 def gate_claims(record: RunRecord) -> Gate:
     results = evaluate_claims(record)
     if not results:
@@ -275,6 +288,14 @@ def gate_contracts(report: ContractReport | None, extra: Iterable[Gap] = ()) -> 
 def gate_effectiveness(results: Iterable[Effectiveness]) -> Gate:
     """A mapped test counts only if it failed on a deliberately broken version of its function."""
     results = list(results)
+    unavailable = [r for r in results if r.status == "isolation_unavailable"]
+    if unavailable:
+        return Gate(
+            "test_effectiveness",
+            "fail",
+            "isolated mutation checks could not run: "
+            + "; ".join(f"{r.function} ({r.detail})" for r in unavailable),
+        )
     broken = [r for r in results if r.status == "baseline_failed"]
     if broken:
         return Gate(

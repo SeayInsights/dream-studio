@@ -101,6 +101,17 @@ def start_work_order(
         if _refusal:
             return {"ok": False, "error": _refusal, "status": _current}
 
+        from .feature_review_process import brief_refusal
+        from .start_shared import _require_db as _brief_db
+
+        _missing_feature_brief = brief_refusal(
+            work_order_id,
+            brief_data.get("description"),
+            db_path=_brief_db(source_root, dream_studio_home),
+        )
+        if _missing_feature_brief:
+            return {"ok": False, "error": _missing_feature_brief, "work_order_id": work_order_id}
+
     if brief_data.get("brief_warning") and not accept_no_brief:
         return {
             "ok": False,

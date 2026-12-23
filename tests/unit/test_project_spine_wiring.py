@@ -131,7 +131,7 @@ def test_get_active_project_id_returns_none_when_db_missing(tmp_path):
     assert get_active_project_id(tmp_path / "no-such.db") is None
 
 
-def test_get_active_project_id_returns_most_recent_when_multiple_active(tmp_path):
+def test_get_active_project_id_returns_none_when_several_are_active(tmp_path):
     from emitters.claude_code.project import get_active_project_id
     import sqlite3 as _sqlite3
 
@@ -151,7 +151,7 @@ def test_get_active_project_id_returns_most_recent_when_multiple_active(tmp_path
     )
     conn.commit()
     conn.close()
-    assert get_active_project_id(db_path) == pid_new
+    assert get_active_project_id(db_path) is None
 
 
 # ── emitter project_id wiring ─────────────────────────────────────────────────

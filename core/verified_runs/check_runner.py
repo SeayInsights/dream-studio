@@ -3,10 +3,9 @@
 Dream Studio runs the checks; the provider does not. A check runs in the run's own clone, at the tree that was captured,
 and its result is bound to that tree hash so a result for one tree cannot support a claim about another.
 
-WHAT THIS DOES NOT CONTAIN. A check executes test code, and in a Studio-managed run that code was written by the
-provider. This module runs it on the machine with an allow-listed environment and a timeout, and with no sandbox: no
-network cut, no filesystem limit. Every result says ``isolation: none``. The review lanes run in a container built from
-the commit (``core/gates/lane_sandbox.py``); running checks that way is the sandboxed option and is not wired here.
+Studio-managed calls use a disposable Docker snapshot with no host mounts or network.
+Direct legacy calls can still select the host runner for diagnostic use, and record
+``isolation: none``; the admission gate refuses those results.
 
 A command that checks nothing does not pass. pytest exits 5 when it collected no tests, and a run that changes a tracked
 file of the tree it was asked to check is not a check of that tree.
@@ -23,6 +22,7 @@ from typing import Any, Sequence
 
 from core.verified_runs.isolation import _git_env
 from core.verified_runs.proc import run_bounded
+from core.verified_runs.protected_checks import DEFAULT_IMAGE, IsolationUnavailable, run_isolated
 from core.verified_runs.providers.base import PROVIDER_ENV
 
 ENV_NAMES = (
@@ -136,6 +136,9 @@ def run_check(
     purpose: str = "",
     timeout_s: float = 300.0,
     extra_env: dict[str, str] | None = None,
+    isolated: bool = False,
+    check_image: str | None = None,
+    extra_files: dict[Path, str] | None = None,
 ) -> dict[str, Any]:
     """Run ``argv`` in ``workspace`` and return the payload of a ``check`` evidence entry."""
     actual = _git(workspace, "rev-parse", "HEAD^{tree}")
@@ -147,8 +150,18 @@ def run_check(
     env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", PROVIDER_ENV: "1"})
     env.update(extra_env or {})
     try:
-        ran = run_bounded(argv, workspace, env, timeout_s)
-    except OSError as exc:
+        ran = (
+            run_isolated(
+                workspace,
+                argv,
+                image=check_image or DEFAULT_IMAGE,
+                timeout_s=timeout_s,
+                extra_files=extra_files,
+            )
+            if isolated
+            else run_bounded(argv, workspace, env, timeout_s)
+        )
+    except (OSError, IsolationUnavailable) as exc:
         # The command does not exist or cannot be started (a missing program, or a .cmd shim with no shell). That is a
         # check that did not run, which the caller records as a failed check; it is not a crash of the whole run.
         raise CheckError(f"the command could not be started: {exc}") from exc
@@ -204,5 +217,5 @@ def run_check(
         "output_chars": ran.output_chars,
         "tree_modified": modified,
         "notes": notes,
-        "isolation": "none",
+        "isolation": ran.isolation if isolated else "none",
     }

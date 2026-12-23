@@ -52,6 +52,7 @@ from core.verified_runs.verdict import (
     decide,
     exception_subject,
     gate_checks,
+    gate_check_isolation,
     gate_claims,
     gate_evidence,
     gate_ignored,
@@ -314,6 +315,7 @@ def _decide_from_record(
             gate_tree(record, tree),
             gate_ignored(record),
             gate_checks(record),
+            gate_check_isolation(record),
             gate_claims(record),
             gate_evidence(record),
         )
@@ -323,6 +325,9 @@ def _decide_from_record(
         was = Gate(item["name"], item["state"], item["detail"], bool(item["waivable"]))
         now = fresh.pop(item["name"], None)
         gates.append(was if now is None else _worse(was, now))
+    # A record produced before this gate existed is never grandfathered into promotion.
+    if "check_isolation" in fresh:
+        gates.append(fresh["check_isolation"])
     verdict = decide(gates, tree, run_id, exceptions, owner)
     over = next(
         (

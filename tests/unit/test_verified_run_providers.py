@@ -629,6 +629,14 @@ def test_policy_ordinary_workspace_work_is_still_allowed(ws: Path, tool: str, to
     assert policy.decide(tool, tool_input).allow
 
 
+@pytest.mark.parametrize("key", ["cwd", "root", "url", "target"])
+def test_policy_refuses_a_key_that_can_point_outside_the_workspace(ws: Path, key: str):
+    policy = WorkspacePolicy(ws)
+    decision = policy.decide("Read", {"file_path": "app.py", key: "C:/elsewhere"})
+    assert not decision.allow
+    assert key in decision.reason
+
+
 def test_policy_an_adapter_without_its_own_names_still_protects_the_repository(ws: Path):
     policy = WorkspacePolicy(ws)
     assert not policy.decide("Write", {"file_path": ".git/hooks/pre-commit", "content": "x"}).allow

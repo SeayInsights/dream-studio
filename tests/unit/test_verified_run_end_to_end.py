@@ -36,6 +36,7 @@ from core.verified_runs.verdict import (
     Gate,
     decide,
     exception_subject,
+    gate_check_isolation,
     gate_provider,
 )
 
@@ -180,6 +181,7 @@ def test_a_buggy_function_is_rejected_by_its_contracts_test_and_the_fixed_one_pa
         "provider_run",
         "tree_binding",
         "checks",
+        "check_isolation",
         "claims",
         "change_analysis",
         "duplicates",
@@ -775,8 +777,12 @@ def test_a_task_runs_with_no_dream_command_no_catalog_no_hook_and_no_operator_ho
     )
     assert done.returncode == 0, done.stderr[-3000:]
     outcome, bad = done.stdout.strip().split(" ", 1)
-    assert outcome in (PASS, UNVERIFIED) and bad == "[]"
+    # A machine without Docker fails the named check closed, but must still run
+    # without Dream Command, a catalog, hooks, or the operator's Studio home.
+    assert outcome in (PASS, UNVERIFIED, FAIL) and bad == "[]"
     record = read_record(tmp_path / "standalone-home" / "records" / "standalone" / "evidence.jsonl")
+    if outcome == FAIL:
+        assert gate_check_isolation(record).state == "fail"
     assert record.payloads("catalog")[0]["available"] is False
 
 
@@ -982,7 +988,7 @@ def test_a_check_that_commits_cannot_move_the_next_check_off_the_captured_tree(t
     assert result.verdict.outcome == FAIL and result.promoted_commit is None
 
 
-def test_a_check_that_rewrites_and_rehashes_the_whole_record_is_caught_by_the_in_memory_head(
+def test_a_provider_process_that_rewrites_and_rehashes_the_whole_record_is_caught_by_the_in_memory_head(
     tmp_path,
 ):
     target = make_target(tmp_path, {"README.md": "x\n"})
@@ -1002,14 +1008,20 @@ def test_a_check_that_rewrites_and_rehashes_the_whole_record_is_caught_by_the_in
         "open(path, 'w', encoding='utf-8', newline='\\n').write(\n"
         "    ''.join(json.dumps(r, sort_keys=True, separators=(',', ':'), ensure_ascii=False) + '\\n' for r in rows))\n"
     )
-    forger = CheckSpec("forger", (sys.executable, "-c", forge, str(record_path)), (), "")
+
+    class Rewriter(Scripted):
+        def run(self, spec, policy, on_event=None, stop_check=None):
+            outcome = super().run(spec, policy, on_event=on_event, stop_check=stop_check)
+            subprocess.run([sys.executable, "-c", forge, str(record_path)], check=True)
+            return outcome
+
     before = tip(target)
     with pytest.raises(EvidenceTampered, match="rewritten"):
         run_verified_task(
             target,
             tmp_path / "home",
-            TaskSpec("write add", checks=[forger, ADD_CHECK], budget=TaskBudget(max_attempts=1)),
-            Scripted([add_files(ADD_GOOD)]),
+            TaskSpec("write add", checks=[ADD_CHECK], budget=TaskBudget(max_attempts=1)),
+            Rewriter([add_files(ADD_GOOD)]),
             registry=Registry(tmp_path / "registry.db"),
             run_id="demo-rewrite",
             promote_on_pass=True,
