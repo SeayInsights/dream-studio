@@ -29,15 +29,7 @@ def set_active_project(
         ).fetchone()
         if row is None:
             return {"ok": False, "error": f"Project not found: {project_id}"}
-        # Collect IDs of currently-active projects before displacing them.
-        displaced_ids = [
-            r[0]
-            for r in conn.execute(
-                "SELECT project_id FROM business_projects WHERE status = 'active'",
-            ).fetchall()
-        ]
-        # Dual-write: direct SQL for synchronous callers + events for ProjectProjection.
-        conn.execute("UPDATE business_projects SET status = 'paused' WHERE status = 'active'")
+        # Another active project stays active. Pausing one is deactivate_project.
         conn.execute(
             "UPDATE business_projects SET status = 'active', updated_at = ? WHERE project_id = ?",
             (now, project_id),
@@ -48,21 +40,6 @@ def set_active_project(
 
         from canonical.events.envelope import CanonicalEventEnvelope
 
-        for displaced_id in displaced_ids:
-            _spool_writer.write_event(
-                CanonicalEventEnvelope(
-                    event_type="project.deactivated",
-                    session_id=None,
-                    payload={"project_id": displaced_id},
-                    timestamp=now,
-                    severity="info",
-                    trace={
-                        "domain": "sdlc",
-                        "project_id": displaced_id,
-                        "attribution_status": "fully_attributed",
-                    },
-                ).to_dict()
-            )
         _spool_writer.write_event(
             CanonicalEventEnvelope(
                 event_type="project.activated",
