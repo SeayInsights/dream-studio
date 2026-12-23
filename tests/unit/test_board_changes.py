@@ -153,6 +153,9 @@ def test_event_failure_keeps_a_durable_retry_with_the_same_event_id(board_home, 
     assert state["pending_caller"] == "Dream Command operator"
     assert state["pending_value"] == "20"
 
+    foreign = change(home, project_id="p2", request_id="foreign-request")
+    assert foreign == {"ok": False, "error": "Work order is not in the selected project"}
+
     blocked = change(
         home,
         request_id="board-2",
