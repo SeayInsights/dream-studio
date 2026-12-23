@@ -29,13 +29,83 @@ a fact about the repo, not a failure to record.
 from __future__ import annotations
 
 import json
+import re
+import sqlite3
 import subprocess
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 _INSTANCE_KEY = "delivery_boundary"
+_BINDING_KEY = "checkout_binding_marker"
 _GIT_TIMEOUT = 10
+
+
+@contextmanager
+def _boundary_transaction(db_path: Path | None):
+    """Serialize boundary read-modify-write operations across processes."""
+    from core.config.database import connect_existing
+    from .artifacts import _resolve_db
+
+    conn = connect_existing(_resolve_db(db_path), timeout=2.0)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _write_bound_boundary(
+    work_order_id: str,
+    boundary: dict[str, Any],
+    *,
+    conn: sqlite3.Connection,
+    db_path: Path | None,
+    generator: str,
+    project_root: Path,
+) -> None:
+    from .artifacts import set_wo_artifact
+
+    marker = {
+        "repo_root": boundary["repo_root"],
+        "start_commit": boundary["start_commit"],
+    }
+    if not set_wo_artifact(
+        work_order_id,
+        "report",
+        json.dumps(marker),
+        instance_key=_BINDING_KEY,
+        db_path=db_path,
+        generator=generator,
+        project_root=project_root,
+        conn=conn,
+    ):
+        raise RuntimeError("checkout marker could not be recorded")
+    if not set_wo_artifact(
+        work_order_id,
+        "report",
+        json.dumps(boundary, indent=2),
+        instance_key=_INSTANCE_KEY,
+        db_path=db_path,
+        generator=generator,
+        project_root=project_root,
+        conn=conn,
+    ):
+        raise RuntimeError("delivery boundary could not be recorded")
+    try:
+        conn.execute(
+            "UPDATE business_work_orders SET checkout_bound = 1 WHERE work_order_id = ?",
+            (work_order_id,),
+        )
+    except sqlite3.OperationalError as exc:
+        # Existing operator databases can be on the released schema until 162 ships.
+        if "no such column: checkout_bound" not in str(exc).lower():
+            raise
 
 
 def _git_head(repo_root: Path | None) -> tuple[str | None, str | None]:
@@ -70,19 +140,38 @@ def _git_head(repo_root: Path | None) -> tuple[str | None, str | None]:
     return sha, None
 
 
+def _git_ancestor(base: str | None, head: str | None, repo_root: Path) -> bool:
+    if not isinstance(base, str) or not isinstance(head, str):
+        return False
+    if not re.fullmatch(r"[0-9a-fA-F]{40,64}", base) or not re.fullmatch(
+        r"[0-9a-fA-F]{40,64}", head
+    ):
+        return False
+    try:
+        result = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", base, head],
+            cwd=repo_root,
+            capture_output=True,
+            timeout=_GIT_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError(f"cannot validate checkout history: {exc}") from exc
+    return result.returncode == 0
+
+
 def record_delivery_boundary(
     work_order_id: str,
     *,
     repo_root: Path | None,
     db_path: Path | None = None,
     now: str | None = None,
+    checkout_bound: bool = False,
 ) -> dict[str, Any]:
     """Stamp the WO's starting commit. Returns the recorded boundary dict.
 
-    Best-effort by construction: a WO must be startable even when the boundary
-    cannot be written, because refusing to start work over a bookkeeping failure
-    would be a worse defect than the one this fixes. A failed write is reflected
-    in the returned dict rather than raised.
+    Legacy unbound starts remain best-effort. A bound start must record its
+    checkout before the status transition, and cannot overwrite another writer.
     """
     sha, reason = _git_head(repo_root)
     boundary: dict[str, Any] = {
@@ -90,6 +179,7 @@ def record_delivery_boundary(
         "start_commit": sha,
         "started_at": now or datetime.now(UTC).isoformat(),
         "repo_root": str(repo_root) if repo_root else None,
+        "checkout_bound": checkout_bound,
     }
     if reason:
         boundary["start_commit_reason"] = reason
@@ -97,15 +187,56 @@ def record_delivery_boundary(
     try:
         from core.work_orders.artifacts import set_wo_artifact
 
-        stored = set_wo_artifact(
-            work_order_id,
-            "report",
-            json.dumps(boundary, indent=2),
-            instance_key=_INSTANCE_KEY,
-            db_path=db_path,
-            generator="ds work-order start (delivery boundary)",
-            project_root=repo_root,
-        )
+        with _boundary_transaction(db_path) as conn:
+            previous = read_delivery_boundary(work_order_id, db_path=db_path, conn=conn)
+            try:
+                bound_row = conn.execute(
+                    "SELECT checkout_bound FROM business_work_orders WHERE work_order_id = ?",
+                    (work_order_id,),
+                ).fetchone()
+            except sqlite3.OperationalError as exc:
+                if "no such column: checkout_bound" not in str(exc).lower():
+                    raise
+                bound_row = None
+            marker_row = conn.execute(
+                "SELECT 1 FROM business_work_order_artifacts"
+                " WHERE work_order_id = ? AND kind = 'report' AND instance_key = ?",
+                (work_order_id, _BINDING_KEY),
+            ).fetchone()
+            if previous is not None or marker_row is not None or (bound_row and bound_row[0]):
+                if (
+                    previous is not None
+                    and previous.get("repo_root") == boundary["repo_root"]
+                    and bool(previous.get("checkout_bound")) == checkout_bound
+                    and (marker_row is not None) == checkout_bound
+                ):
+                    return {**previous, "recorded": True}
+                return {
+                    **boundary,
+                    "recorded": False,
+                    "record_error": "delivery boundary already exists; use bind-checkout to correct it",
+                }
+            if checkout_bound and repo_root is not None:
+                _write_bound_boundary(
+                    work_order_id,
+                    boundary,
+                    conn=conn,
+                    db_path=db_path,
+                    generator="ds work-order start (delivery boundary)",
+                    project_root=repo_root,
+                )
+                stored = True
+            else:
+                stored = set_wo_artifact(
+                    work_order_id,
+                    "report",
+                    json.dumps(boundary, indent=2),
+                    instance_key=_INSTANCE_KEY,
+                    db_path=db_path,
+                    generator="ds work-order start (delivery boundary)",
+                    project_root=repo_root,
+                    conn=conn,
+                )
         boundary["recorded"] = bool(stored)
     except Exception as exc:  # noqa: BLE001 - starting work must not fail on bookkeeping
         boundary["recorded"] = False
@@ -145,43 +276,67 @@ def record_delivery_boundary_end(
     bookkeeping. A boundary that cannot be updated keeps its open range and says so, which
     is worse than a pinned end and better than a silent wrong one.
     """
-    boundary = read_delivery_boundary(work_order_id, db_path=db_path) or {}
-    if not boundary:
-        return {
-            "recorded": False,
-            "reason": (
-                "no delivery boundary to close -- this work order started before "
-                "boundaries were stamped"
-            ),
-        }
-
-    sha, reason = _git_head(repo_root)
-    boundary["end_commit"] = sha
-    boundary["ended_at"] = now or datetime.now(UTC).isoformat()
-    if reason:
-        boundary["end_commit_reason"] = reason
-
     try:
         from core.work_orders.artifacts import set_wo_artifact
 
-        stored = set_wo_artifact(
-            work_order_id,
-            "report",
-            json.dumps(boundary, indent=2),
-            instance_key=_INSTANCE_KEY,
-            db_path=db_path,
-            generator="ds work-order close (delivery boundary end)",
-            project_root=repo_root,
-        )
+        with _boundary_transaction(db_path) as conn:
+            boundary = read_delivery_boundary(work_order_id, db_path=db_path, conn=conn) or {}
+            if not boundary:
+                return {
+                    "recorded": False,
+                    "reason": "no delivery boundary to close -- this work order started before boundaries were stamped",
+                }
+            if boundary.get("checkout_bound") and (
+                repo_root is None
+                or Path(boundary.get("repo_root", "")).resolve() != repo_root.resolve()
+            ):
+                return {
+                    "recorded": False,
+                    "reason": "bound checkout unavailable or differs from end-stamp root",
+                }
+            sha, reason = _git_head(repo_root)
+            if boundary.get("checkout_bound") and (
+                sha is None or not _git_ancestor(boundary.get("start_commit"), sha, repo_root)
+            ):
+                return {"recorded": False, "reason": "bound checkout HEAD left its start commit"}
+            boundary["end_commit"] = sha
+            boundary["ended_at"] = now or datetime.now(UTC).isoformat()
+            if reason:
+                boundary["end_commit_reason"] = reason
+            if boundary.get("checkout_bound"):
+                _write_bound_boundary(
+                    work_order_id,
+                    boundary,
+                    conn=conn,
+                    db_path=db_path,
+                    generator="ds work-order close (delivery boundary end)",
+                    project_root=repo_root,
+                )
+                stored = True
+            else:
+                stored = set_wo_artifact(
+                    work_order_id,
+                    "report",
+                    json.dumps(boundary, indent=2),
+                    instance_key=_INSTANCE_KEY,
+                    db_path=db_path,
+                    generator="ds work-order close (delivery boundary end)",
+                    project_root=repo_root,
+                    conn=conn,
+                )
+                if not stored:
+                    raise RuntimeError("delivery boundary could not be recorded")
         boundary["end_recorded"] = bool(stored)
     except Exception as exc:  # noqa: BLE001 - finishing work must not fail on bookkeeping
-        boundary["end_recorded"] = False
-        boundary["end_record_error"] = f"{type(exc).__name__}: {exc}"[:200]
+        return {"end_recorded": False, "end_record_error": f"{type(exc).__name__}: {exc}"[:200]}
     return boundary
 
 
 def read_delivery_boundary(
-    work_order_id: str, *, db_path: Path | None = None
+    work_order_id: str,
+    *,
+    db_path: Path | None = None,
+    conn: sqlite3.Connection | None = None,
 ) -> dict[str, Any] | None:
     """The recorded boundary, or None when none was ever stamped.
 
@@ -191,17 +346,43 @@ def read_delivery_boundary(
     old locator, the second says this repo has no commits to range over.
     """
     try:
-        from core.work_orders.artifacts import get_wo_artifact_envelope
+        if conn is None:
+            from core.work_orders.artifacts import get_wo_artifact_envelope
 
-        raw, _envelope = get_wo_artifact_envelope(
-            work_order_id, "report", instance_key=_INSTANCE_KEY, db_path=db_path
-        )
+            raw, _envelope = get_wo_artifact_envelope(
+                work_order_id, "report", instance_key=_INSTANCE_KEY, db_path=db_path
+            )
+        else:
+            from .artifact_envelope import unwrap
+
+            row = conn.execute(
+                "SELECT content FROM business_work_order_artifacts"
+                " WHERE work_order_id = ? AND kind = 'report' AND instance_key = ?",
+                (work_order_id, _INSTANCE_KEY),
+            ).fetchone()
+            raw, _envelope = unwrap(row[0] if row else None)
         if raw is None:
             return None
         parsed = json.loads(raw)
         return parsed if isinstance(parsed, dict) else None
     except Exception:
         return None
+
+
+def read_checkout_marker(
+    work_order_id: str, *, db_path: Path | None = None
+) -> dict[str, Any] | None:
+    """Independent evidence that a work order was bound, even if its boundary is lost."""
+    from .artifacts import get_wo_artifact
+
+    raw = get_wo_artifact(work_order_id, "report", instance_key=_BINDING_KEY, db_path=db_path)
+    if raw is None:
+        return None
+    try:
+        marker = json.loads(raw)
+    except (TypeError, ValueError):
+        return {"invalid": True}
+    return marker if isinstance(marker, dict) else {"invalid": True}
 
 
 def _module_boundary_globs(work_order_id: str, db_path: Path | None) -> list[str]:

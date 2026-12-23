@@ -19,6 +19,8 @@ command surface.
 | Command | Description |
 |---------|-------------|
 | `ds work-order start <id>` | Start a work order and write context.md |
+| `ds work-order start <id> --checkout <path>` | Start against a specified checkout of the registered Git repository |
+| `ds work-order bind-checkout <id> --checkout <path> --base <sha> [--end <sha>] --reason "..."` | Correct an open work order's recorded checkout and range |
 | `ds work-order list` | List work orders |
 | `ds work-order close <id>` | Close a work order (gate-checked) |
 | `ds work-order task-done <wo_id> <task_id>` | Mark a task complete |
@@ -26,6 +28,15 @@ command surface.
 | `ds work-order block <id> --reason "..."` | Block a work order |
 | `ds work-order unblock <id>` | Unblock a work order |
 | `ds work-order affirm-impact <id> [--auth\|--contract\|--migration\|--changelog\|--note]` | Record the change-impact affirmation the close gate requires |
+
+When `start` runs from a linked checkout of the registered repository, Studio records that
+checkout automatically. Use `--checkout` to select it explicitly from another directory.
+For a work order started before this behavior, `bind-checkout` requires the full base SHA
+before its changes. Supply the current checkout HEAD as `--end` when tasks are complete.
+The correction retains the previous boundary and its reason. A separate marker records that
+the work order is bound, so a missing or corrupt boundary cannot silently restore the
+registered checkout. A missing checkout or a checkout whose HEAD leaves the recorded base
+also blocks verification and close until the binding is repaired.
 
 ## Milestone
 | Command | Description |
