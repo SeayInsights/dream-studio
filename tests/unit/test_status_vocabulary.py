@@ -442,15 +442,20 @@ def test_every_consumed_event_either_produces_a_status_or_declares_it_does_not()
 
     Coverage in the other direction from the map: `status_for` raising for an event a
     projection consumes would be a crash at replay time, not a caught mistake.
-    `task.ac_repointed` is the one consumed event that legitimately produces no status --
-    it edits a criterion -- and it is named here so that a future event added without a
-    status is a failure rather than an omission.
+    Criterion edits and work-order ordering/dependency edits legitimately produce no
+    status. Name them here so a future event added without a status is a failure
+    rather than an omission.
     """
     from core.projections.task_projection import TaskProjection
     from core.projections.work_order_projection import WorkOrderProjection
     from core.work_orders.task_status import status_for
 
-    produces_no_status = {"task.ac_repointed"}
+    produces_no_status = {
+        "task.ac_repointed",
+        "work_order.reordered",
+        "work_order.dependency_added",
+        "work_order.dependency_removed",
+    }
     for projection, is_wo in ((WorkOrderProjection, True), (TaskProjection, False)):
         for event in projection().consumed_event_types:
             if event in produces_no_status:
