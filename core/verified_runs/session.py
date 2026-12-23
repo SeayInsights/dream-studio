@@ -51,7 +51,7 @@ from core.verified_runs.isolation import (
 from core.verified_runs.mutation import (
     Effectiveness,
     measure_effectiveness,
-    tests_that_pass_without_the_change,
+    passes_without_the_change,
 )
 from core.verified_runs.property_checks import run_properties
 from core.verified_runs.protected_checks import DEFAULT_IMAGE
@@ -213,7 +213,7 @@ def _unproven_test_gaps(
         tests = sorted({t for b in contract.behaviors for t in b.tests})
         if not tests:
             continue
-        for test_id, reason in tests_that_pass_without_the_change(
+        for test_id, reason in passes_without_the_change(
             workspace.path,
             workspace.base_commit,
             key,

@@ -30,7 +30,7 @@ from core.verified_runs.isolation import capture, create_run_workspace
 from core.verified_runs.mutation import (
     generate_mutants,
     measure_effectiveness,
-    tests_that_pass_without_the_change,
+    passes_without_the_change,
 )
 from core.verified_runs.property_checks import run_properties
 from core.verified_runs.pyfunctions import analyze_capture, extract_functions
@@ -299,7 +299,7 @@ def test_a_new_test_that_passes_without_the_fix_does_not_satisfy_the_contract(tm
     )
     mixed_report = check_contracts(mixed_changes, {"app.py::add": both}, _reader(mixed, mixed_cap))
     assert mixed_report.satisfied
-    mixed_weak = tests_that_pass_without_the_change(
+    mixed_weak = passes_without_the_change(
         mixed.path,
         mixed.base_commit,
         "app.py::add",
@@ -311,7 +311,7 @@ def test_a_new_test_that_passes_without_the_fix_does_not_satisfy_the_contract(tm
     (held.path / "app.py").write_bytes(ADD.encode())
     capture(held)
     assert (
-        tests_that_pass_without_the_change(held.path, held.base_commit, "app.py::add", [node]) == []
+        passes_without_the_change(held.path, held.base_commit, "app.py::add", [node]) == []
     )
 
 
@@ -322,13 +322,13 @@ def test_a_new_module_whose_test_cannot_be_collected_without_it_still_counts(tmp
     (ws.path / "test_app.py").write_bytes(GOOD_TEST.encode())
     capture(ws)
     assert (
-        tests_that_pass_without_the_change(
+        passes_without_the_change(
             ws.path, ws.base_commit, "app.py::add", ["test_app.py::test_add_sums"]
         )
         == []
     )
     present = _workspace(tmp_path / "present", {"app.py": ADD, "test_app.py": GOOD_TEST})
-    missing = tests_that_pass_without_the_change(
+    missing = passes_without_the_change(
         present.path, present.base_commit, "app.py::add", ["test_app.py::test_missing"]
     )
     assert len(missing) == 1 and "not shown" in missing[0][1]

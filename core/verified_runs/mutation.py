@@ -9,7 +9,7 @@ WHAT THIS SHOWS. That the tests are sensitive to some change in the function. It
 every change: a mutant that survives may be equivalent to the original, or the tests may be weak. A function too small
 to yield a mutant has no such evidence and is reported as ``no_mutants``, not as effective.
 
-A different question, ``tests_that_pass_without_the_change``: a test the candidate added is proof of this change only
+A different question, ``passes_without_the_change``: a test the candidate added is proof of this change only
 when it fails with the implementation file restored to the recorded base. A pass on that restored run is not proof.
 Mutating the candidate's copy does not answer it, because a test can fail on a mutant and still pass on the base.
 """
@@ -295,7 +295,7 @@ def _write_base_blob(workspace: Path, copy: Path, base_commit: str, rel: str) ->
     dest.write_bytes(blob)
 
 
-def tests_that_pass_without_the_change(
+def passes_without_the_change(
     workspace: Path,
     base_commit: str,
     function_key: str,
