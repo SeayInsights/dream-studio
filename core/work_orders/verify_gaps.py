@@ -444,6 +444,7 @@ def is_test_demand_gap(gap: dict[str, Any]) -> bool:
         if isinstance(task, dict)
     )
 
+
 # How many open spawns of one category, across DIFFERENT reviewed work orders, before
 # the class is treated as project-wide regardless of the allowlist above.
 #

@@ -226,9 +226,7 @@ def test_the_cli_exposes_delete_and_close_message():
     assert "agent must not supply it" in close_help
     assert "agent must not supply it" in delete_help
 
-    close = parser.parse_args(
-        ["work-order", "close", WO_ID, "--message", "I am closing this."]
-    )
+    close = parser.parse_args(["work-order", "close", WO_ID, "--message", "I am closing this."])
     assert close.operator_message == "I am closing this."
     deleted = parser.parse_args(
         ["work-order", "delete", WO_ID, "--reason", "It should not be here."]
