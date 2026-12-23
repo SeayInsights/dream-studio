@@ -413,6 +413,12 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     wo_set_order.add_argument("work_order_id", help="Work order UUID")
     wo_set_order.add_argument("sequence_order", type=int, help="Sequence order (integer, e.g. 10)")
 
+    wo_board_state = work_order_sub.add_parser(
+        "board-state", help="Read the project-scoped status and version for a Board edit"
+    )
+    wo_board_state.add_argument("work_order_id", help="Work order UUID")
+    wo_board_state.add_argument("--project", required=True, help="Project UUID")
+
     wo_board_change = work_order_sub.add_parser(
         "board-change",
         help="Make a project-scoped Board edit with stale-view rejection and readback",
@@ -764,6 +770,17 @@ def dispatch(
             request_id=args.request_id,
             caller=args.caller,
             value=args.value,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+        print(json.dumps(result, indent=2))
+        return 0 if result.get("ok") else 1
+    if args.work_order_command == "board-state":
+        from core.work_orders.board_changes import board_state
+
+        result = board_state(
+            project_id=args.project,
+            work_order_id=args.work_order_id,
             source_root=source_root,
             dream_studio_home=dream_studio_home,
         )

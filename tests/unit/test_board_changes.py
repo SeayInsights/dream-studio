@@ -72,6 +72,21 @@ def change(home, **overrides):
 
 def test_board_write_is_versioned_scoped_and_read_back(board_home):
     home, db = board_home
+    wrong_project = change(home, project_id="p2", request_id="wrong-project")
+    assert wrong_project["ok"] is False
+    assert "selected project" in wrong_project["error"]
+    with sqlite3.connect(db) as conn:
+        assert conn.execute(
+            "SELECT sequence_order FROM business_work_orders WHERE work_order_id = 'w1'"
+        ).fetchone() == (None,)
+        assert (
+            conn.execute(
+                "SELECT 1 FROM business_work_order_artifacts"
+                " WHERE work_order_id = 'w1' AND instance_key = 'board:wrong-project'"
+            ).fetchone()
+            is None
+        )
+
     result = change(home)
     assert result["ok"] is True, result
     assert result["sequence_order"] == 20
@@ -222,6 +237,12 @@ def test_cli_exposes_the_same_confirmed_write(board_home, capsys):
     home, _db = board_home
     from interfaces.cli.ds import main
 
+    state_rc = main(["--home", str(home), "work-order", "board-state", "w1", "--project", "p1"])
+    state = json.loads(capsys.readouterr().out)
+    assert state_rc == 0
+    assert state["status"] == "in_progress"
+    assert state["version"] == OLD
+
     rc = main(
         [
             "--home",
@@ -236,7 +257,7 @@ def test_cli_exposes_the_same_confirmed_write(board_home, capsys):
             "--expected-status",
             "in_progress",
             "--expected-updated-at",
-            OLD,
+            state["version"],
             "--request-id",
             "cli-1",
             "--caller",
