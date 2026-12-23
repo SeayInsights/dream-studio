@@ -31,6 +31,22 @@ def _stored(conn: Any, work_order_id: str) -> dict[str, Any] | None:
     return dict(row) if row is not None else None
 
 
+def board_state(
+    *,
+    project_id: str,
+    work_order_id: str,
+    source_root: Path,
+    dream_studio_home: Path | None = None,
+) -> dict[str, Any]:
+    """Return the current Board version and fields needed for a governed edit."""
+    db_path = _require_db(source_root, dream_studio_home)
+    with _connect(db_path) as conn:
+        row = _stored(conn, work_order_id)
+    if row is None or row["project_id"] != project_id:
+        return {"ok": False, "error": "Work order is not in the selected project"}
+    return {"ok": True, "work_order_id": work_order_id, **row}
+
+
 def _edge(conn: Any, work_order_id: str, depends_on_id: str) -> bool:
     return (
         conn.execute(
