@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import sys
 from pathlib import Path
 
@@ -412,6 +413,31 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     wo_set_order.add_argument("work_order_id", help="Work order UUID")
     wo_set_order.add_argument("sequence_order", type=int, help="Sequence order (integer, e.g. 10)")
 
+    wo_board_change = work_order_sub.add_parser(
+        "board-change",
+        help="Make a project-scoped Board edit with stale-view rejection and readback",
+    )
+    wo_board_change.add_argument("work_order_id", help="Work order UUID")
+    wo_board_change.add_argument(
+        "--project", required=True, help="Project UUID from the caller's Board"
+    )
+    wo_board_change.add_argument(
+        "--action",
+        required=True,
+        choices=["review", "pushed", "block", "unblock", "set_order", "add_dep", "remove_dep"],
+    )
+    wo_board_change.add_argument("--expected-status", required=True)
+    wo_board_change.add_argument("--expected-updated-at", required=True)
+    wo_board_change.add_argument(
+        "--request-id", required=True, help="Unique id for this write and its readback"
+    )
+    wo_board_change.add_argument(
+        "--caller", required=True, help="Person, agent or external app asking for the edit"
+    )
+    wo_board_change.add_argument(
+        "--value", default="", help="Reason, order or dependency id for the action"
+    )
+
     wo_add_dep = work_order_sub.add_parser(
         "add-dep", help="Add a dependency: work_order_id waits for depends_on_id to close"
     )
@@ -726,6 +752,23 @@ def dispatch(
             source_root=source_root,
             dream_studio_home=dream_studio_home,
         )
+    if args.work_order_command == "board-change":
+        from core.work_orders.board_changes import board_change
+
+        result = board_change(
+            project_id=args.project,
+            work_order_id=args.work_order_id,
+            action=args.action,
+            expected_status=args.expected_status,
+            expected_updated_at=args.expected_updated_at,
+            request_id=args.request_id,
+            caller=args.caller,
+            value=args.value,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+        print(json.dumps(result, indent=2))
+        return 0 if result.get("ok") else 1
     if args.work_order_command == "add-dep":
         return _work_order_add_dep(
             work_order_id=args.work_order_id,

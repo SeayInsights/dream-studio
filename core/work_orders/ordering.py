@@ -6,6 +6,8 @@ the projection stays authoritative, then the read-model row is updated directly.
 
 from __future__ import annotations
 
+import sqlite3
+from contextlib import nullcontext
 from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
@@ -20,12 +22,16 @@ def set_sequence_order(
     sequence_order: int,
     source_root: Path,
     dream_studio_home: Path | None = None,
+    connection: sqlite3.Connection | None = None,
+    actor: str | None = None,
+    request_id: str | None = None,
+    strict_event: bool = False,
 ) -> dict[str, Any]:
     """Set sequence_order on a work order. Sparse convention: 10, 20, 30…"""
     db_path = _require_db(source_root, dream_studio_home)
     now = datetime.now(UTC).isoformat()
 
-    with _connect(db_path) as conn:
+    with nullcontext(connection) if connection is not None else _connect(db_path) as conn:
         row = conn.execute(
             "SELECT work_order_id, title, project_id FROM business_work_orders"
             " WHERE work_order_id = ?",
@@ -52,6 +58,9 @@ def set_sequence_order(
         now,
         work_order_id,
         row["project_id"],
+        actor=actor,
+        request_id=request_id,
+        strict=strict_event,
     )
     return {"ok": True, "work_order_id": work_order_id, "sequence_order": sequence_order}
 
@@ -62,6 +71,10 @@ def add_dependency(
     depends_on_id: str,
     source_root: Path,
     dream_studio_home: Path | None = None,
+    connection: sqlite3.Connection | None = None,
+    actor: str | None = None,
+    request_id: str | None = None,
+    strict_event: bool = False,
 ) -> dict[str, Any]:
     """Add a dependency edge: work_order_id waits for depends_on_id to close."""
     if work_order_id == depends_on_id:
@@ -70,7 +83,7 @@ def add_dependency(
     db_path = _require_db(source_root, dream_studio_home)
     now = datetime.now(UTC).isoformat()
 
-    with _connect(db_path) as conn:
+    with nullcontext(connection) if connection is not None else _connect(db_path) as conn:
         wo_row = conn.execute(
             "SELECT work_order_id, title, project_id FROM business_work_orders"
             " WHERE work_order_id = ?",
@@ -97,6 +110,11 @@ def add_dependency(
                 return {"ok": True, "already_exists": True}
             raise
 
+        conn.execute(
+            "UPDATE business_work_orders SET updated_at = ?, last_updated_at = ? WHERE work_order_id = ?",
+            (now, now, work_order_id),
+        )
+
     _emit_event(
         "work_order.dependency_added",
         {
@@ -107,6 +125,9 @@ def add_dependency(
         now,
         work_order_id,
         wo_row["project_id"],
+        actor=actor,
+        request_id=request_id,
+        strict=strict_event,
     )
     return {"ok": True, "work_order_id": work_order_id, "depends_on_id": depends_on_id}
 
@@ -117,12 +138,16 @@ def remove_dependency(
     depends_on_id: str,
     source_root: Path,
     dream_studio_home: Path | None = None,
+    connection: sqlite3.Connection | None = None,
+    actor: str | None = None,
+    request_id: str | None = None,
+    strict_event: bool = False,
 ) -> dict[str, Any]:
     """Remove a dependency edge."""
     db_path = _require_db(source_root, dream_studio_home)
     now = datetime.now(UTC).isoformat()
 
-    with _connect(db_path) as conn:
+    with nullcontext(connection) if connection is not None else _connect(db_path) as conn:
         wo_row = conn.execute(
             "SELECT work_order_id, project_id FROM business_work_orders" " WHERE work_order_id = ?",
             (work_order_id,),
@@ -136,6 +161,10 @@ def remove_dependency(
         )
         if cursor.rowcount == 0:
             return {"ok": False, "error": "Dependency edge not found"}
+        conn.execute(
+            "UPDATE business_work_orders SET updated_at = ?, last_updated_at = ? WHERE work_order_id = ?",
+            (now, now, work_order_id),
+        )
 
     _emit_event(
         "work_order.dependency_removed",
@@ -147,6 +176,9 @@ def remove_dependency(
         now,
         work_order_id,
         wo_row["project_id"],
+        actor=actor,
+        request_id=request_id,
+        strict=strict_event,
     )
     return {"ok": True, "work_order_id": work_order_id, "depends_on_id": depends_on_id}
 
@@ -157,6 +189,10 @@ def _emit_event(
     now: str,
     work_order_id: str,
     project_id: str,
+    *,
+    actor: str | None = None,
+    request_id: str | None = None,
+    strict: bool = False,
 ) -> None:
     try:
         import spool.writer as _spool_writer
@@ -166,7 +202,7 @@ def _emit_event(
         envelope = CanonicalEventEnvelope(
             event_type=event_type,
             session_id=None,
-            payload=payload,
+            payload={**payload, **({"board_request_id": request_id} if request_id else {})},
             timestamp=now,
             severity="info",
             trace={
@@ -174,8 +210,10 @@ def _emit_event(
                 "work_order_id": work_order_id,
                 "project_id": project_id,
                 "attribution_status": "fully_attributed",
+                **({"board_actor": actor} if actor else {}),
             },
         )
         _spool_writer.write_event(envelope.to_dict())
     except Exception:
-        pass
+        if strict:
+            raise
