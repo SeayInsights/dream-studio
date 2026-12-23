@@ -1201,6 +1201,24 @@ def test_ownership_index_refuses_malformed_neighbor_artifact(db, tmp_path):
         _ownership_index(db, mine, strict=True)
 
 
+def test_attributed_review_refuses_unreadable_neighbor_ownership(db, tmp_path, monkeypatch):
+    from core.work_orders.range_attribution import (
+        CommitOwnershipNotRecorded,
+        attribute_range,
+    )
+
+    repo, base = _git_repo(tmp_path / "repo")
+    _second_commit(repo)
+
+    def unreadable_index(*_args, strict=False):
+        assert strict
+        raise CommitOwnershipNotRecorded("other work order ownership could not be read")
+
+    monkeypatch.setattr("core.work_orders.range_attribution._ownership_index", unreadable_index)
+    with pytest.raises(CommitOwnershipNotRecorded, match="ownership could not be read"):
+        attribute_range("wo-mine", f"{base}..HEAD", repo_root=repo, db_path=db)
+
+
 def test_pre_review_ownership_can_be_corrected_and_archived(db, tmp_path):
     from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
     from core.work_orders.checkout_binding import bind_delivery_checkout

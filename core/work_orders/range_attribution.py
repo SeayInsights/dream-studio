@@ -493,7 +493,7 @@ def attribute_range(
                 f"over them cannot be applied."
             )
     owners, _unmappable_neighbours = _squash_aware_index(
-        _ownership_index(db_path, work_order_id), in_range, repo_root
+        _ownership_index(db_path, work_order_id, strict=True), in_range, repo_root
     )
     # ONLY THE ONES THAT COULD BE HERE. An unmappable sha's content might sit inside the
     # range under a commit whose message does not name it -- that is why the caveat exists.
