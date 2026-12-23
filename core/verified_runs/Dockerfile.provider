@@ -1,0 +1,4 @@
+FROM node:22-bookworm-slim
+RUN npm install --global @anthropic-ai/claude-code@2.1.331 && mkdir -p /workspace && chown 65534:65534 /workspace
+ENV HOME=/tmp
+WORKDIR /workspace

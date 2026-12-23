@@ -1,6 +1,6 @@
 # Verification status: what is verified, what is assumed, what is open
 
-Status: 2026-12-22, work order 3e717989 (report), after the sixth independent review's fixes. Every row marked `verified by test` cites tests that exist;
+Status: 2026-12-23, after the provider-container boundary probe. Every row marked `verified by test` cites tests that exist;
 `tests/unit/test_verified_run_status.py` resolves each one. A passing test shows the behavior the test states, on the
 inputs it uses. It is not a statement that the whole system is correct, and the 'design assumption' and 'open' rows
 are exactly the places a reader should not rely on the harness yet.
@@ -123,7 +123,8 @@ are exactly the places a reader should not rely on the harness yet.
 | A provider that can run a shell and push to the target path | open | caught after the fact by promotion's tip check, not prevented; the Claude path exposes no shell |
 | Languages other than Python, embeddings, Z3 | open | later work by design |
 | A duplicate flag can be overridden by the owner only through the Python API | open | `approve` waives gates, not duplicate flags; the override is bound to a run and a function and is consumed while the run evaluates |
-| The owner commands refuse a process that carries the provider marker, but a same-user provider can clear it or read owner credentials | open | an environment variable is not an identity boundary; containerized checks cannot read the host key, but the provider process still runs as the operator |
+| The managed Claude provider runs in a no-mount container and imports validated regular files after exit | verified by test | tests/install_checks/test_verified_run_provider_container.py::test_provider_cannot_reach_host_authority_and_imports_only_workspace_files; tests/install_checks/test_verified_run_provider_container.py::test_claude_adapter_mediates_container_paths_and_imports_edit |
+| Provider bridge egress is restricted to model APIs, and Studio independently produces protected review receipts | open | Docker bridge egress is unrestricted; host services on that bridge may be reachable; protected admission flags remain closed |
 | Research citation gate (source URL plus quoted span) | open | planned in work order 3e717989, not built; a matching quote would establish provenance, not truth |
 | Replacing the .planning zero-disk rule inside a managed run | open | the one hook that can deny has no counterpart in a managed run, so no hook is removable |
 | Moving the bundled agent and skill source out of Studio, and the Dream Command integration | open | ordered after the standalone path; not started; the catalog repository is untouched |
