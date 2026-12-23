@@ -59,7 +59,7 @@ Grounds, measured rather than argued:
   - Removing it means every read waits for a drain. `ds work-order start` followed
     immediately by `ds work-order tasks` is the common path, and the drain is not
     synchronous with either.
-  - WRITER-COUNTS: total=15 routed=13
+  - WRITER-COUNTS: total=18 routed=16
     The authoritative figures, in one declared form so a check reads them instead of
     guessing at prose. `test_both_records_state_the_same_writer_counts` parses this line
     out of BOTH records and holds them against what the finder discovers, so the numbers
@@ -76,7 +76,10 @@ Grounds, measured rather than argued:
     count went up by one instead of three. The fifteenth is its ci_issues branch, which
     also raises priority: the status and the priority are written together because the
     projection writes them together on replay, and a row that agreed after a rebuild and
-    disagreed until one happened would be the worse of the two failures. The other
+    disagreed until one happened would be the worse of the two failures. Three more
+    arrived with the operator close and delete: ``close_on_operator_message`` writes
+    the closed status, and ``delete_work_order`` writes deleted on the work order and
+    on its tasks. All three take the word from ``status_for``. The other
     two are in interfaces/cli/commands/prove.py, which binds status as a parameter in a
     DISPOSABLE scratch authority it creates and tears down, and carries its own recorded
     exemption for exactly that reason.
