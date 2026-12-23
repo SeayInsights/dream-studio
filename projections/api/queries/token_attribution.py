@@ -12,7 +12,7 @@ import sqlite3
 from datetime import datetime, UTC
 
 from core.config.database import get_connection
-from core.pricing.claude_models import compute_cost
+from core.pricing.claude_models import TurnCounts, quote_cost
 
 _log = logging.getLogger(__name__)
 
@@ -44,6 +44,8 @@ def _aggregate_token_rows(rows: list) -> dict:
     cache_creation_total = 0
     cache_read_total = 0
     total_cost = 0.0
+    priced_events = 0
+    unpriced_events = 0
 
     for row in rows:
         payload = _payload_dict(row["payload"])
@@ -57,16 +59,37 @@ def _aggregate_token_rows(rows: list) -> dict:
         output_total += out
         cache_creation_total += cc
         cache_read_total += cr
-        total_cost += compute_cost(model, inp, out, cc, cr)
+        quote = quote_cost(model, TurnCounts(inp, out, cc, cr))
+        if quote.cost_usd is None:
+            if inp or out or cc or cr:
+                unpriced_events += 1
+        else:
+            priced_events += 1
+            total_cost += quote.cost_usd
 
     total = input_total + output_total
+    reported = total + cache_creation_total + cache_read_total
+    if reported == 0:
+        cost: float | None = 0.0
+        cost_status = "empty"
+    elif priced_events and unpriced_events:
+        cost = round(total_cost, 6)
+        cost_status = "partial"
+    elif unpriced_events:
+        cost = None
+        cost_status = "unpriced"
+    else:
+        cost = round(total_cost, 6)
+        cost_status = "priced"
     return {
         "total_tokens": total,
         "input_tokens": input_total,
         "output_tokens": output_total,
         "cache_creation_tokens": cache_creation_total,
         "cache_read_tokens": cache_read_total,
-        "total_cost_usd": round(total_cost, 6),
+        "total_cost_usd": cost,
+        "unpriced_events": unpriced_events,
+        "cost_status": cost_status,
         "data_status": "empty" if total == 0 else "ok",
     }
 
@@ -314,6 +337,8 @@ def canonical_token_metrics(days: int) -> dict:
         output_total = 0
         cache_read_total = 0
         total_cost = 0.0
+        priced_events = 0
+        unpriced_events = 0
         by_project: dict[str, dict] = {}
         by_model: dict[str, dict] = {}
         by_date: dict[str, dict] = {}
@@ -329,11 +354,16 @@ def canonical_token_metrics(days: int) -> dict:
             model = payload.get("model") or ""
             project_id = trace.get("project_id") or ""
 
-            cost = compute_cost(model, inp, out, cc, cr)
+            quote = quote_cost(str(model or ""), TurnCounts(inp, out, cc, cr))
+            cost = quote.cost_usd
+            if cost is None and (inp or out or cc or cr):
+                unpriced_events += 1
+            elif cost is not None:
+                priced_events += 1
+                total_cost += cost
             input_total += inp
             output_total += out
             cache_read_total += cr
-            total_cost += cost
 
             if project_id:
                 bucket = by_project.setdefault(
@@ -343,7 +373,8 @@ def canonical_token_metrics(days: int) -> dict:
                 bucket["input_tokens"] += inp
                 bucket["output_tokens"] += out
                 bucket["total_tokens"] += inp + out
-                bucket["cost_usd"] = round(bucket["cost_usd"] + cost, 6)
+                if cost is not None:
+                    bucket["cost_usd"] = round(bucket["cost_usd"] + cost, 6)
 
             if model:
                 bucket = by_model.setdefault(
@@ -353,7 +384,8 @@ def canonical_token_metrics(days: int) -> dict:
                 bucket["input_tokens"] += inp
                 bucket["output_tokens"] += out
                 bucket["total_tokens"] += inp + out
-                bucket["cost_usd"] = round(bucket["cost_usd"] + cost, 6)
+                if cost is not None:
+                    bucket["cost_usd"] = round(bucket["cost_usd"] + cost, 6)
 
             ts = row["timestamp"] or ""
             date_str = ts[:10] if ts else ""
@@ -371,7 +403,8 @@ def canonical_token_metrics(days: int) -> dict:
                 bucket["input_tokens"] += inp
                 bucket["output_tokens"] += out
                 bucket["tokens"] += inp + out
-                bucket["cost_usd"] = round(bucket["cost_usd"] + cost, 6)
+                if cost is not None:
+                    bucket["cost_usd"] = round(bucket["cost_usd"] + cost, 6)
 
         project_names = _resolve_project_names(list(by_project.keys()), conn)
         for pid, bucket in by_project.items():
@@ -384,6 +417,22 @@ def canonical_token_metrics(days: int) -> dict:
     total = input_total + output_total
     timeline = sorted(by_date.values(), key=lambda x: x["date"])
     daily_average = round(total / days, 1) if days else 0.0
+    if total == 0:
+        reported_cost = None
+        cost_status = "unknown"
+        cost_visibility = "unavailable"
+    elif priced_events and unpriced_events:
+        reported_cost = round(total_cost, 6)
+        cost_status = "partial"
+        cost_visibility = "partial"
+    elif unpriced_events:
+        reported_cost = None
+        cost_status = "unpriced"
+        cost_visibility = "unavailable"
+    else:
+        reported_cost = round(total_cost, 6)
+        cost_status = "reportable"
+        cost_visibility = "reportable"
 
     return {
         "total_tokens": total,
@@ -392,9 +441,9 @@ def canonical_token_metrics(days: int) -> dict:
         "total_input_tokens": input_total,
         "total_output_tokens": output_total,
         "cache_hits": cache_read_total,
-        "total_cost_usd": round(total_cost, 6) if total > 0 else None,
-        "cost_status": "reportable" if total > 0 else "unknown",
-        "cost_visibility": "reportable" if total > 0 else "unavailable",
+        "total_cost_usd": reported_cost,
+        "cost_status": cost_status,
+        "cost_visibility": cost_visibility,
         "by_model": by_model,
         "by_project": by_project,
         "by_skill": {},

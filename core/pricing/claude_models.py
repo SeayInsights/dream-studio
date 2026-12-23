@@ -19,6 +19,7 @@ store. Any model real usage records must price here, or that test fails.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 
 _log = logging.getLogger(__name__)
 
@@ -188,3 +189,46 @@ def compute_cost(
     ) / 1_000_000
 
     return cost
+
+
+@dataclass(frozen=True)
+class TurnCounts:
+    input_tokens: int
+    output_tokens: int
+    cache_creation_tokens: int
+    cache_read_tokens: int
+
+    def reported(self) -> bool:
+        return any(
+            value > 0
+            for value in (
+                self.input_tokens,
+                self.output_tokens,
+                self.cache_creation_tokens,
+                self.cache_read_tokens,
+            )
+        )
+
+
+@dataclass(frozen=True)
+class UsageQuote:
+    cost_usd: float | None
+    cost_status: str
+
+
+def quote_cost(model: str, counts: TurnCounts) -> UsageQuote:
+    """Price ``model`` from the published table. No rate means unpriced, not zero."""
+    if not model or model in {"unspecified", "unknown"}:
+        return UsageQuote(None, "unpriced")
+    try:
+        cost = compute_cost(
+            model,
+            counts.input_tokens,
+            counts.output_tokens,
+            counts.cache_creation_tokens,
+            counts.cache_read_tokens,
+            strict=True,
+        )
+    except UnknownModelPricing:
+        return UsageQuote(None, "unpriced")
+    return UsageQuote(round(cost, 6), "priced")
