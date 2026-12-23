@@ -158,6 +158,7 @@ hold its capability:
 | `ds_work_order_task_done` | `work_order:task_mutate` |
 | `ds_work_order_advance` | `work_order:advance` |
 | `ds_work_order_close` | `work_order:close` |
+| `ds_work_order_board_mutate` | `work_order:board_change` |
 | `ds_review_dispatch` | `review:dispatch` |
 | `ds_review_run` | `review:run` |
 | `ds_review_record` | `review:record` |

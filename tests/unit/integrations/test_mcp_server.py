@@ -936,6 +936,73 @@ def test_work_order_start_threads_its_arguments_through(bootstrapped_home, monke
 # ── ds_work_order_create (capability-gated) ─────────────────────────────────
 
 
+def test_board_change_requires_its_own_capability(bootstrapped_home):
+    resp = handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "ds_work_order_board_mutate",
+                "arguments": {
+                    "project_id": "p1",
+                    "work_order_id": "wo-real",
+                    "action": "set_order",
+                    "expected_status": "in_progress",
+                    "expected_updated_at": "stale",
+                    "request_id": "mcp-denied",
+                    "value": "4",
+                },
+            },
+        },
+        dream_studio_home=bootstrapped_home,
+        identity=auth.Identity(name="reader", capabilities=frozenset()),
+    )
+    assert resp["error"]["code"] == -32001
+
+
+def test_board_change_mcp_forwards_authenticated_caller(bootstrapped_home, monkeypatch):
+    import core.work_orders.board_changes as board_mod
+
+    received = {}
+
+    def record(**kwargs):
+        received.update(kwargs)
+        return {"ok": True, "request_id": kwargs["request_id"]}
+
+    monkeypatch.setattr(board_mod, "board_change", record)
+    resp = handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {
+                "name": "ds_work_order_board_mutate",
+                "arguments": {
+                    "project_id": "p1",
+                    "work_order_id": "wo-real",
+                    "action": "set_order",
+                    "expected_status": "in_progress",
+                    "expected_updated_at": "version-1",
+                    "request_id": "mcp-1",
+                    "value": "4",
+                },
+            },
+        },
+        dream_studio_home=bootstrapped_home,
+        identity=auth.Identity(
+            name="dream-command", capabilities=frozenset({"work_order:board_change"})
+        ),
+    )
+    assert resp["result"]["isError"] is False
+    assert received["caller"] == "dream-command"
+    assert received["expected_updated_at"] == "version-1"
+    assert received["value"] == "4"
+
+
+# ── ds_work_order_create (capability-gated) ─────────────────────────────────
+
+
 @pytest.fixture
 def bootstrapped_home_with_milestone(bootstrapped_home):
     import sqlite3

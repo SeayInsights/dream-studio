@@ -78,7 +78,17 @@ CREATE TABLE IF NOT EXISTS business_work_orders (
     -- usual: the INSERT is OR IGNORE, so a missing column does not raise on the insert
     -- path, it silently produces no row.
     priority TEXT NOT NULL DEFAULT 'normal'
-        CHECK (priority IN ('blocker', 'defect', 'normal', 'backlog'))
+        CHECK (priority IN ('blocker', 'defect', 'normal', 'backlog')),
+    sequence_order INTEGER
+);
+"""
+
+_WORK_ORDER_DEPENDENCIES_DDL = """
+CREATE TABLE IF NOT EXISTS work_order_dependencies (
+    work_order_id TEXT NOT NULL REFERENCES business_work_orders(work_order_id),
+    depends_on_id TEXT NOT NULL REFERENCES business_work_orders(work_order_id),
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (work_order_id, depends_on_id)
 );
 """
 
@@ -188,6 +198,7 @@ def tmp_db(tmp_path, monkeypatch):
     conn.executescript(
         "PRAGMA journal_mode = WAL;\n"
         + _BUSINESS_WORK_ORDERS_DDL
+        + _WORK_ORDER_DEPENDENCIES_DDL
         + _BUSINESS_CANONICAL_DDL
         + _AI_CANONICAL_DDL
         + _PROJECTION_STATE_DDL
@@ -966,3 +977,50 @@ class TestWorkOrderTypeSurvival:
         row = _fetch_wo(tmp_db, wo_id)
         assert row["work_order_type"] == "api_endpoint"
         assert row["status"] == "in_progress"
+
+
+def test_board_order_and_dependencies_rebuild_from_canonical(tmp_db):
+    """A rebuild must restore Board state, including an edge removed then re-added."""
+    from core.projections.framework import ProjectionEngine
+
+    proj = _setup_projection(tmp_db)
+    base = "2026-05-22T10:00:0"
+    events = [
+        ("work_order.created", "w1", {"title": "First"}),
+        ("work_order.created", "w2", {"title": "Second"}),
+        ("work_order.reordered", "w1", {"sequence_order": 20}),
+        ("work_order.dependency_added", "w1", {"depends_on_id": "w2"}),
+        ("work_order.dependency_removed", "w1", {"depends_on_id": "w2"}),
+        ("work_order.dependency_added", "w1", {"depends_on_id": "w2"}),
+    ]
+    for i, (event_type, work_order_id, values) in enumerate(events):
+        _insert_canonical_event(
+            tmp_db,
+            str(uuid.uuid4()),
+            event_type,
+            f"{base}{i}+00:00",
+            {"work_order_id": work_order_id, **values},
+            work_order_id=work_order_id,
+        )
+
+    engine = ProjectionEngine(db_path=str(tmp_db))
+    engine.register(proj)
+    first = engine.rebuild(proj.name)
+    assert first.errors == []
+    assert _fetch_wo(tmp_db, "w1")["sequence_order"] == 20
+    with sqlite3.connect(tmp_db) as conn:
+        assert conn.execute(
+            "SELECT work_order_id, depends_on_id FROM work_order_dependencies"
+        ).fetchall() == [("w1", "w2")]
+        conn.execute(
+            "UPDATE business_work_orders SET sequence_order = 999 WHERE work_order_id = 'w1'"
+        )
+        conn.execute("DELETE FROM work_order_dependencies")
+
+    second = engine.rebuild(proj.name)
+    assert second.errors == []
+    assert _fetch_wo(tmp_db, "w1")["sequence_order"] == 20
+    with sqlite3.connect(tmp_db) as conn:
+        assert conn.execute(
+            "SELECT work_order_id, depends_on_id FROM work_order_dependencies"
+        ).fetchall() == [("w1", "w2")]

@@ -96,6 +96,21 @@ Complete reference for all `ds` CLI commands.
 | `ds work-order unblock WO_ID` | Unblock a work order |
 | `ds work-order task-done WO_ID TASK_ID [--planning-root DIR]` | Mark a task complete, update context.md |
 | `ds work-order tasks WO_ID` | List tasks for a work order |
+| `ds work-order board-state WO_ID --project PROJECT_ID` | Read the current project-scoped Board status and version |
+| `ds work-order board-change WO_ID --project PROJECT_ID --action ACTION --expected-status STATUS --expected-updated-at VERSION --request-id ID --caller NAME [--value VALUE]` | Apply a governed Board edit, refusing stale views |
+
+---
+
+### Board edit workflow
+
+Read `ds work-order board-state WO_ID --project PROJECT_ID` immediately before an edit. Its JSON `status` and `version` become `--expected-status` and `--expected-updated-at`. Use a new `--request-id` for each intended edit; keep the same ID when retrying the same request. The supported actions are `review`, `pushed`, `block`, `unblock`, `set_order`, `add_dep`, and `remove_dep`. Pass a reason for `block`, an integer order for `set_order`, or a dependency work-order ID for `add_dep` and `remove_dep` as `--value`. Use `--value=TEXT` if the value begins with a dash.
+
+```powershell
+ds work-order board-state WO_ID --project PROJECT_ID
+ds work-order board-change WO_ID --project PROJECT_ID --action set_order --expected-status in_progress --expected-updated-at VERSION --request-id REQUEST_ID --caller operator --value 20
+```
+
+The write returns the confirmed `status`, `updated_at`, order, and block reason. A stale-view error includes the current stored fields; refresh with `board-state` before submitting a new edit. The request marker and its event are committed together; the event is published afterward. If publication fails, the response says `outcome_unknown` and retains the event. `board-state` shows `pending_request_id`, `pending_action`, `pending_caller`, and `pending_value` so an interrupted client can reconstruct the same request. Retry it with those pending fields and the current `status` and `version`; the saved request is published without repeating the state change. Another Board edit for that work order is refused until the pending event is delivered. Publication retries reuse the same event ID, so canonical ingestion can deduplicate them. Review and push actions still obey Dream Studio's work-order gates. This command does not close work orders; use the existing close command and its gate or operator-message rules.
 
 ---
 

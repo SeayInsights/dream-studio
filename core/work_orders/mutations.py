@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import os
 import re
+import sqlite3
 import uuid
+from contextlib import nullcontext
 from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
-
 from core.event_store.studio_db import _connect
 from core.work_orders.models import (
     DEFAULT_WORK_ORDER_PRIORITY,
@@ -25,6 +26,15 @@ from core.work_orders.task_status import (
     status_for,
     transition_refusal,
 )
+
+
+def _write_or_defer_board_event(
+    writer: Any, event: dict[str, Any], deferred_events: list[dict[str, Any]] | None
+) -> None:
+    if deferred_events is not None:
+        deferred_events.append(event)
+    else:
+        writer.write_event(event)
 
 
 def _require_db(source_root: Path, dream_studio_home: Path | None) -> Path:
@@ -435,6 +445,10 @@ def advance_work_order(
     dream_studio_home: Path | None = None,
     note: str | None = None,
     actor: str | None = None,
+    connection: sqlite3.Connection | None = None,
+    request_id: str | None = None,
+    strict_event: bool = False,
+    deferred_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Move a work order to `in_review`, `pushed` or `ci_issues`.
 
@@ -464,7 +478,7 @@ def advance_work_order(
     db_path = _require_db(source_root, dream_studio_home)
     event_type = _ADVANCE_EVENTS[to]
 
-    with _connect(db_path) as conn:
+    with nullcontext(connection) if connection is not None else _connect(db_path) as conn:
         row = conn.execute(
             "SELECT title, project_id, status FROM business_work_orders" " WHERE work_order_id = ?",
             (work_order_id,),
@@ -530,7 +544,8 @@ def advance_work_order(
                 " WHERE work_order_id = ?",
                 (status_for(event_type, work_order=True), now, now, work_order_id),
             )
-        conn.commit()
+        if connection is None:
+            conn.commit()
 
     event_write_error: str | None = None
     try:
@@ -546,8 +561,11 @@ def advance_work_order(
         }
         if note:
             _payload["note"] = note
+        if request_id:
+            _payload["board_request_id"] = request_id
 
-        _spool_writer.write_event(
+        _write_or_defer_board_event(
+            _spool_writer,
             CanonicalEventEnvelope(
                 event_type=event_type,
                 session_id=None,
@@ -560,11 +578,16 @@ def advance_work_order(
                     "project_id": project_id,
                     "attribution_status": "fully_attributed",
                     **({"mcp_client": actor} if actor else {}),
+                    **({"board_actor": actor} if actor and request_id else {}),
                 },
-            ).to_dict()
+            ).to_dict(),
+            deferred_events,
         )
     except Exception as _exc:
         event_write_error = f"{type(_exc).__name__}: {_exc}"[:200]
+
+    if event_write_error and strict_event:
+        return {"ok": False, "error": f"work order event was not emitted: {event_write_error}"}
 
     return {
         "ok": True,
@@ -582,6 +605,11 @@ def block_work_order(
     reason: str,
     source_root: Path,
     dream_studio_home: Path | None = None,
+    connection: sqlite3.Connection | None = None,
+    actor: str | None = None,
+    request_id: str | None = None,
+    strict_event: bool = False,
+    deferred_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Block a work order from whatever open phase it is in, remembering which.
 
@@ -591,7 +619,7 @@ def block_work_order(
     `from_status`, so a replay rebuilds it.
     """
     db_path = _require_db(source_root, dream_studio_home)
-    with _connect(db_path) as conn:
+    with nullcontext(connection) if connection is not None else _connect(db_path) as conn:
         wo_row = conn.execute(
             "SELECT work_order_id, title, project_id, status FROM business_work_orders"
             " WHERE work_order_id = ?",
@@ -634,7 +662,8 @@ def block_work_order(
 
             from canonical.events.envelope import CanonicalEventEnvelope
 
-            _spool_writer.write_event(
+            _write_or_defer_board_event(
+                _spool_writer,
                 CanonicalEventEnvelope(
                     event_type="work_order.blocked",
                     session_id=None,
@@ -644,6 +673,7 @@ def block_work_order(
                         "project_id": project_id,
                         "reason": reason,
                         "from_status": current,
+                        **({"board_request_id": request_id} if request_id else {}),
                     },
                     timestamp=now,
                     severity="warning",
@@ -652,11 +682,14 @@ def block_work_order(
                         "work_order_id": work_order_id,
                         "project_id": project_id,
                         "attribution_status": "fully_attributed",
+                        **({"board_actor": actor} if actor else {}),
                     },
-                ).to_dict()
+                ).to_dict(),
+                deferred_events,
             )
         except Exception:
-            pass
+            if strict_event:
+                raise
 
     return {
         "ok": True,
@@ -874,9 +907,14 @@ def unblock_work_order(
     work_order_id: str,
     source_root: Path,
     dream_studio_home: Path | None = None,
+    connection: sqlite3.Connection | None = None,
+    actor: str | None = None,
+    request_id: str | None = None,
+    strict_event: bool = False,
+    deferred_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     db_path = _require_db(source_root, dream_studio_home)
-    with _connect(db_path) as conn:
+    with nullcontext(connection) if connection is not None else _connect(db_path) as conn:
         wo_row = conn.execute(
             "SELECT work_order_id, title, status, project_id FROM business_work_orders"
             " WHERE work_order_id = ?",
@@ -920,7 +958,8 @@ def unblock_work_order(
 
         from canonical.events.envelope import CanonicalEventEnvelope
 
-        _spool_writer.write_event(
+        _write_or_defer_board_event(
+            _spool_writer,
             CanonicalEventEnvelope(
                 event_type="work_order.unblocked",
                 session_id=None,
@@ -929,6 +968,7 @@ def unblock_work_order(
                     "title": title,
                     "project_id": project_id,
                     "to_status": back_to,
+                    **({"board_request_id": request_id} if request_id else {}),
                 },
                 timestamp=now,
                 severity="info",
@@ -937,11 +977,14 @@ def unblock_work_order(
                     "work_order_id": work_order_id,
                     "project_id": project_id,
                     "attribution_status": "fully_attributed",
+                    **({"board_actor": actor} if actor else {}),
                 },
-            ).to_dict()
+            ).to_dict(),
+            deferred_events,
         )
     except Exception:
-        pass
+        if strict_event:
+            raise
 
     return {
         "ok": True,

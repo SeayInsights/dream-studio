@@ -561,6 +561,34 @@ def _work_order_advance(
     )
 
 
+def _work_order_board_change(
+    ctx: CallContext,
+    /,
+    *,
+    project_id: str,
+    work_order_id: str,
+    action: str,
+    expected_status: str,
+    expected_updated_at: str,
+    request_id: str,
+    value: str = "",
+) -> Any:
+    from core.work_orders.board_changes import board_change
+
+    return board_change(
+        project_id=project_id,
+        work_order_id=work_order_id,
+        action=action,
+        expected_status=expected_status,
+        expected_updated_at=expected_updated_at,
+        request_id=request_id,
+        value=value,
+        caller=ctx.identity_name,
+        source_root=REPO_ROOT,
+        dream_studio_home=ctx.dream_studio_home,
+    )
+
+
 def _skill_list(ctx: CallContext, /, *, pack_filter: str | None = None) -> Any:
     from core.skills.queries import list_skills
 
@@ -973,6 +1001,50 @@ TOOLS: list[Tool] = [
         },
         handler=_work_order_advance,
         required_capability="work_order:advance",
+    ),
+    Tool(
+        name="ds_work_order_board_mutate",
+        description=(
+            "Change an existing work order from an external Board. Checks project scope and "
+            "the caller's status/version under one write transaction, applies the normal "
+            "lifecycle rules, records caller and request id, and reads the result back. "
+            "The value is a block reason, sequence order, dependency id, or review note "
+            "depending on action. Requires work_order:board_change."
+        ),
+        input_schema={
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "project_id": {"type": "string"},
+                "work_order_id": {"type": "string"},
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "review",
+                        "pushed",
+                        "block",
+                        "unblock",
+                        "set_order",
+                        "add_dep",
+                        "remove_dep",
+                    ],
+                },
+                "expected_status": {"type": "string"},
+                "expected_updated_at": {"type": "string"},
+                "request_id": {"type": "string"},
+                "value": {"type": "string"},
+            },
+            "required": [
+                "project_id",
+                "work_order_id",
+                "action",
+                "expected_status",
+                "expected_updated_at",
+                "request_id",
+            ],
+        },
+        handler=_work_order_board_change,
+        required_capability="work_order:board_change",
     ),
     Tool(
         name="ds_review_status",
