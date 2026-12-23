@@ -8,6 +8,10 @@ against each, and counts the mapped tests only if they fail on at least one of t
 WHAT THIS SHOWS. That the tests are sensitive to some change in the function. It does not show they are sensitive to
 every change: a mutant that survives may be equivalent to the original, or the tests may be weak. A function too small
 to yield a mutant has no such evidence and is reported as ``no_mutants``, not as effective.
+
+A different question, ``tests_that_pass_without_the_change``: a test the candidate added is proof of this change only
+when it fails with the implementation file restored to the recorded base. A pass on that restored run is not proof.
+Mutating the candidate's copy does not answer it, because a test can fail on a mutant and still pass on the base.
 """
 
 from __future__ import annotations
@@ -16,11 +20,13 @@ import ast
 import copy
 import os
 import shutil
+import subprocess
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from core.verified_runs.check_runner import ENV_NAMES, pytest_argv
+from core.verified_runs.check_runner import ENV_NAMES, changed_scorer_paths, pytest_argv
+from core.verified_runs.contract import find_test
 from core.verified_runs.proc import run_bounded
 from core.verified_runs.protected_checks import DEFAULT_IMAGE, IsolationUnavailable, run_isolated
 from core.verified_runs.providers.base import PROVIDER_ENV
@@ -244,3 +250,144 @@ def measure_effectiveness(
         else f"the mapped tests passed against all {result.tried} deliberately broken versions: {'; '.join(result.surviving[:4])}"
     )
     return result
+
+
+def _show_bytes(workspace: Path, spec: str) -> bytes | None:
+    done = subprocess.run(
+        ["git", "show", spec],
+        cwd=str(workspace),
+        capture_output=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        return None
+    return done.stdout
+
+
+def _new_test_ids(workspace: Path, base_commit: str, test_ids: list[str]) -> list[str]:
+    """Node ids whose test is not in the tree at ``base_commit``."""
+    new: list[str] = []
+    for test_id in test_ids:
+        path, _, name = test_id.partition("::")
+        if not name:
+            new.append(test_id)
+            continue
+        blob = _show_bytes(workspace, f"{base_commit}:{path}")
+        if blob is None:
+            new.append(test_id)
+            continue
+        try:
+            found = find_test(blob.decode("utf-8"), name)
+        except (UnicodeDecodeError, SyntaxError):
+            new.append(test_id)
+            continue
+        if found is None:
+            new.append(test_id)
+    return new
+
+
+def _write_base_blob(workspace: Path, copy: Path, base_commit: str, rel: str) -> None:
+    blob = _show_bytes(workspace, f"{base_commit}:{rel}")
+    dest = copy / rel
+    if blob is None:
+        if dest.is_file():
+            dest.unlink()
+        return
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(blob)
+
+
+def tests_that_pass_without_the_change(
+    workspace: Path,
+    base_commit: str,
+    function_key: str,
+    test_ids: list[str],
+    timeout_s: float = 120.0,
+    *,
+    isolated: bool = False,
+    check_image: str | None = None,
+) -> list[tuple[str, str]]:
+    """New tests that do not fail when the implementation file is the base blob.
+
+    Each pair is ``(test_id, reason)``. A test that already existed at ``base_commit`` is left out: this does not
+    re-judge the suite the base already had. The run is a copy of the candidate tree with the implementation file,
+    and any scorer file that differs from the base, written back from ``base_commit``. The candidate's copy of those
+    files does not run.
+
+    Exit 0 means the test passed without the change. Exit 1 or 2 means it did not pass (a failure, or a collection
+    error such as the new module being absent). Any other exit, or a timeout, was not shown to fail.
+    """
+    impl, _, _ = function_key.partition("::")
+    new_ids = _new_test_ids(workspace, base_commit, test_ids)
+    if not impl or not new_ids:
+        return []
+    reasons: list[tuple[str, str]] = []
+    runnable: list[str] = []
+    for test_id in new_ids:
+        if test_id.partition("::")[0] == impl:
+            reasons.append(
+                (
+                    test_id,
+                    "the new test is in the implementation file, so restoring that file removes it "
+                    "and it was not shown to fail without the change",
+                )
+            )
+        else:
+            runnable.append(test_id)
+    if not runnable:
+        return reasons
+    parent = Path(tempfile.mkdtemp(prefix="studio-base-impl-"))
+    try:
+        root = parent / "tree"
+        shutil.copytree(
+            workspace,
+            root,
+            ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"),
+        )
+        _write_base_blob(workspace, root, base_commit, impl)
+        for name in changed_scorer_paths(workspace, base_commit, "HEAD"):
+            if name != impl:
+                _write_base_blob(workspace, root, base_commit, name)
+        for test_id in runnable:
+            reasons.extend(
+                _restored_run(
+                    root,
+                    test_id,
+                    timeout_s,
+                    isolated=isolated,
+                    check_image=check_image,
+                )
+            )
+    finally:
+        shutil.rmtree(parent, ignore_errors=True)
+    return reasons
+
+
+def _restored_run(
+    root: Path,
+    test_id: str,
+    timeout_s: float,
+    *,
+    isolated: bool,
+    check_image: str | None,
+) -> list[tuple[str, str]]:
+    not_shown = "was not shown to fail with the implementation restored to the recorded base"
+    try:
+        timed_out, code = _run_tests(
+            root, [test_id], timeout_s, isolated=isolated, check_image=check_image
+        )
+    except IsolationUnavailable as exc:
+        return [(test_id, f"{not_shown} (the run could not start: {exc})")]
+    if timed_out or code is None:
+        return [(test_id, f"{not_shown} (timed out)")]
+    if code == 0:
+        return [
+            (
+                test_id,
+                "passes with the implementation restored to the recorded base, "
+                "so it does not prove the change",
+            )
+        ]
+    if code in (1, 2):
+        return []
+    return [(test_id, f"{not_shown} (pytest exit {code})")]

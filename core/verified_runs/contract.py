@@ -3,7 +3,8 @@
 A contract is a short statement of what a function must do, each behavior mapped to the test that covers it, and a plan
 that names every check, what it covers and what decides pass or fail. ``check_contracts`` reports every gap with the
 function and behavior named. It checks that the mapped tests exist in the captured tree and contain an assertion; whether
-a test can fail at all is ``mutation.measure_effectiveness``.
+a test can fail at all is ``mutation.measure_effectiveness``. A new test is proof of this change only when it fails
+with the implementation file restored to the recorded base (``mutation.tests_that_pass_without_the_change``).
 
 PROPERTIES. A property is generated into a Hypothesis test only when the contract supplies it, with typed inputs and an
 expected value (``equals``: ``result == expect``) or an invariant (``holds``: ``expect`` is true with ``result`` bound).

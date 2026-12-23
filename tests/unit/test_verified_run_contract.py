@@ -27,9 +27,14 @@ from core.verified_runs.contract import (
     parse_contracts,
 )
 from core.verified_runs.isolation import capture, create_run_workspace
-from core.verified_runs.mutation import generate_mutants, measure_effectiveness
+from core.verified_runs.mutation import (
+    generate_mutants,
+    measure_effectiveness,
+    tests_that_pass_without_the_change,
+)
 from core.verified_runs.property_checks import run_properties
 from core.verified_runs.pyfunctions import analyze_capture, extract_functions
+from core.verified_runs.session import _unproven_test_gaps
 from core.verified_runs.verdict import gate_checks, gate_contracts, gate_effectiveness
 
 
@@ -248,6 +253,66 @@ def test_assertion_detection_counts_assert_raises_and_unittest_style_and_not_a_b
     assert check("def test_x(self=None):\n    self.assertEqual(1, 1)\n")
     assert not check("def test_x():\n    int('1')\n")
     assert not check("from hypothesis import given\n@given(1)\ndef test_x(a):\n    int('1')\n")
+
+
+# ---- a new test has to fail once the fix is removed ----------------------------------------------------------------
+
+
+PASSES_EITHER = (
+    "from app import add\n\n"
+    "def test_add_returns_a_number():\n"
+    "    assert isinstance(add(1, 2), int)\n"
+)
+
+
+def test_a_new_test_that_passes_without_the_fix_does_not_satisfy_the_contract(tmp_path):
+    node = "test_app.py::test_add_returns_a_number"
+    contract = _contract(
+        behaviors=(Behavior("b1", "returns a + b for integers", (node,)),),
+        plan=(PlanCheck(node, ("b1",), "the result is an int"),),
+    )
+    ws, cap, changes = _changes(tmp_path / "vacuous", BUGGY, ADD, tests=PASSES_EITHER)
+    report = check_contracts(changes, {"app.py::add": contract}, _reader(ws, cap))
+    assert report.satisfied
+    report.gaps.extend(
+        _unproven_test_gaps({"app.py::add": contract}, report, ws, "", isolated=False)
+    )
+    assert not report.satisfied
+    assert report.gaps[0].item == node
+    assert "does not prove the change" in report.gaps[0].reason
+
+    both = _contract(
+        behaviors=(
+            Behavior(
+                "b1",
+                "returns a + b for integers",
+                ("test_app.py::test_add_sums", node),
+            ),
+        ),
+        plan=(
+            PlanCheck("test_app.py::test_add_sums", ("b1",), "hand-computed sums"),
+            PlanCheck(node, ("b1",), "the result is an int"),
+        ),
+    )
+    mixed, mixed_cap, mixed_changes = _changes(
+        tmp_path / "mixed", BUGGY, ADD, tests=GOOD_TEST + "\n" + PASSES_EITHER
+    )
+    mixed_report = check_contracts(mixed_changes, {"app.py::add": both}, _reader(mixed, mixed_cap))
+    assert mixed_report.satisfied
+    mixed_weak = tests_that_pass_without_the_change(
+        mixed.path,
+        mixed.base_commit,
+        "app.py::add",
+        ["test_app.py::test_add_sums", node],
+    )
+    assert [item[0] for item in mixed_weak] == [node]
+
+    held = _workspace(tmp_path / "held", {"app.py": BUGGY, "test_app.py": PASSES_EITHER})
+    (held.path / "app.py").write_bytes(ADD.encode())
+    capture(held)
+    assert (
+        tests_that_pass_without_the_change(held.path, held.base_commit, "app.py::add", [node]) == []
+    )
 
 
 # ---- can the mapped tests fail --------------------------------------------------------------------------------------
