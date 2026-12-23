@@ -122,6 +122,7 @@ AI execution facts. Route to `ai_canonical_events`.
 |-----------|-------------|-------------|
 | `TOKEN_CONSUMPTION_RECORDED` | `token.consumption.recorded` | Token count for a session turn |
 | `TOKEN_CONSUMED` | `token.consumed` | Per-tool token consumption with full SDLC attribution (TA3) |
+| `SESSION_GATE_SUMMARY` | `session.gate.summary` | One session turn's gate decisions: tool, capability, decision, and whether a person confirmed it. The tool input is not stored. |
 | `CONTEXT_THRESHOLD_CROSSED` | `context.threshold.crossed` | Context window crossed configured threshold |
 
 ### Skill Execution
