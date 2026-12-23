@@ -158,7 +158,7 @@ control/skills/router.py|377|bare-except-pass
 control/skills/router.py|488|bare-except-pass
 control/skills/router.py|70|falsy-return
 core/adapters/grader_runner.py|128|bare-except-pass
-core/analytics/duckdb_store.py|427|bare-except-pass
+core/analytics/duckdb_store.py|429|bare-except-pass
 core/clients/mutations.py|33|bare-except-pass
 core/config/authority.py|26|falsy-return
 core/config/authority.py|50|falsy-return

@@ -75,7 +75,17 @@ def _session(
     env["PYTHONPATH"] = str(REPO_ROOT)
     env.update(extra_env or {})
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", *pytest_args, "tests"],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--color=no",
+            "-v",
+            "-p",
+            "no:cacheprovider",
+            *pytest_args,
+            "tests",
+        ],
         cwd=str(tmp_path),
         env=env,
         capture_output=True,

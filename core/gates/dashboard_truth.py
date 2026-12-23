@@ -141,6 +141,11 @@ def _priced_models_sql() -> str:
         f"  WHERE {_ATTRIBUTED_SCOPE} AND model_id IS NOT NULL"
         "    AND lower(regexp_replace(model_id, '-[0-9]{8}$', ''))"
         f"        NOT IN ({priced})"
+        "    AND NOT ("
+        "      cost_status = 'unpriced'"
+        "      AND provider IS NOT NULL"
+        "      AND lower(provider) <> 'claude'"
+        "    )"
         " )"
     )
 
