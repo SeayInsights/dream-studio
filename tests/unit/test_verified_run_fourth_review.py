@@ -430,19 +430,16 @@ class _Stub:
         self.gates, self.waived = gates, {}
 
 
-def test_the_owner_can_waive_the_named_check_hold_and_the_record_says_which_gate(tmp_path):
+def test_the_owner_cannot_waive_a_run_with_no_isolated_check(tmp_path):
     target, home, result = run(tmp_path, checks=(), registry=True)
-    # nothing was verified, so both the missing check and the claim with nothing to link to are the owner's to waive
-    assert {g.name for g in pending_exceptions(home, "r1")} == {"named_check", "claims"}
-    approve_exception(home, "r1", "named_check", confirmed=True)
-    with pytest.raises(OwnerActionRefused, match="UNVERIFIED"):
-        promote_recorded(home, "r1", confirmed=True)  # one waived gap is not enough
-    approve_exception(home, "r1", "claims", confirmed=True)
-    done = promote_recorded(home, "r1", confirmed=True)
-    assert done.outcome == "PASS_BY_EXCEPTION" and set(done.waived) == {"named_check", "claims"}
-    assert tip(target) == done.commit
-    exceptions = read_record(result.record_path).payloads("exception")
-    assert {e["gate"] for e in exceptions} == {"named_check", "claims"}
+    before = tip(target)
+    assert pending_exceptions(home, "r1") == []
+    with pytest.raises(OwnerActionRefused):
+        approve_exception(home, "r1", "named_check", confirmed=True)
+    with pytest.raises(OwnerActionRefused):
+        promote_recorded(home, "r1", confirmed=True)
+    assert tip(target) == before
+    assert read_record(result.record_path).payloads("exception") == []
 
 
 def test_approve_refuses_a_gate_whose_waiver_would_not_let_the_run_pass(tmp_path):
@@ -492,9 +489,10 @@ def test_an_approval_that_no_longer_verifies_is_issued_again(tmp_path):
 
 
 def test_two_approves_at_once_keep_both_approvals_and_the_same_gate_is_created_once(tmp_path):
-    _, home, _ = run(tmp_path, checks=(), registry=False)
-    # unverified on three waivable gates: duplicates (no registry), named_check, and the claim with nothing to link to
-    gates = ("duplicates", "named_check", "claims")
+    _, home, _ = run(tmp_path, registry=False)
+    # The named check passes; only gaps the owner may actually waive are offered.
+    gates = tuple(g.name for g in pending_exceptions(home, "r1"))
+    assert "duplicates" in gates
     assert {g.name for g in pending_exceptions(home, "r1")} == set(gates)
     answers: list = []
     errors: list = []

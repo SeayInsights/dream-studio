@@ -52,7 +52,15 @@ def target(tmp_path) -> Path:
 def parse(*argv: str) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     cmd.register(parser.add_subparsers(dest="command", required=True))
-    return parser.parse_args(["verified-run", *argv])
+    args = list(argv)
+    if args and args[0] == "start":
+        if "--provider" not in args:
+            args.extend(("--provider", "claude"))
+        if "--model" not in args:
+            args.extend(("--model", "sonnet"))
+        if "--criterion" not in args:
+            args.extend(("--criterion", "The requested change passes its named check"))
+    return parser.parse_args(["verified-run", *args])
 
 
 def use_scenario(monkeypatch, tmp_path: Path, steps: list[dict]) -> None:
