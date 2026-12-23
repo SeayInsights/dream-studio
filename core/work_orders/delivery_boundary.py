@@ -299,6 +299,15 @@ def record_delivery_boundary_end(
                 sha is None or not _git_ancestor(boundary.get("start_commit"), sha, repo_root)
             ):
                 return {"recorded": False, "reason": "bound checkout HEAD left its start commit"}
+            if (
+                boundary.get("checkout_bound")
+                and boundary.get("end_commit")
+                and sha != boundary["end_commit"]
+            ):
+                return {
+                    "recorded": False,
+                    "reason": "bound checkout HEAD differs from its recorded end commit",
+                }
             boundary["end_commit"] = sha
             boundary["ended_at"] = now or datetime.now(UTC).isoformat()
             if reason:

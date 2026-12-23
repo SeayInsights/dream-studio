@@ -754,6 +754,49 @@ def test_close_bound_work_order_refuses_failed_end_stamp(db, tmp_path):
         )
 
 
+def test_bound_end_stamp_refuses_to_replace_a_reviewed_commit(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.close_main import close_work_order
+    from core.work_orders.delivery_boundary import (
+        read_delivery_boundary,
+        record_delivery_boundary_end,
+    )
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    reviewed = _second_commit(checkout, content="reviewed work")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=reviewed,
+        reason="The reviewed change is pinned to this linked checkout",
+        db_path=db,
+    )
+
+    later = _second_commit(checkout, content="later unrelated work")
+    assert later != reviewed
+    result = record_delivery_boundary_end(wo_id, repo_root=checkout, db_path=db)
+
+    assert result["recorded"] is False
+    assert "differs from its recorded end commit" in result["reason"]
+    assert read_delivery_boundary(wo_id, db_path=db)["end_commit"] == reviewed
+
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'pushed' WHERE work_order_id = ?", (wo_id,)
+        )
+    with patch("core.work_orders.close_main._require_db", return_value=db):
+        closed = close_work_order(work_order_id=wo_id, source_root=repo, force=True)
+    assert closed["ok"] is False
+    assert "end commit could not be recorded" in closed["error"]
+    assert read_delivery_boundary(wo_id, db_path=db)["end_commit"] == reviewed
+
+
 def test_checkout_correction_and_end_stamp_serialize(db, tmp_path, monkeypatch):
     import threading
     import time
