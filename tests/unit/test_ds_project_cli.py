@@ -190,7 +190,7 @@ def test_set_active_makes_target_active(tmp_path, capsys):
     assert row[0] == "active"
 
 
-def test_set_active_deactivates_previously_active(tmp_path, capsys):
+def test_set_active_leaves_the_other_project_active(tmp_path, capsys):
     db_path = _make_db(tmp_path)
     pid_old = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
     pid_new = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
@@ -218,7 +218,7 @@ def test_set_active_deactivates_previously_active(tmp_path, capsys):
         "SELECT status FROM business_projects WHERE project_id = ?", (pid_new,)
     ).fetchone()[0]
     conn.close()
-    assert old_status == "paused"
+    assert old_status == "active"
     assert new_status == "active"
 
 

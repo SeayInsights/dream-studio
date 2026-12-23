@@ -175,7 +175,8 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     project_readiness.add_argument("project_id", help="Project UUID")
 
     project_set_active = project_sub.add_parser(
-        "set-active", help="Set the active project in the database"
+        "set-active",
+        help="Mark a project active. Other active projects stay active",
     )
     project_set_active.add_argument("project_id", help="Project UUID to activate")
 
@@ -206,7 +207,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
 
     project_state_cmd = project_sub.add_parser(
         "state",
-        help="Single-query project state: active project, next WO, gates, brief, tasks, gotchas",
+        help="Project state for every active project, plus this checkout's project",
     )
     project_state_cmd.add_argument(
         "--planning-root",

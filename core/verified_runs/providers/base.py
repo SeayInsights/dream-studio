@@ -32,6 +32,9 @@ DEFAULT_ALLOWED_TOOLS = FILE_TOOLS_READ + FILE_TOOLS_WRITE
 
 # Input keys that name a path, per tool. A path-taking tool with none of these is checked against the workspace root.
 _PATH_KEYS = ("file_path", "path", "notebook_path")
+# Keys that can retarget a tool without looking like a path. The third review showed
+# cwd, root, url and target pass a check that only looks for "path", "file" and "dir".
+_ESCAPE_KEYS = frozenset({"cwd", "root", "url", "target"})
 # Names under which a run's own repository lives. A run may not read or write them: writing a git hook or config there
 # runs code inside Studio's own capture step, and reading the clone's log names the target checkout. An adapter adds
 # the names where its own tool keeps settings (``protected_names`` on the adapter).
@@ -246,6 +249,11 @@ class WorkspacePolicy:
         if tool not in self.allowed_tools:
             return Decision(False, f"{tool} is not available to a Studio-managed run")
         for key, value in tool_input.items():
+            if key in _ESCAPE_KEYS:
+                return Decision(
+                    False,
+                    f"{tool}: {key} can point a tool outside the workspace and is not checked",
+                )
             if key not in _PATH_KEYS and _path_like_key(key):
                 return Decision(False, f"{tool}: {key} names a path the policy does not check")
             if _GLOB_KEYS.get(tool) == key:

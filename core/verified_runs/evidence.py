@@ -25,9 +25,11 @@ import hashlib
 import json
 import os
 import subprocess
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from core.verified_runs.isolation import Capture, RunWorkspace, _git_env
 
@@ -193,6 +195,39 @@ def verify_chain(
     return report, entries
 
 
+_LOCK_STALE_S = 60.0
+
+
+@contextmanager
+def _append_lock(path: Path, wait_s: float = 15.0) -> Iterator[None]:
+    """One writer at a time for a record. Two owner commands must not append together."""
+    lock = path.with_name(path.name + ".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + wait_s
+    while True:
+        try:
+            handle = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except (FileExistsError, PermissionError):
+            try:
+                age = time.time() - lock.stat().st_mtime
+            except FileNotFoundError:
+                age = 0.0
+            if age > _LOCK_STALE_S:
+                lock.unlink(missing_ok=True)
+                continue
+            if time.monotonic() > deadline:
+                raise EvidenceWriteError(
+                    f"another writer holds {lock}; remove it if no command is using this record"
+                )
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        os.close(handle)
+        lock.unlink(missing_ok=True)
+
+
 class EvidenceStore:
     """An append-only evidence file for one run."""
 
@@ -209,6 +244,10 @@ class EvidenceStore:
     def append(self, kind: str, payload: Any) -> dict[str, Any]:
         if kind not in KINDS:
             raise ValueError(f"unknown evidence kind {kind!r}; known: {', '.join(KINDS)}")
+        with _append_lock(self.path):
+            return self._append_unlocked(kind, payload)
+
+    def _append_unlocked(self, kind: str, payload: Any) -> dict[str, Any]:
         report, entries = verify_chain(self.path)
         if not report.ok:
             raise EvidenceTampered(
