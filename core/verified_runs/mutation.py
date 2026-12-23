@@ -160,8 +160,14 @@ class Effectiveness:
     detail: str = ""
 
 
-def _run_tests(root: Path, test_ids: list[str], timeout_s: float, *,
-               isolated: bool = False, check_image: str | None = None) -> tuple[bool, int | None]:
+def _run_tests(
+    root: Path,
+    test_ids: list[str],
+    timeout_s: float,
+    *,
+    isolated: bool = False,
+    check_image: str | None = None,
+) -> tuple[bool, int | None]:
     env = {n: os.environ[n] for n in ENV_NAMES if n in os.environ}
     env.update(
         {
@@ -171,9 +177,13 @@ def _run_tests(root: Path, test_ids: list[str], timeout_s: float, *,
             PROVIDER_ENV: "1",  # this runs provider-written tests: the owner commands must refuse it
         }
     )
-    ran = (run_isolated(root, pytest_argv(*test_ids),
-                        image=check_image or DEFAULT_IMAGE, timeout_s=timeout_s)
-           if isolated else run_bounded(pytest_argv(*test_ids), root, env, timeout_s))
+    ran = (
+        run_isolated(
+            root, pytest_argv(*test_ids), image=check_image or DEFAULT_IMAGE, timeout_s=timeout_s
+        )
+        if isolated
+        else run_bounded(pytest_argv(*test_ids), root, env, timeout_s)
+    )
     return ran.timed_out, ran.exit_code
 
 
@@ -183,7 +193,9 @@ def measure_effectiveness(
     test_ids: list[str],
     limit: int = 12,
     timeout_s: float = 120.0,
-    *, isolated: bool = False, check_image: str | None = None,
+    *,
+    isolated: bool = False,
+    check_image: str | None = None,
 ) -> Effectiveness:
     """Run ``test_ids`` against the unchanged copy and against mutants of ``function_key`` (``path::qualname``)."""
     path, _, qualname = function_key.partition("::")
@@ -199,8 +211,9 @@ def measure_effectiveness(
             workspace, root, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache")
         )
         try:
-            timed_out, code = _run_tests(root, test_ids, timeout_s,
-                                         isolated=isolated, check_image=check_image)
+            timed_out, code = _run_tests(
+                root, test_ids, timeout_s, isolated=isolated, check_image=check_image
+            )
         except IsolationUnavailable as exc:
             result.status, result.detail = "isolation_unavailable", str(exc)
             return result
@@ -213,8 +226,9 @@ def measure_effectiveness(
         for mutant in mutants:
             (root / path).write_text(mutant.source, encoding="utf-8")
             try:
-                timed_out, code = _run_tests(root, test_ids, timeout_s,
-                                             isolated=isolated, check_image=check_image)
+                timed_out, code = _run_tests(
+                    root, test_ids, timeout_s, isolated=isolated, check_image=check_image
+                )
             except IsolationUnavailable as exc:
                 result.status, result.detail = "isolation_unavailable", str(exc)
                 return result

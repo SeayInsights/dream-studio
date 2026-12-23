@@ -49,24 +49,49 @@ class ProtectedReceipts:
         return key if len(key) == 32 else None
 
     @staticmethod
-    def _fields(kind: str, work_order_id: str, commit_sha: str, payload_sha256: str) -> dict[str, str]:
-        if kind not in _KINDS or not work_order_id or not _SHA40.fullmatch(commit_sha) or not _SHA64.fullmatch(payload_sha256):
+    def _fields(
+        kind: str, work_order_id: str, commit_sha: str, payload_sha256: str
+    ) -> dict[str, str]:
+        if (
+            kind not in _KINDS
+            or not work_order_id
+            or not _SHA40.fullmatch(commit_sha)
+            or not _SHA64.fullmatch(payload_sha256)
+        ):
             raise ValueError("receipt fields are invalid")
-        return {"version": "1", "kind": kind, "work_order_id": work_order_id,
-                "commit_sha": commit_sha, "payload_sha256": payload_sha256}
+        return {
+            "version": "1",
+            "kind": kind,
+            "work_order_id": work_order_id,
+            "commit_sha": commit_sha,
+            "payload_sha256": payload_sha256,
+        }
 
     @staticmethod
     def _message(fields: dict[str, str]) -> bytes:
         return json.dumps(fields, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
-    def issue(self, *, kind: str, work_order_id: str, commit_sha: str, payload_sha256: str) -> dict[str, str]:
+    def issue(
+        self, *, kind: str, work_order_id: str, commit_sha: str, payload_sha256: str
+    ) -> dict[str, str]:
         fields = self._fields(kind, work_order_id, commit_sha, payload_sha256)
         key = self._key(create=True)
         if key is None:
             raise RuntimeError("owner receipt key cannot be read")
-        return {**fields, "signature": hmac.new(key, self._message(fields), hashlib.sha256).hexdigest()}
+        return {
+            **fields,
+            "signature": hmac.new(key, self._message(fields), hashlib.sha256).hexdigest(),
+        }
 
-    def verify(self, receipt: object, *, kind: str, work_order_id: str, commit_sha: str, payload_sha256: str) -> bool:
+    def verify(
+        self,
+        receipt: object,
+        *,
+        kind: str,
+        work_order_id: str,
+        commit_sha: str,
+        payload_sha256: str,
+    ) -> bool:
         try:
             expected = self._fields(kind, work_order_id, commit_sha, payload_sha256)
         except ValueError:

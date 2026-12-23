@@ -56,8 +56,14 @@ def test_host_executed_check_cannot_support_admission():
 
         def payloads(self, kind):
             assert kind == "check"
-            return [{"check_id": "test", "tree_hash": self.tree_hash,
-                     "passed": True, "isolation": self.isolation}]
+            return [
+                {
+                    "check_id": "test",
+                    "tree_hash": self.tree_hash,
+                    "passed": True,
+                    "isolation": self.isolation,
+                }
+            ]
 
     unsafe = gate_check_isolation(Record("none"))
     assert unsafe.state == "fail" and not unsafe.waivable
@@ -71,8 +77,9 @@ def test_legacy_host_check_can_read_outside_run_and_is_labeled_unsafe(tmp_path):
     repo.mkdir()
 
     def git(*args):
-        return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True,
-                              text=True, encoding="utf-8").stdout.strip()
+        return subprocess.run(
+            ["git", *args], cwd=repo, check=True, capture_output=True, text=True, encoding="utf-8"
+        ).stdout.strip()
 
     git("init", "-q")
     (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
