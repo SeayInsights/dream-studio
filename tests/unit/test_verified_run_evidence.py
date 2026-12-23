@@ -221,6 +221,29 @@ def test_appending_to_a_record_that_does_not_verify_is_refused(store):
     assert store.path.read_bytes() == before
 
 
+def test_a_second_append_waits_while_the_record_lock_is_held(store):
+    import threading
+
+    from core.verified_runs.evidence import _append_lock
+
+    started = threading.Event()
+    finished = threading.Event()
+
+    def writer() -> None:
+        started.set()
+        store.append("note", {"text": "second"})
+        finished.set()
+
+    with _append_lock(store.path):
+        thread = threading.Thread(target=writer)
+        thread.start()
+        assert started.wait(2)
+        assert finished.wait(0.3) is False
+    thread.join(5)
+    assert finished.is_set()
+    assert verify_chain(store.path)[0].ok
+
+
 def test_a_write_that_reports_success_and_writes_nothing_is_a_failure_that_says_so(tmp_path):
     class Lossy(EvidenceStore):
         def _write(self, data: bytes) -> None:

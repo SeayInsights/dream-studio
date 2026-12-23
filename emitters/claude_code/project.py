@@ -77,10 +77,12 @@ def _get_db_path() -> Path:
 
 
 def get_active_project_id(db_path: Path) -> str | None:
-    """Return the project_id of the most-recently-updated active project, or None.
+    """Return the project_id when exactly one project is active, or None.
 
-    Fails open: any exception (DB missing, locked, schema mismatch) returns None
-    so event emission is never blocked by a DB read failure.
+    None covers a missing database, no active project, and more than one.
+    Several active projects are not resolved by recency: that stamps work onto
+    whichever project was touched last. Fails open on a read error so event
+    emission is never blocked by a database problem.
     """
     sqlite3 = __import__("sqlite3")  # ast-clean: avoids forbidden import node in emitter layer
 
@@ -89,12 +91,12 @@ def get_active_project_id(db_path: Path) -> str | None:
     try:
         conn = sqlite3.connect(str(db_path), timeout=1.0)
         try:
-            row = conn.execute(
-                "SELECT project_id FROM business_projects"
-                " WHERE status = 'active'"
-                " ORDER BY updated_at DESC LIMIT 1"
-            ).fetchone()
-            return row[0] if row else None
+            rows = conn.execute(
+                "SELECT project_id FROM business_projects WHERE status = 'active'"
+            ).fetchall()
+            if len(rows) != 1:
+                return None
+            return rows[0][0]
         finally:
             conn.close()
     except Exception:
