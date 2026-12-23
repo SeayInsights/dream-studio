@@ -68,9 +68,12 @@ class WorkOrderProjection(Projection):
         "work_order.closed",
         "work_order.cancelled",
         "work_order.deleted",
+        "work_order.reordered",
+        "work_order.dependency_added",
+        "work_order.dependency_removed",
     ]
     source_canonical = "business"
-    target_tables = [_TABLE]
+    target_tables = ["work_order_dependencies", _TABLE]
     retry_policy = RetryPolicy(max_retries=3, base_delay_seconds=1.0)
 
     def setup_tables(self, conn: sqlite3.Connection) -> None:
@@ -136,6 +139,41 @@ class WorkOrderProjection(Projection):
             return self._handle_cancelled(conn, work_order_id, event_id, ts, now)
         if event_type == "work_order.deleted":
             return self._handle_deleted(conn, work_order_id, event_id, now)
+        if event_type == "work_order.reordered":
+            order = payload.get("sequence_order")
+            if not isinstance(order, int) or isinstance(order, bool):
+                logger.warning("WorkOrderProjection: invalid sequence_order in %s", event_id)
+                return 0
+            conn.execute(
+                f"UPDATE {_TABLE} SET sequence_order = ?, last_event_id = ?,"
+                " last_updated_at = ? WHERE work_order_id = ?",
+                (order, event_id, ts, work_order_id),
+            )
+            return 1
+        if event_type in ("work_order.dependency_added", "work_order.dependency_removed"):
+            depends_on_id = payload.get("depends_on_id")
+            if not isinstance(depends_on_id, str) or not depends_on_id:
+                logger.warning("WorkOrderProjection: missing depends_on_id in %s", event_id)
+                return 0
+            if event_type == "work_order.dependency_added":
+                self._ensure_skeleton(conn, depends_on_id, project_id, now)
+                conn.execute(
+                    "INSERT OR IGNORE INTO work_order_dependencies"
+                    " (work_order_id, depends_on_id, created_at) VALUES (?, ?, ?)",
+                    (work_order_id, depends_on_id, ts),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM work_order_dependencies"
+                    " WHERE work_order_id = ? AND depends_on_id = ?",
+                    (work_order_id, depends_on_id),
+                )
+            conn.execute(
+                f"UPDATE {_TABLE} SET last_event_id = ?, last_updated_at = ?"
+                " WHERE work_order_id = ?",
+                (event_id, ts, work_order_id),
+            )
+            return 1
 
         # Declared in consumed_event_types but not handled — defensive fallback.
         logger.warning(
