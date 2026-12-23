@@ -84,9 +84,11 @@ billed.
 * Python only. Other languages make the analysis `unverified` for those files, by name.
 * Only mediated tool calls are observed. The changed-file list compares base and final trees; it is not a capture of
   every action. A provider that could run a shell and push to your repository's path would be caught after the fact.
-* Checks run provider-written tests on your machine as you, with no sandbox. Such a test can read the owner key, move
-  your repository's branch by its path, and rewrite the record (a rewrite during the run is detected and stops the run;
-  the other two are not prevented). Run a task only where you would run its tests yourself.
+* Studio-managed checks run in a disposable Docker container with no host mounts, network or Docker socket. The
+  container is non-root with a read-only filesystem. If Docker or the required settings are unavailable, verification
+  fails; tests do not fall back to running as you on the host. The default image has Python, pytest and Hypothesis;
+  `--check-image` selects an image with a project's other test dependencies. A test the provider wrote may still be
+  weak or forge pytest output, so a passing test is not proof that its assertions are useful.
 * Isolation is a separate clone, not a sandbox. The provider's network and environment are not contained, and the
   `claude` CLI still loads your installed plugins and agents (whether `--setting-sources` removes them is untested).
 * Token and spend caps are checked between attempts; a single long turn cannot be stopped by them. A cap with no usage
@@ -114,9 +116,11 @@ billed.
   elsewhere those are ordinary names.
 * An owner's override of a flagged duplicate is available only through the Python API; `approve` waives gates, not
   duplicate flags.
-* `approve` and `promote` refuse a process that carries the marker Studio puts in every provider, check and mutation
-  process. That stops a provider that inherited its environment from approving its own run. It is not a boundary against code
-  running as you, which can clear an environment variable (the same limit as the unsandboxed checks above).
+* `approve` and `promote` refuse a process that carries the marker Studio puts in every provider process. This is a
+  guard against an accidental call from that process, not an identity boundary: a same-user process can clear the
+  marker and read owner credentials. Containerized checks do not have access to the host credentials, but the provider
+  process is not containerized. Treat owner action separation as incomplete until the provider and owner use separate
+  OS identities.
 
 ## Approve, promote and read a marker
 
