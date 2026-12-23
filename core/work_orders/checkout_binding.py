@@ -76,10 +76,21 @@ def bind_delivery_checkout(
         row = conn.execute(
             "SELECT status FROM business_work_orders WHERE work_order_id = ?", (work_order_id,)
         ).fetchone()
-        if row is None or row[0] not in {"created", "in_progress", "blocked"}:
+        if row is None or row[0] not in {"created", "in_progress", "blocked", "ci_issues"}:
             raise ValueError("checkout can be corrected only before review or publication")
         boundary = read_delivery_boundary(work_order_id, db_path=db_path, conn=conn)
         marker = read_checkout_marker(work_order_id, db_path=db_path)
+        ci_repair = row[0] == "ci_issues"
+        if ci_repair and (
+            not boundary
+            or not boundary.get("checkout_bound")
+            or Path(boundary.get("repo_root") or "").resolve() != selected
+            or boundary.get("start_commit") != base_commit.lower()
+            or not boundary.get("end_commit")
+            or end_commit is None
+            or not _git_ancestor(boundary["end_commit"], end_commit, selected)
+        ):
+            raise ValueError("CI repair must extend the recorded end in the same checkout and base")
         try:
             bound_row = conn.execute(
                 "SELECT checkout_bound FROM business_work_orders WHERE work_order_id = ?",
@@ -129,7 +140,10 @@ def bind_delivery_checkout(
                 parsed_verdict = json.loads(prior_verdict)
             except (TypeError, ValueError) as exc:
                 raise ValueError("existing review verdict is unreadable") from exc
-            if not isinstance(parsed_verdict, dict) or parsed_verdict.get("passed") is not False:
+            if not isinstance(parsed_verdict, dict) or (
+                parsed_verdict.get("passed") is not False
+                and not (ci_repair and parsed_verdict.get("passed") is True)
+            ):
                 raise ValueError(
                     "existing passing or uncertain review verdict must be resolved before changing the checkout"
                 )
@@ -139,6 +153,8 @@ def bind_delivery_checkout(
                     :16
                 ]
             )
+        if ci_repair and (not prior_verdict or parsed_verdict.get("passed") is not True):
+            raise ValueError("CI repair requires a prior passing review verdict")
         prior_owned_raw = get_wo_artifact(
             work_order_id, OWNERSHIP_KIND, instance_key=OWNERSHIP_KEY, db_path=db_path
         )
@@ -182,7 +198,9 @@ def bind_delivery_checkout(
             "reason": reason.strip(),
         }
         if verdict_archive:
-            previous["failed_review_archive"] = verdict_archive
+            previous["superseded_review_archive" if ci_repair else "failed_review_archive"] = (
+                verdict_archive
+            )
         if owned_archive:
             previous["owned_commits_archive"] = owned_archive
         boundary = boundary or {
@@ -212,12 +230,24 @@ def bind_delivery_checkout(
                 prior_verdict,
                 instance_key=verdict_archive,
                 db_path=db_path,
-                generator="ds work-order bind-checkout (superseded failed review)",
+                generator="ds work-order bind-checkout (superseded review)",
                 project_root=selected,
                 conn=conn,
             )
             if not archived:
-                raise ValueError("failed review verdict could not be archived")
+                raise ValueError("review verdict could not be archived")
+            if ci_repair:
+                invalidated = set_wo_artifact(
+                    work_order_id,
+                    "review_verdict",
+                    json.dumps({"passed": False, "reason": "superseded by CI repair"}),
+                    db_path=db_path,
+                    generator="ds work-order bind-checkout (review invalidated)",
+                    project_root=selected,
+                    conn=conn,
+                )
+                if not invalidated:
+                    raise ValueError("review verdict could not be invalidated")
         if owned_archive:
             archived = set_wo_artifact(
                 work_order_id,

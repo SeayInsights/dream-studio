@@ -271,7 +271,7 @@ def resolve_project_roots(
         conn.close()
 
     if not row:
-        return ProjectRoots(reason="authority query failed: work order missing")
+        return ProjectRoots(reason="authority query failed: work order not found")
 
     declared = Path(row[0]) if row[0] else None
     # A work order may be explicitly bound to another checkout of this repository.

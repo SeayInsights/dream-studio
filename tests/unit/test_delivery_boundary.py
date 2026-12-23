@@ -464,9 +464,22 @@ def test_migration_backfills_existing_checkout_bindings(tmp_path):
             ).fetchone()[0]
             == 1
         )
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM business_work_order_checkout_guards"
+                " WHERE work_order_id = ?",
+                (wo_id,),
+            ).fetchone()[0]
+            == 1
+        )
         project_id = conn.execute(
             "SELECT project_id FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
         ).fetchone()[0]
+        conn.execute(
+            "DELETE FROM business_work_order_artifacts WHERE work_order_id = ?"
+            " AND kind = 'report' AND instance_key = 'checkout_binding_marker'",
+            (wo_id,),
+        )
         conn.execute("DELETE FROM business_work_orders WHERE work_order_id = ?", (wo_id,))
         conn.execute(
             "INSERT INTO business_work_orders (work_order_id, project_id, status)"
@@ -948,6 +961,75 @@ def test_passing_review_still_blocks_checkout_rebinding(db, tmp_path):
             db_path=db,
         )
     assert read_delivery_boundary(wo_id, db_path=db)["repo_root"] == str(repo.resolve())
+
+
+def test_ci_repair_extends_only_same_checkout_and_invalidates_review(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import read_delivery_boundary
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    reviewed_end = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=reviewed_end,
+        reason="Use the linked checkout for this work order",
+        db_path=db,
+    )
+    prior_verdict = '{"passed": true, "head": "reviewed"}'
+    assert set_wo_artifact(
+        wo_id,
+        "review_verdict",
+        prior_verdict,
+        db_path=db,
+        generator="ds work-order verify",
+        project_root=checkout,
+    )
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'ci_issues' WHERE work_order_id = ?",
+            (wo_id,),
+        )
+    repaired_end = _second_commit(checkout, content="CI repair")
+    with pytest.raises(ValueError, match="same checkout and base"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=repo,
+            base_commit=base,
+            end_commit=None,
+            reason="A CI repair must stay in its reviewed checkout",
+            db_path=db,
+        )
+    with pytest.raises(ValueError, match="same checkout and base"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=reviewed_end,
+            end_commit=repaired_end,
+            reason="A CI repair must retain the original base",
+            db_path=db,
+        )
+    assert read_delivery_boundary(wo_id, db_path=db)["end_commit"] == reviewed_end
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=repaired_end,
+        reason="CI failed on the reviewed commit and this descendant repairs it",
+        db_path=db,
+    )
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    archive = boundary["checkout_binding_history"][-1]["superseded_review_archive"]
+    assert get_wo_artifact(wo_id, "report", instance_key=archive, db_path=db) == prior_verdict
+    assert json.loads(get_wo_artifact(wo_id, "review_verdict", db_path=db))["passed"] is False
+    assert boundary["end_commit"] == repaired_end
 
 
 # ── Recording ──────────────────────────────────────────────────────────────────
