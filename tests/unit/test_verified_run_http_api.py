@@ -128,6 +128,16 @@ def test_serve_defaults_to_loopback_and_initializes_auth(tmp_path, monkeypatch):
     assert auth.read_token(tmp_path)
 
 
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.8", "example.com"])
+def test_serve_refuses_a_listener_outside_loopback(host):
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    verified_run.register(parser.add_subparsers(dest="command", required=True))
+    with pytest.raises(SystemExit):
+        parser.parse_args(["verified-run", "serve", "--host", host])
+
+
 def test_start_passes_bounded_spec_to_engine_without_promoting(tmp_path, monkeypatch):
     import core.verified_runs.session as session
 
