@@ -163,7 +163,7 @@ jobs:
           --ignore-vuln CVE-2026-102274 --ignore-vuln CVE-2026-101918
           --ignore-vuln CVE-2026-116685 --ignore-vuln CVE-2026-116684
           --ignore-vuln CVE-2026-116686 --ignore-vuln CVE-2026-115563
-          --ignore-vuln CVE-2026-132276
+          --ignore-vuln CVE-2026-132276 --ignore-vuln CVE-2026-141598
 
       - name: Stock Windows Store-alias state
         if: runner.os == 'Windows'

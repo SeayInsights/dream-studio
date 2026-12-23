@@ -15,6 +15,7 @@ test cannot be allowed to run inside this session to demonstrate itself.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -75,7 +76,17 @@ def _session(
     env["PYTHONPATH"] = str(REPO_ROOT)
     env.update(extra_env or {})
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", *pytest_args, "tests"],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--color=no",
+            "-v",
+            "-p",
+            "no:cacheprovider",
+            *pytest_args,
+            "tests",
+        ],
         cwd=str(tmp_path),
         env=env,
         capture_output=True,
@@ -84,7 +95,10 @@ def _session(
         errors="replace",
         timeout=300,
     )
-    return proc.stdout + proc.stderr
+    # The assertions match words. A colored run wraps those words in ANSI and the
+    # match fails even though the child did what the test asked.
+    text = proc.stdout + proc.stderr
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 
 def test_a_test_that_unsets_the_session_home_is_failed_by_name_and_the_next_is_protected(tmp_path):

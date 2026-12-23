@@ -228,22 +228,23 @@ def test_verdict_contains_falsification_ledger(tmp_path, monkeypatch):
     assert ledger["count"] == 1
     assert ledger["unverified"][0]["surface"] == "core/x.py::issue_token"
 
-    # The error-severity PROPOSED scenario became tracked work; COVERED did not.
-    spawned_titles = [s.get("title", "") for s in result["spawned_work_orders"]]
-    assert any("adversarial tests" in t for t in spawned_titles), spawned_titles
+    # The error-severity PROPOSED scenario is on the verdict. It is not a task.
+    # Filing it as work made the next review grade the test instead of the outcome.
+    assert any("adversarial" in g.get("title", "").lower() for g in result["gaps"])
+    assert result["spawned_work_orders"] == []
     conn = sqlite3.connect(str(db_path))
     try:
         task_titles = [
             r[0]
             for r in conn.execute(
                 "SELECT title FROM business_tasks WHERE work_order_id = ?",
-                (result["spawned_work_orders"][0]["work_order_id"],),
+                (work_order_id,),
             ).fetchall()
         ]
     finally:
         conn.close()
-    assert any("crash_mid_write" in t for t in task_titles), task_titles
-    assert not any("empty_absent_state" in t for t in task_titles), "COVERED must not spawn"
+    assert not any("crash_mid_write" in t for t in task_titles)
+    assert not any("empty_absent_state" in t for t in task_titles)
 
 
 def test_absent_analysis_is_recorded_not_silent(tmp_path, monkeypatch):

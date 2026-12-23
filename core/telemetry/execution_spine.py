@@ -19,10 +19,8 @@ logger = logging.getLogger(__name__)
 
 try:
     from canonical.events.envelope import CanonicalEventEnvelope
-    from emitters.shared.spool_writer import write_envelopes as _write_envelopes
 except ImportError:
     CanonicalEventEnvelope = None  # type: ignore[assignment,misc]
-    _write_envelopes = None  # type: ignore[assignment]
 
 DASHBOARD_MODULES: tuple[dict[str, Any], ...] = (
     {
@@ -289,7 +287,7 @@ def record_execution_event(conn: sqlite3.Connection, *, spool: bool = True, **va
 
 def spool_execution_event(**values: Any) -> None:
     """Spool the canonical envelope for an execution event (best-effort)."""
-    if CanonicalEventEnvelope is None or _write_envelopes is None:
+    if CanonicalEventEnvelope is None:
         return
     try:
         source_refs_spool = _as_list(values.get("source_refs") or values.get("source_refs_json"))
@@ -329,7 +327,7 @@ def spool_execution_event(**values: Any) -> None:
             },
             severity="info",
         )
-        _write_envelopes([envelope])
+        _send_envelopes([envelope])
     except Exception:  # noqa: BLE001
         # Best-effort: if spool is unavailable, silently skip.
         pass
@@ -663,3 +661,15 @@ def dashboard_module_declarations() -> tuple[dict[str, Any], ...]:
     """Return immutable dashboard module declarations for tests and docs."""
 
     return DASHBOARD_MODULES
+
+
+def _send_envelopes(envelopes: list[Any]) -> None:
+    """Send through the spool writer that is installed at this call.
+
+    Importing ``write_envelopes`` at module load binds whatever object is on
+    the module then. A test that patches the writer and is the first importer
+    leaves that patch in place for every later caller in the process.
+    """
+    from emitters.shared.spool_writer import write_envelopes
+
+    write_envelopes(envelopes)

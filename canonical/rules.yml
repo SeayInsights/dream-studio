@@ -85,6 +85,8 @@ rules:
   - id: a-work-order-closes-only-over-finished-tasks
     statement: >
       A work order with any task not done is refused at close; there is no partial close.
+      The operator-message close is the exception: it records the tasks it left open and
+      does not mark them done.
     source: core/work_orders/close_gates.py
     enforced_by:
       - tests/unit/test_tasks_done_gate.py::test_sync_tick_before_status_read
@@ -427,8 +429,9 @@ rules:
       start, advance and close ask it for the move, and block, unblock and reopen -- the
       moves outside the chain -- read the open and closeable phases derived from it. Close
       accepts only pushed or ci_issues, holds that phase through its own write, and --force
-      does not change it; unblock returns to the phase the work order was blocked from, and
-      reopen takes only what is closed.
+      does not change it. `ds work-order close --message` is the operator's own words and
+      sits outside that chain; an agent must not supply the message. Unblock returns to
+      the phase the work order was blocked from, and reopen takes only what is closed.
     source: core/work_orders/task_status.py
     enforced_by:
       - tests/unit/test_work_order_phases_run_in_order.py::test_the_table_is_the_chain_with_only_ci_issues_skippable
@@ -444,6 +447,29 @@ rules:
       terminal statuses, close nothing --force could not wave through -- so a work order
       went created -> closed in two commands, and unblock returned work blocked while
       waiting on CI to in_progress, erasing its review and its push.
+
+  - id: an-operator-speaks-for-a-close-or-a-delete
+    statement: >
+      `ds work-order close --message` records the operator's message, closes from any
+      phase that is not already terminal, convenes no grader, and leaves unfinished
+      tasks unfinished. An agent must not supply the message, and it does not combine
+      with --force or --skip-verify. `ds work-order delete --reason` records the
+      operator's reason, marks the work order deleted from any phase, and deletes its
+      tasks without marking them done. An agent must not supply the reason.
+    source: core/work_orders/close_main.py
+    enforced_by:
+      - tests/unit/test_operator_close_and_delete.py::test_operator_message_closes_from_in_progress_and_leaves_the_task_open
+      - tests/unit/test_operator_close_and_delete.py::test_a_blank_message_does_not_close
+      - tests/unit/test_operator_close_and_delete.py::test_operator_message_does_not_combine_with_force
+      - tests/unit/test_operator_close_and_delete.py::test_a_close_without_a_message_still_cannot_skip_the_phase
+      - tests/unit/test_operator_close_and_delete.py::test_delete_records_the_reason_and_does_not_mark_the_task_done
+      - tests/unit/test_operator_close_and_delete.py::test_delete_refuses_a_blank_reason_and_a_missing_work_order
+      - tests/unit/test_operator_close_and_delete.py::test_the_cli_exposes_delete_and_close_message
+    note: >
+      The phase chain and the gate close stay as they are. This is the door for the
+      case where that path is stuck. The words are the operator's. Nothing in the
+      command proves a person typed them, so an agent that invents the message or the
+      reason is forging the record.
 
   - id: one-seat-cannot-answer-as-another
     statement: >
