@@ -26,6 +26,7 @@ def set_sequence_order(
     actor: str | None = None,
     request_id: str | None = None,
     strict_event: bool = False,
+    deferred_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Set sequence_order on a work order. Sparse convention: 10, 20, 30…"""
     db_path = _require_db(source_root, dream_studio_home)
@@ -61,6 +62,7 @@ def set_sequence_order(
         actor=actor,
         request_id=request_id,
         strict=strict_event,
+        deferred_events=deferred_events,
     )
     return {"ok": True, "work_order_id": work_order_id, "sequence_order": sequence_order}
 
@@ -75,6 +77,7 @@ def add_dependency(
     actor: str | None = None,
     request_id: str | None = None,
     strict_event: bool = False,
+    deferred_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Add a dependency edge: work_order_id waits for depends_on_id to close."""
     if work_order_id == depends_on_id:
@@ -128,6 +131,7 @@ def add_dependency(
         actor=actor,
         request_id=request_id,
         strict=strict_event,
+        deferred_events=deferred_events,
     )
     return {"ok": True, "work_order_id": work_order_id, "depends_on_id": depends_on_id}
 
@@ -142,6 +146,7 @@ def remove_dependency(
     actor: str | None = None,
     request_id: str | None = None,
     strict_event: bool = False,
+    deferred_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Remove a dependency edge."""
     db_path = _require_db(source_root, dream_studio_home)
@@ -179,6 +184,7 @@ def remove_dependency(
         actor=actor,
         request_id=request_id,
         strict=strict_event,
+        deferred_events=deferred_events,
     )
     return {"ok": True, "work_order_id": work_order_id, "depends_on_id": depends_on_id}
 
@@ -193,6 +199,7 @@ def _emit_event(
     actor: str | None = None,
     request_id: str | None = None,
     strict: bool = False,
+    deferred_events: list[dict[str, Any]] | None = None,
 ) -> None:
     try:
         import spool.writer as _spool_writer
@@ -213,7 +220,10 @@ def _emit_event(
                 **({"board_actor": actor} if actor else {}),
             },
         )
-        _spool_writer.write_event(envelope.to_dict())
+        if deferred_events is not None:
+            deferred_events.append(envelope.to_dict())
+        else:
+            _spool_writer.write_event(envelope.to_dict())
     except Exception:
         if strict:
             raise

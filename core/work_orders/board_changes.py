@@ -103,6 +103,8 @@ def board_change(
     db_path = _require_db(source_root, dream_studio_home)
     instance_key = f"board:{request_id}"
     result: dict[str, Any]
+    deferred_events: list[dict[str, Any]] = []
+    publishing = False
     try:
         with _connect(db_path) as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -122,6 +124,15 @@ def board_change(
                     return {
                         "ok": False,
                         "error": "Board request id was already used for a different change",
+                    }
+                current = _stored(conn, work_order_id)
+                if current is None or current["project_id"] != project_id:
+                    return {"ok": False, "error": "Work order is not in the selected project"}
+                if current["version"] != previous.get("updated_at"):
+                    return {
+                        "ok": False,
+                        "error": "Board request was applied earlier, but the work order changed since; refresh the Board",
+                        "stored": current,
                     }
                 return {**previous, "already_confirmed": True}
 
@@ -161,6 +172,7 @@ def board_change(
                 actor=caller,
                 request_id=request_id,
                 strict_event=True,
+                deferred_events=deferred_events,
             )
             if action in {"review", "pushed"}:
                 changed = advance_work_order(
@@ -215,8 +227,25 @@ def board_change(
                 " VALUES (?, 'operator_decision', ?, ?, ?, ?)",
                 (work_order_id, instance_key, json.dumps(result), now, now),
             )
+            if len(deferred_events) != 1:
+                raise RuntimeError("Board writer did not produce exactly one authority event")
+            import spool.writer as spool_writer
+
+            publishing = True
+            spool_writer.write_event(deferred_events[0])
     except Exception as exc:  # noqa: BLE001 - no success if the transaction or event failed
-        return {"ok": False, "error": f"Board change failed: {type(exc).__name__}: {exc}"}
+        return {
+            "ok": False,
+            "error": f"Board change failed: {type(exc).__name__}: {exc}",
+            **(
+                {
+                    "outcome_unknown": True,
+                    "remedy": "Refresh and reconcile this request before retrying",
+                }
+                if publishing
+                else {}
+            ),
+        }
 
     # A new connection proves the committed authority state, including this request's marker.
     try:

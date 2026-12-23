@@ -10,7 +10,6 @@ from contextlib import nullcontext
 from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
-
 from core.event_store.studio_db import _connect
 from core.work_orders.models import (
     DEFAULT_WORK_ORDER_PRIORITY,
@@ -27,6 +26,15 @@ from core.work_orders.task_status import (
     status_for,
     transition_refusal,
 )
+
+
+def _write_or_defer_board_event(
+    writer: Any, event: dict[str, Any], deferred_events: list[dict[str, Any]] | None
+) -> None:
+    if deferred_events is not None:
+        deferred_events.append(event)
+    else:
+        writer.write_event(event)
 
 
 def _require_db(source_root: Path, dream_studio_home: Path | None) -> Path:
@@ -440,6 +448,7 @@ def advance_work_order(
     connection: sqlite3.Connection | None = None,
     request_id: str | None = None,
     strict_event: bool = False,
+    deferred_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Move a work order to `in_review`, `pushed` or `ci_issues`.
 
@@ -555,7 +564,8 @@ def advance_work_order(
         if request_id:
             _payload["board_request_id"] = request_id
 
-        _spool_writer.write_event(
+        _write_or_defer_board_event(
+            _spool_writer,
             CanonicalEventEnvelope(
                 event_type=event_type,
                 session_id=None,
@@ -570,7 +580,8 @@ def advance_work_order(
                     **({"mcp_client": actor} if actor else {}),
                     **({"board_actor": actor} if actor and request_id else {}),
                 },
-            ).to_dict()
+            ).to_dict(),
+            deferred_events,
         )
     except Exception as _exc:
         event_write_error = f"{type(_exc).__name__}: {_exc}"[:200]
@@ -598,6 +609,7 @@ def block_work_order(
     actor: str | None = None,
     request_id: str | None = None,
     strict_event: bool = False,
+    deferred_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Block a work order from whatever open phase it is in, remembering which.
 
@@ -650,7 +662,8 @@ def block_work_order(
 
             from canonical.events.envelope import CanonicalEventEnvelope
 
-            _spool_writer.write_event(
+            _write_or_defer_board_event(
+                _spool_writer,
                 CanonicalEventEnvelope(
                     event_type="work_order.blocked",
                     session_id=None,
@@ -671,7 +684,8 @@ def block_work_order(
                         "attribution_status": "fully_attributed",
                         **({"board_actor": actor} if actor else {}),
                     },
-                ).to_dict()
+                ).to_dict(),
+                deferred_events,
             )
         except Exception:
             if strict_event:
@@ -897,6 +911,7 @@ def unblock_work_order(
     actor: str | None = None,
     request_id: str | None = None,
     strict_event: bool = False,
+    deferred_events: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     db_path = _require_db(source_root, dream_studio_home)
     with nullcontext(connection) if connection is not None else _connect(db_path) as conn:
@@ -943,7 +958,8 @@ def unblock_work_order(
 
         from canonical.events.envelope import CanonicalEventEnvelope
 
-        _spool_writer.write_event(
+        _write_or_defer_board_event(
+            _spool_writer,
             CanonicalEventEnvelope(
                 event_type="work_order.unblocked",
                 session_id=None,
@@ -963,7 +979,8 @@ def unblock_work_order(
                     "attribution_status": "fully_attributed",
                     **({"board_actor": actor} if actor else {}),
                 },
-            ).to_dict()
+            ).to_dict(),
+            deferred_events,
         )
     except Exception:
         if strict_event:

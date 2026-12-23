@@ -93,6 +93,15 @@ def test_board_write_is_versioned_scoped_and_read_back(board_home):
     assert change(home, request_id="board-2")["ok"] is False  # stale version
     assert change(home, request_id="board-3", project_id="p2")["ok"] is False
 
+    next_change = change(
+        home, request_id="board-4", expected_updated_at=result["updated_at"], value="30"
+    )
+    assert next_change["ok"] is True, next_change
+    retry = change(home)
+    assert retry["ok"] is False
+    assert "changed since" in retry["error"]
+    assert retry["stored"]["sequence_order"] == 30
+
 
 def test_event_failure_rolls_back_the_board_change(board_home, monkeypatch):
     home, db = board_home
@@ -115,6 +124,27 @@ def test_event_failure_rolls_back_the_board_change(board_home, monkeypatch):
             ).fetchone()
             is None
         )
+
+
+def test_artifact_failure_cannot_emit_a_rolled_back_board_event(board_home, monkeypatch):
+    home, db = board_home
+    import spool.writer
+
+    emitted = []
+    monkeypatch.setattr(spool.writer, "write_event", lambda event: emitted.append(event))
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "CREATE TRIGGER refuse_board_marker BEFORE INSERT ON business_work_order_artifacts "
+            "WHEN NEW.instance_key LIKE 'board:%' BEGIN SELECT RAISE(ABORT, 'marker failed'); END"
+        )
+    result = change(home)
+    assert result["ok"] is False
+    assert "marker failed" in result["error"]
+    assert emitted == []
+    with sqlite3.connect(db) as conn:
+        assert conn.execute(
+            "SELECT sequence_order FROM business_work_orders WHERE work_order_id = 'w1'"
+        ).fetchone() == (None,)
 
 
 def test_review_transition_uses_the_domain_phase_writer(board_home):
