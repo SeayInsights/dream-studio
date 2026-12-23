@@ -44,7 +44,9 @@ def test_readme_covers_separate_catalog_and_uninstall() -> None:
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8").lower()
     assert "dream-agent-skills" in readme, "README must point to the separate catalog"
     assert "marketplace listing is retired" in readme
-    assert "agents, skills, both, or neither" in readme
+    assert "does not ship specialist cards" in readme
+    assert "dream-catalog install" in readme
+    assert "--harness dream-studio" in readme
     assert "ds uninstall" in readme, "README must document how to uninstall"
     # No stale reference to the non-public dev repo name.
     assert "dream-studio-clean" not in readme, "README must not reference the non-public repo name"
