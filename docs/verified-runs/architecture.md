@@ -65,8 +65,8 @@ admission is work order e92de3c6.
 | Hook and plugin map | `migration_map.py` | `test_verified_run_migration_map.py` |
 
 Not built: the Codex adapter, a command for the owner's duplicate override (Python API only), research-claim
-citations, any language but Python, provider-process containment, and Studio-owned review and real-run evidence
-admission behind that containment. Provider-written checks have a Docker boundary; the provider process does not.
+citations, any language but Python, controlled provider egress, and Studio-owned review and real-run evidence
+admission. The managed Claude provider and provider-written checks run in separate Docker containers without host mounts.
 
 ## What each product owns
 
@@ -90,6 +90,6 @@ admission behind that containment. Provider-written checks have a Docker boundar
 
 ## Open questions
 
-- Whether process-level isolation is enough for a first slice, or the provider must also run in a container.
+- How to restrict provider network egress to its selected model API without allowing access to host services.
 - Whether the interface's approval answer channel is a separate local socket or a CLI call with a token the run's
   environment never receives. The interface contract (work order e35ea1de) decides it.

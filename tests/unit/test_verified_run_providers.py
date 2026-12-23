@@ -27,8 +27,27 @@ from core.verified_runs.providers.base import (
     run_mediated,
 )
 from core.verified_runs.providers.claude_code import ENV_ALLOW, ClaudeCodeAdapter
+from core.verified_runs.protected_checks import IsolationUnavailable
 
 FAKE = Path(__file__).resolve().parents[1] / "fixtures" / "verified_runs" / "fake_claude.py"
+
+
+def test_managed_claude_fails_closed_when_provider_container_cannot_start(tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setattr(
+        "core.verified_runs.providers.claude_code.ProviderContainer.start",
+        lambda self: (_ for _ in ()).throw(IsolationUnavailable("Docker unavailable")),
+    )
+    monkeypatch.setattr(
+        "core.verified_runs.providers.claude_code.subprocess.Popen",
+        lambda *args, **kwargs: pytest.fail("host provider launch must not be attempted"),
+    )
+    outcome = run_mediated(
+        ClaudeCodeAdapter(), RunSpec("task", workspace), WorkspacePolicy(workspace)
+    )
+    assert outcome.stop_reason == "process_failed"
+    assert "Docker unavailable" in outcome.detail
 
 
 @pytest.fixture
@@ -46,7 +65,9 @@ def run_scenario(
     scenario.setdefault("argv_out", str(tmp_path / "argv.json"))
     scenario.setdefault("prompt_out", str(tmp_path / "prompt.json"))
     scenario_file.write_text(json.dumps(scenario), encoding="utf-8")
-    adapter = ClaudeCodeAdapter(executable=(sys.executable, str(FAKE), str(scenario_file)))
+    adapter = ClaudeCodeAdapter(
+        executable=(sys.executable, str(FAKE), str(scenario_file)), host_fixture=True
+    )
     spec = RunSpec(prompt="add a function", workspace=ws, timeout_s=timeout_s, **spec_kw)
     outcome = run_mediated(adapter, spec, policy or WorkspacePolicy(ws))
     return adapter, outcome
@@ -531,7 +552,9 @@ def test_adapter_contract_a_stop_check_ends_the_run_before_the_next_action(
 
     scenario_file = tmp_path / "scenario.json"
     scenario_file.write_text(json.dumps(scenario), encoding="utf-8")
-    adapter = ClaudeCodeAdapter(executable=(sys.executable, str(FAKE), str(scenario_file)))
+    adapter = ClaudeCodeAdapter(
+        executable=(sys.executable, str(FAKE), str(scenario_file)), host_fixture=True
+    )
     outcome = adapter.run(
         RunSpec("p", ws, timeout_s=20), WorkspacePolicy(ws), stop_check=stop_check
     )
