@@ -313,7 +313,9 @@ def _ownership_index(db_path: Path, exclude: str, *, strict: bool = False) -> di
         conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     except sqlite3.Error as exc:
         if strict:
-            raise CommitOwnershipNotRecorded("other work order ownership could not be read") from exc
+            raise CommitOwnershipNotRecorded(
+                "other work order ownership could not be read"
+            ) from exc
         return index
     try:
         rows = conn.execute(
@@ -323,7 +325,9 @@ def _ownership_index(db_path: Path, exclude: str, *, strict: bool = False) -> di
         ).fetchall()
     except sqlite3.Error as exc:
         if strict:
-            raise CommitOwnershipNotRecorded("other work order ownership could not be read") from exc
+            raise CommitOwnershipNotRecorded(
+                "other work order ownership could not be read"
+            ) from exc
         return index
     finally:
         conn.close()
