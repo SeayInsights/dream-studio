@@ -32,8 +32,8 @@ class ProtectedReceipts:
             try:
                 fd = os.open(self.key_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             except FileExistsError:
-                pass
-            else:
+                fd = None
+            if fd is not None:
                 try:
                     with os.fdopen(fd, "wb") as stream:
                         stream.write(os.urandom(32))
@@ -45,6 +45,7 @@ class ProtectedReceipts:
         try:
             key = self.key_path.read_bytes()
         except OSError:
+            # An unavailable key cannot issue or validate a receipt.
             return None
         return key if len(key) == 32 else None
 
@@ -95,6 +96,7 @@ class ProtectedReceipts:
         try:
             expected = self._fields(kind, work_order_id, commit_sha, payload_sha256)
         except ValueError:
+            # Invalid fields cannot match a protected receipt.
             return False
         if not isinstance(receipt, dict) or set(receipt) != {*expected, "signature"}:
             return False
