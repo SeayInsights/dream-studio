@@ -200,6 +200,9 @@ def board_change(
     try:
         with _connect(db_path) as conn:
             conn.execute("BEGIN IMMEDIATE")
+            before = _stored(conn, work_order_id)
+            if before is None or before["project_id"] != project_id:
+                return {"ok": False, "error": "Work order is not in the selected project"}
             prior = conn.execute(
                 "SELECT content FROM business_work_order_artifacts"
                 " WHERE work_order_id = ? AND kind = 'operator_decision' AND instance_key = ?",
@@ -247,9 +250,6 @@ def board_change(
                     "pending_request_id": pending["request_id"],
                 }
 
-            before = _stored(conn, work_order_id)
-            if before is None or before["project_id"] != project_id:
-                return {"ok": False, "error": "Work order is not in the selected project"}
             if before["status"] != expected_status or before["version"] != expected_updated_at:
                 return {
                     "ok": False,
