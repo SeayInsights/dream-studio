@@ -371,16 +371,16 @@ def test_a_selection_of_two_thousand_long_paths_does_not_meet_the_os_argument_li
     assert seen["received"]["tail"] == ["-q"]
 
 
-def test_the_selection_file_is_removed_and_keeps_the_selection_order(monkeypatch):
-    import glob
+def test_the_selection_file_is_removed_and_keeps_the_selection_order(monkeypatch, tmp_path):
     import tempfile
 
-    before = set(glob.glob(str(Path(tempfile.gettempdir()) / "impact-tests-*.args")))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    before = set(tmp_path.glob("impact-tests-*.args"))
     tests = ["tests/unit/test_z.py", "tests/unit/test_a.py", "tests/integration/test_m.py"]
     _returncode, seen = _run_with_stand_in(monkeypatch, tests)
     assert seen["received"]["n"] == 3 and seen["received"]["first"] == tests[0]
     assert seen["received"]["last"] == tests[-1]
-    after = set(glob.glob(str(Path(tempfile.gettempdir()) / "impact-tests-*.args")))
+    after = set(tmp_path.glob("impact-tests-*.args"))
     assert after == before, "the gate left its argument file behind"
 
 
