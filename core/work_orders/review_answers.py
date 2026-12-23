@@ -235,6 +235,7 @@ def resolve_round_content(
     db_path: Path | None,
     owned: dict[Any, set[str]],
     models: dict[str, str] | None = None,
+    allowed_lanes: set[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """The (assignments, carried_open_findings) a round dispatched right now with
     *assignments* would actually contain -- open findings and an awaiting referee
@@ -270,6 +271,8 @@ def resolve_round_content(
     for finding in open_findings(work_order_id, db_path=db_path):
         reviewer = finding.get("reviewer")
         lane = finding.get("lane")
+        if allowed_lanes is not None and lane not in allowed_lanes:
+            continue
         slot = slots.setdefault(
             _owner_key(reviewer, finding.get("seat")),
             {"reviewer": reviewer, "seat": finding.get("seat"), "lanes": []},
@@ -321,6 +324,7 @@ def record_dispatch(
     assignments: list[dict[str, Any]],
     db_path: Path | None = None,
     project_root: Path | None = None,
+    registry_root: Path | None = None,
     ownership: dict[Any, set[str]] | None = None,
     models: dict[str, str] | None = None,
     force_new_round: bool = False,
@@ -387,6 +391,28 @@ def record_dispatch(
     )
 
     prior = read_dispatch(work_order_id, db_path=db_path)
+    brief_version: str | None = None
+    if prior is None:
+        from .feature_review_process import (
+            BRIEF_PREFIX,
+            _latest_key,
+            _work_order_description,
+            brief_refusal,
+            policy_applies,
+        )
+
+        description = _work_order_description(work_order_id, db_path=db_path)
+        refusal = brief_refusal(
+            work_order_id,
+            description,
+            db_path=db_path,
+        )
+        if refusal:
+            raise ValueError(refusal)
+        if policy_applies(description):
+            brief_version = _latest_key(work_order_id, BRIEF_PREFIX, db_path=db_path)
+    else:
+        brief_version = prior.get("brief_version")
     if (
         prior is not None
         and not force_new_round
@@ -395,6 +421,39 @@ def record_dispatch(
         and prior.get("carried_open_findings") == carried
     ):
         return already_dispatched_response(prior, sha)
+
+    if prior is not None:
+        from .feature_review_process import (
+            _work_order_description,
+            allowed_followup_lanes,
+            policy_applies,
+        )
+
+        if policy_applies(_work_order_description(work_order_id, db_path=db_path)):
+            if project_root is None:
+                raise ValueError("feature review requires a change root for a fix round")
+            allowed = allowed_followup_lanes(
+                work_order_id,
+                str(prior["sha"]),
+                sha,
+                project_root,
+                registry_root=registry_root,
+                db_path=db_path,
+            )
+            supplied = {str(lane) for slot in assignments for lane in slot.get("lanes") or []}
+            extra = supplied - allowed
+            if extra:
+                raise ValueError(
+                    f"fix round includes lanes outside the delta or significant findings: {sorted(extra)}"
+                )
+            resolved_assignments, carried = resolve_round_content(
+                work_order_id,
+                assignments,
+                db_path=db_path,
+                owned=owned,
+                models=models,
+                allowed_lanes=allowed,
+            )
 
     round_no = int(prior.get("round", 0)) + 1 if prior else 1
 
@@ -420,6 +479,8 @@ def record_dispatch(
         "carried_open_findings": carried,
         "at": _now(),
     }
+    if brief_version is not None:
+        doc["brief_version"] = brief_version
 
     from core.work_orders.artifacts import set_wo_artifact
 
@@ -595,6 +656,16 @@ def dispatch_review_round(
     if work_order_project(work_order_id, db_path=db_path) is None:
         raise ValueError(f"no work order {work_order_id!r} in this authority")
 
+    from .feature_review_process import _work_order_description, brief_refusal
+
+    refusal = brief_refusal(
+        work_order_id,
+        _work_order_description(work_order_id, db_path=db_path),
+        db_path=db_path,
+    )
+    if refusal:
+        raise ValueError(refusal)
+
     # DOCKER CHECKED FIRST, before anything that needs a real git repository to
     # resolve. Nothing below can succeed without it either way, and checking it here
     # (cheap -- a few-second subprocess call, not `build_image()`'s minutes) answers
@@ -640,8 +711,42 @@ def dispatch_review_round(
 
     sha = lane_sandbox.resolve_sha("HEAD", repo_root=change_root)
     change_set = committed_review_paths(work_order_id, sha, change_root, db_path=db_path)
-    report = convene(repo_root=repo_root, change_root=change_root, paths=change_set)
+    prior_dispatch = read_dispatch(work_order_id, db_path=db_path)
+    followup_lanes: set[str] | None = None
+    if prior_dispatch is not None:
+        from .feature_review_process import (
+            _work_order_description,
+            allowed_followup_lanes,
+            policy_applies,
+        )
+
+        if policy_applies(_work_order_description(work_order_id, db_path=db_path)):
+            if str(prior_dispatch.get("sha")) == sha and not force_new_round:
+                return already_dispatched_response(prior_dispatch, sha)
+            followup_lanes = allowed_followup_lanes(
+                work_order_id,
+                str(prior_dispatch["sha"]),
+                sha,
+                change_root,
+                registry_root=repo_root,
+                db_path=db_path,
+            )
+    review_paths = change_set
+    if followup_lanes is not None and prior_dispatch is not None:
+        from core.gates.round_table import changed_paths
+
+        review_paths = changed_paths(change_root, commit=sha, base=str(prior_dispatch["sha"]))
+    report = convene(repo_root=repo_root, change_root=change_root, paths=review_paths)
     computed_assignments = assignments(report)
+    if followup_lanes is not None:
+        computed_assignments = [
+            {
+                **slot,
+                "lanes": [lane for lane in slot.get("lanes") or [] if lane in followup_lanes],
+            }
+            for slot in computed_assignments
+        ]
+        computed_assignments = [slot for slot in computed_assignments if slot["lanes"]]
 
     # THE CLIENT GATE. mission-domain-consequence has no `scope:` in
     # canonical/review_lanes.yml, so convene()/assignments() above hand it to every single
@@ -664,7 +769,12 @@ def dispatch_review_round(
     models = lane_models(repo_root)
     if not force_new_round:
         resolved, carried = resolve_round_content(
-            work_order_id, computed_assignments, db_path=db_path, owned=owned, models=models
+            work_order_id,
+            computed_assignments,
+            db_path=db_path,
+            owned=owned,
+            models=models,
+            allowed_lanes=followup_lanes,
         )
         prior = read_dispatch(work_order_id, db_path=db_path)
         if (
@@ -684,6 +794,7 @@ def dispatch_review_round(
         assignments=computed_assignments,
         db_path=db_path,
         project_root=change_root,
+        registry_root=repo_root,
         ownership=owned,
         models=models,
         force_new_round=force_new_round,
@@ -1552,6 +1663,9 @@ def review_status(work_order_id: str, *, db_path: Path | None = None) -> dict[st
     dispatch = read_dispatch(work_order_id, db_path=db_path)
     answers = recorded_answers(work_order_id, db_path=db_path)
     findings = [a for a in answers if a.get("verdict") == "finding"]
+    from .feature_review_process import blocking_findings as _blocking_findings
+
+    blocking_findings = _blocking_findings(work_order_id, findings, db_path=db_path)
     cannot_tell = [a for a in answers if a.get("verdict") == "cannot-tell"]
     resolved = [a for a in answers if a.get("resolves_finding_from_round")]
 
@@ -1581,14 +1695,61 @@ def review_status(work_order_id: str, *, db_path: Path | None = None) -> dict[st
         if unanswered:
             count = sum(len(v) for v in unanswered.values())
             reasons.append(f"{count} dispatched lane(s) unanswered in round {round_no}")
-    if findings:
-        reasons.append(f"{len(findings)} open finding(s)")
+    if blocking_findings:
+        if blocking_findings is findings:
+            reasons.append(f"{len(findings)} open finding(s)")
+        else:
+            reasons.append(f"{len(blocking_findings)} open significant or ungraded finding(s)")
     pending_referee = awaiting_referee(work_order_id, db_path=db_path)
     if pending_referee:
         reasons.append(
             f"{len(pending_referee)} finding(s) resolved by a replacement test await the"
             f" {REFEREE_LANE} lane, which judges whether that test exercises the defect"
         )
+
+    from .feature_review_process import (
+        BRIEF_PREFIX,
+        _latest_key,
+        _round_record,
+        _significant_lanes,
+        _work_order_description,
+        policy_applies,
+        recorded_independent_ai_review,
+        recorded_real_run,
+        verified_independent_ai_review,
+        verified_real_run,
+    )
+
+    if dispatch is not None and policy_applies(
+        _work_order_description(work_order_id, db_path=db_path)
+    ):
+        if not dispatch.get("brief_version") or dispatch["brief_version"] != _latest_key(
+            work_order_id, BRIEF_PREFIX, db_path=db_path
+        ):
+            reasons.append(
+                "the feature brief changed after review dispatch; start a new work order"
+            )
+        decision = _round_record(work_order_id, round_no, db_path=db_path)
+        if decision is None:
+            reasons.append(f"round {round_no} has no chair decision")
+        elif _significant_lanes(decision):
+            reasons.append(f"round {round_no} still holds significant findings")
+        if not verified_real_run(work_order_id, str(dispatch.get("sha")), db_path=db_path):
+            reasons.append(
+                "the brief's real-run result is recorded but lacks a protected producer"
+                if recorded_real_run(work_order_id, str(dispatch.get("sha")), db_path=db_path)
+                else "the brief's real-run check has not passed on this reviewed commit"
+            )
+        if not verified_independent_ai_review(
+            work_order_id, str(dispatch.get("sha")), db_path=db_path
+        ):
+            reasons.append(
+                "a separate AI verdict is recorded but lacks a protected producer"
+                if recorded_independent_ai_review(
+                    work_order_id, str(dispatch.get("sha")), db_path=db_path
+                )
+                else "a separate AI verification must pass on this reviewed commit"
+            )
 
     # READ BACK FROM THE DISPATCH, not re-resolved live: the model that matters here is
     # the one THIS ROUND actually recorded (`resolve_round_content`'s own "model" key,
@@ -1610,6 +1771,7 @@ def review_status(work_order_id: str, *, db_path: Path | None = None) -> dict[st
         "image": (dispatch or {}).get("image"),
         "unanswered": unanswered,
         "open_findings": findings,
+        "blocking_findings": blocking_findings,
         "cannot_tell": cannot_tell,
         "resolved": resolved,
         "awaiting_referee": pending_referee,

@@ -496,7 +496,7 @@ def test_the_marker_command_exits_zero_for_an_answer_and_one_for_an_unreadable_m
     _, home, _ = run(tmp_path)
     workspace = home / "runs" / "r1"
     assert cmd.dispatch(parse("marker", str(workspace), "--json")) == 0
-    assert json.loads(capsys.readouterr().out)["status"] == "managed"
+    assert json.loads(capsys.readouterr().out)["data"]["status"] == "managed"
     assert cmd.dispatch(parse("marker", str(tmp_path / "target"))) == 0
     assert capsys.readouterr().out.startswith("not_managed")
     marker_file(workspace).write_text("{broken", encoding="utf-8")

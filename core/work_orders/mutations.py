@@ -1362,7 +1362,11 @@ def create_work_order(
         # payload nor the projection handled description before, so the field the CLI
         # advertises was accepted and silently dropped -- and the boundary that lives
         # inside it could never be declared, which is why attribution had to guess.
-        _payload["description"] = compose_module_boundary(description, module_boundary)
+        from core.work_orders.feature_review_process import compose_policy
+
+        _payload["description"] = compose_policy(
+            compose_module_boundary(description, module_boundary), work_order_type, priority
+        )
         _spool_writer.write_event(
             CanonicalEventEnvelope(
                 event_type="work_order.created",

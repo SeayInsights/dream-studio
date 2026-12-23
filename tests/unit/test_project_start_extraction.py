@@ -27,8 +27,7 @@ def db_path(tmp_path: Path) -> Path:
     bootstrap_database(target)
     conn = sqlite3.connect(str(target))
     try:
-        # Two projects — the target plus one already-active project so we can
-        # prove `start_project` demotes it via `set_active_project`.
+        # Two projects — the target plus one already active, which stays active.
         conn.execute(
             "INSERT INTO business_projects (project_id, name, description, status, created_at, updated_at)"
             " VALUES (?, ?, ?, ?, ?, ?)",
@@ -109,7 +108,7 @@ def test_start_project_returns_compound_dict_on_success(patched_paths, tmp_path:
     assert isinstance(result["tasks_count"], int)
 
 
-def test_start_project_demotes_previously_active_project(
+def test_start_project_leaves_the_other_project_active(
     patched_paths, db_path: Path, tmp_path: Path
 ) -> None:
     from core.projects.start import start_project
@@ -126,7 +125,7 @@ def test_start_project_demotes_previously_active_project(
             for row in conn.execute("SELECT project_id, status FROM business_projects").fetchall()
         }
     assert statuses[PROJECT_ID] == "active"
-    assert statuses[OTHER_PROJECT_ID] == "paused"
+    assert statuses[OTHER_PROJECT_ID] == "active"
 
 
 def test_start_project_marks_target_work_order_in_progress(

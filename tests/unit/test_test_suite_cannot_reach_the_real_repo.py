@@ -312,7 +312,7 @@ def test_the_guard_aborts_the_session_and_names_the_test_that_did_it(tmp_path):
 
     done = subprocess.run(
         [sys.executable, "-m", "pytest", str(tests_dir), "-q", "-p", "no:cacheprovider"],
-        cwd=str(REPO_ROOT),
+        cwd=str(tests_dir),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -352,7 +352,7 @@ def test_the_guard_aborts_the_session_and_names_the_test_that_did_it(tmp_path):
 def _run_pytest_in(tests_dir: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, "-m", "pytest", str(tests_dir), "-q", "-p", "no:cacheprovider"],
-        cwd=str(REPO_ROOT),
+        cwd=str(tests_dir),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -361,6 +361,22 @@ def _run_pytest_in(tests_dir: Path) -> subprocess.CompletedProcess:
         timeout=600,
         check=False,
     )
+
+
+def _wait_for_inner_test(
+    marker: Path, worker, done: dict[str, subprocess.CompletedProcess]
+) -> None:
+    import time
+
+    # Four concurrent CI shards can delay nested pytest collection on Windows.
+    # A completed child without a marker is a real failure; show its output.
+    for _ in range(900):
+        if marker.exists() or not worker.is_alive():
+            break
+        time.sleep(0.1)
+    result = done.get("result")
+    output = (result.stdout + result.stderr)[-3000:] if result else "child still running"
+    assert marker.exists(), f"the inner test never started\n{output}"
 
 
 def test_an_external_commit_during_the_run_does_not_abort_or_blame_the_test(tmp_path):
@@ -399,11 +415,7 @@ def test_an_external_commit_during_the_run_does_not_abort_or_blame_the_test(tmp_
 
     # Commit into the victim WHILE the innocent test is mid-flight.
     marker = tests_dir / "running"
-    for _ in range(200):
-        if marker.exists():
-            break
-        time.sleep(0.1)
-    assert marker.exists(), "the inner test never started"
+    _wait_for_inner_test(marker, worker, done)
     (victim / "outside.txt").write_text("an operator commit", encoding="utf-8")
     assert _run(victim, "add", "outside.txt").returncode == 0
     assert _run(victim, "commit", "-q", "-m", "a commit made outside the suite").returncode == 0
@@ -554,11 +566,7 @@ def test_a_test_reading_another_repository_is_not_blamed_for_an_external_commit(
     worker.start()
 
     marker = tests_dir / "running"
-    for _ in range(200):
-        if marker.exists():
-            break
-        time.sleep(0.1)
-    assert marker.exists(), "the inner test never started"
+    _wait_for_inner_test(marker, worker, done)
     (victim / "outside.txt").write_text("an operator commit", encoding="utf-8")
     assert _run(victim, "add", "outside.txt").returncode == 0
     assert _run(victim, "commit", "-q", "-m", "a commit made outside the suite").returncode == 0
@@ -714,11 +722,7 @@ def test_a_read_only_git_call_and_a_config_rewrite_elsewhere_do_not_abort_a_clea
     worker.start()
 
     marker = tests_dir / "running"
-    for _ in range(200):
-        if marker.exists():
-            break
-        time.sleep(0.1)
-    assert marker.exists(), "the inner test never started"
+    _wait_for_inner_test(marker, worker, done)
     assert _run(victim, "config", "branch.feature.remote", "origin").returncode == 0
     assert _run(victim, "config", "user.name", "Another Session").returncode == 0
     (victim / "outside.txt").write_text("an operator commit", encoding="utf-8")

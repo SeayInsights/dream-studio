@@ -41,10 +41,8 @@ from typing import Any
 TOKEN_FILENAME = "mcp-token.json"
 SCHEMA_VERSION = 2
 
-#: Every mutation tool in tools.py declares one of these as its required_capability.
-#: A client can be provisioned against a capability before the tool that needs it
-#: exists -- adding that tool later needs no further CLI or auth.py change, just a
-#: new Tool(required_capability=...) entry.
+#: MCP mutation tools and the versioned run HTTP API declare capabilities here.
+#: A named client receives only explicitly provisioned powers.
 KNOWN_CAPABILITIES = frozenset(
     {
         "work_order:start",
@@ -59,6 +57,10 @@ KNOWN_CAPABILITIES = frozenset(
         "review:dispatch",
         "review:run",
         "review:record",
+        "verified_run:read",
+        "verified_run:start",
+        "verified_run:approve",
+        "verified_run:promote",
     }
 )
 
@@ -208,6 +210,11 @@ def _validate_capabilities(capabilities: Iterable[str]) -> frozenset[str]:
             "reviewer's credential (dispatch) and be able to spend one (record), "
             "collapsing the chair/reviewer separation the credential scheme exists "
             "to hold. Split these across two clients."
+        )
+    if "verified_run:start" in caps and ({"verified_run:approve", "verified_run:promote"} & caps):
+        raise ValueError(
+            "a single client cannot hold both verified_run:start and owner approval or promotion; "
+            "split worker and owner powers across named clients"
         )
     return caps
 

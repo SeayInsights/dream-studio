@@ -52,7 +52,15 @@ def target(tmp_path) -> Path:
 def parse(*argv: str) -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     cmd.register(parser.add_subparsers(dest="command", required=True))
-    return parser.parse_args(["verified-run", *argv])
+    args = list(argv)
+    if args and args[0] == "start":
+        if "--provider" not in args:
+            args.extend(("--provider", "claude"))
+        if "--model" not in args:
+            args.extend(("--model", "sonnet"))
+        if "--criterion" not in args:
+            args.extend(("--criterion", "The requested change passes its named check"))
+    return parser.parse_args(["verified-run", *args])
 
 
 def use_scenario(monkeypatch, tmp_path: Path, steps: list[dict]) -> None:
@@ -105,7 +113,9 @@ def test_capabilities_say_what_the_interface_does_and_does_not_need_and_touch_no
         env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull},
     )
     assert done.returncode == 0, done.stderr[-2000:]
-    data = json.loads(done.stdout)
+    envelope = json.loads(done.stdout)
+    assert envelope["command"] == "capabilities" and envelope["ok"] is True
+    data = envelope["data"]
     assert data["interface_version"] == cmd.INTERFACE_VERSION
     assert set(data["commands"]) == {
         "capabilities",
@@ -115,6 +125,7 @@ def test_capabilities_say_what_the_interface_does_and_does_not_need_and_touch_no
         "approve",
         "promote",
         "marker",
+        "serve",
     }
     assert {"Dream Command", "the agent and skill catalog", "any Claude hook"} <= set(
         data["standalone"]["does_not_require"]
@@ -136,7 +147,19 @@ def test_a_request_the_interface_cannot_honour_is_refused_with_the_reason_and_ru
     tmp_path, target, capsys, extra, fragment
 ):
     args = parse(
-        "start", "--repo", str(target), "--request", "x", "--runs-home", str(tmp_path / "h"), *extra
+        "start",
+        "--repo",
+        str(target),
+        "--request",
+        "x",
+        "--model",
+        "sonnet",
+        "--criterion",
+        "x works",
+        "--runs-home",
+        str(tmp_path / "h"),
+        *([] if "--provider" in extra else ["--provider", "claude"]),
+        *extra,
     )
     assert cmd.dispatch(args) == 2
     assert fragment in capsys.readouterr().err
@@ -161,6 +184,12 @@ def test_start_runs_a_task_prints_its_review_and_the_head_and_exits_by_the_verdi
             str(target),
             "--request",
             "add x",
+            "--provider",
+            "claude",
+            "--model",
+            "sonnet",
+            "--criterion",
+            "x exists",
             "--runs-home",
             str(home),
             "--no-contracts",
@@ -189,6 +218,12 @@ def test_list_and_show_read_a_recorded_run_and_an_anchor_that_does_not_match_mar
             str(target),
             "--request",
             "r",
+            "--provider",
+            "claude",
+            "--model",
+            "sonnet",
+            "--criterion",
+            "run completes",
             "--runs-home",
             str(home),
             "--no-contracts",
@@ -199,14 +234,32 @@ def test_list_and_show_read_a_recorded_run_and_an_anchor_that_does_not_match_mar
     )
     capsys.readouterr()
     assert cmd.dispatch(parse("list", "--runs-home", str(home), "--json")) == 0
-    rows = json.loads(capsys.readouterr().out)
+    rows = json.loads(capsys.readouterr().out)["data"]
     assert len(rows) == 1 and rows[0]["record"] == "complete" and rows[0]["verdict"] == "UNVERIFIED"
     run_id = rows[0]["run_id"]
     assert cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--json")) == 0
-    shown = json.loads(capsys.readouterr().out)
+    shown_data = json.loads(capsys.readouterr().out)["data"]
+    shown = shown_data["run"]
     assert shown["run_status"] == "complete"
+    assert shown_data["events"] and shown_data["next_cursor"] == len(shown_data["events"])
+    assert (
+        cmd.dispatch(
+            parse(
+                "show",
+                run_id,
+                "--runs-home",
+                str(home),
+                "--json",
+                "--cursor",
+                str(shown_data["next_cursor"]),
+            )
+        )
+        == 0
+    )
+    followed = json.loads(capsys.readouterr().out)["data"]
+    assert followed["events"] == [] and followed["next_cursor"] == shown_data["next_cursor"]
     cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--anchor", "0" * 64, "--json"))
-    assert json.loads(capsys.readouterr().out)["run_status"] == "tampered"
+    assert json.loads(capsys.readouterr().out)["data"]["run"]["run_status"] == "tampered"
 
 
 def test_show_for_an_unknown_run_is_a_usage_error(tmp_path, capsys):
@@ -244,6 +297,12 @@ def run_good(tmp_path, target, monkeypatch, capsys, *flags: str):
             str(target),
             "--request",
             "add f",
+            "--provider",
+            "claude",
+            "--model",
+            "sonnet",
+            "--criterion",
+            "f returns one",
             "--runs-home",
             str(home),
             "--check",
@@ -262,6 +321,60 @@ def test_a_passing_task_exits_zero_and_moves_the_target_only_when_asked_to(
     before = git(target, "rev-parse", "main")
     code, out, home = run_good(tmp_path, target, monkeypatch, capsys, "--no-contracts")
     assert code == 0 and "VERDICT\n  PASS for tree" in out and "promoted: no" in out
+    assert git(target, "rev-parse", "main") == before
+
+
+def test_cli_only_consumer_sees_buggy_result_and_cannot_promote_it(
+    tmp_path, target, monkeypatch, capsys
+):
+    home = tmp_path / "h"
+    run_id = "B00000000000"
+    before = git(target, "rev-parse", "main")
+    use_scenario(
+        monkeypatch,
+        tmp_path,
+        [
+            write_step("w1", home / "runs" / run_id / "x.py", "def f():\n    return 0\n"),
+            write_step(
+                "w2",
+                home / "runs" / run_id / "test_x.py",
+                "from x import f\n\n\ndef test_f():\n    assert f() == 1\n",
+            ),
+            *FINISH,
+        ],
+    )
+    monkeypatch.setattr("uuid.uuid4", lambda: type("U", (), {"hex": "B" + "0" * 31})())
+    code = cmd.dispatch(
+        parse(
+            "start",
+            "--repo",
+            str(target),
+            "--request",
+            "add f",
+            "--provider",
+            "claude",
+            "--model",
+            "sonnet",
+            "--criterion",
+            "f returns one",
+            "--runs-home",
+            str(home),
+            "--check",
+            "unit=pytest test_x.py",
+            "--no-contracts",
+            "--max-attempts",
+            "1",
+        )
+    )
+    assert code == 1 and "FAIL" in capsys.readouterr().out
+    assert cmd.dispatch(parse("list", "--runs-home", str(home), "--json")) == 0
+    assert json.loads(capsys.readouterr().out)["data"][0]["verdict"] == "FAIL"
+    assert cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--json")) == 0
+    shown = json.loads(capsys.readouterr().out)["data"]
+    assert shown["run"]["sections"]["verdict"]["outcome"] == "FAIL"
+    assert cmd.dispatch(parse("promote", run_id, "--runs-home", str(home), "--yes")) == 1
+    refusal = capsys.readouterr().err
+    assert "verdict FAIL" in refusal and "checks" in refusal
     assert git(target, "rev-parse", "main") == before
 
 
@@ -326,6 +439,12 @@ def test_a_record_rewritten_during_the_run_stops_it_with_a_message_and_exit_thre
             str(target),
             "--request",
             "add x",
+            "--provider",
+            "claude",
+            "--model",
+            "sonnet",
+            "--criterion",
+            "x exists",
             "--runs-home",
             str(tmp_path / "h"),
             "--no-contracts",

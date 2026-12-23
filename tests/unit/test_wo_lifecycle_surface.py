@@ -2016,7 +2016,7 @@ def test_the_split_is_recorded_on_both_work_orders(db, tmp_path, monkeypatch):
 # -- WO 17f20d48: a misaddressed criterion can be corrected without --force -------
 
 
-def _task_with_ac(db: Path, ac: str) -> tuple[str, str]:
+def _task_with_ac(db: Path, ac: str | None) -> tuple[str, str]:
     """A project + milestone + work order + one task carrying *ac*. Returns (wo, task)."""
     import sqlite3
     import uuid
@@ -2126,6 +2126,69 @@ def test_a_repointed_criterion_records_what_it_was(db, tmp_path, monkeypatch):
     assert payload["previous"] == "SQL-CHECK: SELECT 1 WHERE 0"
     assert payload["acceptance_criteria"] == "SQL-CHECK: SELECT 1"
     assert "typo" in payload["reason"]
+
+
+def test_a_corrected_task_title_updates_projection_and_preserves_prior_title(
+    db, tmp_path, monkeypatch
+):
+    import json as _json
+    import sqlite3
+
+    from core.work_orders.repoint_ac import repoint_acceptance_criteria
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, tid = _task_with_ac(db, "SQL-CHECK: SELECT 1")
+    result = repoint_acceptance_criteria(
+        task_id=tid,
+        acceptance_criteria="SQL-CHECK: SELECT 1",
+        title="Require a separate AI review",
+        description="Acceptance: a provider-run verdict on the reviewed commit blocks or clears the gate.",
+        reason="The operator corrected the reviewer from a person to a separate AI process.",
+        source_root=tmp_path,
+        dream_studio_home=tmp_path,
+    )
+    assert result["ok"], result
+    assert result["previous_title"] == "T"
+    with sqlite3.connect(str(db)) as conn:
+        title, description = conn.execute(
+            "SELECT title, description FROM business_tasks WHERE task_id=?", (tid,)
+        ).fetchone()
+        rows = conn.execute(
+            "SELECT payload FROM business_canonical_events WHERE event_type='task.ac_repointed'"
+        ).fetchall()
+    assert title == "Require a separate AI review"
+    assert description.startswith("Acceptance: a provider-run verdict")
+    payload = _json.loads(rows[-1][0])
+    assert payload["previous_title"] == "T"
+    assert payload["title"] == title
+    assert payload["previous_description"] == ""
+    assert payload["description"] == description
+
+
+def test_a_task_without_a_criterion_can_correct_its_description(db, tmp_path, monkeypatch):
+    import sqlite3
+
+    from core.work_orders.repoint_ac import repoint_acceptance_criteria
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, tid = _task_with_ac(db, None)
+    result = repoint_acceptance_criteria(
+        task_id=tid,
+        acceptance_criteria=None,
+        description="Acceptance: this task records an observable result.",
+        reason="The task needs an observable description while the executable check is pending.",
+        source_root=tmp_path,
+        dream_studio_home=tmp_path,
+    )
+    assert result["ok"], result
+    with sqlite3.connect(str(db)) as conn:
+        description, criterion = conn.execute(
+            "SELECT description, acceptance_criteria FROM business_tasks WHERE task_id=?", (tid,)
+        ).fetchone()
+    assert description.startswith("Acceptance:")
+    assert criterion is None
 
 
 def test_a_criterion_cannot_be_repointed_at_nothing(db, tmp_path, monkeypatch):
