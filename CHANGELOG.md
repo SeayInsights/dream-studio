@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- A pytest check whose tree changed a conftest, pytest config, or pytest module relative to the recorded base is rerun with the base bytes of those files. The candidate's copy is not the result. A fake pytest closing line printed from the test itself is still not contained.
 - Claude Code install no longer copies catalog `review-*.md` specialist cards. A project's own seats from `.ds-review-lanes.yml` still install. Catalog skills are installed with `dream-catalog install --harness dream-studio`.
 
 ### Added

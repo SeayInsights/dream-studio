@@ -272,6 +272,7 @@ def run_verified_task(
                     check.timeout_s,
                     isolated=True,
                     check_image=spec.check_image,
+                    base_commit=workspace.base_commit,
                 )
             except CheckError as exc:
                 # A check that could not run is a failed check. Recording it as a note would let the checks that did
