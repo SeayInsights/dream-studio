@@ -849,6 +849,64 @@ def test_marker_repair_preserves_an_existing_review_verdict(db, tmp_path):
     assert json.loads(get_wo_artifact(wo_id, "review_verdict", db_path=db))["passed"] is False
 
 
+def test_failed_review_can_be_rebound_with_the_failure_preserved(db, tmp_path):
+    from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import read_delivery_boundary
+    from core.work_orders.range_attribution import read_owned_commits
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    failed = '{"passed": false, "reason": "old checkout"}'
+    assert set_wo_artifact(wo_id, "review_verdict", failed, db_path=db)
+    old_owned = json.dumps({"commits": [base]})
+    assert set_wo_artifact(wo_id, "report", old_owned, instance_key="owned_commits", db_path=db)
+
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=head,
+        reason="The failed review covered the wrong checkout",
+        db_path=db,
+    )
+
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    archive = boundary["checkout_binding_history"][-1]["failed_review_archive"]
+    owned_archive = boundary["checkout_binding_history"][-1]["owned_commits_archive"]
+    assert get_wo_artifact(wo_id, "report", instance_key=archive, db_path=db) == failed
+    assert get_wo_artifact(wo_id, "report", instance_key=owned_archive, db_path=db) == old_owned
+    assert get_wo_artifact(wo_id, "review_verdict", db_path=db) == failed
+    assert read_owned_commits(wo_id, db_path=db) == [head]
+
+
+def test_passing_review_still_blocks_checkout_rebinding(db, tmp_path):
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import read_delivery_boundary
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    assert set_wo_artifact(wo_id, "review_verdict", '{"passed": true}', db_path=db)
+
+    with pytest.raises(ValueError, match="passing or uncertain"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=base,
+            end_commit=head,
+            reason="A passing review must stay on its exact checkout",
+            db_path=db,
+        )
+    assert read_delivery_boundary(wo_id, db_path=db)["repo_root"] == str(repo.resolve())
+
+
 # ── Recording ──────────────────────────────────────────────────────────────────
 
 

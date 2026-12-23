@@ -37,6 +37,10 @@ The correction retains the previous boundary and its reason. A separate marker r
 the work order is bound, so a missing or corrupt boundary cannot silently restore the
 registered checkout. A missing checkout or a checkout whose HEAD leaves the recorded base
 also blocks verification and close until the binding is repaired.
+A failed review verdict can be followed by a checkout correction: Studio archives that
+failed verdict and keeps it blocking until a fresh review replaces it. A passing or
+unreadable verdict cannot be rebound. If commits were already attributed to the old
+checkout, Studio archives that list and records the commits in the corrected range.
 
 ## Milestone
 | Command | Description |
