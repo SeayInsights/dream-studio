@@ -154,3 +154,6 @@ class EventType(str, Enum):
     TASK_STATUS_UPDATED = "system.task_status.updated"
     HOOK_EXECUTION_LOGGED = "system.hook.execution.logged"
     HOOK_FINDING_CREATED = "system.hook.finding.created"
+
+    # One turn's gate decisions, without the tool input (Command session copy)
+    SESSION_GATE_SUMMARY = "session.gate.summary"
