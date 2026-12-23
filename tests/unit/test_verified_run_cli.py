@@ -139,9 +139,19 @@ def test_a_request_the_interface_cannot_honour_is_refused_with_the_reason_and_ru
     tmp_path, target, capsys, extra, fragment
 ):
     args = parse(
-        "start", "--repo", str(target), "--request", "x", "--model", "sonnet",
-        "--criterion", "x works", "--runs-home", str(tmp_path / "h"),
-        *([] if "--provider" in extra else ["--provider", "claude"]), *extra
+        "start",
+        "--repo",
+        str(target),
+        "--request",
+        "x",
+        "--model",
+        "sonnet",
+        "--criterion",
+        "x works",
+        "--runs-home",
+        str(tmp_path / "h"),
+        *([] if "--provider" in extra else ["--provider", "claude"]),
+        *extra,
     )
     assert cmd.dispatch(args) == 2
     assert fragment in capsys.readouterr().err
@@ -166,7 +176,12 @@ def test_start_runs_a_task_prints_its_review_and_the_head_and_exits_by_the_verdi
             str(target),
             "--request",
             "add x",
-            "--provider", "claude", "--model", "sonnet", "--criterion", "x exists",
+            "--provider",
+            "claude",
+            "--model",
+            "sonnet",
+            "--criterion",
+            "x exists",
             "--runs-home",
             str(home),
             "--no-contracts",
@@ -195,7 +210,12 @@ def test_list_and_show_read_a_recorded_run_and_an_anchor_that_does_not_match_mar
             str(target),
             "--request",
             "r",
-            "--provider", "claude", "--model", "sonnet", "--criterion", "run completes",
+            "--provider",
+            "claude",
+            "--model",
+            "sonnet",
+            "--criterion",
+            "run completes",
             "--runs-home",
             str(home),
             "--no-contracts",
@@ -214,8 +234,20 @@ def test_list_and_show_read_a_recorded_run_and_an_anchor_that_does_not_match_mar
     shown = shown_data["run"]
     assert shown["run_status"] == "complete"
     assert shown_data["events"] and shown_data["next_cursor"] == len(shown_data["events"])
-    assert cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--json",
-                              "--cursor", str(shown_data["next_cursor"]))) == 0
+    assert (
+        cmd.dispatch(
+            parse(
+                "show",
+                run_id,
+                "--runs-home",
+                str(home),
+                "--json",
+                "--cursor",
+                str(shown_data["next_cursor"]),
+            )
+        )
+        == 0
+    )
     followed = json.loads(capsys.readouterr().out)["data"]
     assert followed["events"] == [] and followed["next_cursor"] == shown_data["next_cursor"]
     cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--anchor", "0" * 64, "--json"))
@@ -257,7 +289,12 @@ def run_good(tmp_path, target, monkeypatch, capsys, *flags: str):
             str(target),
             "--request",
             "add f",
-            "--provider", "claude", "--model", "sonnet", "--criterion", "f returns one",
+            "--provider",
+            "claude",
+            "--model",
+            "sonnet",
+            "--criterion",
+            "f returns one",
             "--runs-home",
             str(home),
             "--check",
@@ -301,10 +338,24 @@ def test_cli_only_consumer_sees_buggy_result_and_cannot_promote_it(
     monkeypatch.setattr("uuid.uuid4", lambda: type("U", (), {"hex": "B" + "0" * 31})())
     code = cmd.dispatch(
         parse(
-            "start", "--repo", str(target), "--request", "add f",
-            "--provider", "claude", "--model", "sonnet", "--criterion", "f returns one",
-            "--runs-home", str(home), "--check", "unit=pytest test_x.py",
-            "--no-contracts", "--max-attempts", "1",
+            "start",
+            "--repo",
+            str(target),
+            "--request",
+            "add f",
+            "--provider",
+            "claude",
+            "--model",
+            "sonnet",
+            "--criterion",
+            "f returns one",
+            "--runs-home",
+            str(home),
+            "--check",
+            "unit=pytest test_x.py",
+            "--no-contracts",
+            "--max-attempts",
+            "1",
         )
     )
     assert code == 1 and "FAIL" in capsys.readouterr().out
@@ -380,7 +431,12 @@ def test_a_record_rewritten_during_the_run_stops_it_with_a_message_and_exit_thre
             str(target),
             "--request",
             "add x",
-            "--provider", "claude", "--model", "sonnet", "--criterion", "x exists",
+            "--provider",
+            "claude",
+            "--model",
+            "sonnet",
+            "--criterion",
+            "x exists",
             "--runs-home",
             str(tmp_path / "h"),
             "--no-contracts",

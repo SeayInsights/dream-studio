@@ -17,8 +17,17 @@ def _args(*words):
 
 def test_start_without_acceptance_criteria_refuses_before_creating_a_workspace(tmp_path, capsys):
     home = tmp_path / "home"
-    args = _args("start", "--repo", str(tmp_path / "not-a-repo"), "--request", "edit code",
-                 "--provider", "claude", "--model", "sonnet")
+    args = _args(
+        "start",
+        "--repo",
+        str(tmp_path / "not-a-repo"),
+        "--request",
+        "edit code",
+        "--provider",
+        "claude",
+        "--model",
+        "sonnet",
+    )
     assert verified_run.dispatch(args, dream_studio_home=home) == 2
     assert "criterion" in capsys.readouterr().err.lower()
     assert not (home / "verified-runs").exists()
@@ -29,8 +38,11 @@ def test_list_json_uses_null_when_a_run_has_no_verdict(tmp_path, monkeypatch, ca
     record = home / "records" / "run-one" / "evidence.jsonl"
     record.parent.mkdir(parents=True)
     record.write_text("", encoding="utf-8")
-    monkeypatch.setattr(verified_run, "_view_for", lambda *_: SimpleNamespace(
-        sections={}, run_status="incomplete", request="write code"))
+    monkeypatch.setattr(
+        verified_run,
+        "_view_for",
+        lambda *_: SimpleNamespace(sections={}, run_status="incomplete", request="write code"),
+    )
     assert verified_run._list(home, True) == 0
     envelope = json.loads(capsys.readouterr().out)
     assert envelope["interface_version"] == 2
@@ -75,8 +87,18 @@ def test_marker_json_preserves_unreadable_state(tmp_path, capsys):
 
 
 def test_start_json_refusal_is_machine_readable(tmp_path, capsys):
-    args = _args("start", "--repo", str(tmp_path / "missing"), "--request", "edit",
-                 "--provider", "claude", "--model", "sonnet", "--json")
+    args = _args(
+        "start",
+        "--repo",
+        str(tmp_path / "missing"),
+        "--request",
+        "edit",
+        "--provider",
+        "claude",
+        "--model",
+        "sonnet",
+        "--json",
+    )
     assert verified_run.dispatch(args, dream_studio_home=tmp_path / "home") == 2
     envelope = json.loads(capsys.readouterr().out)
     assert envelope["error"]["code"] == "invalid_request"
@@ -108,8 +130,16 @@ def test_version_two_public_json_contract_guard():
     assert envelope["interface_version"] == 2
     assert isinstance(envelope["ok"], bool)
     capabilities = verified_run.capabilities()
-    required = {"interface_version", "commands", "providers", "provider_capabilities",
-                "coverage_gaps", "standalone", "evidence", "limits"}
+    required = {
+        "interface_version",
+        "commands",
+        "providers",
+        "provider_capabilities",
+        "coverage_gaps",
+        "standalone",
+        "evidence",
+        "limits",
+    }
     assert required <= set(capabilities)
     assert isinstance(capabilities["commands"], list)
     assert isinstance(capabilities["provider_capabilities"], dict)

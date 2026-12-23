@@ -42,8 +42,12 @@ class IsolatedRun:
 def _docker(*args: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
     try:
         result = subprocess.run(
-            ["docker", *args], capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=timeout,
+            ["docker", *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise IsolationUnavailable(f"Docker could not run: {exc}") from exc
@@ -59,7 +63,10 @@ def _container_argv(argv: Sequence[str]) -> list[str]:
         raise IsolationUnavailable("an empty check command cannot run")
     out = list(argv)
     executable = out[0].replace("\\", "/").rsplit("/", 1)[-1].lower()
-    if executable in {"python", "python.exe", "python3", "python3.exe", "py", "py.exe"} or out[0] == sys.executable:
+    if (
+        executable in {"python", "python.exe", "python3", "python3.exe", "py", "py.exe"}
+        or out[0] == sys.executable
+    ):
         out[0] = "python"
     elif executable in {"pytest", "pytest.exe", "py.test", "py.test.exe"}:
         out[0:1] = ["python", "-m", "pytest"]
@@ -73,22 +80,30 @@ def _ensure_image(image: str) -> None:
         _docker("image", "inspect", image)
         return
     try:
-        inspected = subprocess.run(["docker", "image", "inspect", image],
-                                   capture_output=True, timeout=30)
+        inspected = subprocess.run(
+            ["docker", "image", "inspect", image], capture_output=True, timeout=30
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         raise IsolationUnavailable(f"Docker image lookup failed: {exc}") from exc
     if inspected.returncode == 0:
         return
     dockerfile = Path(__file__).with_name("Dockerfile.check").read_text(encoding="utf-8")
     try:
-        built = subprocess.run(["docker", "build", "--pull=false", "-t", image, "-"],
-                               input=dockerfile, capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=600)
+        built = subprocess.run(
+            ["docker", "build", "--pull=false", "-t", image, "-"],
+            input=dockerfile,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=600,
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         raise IsolationUnavailable(f"default verification image could not be built: {exc}") from exc
     if built.returncode:
-        raise IsolationUnavailable("default verification image build failed: "
-                                   + (built.stderr or built.stdout)[-500:])
+        raise IsolationUnavailable(
+            "default verification image build failed: " + (built.stderr or built.stdout)[-500:]
+        )
 
 
 def run_isolated(
@@ -120,18 +135,33 @@ def run_isolated(
         snapshot_dir = tempfile.TemporaryDirectory(prefix="studio-check-snapshot-")
         snapshot = Path(snapshot_dir.name) / "workspace"
         for candidate in source.rglob("*"):
-            if candidate.is_symlink() or (hasattr(candidate, "is_junction") and candidate.is_junction()):
-                raise IsolationUnavailable(f"verification source contains a link: {candidate.relative_to(source)}")
-        shutil.copytree(source, snapshot, ignore=shutil.ignore_patterns(
-            ".git", "__pycache__", ".pytest_cache", ".hypothesis", ".dream-studio"))
+            if candidate.is_symlink() or (
+                hasattr(candidate, "is_junction") and candidate.is_junction()
+            ):
+                raise IsolationUnavailable(
+                    f"verification source contains a link: {candidate.relative_to(source)}"
+                )
+        shutil.copytree(
+            source,
+            snapshot,
+            ignore=shutil.ignore_patterns(
+                ".git", "__pycache__", ".pytest_cache", ".hypothesis", ".dream-studio"
+            ),
+        )
         prepared = _docker("create", "--workdir", "/workspace", image, "true", timeout=60)
         staging = prepared.stdout.strip()
         if not _CONTAINER_ID.fullmatch(staging):
             raise IsolationUnavailable("Docker returned an invalid staging identifier")
         _docker("cp", str(snapshot) + "/.", f"{staging}:/workspace", timeout=120)
         for host, target in (extra_files or {}).items():
-            if not host.is_file() or not target.startswith("/workspace/") or ".." in Path(target).parts:
-                raise IsolationUnavailable("an extra verification file has an invalid source or target")
+            if (
+                not host.is_file()
+                or not target.startswith("/workspace/")
+                or ".." in Path(target).parts
+            ):
+                raise IsolationUnavailable(
+                    "an extra verification file has an invalid source or target"
+                )
             _docker("cp", str(host), f"{staging}:{target}", timeout=30)
         snapshot_image = _docker("commit", staging, timeout=120).stdout.strip()
         if not _IMAGE_ID.fullmatch(snapshot_image):
@@ -139,12 +169,34 @@ def run_isolated(
         _docker("rm", "--force", staging)
         staging = ""
         created = _docker(
-            "create", "--network", "none", "--read-only", "--cap-drop", "ALL",
-            "--security-opt", "no-new-privileges", "--pids-limit", "128",
-            "--memory", "1g", "--cpus", "2", "--user", "65534:65534",
-            "--workdir", "/workspace", "--env", "HOME=/tmp",
-            "--env", "PYTHONPATH=/workspace", "--env", "PYTHONDONTWRITEBYTECODE=1",
-            "--tmpfs", "/tmp:rw,nosuid,nodev,size=64m", snapshot_image, *command,
+            "create",
+            "--network",
+            "none",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--pids-limit",
+            "128",
+            "--memory",
+            "1g",
+            "--cpus",
+            "2",
+            "--user",
+            "65534:65534",
+            "--workdir",
+            "/workspace",
+            "--env",
+            "HOME=/tmp",
+            "--env",
+            "PYTHONPATH=/workspace",
+            "--env",
+            "PYTHONDONTWRITEBYTECODE=1",
+            "--tmpfs",
+            "/tmp:rw,nosuid,nodev,size=64m",
+            snapshot_image,
+            *command,
             timeout=60,
         )
         container = created.stdout.strip()
@@ -154,31 +206,42 @@ def run_isolated(
         try:
             details = json.loads(configured.stdout)
             host = details["HostConfig"]
-            secure = (host["NetworkMode"] == "none"
-                      and host["ReadonlyRootfs"] is True
-                      and not host.get("Binds") and not host.get("Mounts")
-                      and "ALL" in host.get("CapDrop", [])
-                      and "no-new-privileges" in host.get("SecurityOpt", [])
-                      and details["Config"]["User"] == "65534:65534")
+            secure = (
+                host["NetworkMode"] == "none"
+                and host["ReadonlyRootfs"] is True
+                and not host.get("Binds")
+                and not host.get("Mounts")
+                and "ALL" in host.get("CapDrop", [])
+                and "no-new-privileges" in host.get("SecurityOpt", [])
+                and details["Config"]["User"] == "65534:65534"
+            )
         except (KeyError, TypeError, ValueError):
             secure = False
         if not secure:
             raise IsolationUnavailable("Docker did not apply the required check boundary")
         ran: BoundedRun = run_bounded(
-            ["docker", "start", "--attach", container], source,
-            {"PATH": os.environ.get("PATH", "")}, timeout_s,
+            ["docker", "start", "--attach", container],
+            source,
+            {"PATH": os.environ.get("PATH", "")},
+            timeout_s,
             max_output=max_output,
         )
         if ran.timed_out:
-            return IsolatedRun(None, True, ran.output_tail, ran.output_chars,
-                               round(time.monotonic() - started, 3))
+            return IsolatedRun(
+                None, True, ran.output_tail, ran.output_chars, round(time.monotonic() - started, 3)
+            )
         inspected = _docker("inspect", "--format", "{{.State.ExitCode}}", container)
         try:
             exit_code = int(inspected.stdout.strip())
         except ValueError as exc:
             raise IsolationUnavailable("Docker did not report the check exit code") from exc
-        return IsolatedRun(exit_code, False, ran.output_tail, ran.output_chars,
-                           round(time.monotonic() - started, 3))
+        return IsolatedRun(
+            exit_code,
+            False,
+            ran.output_tail,
+            ran.output_chars,
+            round(time.monotonic() - started, 3),
+        )
     except OSError as exc:
         raise IsolationUnavailable(f"the isolated check could not start: {exc}") from exc
     finally:
@@ -186,14 +249,16 @@ def run_isolated(
             if not candidate or not _CONTAINER_ID.fullmatch(candidate):
                 continue
             try:
-                subprocess.run(["docker", "rm", "--force", candidate], capture_output=True,
-                               timeout=30)
+                subprocess.run(
+                    ["docker", "rm", "--force", candidate], capture_output=True, timeout=30
+                )
             except (OSError, subprocess.SubprocessError):
                 pass
         if snapshot_image and _IMAGE_ID.fullmatch(snapshot_image):
             try:
-                subprocess.run(["docker", "image", "rm", snapshot_image], capture_output=True,
-                               timeout=30)
+                subprocess.run(
+                    ["docker", "image", "rm", snapshot_image], capture_output=True, timeout=30
+                )
             except (OSError, subprocess.SubprocessError):
                 pass
         if snapshot_dir is not None:

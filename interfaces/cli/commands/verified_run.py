@@ -77,8 +77,12 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "verified-run",
         help="Run a task in its own clone under Studio's verification and review the evidence",
     )
-    cmd.add_argument("--interface-version", type=int, default=INTERFACE_VERSION,
-                     help="Major JSON interface version required by this caller")
+    cmd.add_argument(
+        "--interface-version",
+        type=int,
+        default=INTERFACE_VERSION,
+        help="Major JSON interface version required by this caller",
+    )
     sub = cmd.add_subparsers(dest="verified_run_command", required=True)
     sub.add_parser("capabilities", help="What this interface provides and does not need (JSON)")
     serve = sub.add_parser("serve", help="Serve the authenticated local HTTP run API")
@@ -91,8 +95,11 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     start.add_argument("--branch", help="Target branch (default: the checkout's current branch)")
     start.add_argument("--provider", required=True, help="claude (codex is not implemented)")
     start.add_argument("--model", required=True, help="Provider model name or alias")
-    start.add_argument("--check-image", default=None,
-                       help="Local Docker image with the target project's test dependencies")
+    start.add_argument(
+        "--check-image",
+        default=None,
+        help="Local Docker image with the target project's test dependencies",
+    )
     start.add_argument(
         "--check",
         action="append",
@@ -164,10 +171,18 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         item.add_argument("--json", action="store_true", dest="as_json")
         if name == "show":
             item.add_argument("run_id")
-            item.add_argument("--cursor", type=int, default=0,
-                              help="Read evidence entries starting at this zero-based cursor")
-            item.add_argument("--limit", type=_whole, default=100,
-                              help="Maximum evidence entries returned in JSON (default 100)")
+            item.add_argument(
+                "--cursor",
+                type=int,
+                default=0,
+                help="Read evidence entries starting at this zero-based cursor",
+            )
+            item.add_argument(
+                "--limit",
+                type=_whole,
+                default=100,
+                help="Maximum evidence entries returned in JSON (default 100)",
+            )
             item.add_argument(
                 "--anchor",
                 help="The head hash printed when the run finished, to detect a rewritten record",
@@ -188,7 +203,16 @@ def capabilities() -> dict[str, Any]:
     return {
         "interface": "ds verified-run",
         "interface_version": INTERFACE_VERSION,
-        "commands": ["capabilities", "start", "list", "show", "approve", "promote", "marker", "serve"],
+        "commands": [
+            "capabilities",
+            "start",
+            "list",
+            "show",
+            "approve",
+            "promote",
+            "marker",
+            "serve",
+        ],
         "not_yet_implemented": ["duplicate-override approval (Python API only)"],
         "providers": PROVIDERS,
         "providers_not_implemented": NOT_IMPLEMENTED,
@@ -216,13 +240,24 @@ def capabilities() -> dict[str, Any]:
     }
 
 
-def _envelope(command: str, *, data: Any = None, error: dict[str, str] | None = None) -> dict[str, Any]:
-    return {"interface_version": INTERFACE_VERSION, "command": command,
-            "ok": error is None, "data": data if error is None else None, "error": error}
+def _envelope(
+    command: str, *, data: Any = None, error: dict[str, str] | None = None
+) -> dict[str, Any]:
+    return {
+        "interface_version": INTERFACE_VERSION,
+        "command": command,
+        "ok": error is None,
+        "data": data if error is None else None,
+        "error": error,
+    }
 
 
 def _print_json(command: str, *, data: Any = None, error: dict[str, str] | None = None) -> None:
-    print(json.dumps(_envelope(command, data=data, error=error), indent=2, sort_keys=True, default=list))
+    print(
+        json.dumps(
+            _envelope(command, data=data, error=error), indent=2, sort_keys=True, default=list
+        )
+    )
 
 
 def _fail(command: str, code: str, message: str, *, as_json: bool, status: int) -> int:
@@ -252,8 +287,14 @@ def _view_for(record_path: Path, anchor: str | None):
     return build_view(read_record(record_path, expected_head=anchor))
 
 
-def _emit(view, as_json: bool, extra: list[str] | None = None, *,
-          command: str = "show", metadata: dict[str, Any] | None = None) -> None:
+def _emit(
+    view,
+    as_json: bool,
+    extra: list[str] | None = None,
+    *,
+    command: str = "show",
+    metadata: dict[str, Any] | None = None,
+) -> None:
     if as_json:
         _print_json(command, data={"run": view.as_dict(), **(metadata or {})})
         return
@@ -271,20 +312,35 @@ def _start(args: argparse.Namespace, home: Path) -> int:
     from core.verified_runs.session import TaskSpec, run_verified_task
     from core.verified_runs.task_loop import TaskBudget
 
-    if not args.request.strip() or not args.model.strip() or not args.criterion or not all(
-        criterion.strip() for criterion in args.criterion
+    if (
+        not args.request.strip()
+        or not args.model.strip()
+        or not args.criterion
+        or not all(criterion.strip() for criterion in args.criterion)
     ):
-        return _fail("start", "invalid_request",
-                     "start requires a nonempty request, model, and acceptance criterion",
-                     as_json=args.as_json, status=2)
+        return _fail(
+            "start",
+            "invalid_request",
+            "start requires a nonempty request, model, and acceptance criterion",
+            as_json=args.as_json,
+            status=2,
+        )
     if args.provider in NOT_IMPLEMENTED:
-        return _fail("start", "provider_unavailable",
-                     f"provider {args.provider!r}: {NOT_IMPLEMENTED[args.provider]}",
-                     as_json=args.as_json, status=2)
+        return _fail(
+            "start",
+            "provider_unavailable",
+            f"provider {args.provider!r}: {NOT_IMPLEMENTED[args.provider]}",
+            as_json=args.as_json,
+            status=2,
+        )
     if args.provider not in PROVIDERS:
-        return _fail("start", "invalid_provider",
-                     f"unknown provider {args.provider!r}; choose from: {', '.join(PROVIDERS)}",
-                     as_json=args.as_json, status=2)
+        return _fail(
+            "start",
+            "invalid_provider",
+            f"unknown provider {args.provider!r}; choose from: {', '.join(PROVIDERS)}",
+            as_json=args.as_json,
+            status=2,
+        )
     try:
         checks = [parse_check(c) for c in args.check]
     except ValueError as exc:
@@ -319,9 +375,13 @@ def _start(args: argparse.Namespace, home: Path) -> int:
             promote_on_pass=args.promote,
         )
     except IsolationError as exc:
-        return _fail("start", "workspace_unavailable",
-                     f"the task could not be set up or captured: {exc}",
-                     as_json=args.as_json, status=1)
+        return _fail(
+            "start",
+            "workspace_unavailable",
+            f"the task could not be set up or captured: {exc}",
+            as_json=args.as_json,
+            status=1,
+        )
     except EvidenceTampered as exc:
         promoted = getattr(exc, "promoted", None)
         said = (
@@ -329,9 +389,13 @@ def _start(args: argparse.Namespace, home: Path) -> int:
             if promoted
             else f"the run was stopped and nothing was promoted: {exc}"
         )
-        return _fail("start", "evidence_tampered",
-                     f"{said}\nTreat the record in the run folder as untrusted.",
-                     as_json=args.as_json, status=3)
+        return _fail(
+            "start",
+            "evidence_tampered",
+            f"{said}\nTreat the record in the run folder as untrusted.",
+            as_json=args.as_json,
+            status=3,
+        )
     note = [
         "",
         f"run: {result.run_id}",
@@ -347,12 +411,21 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         f"promoted: {result.promoted_commit or 'no'}",
         *([f"PROMOTION REFUSED: {result.promotion_refused}"] if result.promotion_refused else []),
     ]
-    _emit(result.view, args.as_json, note, command="start", metadata={
-        "run_id": result.run_id, "record_path": str(result.record_path),
-        "workspace": str(result.workspace.path), "head": result.head,
-        "stop": result.task.stop, "promoted_commit": result.promoted_commit,
-        "promotion_refused": result.promotion_refused,
-    })
+    _emit(
+        result.view,
+        args.as_json,
+        note,
+        command="start",
+        metadata={
+            "run_id": result.run_id,
+            "record_path": str(result.record_path),
+            "workspace": str(result.workspace.path),
+            "head": result.head,
+            "stop": result.task.stop,
+            "promoted_commit": result.promoted_commit,
+            "promotion_refused": result.promotion_refused,
+        },
+    )
     verdict = result.verdict
     if result.task.over_budget or result.promotion_refused:
         return 1  # a script that runs `start --promote && deploy` must not go on when nothing was promoted
@@ -398,9 +471,14 @@ def _owner(command: str, args: argparse.Namespace, home: Path) -> int:
             gates = pending_exceptions(home, args.run_id, args.anchor)
             reasons = why_nothing_to_waive(home, args.run_id, args.anchor) if not gates else []
             if args.as_json:
-                _print_json("approve", data={"run_id": args.run_id,
-                                             "waivable": [{"gate": g.name, "detail": g.detail} for g in gates],
-                                             "reasons": reasons})
+                _print_json(
+                    "approve",
+                    data={
+                        "run_id": args.run_id,
+                        "waivable": [{"gate": g.name, "detail": g.detail} for g in gates],
+                        "reasons": reasons,
+                    },
+                )
             else:
                 for gate in gates:
                     print(f"{gate.name}: {gate.detail}")
@@ -419,9 +497,15 @@ def _owner(command: str, args: argparse.Namespace, home: Path) -> int:
                 anchor=args.anchor,
             )
             if args.as_json:
-                _print_json("approve", data={"run_id": args.run_id, "gate": answer.gate,
-                                              "created": answer.created,
-                                              "issued_at": answer.approval.issued_at})
+                _print_json(
+                    "approve",
+                    data={
+                        "run_id": args.run_id,
+                        "gate": answer.gate,
+                        "created": answer.created,
+                        "issued_at": answer.approval.issued_at,
+                    },
+                )
             else:
                 print(
                     f"{'approved' if answer.created else 'already approved'}: {answer.gate} for run {args.run_id}"
@@ -433,9 +517,16 @@ def _owner(command: str, args: argparse.Namespace, home: Path) -> int:
             home, args.run_id, confirmed=_confirmed(args, question), anchor=args.anchor
         )
         if args.as_json:
-            _print_json("promote", data={"run_id": args.run_id, "commit": done.commit,
-                                         "outcome": done.outcome, "waived": done.waived,
-                                         "head": done.head})
+            _print_json(
+                "promote",
+                data={
+                    "run_id": args.run_id,
+                    "commit": done.commit,
+                    "outcome": done.outcome,
+                    "waived": done.waived,
+                    "head": done.head,
+                },
+            )
         else:
             print(
                 f"promoted {done.commit} ({done.outcome}; waived: {', '.join(done.waived) or 'none'})"
@@ -443,12 +534,17 @@ def _owner(command: str, args: argparse.Namespace, home: Path) -> int:
             print(f"head: {done.head}  (keep this somewhere the run folder is not)")
         return 0
     except OwnerActionRefused as exc:
-        return _fail(command, "owner_action_refused", f"refused: {exc}",
-                     as_json=args.as_json, status=1)
+        return _fail(
+            command, "owner_action_refused", f"refused: {exc}", as_json=args.as_json, status=1
+        )
     except EvidenceTampered as exc:
-        return _fail(command, "evidence_tampered",
-                     f"refused: the record does not verify: {exc}",
-                     as_json=args.as_json, status=3)
+        return _fail(
+            command,
+            "evidence_tampered",
+            f"refused: the record does not verify: {exc}",
+            as_json=args.as_json,
+            status=3,
+        )
 
 
 def _list(home: Path, as_json: bool) -> int:
@@ -485,8 +581,13 @@ def dispatch(
     del source_root  # nothing here reads the Dream Studio authority or its source tree
     command = args.verified_run_command
     if args.interface_version != INTERFACE_VERSION:
-        _print_json(command, error={"code": "unsupported_interface_version",
-                                    "message": f"interface version {args.interface_version} is not supported; use {INTERFACE_VERSION}"})
+        _print_json(
+            command,
+            error={
+                "code": "unsupported_interface_version",
+                "message": f"interface version {args.interface_version} is not supported; use {INTERFACE_VERSION}",
+            },
+        )
         return 2
     if command == "capabilities":
         _print_json("capabilities", data=capabilities())
@@ -511,18 +612,35 @@ def dispatch(
         return _list(home, args.as_json)
     record = home / "records" / args.run_id / "evidence.jsonl"
     if not record.is_file():
-        return _fail("show", "run_not_found", f"no record for run {args.run_id!r} under {home}",
-                     as_json=args.as_json, status=2)
+        return _fail(
+            "show",
+            "run_not_found",
+            f"no record for run {args.run_id!r} under {home}",
+            as_json=args.as_json,
+            status=2,
+        )
     from core.verified_runs.evidence import read_record
     from core.verified_runs.review import build_view
 
     reading = read_record(record, expected_head=args.anchor)
     if args.cursor < 0 or args.cursor > len(reading.entries) or args.limit > 1000:
-        return _fail("show", "invalid_cursor", "cursor or limit is outside the evidence record",
-                     as_json=args.as_json, status=2)
+        return _fail(
+            "show",
+            "invalid_cursor",
+            "cursor or limit is outside the evidence record",
+            as_json=args.as_json,
+            status=2,
+        )
     next_cursor = min(args.cursor + args.limit, len(reading.entries))
-    events = reading.entries[args.cursor:next_cursor] if reading.status != "tampered" else []
-    _emit(build_view(reading), args.as_json, command="show",
-          metadata={"run_id": args.run_id, "events": events,
-                    "next_cursor": next_cursor if reading.status != "tampered" else None})
+    events = reading.entries[args.cursor : next_cursor] if reading.status != "tampered" else []
+    _emit(
+        build_view(reading),
+        args.as_json,
+        command="show",
+        metadata={
+            "run_id": args.run_id,
+            "events": events,
+            "next_cursor": next_cursor if reading.status != "tampered" else None,
+        },
+    )
     return 0

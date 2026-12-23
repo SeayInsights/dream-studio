@@ -151,9 +151,15 @@ def run_check(
     env.update(extra_env or {})
     try:
         ran = (
-            run_isolated(workspace, argv, image=check_image or DEFAULT_IMAGE,
-                         timeout_s=timeout_s, extra_files=extra_files)
-            if isolated else run_bounded(argv, workspace, env, timeout_s)
+            run_isolated(
+                workspace,
+                argv,
+                image=check_image or DEFAULT_IMAGE,
+                timeout_s=timeout_s,
+                extra_files=extra_files,
+            )
+            if isolated
+            else run_bounded(argv, workspace, env, timeout_s)
         )
     except (OSError, IsolationUnavailable) as exc:
         # The command does not exist or cannot be started (a missing program, or a .cmd shim with no shell). That is a

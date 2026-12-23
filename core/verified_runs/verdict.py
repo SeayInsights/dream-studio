@@ -176,7 +176,9 @@ def gate_check_isolation(record: RunRecord) -> Gate:
     checks = [c for c in record.payloads("check") if c.get("tree_hash") == record.tree_hash]
     if not checks:
         return Gate("check_isolation", "unverified", "no isolated verification was recorded")
-    unsafe = [c.get("check_id", "unknown") for c in checks if c.get("isolation") != "docker-no-mount"]
+    unsafe = [
+        c.get("check_id", "unknown") for c in checks if c.get("isolation") != "docker-no-mount"
+    ]
     if unsafe:
         return Gate("check_isolation", "fail", "unisolated checks: " + ", ".join(unsafe))
     return Gate("check_isolation", "pass", "all checks ran without host mounts or network")
@@ -288,8 +290,12 @@ def gate_effectiveness(results: Iterable[Effectiveness]) -> Gate:
     results = list(results)
     unavailable = [r for r in results if r.status == "isolation_unavailable"]
     if unavailable:
-        return Gate("test_effectiveness", "fail", "isolated mutation checks could not run: "
-                    + "; ".join(f"{r.function} ({r.detail})" for r in unavailable))
+        return Gate(
+            "test_effectiveness",
+            "fail",
+            "isolated mutation checks could not run: "
+            + "; ".join(f"{r.function} ({r.detail})" for r in unavailable),
+        )
     broken = [r for r in results if r.status == "baseline_failed"]
     if broken:
         return Gate(

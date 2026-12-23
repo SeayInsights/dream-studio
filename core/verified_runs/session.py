@@ -171,7 +171,9 @@ def _contracts(
 
 
 def _effectiveness(
-    contracts: dict[str, Contract], report: ContractReport, workspace: Path,
+    contracts: dict[str, Contract],
+    report: ContractReport,
+    workspace: Path,
     check_image: str,
 ) -> list[Effectiveness]:
     """Measure only the contracts whose gaps are closed: a test that does not exist cannot be shown able to fail."""
@@ -183,8 +185,9 @@ def _effectiveness(
             continue
         tests = sorted({t for b in contract.behaviors for t in b.tests})
         if tests:
-            results.append(measure_effectiveness(workspace, key, tests,
-                                                  isolated=True, check_image=check_image))
+            results.append(
+                measure_effectiveness(workspace, key, tests, isolated=True, check_image=check_image)
+            )
     return results
 
 
@@ -300,8 +303,13 @@ def run_verified_task(
         extra_gaps: list[Gap] = []
         for contract in contracts.values():
             if contract.properties and contract.function in report.checked:
-                props = run_properties(workspace.path, cap.tree_hash, contract,
-                                       isolated=True, check_image=spec.check_image)
+                props = run_properties(
+                    workspace.path,
+                    cap.tree_hash,
+                    contract,
+                    isolated=True,
+                    check_image=spec.check_image,
+                )
                 for payload in props.checks:
                     store.append("check", payload)
                 extra_gaps += props.gaps
