@@ -307,8 +307,18 @@ def run_pytest_parallel(tests: list[str], jobs: int, make_env: Callable[[], dict
         assert process.stdout is not None
         for line in process.stdout:
             with lock:
-                print(f"[{index}/{total}] {line}", end="" if line.endswith("\n") else "\n")
-                sys.stdout.flush()
+                stream = sys.stdout
+                rendered = f"[{index}/{total}] {line}"
+                if not line.endswith("\n"):
+                    rendered += "\n"
+                # A limited parent console (cp1252 on Windows CI) cannot print
+                # every character emitted by a UTF-8 child. Keep the line and
+                # escape only characters that console cannot encode.
+                encoding = getattr(stream, "encoding", None)
+                if encoding:
+                    rendered = rendered.encode(encoding, errors="backslashreplace").decode(encoding)
+                stream.write(rendered)
+                stream.flush()
 
     try:
         for index, group in enumerate(groups, 1):
