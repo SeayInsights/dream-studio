@@ -1077,6 +1077,61 @@ def test_failed_review_can_be_rebound_with_the_failure_preserved(db, tmp_path):
     assert read_owned_commits(wo_id, db_path=db) == [head]
 
 
+def test_checkout_correction_does_not_claim_merged_neighbor_commits(db, tmp_path):
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.range_attribution import read_owned_commits, record_commit_ownership
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    ours = _second_commit(checkout, content="our checkout change")
+    (repo / "neighbor.txt").write_text("neighbor", encoding="utf-8")
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@e",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@e",
+    }
+
+    def git(root, *args):
+        result = subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, text=True, env=env, timeout=30
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout.strip()
+
+    git(repo, "add", "neighbor.txt")
+    git(repo, "commit", "-qm", "neighbor work order")
+    neighbor = git(repo, "rev-parse", "HEAD")
+    git(checkout, "merge", "--no-ff", "-m", "integrate neighbor", neighbor)
+    head = git(checkout, "rev-parse", "HEAD")
+
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    neighbor_wo = _wo_with_boundary(db, repo, "neighbor.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    assert set_wo_artifact(
+        neighbor_wo, "report", json.dumps({"commits": [neighbor]}),
+        instance_key="owned_commits", db_path=db,
+    )
+    assert set_wo_artifact(wo_id, "review_verdict", '{"passed": false}', db_path=db)
+    assert set_wo_artifact(
+        wo_id, "report", json.dumps({"commits": [base]}),
+        instance_key="owned_commits", db_path=db,
+    )
+
+    bind_delivery_checkout(
+        wo_id, checkout=checkout, base_commit=base, end_commit=head,
+        reason="The reviewed checkout absorbed a separately owned branch",
+        db_path=db,
+    )
+    owned = read_owned_commits(wo_id, db_path=db)
+    assert ours in owned and head in owned
+    assert neighbor not in owned
+    assert record_commit_ownership(wo_id, repo_root=checkout, db_path=db, since=base) == []
+    assert neighbor not in read_owned_commits(wo_id, db_path=db)
+
+
 def test_pre_review_ownership_can_be_corrected_and_archived(db, tmp_path):
     from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
     from core.work_orders.checkout_binding import bind_delivery_checkout
@@ -2345,6 +2400,20 @@ def test_ownership_is_recorded_as_work_happens(db, tmp_path):
     again = record_commit_ownership("wo-mine", repo_root=root, db_path=db)
     assert len(again) == 1
     assert len(read_owned_commits("wo-mine", db_path=db)) == 4
+
+
+def test_ownership_progress_skips_neighbor_on_shared_lineage(db, tmp_path):
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.range_attribution import read_owned_commits, record_commit_ownership
+
+    repo, base = _git_repo(tmp_path / "repo")
+    neighbor = _second_commit(repo)
+    assert set_wo_artifact(
+        "wo-neighbor", "report", json.dumps({"commits": [neighbor]}),
+        instance_key="owned_commits", db_path=db,
+    )
+    assert record_commit_ownership("wo-mine", repo_root=repo, db_path=db, since=base) == []
+    assert read_owned_commits("wo-mine", db_path=db) == []
 
 
 def test_recording_ownership_never_breaks_the_work(db, tmp_path):
