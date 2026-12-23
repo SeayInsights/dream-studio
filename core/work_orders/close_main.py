@@ -39,6 +39,8 @@ from .close_shared import _lookup_work_order_and_gates, _require_db
 from .models import TERMINAL_WO_STATUSES, terminal_wo_status_placeholders
 from core.work_orders.task_status import (
     CLOSEABLE_WORK_ORDER_STATUSES,
+    TASK_ABANDONED_STATUSES,
+    TASK_DONE_STATUSES,
     sql_placeholders,
     status_for,
     transition_refusal,
@@ -464,6 +466,140 @@ def main_ci_blocks_close(source_root: Path, *, force: bool = False) -> dict | No
     return state if state.get("status") == "failure" else None
 
 
+def close_on_operator_message(
+    *,
+    work_order_id: str,
+    message: str,
+    source_root: Path,
+    dream_studio_home: Path | None = None,
+    force: bool = False,
+    skip_verify: bool = False,
+) -> dict[str, Any]:
+    """Close because the operator said so, and record the words they used.
+
+    This does not convene a grader, does not walk the phase chain, and does not mark
+    open tasks done. A task that was not finished stays unfinished. The close event
+    carries ``operator_message`` and ``forced: false``, so a later reader can tell
+    this from a gate close and from ``--force``.
+    """
+    words = message.strip()
+    if not words:
+        return {"ok": False, "error": "An operator close needs the operator's message."}
+    if force or skip_verify:
+        return {
+            "ok": False,
+            "error": "An operator message close does not combine with --force or --skip-verify.",
+        }
+
+    db_path = _require_db(source_root, dream_studio_home)
+    with _connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT title, project_id, milestone_id, status FROM business_work_orders"
+            " WHERE work_order_id = ?",
+            (work_order_id,),
+        ).fetchone()
+        if row is None:
+            return {"ok": False, "error": f"Work order not found: {work_order_id}"}
+        title, project_id, milestone_id, current = row
+        if current in TERMINAL_WO_STATUSES:
+            return {
+                "ok": False,
+                "error": (
+                    f"Work order {work_order_id} is {current}, which is terminal."
+                    " Delete it if it should not be here."
+                ),
+                "status": current,
+            }
+
+        finished_task_statuses = TASK_DONE_STATUSES + TASK_ABANDONED_STATUSES
+        open_tasks = conn.execute(
+            "SELECT COUNT(*) FROM business_tasks WHERE work_order_id = ?"
+            f" AND status NOT IN ({sql_placeholders(finished_task_statuses)})",
+            (work_order_id, *finished_task_statuses),
+        ).fetchone()[0]
+
+        now = datetime.now(UTC).isoformat()
+        landed = conn.execute(
+            "UPDATE business_work_orders"
+            " SET status = ?, closed_at = ?, updated_at = ?, last_updated_at = ?"
+            " WHERE work_order_id = ? AND status = ?",
+            (
+                status_for("work_order.closed", work_order=True),
+                now,
+                now,
+                now,
+                work_order_id,
+                current,
+            ),
+        ).rowcount
+        if not landed:
+            return {
+                "ok": False,
+                "error": f"Work order {work_order_id} changed phase while closing.",
+                "status": current,
+            }
+
+        from core.work_orders.mutations import _record_operator_words
+
+        artifact_error = _record_operator_words(
+            conn,
+            work_order_id,
+            instance_key="close",
+            body={
+                "decision": "close",
+                "message": words,
+                "from_status": current,
+                "recorded_at": now,
+            },
+        )
+
+    event_write_error = None
+    try:
+        import spool.writer as _spool_writer
+
+        from canonical.events.envelope import CanonicalEventEnvelope
+
+        _spool_writer.write_event(
+            CanonicalEventEnvelope(
+                event_type="work_order.closed",
+                session_id=None,
+                payload={
+                    "work_order_id": work_order_id,
+                    "title": title,
+                    "project_id": project_id,
+                    "forced": False,
+                    "operator_message": words,
+                    "from_status": current,
+                },
+                timestamp=now,
+                severity="info",
+                trace={
+                    "domain": "sdlc",
+                    "work_order_id": work_order_id,
+                    "milestone_id": milestone_id,
+                    "project_id": project_id,
+                    "attribution_status": "fully_attributed",
+                },
+            ).to_dict()
+        )
+    except Exception as exc:  # noqa: BLE001 - report the spool failure; do not pretend it landed
+        event_write_error = f"{type(exc).__name__}: {exc}"[:200]
+
+    return {
+        "ok": event_write_error is None,
+        "work_order_id": work_order_id,
+        "title": title,
+        "status": "closed",
+        "forced": False,
+        "operator_message": words,
+        "from_status": current,
+        "tasks_left_open": open_tasks,
+        "graders_convened": False,
+        **({"artifact_error": artifact_error} if artifact_error else {}),
+        **({"event_write_error": event_write_error} if event_write_error else {}),
+    }
+
+
 def close_work_order(
     *,
     work_order_id: str,
@@ -473,6 +609,7 @@ def close_work_order(
     dream_studio_home: Path | None = None,
     planning_root: Path | None = None,
     actor: str | None = None,
+    operator_message: str | None = None,
 ) -> dict[str, Any]:
     """Close a work order: evaluate gates, mutate status, emit spool events.
 
@@ -506,6 +643,16 @@ def close_work_order(
             "milestone_id": str | absent,
         }
     """
+
+    if operator_message is not None:
+        return close_on_operator_message(
+            work_order_id=work_order_id,
+            message=operator_message,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+            force=force,
+            skip_verify=skip_verify,
+        )
 
     p_root = planning_root or Path.cwd() / ".planning"
     db_path = _require_db(source_root, dream_studio_home)
