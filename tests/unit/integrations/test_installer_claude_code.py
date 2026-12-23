@@ -425,7 +425,7 @@ def reviewer_catalog(tmp_path, monkeypatch):
     return canonical
 
 
-def test_agents_subset_installs_only_that_reviewer_on_claude_code(
+def test_agents_subset_does_not_install_catalog_reviewer_cards(
     config_root, ds_home, reviewer_catalog
 ):
     installer = ClaudeCodeInstaller(
@@ -433,7 +433,7 @@ def test_agents_subset_installs_only_that_reviewer_on_claude_code(
     )
     plan = installer.plan()
     reviewer_names = {op.target.name for op in plan.ops if op.target.name.startswith("review-")}
-    assert reviewer_names == {"review-finding-integrity.md"}
+    assert reviewer_names == set()
 
 
 def test_agents_subset_does_not_install_catalog_domain_specialists(

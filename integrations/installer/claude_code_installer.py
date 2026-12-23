@@ -18,7 +18,6 @@ from integrations.compiler.claude_code import (
     merge_claude_md,
 )
 from integrations.compiler.reviewers import (
-    PREFIX,
     project_reviewer_files,
     resolve_agent_names,
     resolve_seat_assignment,
@@ -218,9 +217,9 @@ class ClaudeCodeInstaller(InstallerBase):
         agents: list[str] | None = None,
         hook_mode: Literal["module", "files"] | None = None,
     ):
-        """*agents*, if given, selects named reviewer cards by seat name or slug.
-        Without it, only project-specific reviewers are installed. Catalog role
-        skills and domain agents are selected and installed independently.
+        """*agents*, if given, selects a project's own reviewer seats by name or slug.
+        Catalog specialist cards are not installed from ``canonical/agents``.
+        Catalog skills are installed with ``dream-catalog install --harness dream-studio``.
 
         *hook_mode* picks how hooks run. "module": settings.json runs the app's own
         interpreter on the installed modules (`<python> -I -X utf8 -m runtime.dispatch.hooks`),
@@ -453,56 +452,11 @@ class ClaudeCodeInstaller(InstallerBase):
             )
         )
 
-        # 5. Explicitly selected catalog reviewers only. The catalog owns other
-        # agent profiles and an attached catalog alone is not consent to install.
-        agents_src_dir = canonical_root / "agents"
-        if (
-            self._allowed_reviewer_names is not None
-            and catalog_source is not None
-            and agents_src_dir.is_dir()
-        ):
-            for agent_file in sorted(agents_src_dir.rglob("*.md")):
-                if not agent_file.name.startswith(PREFIX):
-                    continue
-                if (
-                    self._allowed_reviewer_names is not None
-                    and agent_file.name.startswith(PREFIX)
-                    and agent_file.name not in self._allowed_reviewer_names
-                ):
-                    continue
-                content = agent_file.read_text(encoding="utf-8")
-                if agent_file.name.startswith(PREFIX):
-                    # A pinned seat (core.config.seat_providers) routes to a
-                    # different provider -- see SpecialistAgentsInstaller's own
-                    # "skipped"/model_alias_override for the identical reasoning,
-                    # applied here to Claude Code's own native install path.
-                    seat = seat_name_for_file(agent_file, repo_root=self.git_repo_root)
-                    provider, model_override, _effort_override = resolve_seat_assignment(
-                        seat, "claude_code"
-                    )
-                    if provider != "claude_code" and self._allowed_reviewer_names is None:
-                        continue
-                    if model_override is not None:
-                        content = set_model_alias(content, model_override)
-                rel = agent_file.relative_to(agents_src_dir)
-                target = self.config_root / "agents" / rel
-                ops.append(
-                    FileOp(
-                        target=target,
-                        op="create",
-                        backup_required=target.exists(),
-                        source_hash=compute_hash(content),
-                        source_content=content,
-                        reason=f"Install {agent_file.stem} agent profile for Claude Code",
-                        safety_notes="Creates parent directories as needed.",
-                        backup_path=backup_base if target.exists() else None,
-                    )
-                )
+        # Project seats only. Catalog specialist cards under canonical/agents are not
+        # installed here. Skills come from `dream-catalog install --harness dream-studio`.
+        # Sourced from git_repo_root's `.ds-review-lanes.yml`. Empty whenever
+        # git_repo_root is unset or has no marker.
 
-        # 5b. A project's own round-table seats — the same target directory as step 5's
-        # canonical bench, sourced from git_repo_root's `.ds-review-lanes.yml` instead
-        # of canonical/agents/. Empty (and a no-op) whenever git_repo_root is unset or
-        # has no marker; see `integrations.compiler.reviewers.project_reviewer_files`.
         if self.git_repo_root is not None:
             for project_file in project_reviewer_files(self.git_repo_root):
                 if (
