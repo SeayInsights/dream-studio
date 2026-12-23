@@ -17,6 +17,7 @@ from interfaces.cli.commands.work_order_dispatch import dispatch, register
 from interfaces.cli.commands.work_order_lifecycle import (
     _work_order_block,
     _work_order_close,
+    _work_order_delete,
     _work_order_start,
     _work_order_unblock,
 )
@@ -44,6 +45,7 @@ __all__ = [
     # work_order_lifecycle
     "_work_order_start",
     "_work_order_close",
+    "_work_order_delete",
     "_work_order_block",
     "_work_order_unblock",
     # work_order_tasks

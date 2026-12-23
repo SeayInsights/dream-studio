@@ -160,7 +160,7 @@ _BUSINESS_ENTRIES: tuple[RegistryEntry, ...] = (
         "work_order.deleted",
         _BUSINESS,
         "meaningful-unit",
-        "Work order deleted via cascade from project deletion",
+        "Work order deleted by the operator, or via cascade from project deletion",
         payload_required_keys=frozenset({"work_order_id", "project_id"}),
     ),
     # WO 20796691. `cancelled` was a status the authority HELD and no event could

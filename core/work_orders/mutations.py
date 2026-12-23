@@ -667,6 +667,204 @@ def block_work_order(
     }
 
 
+def delete_work_order(
+    *,
+    work_order_id: str,
+    reason: str,
+    source_root: Path,
+    dream_studio_home: Path | None = None,
+) -> dict[str, Any]:
+    """Delete a work order from any phase, and delete its tasks with it.
+
+    The row stays. ``deleted`` means it should not be worked and should not count as
+    open. The reason is the operator's, stored on ``work_order.deleted`` and on an
+    ``operator_decision`` artifact. Tasks are not marked done: each one emits
+    ``task.deleted`` carrying the status it held, so a replay can tell a finished
+    task from one that was never done.
+    """
+    message = reason.strip()
+    if not message:
+        return {"ok": False, "error": "Deleting a work order needs the operator's reason."}
+
+    db_path = _require_db(source_root, dream_studio_home)
+    with _connect(db_path) as conn:
+        wo_row = conn.execute(
+            "SELECT work_order_id, title, project_id, milestone_id, status"
+            " FROM business_work_orders WHERE work_order_id = ?",
+            (work_order_id,),
+        ).fetchone()
+        if wo_row is None:
+            return {"ok": False, "error": f"Work order not found: {work_order_id}"}
+
+        _, title, project_id, milestone_id, current = wo_row
+        if current == status_for("work_order.deleted", work_order=True):
+            return {
+                "ok": False,
+                "error": f"Work order {work_order_id} is already deleted.",
+                "status": current,
+            }
+
+        task_rows = conn.execute(
+            "SELECT task_id, status, project_id FROM business_tasks WHERE work_order_id = ?",
+            (work_order_id,),
+        ).fetchall()
+
+        now = datetime.now(UTC).isoformat()
+        deleted = status_for("work_order.deleted", work_order=True)
+        task_deleted = status_for("task.deleted")
+        conn.execute(
+            "UPDATE business_tasks SET status = ?, updated_at = ?"
+            " WHERE work_order_id = ? AND status != ?",
+            (task_deleted, now, work_order_id, task_deleted),
+        )
+        landed = conn.execute(
+            "UPDATE business_work_orders"
+            " SET status = ?, updated_at = ?, last_updated_at = ?"
+            " WHERE work_order_id = ? AND status != ?",
+            (deleted, now, now, work_order_id, deleted),
+        ).rowcount
+        if not landed:
+            return {
+                "ok": False,
+                "error": f"Work order {work_order_id} changed while it was being deleted.",
+                "status": current,
+            }
+
+        artifact_error = _record_operator_words(
+            conn,
+            work_order_id,
+            instance_key="delete",
+            body={
+                "decision": "delete",
+                "message": message,
+                "from_status": current,
+                "recorded_at": now,
+            },
+        )
+
+    event_write_error = _emit_delete_events(
+        work_order_id=work_order_id,
+        title=title,
+        project_id=project_id,
+        milestone_id=milestone_id,
+        from_status=current,
+        reason=message,
+        tasks=[(task_id, task_status, task_project) for task_id, task_status, task_project in task_rows],
+        now=now,
+    )
+    tasks_deleted = [
+        {"task_id": task_id, "from_status": task_status}
+        for task_id, task_status, _task_project in task_rows
+        if task_status != status_for("task.deleted")
+    ]
+    return {
+        "ok": event_write_error is None,
+        "work_order_id": work_order_id,
+        "title": title,
+        "status": "deleted",
+        "from_status": current,
+        "reason": message,
+        "tasks_deleted": tasks_deleted,
+        **({"artifact_error": artifact_error} if artifact_error else {}),
+        **({"event_write_error": event_write_error} if event_write_error else {}),
+    }
+
+
+def _record_operator_words(
+    conn: Any,
+    work_order_id: str,
+    *,
+    instance_key: str,
+    body: dict[str, Any],
+) -> str | None:
+    """Keep the operator's words on the work order, beside the event that carries them."""
+    try:
+        import json as _json
+
+        from core.work_orders.artifacts import set_wo_artifact
+
+        set_wo_artifact(
+            work_order_id,
+            "operator_decision",
+            _json.dumps(body),
+            instance_key=instance_key,
+            conn=conn,
+        )
+    except Exception as exc:  # noqa: BLE001 - the event is the record; the artifact is a copy
+        return f"{type(exc).__name__}: {exc}"[:200]
+    return None
+
+
+def _emit_delete_events(
+    *,
+    work_order_id: str,
+    title: str,
+    project_id: str | None,
+    milestone_id: str | None,
+    from_status: str,
+    reason: str,
+    tasks: list[tuple[Any, Any, Any]],
+    now: str,
+) -> str | None:
+    try:
+        import spool.writer as _spool_writer
+
+        from canonical.events.envelope import CanonicalEventEnvelope
+
+        for task_id, task_status, task_project in tasks:
+            if task_status == status_for("task.deleted"):
+                continue
+            _spool_writer.write_event(
+                CanonicalEventEnvelope(
+                    event_type="task.deleted",
+                    session_id=None,
+                    payload={
+                        "task_id": task_id,
+                        "work_order_id": work_order_id,
+                        "project_id": task_project or project_id,
+                        "from_status": task_status,
+                        "deletion_context": "operator_work_order_delete",
+                    },
+                    timestamp=now,
+                    severity="info",
+                    trace={
+                        "domain": "sdlc",
+                        "project_id": task_project or project_id,
+                        "milestone_id": milestone_id,
+                        "work_order_id": work_order_id,
+                        "task_id": task_id,
+                        "attribution_status": "fully_attributed",
+                    },
+                ).to_dict()
+            )
+        _spool_writer.write_event(
+            CanonicalEventEnvelope(
+                event_type="work_order.deleted",
+                session_id=None,
+                payload={
+                    "work_order_id": work_order_id,
+                    "title": title,
+                    "project_id": project_id,
+                    "from_status": from_status,
+                    "reason": reason,
+                    "deletion_context": "operator",
+                },
+                timestamp=now,
+                severity="info",
+                trace={
+                    "domain": "sdlc",
+                    "project_id": project_id,
+                    "milestone_id": milestone_id,
+                    "work_order_id": work_order_id,
+                    "attribution_status": "fully_attributed",
+                },
+            ).to_dict()
+        )
+    except Exception as exc:  # noqa: BLE001 - the caller reports a spool failure; it does not hide it
+        return f"{type(exc).__name__}: {exc}"[:200]
+    return None
+
+
 def unblock_work_order(
     *,
     work_order_id: str,
