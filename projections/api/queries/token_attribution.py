@@ -12,7 +12,7 @@ import sqlite3
 from datetime import datetime, UTC
 
 from core.config.database import get_connection
-from core.telemetry.session_usage import TurnCounts, quote_cost
+from core.pricing.claude_models import TurnCounts, quote_cost
 
 _log = logging.getLogger(__name__)
 

@@ -7,12 +7,11 @@ is not ``$0``.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
 from canonical.events.envelope import CanonicalEventEnvelope
 from canonical.events.types import EventType
-from core.pricing.claude_models import UnknownModelPricing, compute_cost
+from core.pricing.claude_models import TurnCounts, quote_cost
 from emitters.shared.spool_writer import write_envelopes
 
 _PROVIDER_MAX = 64
@@ -23,49 +22,6 @@ _TOKEN_MAX = 80
 
 class UsageRejected(ValueError):
     """The report is not a turn that reported counts."""
-
-
-@dataclass(frozen=True)
-class TurnCounts:
-    input_tokens: int
-    output_tokens: int
-    cache_creation_tokens: int
-    cache_read_tokens: int
-
-    def reported(self) -> bool:
-        return any(
-            value > 0
-            for value in (
-                self.input_tokens,
-                self.output_tokens,
-                self.cache_creation_tokens,
-                self.cache_read_tokens,
-            )
-        )
-
-
-@dataclass(frozen=True)
-class UsageQuote:
-    cost_usd: float | None
-    cost_status: str
-
-
-def quote_cost(model: str, counts: TurnCounts) -> UsageQuote:
-    """Price ``model`` from the published table. No rate means unpriced, not zero."""
-    if not model or model in {"unspecified", "unknown"}:
-        return UsageQuote(None, "unpriced")
-    try:
-        cost = compute_cost(
-            model,
-            counts.input_tokens,
-            counts.output_tokens,
-            counts.cache_creation_tokens,
-            counts.cache_read_tokens,
-            strict=True,
-        )
-    except UnknownModelPricing:
-        return UsageQuote(None, "unpriced")
-    return UsageQuote(round(cost, 6), "priced")
 
 
 def _plain(value: str, limit: int, label: str) -> str:
