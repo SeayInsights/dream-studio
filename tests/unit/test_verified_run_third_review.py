@@ -430,7 +430,21 @@ def _start_args(tmp_path: Path):
     parser = argparse.ArgumentParser()
     cmd.register(parser.add_subparsers(dest="command", required=True))
     return parser.parse_args(
-        ["verified-run", "start", "--repo", str(tmp_path), "--request", "x", "--no-duplicate-check"]
+        [
+            "verified-run",
+            "start",
+            "--repo",
+            str(tmp_path),
+            "--request",
+            "x",
+            "--provider",
+            "claude",
+            "--model",
+            "sonnet",
+            "--criterion",
+            "The requested function behaves as specified",
+            "--no-duplicate-check",
+        ]
     )
 
 
