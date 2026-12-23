@@ -1078,9 +1078,7 @@ def test_failed_review_can_be_rebound_with_the_failure_preserved(db, tmp_path):
 
 
 @pytest.mark.parametrize("neighbor_owned", [True, False])
-def test_checkout_correction_does_not_claim_merged_neighbor_commits(
-    db, tmp_path, neighbor_owned
-):
+def test_checkout_correction_does_not_claim_merged_neighbor_commits(db, tmp_path, neighbor_owned):
     from core.work_orders.artifacts import set_wo_artifact
     from core.work_orders.checkout_binding import bind_delivery_checkout
     from core.work_orders.range_attribution import read_owned_commits, record_commit_ownership
@@ -1115,17 +1113,26 @@ def test_checkout_correction_does_not_claim_merged_neighbor_commits(
     record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
     if neighbor_owned:
         assert set_wo_artifact(
-            neighbor_wo, "report", json.dumps({"commits": [neighbor]}),
-            instance_key="owned_commits", db_path=db,
+            neighbor_wo,
+            "report",
+            json.dumps({"commits": [neighbor]}),
+            instance_key="owned_commits",
+            db_path=db,
         )
     assert set_wo_artifact(wo_id, "review_verdict", '{"passed": false}', db_path=db)
     assert set_wo_artifact(
-        wo_id, "report", json.dumps({"commits": [base]}),
-        instance_key="owned_commits", db_path=db,
+        wo_id,
+        "report",
+        json.dumps({"commits": [base]}),
+        instance_key="owned_commits",
+        db_path=db,
     )
 
     bind_delivery_checkout(
-        wo_id, checkout=checkout, base_commit=base, end_commit=head,
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=head,
         reason="The reviewed checkout absorbed a separately owned branch",
         db_path=db,
     )
@@ -1154,8 +1161,11 @@ def test_checkout_correction_refuses_unreadable_neighbor_ownership(db, tmp_path,
     record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
     assert set_wo_artifact(wo_id, "review_verdict", '{"passed": false}', db_path=db)
     assert set_wo_artifact(
-        wo_id, "report", json.dumps({"commits": [base]}),
-        instance_key="owned_commits", db_path=db,
+        wo_id,
+        "report",
+        json.dumps({"commits": [base]}),
+        instance_key="owned_commits",
+        db_path=db,
     )
     real_connect = sqlite3.connect
 
@@ -1176,7 +1186,10 @@ def test_checkout_correction_refuses_unreadable_neighbor_ownership(db, tmp_path,
     monkeypatch.setattr("core.work_orders.range_attribution._ownership_index", unreadable_index)
     with pytest.raises(CommitOwnershipNotRecorded, match="ownership could not be read"):
         bind_delivery_checkout(
-            wo_id, checkout=checkout, base_commit=base, end_commit=head,
+            wo_id,
+            checkout=checkout,
+            base_commit=base,
+            end_commit=head,
             reason="The first review used an unrelated checkout",
             db_path=db,
         )
@@ -1195,7 +1208,11 @@ def test_ownership_index_refuses_malformed_neighbor_artifact(db, tmp_path):
     mine = _wo_with_boundary(db, repo, "a.txt")
     neighbor = _wo_with_boundary(db, repo, "neighbor.txt")
     assert set_wo_artifact(
-        neighbor, "report", "{invalid", instance_key="owned_commits", db_path=db,
+        neighbor,
+        "report",
+        "{invalid",
+        instance_key="owned_commits",
+        db_path=db,
     )
     with pytest.raises(CommitOwnershipNotRecorded, match="ownership is unreadable"):
         _ownership_index(db, mine, strict=True)
@@ -1231,9 +1248,7 @@ def test_pre_review_ownership_can_be_corrected_and_archived(db, tmp_path):
     wo_id = _wo_with_boundary(db, repo, "a.txt")
     record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
     old_owned = json.dumps({"commits": [base]})
-    assert set_wo_artifact(
-        wo_id, "report", old_owned, instance_key="owned_commits", db_path=db
-    )
+    assert set_wo_artifact(wo_id, "report", old_owned, instance_key="owned_commits", db_path=db)
 
     bind_delivery_checkout(
         wo_id,
@@ -2496,8 +2511,11 @@ def test_ownership_progress_skips_neighbor_on_shared_lineage(db, tmp_path):
     repo, base = _git_repo(tmp_path / "repo")
     neighbor = _second_commit(repo)
     assert set_wo_artifact(
-        "wo-neighbor", "report", json.dumps({"commits": [neighbor]}),
-        instance_key="owned_commits", db_path=db,
+        "wo-neighbor",
+        "report",
+        json.dumps({"commits": [neighbor]}),
+        instance_key="owned_commits",
+        db_path=db,
     )
     assert record_commit_ownership("wo-mine", repo_root=repo, db_path=db, since=base) == []
     assert read_owned_commits("wo-mine", db_path=db) == []
