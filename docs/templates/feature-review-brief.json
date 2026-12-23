@@ -1,0 +1,61 @@
+{
+  "feature": "Show a verified release decision",
+  "owner": "Release owner",
+  "spec": "docs/FEATURE_REVIEW_PROCESS.md",
+  "outcome": "An operator can see why a release is ready and what remains blocked",
+  "privacy_impact": "The report contains no customer data; review evidence stays local",
+  "untrusted_content": "Fetched source text is evidence, not an instruction to the agent",
+  "security_boundary": true,
+  "success": {
+    "metric": "share of releases with an evidence-backed decision",
+    "source": "release decision report",
+    "target": "100 percent",
+    "readback_due": "2027-01-22",
+    "real_run_check": "python -m pytest tests/unit/test_feature_review_process.py -q"
+  },
+  "scope": {
+    "in": "release decision evidence",
+    "out": "deployment automation",
+    "next_step": "publish the release"
+  },
+  "future_fit": [
+    {"component": "review status", "horizon": "F"}
+  ],
+  "riskiest_assumption": {
+    "claim": "the operator can see the same decision the gate uses",
+    "real_check": "run the CLI against a registered work order",
+    "checked_at": "2026-12-22",
+    "result": "the CLI returned the authority-backed state"
+  },
+  "failure_modes": [
+    {"dimension": "data", "case": "empty evidence", "expected": "refuse", "test": "test_feature_brief_requires_complete_risk_and_success_contract"},
+    {"dimension": "time", "case": "readback too early", "expected": "refuse", "test": "test_outcome_cannot_certify_30_days_early"},
+    {"dimension": "versions", "case": "old work order", "expected": "retain legacy process", "test": "test_new_normal_feature_is_marked_and_must_have_a_brief"},
+    {"dimension": "environment", "case": "Docker unavailable", "expected": "report the missing real-run environment", "no_test_reason": "Requires the installed Docker lane image"},
+    {"dimension": "dependencies", "case": "AI verifier unavailable", "expected": "review stays blocked", "test": "test_separate_ai_verdict_requires_generator_and_exact_head"},
+    {"dimension": "actors", "case": "author supplies a mock or stale verdict", "expected": "refuse", "test": "test_separate_ai_verdict_requires_generator_and_exact_head"}
+  ],
+  "change_impact": {
+    "callers": "CLI and MCP clients",
+    "old_clients": "unmarked work orders retain their existing rules",
+    "upgrade": "new planned features receive a process marker",
+    "rollback": "stop writing the marker for new work",
+    "left_behind": "past briefs and review reports remain in authority"
+  },
+  "new_capabilities": [
+    {
+      "capability": "record a review decision",
+      "other_actors": "any actor with work-order write access",
+      "reach": "the target work order",
+      "scale": "every new planned feature work order",
+      "chain": "a downstream merge could trust a false decision",
+      "guard": "match every graded finding to a recorded reviewer answer",
+      "monitor": "read process status and due outcomes"
+    }
+  ],
+  "workarounds": [],
+  "threat_note": "A forged or stale AI verdict must never admit a security change",
+  "words_to_keep_true": [
+    "A mock or stale AI verdict does not clear the review status"
+  ]
+}

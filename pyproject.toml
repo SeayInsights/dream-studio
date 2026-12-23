@@ -72,6 +72,7 @@ shipped-root-data = [
     "schemas/*.json",
     "templates/**/*",
     "hooks/git/pre-push",
+    "core/verified_runs/Dockerfile.check",
 ]
 
 [tool.black]

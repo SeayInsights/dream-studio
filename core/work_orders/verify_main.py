@@ -1280,6 +1280,7 @@ def verify_work_order(
         full_verdict: dict[str, Any] = {
             "work_order_id": work_order_id,
             "passed": passed,
+            "grader_mode": "mock" if os.environ.get(_MOCK_ENV) else "provider",
             "scores": scores,
             "auto_continue_warning": auto_continue_warning,
             "completion": completion,

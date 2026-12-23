@@ -70,10 +70,12 @@ def _resolves(
 def repoint_acceptance_criteria(
     *,
     task_id: str,
-    acceptance_criteria: str,
+    acceptance_criteria: str | None,
     reason: str,
     source_root: Path,
     dream_studio_home: Path | None = None,
+    title: str | None = None,
+    description: str | None = None,
 ) -> dict[str, Any]:
     """Replace a task's acceptance criterion, recording what it was and why."""
     from .start_shared import _require_db
@@ -87,16 +89,16 @@ def repoint_acceptance_criteria(
                 "typo fix from a moved goalpost."
             ),
         }
-    new_ac = (acceptance_criteria or "").strip()
-    if not new_ac:
-        return {"ok": False, "error": "No acceptance criterion given."}
+    new_ac = acceptance_criteria.strip() if acceptance_criteria is not None else None
+    if new_ac is not None and not new_ac:
+        return {"ok": False, "error": "An acceptance criterion cannot be blank."}
 
     db_path = _require_db(source_root, dream_studio_home)
     conn = sqlite3.connect(str(db_path))
     try:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
-            "SELECT task_id, work_order_id, project_id, title, acceptance_criteria"
+            "SELECT task_id, work_order_id, project_id, title, description, acceptance_criteria"
             " FROM business_tasks WHERE task_id = ?",
             (task_id,),
         ).fetchone()
@@ -106,29 +108,43 @@ def repoint_acceptance_criteria(
         return {"ok": False, "error": f"Task not found: {task_id}"}
 
     previous = row["acceptance_criteria"] or ""
-    if previous.strip() == new_ac:
-        return {"ok": False, "error": "That is already the criterion; nothing to repoint."}
+    previous_title = str(row["title"] or "")
+    previous_description = str(row["description"] or "")
+    new_title = title.strip() if title is not None else None
+    new_description = description.strip() if description is not None else None
+    if new_title is not None and len(new_title) < 8:
+        return {"ok": False, "error": "A corrected task title needs at least 8 characters."}
+    if new_description is not None and len(new_description) < 12:
+        return {"ok": False, "error": "A corrected task description needs at least 12 characters."}
+    effective_ac = new_ac if new_ac is not None else previous or None
+    if (
+        (new_ac is None or previous.strip() == new_ac)
+        and (new_title is None or new_title == previous_title)
+        and (new_description is None or new_description == previous_description)
+    ):
+        return {"ok": False, "error": "No task field would change."}
 
-    project_root = None
-    try:
-        from .verify_executor import resolve_project_root
-
-        resolved = resolve_project_root(row["work_order_id"], db_path)
-        project_root = Path(resolved) if resolved else None
-    except Exception:
+    if new_ac is not None and previous.strip() != new_ac:
         project_root = None
+        try:
+            from .verify_executor import resolve_project_root
 
-    resolvable, detail = _resolves(new_ac, db_path, project_root)
-    if not resolvable:
-        return {
-            "ok": False,
-            "error": (
-                f"Refused — {detail}. A criterion may only be repointed to a check that "
-                f"can actually be found and run; otherwise this becomes a way to point a "
-                f"check at nothing. (A check that RUNS and fails is fine — that is just "
-                f"work still to do.)"
-            ),
-        }
+            resolved = resolve_project_root(row["work_order_id"], db_path)
+            project_root = Path(resolved) if resolved else None
+        except Exception:
+            project_root = None
+
+        resolvable, detail = _resolves(new_ac, db_path, project_root)
+        if not resolvable:
+            return {
+                "ok": False,
+                "error": (
+                    f"Refused — {detail}. A criterion may only be repointed to a check that "
+                    f"can actually be found and run; otherwise this becomes a way to point a "
+                    f"check at nothing. (A check that RUNS and fails is fine — that is just "
+                    f"work still to do.)"
+                ),
+            }
 
     now = datetime.now(UTC).isoformat()
     try:
@@ -141,9 +157,22 @@ def repoint_acceptance_criteria(
                 event_type="task.ac_repointed",
                 session_id=None,
                 payload={
-                    "acceptance_criteria": new_ac,
+                    "acceptance_criteria": effective_ac,
                     "previous": previous,
                     "reason": text,
+                    **(
+                        {"title": new_title, "previous_title": previous_title}
+                        if new_title is not None
+                        else {}
+                    ),
+                    **(
+                        {
+                            "description": new_description,
+                            "previous_description": previous_description,
+                        }
+                        if new_description is not None
+                        else {}
+                    ),
                 },
                 timestamp=now,
                 severity="info",
@@ -166,8 +195,11 @@ def repoint_acceptance_criteria(
         "ok": True,
         "task_id": task_id,
         "work_order_id": row["work_order_id"],
-        "title": row["title"],
+        "title": new_title or previous_title,
+        "previous_title": previous_title if new_title is not None else None,
+        "description": new_description or previous_description,
+        "previous_description": previous_description if new_description is not None else None,
         "previous": previous,
-        "acceptance_criteria": new_ac,
+        "acceptance_criteria": effective_ac,
         "reason": text,
     }
