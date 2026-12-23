@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import hashlib
+import json
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,8 +46,8 @@ def bind_delivery_checkout(
     db_path: Path,
 ) -> dict[str, Any]:
     """Correct a boundary with explicit commits and preserve its prior values."""
-    from .artifacts import get_wo_artifact
-    from .range_attribution import read_owned_commits
+    from .artifacts import get_wo_artifact, set_wo_artifact
+    from .range_attribution import OWNERSHIP_KEY, OWNERSHIP_KIND, _commits_in
 
     if len(reason.strip()) < 20:
         raise ValueError("checkout correction requires a reason of at least 20 characters")
@@ -120,14 +122,50 @@ def bind_delivery_checkout(
                     "end_commit": end_commit.lower() if end_commit else None,
                     "marker_repaired": marker is None,
                 }
-        if get_wo_artifact(work_order_id, "review_verdict", db_path=db_path):
-            raise ValueError(
-                "existing review verdict must be resolved before changing the checkout"
+        prior_verdict = get_wo_artifact(work_order_id, "review_verdict", db_path=db_path)
+        verdict_archive: str | None = None
+        if prior_verdict:
+            try:
+                parsed_verdict = json.loads(prior_verdict)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("existing review verdict is unreadable") from exc
+            if not isinstance(parsed_verdict, dict) or parsed_verdict.get("passed") is not False:
+                raise ValueError(
+                    "existing passing or uncertain review verdict must be resolved before changing the checkout"
+                )
+            verdict_archive = (
+                "superseded_review_verdict_"
+                + hashlib.sha256(prior_verdict.encode("utf-8", errors="surrogatepass")).hexdigest()[
+                    :16
+                ]
             )
-        if read_owned_commits(work_order_id, db_path=db_path):
-            raise ValueError(
-                "recorded commit ownership must be triaged before changing the checkout"
-            )
+        prior_owned_raw = get_wo_artifact(
+            work_order_id, OWNERSHIP_KIND, instance_key=OWNERSHIP_KEY, db_path=db_path
+        )
+        owned_archive: str | None = None
+        new_owned: list[str] = []
+        if prior_owned_raw:
+            try:
+                prior_owned = json.loads(prior_owned_raw)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("recorded commit ownership is unreadable") from exc
+            commits = prior_owned.get("commits") if isinstance(prior_owned, dict) else None
+            if not isinstance(commits, list) or any(not isinstance(c, str) for c in commits):
+                raise ValueError("recorded commit ownership is unreadable")
+            if commits:
+                if verdict_archive is None:
+                    raise ValueError(
+                        "recorded commit ownership needs a failed review before changing the checkout"
+                    )
+                new_owned = list(reversed(_commits_in(f"{base_commit}..{head}", selected)))
+                if not new_owned:
+                    raise ValueError("the corrected checkout has no commits to own")
+                owned_archive = (
+                    "superseded_owned_commits_"
+                    + hashlib.sha256(
+                        prior_owned_raw.encode("utf-8", errors="surrogatepass")
+                    ).hexdigest()[:16]
+                )
         if marker is not None and (
             not boundary
             or not boundary.get("checkout_bound")
@@ -143,6 +181,10 @@ def bind_delivery_checkout(
             "corrected_at": datetime.now(UTC).isoformat(),
             "reason": reason.strip(),
         }
+        if verdict_archive:
+            previous["failed_review_archive"] = verdict_archive
+        if owned_archive:
+            previous["owned_commits_archive"] = owned_archive
         boundary = boundary or {
             "work_order_id": work_order_id,
             "started_at": datetime.now(UTC).isoformat(),
@@ -163,6 +205,42 @@ def bind_delivery_checkout(
             boundary.pop("ended_at", None)
         boundary.pop("start_commit_reason", None)
         boundary.pop("end_commit_reason", None)
+        if verdict_archive:
+            archived = set_wo_artifact(
+                work_order_id,
+                "report",
+                prior_verdict,
+                instance_key=verdict_archive,
+                db_path=db_path,
+                generator="ds work-order bind-checkout (superseded failed review)",
+                project_root=selected,
+                conn=conn,
+            )
+            if not archived:
+                raise ValueError("failed review verdict could not be archived")
+        if owned_archive:
+            archived = set_wo_artifact(
+                work_order_id,
+                "report",
+                prior_owned_raw,
+                instance_key=owned_archive,
+                db_path=db_path,
+                generator="ds work-order bind-checkout (superseded commit ownership)",
+                project_root=selected,
+                conn=conn,
+            )
+            reassigned = set_wo_artifact(
+                work_order_id,
+                OWNERSHIP_KIND,
+                json.dumps({"commits": new_owned}, indent=2),
+                instance_key=OWNERSHIP_KEY,
+                db_path=db_path,
+                generator="ds work-order bind-checkout (reassigned commit ownership)",
+                project_root=selected,
+                conn=conn,
+            )
+            if not archived or not reassigned:
+                raise ValueError("commit ownership correction could not be recorded")
         _write_bound_boundary(
             work_order_id,
             boundary,
