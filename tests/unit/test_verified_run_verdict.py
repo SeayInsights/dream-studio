@@ -86,9 +86,7 @@ def _workspace(tmp_path: Path, files: dict[str, str], branch: str = "main"):
         "-m",
         "base",
     )
-    return target, create_run_workspace(
-        target, tmp_path / "runs", "r1", target_branch=branch
-    )
+    return target, create_run_workspace(target, tmp_path / "runs", "r1", target_branch=branch)
 
 
 ADD = "def add(a, b):\n    return a + b\n"
@@ -162,11 +160,7 @@ def test_a_check_that_outlives_its_timeout_is_killed_and_fails(captured):
         cap.tree_hash,
         timeout_s=1.5,
     )
-    assert (
-        result["passed"] is False
-        and result["timed_out"] is True
-        and result["exit_code"] is None
-    )
+    assert result["passed"] is False and result["timed_out"] is True and result["exit_code"] is None
     assert result["duration_s"] < 20
 
 
@@ -206,14 +200,14 @@ def test_a_check_that_commits_a_change_does_not_pass_even_though_the_tree_is_cle
     assert any("moved the workspace" in n for n in result["notes"])
 
 
-def test_a_check_gets_an_allow_listed_environment_without_credentials(
-    captured, monkeypatch
-):
+def test_a_check_gets_an_allow_listed_environment_without_credentials(captured, monkeypatch):
     _, ws, cap = captured
     dummy = "sk-should-not-be-seen"  # security-scan: dummy value that must never reach the child
     monkeypatch.setenv("ANTHROPIC_API_KEY", dummy)
     monkeypatch.setenv("SOME_OTHER_SECRET", "nope")
-    code = "import os; print(os.environ.get('ANTHROPIC_API_KEY'), os.environ.get('SOME_OTHER_SECRET'))"
+    code = (
+        "import os; print(os.environ.get('ANTHROPIC_API_KEY'), os.environ.get('SOME_OTHER_SECRET'))"
+    )
     result = run_check(ws.path, [sys.executable, "-c", code], "c1", cap.tree_hash)
     assert result["output_tail"].strip() == "None None"
 
@@ -226,8 +220,7 @@ def _record(tmp_path: Path, ws, cap, checks=(), claims=(), provider=None, skip=(
     payloads = {
         "request": {"prompt": "make add add"},
         "criteria": ["add(1, 2) == 3"],
-        "provider": provider
-        or {"name": "claude_code", "stop_reason": "completed", "detail": ""},
+        "provider": provider or {"name": "claude_code", "stop_reason": "completed", "detail": ""},
         "capture": observe_capture(ws, cap),
         "usage": {"input_tokens": 1},
         "catalog": catalog_payload(None),
@@ -267,9 +260,7 @@ def _passing_check(cap, check_id="c1", **extra):
 
 
 def _claim(ws, cap, checks=("c1",), claim_id="k1"):
-    digest = {
-        f["path"]: f["sha256"] for f in observe_capture(ws, cap)["changed_files"]
-    }["app.py"]
+    digest = {f["path"]: f["sha256"] for f in observe_capture(ws, cap)["changed_files"]}["app.py"]
     return {
         "claim_id": claim_id,
         "text": "add now adds",
@@ -283,16 +274,12 @@ def _record_for_gates(tmp_path, ws, cap, **kw):
     return read_record(store.path)
 
 
-def test_a_run_with_observed_files_and_passing_checks_and_linked_claims_passes(
-    tmp_path, captured
-):
+def test_a_run_with_observed_files_and_passing_checks_and_linked_claims_passes(tmp_path, captured):
     _, ws, cap = captured
     record = _record_for_gates(
         tmp_path, ws, cap, checks=[_passing_check(cap)], claims=[_claim(ws, cap)]
     )
-    verdict = decide(
-        _gates(record, cap.tree_hash) + [gate_evidence(record)], cap.tree_hash, "r1"
-    )
+    verdict = decide(_gates(record, cap.tree_hash) + [gate_evidence(record)], cap.tree_hash, "r1")
     assert verdict.outcome == PASS
     assert verdict.promotion_request().tree_hash == cap.tree_hash
 
@@ -302,12 +289,8 @@ def test_a_completion_claim_with_no_observed_verification_leaves_the_run_unverif
 ):
     _, ws, cap = captured
     claim = {"claim_id": "k1", "text": "it works and is tested"}
-    record = _record_for_gates(
-        tmp_path, ws, cap, checks=[_passing_check(cap)], claims=[claim]
-    )
-    verdict = decide(
-        _gates(record, cap.tree_hash) + [gate_evidence(record)], cap.tree_hash, "r1"
-    )
+    record = _record_for_gates(tmp_path, ws, cap, checks=[_passing_check(cap)], claims=[claim])
+    verdict = decide(_gates(record, cap.tree_hash) + [gate_evidence(record)], cap.tree_hash, "r1")
     assert verdict.outcome == UNVERIFIED
     gate = next(g for g in verdict.gates if g.name == "claims")
     assert (
@@ -324,14 +307,10 @@ def test_no_recorded_check_means_unverified_and_checks_on_another_tree_are_not_c
     stale = _passing_check(cap, tree_hash="z" * 40)
     record = _record_for_gates(tmp_path, ws, cap, checks=[stale])
     gate = gate_checks(record)
-    assert (
-        gate.state == "unverified" and "for other trees were not counted" in gate.detail
-    )
+    assert gate.state == "unverified" and "for other trees were not counted" in gate.detail
 
 
-def test_a_failing_check_fails_the_run_and_the_failure_context_is_small(
-    tmp_path, captured
-):
+def test_a_failing_check_fails_the_run_and_the_failure_context_is_small(tmp_path, captured):
     _, ws, cap = captured
     failed = _passing_check(cap, passed=False, exit_code=1, notes=["x" * 5000])
     record = _record_for_gates(tmp_path, ws, cap, checks=[failed])
@@ -345,9 +324,7 @@ def test_a_failing_check_fails_the_run_and_the_failure_context_is_small(
 def test_a_claim_the_evidence_contradicts_fails_the_run(tmp_path, captured):
     _, ws, cap = captured
     claim = {**_claim(ws, cap), "files": [{"path": "app.py", "sha256": "stale"}]}
-    record = _record_for_gates(
-        tmp_path, ws, cap, checks=[_passing_check(cap)], claims=[claim]
-    )
+    record = _record_for_gates(tmp_path, ws, cap, checks=[_passing_check(cap)], claims=[claim])
     assert decide(_gates(record, cap.tree_hash), cap.tree_hash).outcome == FAIL
 
 
@@ -364,9 +341,7 @@ def test_a_claim_the_evidence_contradicts_fails_the_run(tmp_path, captured):
         ("something_new", "unverified"),
     ],
 )
-def test_the_provider_gate_follows_how_the_run_ended(
-    tmp_path, captured, stop_reason, expected
-):
+def test_the_provider_gate_follows_how_the_run_ended(tmp_path, captured, stop_reason, expected):
     _, ws, cap = captured
     record = _record_for_gates(
         tmp_path,
@@ -408,11 +383,7 @@ def test_evidence_for_another_tree_fails_the_tree_gate(tmp_path, captured):
 def test_a_file_the_analysis_could_not_read_makes_the_run_unverified_and_names_it():
     changes = ChangeSet(unsupported=["ui.ts"], unparsable=["broken.py"])
     gate = gate_analysis(changes)
-    assert (
-        gate.state == "unverified"
-        and "ui.ts" in gate.detail
-        and "broken.py" in gate.detail
-    )
+    assert gate.state == "unverified" and "ui.ts" in gate.detail and "broken.py" in gate.detail
 
 
 def test_the_duplicate_gate_follows_the_report():
@@ -424,10 +395,7 @@ def test_the_duplicate_gate_follows_the_report():
     assert gate_duplicates(DuplicateReport("CLEAR", "abc")).state == "pass"
     info = extract_functions("def f(a):\n    return a\n", "app.py")["f"]
     open_flag = Flag(function=info, candidates=[], status="open", detail="reuse it")
-    assert (
-        gate_duplicates(DuplicateReport("FLAGGED", "abc", flags=[open_flag])).state
-        == "fail"
-    )
+    assert gate_duplicates(DuplicateReport("FLAGGED", "abc", flags=[open_flag])).state == "fail"
 
 
 def test_the_worst_state_wins():
@@ -446,9 +414,7 @@ def test_an_owner_exception_waives_an_unverified_waivable_gate_and_is_listed(tmp
     tree = "t" * 40
     gates = [Gate("claims", "unverified", "no link", True), Gate("checks", "pass")]
     approval = owner.approve(exception_subject("r1", "claims", tree))
-    verdict = decide(
-        gates, tree, "r1", exceptions={"claims": approval}, approvals=owner
-    )
+    verdict = decide(gates, tree, "r1", exceptions={"claims": approval}, approvals=owner)
     assert verdict.outcome == PASS_BY_EXCEPTION and verdict.waived == ["claims"]
     assert "claims: waived by the owner" in verdict.summary()
     assert verdict.failure_context() == "nothing outstanding"
@@ -464,9 +430,7 @@ def test_an_exception_that_is_not_the_owners_for_this_run_gate_and_tree_is_refus
         owner.approve(exception_subject("r2", "claims", tree)),
         owner.approve(exception_subject("r1", "checks", tree)),
         owner.approve(exception_subject("r1", "claims", "u" * 40)),
-        OwnerApprovals(tmp_path / "elsewhere").approve(
-            exception_subject("r1", "claims", tree)
-        ),
+        OwnerApprovals(tmp_path / "elsewhere").approve(exception_subject("r1", "claims", tree)),
     ]
     for bad in wrong:
         verdict = decide(gates, tree, "r1", exceptions={"claims": bad}, approvals=owner)
@@ -491,9 +455,7 @@ def test_a_failed_or_non_waivable_gate_cannot_be_waived_even_with_a_real_approva
         Gate("provider_run", "unverified", "x", False),
     ):
         approval = owner.approve(exception_subject("r1", gate.name, tree))
-        verdict = decide(
-            [gate], tree, "r1", exceptions={gate.name: approval}, approvals=owner
-        )
+        verdict = decide([gate], tree, "r1", exceptions={gate.name: approval}, approvals=owner)
         assert verdict.outcome in (FAIL, UNVERIFIED) and verdict.waived == []
         assert any("cannot be waived" in r for r in verdict.rejected)
 
@@ -503,9 +465,7 @@ def test_no_verdict_text_says_the_code_is_correct(tmp_path, captured):
     record = _record_for_gates(
         tmp_path, ws, cap, checks=[_passing_check(cap)], claims=[_claim(ws, cap)]
     )
-    verdict = decide(
-        _gates(record, cap.tree_hash) + [gate_evidence(record)], cap.tree_hash, "r1"
-    )
+    verdict = decide(_gates(record, cap.tree_hash) + [gate_evidence(record)], cap.tree_hash, "r1")
     text = (verdict.summary() + " " + " ".join(g.detail for g in verdict.gates)).lower()
     for phrase in (
         "proves",
@@ -557,9 +517,7 @@ def test_a_raw_event_log_that_was_changed_after_it_was_hashed_fails_the_evidence
     _, ws, cap = captured
     store = _record(tmp_path, ws, cap)
     assert gate_evidence(read_record(store.path)).state == "pass"
-    store.path.with_name("raw-events.jsonl").write_text(
-        '{"edited": true}\n', encoding="utf-8"
-    )
+    store.path.with_name("raw-events.jsonl").write_text('{"edited": true}\n', encoding="utf-8")
     gate = gate_evidence(read_record(store.path))
     assert gate.state == "fail" and "is not the one the record hashed" in gate.detail
 
@@ -568,10 +526,7 @@ def test_effectiveness_with_nothing_to_measure_says_so_instead_of_claiming_a_mea
     from core.verified_runs.verdict import gate_effectiveness
 
     gate = gate_effectiveness([])
-    assert (
-        gate.state == "pass"
-        and gate.detail == "no function had mapped tests to measure"
-    )
+    assert gate.state == "pass" and gate.detail == "no function had mapped tests to measure"
 
 
 def test_the_word_passed_in_a_warning_is_not_a_result(tmp_path):
@@ -586,13 +541,9 @@ def test_the_word_passed_in_a_warning_is_not_a_result(tmp_path):
 
 
 def test_a_conftest_that_forces_a_zero_exit_over_a_failing_test_does_not_pass(tmp_path):
-    conftest = (
-        "def pytest_sessionfinish(session, exitstatus):\n    session.exitstatus = 0\n"
-    )
+    conftest = "def pytest_sessionfinish(session, exitstatus):\n    session.exitstatus = 0\n"
     tests = "def test_ok():\n    assert True\n\ndef test_bad():\n    assert False\n"
-    _, ws = _workspace(
-        tmp_path, {"app.py": ADD, "conftest.py": conftest, "test_app.py": tests}
-    )
+    _, ws = _workspace(tmp_path, {"app.py": ADD, "conftest.py": conftest, "test_app.py": tests})
     cap = capture(ws)
     result = run_check(ws.path, pytest_argv("test_app.py"), "c1", cap.tree_hash)
     assert result["exit_code"] == 0 and result["passed"] is False

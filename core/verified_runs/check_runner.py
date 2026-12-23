@@ -53,9 +53,7 @@ ENV_NAMES = (
 
 
 # pytest's closing line, e.g. "1 failed, 2 passed, 1 skipped, 1 warning in 0.05s" (with or without "=" rules around it).
-_PYTEST_SUMMARY = re.compile(
-    r"^[= ]*((?:\d+ [A-Za-z]+(?: \([^)]*\))?(?:, )?)+) in [\d.:]+s\b"
-)
+_PYTEST_SUMMARY = re.compile(r"^[= ]*((?:\d+ [A-Za-z]+(?: \([^)]*\))?(?:, )?)+) in [\d.:]+s\b")
 
 
 def pytest_outcome(output_tail: str) -> dict[str, int] | None:
@@ -128,9 +126,7 @@ def changed_scorer_paths(workspace: Path, base_commit: str, head: str) -> list[s
     and ``setup.cfg`` count only when their pytest section differs, so an unrelated project-metadata edit is not a
     scorer edit.
     """
-    listed = _git(
-        workspace, "diff", "--name-only", "--no-renames", "-z", base_commit, head
-    )
+    listed = _git(workspace, "diff", "--name-only", "--no-renames", "-z", base_commit, head)
     names = [name for name in listed.split("\0") if name]
     chosen: list[str] = []
     for name in names:
@@ -142,12 +138,8 @@ def changed_scorer_paths(workspace: Path, base_commit: str, head: str) -> list[s
             continue
         base_blob = _blob(workspace, f"{base_commit}:{name}")
         head_blob = _blob(workspace, f"{head}:{name}")
-        base_text = (
-            base_blob.decode("utf-8", "replace") if base_blob is not None else ""
-        )
-        head_text = (
-            head_blob.decode("utf-8", "replace") if head_blob is not None else ""
-        )
+        base_text = base_blob.decode("utf-8", "replace") if base_blob is not None else ""
+        head_text = head_blob.decode("utf-8", "replace") if head_blob is not None else ""
         if _pytest_section(base_text) != _pytest_section(head_text):
             chosen.append(name)
     return chosen
@@ -241,11 +233,7 @@ def _judge(
                 notes.append(
                     "pytest exited 0 but reported no passed test (all skipped or deselected), so nothing was checked"
                 )
-            elif (
-                counts.get("failed", 0)
-                or counts.get("error", 0)
-                or counts.get("errors", 0)
-            ):
+            elif counts.get("failed", 0) or counts.get("error", 0) or counts.get("errors", 0):
                 passed = False
                 notes.append(
                     "pytest exited 0 but its own summary reports failures or errors; something changed its exit code"
@@ -274,11 +262,7 @@ def _overlay_base_scorer(
 
 def _command_edits(copy: Path, written: dict[str, bytes | None]) -> list[str]:
     """Tracked changes other than the scorer files this harness just restored."""
-    names = [
-        name
-        for name in _git(copy, "diff", "--name-only", "-z", "HEAD").split("\0")
-        if name
-    ]
+    names = [name for name in _git(copy, "diff", "--name-only", "-z", "HEAD").split("\0") if name]
     edits = [name for name in names if name not in written]
     for name, blob in written.items():
         dest = copy / name
@@ -335,9 +319,7 @@ def _run_on_base_scorer(
             raise CheckError(f"the base scorer could not be prepared: {detail}")
         written = _overlay_base_scorer(copy, base_commit, paths)
         env = {name: os.environ[name] for name in ENV_NAMES if name in os.environ}
-        env.update(
-            {"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", PROVIDER_ENV: "1"}
-        )
+        env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", PROVIDER_ENV: "1"})
         env.update(extra_env or {})
         try:
             ran = (
@@ -447,9 +429,7 @@ def run_check(
         # The command does not exist or cannot be started (a missing program, or a .cmd shim with no shell). That is a
         # check that did not run, which the caller records as a failed check; it is not a crash of the whole run.
         raise CheckError(f"the command could not be started: {exc}") from exc
-    modified = [
-        n for n in _git(workspace, "diff", "--name-only", "HEAD").splitlines() if n
-    ]
+    modified = [n for n in _git(workspace, "diff", "--name-only", "HEAD").splitlines() if n]
     after = _git(workspace, "rev-parse", "HEAD^{tree}")
     passed, notes = _judge(ran, modified, after, tree_hash, timeout_s, argv)
     return {
