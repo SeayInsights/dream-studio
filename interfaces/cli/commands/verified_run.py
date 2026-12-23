@@ -632,7 +632,9 @@ def dispatch(
             status=2,
         )
     next_cursor = min(args.cursor + args.limit, len(reading.entries))
-    events = reading.entries[args.cursor : next_cursor] if reading.status != "tampered" else []
+    events = (
+        reading.entries[slice(args.cursor, next_cursor)] if reading.status != "tampered" else []
+    )
     _emit(
         build_view(reading),
         args.as_json,
