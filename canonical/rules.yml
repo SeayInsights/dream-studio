@@ -63,6 +63,20 @@
 version: 1
 
 rules:
+  - id: external-board-writes-check-scope-version-and-readback
+    statement: >
+      An external Board edit of a work order checks the selected project and the caller's
+      work-order version in the same write transaction, uses the work-order lifecycle
+      rules, and confirms the request against committed authority state before success.
+    source: core/work_orders/board_changes.py
+    enforced_by:
+      - tests/unit/test_board_changes.py::test_board_write_is_versioned_scoped_and_read_back
+      - tests/unit/test_board_changes.py::test_event_failure_rolls_back_the_board_change
+      - tests/unit/test_board_changes.py::test_dependency_scope_and_cycles_are_refused
+    note: >
+      Dream Command and other clients use the same CLI or MCP mutation contract.
+      A stale view or a cross-project dependency is refused, and a repeated request
+      id cannot silently apply different work.
   - id: an-unrecognised-gate-name-fails-closed
     statement: >
       A close gate the engine cannot run refuses the close, naming the unknown gate and
