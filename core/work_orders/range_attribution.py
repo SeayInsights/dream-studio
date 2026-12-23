@@ -82,11 +82,11 @@ class Attribution:
         return self.narrowed and not self.own_evidence
 
 
-def _commits_in(expr: str, repo_root: Path) -> list[str]:
+def _commits_in(expr: str, repo_root: Path, *, first_parent: bool = False) -> list[str]:
     """Full SHAs in ``expr``, newest first. Empty on any git failure."""
     try:
         proc = subprocess.run(
-            ["git", "log", "--format=%H", expr],
+            ["git", "log", *(["--first-parent"] if first_parent else []), "--format=%H", expr],
             cwd=str(repo_root),
             capture_output=True,
             text=True,
@@ -103,21 +103,7 @@ def _commits_in(expr: str, repo_root: Path) -> list[str]:
 
 def _first_parent_commits_in(expr: str, repo_root: Path) -> list[str]:
     """Commits made on the checkout's lineage, excluding an absorbed branch's history."""
-    try:
-        proc = subprocess.run(
-            ["git", "log", "--first-parent", "--format=%H", expr],
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=_GIT_TIMEOUT,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return []
-    if proc.returncode != 0:
-        return []
-    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+    return _commits_in(expr, repo_root, first_parent=True)
 
 
 def _subject(sha: str, repo_root: Path) -> str:
