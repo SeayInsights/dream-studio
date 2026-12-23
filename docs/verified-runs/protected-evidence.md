@@ -18,12 +18,22 @@ Docker boundary applies to checks, not to a provider process.
 
 The receipt signer in `core/verified_runs/receipts.py` binds a payload digest to
 an exact work order and commit. Its key is stored outside the run workspace.
-It does **not** establish a protected producer against a separate process with
-the operator's OS account: that process can read the key. Accordingly the
-feature admission flags `verified_independent_ai_review` and
-`verified_real_run` remain closed until a producer with a separate authority
-identity issues the receipts. A matching artifact generator string is still
-only a recorded claim.
+That does **not** protect it from the current provider process, which runs with
+the operator's OS account and can read the key and evidence store. A matching
+artifact generator string is still only a recorded claim. The feature admission
+flags `verified_independent_ai_review` and `verified_real_run` remain closed.
+
+The harness path is to contain the whole provider process, including any tools
+and subprocesses it starts, so it cannot write the target checkout, Studio's
+evidence store, or the receipt key. Studio must run the checks, launch a separate
+reviewer under the same containment rule, bind their observed results to the
+exact tree, and retain sole authority to admit or promote through the harness.
+The provider still needs controlled
+network access to its model API. A live probe must demonstrate the file and
+promotion boundary before either flag can become verified. A separate service
+identity is an optional stronger boundary if an unattended decision must also
+resist arbitrary processes running as the operator; it is not required merely
+to separate a contained provider child from the Studio parent.
 
 Isolation also does not prove that provider-written tests assert the right
 behavior. The test can be weak or manipulate pytest's output. Contract review,

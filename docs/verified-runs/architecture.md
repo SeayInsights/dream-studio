@@ -65,8 +65,8 @@ admission is work order e92de3c6.
 | Hook and plugin map | `migration_map.py` | `test_verified_run_migration_map.py` |
 
 Not built: the Codex adapter, a command for the owner's duplicate override (Python API only), research-claim
-citations, any language but Python, provider network containment, and a separate authority identity for review and
-real-run receipt producers. Provider-written checks have a Docker boundary; the provider process does not.
+citations, any language but Python, provider-process containment, and Studio-owned review and real-run evidence
+admission behind that containment. Provider-written checks have a Docker boundary; the provider process does not.
 
 ## What each product owns
 

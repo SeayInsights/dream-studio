@@ -63,7 +63,9 @@ analysis, independent review, and exact-tree binding still matter. The provider 
 is separate from this test container and remains capable of host side effects that its
 mediated tools do not cover. A process with the operator's OS identity can read the receipt
 key and other files in that account. The feature-review and real-run receipt admission gates
-therefore remain closed pending a producer under a separate authority identity. See
+therefore remain closed pending effective provider-process containment and a Studio-owned
+producer of observed checks and review. A separate service identity is only needed for a
+stronger threat model that includes arbitrary same-user processes. See
 `docs/verified-runs/protected-evidence.md`.
 
 ## What is enforced at the artifact boundary
