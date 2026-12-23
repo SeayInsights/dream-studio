@@ -60,12 +60,14 @@ from .verify_executor import resolve_project_root, record_test_execution, run_ex
 from .verify_git import evidence_layer_note
 from .verify_gaps import (
     _falsification_to_gaps,
-    normalise_falsification_scenarios,
     _filter_invented_threshold_gaps,
     _insert_gap_work_orders,
     _migration_risks_to_gaps,
     _quality_issues_to_gaps,
+    _violation_is_locatable,
     _violations_to_gaps,
+    is_test_demand_gap,
+    normalise_falsification_scenarios,
 )
 from .verify_git import _authority_evidence, _find_migration_files
 from .verify_persist import (
@@ -1077,7 +1079,18 @@ def verify_work_order(
             )
 
         if composite < 0.70:
-            quality_errors = [i for i in quality.get("issues", []) if i.get("severity") == "error"]
+            # A quality finding whose remedy is "write a test of this diff" is
+            # recorded on the quality section. It is not a task. Rule 7 and the
+            # test-quality rule were filing that task, the fix was the test, and
+            # the next review filed a test of the test.
+            quality_errors = [
+                i
+                for i in quality.get("issues", [])
+                if isinstance(i, dict)
+                and i.get("severity") == "error"
+                and str(i.get("category") or "")
+                not in {"DURABLE_STATE_ADVERSARIAL", "TEST_QUALITY"}
+            ]
             all_gaps.extend(_quality_issues_to_gaps(quality_errors))
 
         if migration and not migration_safe:
@@ -1133,6 +1146,23 @@ def verify_work_order(
         )
         all_gaps = _filter_invented_threshold_gaps(all_gaps, acceptance_text)
 
+        # A missing test is not a failed outcome. The correctness grader has no
+        # task list and treats "no test for this function" as a failed review;
+        # that failure was then filed as a task whose deliverable is a test.
+        # The next review graded the test. Coverage stays in the verdict.
+        locatable_violations = [
+            v
+            for v in (correctness.get("violations") or [])
+            if isinstance(v, dict) and _violation_is_locatable(v)
+        ]
+        if not locatable_violations and not (correctness.get("migration_gaps") or []):
+            correctness_passed = True
+            failure_reasons = [r for r in failure_reasons if not r.startswith("correctness_failed")]
+            passed = (
+                completion_passed and correctness_passed and composite >= 0.70 and migration_safe
+            )
+        gaps_to_file = [gap for gap in all_gaps if not is_test_demand_gap(gap)]
+
         # Register gap WOs. milestone_id is no longer required (T3): null-milestone
         # gaps still spawn and dedup, scoped by project_id.
         #
@@ -1143,10 +1173,10 @@ def verify_work_order(
         # spawned a fresh WO — the 17->28 cascade. A remediation WO's findings now
         # surface advisory-only in the verdict (all_gaps) but spawn nothing.
         spawned: list[dict[str, Any]] = []
-        if all_gaps and wo.get("project_id") and originating_wo_id is None:
+        if gaps_to_file and wo.get("project_id") and originating_wo_id is None:
             spawned = _insert_gap_work_orders(
                 conn,
-                gaps=all_gaps,
+                gaps=gaps_to_file,
                 project_id=wo["project_id"],
                 milestone_id=wo.get("milestone_id"),
                 reviewed_work_order_id=work_order_id,
