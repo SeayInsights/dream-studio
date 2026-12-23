@@ -260,6 +260,10 @@ _MAY_SPELL_THE_HOME = {
         "core/gates/hanging_detectors.py",
         '_SKIP_DIRS = {".git", "node_modules", "__pycache__", ".dream-studio"}',
     ): "directory name",
+    (
+        "core/verified_runs/protected_checks.py",
+        '".git", "__pycache__", ".pytest_cache", ".hypothesis", ".dream-studio"',
+    ): "project-local directory excluded from the check snapshot",
     ("core/work_orders/handoff_validate_dryrun.py", 'if ".dream-studio" not in path:'): "path test",
     # A project's own .dream-studio directory.
     (
