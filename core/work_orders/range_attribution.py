@@ -266,7 +266,7 @@ def record_commit_ownership(
     if not start:
         return []
 
-    other_owners = _ownership_index(db_path, work_order_id)
+    other_owners = _ownership_index(db_path, work_order_id, strict=True)
     fresh = [
         sha
         for sha in reversed(_first_parent_commits_in(f"{start}..HEAD", repo_root))
@@ -304,14 +304,16 @@ def record_commit_ownership(
     return fresh
 
 
-def _ownership_index(db_path: Path, exclude: str) -> dict[str, str]:
+def _ownership_index(db_path: Path, exclude: str, *, strict: bool = False) -> dict[str, str]:
     """``{sha: work_order_id}`` from every OTHER work order's recorded ownership."""
     import sqlite3
 
     index: dict[str, str] = {}
     try:
         conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    except sqlite3.Error:
+    except sqlite3.Error as exc:
+        if strict:
+            raise CommitOwnershipNotRecorded("other work order ownership could not be read") from exc
         return index
     try:
         rows = conn.execute(
@@ -319,21 +321,40 @@ def _ownership_index(db_path: Path, exclude: str) -> dict[str, str]:
             " WHERE instance_key = ?",
             (OWNERSHIP_KEY,),
         ).fetchall()
-    except sqlite3.Error:
+    except sqlite3.Error as exc:
+        if strict:
+            raise CommitOwnershipNotRecorded("other work order ownership could not be read") from exc
         return index
     finally:
         conn.close()
 
     for wo_id, raw in rows:
-        if wo_id == exclude or not raw:
+        if wo_id == exclude:
+            continue
+        if not raw:
+            if strict:
+                raise CommitOwnershipNotRecorded(
+                    f"other work order ownership is unreadable for {wo_id}"
+                )
             continue
         try:
             payload = json.loads(raw)
-            if isinstance(payload.get("content"), str):
+            if isinstance(payload, dict) and isinstance(payload.get("content"), str):
                 payload = json.loads(payload["content"])
         except (TypeError, ValueError):
+            if strict:
+                raise CommitOwnershipNotRecorded(
+                    f"other work order ownership is unreadable for {wo_id}"
+                )
             continue
-        for sha in payload.get("commits") or []:
+        commits = payload.get("commits") if isinstance(payload, dict) else None
+        if not isinstance(commits, list) or any(not isinstance(sha, str) for sha in commits):
+            if strict:
+                raise CommitOwnershipNotRecorded(
+                    f"other work order ownership is unreadable for {wo_id}"
+                )
+            continue
+        for sha in commits:
             if isinstance(sha, str):
                 index.setdefault(sha, wo_id)
     return index

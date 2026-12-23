@@ -178,7 +178,7 @@ def bind_delivery_checkout(
                     raise ValueError(
                         "recorded commit ownership needs a failed review before changing the checkout"
                     )
-                other_owners = _ownership_index(db_path, work_order_id)
+                other_owners = _ownership_index(db_path, work_order_id, strict=True)
                 new_owned = [
                     sha
                     for sha in reversed(
