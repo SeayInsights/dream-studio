@@ -1097,7 +1097,14 @@ def test_checkout_correction_does_not_claim_merged_neighbor_commits(db, tmp_path
 
     def git(root, *args):
         result = subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, text=True, env=env, timeout=30
+            ["git", *args],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=30,
         )
         assert result.returncode == 0, result.stderr
         return result.stdout.strip()
