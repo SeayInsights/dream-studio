@@ -749,7 +749,9 @@ def delete_work_order(
         milestone_id=milestone_id,
         from_status=current,
         reason=message,
-        tasks=[(task_id, task_status, task_project) for task_id, task_status, task_project in task_rows],
+        tasks=[
+            (task_id, task_status, task_project) for task_id, task_status, task_project in task_rows
+        ],
         now=now,
     )
     tasks_deleted = [
@@ -860,7 +862,9 @@ def _emit_delete_events(
                 },
             ).to_dict()
         )
-    except Exception as exc:  # noqa: BLE001 - the caller reports a spool failure; it does not hide it
+    except (
+        Exception
+    ) as exc:  # noqa: BLE001 - the caller reports a spool failure; it does not hide it
         return f"{type(exc).__name__}: {exc}"[:200]
     return None
 
