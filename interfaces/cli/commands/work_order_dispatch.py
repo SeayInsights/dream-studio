@@ -24,6 +24,7 @@ from core.work_orders.type_registry import PackManifestError, work_order_type_na
 from interfaces.cli.commands.work_order_lifecycle import (
     _work_order_block,
     _work_order_close,
+    _work_order_delete,
     _work_order_start,
     _work_order_unblock,
 )
@@ -317,6 +318,34 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--planning-root",
         default=None,
         help="Override .planning/ directory (default: <cwd>/.planning)",
+    )
+    wo_close.add_argument(
+        "--message",
+        default=None,
+        dest="operator_message",
+        help=(
+            "Close in the operator's own words, from whatever phase the work order is in,"
+            " without convening graders. The message is the operator speaking. An agent"
+            " must not supply it. Open tasks stay open; this does not mark them done."
+            " Does not combine with --force or --skip-verify."
+        ),
+    )
+
+    wo_delete = work_order_sub.add_parser(
+        "delete",
+        help=(
+            "Delete a work order from any phase. The row stays with status deleted and"
+            " its tasks are deleted with it. They are not marked done."
+        ),
+    )
+    wo_delete.add_argument("work_order_id", help="Work order UUID")
+    wo_delete.add_argument(
+        "--reason",
+        required=True,
+        help=(
+            "Why this work order should not be here. The reason is the operator speaking."
+            " An agent must not supply it."
+        ),
     )
 
     wo_review = work_order_sub.add_parser(
@@ -619,6 +648,14 @@ def dispatch(
             dream_studio_home=dream_studio_home,
             planning_root=planning_root,
             accept_structure=getattr(args, "accept_structure", None),
+            operator_message=getattr(args, "operator_message", None),
+        )
+    if args.work_order_command == "delete":
+        return _work_order_delete(
+            work_order_id=args.work_order_id,
+            reason=args.reason,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
         )
     if args.work_order_command in ("review", "pushed", "ci-failed"):
         from core.work_orders.mutations import advance_work_order
