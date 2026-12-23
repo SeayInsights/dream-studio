@@ -73,7 +73,8 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help=(
             "Select reviewer seats by comma-separated seat name or agent slug."
             " Claude Code uses this only for project reviewer seats;"
-            " install catalog reviewers with the catalog installer. Other supported"
+            " install catalog reviewers with the catalog installer."
+            " Other supported"
             " tools can install selected catalog reviewer cards. Without this option,"
             " catalog reviewer cards are not installed."
         ),
