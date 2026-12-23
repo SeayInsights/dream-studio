@@ -71,12 +71,11 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--agents",
         default=None,
         help=(
-            "Install this comma-separated selection of reviewer agents"
-            " onto this tool (each entry a seat name, e.g. 'Finding integrity', or an"
-            " agent slug, e.g. review-finding-integrity). Without this option,"
-            " catalog reviewer agents are not installed. Project-specific reviewer"
-            " seats may still install from the project's review-lane marker. Other"
-            " catalog roles and skills are managed by the catalog installer."
+            "Select reviewer seats by comma-separated seat name or agent slug."
+            " Claude Code uses this only for project reviewer seats;"
+            " install catalog reviewers with the catalog installer. Other supported"
+            " tools can install selected catalog reviewer cards. Without this option,"
+            " catalog reviewer cards are not installed."
         ),
     )
     install_mode_group = integrate_install.add_mutually_exclusive_group()
