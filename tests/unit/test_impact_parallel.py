@@ -155,13 +155,19 @@ def test_parallel_pump_preserves_unencodable_failure_output(tmp_path, monkeypatc
 
     tests = _write_tests(tmp_path, ["a", "b"])
     (tmp_path / "test_a.py").write_text(
-        "def test_a():\n    print('\\ufffd')\n    assert False\n", encoding="utf-8"
+        "import os\n\ndef test_a():\n"
+        "    print(chr(0xfffd), flush=True)\n"
+        "    print(os.environ['IMPACT_OUTPUT_SENTINEL'], flush=True)\n"
+        "    assert False\n",
+        encoding="utf-8",
     )
     base_env = _make_env(tmp_path / "out")
 
     def make_env():
         env = base_env()
         env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTEST_ADDOPTS"] = "-s -p no:cacheprovider"
+        env["IMPACT_OUTPUT_SENTINEL"] = "after-unencodable-child-output"
         return env
 
     sink = io.BytesIO()
@@ -172,7 +178,13 @@ def test_parallel_pump_preserves_unencodable_failure_output(tmp_path, monkeypatc
     console.flush()
     output = sink.getvalue().decode("cp1252")
     assert code != 0
-    assert "\\ufffd" in output
+    assert any(
+        line.startswith(("[1/2] \\ufffd", "[2/2] \\ufffd")) for line in output.splitlines()
+    ), "the pump did not preserve the escaped child output line"
+    assert any(
+        line.startswith(("[1/2] ", "[2/2] ")) and line.endswith("after-unencodable-child-output")
+        for line in output.splitlines()
+    ), "the pump stopped before the next child output line"
     assert "[impact-tests] process 1/2" in output
     assert "[impact-tests] process 2/2" in output
 
