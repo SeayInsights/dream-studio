@@ -1082,11 +1082,11 @@ nodes:
       CHECK 7 failure: Run ds spool ingest manually,
         check ~/.dream-studio/events/ for errors.
 
-      CHECK 8 failure: Reinstall the selected catalog content with dream-catalog.
+      CHECK 8 failure: Reinstall the selected catalog content with dream-catalog install --harness dream-studio.
 
       CHECK 9 failure: Fix catalog routing at its source and reinstall selected content.
 
-      CHECK 10 failure: Run dream-catalog install for the selected content.
+      CHECK 10 failure: Run dream-catalog install --harness dream-studio for the selected content.
 
       CHECK 11 failure: dedup_hooks_by_normalized_command not wired —
         check settings_merge.py.

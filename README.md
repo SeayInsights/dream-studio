@@ -159,7 +159,8 @@ Dream Studio's Python runtime and `ds` CLI install independently of any agent or
 catalog. The Claude Code plugin containing those cards has moved to the private
 `SeayInsights/dream-agent-skills` repository. Authenticate to that repository and use
 its `dream-catalog` installer or its Claude marketplace entry when you want those
-cards. You can choose agents, skills, both, or neither.
+skills. The catalog does not ship specialist cards. Install skills with
+`dream-catalog install <claude|codex> --harness dream-studio`.
 
 If you previously installed `dream-studio@dream-studio` as a Claude plugin, remove
 that old plugin before installing the catalog plugin to avoid duplicate cards. The
@@ -179,8 +180,9 @@ ds skill list
 ds integrate install claude_code --help
 ```
 
-The catalog also has its own `dream-catalog` installer for choosing agents,
-skills, or both without Dream Studio. Dream Studio's current Claude integration
+The catalog also has its own `dream-catalog` installer. Pass
+`--harness dream-studio` when those skills should include Dream Studio commands.
+Dream Studio's current Claude integration
 still uses legacy hooks; the separate verification-harness work will replace
 that enforcement path.
 
