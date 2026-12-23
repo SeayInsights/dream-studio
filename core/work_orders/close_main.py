@@ -110,6 +110,11 @@ def check_close_gates(
                 planning_root=p_root,
                 read_planning_dir=read_planning_dir,
             )
+    from .project_roots import checkout_binding_error
+
+    binding_error = checkout_binding_error(work_order_id, db_path)
+    if binding_error:
+        return {"ok": False, "error": binding_error, "work_order_id": work_order_id}
     with _connect(db_path) as conn:
         meta = _lookup_work_order_and_gates(conn, work_order_id)
         if not meta.get("ok"):
@@ -240,6 +245,17 @@ def _preview_without_running_checks(
             [],
         )
     )
+    from .delivery_boundary import read_delivery_boundary
+
+    boundary = read_delivery_boundary(work_order_id, db_path=db_path) or {}
+    if boundary.get("checkout_bound"):
+        outcomes.append(
+            gate_outcome(
+                "checkout_binding",
+                [],
+                ["bound checkout requires an executing Git validation before close"],
+            )
+        )
 
     failures = [f for o in outcomes if o["status"] == GATE_FAIL for f in o["failures"]]
     any_not_run = any(o["status"] == GATE_NOT_RUN or o["not_run"] for o in outcomes)
@@ -657,6 +673,14 @@ def close_work_order(
     p_root = planning_root or Path.cwd() / ".planning"
     db_path = _require_db(source_root, dream_studio_home)
 
+    # A missing bound checkout must fail before a test, review, or boundary stamp can
+    # silently fall back to Dream Studio's own source checkout.
+    from .project_roots import checkout_binding_error
+
+    binding_error = checkout_binding_error(work_order_id, db_path)
+    if binding_error:
+        return {"ok": False, "error": binding_error, "work_order_id": work_order_id}
+
     # CLOSED COMES AFTER PUSHED, AND --force DOES NOT CHANGE THAT. A work order closes from
     # `pushed` (its CI met no issue) or `ci_issues` (the issues were fixed), and from
     # nowhere else. This used to close from any status, so `in_progress -> closed` was one
@@ -690,8 +714,8 @@ def close_work_order(
     # Stamping here means the range is `<start>..<the commit the work finished at>` for
     # the gating verify, for any re-verify, and for every later read of the boundary.
     #
-    # Best-effort, like the start stamp: a close must not fail on bookkeeping. A boundary
-    # that cannot be pinned keeps its open range AND says so.
+    # An explicitly bound checkout must pin its end before close can certify it.
+    # Legacy unbound work orders retain the earlier best-effort behavior.
     # TWO INDEPENDENT OPERATIONS, TWO TRY BLOCKS. They shared one, so a boundary pin that
     # raised skipped the ownership record entirely -- and the two are not related: one
     # narrows the window, the other claims the commits inside it.
@@ -707,13 +731,33 @@ def close_work_order(
         from .delivery_boundary import record_delivery_boundary_end
         from .verify_executor import resolve_project_root
 
-        record_delivery_boundary_end(
+        _end_result = record_delivery_boundary_end(
             work_order_id,
             repo_root=resolve_project_root(work_order_id, db_path),
             db_path=db_path,
         )
+        if _end_result.get("recorded") is False or _end_result.get("end_recorded") is False:
+            _bookkeeping_errors["delivery_boundary_error"] = (
+                _end_result.get("reason")
+                or _end_result.get("end_record_error")
+                or "end stamp failed"
+            )[:200]
     except Exception as _exc:  # noqa: BLE001 - closing must not fail on bookkeeping
         _bookkeeping_errors["delivery_boundary_error"] = f"{type(_exc).__name__}: {_exc}"[:200]
+
+    from .delivery_boundary import read_delivery_boundary
+
+    _close_boundary = read_delivery_boundary(work_order_id, db_path=db_path) or {}
+    binding_error = checkout_binding_error(work_order_id, db_path)
+    if binding_error:
+        return {"ok": False, "error": binding_error, "work_order_id": work_order_id}
+    if _close_boundary.get("checkout_bound") and "delivery_boundary_error" in _bookkeeping_errors:
+        return {
+            "ok": False,
+            "error": "bound checkout end commit could not be recorded",
+            "detail": _bookkeeping_errors["delivery_boundary_error"],
+            "work_order_id": work_order_id,
+        }
 
     # WO 80c0e61b: claim the commits, so a later reader can tell this work order's work
     # from a branch neighbour's. Pinning the end alone narrows the WINDOW; only per-commit
@@ -1178,7 +1222,17 @@ def close_work_order(
         # with no recorded checkout yields None, and the read then reports unknown --
         # which does not block, so a project DS only tracks is never gated on a branch it
         # does not own.
-        _ci_root = project_repo_root(meta.get("project_id"), db_path=db_path)
+        from .delivery_boundary import read_delivery_boundary
+        from .verify_executor import resolve_project_root
+
+        _bound = (read_delivery_boundary(work_order_id, db_path=db_path) or {}).get(
+            "checkout_bound"
+        )
+        _ci_root = (
+            resolve_project_root(work_order_id, db_path)
+            if _bound
+            else project_repo_root(meta.get("project_id"), db_path=db_path)
+        )
         _ci_block = main_ci_blocks_close(_ci_root, force=force) if _ci_root else None
         if _ci_block is not None:
             return {

@@ -51,6 +51,7 @@ def start_work_order(
     in_sequence: bool = False,
     accept_structure: str | None = None,
     actor: str | None = None,
+    checkout_root: Path | None = None,
 ) -> dict[str, Any]:
     """Compose read/write/mutate to start a work order.
 
@@ -156,6 +157,40 @@ def start_work_order(
     from .start_shared import _require_db
 
     _db_path_for_seq = _require_db(source_root, dream_studio_home)
+    from .delivery_boundary import read_delivery_boundary
+
+    existing_boundary = (
+        read_delivery_boundary(work_order_id, db_path=_db_path_for_seq)
+        if _current == "in_progress"
+        else None
+    )
+    if (
+        _current == "in_progress"
+        and checkout_root is not None
+        and (existing_boundary is None or not existing_boundary.get("checkout_bound"))
+    ):
+        return {
+            "ok": False,
+            "error": "an in-progress work order needs bind-checkout with an explicit base commit",
+        }
+    if checkout_root is not None:
+        from .project_roots import resolve_project_roots, validate_checkout
+
+        declared = resolve_project_roots(work_order_id, _db_path_for_seq).declared
+        if declared is None:
+            return {"ok": False, "error": "work order has no registered project path"}
+        try:
+            checkout_root = validate_checkout(declared, checkout_root)
+        except (ValueError, RuntimeError) as exc:
+            return {"ok": False, "error": str(exc)}
+        if (
+            existing_boundary
+            and Path(existing_boundary.get("repo_root") or "").resolve() != checkout_root
+        ):
+            return {
+                "ok": False,
+                "error": "work order already has a different checkout; use bind-checkout to correct it",
+            }
     _seq_blockers = _check_sequence_order(work_order_id, _db_path_for_seq)
     if _seq_blockers:
         blocker_lines = "; ".join(
@@ -231,12 +266,26 @@ def start_work_order(
     # not be written would be a worse defect than the one it fixes.
     from .delivery_boundary import record_delivery_boundary
 
-    _boundary = record_delivery_boundary(
-        work_order_id,
-        repo_root=_resolve_wo_repo_root(work_order_id, _db_path_for_seq, source_root),
-        db_path=_db_path_for_seq,
-        now=now,
+    _boundary = (
+        {**existing_boundary, "recorded": True}
+        if existing_boundary
+        else record_delivery_boundary(
+            work_order_id,
+            repo_root=checkout_root
+            or _resolve_wo_repo_root(work_order_id, _db_path_for_seq, source_root),
+            db_path=_db_path_for_seq,
+            now=now,
+            checkout_bound=checkout_root is not None,
+        )
     )
+    if (
+        checkout_root is not None or "already exists" in (_boundary.get("record_error") or "")
+    ) and not _boundary.get("recorded"):
+        return {
+            "ok": False,
+            "error": "checkout binding could not be recorded; work order was not started",
+            "detail": _boundary.get("record_error"),
+        }
 
     try:
         import spool.writer as _spool_writer
@@ -366,6 +415,8 @@ def start_work_order(
     result["delivery_boundary"] = {
         "start_commit": _boundary.get("start_commit"),
         "recorded": _boundary.get("recorded"),
+        "repo_root": _boundary.get("repo_root"),
+        "checkout_bound": _boundary.get("checkout_bound", False),
     }
     if _boundary.get("start_commit_reason") or _boundary.get("record_error"):
         result["delivery_boundary_note"] = (

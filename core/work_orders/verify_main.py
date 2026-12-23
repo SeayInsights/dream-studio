@@ -553,6 +553,10 @@ def verify_work_order(
         from .project_roots import resolve_project_roots
 
         _project_roots = resolve_project_roots(work_order_id, db_path)
+        if _project_roots.reason and _project_roots.reason.startswith(
+            ("bound checkout unavailable:", "authority unavailable:", "authority query failed:")
+        ):
+            return {"ok": False, "error": _project_roots.reason, "work_order_id": work_order_id}
         _search_root = _project_roots.primary or source_root
 
         # WO-MULTIROOT-REVIEW tasks 5-6: which rulebook this review grades against.
