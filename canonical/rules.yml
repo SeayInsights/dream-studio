@@ -471,6 +471,27 @@ rules:
       command proves a person typed them, so an agent that invents the message or the
       reason is forging the record.
 
+  - id: an-operator-speaks-for-a-milestone-close-or-a-delete
+    statement: >
+      `ds milestone close --message` records the operator's message, closes from a status
+      that is not already complete or deleted, checks no gate artifact, convenes no grader,
+      and leaves open work orders as they are. An agent must not supply the message, and it
+      does not combine with --force. `ds milestone delete --reason` records the operator's
+      reason, deletes the milestone, and deletes the work orders under it without marking
+      their tasks done. An agent must not supply the reason.
+    source: core/milestones/operator.py
+    enforced_by:
+      - tests/unit/test_milestone_operator.py::test_operator_message_closes_a_pending_milestone_and_leaves_the_work_order_open
+      - tests/unit/test_milestone_operator.py::test_a_blank_message_does_not_close_the_milestone
+      - tests/unit/test_milestone_operator.py::test_operator_message_does_not_combine_with_force
+      - tests/unit/test_milestone_operator.py::test_delete_records_the_reason_deletes_the_work_order_and_does_not_mark_the_task_done
+      - tests/unit/test_milestone_operator.py::test_delete_refuses_a_blank_reason_and_an_already_deleted_milestone
+      - tests/unit/test_milestone_operator.py::test_the_cli_exposes_milestone_delete_and_close_message
+    note: >
+      The gate close stays as it is. This is the door for a milestone that path cannot
+      finish. The words are the operator's. Nothing in the command proves a person typed
+      them.
+
   - id: one-seat-cannot-answer-as-another
     statement: >
       Each review dispatch issues every reviewer a one-time credential, stored only as a
