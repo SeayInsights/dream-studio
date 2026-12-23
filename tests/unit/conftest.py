@@ -47,7 +47,7 @@ def _verified_run_unit_check_runner(monkeypatch, request):
                 shutil.copyfile(host, destination)
             command = [
                 (
-                    str(snapshot) + arg[len("/workspace") :]
+                    str(snapshot) + arg.removeprefix("/workspace")
                     if arg == "/workspace" or arg.startswith("/workspace/")
                     else arg
                 )
