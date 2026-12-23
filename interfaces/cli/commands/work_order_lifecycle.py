@@ -89,6 +89,7 @@ def _work_order_close(
     dream_studio_home: Path | None,
     planning_root: Path | None = None,
     accept_structure: str | None = None,
+    operator_message: str | None = None,
 ) -> int:
     """CLI wrapper around `core.work_orders.close.close_work_order`.
 
@@ -124,6 +125,7 @@ def _work_order_close(
         source_root=source_root,
         dream_studio_home=dream_studio_home,
         planning_root=planning_root,
+        operator_message=operator_message,
     )
 
     if result.get("ok") and result.get("forced") and result.get("bypassed_gates"):
@@ -161,6 +163,25 @@ def _work_order_close(
     if result.get("ok") and result.get("next_block"):
         print(file=sys.stderr)
         print(result["next_block"], file=sys.stderr)
+    return 0 if result.get("ok") else 1
+
+
+def _work_order_delete(
+    *,
+    work_order_id: str,
+    reason: str,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    from core.work_orders.mutations import delete_work_order
+
+    result = delete_work_order(
+        work_order_id=work_order_id,
+        reason=reason,
+        source_root=source_root,
+        dream_studio_home=dream_studio_home,
+    )
+    print(json.dumps(result, indent=2))
     return 0 if result.get("ok") else 1
 
 
