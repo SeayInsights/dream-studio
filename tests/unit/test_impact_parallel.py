@@ -169,15 +169,14 @@ def test_one_process_is_the_sequential_path(tmp_path):
     assert len(pids) == 1
 
 
-def test_the_selection_files_are_removed(tmp_path):
-    import glob
+def test_the_selection_files_are_removed(tmp_path, monkeypatch):
     import tempfile
 
-    pattern = str(Path(tempfile.gettempdir()) / "impact-tests-*.args")
-    before = set(glob.glob(pattern))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    before = set(tmp_path.glob("impact-tests-*.args"))
     out = tmp_path / "out"
     gate.run_pytest_parallel(_write_tests(tmp_path, ["a", "b", "c"]), 3, _make_env(out))
-    assert set(glob.glob(pattern)) == before
+    assert set(tmp_path.glob("impact-tests-*.args")) == before
 
 
 # -- the flag, and the workflow -----------------------------------------------------------------
