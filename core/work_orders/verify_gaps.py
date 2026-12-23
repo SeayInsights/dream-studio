@@ -406,6 +406,44 @@ _ADVISORY_PROJECT_WIDE_CATEGORIES = frozenset(
     }
 )
 
+#: Findings whose remedy is "write another test." They stay on the verdict.
+#: They do not fail the work order and they do not become tasks. Filing them
+#: as work is the loop: the next review grades the new test, names a scenario
+#: the test does not cover, and files another test. None of those tests is the
+#: outcome the work order was opened to deliver.
+_TEST_DEMAND_CATEGORIES = frozenset(
+    {
+        "add-missing-adversarial-tests-for-durable-reachable-failure-modes",
+        "add-missing-test-coverage",
+        "missing-adversarial-tests",
+        "missing-tests",
+        "missing-test-coverage",
+    }
+)
+
+_TEST_DEMAND_TASK_PREFIXES = (
+    "add adversarial test",
+    "add tests for",
+    "add missing test",
+)
+
+
+def is_test_demand_gap(gap: dict[str, Any]) -> bool:
+    """True when the gap's only demand is a new test of the change under review."""
+    if _gap_category(gap) in _TEST_DEMAND_CATEGORIES:
+        return True
+    title = str(gap.get("title") or "").strip().lower()
+    if "adversarial test" in title or "test coverage" in title:
+        return True
+    tasks = gap.get("tasks") or []
+    if not tasks:
+        return False
+    return all(
+        str(task.get("title") or "").strip().lower().startswith(_TEST_DEMAND_TASK_PREFIXES)
+        for task in tasks
+        if isinstance(task, dict)
+    )
+
 # How many open spawns of one category, across DIFFERENT reviewed work orders, before
 # the class is treated as project-wide regardless of the allowlist above.
 #

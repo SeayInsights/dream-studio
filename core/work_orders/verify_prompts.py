@@ -22,8 +22,8 @@ IMPORTANT — SQL-CHECK RESULTS: Any task line annotated with "SQL-CHECK RESULT:
 "SQL-CHECK RESULT: FAIL" was verified by executing a SQL query directly against the authority
 database. These results are ground truth — they take precedence over diff inference.
 A task with SQL-CHECK RESULT: FAIL MUST receive verdict "missing" regardless of what the diff shows.
-A task with SQL-CHECK RESULT: PASS may still receive "partial" if the diff evidence is otherwise
-incomplete, but the SQL check passing is strong evidence of completion.
+A task with SQL-CHECK RESULT: PASS receives verdict "pass". Do not mark it partial
+for lack of an extra test. The check is the outcome.
 
 {computed_facts}
 WHERE THIS WORK IS HEADED (WO-MULTIROOT-REVIEW task 9). The diff under review is still
@@ -138,12 +138,16 @@ A rule that does not apply to this diff is NOT a violation. Say nothing about it
 than reporting an absence -- the reviewer's inability to check something is not the
 author's defect, and it must never become scheduled work.
 
+A function or command with no test is a coverage_gaps entry, not a violation, and it
+does not fail this review. Do not ask for a test whose only job is to cover the diff
+you are reading. The work order's own tasks name the outcome.
+
 Git diff to review:
 {git_diff}
 
 Return ONLY valid JSON (no prose, no markdown fences):
 {{
-  "correctness_passed": <bool: true only if violations, coverage_gaps, and migration_gaps are ALL empty>,
+  "correctness_passed": <bool: true only if violations and migration_gaps are both empty. coverage_gaps do NOT make this false>,
   "correctness_score": <float 0.0-1.0: 1.0 if no violations, else max(0.0, 1.0 - violation_count / {rule_count})>,
   "violations": [
     {{
