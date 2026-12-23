@@ -61,6 +61,14 @@ _PYTHON = sys.executable
 # no resolution at all. Asking for `mcp>=1.30.0` resolves only by backtracking semgrep
 # to 1.136.0, the same trap as the pyjwt note above. Zero imports of `wcmatch` in
 # this repo either, and neither package is a declared dependency.
+#
+# A second wcmatch advisory (CVE-2026-141598, fixed 13.0.0) failed Full CI on main from
+# 2026-12-22. Re-checked against PyPI that day: semgrep 1.190.0 is still the latest and
+# still requires wcmatch~=8.3, so 13.0.0 (the latest is 13.0.2) cannot be installed beside
+# any semgrep release. Still zero imports of wcmatch here, and it is not declared in
+# requirements.txt or requirements-dev.txt. The same semgrep release now requires
+# pyjwt>=2.15.0, so the pyjwt entries above may no longer apply to a fresh resolve; that
+# is a separate pruning, not part of this change.
 _ACCEPTED_DEV_CVES = (
     "CVE-2026-52870",  # mcp (fixed 1.27.2) — via semgrep
     "CVE-2026-52869",  # mcp (fixed 1.27.2) — via semgrep
@@ -84,6 +92,7 @@ _ACCEPTED_DEV_CVES = (
     "CVE-2026-116686",  # mcp (fixed 1.30.0, 2.2.0) — via semgrep, which hard-pins mcp==1.29.0
     "CVE-2026-115563",  # mcp (fixed 1.30.0, 2.2.0) — via semgrep, which hard-pins mcp==1.29.0
     "CVE-2026-132276",  # wcmatch (fixed 11.2) — via semgrep, which pins wcmatch to the 8.x line
+    "CVE-2026-141598",  # wcmatch (fixed 13.0.0) — via semgrep, which pins wcmatch to the 8.x line
 )
 
 _PIP_AUDIT_IGNORES = [arg for cve in _ACCEPTED_DEV_CVES for arg in ("--ignore-vuln", cve)]
