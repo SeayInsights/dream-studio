@@ -98,14 +98,25 @@ def _write_bound_boundary(
     ):
         raise RuntimeError("delivery boundary could not be recorded")
     try:
-        conn.execute(
+        updated = conn.execute(
             "UPDATE business_work_orders SET checkout_bound = 1 WHERE work_order_id = ?",
             (work_order_id,),
-        )
+        ).rowcount
+        if updated != 1:
+            raise RuntimeError("work order row is missing while recording checkout binding")
     except sqlite3.OperationalError as exc:
         # Existing operator databases can be on the released schema until 162 ships.
         if "no such column: checkout_bound" not in str(exc).lower():
             raise
+        if (
+            conn.execute(
+                "SELECT 1 FROM business_work_orders WHERE work_order_id = ?", (work_order_id,)
+            ).fetchone()
+            is None
+        ):
+            raise RuntimeError(
+                "work order row is missing while recording checkout binding"
+            ) from exc
 
 
 def _git_head(repo_root: Path | None) -> tuple[str | None, str | None]:

@@ -153,8 +153,8 @@ def bind_delivery_checkout(
                     :16
                 ]
             )
-        if ci_repair and (not prior_verdict or parsed_verdict.get("passed") is not True):
-            raise ValueError("CI repair requires a prior passing review verdict")
+        if ci_repair and not prior_verdict:
+            raise ValueError("CI repair requires a prior review verdict")
         prior_owned_raw = get_wo_artifact(
             work_order_id, OWNERSHIP_KIND, instance_key=OWNERSHIP_KEY, db_path=db_path
         )
@@ -169,7 +169,7 @@ def bind_delivery_checkout(
             if not isinstance(commits, list) or any(not isinstance(c, str) for c in commits):
                 raise ValueError("recorded commit ownership is unreadable")
             if commits:
-                if verdict_archive is None:
+                if verdict_archive is None and prior_verdict is not None:
                     raise ValueError(
                         "recorded commit ownership needs a failed review before changing the checkout"
                     )

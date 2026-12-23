@@ -22,6 +22,16 @@ WHERE EXISTS (
     WHERE g.work_order_id = business_work_orders.work_order_id
 );
 
+-- Remember a new binding immediately. REPLACE can remove the old row without
+-- firing its DELETE trigger, so the guard must predate any projection replay.
+CREATE TRIGGER IF NOT EXISTS remember_new_work_order_checkout_binding
+AFTER UPDATE OF checkout_bound ON business_work_orders
+WHEN NEW.checkout_bound = 1
+BEGIN
+    INSERT OR IGNORE INTO business_work_order_checkout_guards (work_order_id)
+    VALUES (NEW.work_order_id);
+END;
+
 -- Record a bound row before projection replay deletes it. The guard also
 -- survives a missing marker, which is why it is independent of that artifact.
 CREATE TRIGGER IF NOT EXISTS remember_work_order_checkout_binding

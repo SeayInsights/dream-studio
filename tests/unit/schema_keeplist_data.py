@@ -41,6 +41,7 @@ CLASSIFICATION: dict[str, str] = {
     "business_projects": "KEEP",
     "business_tasks": "KEEP",
     "business_work_order_artifacts": "KEEP",  # Added migration 144 (WO-FILESDB-P1): WO ceremony artifacts moved off .planning disk into the authority
+    "business_work_order_checkout_guards": "KEEP",  # Migration 162: durable checkout binding survives work-order projection replay
     "business_work_order_preflights": "DROP",  # Dropped migration 148 (WO-SCHEMALEAN): read model of the unwired preflight stack (0 rows, no live writer — PreflightProjection folds the empty preflight_events); start-gate reader removed. Duplicative of the live CI blast-radius gate.
     "business_work_order_types": "KEEP",
     "business_work_orders": "KEEP",

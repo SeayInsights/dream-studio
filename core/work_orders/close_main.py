@@ -1250,6 +1250,23 @@ def close_work_order(
 
         now = datetime.now(UTC).isoformat()
 
+        # A CI repair may extend the pinned end while close evaluates gates. Hold
+        # the writer lock for this final comparison and status write, so a close
+        # cannot certify the old review after the boundary has changed.
+        if _close_boundary.get("checkout_bound"):
+            if not conn.in_transaction:
+                conn.execute("BEGIN IMMEDIATE")
+            current_boundary = read_delivery_boundary(work_order_id, db_path=db_path, conn=conn)
+            bound_fields = ("repo_root", "start_commit", "end_commit", "checkout_bound")
+            if current_boundary is None or any(
+                current_boundary.get(field) != _close_boundary.get(field) for field in bound_fields
+            ):
+                return {
+                    "ok": False,
+                    "error": "bound checkout changed while close evaluated its review and gates",
+                    "work_order_id": work_order_id,
+                }
+
         # THE PHASE IS HELD, NOT JUST CHECKED. The top of this function refuses a phase
         # close does not come from, but everything between there and here -- verify can run
         # for ten minutes -- happened on the strength of that one read, and this write was
