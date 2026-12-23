@@ -173,7 +173,8 @@ def _run_tests(
     *,
     isolated: bool = False,
     check_image: str | None = None,
-) -> tuple[bool, int | None]:
+):
+    """The pytest run. Callers use ``timed_out``, ``exit_code`` and ``output_tail``."""
     env = {n: os.environ[n] for n in ENV_NAMES if n in os.environ}
     env.update(
         {
@@ -183,14 +184,13 @@ def _run_tests(
             PROVIDER_ENV: "1",  # this runs provider-written tests: the owner commands must refuse it
         }
     )
-    ran = (
+    return (
         run_isolated(
             root, pytest_argv(*test_ids), image=check_image or DEFAULT_IMAGE, timeout_s=timeout_s
         )
         if isolated
         else run_bounded(pytest_argv(*test_ids), root, env, timeout_s)
     )
-    return ran.timed_out, ran.exit_code
 
 
 def measure_effectiveness(
@@ -217,13 +217,11 @@ def measure_effectiveness(
             workspace, root, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache")
         )
         try:
-            timed_out, code = _run_tests(
-                root, test_ids, timeout_s, isolated=isolated, check_image=check_image
-            )
+            ran = _run_tests(root, test_ids, timeout_s, isolated=isolated, check_image=check_image)
         except IsolationUnavailable as exc:
             result.status, result.detail = "isolation_unavailable", str(exc)
             return result
-        if timed_out or code != 0:
+        if ran.timed_out or ran.exit_code != 0:
             result.status, result.detail = (
                 "baseline_failed",
                 "the mapped tests do not pass on the unchanged function",
@@ -232,16 +230,16 @@ def measure_effectiveness(
         for mutant in mutants:
             (root / path).write_text(mutant.source, encoding="utf-8")
             try:
-                timed_out, code = _run_tests(
+                ran = _run_tests(
                     root, test_ids, timeout_s, isolated=isolated, check_image=check_image
                 )
             except IsolationUnavailable as exc:
                 result.status, result.detail = "isolation_unavailable", str(exc)
                 return result
             result.tried += 1
-            if timed_out or code == 1:
+            if ran.timed_out or ran.exit_code == 1:
                 result.killed += 1
-            elif code == 0:
+            elif ran.exit_code == 0:
                 result.surviving.append(mutant.description)
     result.status = "effective" if result.killed else "ineffective"
     result.detail = (
@@ -314,8 +312,9 @@ def tests_that_pass_without_the_change(
     and any scorer file that differs from the base, written back from ``base_commit``. The candidate's copy of those
     files does not run.
 
-    Exit 0 means the test passed without the change. Exit 1 or 2 means it did not pass (a failure, or a collection
-    error such as the new module being absent). Any other exit, or a timeout, was not shown to fail.
+    Exit 0 means the test passed without the change. Exit 1 or 2 means it did not pass. Pytest 9 also reports a
+    collection error, such as the new module being absent, as exit 4 (``ERROR collecting``); that is the test not
+    passing. The same exit 4 with no collection (the file or the node is missing) was not shown to fail.
     """
     impl, _, _ = function_key.partition("::")
     new_ids = _new_test_ids(workspace, base_commit, test_ids)
@@ -373,14 +372,12 @@ def _restored_run(
 ) -> list[tuple[str, str]]:
     not_shown = "was not shown to fail with the implementation restored to the recorded base"
     try:
-        timed_out, code = _run_tests(
-            root, [test_id], timeout_s, isolated=isolated, check_image=check_image
-        )
+        ran = _run_tests(root, [test_id], timeout_s, isolated=isolated, check_image=check_image)
     except IsolationUnavailable as exc:
         return [(test_id, f"{not_shown} (the run could not start: {exc})")]
-    if timed_out or code is None:
+    if ran.timed_out or ran.exit_code is None:
         return [(test_id, f"{not_shown} (timed out)")]
-    if code == 0:
+    if ran.exit_code == 0:
         return [
             (
                 test_id,
@@ -388,6 +385,17 @@ def _restored_run(
                 "so it does not prove the change",
             )
         ]
-    if code in (1, 2):
+    if _restored_run_failed(ran.exit_code, ran.output_tail):
         return []
-    return [(test_id, f"{not_shown} (pytest exit {code})")]
+    return [(test_id, f"{not_shown} (pytest exit {ran.exit_code})")]
+
+
+def _restored_run_failed(code: int, output: str) -> bool:
+    """The restored pytest run did not pass.
+
+    Pytest 9 uses exit 4 both for a usage error and for a collection error. A collection error (the new module is
+    gone, so the import fails) is the test failing without the change. A usage error that never collected is not.
+    """
+    if code in (1, 2):
+        return True
+    return code == 4 and "ERROR collecting" in output

@@ -315,6 +315,25 @@ def test_a_new_test_that_passes_without_the_fix_does_not_satisfy_the_contract(tm
     )
 
 
+def test_a_new_module_whose_test_cannot_be_collected_without_it_still_counts(tmp_path):
+    """Pytest 9 reports the missing module as exit 4, the same code as a usage error."""
+    ws = _workspace(tmp_path, {})
+    (ws.path / "app.py").write_bytes(ADD.encode())
+    (ws.path / "test_app.py").write_bytes(GOOD_TEST.encode())
+    capture(ws)
+    assert (
+        tests_that_pass_without_the_change(
+            ws.path, ws.base_commit, "app.py::add", ["test_app.py::test_add_sums"]
+        )
+        == []
+    )
+    present = _workspace(tmp_path / "present", {"app.py": ADD, "test_app.py": GOOD_TEST})
+    missing = tests_that_pass_without_the_change(
+        present.path, present.base_commit, "app.py::add", ["test_app.py::test_missing"]
+    )
+    assert len(missing) == 1 and "not shown" in missing[0][1]
+
+
 # ---- can the mapped tests fail --------------------------------------------------------------------------------------
 
 
