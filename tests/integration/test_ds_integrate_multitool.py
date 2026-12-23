@@ -159,14 +159,14 @@ def test_install_scope_project_via_the_real_cli_matches_omitting_it(tmp_path, mo
     assert (tmp_path / "AGENTS.md").is_file()
 
 
-def test_install_agents_subset_on_claude_code_via_the_real_cli(
+def test_claude_integration_does_not_install_optional_catalog_reviewers(
     tmp_path, monkeypatch, catalog_reviewers
 ):
-    """claude_code's reviewers are installed by a separate, older path
-    (ClaudeCodeInstaller) than codex/gemini_cli/cursor's -- --agents narrowed those
-    three but silently did nothing here, so claude_code still got all nine regardless
-    of the flag. --scope project keeps this test's writes inside tmp_path/.claude,
-    never the operator's real ~/.claude/ (see detect_claude_code's scope_override)."""
+    """Studio's Claude installer leaves optional catalog reviewers to the catalog.
+
+    A catalog fixture and --agents selection must not silently restore the retired
+    bundled-agent path. Project scope keeps the install inside tmp_path/.claude.
+    """
     from interfaces.cli.ds import main as ds_main
 
     monkeypatch.chdir(tmp_path)
@@ -185,9 +185,21 @@ def test_install_agents_subset_on_claude_code_via_the_real_cli(
     assert rc == 0
     agents_dir = tmp_path / ".claude" / "agents"
     reviewer_names = {p.name for p in agents_dir.glob("review-*.md")}
-    assert reviewer_names == {"review-finding-integrity.md"}
-    # Domain specialists are installed separately from the catalog.
+    assert reviewer_names == set()
+    # Domain specialists and catalog reviewers are installed separately.
     assert not any(not p.name.startswith("review-") for p in agents_dir.glob("*.md"))
+
+
+def test_agents_help_explains_claude_catalog_boundary(capsys):
+    from interfaces.cli.ds import main as ds_main
+
+    with pytest.raises(SystemExit) as exit_info:
+        ds_main(["integrate", "install", "--help"])
+    assert exit_info.value.code == 0
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "Claude Code uses this only" in help_text
+    assert "project reviewer seats" in help_text
+    assert "catalog installer" in help_text
 
 
 def test_end_to_end(tmp_path, monkeypatch):

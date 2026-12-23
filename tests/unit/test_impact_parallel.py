@@ -106,6 +106,9 @@ def _make_env(out: Path):
     def make() -> dict[str, str]:
         env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
         env["IMPACT_PARALLEL_OUT"] = str(out)
+        # The child pytest processes share this fixture's rootdir. Their cache
+        # plugin writes temporary files there and can race during collection.
+        env["PYTEST_ADDOPTS"] = "-p no:cacheprovider"
         # a home of its own, as ci_gate._isolated_test_env makes one per call
         home = out.parent / f"home-{len(list(out.parent.glob('home-*')))}"
         home.mkdir()
@@ -150,6 +153,45 @@ def test_each_file_runs_once_in_its_own_process_with_its_own_home(tmp_path, monk
     assert log.count("exit code 0") == 3
 
 
+def test_parallel_pump_preserves_unencodable_failure_output(tmp_path, monkeypatch):
+    import io
+
+    tests = _write_tests(tmp_path, ["a", "b"])
+    (tmp_path / "test_a.py").write_text(
+        "import os\n\ndef test_a():\n"
+        "    print(chr(0xfffd), flush=True)\n"
+        "    print(os.environ['IMPACT_OUTPUT_SENTINEL'], flush=True)\n"
+        "    assert False\n",
+        encoding="utf-8",
+    )
+    base_env = _make_env(tmp_path / "out")
+
+    def make_env():
+        env = base_env()
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTEST_ADDOPTS"] = "-s -p no:cacheprovider"
+        env["IMPACT_OUTPUT_SENTINEL"] = "after-unencodable-child-output"
+        return env
+
+    sink = io.BytesIO()
+    console = io.TextIOWrapper(sink, encoding="cp1252", errors="strict", write_through=True)
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "stdout", console)
+        code = gate.run_pytest_parallel(tests, 2, make_env)
+    console.flush()
+    output = sink.getvalue().decode("cp1252")
+    assert code != 0
+    assert any(
+        line.startswith(("[1/2] \\ufffd", "[2/2] \\ufffd")) for line in output.splitlines()
+    ), "the pump did not preserve the escaped child output line"
+    assert any(
+        line.startswith(("[1/2] ", "[2/2] ")) and line.endswith("after-unencodable-child-output")
+        for line in output.splitlines()
+    ), "the pump stopped before the next child output line"
+    assert "[impact-tests] process 1/2" in output
+    assert "[impact-tests] process 2/2" in output
+
+
 @pytest.mark.parametrize("failing", ["a", "b", "c", "d", "e", "f"])
 def test_a_failure_in_any_one_process_fails_the_step(tmp_path, failing):
     """Whichever process the red file lands in, first or last, the step is red."""
@@ -169,15 +211,14 @@ def test_one_process_is_the_sequential_path(tmp_path):
     assert len(pids) == 1
 
 
-def test_the_selection_files_are_removed(tmp_path):
-    import glob
+def test_the_selection_files_are_removed(tmp_path, monkeypatch):
     import tempfile
 
-    pattern = str(Path(tempfile.gettempdir()) / "impact-tests-*.args")
-    before = set(glob.glob(pattern))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    before = set(tmp_path.glob("impact-tests-*.args"))
     out = tmp_path / "out"
     gate.run_pytest_parallel(_write_tests(tmp_path, ["a", "b", "c"]), 3, _make_env(out))
-    assert set(glob.glob(pattern)) == before
+    assert set(tmp_path.glob("impact-tests-*.args")) == before
 
 
 # -- the flag, and the workflow -----------------------------------------------------------------
