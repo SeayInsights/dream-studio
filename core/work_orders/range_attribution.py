@@ -101,6 +101,25 @@ def _commits_in(expr: str, repo_root: Path) -> list[str]:
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
 
+def _first_parent_commits_in(expr: str, repo_root: Path) -> list[str]:
+    """Commits made on the checkout's lineage, excluding an absorbed branch's history."""
+    try:
+        proc = subprocess.run(
+            ["git", "log", "--first-parent", "--format=%H", expr],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=_GIT_TIMEOUT,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0:
+        return []
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
 def _subject(sha: str, repo_root: Path) -> str:
     """One commit's subject line, or "" when it cannot be read."""
     try:
@@ -247,7 +266,12 @@ def record_commit_ownership(
     if not start:
         return []
 
-    fresh = [sha for sha in reversed(_commits_in(f"{start}..HEAD", repo_root)) if sha not in known]
+    other_owners = _ownership_index(db_path, work_order_id)
+    fresh = [
+        sha
+        for sha in reversed(_first_parent_commits_in(f"{start}..HEAD", repo_root))
+        if sha not in known and sha not in other_owners
+    ]
     if not fresh:
         return []
 

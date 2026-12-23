@@ -47,7 +47,12 @@ def bind_delivery_checkout(
 ) -> dict[str, Any]:
     """Correct a boundary with explicit commits and preserve its prior values."""
     from .artifacts import get_wo_artifact, set_wo_artifact
-    from .range_attribution import OWNERSHIP_KEY, OWNERSHIP_KIND, _commits_in
+    from .range_attribution import (
+        OWNERSHIP_KEY,
+        OWNERSHIP_KIND,
+        _first_parent_commits_in,
+        _ownership_index,
+    )
 
     if len(reason.strip()) < 20:
         raise ValueError("checkout correction requires a reason of at least 20 characters")
@@ -173,7 +178,14 @@ def bind_delivery_checkout(
                     raise ValueError(
                         "recorded commit ownership needs a failed review before changing the checkout"
                     )
-                new_owned = list(reversed(_commits_in(f"{base_commit}..{head}", selected)))
+                other_owners = _ownership_index(db_path, work_order_id)
+                new_owned = [
+                    sha
+                    for sha in reversed(
+                        _first_parent_commits_in(f"{base_commit}..{head}", selected)
+                    )
+                    if sha not in other_owners
+                ]
                 if not new_owned:
                     raise ValueError("the corrected checkout has no commits to own")
                 owned_archive = (
