@@ -279,6 +279,46 @@ def test_a_passing_task_exits_zero_and_moves_the_target_only_when_asked_to(
     assert git(target, "rev-parse", "main") == before
 
 
+def test_cli_only_consumer_sees_buggy_result_and_cannot_promote_it(
+    tmp_path, target, monkeypatch, capsys
+):
+    home = tmp_path / "h"
+    run_id = "B00000000000"
+    before = git(target, "rev-parse", "main")
+    use_scenario(
+        monkeypatch,
+        tmp_path,
+        [
+            write_step("w1", home / "runs" / run_id / "x.py", "def f():\n    return 0\n"),
+            write_step(
+                "w2",
+                home / "runs" / run_id / "test_x.py",
+                "from x import f\n\n\ndef test_f():\n    assert f() == 1\n",
+            ),
+            *FINISH,
+        ],
+    )
+    monkeypatch.setattr("uuid.uuid4", lambda: type("U", (), {"hex": "B" + "0" * 31})())
+    code = cmd.dispatch(
+        parse(
+            "start", "--repo", str(target), "--request", "add f",
+            "--provider", "claude", "--model", "sonnet", "--criterion", "f returns one",
+            "--runs-home", str(home), "--check", "unit=pytest test_x.py",
+            "--no-contracts", "--max-attempts", "1",
+        )
+    )
+    assert code == 1 and "FAIL" in capsys.readouterr().out
+    assert cmd.dispatch(parse("list", "--runs-home", str(home), "--json")) == 0
+    assert json.loads(capsys.readouterr().out)["data"][0]["verdict"] == "FAIL"
+    assert cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--json")) == 0
+    shown = json.loads(capsys.readouterr().out)["data"]
+    assert shown["run"]["sections"]["verdict"]["outcome"] == "FAIL"
+    assert cmd.dispatch(parse("promote", run_id, "--runs-home", str(home), "--yes")) == 1
+    refusal = capsys.readouterr().err
+    assert "verdict FAIL" in refusal and "checks" in refusal
+    assert git(target, "rev-parse", "main") == before
+
+
 def test_promote_moves_the_target_to_the_commit_that_was_verified(
     tmp_path, target, monkeypatch, capsys
 ):
