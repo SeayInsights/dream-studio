@@ -14,16 +14,6 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 
-@pytest.fixture(scope="session")
-def _verified_run_snapshot_root(tmp_path_factory):
-    # Nested pytest sessions in other tests can inspect the process temp tree.
-    # Keep snapshot paths present until this session's collection and tests end.
-    with tempfile.TemporaryDirectory(
-        prefix="studio-unit-checks-", dir=tmp_path_factory.getbasetemp()
-    ) as root:
-        yield Path(root)
-
-
 @pytest.fixture(autouse=True)
 def _verified_run_unit_check_runner(monkeypatch, request):
     if not request.node.path.name.startswith("test_verified_run_"):
@@ -35,48 +25,47 @@ def _verified_run_unit_check_runner(monkeypatch, request):
     from core.verified_runs.protected_checks import IsolatedRun
     from core.verified_runs.providers.base import PROVIDER_ENV
 
-    snapshot_root = request.getfixturevalue("_verified_run_snapshot_root")
-
     def run_snapshot(source, argv, *, image=None, timeout_s=300, extra_files=None, max_output=4000):
         del image
-        snapshot = Path(tempfile.mkdtemp(prefix="check-", dir=snapshot_root)) / "workspace"
-        if any(candidate.is_symlink() for candidate in source.rglob("*")):
-            raise AssertionError("unit check source contains a link")
-        shutil.copytree(
-            source,
-            snapshot,
-            ignore=shutil.ignore_patterns(
-                ".git", "__pycache__", ".pytest_cache", ".hypothesis", ".dream-studio"
-            ),
-        )
-        for host, target in (extra_files or {}).items():
-            if not target.startswith("/workspace/") or ".." in PurePosixPath(target).parts:
-                raise AssertionError("unit check target leaves the snapshot")
-            relative = target.removeprefix("/workspace/")
-            destination = snapshot / relative
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(host, destination)
-        command = [
-            (
-                str(snapshot) + arg.removeprefix("/workspace")
-                if arg == "/workspace" or arg.startswith("/workspace/")
-                else arg
+        with tempfile.TemporaryDirectory(prefix="studio-unit-check-") as temp:
+            snapshot = Path(temp) / "workspace"
+            if any(candidate.is_symlink() for candidate in source.rglob("*")):
+                raise AssertionError("unit check source contains a link")
+            shutil.copytree(
+                source,
+                snapshot,
+                ignore=shutil.ignore_patterns(
+                    ".git", "__pycache__", ".pytest_cache", ".hypothesis", ".dream-studio"
+                ),
             )
-            for arg in argv
-        ]
-        env = {name: os.environ[name] for name in ENV_NAMES if name in os.environ}
-        env.update(
-            {
-                "PYTHONPATH": str(snapshot),
-                "PYTHONDONTWRITEBYTECODE": "1",
-                "PYTHONUTF8": "1",
-                PROVIDER_ENV: "1",
-            }
-        )
-        ran = run_bounded(command, snapshot, env, timeout_s, max_output=max_output)
-        return IsolatedRun(
-            ran.exit_code, ran.timed_out, ran.output_tail, ran.output_chars, ran.duration_s
-        )
+            for host, target in (extra_files or {}).items():
+                if not target.startswith("/workspace/") or ".." in PurePosixPath(target).parts:
+                    raise AssertionError("unit check target leaves the snapshot")
+                relative = target.removeprefix("/workspace/")
+                destination = snapshot / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(host, destination)
+            command = [
+                (
+                    str(snapshot) + arg.removeprefix("/workspace")
+                    if arg == "/workspace" or arg.startswith("/workspace/")
+                    else arg
+                )
+                for arg in argv
+            ]
+            env = {name: os.environ[name] for name in ENV_NAMES if name in os.environ}
+            env.update(
+                {
+                    "PYTHONPATH": str(snapshot),
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    "PYTHONUTF8": "1",
+                    PROVIDER_ENV: "1",
+                }
+            )
+            ran = run_bounded(command, snapshot, env, timeout_s, max_output=max_output)
+            return IsolatedRun(
+                ran.exit_code, ran.timed_out, ran.output_tail, ran.output_chars, ran.duration_s
+            )
 
     monkeypatch.setattr(check_runner, "run_isolated", run_snapshot)
     monkeypatch.setattr(mutation, "run_isolated", run_snapshot)
