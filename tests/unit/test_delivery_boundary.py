@@ -494,6 +494,82 @@ def test_migration_backfills_existing_checkout_bindings(tmp_path):
         )
 
 
+def test_new_binding_guard_survives_replace_without_delete_trigger(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.project_roots import checkout_binding_error
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=None,
+        reason="Use the linked checkout for this work order",
+        db_path=db,
+    )
+    with sqlite3.connect(db) as conn:
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM business_work_order_checkout_guards WHERE work_order_id = ?",
+                (wo_id,),
+            ).fetchone()[0]
+            == 1
+        )
+        project_id = conn.execute(
+            "SELECT project_id FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT OR REPLACE INTO business_work_orders (work_order_id, project_id, status)"
+            " VALUES (?, ?, 'in_progress')",
+            (wo_id, project_id),
+        )
+        assert (
+            conn.execute(
+                "SELECT checkout_bound FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+            ).fetchone()[0]
+            == 1
+        )
+        conn.execute(
+            "DELETE FROM business_work_order_artifacts WHERE work_order_id = ?"
+            " AND kind = 'report' AND instance_key IN ('delivery_boundary', 'checkout_binding_marker')",
+            (wo_id,),
+        )
+    assert "binding evidence is missing" in checkout_binding_error(wo_id, db)
+
+
+def test_bound_write_refuses_absent_work_order_row_atomically(db, tmp_path):
+    from core.work_orders.artifacts import get_wo_artifact
+    from core.work_orders.delivery_boundary import _boundary_transaction, _write_bound_boundary
+
+    repo, base = _git_repo(tmp_path / "repo")
+    wo_id = str(uuid.uuid4())
+    boundary = {
+        "work_order_id": wo_id,
+        "repo_root": str(repo),
+        "start_commit": base,
+        "checkout_bound": True,
+    }
+    with pytest.raises(RuntimeError, match="work order row is missing"):
+        with _boundary_transaction(db) as conn:
+            _write_bound_boundary(
+                wo_id,
+                boundary,
+                conn=conn,
+                db_path=db,
+                generator="test bound write",
+                project_root=repo,
+            )
+    assert get_wo_artifact(wo_id, "report", instance_key="delivery_boundary", db_path=db) is None
+    assert (
+        get_wo_artifact(wo_id, "report", instance_key="checkout_binding_marker", db_path=db) is None
+    )
+
+
 def test_bound_work_order_with_registered_path_missing_refuses_review(db, tmp_path):
     import sqlite3
 
@@ -767,6 +843,68 @@ def test_close_bound_work_order_refuses_failed_end_stamp(db, tmp_path):
         )
 
 
+def test_close_refuses_ci_repair_that_changes_the_reviewed_range(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.close_main import close_work_order
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    reviewed_end = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=reviewed_end,
+        reason="The reviewed change belongs to this checkout",
+        db_path=db,
+    )
+    assert set_wo_artifact(
+        wo_id,
+        "review_verdict",
+        '{"passed": true}',
+        db_path=db,
+        generator="ds work-order verify",
+        project_root=checkout,
+    )
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'ci_issues' WHERE work_order_id = ?",
+            (wo_id,),
+        )
+
+    def repair_during_close(*_args, **_kwargs):
+        repaired_end = _second_commit(checkout, content="CI repair during close")
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=base,
+            end_commit=repaired_end,
+            reason="CI repair arrived after close evaluated the old review",
+            db_path=db,
+        )
+        return None
+
+    with (
+        patch("core.work_orders.close_main._require_db", return_value=db),
+        patch("core.work_orders.close_main.main_ci_blocks_close", side_effect=repair_during_close),
+    ):
+        result = close_work_order(work_order_id=wo_id, source_root=repo, force=True)
+    assert result["ok"] is False
+    assert "changed while close evaluated" in result["error"]
+    with sqlite3.connect(db) as conn:
+        assert (
+            conn.execute(
+                "SELECT status FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+            ).fetchone()[0]
+            == "ci_issues"
+        )
+
+
 def test_bound_end_stamp_refuses_to_replace_a_reviewed_commit(db, tmp_path):
     import sqlite3
 
@@ -939,6 +1077,38 @@ def test_failed_review_can_be_rebound_with_the_failure_preserved(db, tmp_path):
     assert read_owned_commits(wo_id, db_path=db) == [head]
 
 
+def test_pre_review_ownership_can_be_corrected_and_archived(db, tmp_path):
+    from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import read_delivery_boundary
+    from core.work_orders.range_attribution import read_owned_commits
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    old_owned = json.dumps({"commits": [base]})
+    assert set_wo_artifact(
+        wo_id, "report", old_owned, instance_key="owned_commits", db_path=db
+    )
+
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=head,
+        reason="The pre-review ownership came from the wrong checkout",
+        db_path=db,
+    )
+
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    archive = boundary["checkout_binding_history"][-1]["owned_commits_archive"]
+    assert get_wo_artifact(wo_id, "report", instance_key=archive, db_path=db) == old_owned
+    assert read_owned_commits(wo_id, db_path=db) == [head]
+    assert get_wo_artifact(wo_id, "review_verdict", db_path=db) is None
+
+
 def test_passing_review_still_blocks_checkout_rebinding(db, tmp_path):
     from core.work_orders.artifacts import set_wo_artifact
     from core.work_orders.checkout_binding import bind_delivery_checkout
@@ -1030,6 +1200,16 @@ def test_ci_repair_extends_only_same_checkout_and_invalidates_review(db, tmp_pat
     assert get_wo_artifact(wo_id, "report", instance_key=archive, db_path=db) == prior_verdict
     assert json.loads(get_wo_artifact(wo_id, "review_verdict", db_path=db))["passed"] is False
     assert boundary["end_commit"] == repaired_end
+    next_repair = _second_commit(checkout, content="follow-up after a failed verification")
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=next_repair,
+        reason="The prior verification found another repair needed after CI failure",
+        db_path=db,
+    )
+    assert read_delivery_boundary(wo_id, db_path=db)["end_commit"] == next_repair
 
 
 # ── Recording ──────────────────────────────────────────────────────────────────
