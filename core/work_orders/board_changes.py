@@ -45,7 +45,15 @@ def board_state(
         pending = _pending_request(conn, work_order_id) if row is not None else None
     if row is None or row["project_id"] != project_id:
         return {"ok": False, "error": "Work order is not in the selected project"}
-    return {"ok": True, "work_order_id": work_order_id, **row, "pending_request_id": pending}
+    return {
+        "ok": True,
+        "work_order_id": work_order_id,
+        **row,
+        "pending_request_id": pending["request_id"] if pending else None,
+        "pending_action": pending["action"] if pending else None,
+        "pending_caller": pending["caller"] if pending else None,
+        "pending_value": pending["value"] if pending else None,
+    }
 
 
 def _edge(conn: Any, work_order_id: str, depends_on_id: str) -> bool:
@@ -83,7 +91,7 @@ def _confirm(
     return not _edge(conn, work_order_id, value)
 
 
-def _pending_request(conn: Any, work_order_id: str) -> str | None:
+def _pending_request(conn: Any, work_order_id: str) -> dict[str, str] | None:
     rows = conn.execute(
         "SELECT instance_key, content FROM business_work_order_artifacts"
         " WHERE work_order_id = ? AND kind = 'operator_decision'"
@@ -93,7 +101,12 @@ def _pending_request(conn: Any, work_order_id: str) -> str | None:
     for row in rows:
         record = json.loads(row["content"])
         if record.get("_board_event") and not record.get("_board_event_sent"):
-            return str(row["instance_key"]).removeprefix("board:")
+            return {
+                "request_id": str(row["instance_key"]).removeprefix("board:"),
+                "action": str(record["action"]),
+                "caller": str(record["caller"]),
+                "value": str(record.get("value", "")),
+            }
     return None
 
 
@@ -231,7 +244,7 @@ def board_change(
                 return {
                     "ok": False,
                     "error": "A prior Board event is pending publication; retry that request first",
-                    "pending_request_id": pending,
+                    "pending_request_id": pending["request_id"],
                 }
 
             before = _stored(conn, work_order_id)

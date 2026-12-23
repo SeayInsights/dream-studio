@@ -149,6 +149,9 @@ def test_event_failure_keeps_a_durable_retry_with_the_same_event_id(board_home, 
         project_id="p1", work_order_id="w1", source_root=home, dream_studio_home=home
     )
     assert state["pending_request_id"] == "board-1"
+    assert state["pending_action"] == "set_order"
+    assert state["pending_caller"] == "Dream Command operator"
+    assert state["pending_value"] == "20"
 
     blocked = change(
         home,
