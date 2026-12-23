@@ -150,6 +150,33 @@ def test_each_file_runs_once_in_its_own_process_with_its_own_home(tmp_path, monk
     assert log.count("exit code 0") == 3
 
 
+def test_parallel_pump_preserves_unencodable_failure_output(tmp_path, monkeypatch):
+    import io
+
+    tests = _write_tests(tmp_path, ["a", "b"])
+    (tmp_path / "test_a.py").write_text(
+        "def test_a():\n    print('\\ufffd')\n    assert False\n", encoding="utf-8"
+    )
+    base_env = _make_env(tmp_path / "out")
+
+    def make_env():
+        env = base_env()
+        env["PYTHONIOENCODING"] = "utf-8"
+        return env
+
+    sink = io.BytesIO()
+    console = io.TextIOWrapper(sink, encoding="cp1252", errors="strict", write_through=True)
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "stdout", console)
+        code = gate.run_pytest_parallel(tests, 2, make_env)
+    console.flush()
+    output = sink.getvalue().decode("cp1252")
+    assert code != 0
+    assert "\\ufffd" in output
+    assert "[impact-tests] process 1/2" in output
+    assert "[impact-tests] process 2/2" in output
+
+
 @pytest.mark.parametrize("failing", ["a", "b", "c", "d", "e", "f"])
 def test_a_failure_in_any_one_process_fails_the_step(tmp_path, failing):
     """Whichever process the red file lands in, first or last, the step is red."""
