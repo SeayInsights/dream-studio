@@ -8,6 +8,7 @@ the verdict is a pass (0) or not (1); a usage error is 2.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import math
 import shlex
@@ -59,6 +60,18 @@ def _port(text: str) -> int:
     return value
 
 
+def _loopback_host(text: str) -> str:
+    if text.lower() == "localhost":
+        return text
+    try:
+        local = ipaddress.ip_address(text).is_loopback
+    except ValueError:
+        local = False
+    if not local:
+        raise argparse.ArgumentTypeError("the run API may listen only on a loopback address")
+    return text
+
+
 def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     cmd = subcommands.add_parser(
         "verified-run",
@@ -69,7 +82,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     sub = cmd.add_subparsers(dest="verified_run_command", required=True)
     sub.add_parser("capabilities", help="What this interface provides and does not need (JSON)")
     serve = sub.add_parser("serve", help="Serve the authenticated local HTTP run API")
-    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--host", type=_loopback_host, default="127.0.0.1")
     serve.add_argument("--port", type=_port, default=8774)
 
     start = sub.add_parser("start", help="Run one task and print its review")

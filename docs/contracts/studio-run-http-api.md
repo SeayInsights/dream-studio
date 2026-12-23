@@ -1,7 +1,8 @@
 # Verified run HTTP API, version 1
 
 Start with `ds verified-run serve`; it binds `127.0.0.1:8774` by default.
-`--host` and `--port` can change the listener. Every `/api/v1` request requires
+`--host` accepts only loopback addresses or `localhost`; `--port` changes the
+port. Every `/api/v1` request requires
 `Authorization: Bearer TOKEN`. `ds mcp token` manages the operator token;
 `ds mcp client add` issues named, revocable client tokens. The HTTP API uses
 the existing Dream Studio token store, not a second credential database.
