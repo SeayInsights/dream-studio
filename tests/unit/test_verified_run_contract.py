@@ -310,9 +310,7 @@ def test_a_new_test_that_passes_without_the_fix_does_not_satisfy_the_contract(tm
     held = _workspace(tmp_path / "held", {"app.py": BUGGY, "test_app.py": PASSES_EITHER})
     (held.path / "app.py").write_bytes(ADD.encode())
     capture(held)
-    assert (
-        passes_without_the_change(held.path, held.base_commit, "app.py::add", [node]) == []
-    )
+    assert passes_without_the_change(held.path, held.base_commit, "app.py::add", [node]) == []
 
 
 def test_a_new_module_whose_test_cannot_be_collected_without_it_still_counts(tmp_path):
