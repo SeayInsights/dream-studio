@@ -379,6 +379,49 @@ rules:
       work order -- so the finding holds it by itself, and the pre-push gate exists because
       this repository pushes with plain `git push`, which the status gate alone never saw.
 
+  - id: a-new-feature-starts-with-an-authority-brief
+    statement: >
+      A newly created feature work order carries the feature-review policy. Start and
+      review dispatch refuse it until a complete brief is recorded in authority; the
+      brief cannot be replaced after review dispatch.
+    source: core/work_orders/feature_review_process.py
+    enforced_by:
+      - tests/unit/test_feature_review_process.py::test_new_normal_feature_is_marked_and_must_have_a_brief
+      - tests/unit/test_feature_review_process.py::test_start_refuses_a_marked_feature_before_any_code_work
+      - tests/unit/test_feature_review_process.py::test_dispatch_refuses_missing_brief_and_ungraded_second_round
+      - tests/unit/test_feature_review_process.py::test_brief_is_locked_after_review_dispatch
+
+  - id: a-feature-review-has-a-bounded-follow-up
+    statement: >
+      A feature's review grades each actual finding, limits fix review to changed paths
+      and significant lanes, and refuses a fourth round. A third requires a new Blocker,
+      a recorded pause, and convergence below the design-revisit threshold.
+    source: core/work_orders/feature_review_process.py
+    enforced_by:
+      - tests/unit/test_feature_review_process.py::test_round_decision_cannot_hide_a_recorded_finding
+      - tests/unit/test_feature_review_process.py::test_review_protocol_limits_rounds_and_rechecks_significant_findings
+      - tests/unit/test_feature_review_process.py::test_convergence_counts_findings_even_when_lanes_repeat
+
+  - id: a-feature-needs-a-separate-ai-review
+    statement: >
+      A feature cannot pass review with a typed reviewer name or stale verdict. A
+      separate AI verification must pass against the exact reviewed commit, and the
+      brief's real-run check must pass in the dispatched image.
+    source: core/work_orders/feature_review_process.py
+    enforced_by:
+      - tests/unit/test_feature_review_process.py::test_separate_ai_verdict_requires_generator_and_exact_head
+      - tests/unit/test_feature_review_process.py::test_real_run_uses_dispatched_image_and_refuses_failed_command
+
+  - id: a-feature-outcome-is-read-after-an-actual-release
+    statement: >
+      A feature's 30-day outcome uses an actual release date and the brief's named
+      measurement source. Neither a future release date nor an early outcome is accepted.
+    source: core/work_orders/feature_review_process.py
+    enforced_by:
+      - tests/unit/test_feature_review_process.py::test_future_release_date_is_refused
+      - tests/unit/test_feature_review_process.py::test_outcome_cannot_certify_30_days_early
+      - tests/unit/test_feature_review_process.py::test_future_outcome_date_is_refused
+
   - id: a-work-order-moves-through-its-phases-in-order
     statement: >
       A work order moves created -> in_progress -> in_review -> pushed -> ci_issues ->

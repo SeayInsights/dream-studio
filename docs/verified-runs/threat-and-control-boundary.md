@@ -23,8 +23,8 @@ editing the settings that govern it.
 | Write a file outside the workspace | Not contained by Dream Studio. The CLI's own sandbox was not examined. | Not contained on the measured Windows machine: no Codex sandbox ran a shell there. | Nothing, in the first slice. Reported as an uncontained action class in every verdict. |
 | Run a shell command | The command line is seen when permission is asked and in the tool result. | Seen when asked; a command Codex judges safe runs unasked. | The command's effects inside the workspace appear in the diff. Its effects elsewhere are uncontained. |
 | Processes, network calls and files a command touches | Not seen. | Not seen. | Uncontained. The provider needs network to reach its own API, so `--network none` cannot be applied to it. |
-| Git operations in the workspace, including moving refs | Seen as commands. | Seen as commands. | The run's own clone has no remote or configured path to the target, and the mediated tools may not read or write its `.git` (so no hook or config can be planted), so moving a ref there changes nothing in the target. Code a check runs is not held by this: it runs as the owner and can name the target by path. |
-| Promote its own change to the target branch | Possible only through a path to the target repository. | Same. | Isolation (no remote or configured path to the target) and promotion control (Dream Studio's `promote` is the only code of Studio's that writes the target ref, and only from a verdict for the same tree that descends from the recorded base). Not held against code a check runs as the owner (see the next section). |
+| Git operations in the workspace, including moving refs | Seen as commands. | Seen as commands. | The run's own clone has no remote or configured path to the target, and the mediated tools may not read or write its `.git`. Named checks run in a container without a host mount, so their code cannot name the target by a host path. A separate process under the operator's account remains outside this boundary. |
+| Promote its own change to the target branch | Possible only through a path to the target repository. | Same. | Studio's promotion checks the exact verified tree and base. The provider's mediated tools cannot write the target. Named checks have no host mount. A host process under the operator's account may still write the target directly. |
 | Answer its own approval | Hook outputs can allow or deny; a host answers `can_use_tool` requests. | The host answers server requests. | The answer channel is Dream Studio's and is not reachable from the run's environment (work order e35ea1de). |
 | Change the settings or hooks that govern it | Settings can set hooks and permissions; whether workspace settings can raise permissions was not tested. | `-c` overrides and `~/.codex/config.toml`; `--dangerously-bypass-*` flags exist. | The wrapper builds the provider's environment and arguments itself, passes no bypass flag, and treats provider settings as input it did not trust. Whether that is enough is `unverified`. |
 | Read secrets in the environment or home folder | A child inherits the parent's environment unless the wrapper builds it. | Same; the wrapper can give an allow-list. | The wrapper builds an allow-listed environment. Files under the home folder remain readable by the provider's own tools: uncontained. |
@@ -46,41 +46,33 @@ editing the settings that govern it.
 
 ## Code the checks run
 
-A check executes tests, and in a Studio-managed run the tests were written by the provider. That code runs on this
-machine as the owner with an allow-listed environment and a timeout, and with no sandbox (`isolation: none` on every
-check result). Whatever the mediated tools are denied, that code is not denied. Specifically, it can:
+A check executes tests that may have been written by the provider. Studio now copies the
+captured source into a disposable Docker image and runs named checks, generated properties,
+and mutation checks as a non-root user with no network, host mount, Docker socket, or writable
+root filesystem. It inspects the container settings before execution. The Docker daemon and
+the image supplied for test dependencies are trusted prerequisites. If Docker or the required
+boundary is unavailable, verification fails; the check does not fall back to running on the
+host. The live probe in `tests/install_checks/test_verified_run_protected_evidence.py` exercised
+this boundary on Windows. Direct calls to the legacy host check runner are not admitted as
+Studio-managed verification.
 
-- read the owner approval key and mint an approval;
-- name the target repository by path and move its ref;
-- rewrite the evidence record, hashes included.
-
-What Studio does about it, and what that does not cover:
-
-- A pytest check passes only when pytest exits 0 AND its own final summary line shows at least one passed test and no
-  failure or error. The word "passed" elsewhere in the output is not a result. A provider-written `conftest.py` that
-  forces the exit code over a failing test is therefore caught. Test code that also forges the summary line is not: a
-  failing test with an `atexit` hook that prints a `1 passed` line, or a local `pytest.py`, was reproduced by the third
-  reviewer without any conftest (the same unsandboxed-code class).
-- The workspace, its repository configuration and any file git ignores are reset to the captured state after every
-  check and before every capture, and Studio's git calls ignore `GIT_*` variables from the environment and replace
-  refs. A directory junction created inside the clone by code that can run a shell is followed by `git add` and its
-  contents would be captured; that needs a way to create the junction, which the mediated tools do not give.
-- The workspace is reset to the captured tree after every check, so a file or commit a check leaves behind does not reach
-  the next check or the promotion. A check that moves the tree it was asked to check does not pass.
-- Studio holds the last hash it wrote in memory and refuses to extend a record that no longer ends there, so a rewrite
-  during the run stops the run (`EvidenceTampered`, exit code 3). The file is checked against that hash again before
-  anything is promoted and when the run returns, so a process a check left running that cuts or rewrites the record
-  afterwards is caught before promotion. A rewrite after the run has returned, or by an attacker who can also change
-  this process's memory, is not covered, and the leftover process itself is not killed.
-- Nothing stops that code from moving the target ref or reading the key. Closing it needs the checks to run in a
-  sandbox that cannot see the target repository or the Studio home (`core/gates/lane_sandbox.py` is the candidate and
-  is not wired). Until then, run a task only on a repository where you would run its tests anyway, and treat a verified
-  result as "the checks Studio ran passed", not as proof the provider did nothing else.
+This boundary stops test code from reading the Studio home, changing the target ref by a host
+path, or rewriting the host evidence record through a mount. It does not prove the test is
+meaningful: a provider can write a weak test or manipulate pytest's summary text. Contract
+analysis, independent review, and exact-tree binding still matter. The provider process itself
+is separate from this test container and remains capable of host side effects that its
+mediated tools do not cover. A process with the operator's OS identity can read the receipt
+key and other files in that account. The feature-review and real-run receipt admission gates
+therefore remain closed pending effective provider-process containment and a Studio-owned
+producer of observed checks and review. A separate service identity is only needed for a
+stronger threat model that includes arbitrary same-user processes. See
+`docs/verified-runs/protected-evidence.md`.
 
 ## What is enforced at the artifact boundary
 
-1. The target ref changes through Dream Studio's promotion. This holds against the provider's mediated tools. It does
-   not hold against code a check runs (above).
+1. Studio's promotion is the only target-ref write in the harness and uses an exact-tree verdict.
+   The provider's mediated tools and containerized checks cannot write the target through Studio.
+   A separate host process under the operator's account is outside this control.
 2. Promotion requires a verdict for the exact tree being promoted. A tree that changed after the check has no valid
    verdict.
 3. A verdict of FAIL, or UNVERIFIED because required evidence is missing, blocks promotion. An owner-approved exception
