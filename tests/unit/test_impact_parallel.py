@@ -106,6 +106,9 @@ def _make_env(out: Path):
     def make() -> dict[str, str]:
         env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
         env["IMPACT_PARALLEL_OUT"] = str(out)
+        # The child pytest processes share this fixture's rootdir. Their cache
+        # plugin writes temporary files there and can race during collection.
+        env["PYTEST_ADDOPTS"] = "-p no:cacheprovider"
         # a home of its own, as ci_gate._isolated_test_env makes one per call
         home = out.parent / f"home-{len(list(out.parent.glob('home-*')))}"
         home.mkdir()
