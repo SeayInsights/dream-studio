@@ -41,6 +41,12 @@ _AI_ENTRIES: tuple[RegistryEntry, ...] = (
         "Per-tool token consumption with full SDLC attribution",
     ),
     RegistryEntry(
+        "session.gate.summary",
+        _AI,
+        "meaningful-unit",
+        "One session turn's gate decisions, without the tool input",
+    ),
+    RegistryEntry(
         "context.threshold.crossed",
         _AI,
         "meaningful-unit",
