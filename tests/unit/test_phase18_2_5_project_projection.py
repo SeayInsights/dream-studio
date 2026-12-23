@@ -395,10 +395,9 @@ def test_out_of_order_deleted_before_created(tmp_db):
 
 
 def test_single_active_invariant_at_projection_level(tmp_db):
-    """Projection correctly applies deactivated (A→paused) then activated (B→active).
+    """Projection applies deactivated (A→paused) and activated (B→active) independently.
 
-    This mirrors what set_active_project emits: project.deactivated for A, then
-    project.activated for B. ProjectProjection applies them independently.
+    set_active_project no longer emits the deactivation. deactivate_project does.
     """
     proj = _setup_projection(tmp_db)
     proj_a = "proj-a-18-2-5"

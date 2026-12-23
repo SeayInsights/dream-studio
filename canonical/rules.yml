@@ -519,6 +519,20 @@ rules:
       with zero tasks and acquires them from start_work_order(), which is why the
       one-task-per-work-order invariant is checked at CLOSE and only reported at start.
       That dependency is structural; the discipline that produces it is judgement.
+  - id: several-projects-stay-active-together
+    statement: >
+      Activating a project does not pause the others. A caller that needs one project
+      and finds more than one active does not pick the most recently updated.
+    source: core/projects/mutations_activation.py
+    enforced_by:
+      - tests/unit/test_ds_project_cli.py::test_set_active_leaves_the_other_project_active
+      - tests/unit/test_project_start_extraction.py::test_start_project_leaves_the_other_project_active
+      - tests/unit/test_project_spine_wiring.py::test_get_active_project_id_returns_none_when_several_are_active
+    note: >
+      Pausing one project is deactivate. Work and review are per project and per
+      repository, so a second engagement can be in progress while the first still is.
+      Guessing which of several active projects an event belongs to is the attribution
+      bug that labelled one engagement's spend as another's.
   - id: a-cascade-delete-previews-what-it-destroys
     statement: >
       Deleting a project that has dependents is refused until it is confirmed, and the
