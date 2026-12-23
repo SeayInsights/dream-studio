@@ -349,6 +349,13 @@ _EXTENSION_ENTRIES: tuple[EventTypeMeta, ...] = (
         True,
         EventCategory.PRODUCTION_EMITTED,
     ),
+    EventTypeMeta(
+        EventType.SESSION_GATE_SUMMARY,
+        "telemetry",
+        "One session turn's gate decisions: tool, capability, decision, and whether a person confirmed it",
+        True,
+        EventCategory.PRODUCTION_EMITTED,
+    ),
 )
 
 EVENT_TYPE_REGISTRY: tuple[EventTypeMeta, ...] = _CORE_ENTRIES + _EXTENSION_ENTRIES

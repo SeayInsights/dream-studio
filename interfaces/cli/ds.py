@@ -123,6 +123,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_usage_subcommand(subcommands)
 
+    from interfaces.cli.ds_gate import add_gate_subcommand
+
+    add_gate_subcommand(subcommands)
+
     # escalation subcommand group (WO-FILESDB-C4B S2)
     from interfaces.cli.ds_escalation import add_escalation_subcommand
 
@@ -333,6 +337,11 @@ def _run(parser, args, source_root: Path, home: Path | None) -> int:
             if hasattr(args, "func"):
                 return args.func(args)
             print("Usage: ds usage record", file=sys.stderr)
+            return 1
+        if args.command == "gate":
+            if hasattr(args, "func"):
+                return args.func(args)
+            print("Usage: ds gate record", file=sys.stderr)
             return 1
         if args.command == "escalation":
             if hasattr(args, "func"):
