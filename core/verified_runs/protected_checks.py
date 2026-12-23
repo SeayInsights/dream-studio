@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -23,6 +24,7 @@ from core.verified_runs.proc import BoundedRun, run_bounded
 DEFAULT_IMAGE = "dream-studio/verified-check:py312-v1"
 _CONTAINER_ID = re.compile(r"^[a-f0-9]{12,64}$")
 _IMAGE_ID = re.compile(r"^sha256:[a-f0-9]{64}$")
+_LOG = logging.getLogger(__name__)
 
 
 class IsolationUnavailable(RuntimeError):
@@ -249,17 +251,21 @@ def run_isolated(
             if not candidate or not _CONTAINER_ID.fullmatch(candidate):
                 continue
             try:
-                subprocess.run(
+                removed = subprocess.run(
                     ["docker", "rm", "--force", candidate], capture_output=True, timeout=30
                 )
-            except (OSError, subprocess.SubprocessError):
-                pass
+                if removed.returncode:
+                    _LOG.warning("Docker container cleanup failed for %s", candidate)
+            except (OSError, subprocess.SubprocessError) as exc:
+                _LOG.warning("Docker container cleanup failed for %s: %s", candidate, exc)
         if snapshot_image and _IMAGE_ID.fullmatch(snapshot_image):
             try:
-                subprocess.run(
+                removed = subprocess.run(
                     ["docker", "image", "rm", snapshot_image], capture_output=True, timeout=30
                 )
-            except (OSError, subprocess.SubprocessError):
-                pass
+                if removed.returncode:
+                    _LOG.warning("Docker image cleanup failed for %s", snapshot_image)
+            except (OSError, subprocess.SubprocessError) as exc:
+                _LOG.warning("Docker image cleanup failed for %s: %s", snapshot_image, exc)
         if snapshot_dir is not None:
             snapshot_dir.cleanup()
