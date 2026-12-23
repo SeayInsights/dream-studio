@@ -55,7 +55,7 @@ admission is work order e92de3c6.
 | Evidence record | `evidence.py` | `test_verified_run_evidence.py` |
 | Function analysis, claims versus diff | `pyfunctions.py`, `evidence.evaluate_claims` | `test_verified_run_pyfunctions.py` |
 | Duplicates and owner approval | `duplicates.py`, `approvals.py` | `test_verified_run_duplicates.py` |
-| Checks and verdict | `check_runner.py`, `verdict.py`, `proc.py` | `test_verified_run_verdict.py` |
+| Checks and verdict | `check_runner.py`, `protected_checks.py`, `verdict.py`, `proc.py` | `test_verified_run_verdict.py`, `test_verified_run_protected_evidence.py`, and `install_checks/test_verified_run_protected_evidence.py` |
 | Contracts, mutation, properties | `contract.py`, `mutation.py`, `property_checks.py` | `test_verified_run_contract.py` |
 | Retries, caps, spend | `task_loop.py`, `spend.py` | `test_verified_run_task_loop.py` |
 | Review view | `review.py` | `test_verified_run_review.py` |
@@ -65,7 +65,8 @@ admission is work order e92de3c6.
 | Hook and plugin map | `migration_map.py` | `test_verified_run_migration_map.py` |
 
 Not built: the Codex adapter, a command for the owner's duplicate override (Python API only), research-claim
-citations, any language but Python, network containment, and a sandbox for provider-written tests.
+citations, any language but Python, provider network containment, and a separate authority identity for review and
+real-run receipt producers. Provider-written checks have a Docker boundary; the provider process does not.
 
 ## What each product owns
 
