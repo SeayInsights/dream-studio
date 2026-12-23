@@ -190,6 +190,18 @@ def test_claude_integration_does_not_install_optional_catalog_reviewers(
     assert not any(not p.name.startswith("review-") for p in agents_dir.glob("*.md"))
 
 
+def test_agents_help_explains_claude_catalog_boundary(capsys):
+    from interfaces.cli.ds import main as ds_main
+
+    with pytest.raises(SystemExit) as exit_info:
+        ds_main(["integrate", "install", "--help"])
+    assert exit_info.value.code == 0
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert "Claude Code uses this only" in help_text
+    assert "project reviewer seats" in help_text
+    assert "catalog installer" in help_text
+
+
 def test_end_to_end(tmp_path, monkeypatch):
     """Dry-run writes nothing; execute writes; every project-scoped tool lands AGENTS.md."""
     from interfaces.cli.ds import main as ds_main
