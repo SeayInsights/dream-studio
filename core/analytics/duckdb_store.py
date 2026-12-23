@@ -220,7 +220,8 @@ _PROJECTION_VIEWS_DDL = """
         t.event_id AS token_usage_id, t.project_id, t.milestone_id, t.task_id,
         NULL AS process_run_id,
         t.agent_id, t.skill_id, t.workflow_id, t.hook_id,
-        t.payload_model AS model_id, NULL AS provider,
+        t.payload_model AS model_id,
+        json_extract_string(t.payload, '$.provider') AS provider,
         t.input_tokens, t.output_tokens, t.payload_cache_write AS cached_tokens,
         COALESCE(t.input_tokens,0)+COALESCE(t.output_tokens,0) AS total_tokens,
         CASE WHEN p.model IS NULL THEN NULL ELSE (
@@ -231,6 +232,7 @@ _PROJECTION_VIEWS_DDL = """
         ) / 1000000.0 END AS estimated_cost,
         NULL AS purpose, t.event_timestamp AS created_at,
         NULL AS source_refs_json, NULL AS evidence_refs_json, t.adapter_id, NULL AS billing_mode,
+        json_extract_string(t.payload, '$.cost_status') AS cost_status,
         NULL AS token_visibility, NULL AS cost_visibility, NULL AS usage_source,
         NULL AS cost_source,
         NULL AS accounting_confidence, t.payload_cache_read AS cache_read_tokens

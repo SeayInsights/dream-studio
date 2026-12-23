@@ -944,6 +944,11 @@ def test_the_end_is_stamped_before_close_grades_anything():
     that is what it looks for.
     """
     source = Path("core/work_orders/close_main.py").read_text(encoding="utf-8")
+    # The operator-message close writes status and does not grade. The order this
+    # test holds is the order inside the gate close, which is the one that verifies.
+    start = source.index("def close_work_order(")
+    nxt = source.find("\ndef ", start + 1)
+    source = source[start:] if nxt < 0 else source[start:nxt]
 
     stamp = source.index("record_delivery_boundary_end")
     verify = source.index("_verify_wo(")
@@ -954,8 +959,9 @@ def test_the_end_is_stamped_before_close_grades_anything():
         "this close grades an unbounded range"
     )
     assert stamp < mutate, "and before the status mutation"
+    whole = Path("core/work_orders/close_main.py").read_text(encoding="utf-8")
     assert (
-        source.count("record_delivery_boundary_end(") == 1
+        whole.count("record_delivery_boundary_end(") == 1
     ), "one call site -- two would let the close stamp twice and disagree with itself"
 
 
