@@ -4,8 +4,8 @@ This module replaces the monolithic `_project_start` handler that lived in
 `interfaces/cli/ds.py`. It is a thin composer over three pieces that
 already exist as importable functions after A1, A2.1, and A2.2:
 
-- `core.projects.mutations.set_active_project` — demote any other active
-  project to ``paused`` and mark this one ``active``.
+- `core.projects.mutations.set_active_project` — mark this project ``active``.
+  Other active projects stay active. Pausing one is ``deactivate_project``.
 - `core.projects.queries.get_next_work_order` — pick the next WO to start
   (in-progress first, then the first open WO in the earliest milestone).
 - `core.work_orders.start.start_work_order` — the A2.1 composer that

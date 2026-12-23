@@ -381,8 +381,8 @@ core/projects/discovery.py|126|falsy-return
 core/projects/discovery.py|137|falsy-return
 core/projects/discovery.py|59|falsy-return
 core/projects/intake.py|381|bare-except-pass
-core/projects/mutations_activation.py|125|bare-except-pass
-core/projects/mutations_activation.py|80|bare-except-pass
+core/projects/mutations_activation.py|102|bare-except-pass
+core/projects/mutations_activation.py|57|bare-except-pass
 core/projects/mutations_delete.py|105|bare-except-pass
 core/projects/mutations_delete.py|114|bare-except-pass
 core/projects/mutations_delete.py|225|bare-except-pass
@@ -609,7 +609,7 @@ interfaces/cli/commands/diagnostics.py|72|bare-except-pass
 interfaces/cli/commands/diagnostics.py|90|bare-except-pass
 interfaces/cli/commands/integrate.py|341|bare-except-pass
 interfaces/cli/commands/prd.py|63|falsy-return
-interfaces/cli/commands/project.py|968|bare-except-pass
+interfaces/cli/commands/project.py|969|bare-except-pass
 interfaces/cli/commands/prove.py|198|bare-except-pass
 interfaces/cli/commands/review.py|664|falsy-return
 interfaces/cli/commands/system_dashboard.py|190|bare-except-pass
