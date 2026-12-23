@@ -118,9 +118,11 @@ def test_board_write_is_versioned_scoped_and_read_back(board_home):
     assert retry["stored"]["sequence_order"] == 30
 
 
-def test_event_failure_rolls_back_the_board_change(board_home, monkeypatch):
+def test_event_failure_keeps_a_durable_retry_with_the_same_event_id(board_home, monkeypatch):
     home, db = board_home
     import spool.writer
+
+    emitted = []
 
     def fail(_event):
         raise OSError("spool unavailable")
@@ -129,16 +131,44 @@ def test_event_failure_rolls_back_the_board_change(board_home, monkeypatch):
     result = change(home)
     assert result["ok"] is False
     assert "spool unavailable" in result["error"]
+    assert result["outcome_unknown"] is True
     with sqlite3.connect(db) as conn:
         assert conn.execute(
             "SELECT sequence_order FROM business_work_orders WHERE work_order_id = 'w1'"
-        ).fetchone() == (None,)
-        assert (
+        ).fetchone() == (20,)
+        marker = json.loads(
             conn.execute(
-                "SELECT 1 FROM business_work_order_artifacts WHERE instance_key = 'board:board-1'"
-            ).fetchone()
-            is None
+                "SELECT content FROM business_work_order_artifacts WHERE instance_key = 'board:board-1'"
+            ).fetchone()[0]
         )
+    assert marker["_board_event_sent"] is False
+    event_id = marker["_board_event"]["event_id"]
+    from core.work_orders.board_changes import board_state
+
+    state = board_state(
+        project_id="p1", work_order_id="w1", source_root=home, dream_studio_home=home
+    )
+    assert state["pending_request_id"] == "board-1"
+
+    blocked = change(
+        home,
+        request_id="board-2",
+        expected_updated_at=marker["updated_at"],
+        value="30",
+    )
+    assert blocked["pending_request_id"] == "board-1"
+    monkeypatch.setattr(spool.writer, "write_event", lambda event: emitted.append(event))
+    retry = change(home)
+    assert retry["ok"] is True
+    assert retry["already_confirmed"] is True
+    assert [event["event_id"] for event in emitted] == [event_id]
+    with sqlite3.connect(db) as conn:
+        marker = json.loads(
+            conn.execute(
+                "SELECT content FROM business_work_order_artifacts WHERE instance_key = 'board:board-1'"
+            ).fetchone()[0]
+        )
+    assert marker["_board_event_sent"] is True
 
 
 def test_artifact_failure_cannot_emit_a_rolled_back_board_event(board_home, monkeypatch):
@@ -160,6 +190,63 @@ def test_artifact_failure_cannot_emit_a_rolled_back_board_event(board_home, monk
         assert conn.execute(
             "SELECT sequence_order FROM business_work_orders WHERE work_order_id = 'w1'"
         ).fetchone() == (None,)
+
+
+def test_commit_failure_cannot_emit_a_rolled_back_board_event(board_home, monkeypatch):
+    home, db = board_home
+    import spool.writer
+
+    emitted = []
+    monkeypatch.setattr(spool.writer, "write_event", lambda event: emitted.append(event))
+    with sqlite3.connect(db) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("CREATE TABLE board_parent (id INTEGER PRIMARY KEY)")
+        conn.execute(
+            "CREATE TABLE board_child (parent_id INTEGER REFERENCES board_parent(id)"
+            " DEFERRABLE INITIALLY DEFERRED)"
+        )
+        conn.execute(
+            "CREATE TRIGGER fail_board_commit AFTER INSERT ON business_work_order_artifacts"
+            " WHEN NEW.instance_key LIKE 'board:%'"
+            " BEGIN INSERT INTO board_child(parent_id) VALUES (1); END"
+        )
+    result = change(home)
+    assert result["ok"] is False
+    assert emitted == []
+    with sqlite3.connect(db) as conn:
+        assert conn.execute(
+            "SELECT sequence_order FROM business_work_orders WHERE work_order_id = 'w1'"
+        ).fetchone() == (None,)
+        assert (
+            conn.execute(
+                "SELECT 1 FROM business_work_order_artifacts WHERE instance_key = 'board:board-1'"
+            ).fetchone()
+            is None
+        )
+
+
+def test_event_delivery_mark_failure_retries_the_same_id(board_home, monkeypatch):
+    home, db = board_home
+    import spool.writer
+
+    emitted = []
+    monkeypatch.setattr(spool.writer, "write_event", lambda event: emitted.append(event))
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "CREATE TRIGGER refuse_board_delivery BEFORE UPDATE ON business_work_order_artifacts"
+            " WHEN NEW.instance_key LIKE 'board:%'"
+            " BEGIN SELECT RAISE(ABORT, 'delivery mark failed'); END"
+        )
+    result = change(home)
+    assert result["ok"] is False
+    assert result["outcome_unknown"] is True
+    assert len(emitted) == 1
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP TRIGGER refuse_board_delivery")
+    retry = change(home)
+    assert retry["ok"] is True
+    assert retry["already_confirmed"] is True
+    assert [event["event_id"] for event in emitted] == [emitted[0]["event_id"]] * 2
 
 
 def test_review_transition_uses_the_domain_phase_writer(board_home):

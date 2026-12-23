@@ -42,9 +42,10 @@ def board_state(
     db_path = _require_db(source_root, dream_studio_home)
     with _connect(db_path) as conn:
         row = _stored(conn, work_order_id)
+        pending = _pending_request(conn, work_order_id) if row is not None else None
     if row is None or row["project_id"] != project_id:
         return {"ok": False, "error": "Work order is not in the selected project"}
-    return {"ok": True, "work_order_id": work_order_id, **row}
+    return {"ok": True, "work_order_id": work_order_id, **row, "pending_request_id": pending}
 
 
 def _edge(conn: Any, work_order_id: str, depends_on_id: str) -> bool:
@@ -82,6 +83,69 @@ def _confirm(
     return not _edge(conn, work_order_id, value)
 
 
+def _pending_request(conn: Any, work_order_id: str) -> str | None:
+    rows = conn.execute(
+        "SELECT instance_key, content FROM business_work_order_artifacts"
+        " WHERE work_order_id = ? AND kind = 'operator_decision'"
+        " AND instance_key LIKE 'board:%'",
+        (work_order_id,),
+    ).fetchall()
+    for row in rows:
+        record = json.loads(row["content"])
+        if record.get("_board_event") and not record.get("_board_event_sent"):
+            return str(row["instance_key"]).removeprefix("board:")
+    return None
+
+
+def _deliver_event(db_path: Path, work_order_id: str, instance_key: str) -> dict[str, Any]:
+    """Publish a committed Board event; retries reuse its canonical event id."""
+    try:
+        with _connect(db_path) as conn:
+            row = conn.execute(
+                "SELECT content FROM business_work_order_artifacts"
+                " WHERE work_order_id = ? AND kind = 'operator_decision' AND instance_key = ?",
+                (work_order_id, instance_key),
+            ).fetchone()
+            if row is None:
+                raise RuntimeError("Committed Board request marker is missing")
+            record = json.loads(row["content"])
+        if record.get("_board_event_sent"):
+            return {"ok": True}
+        event = record.get("_board_event")
+        if not isinstance(event, dict) or not event.get("event_id"):
+            raise RuntimeError("Committed Board request has no durable event")
+
+        import spool.writer as spool_writer
+
+        spool_writer.write_event(event)
+        with _connect(db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current = conn.execute(
+                "SELECT content FROM business_work_order_artifacts"
+                " WHERE work_order_id = ? AND kind = 'operator_decision' AND instance_key = ?",
+                (work_order_id, instance_key),
+            ).fetchone()
+            if current is None:
+                raise RuntimeError("Board request disappeared after event publication")
+            saved = json.loads(current["content"])
+            if saved.get("_board_event", {}).get("event_id") != event["event_id"]:
+                raise RuntimeError("Board request event changed during publication")
+            saved["_board_event_sent"] = True
+            conn.execute(
+                "UPDATE business_work_order_artifacts SET content = ?, updated_at = ?"
+                " WHERE work_order_id = ? AND kind = 'operator_decision' AND instance_key = ?",
+                (json.dumps(saved), datetime.now(UTC).isoformat(), work_order_id, instance_key),
+            )
+    except Exception as exc:  # noqa: BLE001 - committed write may need event retry
+        return {
+            "ok": False,
+            "outcome_unknown": True,
+            "error": f"Board event publication is pending: {type(exc).__name__}: {exc}",
+            "remedy": "Retry the same Board request id to publish its durable event",
+        }
+    return {"ok": True}
+
+
 def board_change(
     *,
     project_id: str,
@@ -98,7 +162,7 @@ def board_change(
     """Apply a named work-order action or refuse the caller's stale view.
 
     The request id is an audit/readback marker, not authority for status. A retry
-    with the same id returns the already confirmed result without another write.
+    with the same id republishes a pending event without repeating the state write.
     """
     if action not in _ACTIONS:
         return {"ok": False, "error": f"Unknown Board action: {action}"}
@@ -120,7 +184,6 @@ def board_change(
     instance_key = f"board:{request_id}"
     result: dict[str, Any]
     deferred_events: list[dict[str, Any]] = []
-    publishing = False
     try:
         with _connect(db_path) as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -144,13 +207,32 @@ def board_change(
                 current = _stored(conn, work_order_id)
                 if current is None or current["project_id"] != project_id:
                     return {"ok": False, "error": "Work order is not in the selected project"}
+                conn.rollback()
+                delivery = _deliver_event(db_path, work_order_id, instance_key)
+                if not delivery["ok"]:
+                    return delivery
+                with _connect(db_path) as read_conn:
+                    current = _stored(read_conn, work_order_id)
+                if current is None or current["project_id"] != project_id:
+                    return {"ok": False, "error": "Work order is not in the selected project"}
                 if current["version"] != previous.get("updated_at"):
                     return {
                         "ok": False,
                         "error": "Board request was applied earlier, but the work order changed since; refresh the Board",
                         "stored": current,
                     }
-                return {**previous, "already_confirmed": True}
+                return {
+                    **{k: v for k, v in previous.items() if not k.startswith("_board_")},
+                    "already_confirmed": True,
+                }
+
+            pending = _pending_request(conn, work_order_id)
+            if pending is not None:
+                return {
+                    "ok": False,
+                    "error": "A prior Board event is pending publication; retry that request first",
+                    "pending_request_id": pending,
+                }
 
             before = _stored(conn, work_order_id)
             if before is None or before["project_id"] != project_id:
@@ -237,31 +319,30 @@ def board_change(
                 "sequence_order": after["sequence_order"],
                 "block_reason": after["block_reason"],
             }
+            if len(deferred_events) != 1:
+                raise RuntimeError("Board writer did not produce exactly one authority event")
+            stored_result = {
+                **result,
+                "_board_event": deferred_events[0],
+                "_board_event_sent": False,
+            }
             conn.execute(
                 "INSERT INTO business_work_order_artifacts"
                 " (work_order_id, kind, instance_key, content, created_at, updated_at)"
                 " VALUES (?, 'operator_decision', ?, ?, ?, ?)",
-                (work_order_id, instance_key, json.dumps(result), now, now),
+                (work_order_id, instance_key, json.dumps(stored_result), now, now),
             )
-            if len(deferred_events) != 1:
-                raise RuntimeError("Board writer did not produce exactly one authority event")
-            import spool.writer as spool_writer
-
-            publishing = True
-            spool_writer.write_event(deferred_events[0])
     except Exception as exc:  # noqa: BLE001 - no success if the transaction or event failed
         return {
             "ok": False,
             "error": f"Board change failed: {type(exc).__name__}: {exc}",
-            **(
-                {
-                    "outcome_unknown": True,
-                    "remedy": "Refresh and reconcile this request before retrying",
-                }
-                if publishing
-                else {}
-            ),
+            "outcome_unknown": True,
+            "remedy": "Refresh and reconcile this request before retrying",
         }
+
+    delivery = _deliver_event(db_path, work_order_id, instance_key)
+    if not delivery["ok"]:
+        return {**delivery, "request_id": request_id}
 
     # A new connection proves the committed authority state, including this request's marker.
     try:
