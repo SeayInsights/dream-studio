@@ -32,8 +32,15 @@ independent of this transport version.
 The operator root token satisfies all grants. A named client can combine read
 with any other grant, but cannot combine `verified_run:start` with either
 approval or promotion. This keeps a worker from approving or promoting its own
-result. The existing owner checks also reject calls from a provider process,
-require the exact run record, and refuse failed or missing nonwaivable checks.
+result **when the worker has only its named token**. It is a credential-scoping
+rule, not a process-isolation boundary. A provider process running as the same
+Windows user can potentially read the root token file or another named token.
+The CLI owner guard checks an environment marker that such a process can clear;
+the HTTP server sees its own environment, not the caller's. The owner functions
+still require the exact run record and refuse failed or missing nonwaivable
+checks, but a same-user provider can potentially call the owner endpoints for a
+waivable result. Do not treat these endpoints as independent owner authority
+until the provider and owner credentials have separate OS identities.
 
 `POST /runs` requires `repo`, `request`, `provider`, `model`, and at least one
 nonempty `criteria` string. Optional `checks` are objects with `id` and an
