@@ -657,6 +657,16 @@ def verify_work_order(
                 fallback_root=_search_root,
             ),
         )
+        if _evidence_layer == "recorded_delivery_boundary":
+            from .verify_git import final_branch_tree_diff
+
+            _final_diff, _final_note = final_branch_tree_diff(
+                work_order_id, repo_root=Path(_search_root), db_path=db_path
+            )
+            if _final_diff:
+                git_diff = _final_diff
+                _evidence_layer = "final_branch_tree"
+                _boundary_note = _final_note
         # WO 654a54d7: placed AFTER choose_locator so the report can say whether the
         # boundary range is the set that was actually graded, rather than only naming
         # which range it is. Disclosure was the first fix and the review refused it.
@@ -667,9 +677,9 @@ def verify_work_order(
             evidence_layer=_evidence_layer,
         )
         _union_summary = (
-            f"recorded delivery boundary in {_search_root} (roots not searched: the "
-            "stamped boundary is the locator when it has content)"
-            if _evidence_layer == "recorded_delivery_boundary"
+            f"{_evidence_layer} in {_search_root} (roots not searched: the "
+            "recorded checkout is the locator when it has content)"
+            if _evidence_layer in {"recorded_delivery_boundary", "final_branch_tree"}
             else union_evidence_summary(_root_provenance)
         )
         if git_diff is None and originating_wo_id:
