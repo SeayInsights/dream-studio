@@ -82,8 +82,10 @@ class Attribution:
         return self.narrowed and not self.own_evidence
 
 
-def _commits_in(expr: str, repo_root: Path, *, first_parent: bool = False) -> list[str]:
-    """Full SHAs in ``expr``, newest first. Empty on any git failure."""
+def _commits_in(
+    expr: str, repo_root: Path, *, first_parent: bool = False, strict: bool = False
+) -> list[str]:
+    """Full SHAs in ``expr``, newest first; strict callers refuse Git errors."""
     try:
         proc = subprocess.run(
             ["git", "log", *(["--first-parent"] if first_parent else []), "--format=%H", expr],
@@ -94,16 +96,20 @@ def _commits_in(expr: str, repo_root: Path, *, first_parent: bool = False) -> li
             errors="replace",
             timeout=_GIT_TIMEOUT,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        if strict:
+            raise CommitOwnershipNotRecorded("git commit enumeration could not run") from exc
         return []
     if proc.returncode != 0:
+        if strict:
+            raise CommitOwnershipNotRecorded("git commit enumeration failed")
         return []
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
 
 def _first_parent_commits_in(expr: str, repo_root: Path) -> list[str]:
     """Commits made on the checkout's lineage, excluding an absorbed branch's history."""
-    return _commits_in(expr, repo_root, first_parent=True)
+    return _commits_in(expr, repo_root, first_parent=True, strict=True)
 
 
 def _subject(sha: str, repo_root: Path) -> str:
@@ -458,7 +464,7 @@ def attribute_range(
     work orders have overlapping windows, so subtracting on them drops commits that really
     do belong here -- measured, two of them, on the range this work order exists for.
     """
-    all_commits = _commits_in(expr, repo_root)
+    all_commits = _commits_in(expr, repo_root, strict=True)
     if not all_commits:
         return Attribution(own=[], note="")
 
