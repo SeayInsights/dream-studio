@@ -494,6 +494,58 @@ def test_migration_backfills_existing_checkout_bindings(tmp_path):
         )
 
 
+def test_migration_162_replay_preserves_both_binding_artifacts(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "replay.db"
+    assert bootstrap_database(database) == 162
+    conn = sqlite3.connect(database)
+    try:
+        conn.execute(
+            "INSERT INTO business_work_orders (work_order_id, status) VALUES (?, ?)",
+            ("bound-work-order", "created"),
+        )
+        conn.executemany(
+            "INSERT INTO business_work_order_artifacts"
+            " (work_order_id, kind, instance_key, content) VALUES (?, ?, ?, ?)",
+            [
+                ("bound-work-order", "report", "checkout_binding_marker", "{}"),
+                ("bound-work-order", "report", "delivery_boundary", "{}"),
+            ],
+        )
+        conn.execute(
+            "UPDATE business_work_orders SET checkout_bound = 1 WHERE work_order_id = ?",
+            ("bound-work-order",),
+        )
+        conn.execute("DELETE FROM _schema_version WHERE version = 162")
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert bootstrap_database(database) == 162
+    conn = sqlite3.connect(database)
+    try:
+        keys = {
+            row[0]
+            for row in conn.execute(
+                "SELECT instance_key FROM business_work_order_artifacts WHERE work_order_id = ?",
+                ("bound-work-order",),
+            )
+        }
+        flag = conn.execute(
+            "SELECT checkout_bound FROM business_work_orders WHERE work_order_id = ?",
+            ("bound-work-order",),
+        ).fetchone()[0]
+        guard = conn.execute(
+            "SELECT COUNT(*) FROM business_work_order_checkout_guards WHERE work_order_id = ?",
+            ("bound-work-order",),
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert keys == {"checkout_binding_marker", "delivery_boundary"}
+    assert (flag, guard) == (1, 1)
+
+
 def test_new_binding_guard_survives_replace_without_delete_trigger(db, tmp_path):
     import sqlite3
 
