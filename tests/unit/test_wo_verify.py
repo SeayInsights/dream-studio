@@ -55,7 +55,7 @@ def test_final_branch_tree_excludes_transient_history(tmp_path: Path, monkeypatc
     git("add", ".")
     git("commit", "-m", "transient")
     (repo / "existing.txt").write_text("original\n", encoding="utf-8")
-    (repo / "delivered.txt").write_text("delivered\n", encoding="utf-8")
+    (repo / "delivered.txt").write_text("delivered\n" * 10_000, encoding="utf-8")
     git("add", ".")
     git("commit", "-m", "final")
 
@@ -66,6 +66,7 @@ def test_final_branch_tree_excludes_transient_history(tmp_path: Path, monkeypatc
     diff, note = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
     assert diff is not None and "delivered.txt" in diff
     assert "existing.txt" not in diff
+    assert len(diff) < 4_000, "tree context must not consume the primary diff's budget"
     assert "supplemental current-tree" in str(note)
 
     monkeypatch.setattr(
@@ -132,11 +133,11 @@ def test_verify_grades_boundary_with_labeled_tree_context(tmp_path: Path) -> Non
         _patch_db(db_path),
         patch(
             "core.work_orders.delivery_boundary.boundary_diff_text",
-            return_value=("HISTORICAL_HUNK", None),
+            return_value=("HISTORICAL_HUNK" + "x" * 70_000, None),
         ),
         patch(
             "core.work_orders.verify_git.final_branch_tree_diff",
-            return_value=("FINAL_TREE_DIFF", "supplemental current-tree comparison"),
+            return_value=("FINAL_TREE_DIFF" + "y" * 12_000, "supplemental current-tree comparison"),
         ),
         patch("core.work_orders.verify_graders._run_graders_parallel", side_effect=graders),
     ):
@@ -148,12 +149,36 @@ def test_verify_grades_boundary_with_labeled_tree_context(tmp_path: Path) -> Non
         )
 
     assert result["ok"] is True
-    for role in ("completion", "correctness", "quality", "falsification"):
+    for role in ("completion", "correctness", "quality"):
         prompt = prompts_seen[role]
         assert prompt.index("FINAL_TREE_DIFF") < prompt.index("HISTORICAL_HUNK")
         assert "supplemental, NOT work-order attribution" in prompt
         assert "RECORDED DELIVERY BOUNDARY: primary attribution" in prompt
+    falsification = prompts_seen["falsification"]
+    assert falsification.index("HISTORICAL_HUNK") < falsification.index("FINAL_TREE_DIFF")
+    assert "RECORDED DELIVERY BOUNDARY: primary attribution" in falsification
+    assert "x" * 1_000 in falsification
+    assert len(falsification) < 70_000
     assert result["evidence_layer"] == "recorded_boundary_with_tree_context"
+
+
+def test_combined_graded_range_says_boundary_was_read() -> None:
+    from core.work_orders.verify_main import _describe_graded_range
+
+    with patch(
+        "core.work_orders.delivery_boundary.boundary_commit_range",
+        return_value=("HEAD~1..HEAD", None),
+    ):
+        described = _describe_graded_range(
+            "wo",
+            repo_root=REPO_ROOT,
+            db_path=None,
+            evidence_layer="recorded_boundary_with_tree_context",
+        )
+    assert described["boundary_was_read"] is True
+    assert described["range_is_what_was_graded"] is False
+    assert "alongside supplemental" in described["undetermined"]
+    assert "was not read" not in described["undetermined"]
 
 
 # ---------------------------------------------------------------------------

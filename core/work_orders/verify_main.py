@@ -265,6 +265,8 @@ def _describe_graded_range(
         "describes": "recorded_delivery_boundary",
         "evidence_layer": evidence_layer,
         "range_is_what_was_graded": evidence_layer in _BOUNDARY_LAYERS,
+        "boundary_was_read": evidence_layer in _BOUNDARY_LAYERS
+        or evidence_layer == "recorded_boundary_with_tree_context",
     }
 
     def _undetermined(reason: str) -> None:
@@ -284,10 +286,17 @@ def _describe_graded_range(
     if evidence_layer not in _BOUNDARY_LAYERS:
         # The SAME key the no-range path uses. Two independently spelled answers to
         # "why is there no number here" is how a reader learns to check only one of them.
-        _undetermined(
-            f"the locator used {evidence_layer!r}, so the commit set graded is not this"
-            " boundary range -- no distance is measured from a range that was not read"
-        )
+        if evidence_layer == "recorded_boundary_with_tree_context":
+            _undetermined(
+                "the boundary was read as primary attribution alongside supplemental"
+                " current-tree context; its distance alone does not describe the full"
+                " graded input"
+            )
+        else:
+            _undetermined(
+                f"the locator used {evidence_layer!r}, so the commit set graded is not this"
+                " boundary range -- no distance is measured from a range that was not read"
+            )
     try:
         expr, why = boundary_commit_range(work_order_id, db_path=db_path)
     except Exception as exc:  # noqa: BLE001 - provenance must not fail the review
@@ -657,6 +666,7 @@ def verify_work_order(
                 fallback_root=_search_root,
             ),
         )
+        _tree_context: str | None = None
         if _evidence_layer == "recorded_delivery_boundary":
             from .verify_git import final_branch_tree_diff
 
@@ -664,16 +674,14 @@ def verify_work_order(
                 work_order_id, repo_root=Path(_search_root), db_path=db_path
             )
             if _final_diff:
-                git_diff = (
+                _tree_context = (
                     "=== CURRENT TREE COMPARISON: supplemental, NOT work-order attribution ===\n"
                     "This compares HEAD with the local remote default branch. The ref can"
                     " include earlier work or omit work already merged. Use the recorded"
-                    " boundary below for attribution. A historical hunk alone does not"
+                    " boundary for attribution. A historical hunk alone does not"
                     " establish that the behavior remains in the current tree; check the"
                     " comparison and current source before calling it a final violation.\n"
                     f"{_final_diff}\n"
-                    "=== RECORDED DELIVERY BOUNDARY: primary attribution ===\n"
-                    f"{git_diff}"
                 )
                 _evidence_layer = "recorded_boundary_with_tree_context"
         # WO 654a54d7: placed AFTER choose_locator so the report can say whether the
@@ -844,7 +852,25 @@ def verify_work_order(
 
         # WO-FALSIFY-TIMEOUT: budget the falsification analyst's input before
         # building its prompt; the other roles keep the full diff.
-        _falsification_diff, _falsification_truncated = budget_falsification_diff(git_diff)
+        if _tree_context:
+            # Budget the primary attribution first. A tree comparison must never
+            # consume the falsification analyst's entire 60K window before the
+            # recorded work-order change appears.
+            _primary_header = "=== RECORDED DELIVERY BOUNDARY: primary attribution ===\n"
+            _primary_budget = (
+                _FALSIFICATION_DIFF_BUDGET - len(_tree_context) - len(_primary_header) - 1
+            )
+            _falsification_primary, _falsification_truncated = budget_falsification_diff(
+                git_diff, budget=_primary_budget
+            )
+            _falsification_diff = _primary_header + _falsification_primary + "\n" + _tree_context
+            git_diff = (
+                _tree_context
+                + "=== RECORDED DELIVERY BOUNDARY: primary attribution ===\n"
+                + git_diff
+            )
+        else:
+            _falsification_diff, _falsification_truncated = budget_falsification_diff(git_diff)
 
         # Build grader prompts.
         # WO-DETERMINISTIC-FIRST: establish what can be established BEFORE anyone is
