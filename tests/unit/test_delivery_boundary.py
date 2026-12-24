@@ -1539,6 +1539,20 @@ def test_ci_repair_recovers_end_outside_its_own_base(db, tmp_path):
     assert get_wo_artifact(wo_id, "report", instance_key=archive, db_path=db) == failed_verdict
 
 
+def test_ci_repair_commit_probes_reject_malformed_recorded_shas(tmp_path, monkeypatch):
+    import core.work_orders.checkout_binding as binding
+
+    def reject_git_call(*_args, **_kwargs):
+        pytest.fail("a malformed recorded SHA reached a Git subprocess")
+
+    monkeypatch.setattr(binding.subprocess, "run", reject_git_call)
+    valid = "a" * 40
+    for malformed in ("--help", "-bad", "deadbeef", None, 123):
+        assert binding._commit_exists(tmp_path, malformed) is False
+        assert binding._commit_descends_from(tmp_path, malformed, valid) is False
+        assert binding._commit_descends_from(tmp_path, valid, malformed) is False
+
+
 # ── Recording ──────────────────────────────────────────────────────────────────
 
 
