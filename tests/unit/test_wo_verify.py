@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import subprocess
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -25,6 +26,148 @@ from core.work_orders.artifact_envelope import unwrap, wrap  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-01-01T00:00:00.000000Z"
+
+
+def test_final_branch_tree_excludes_transient_history(tmp_path: Path, monkeypatch) -> None:
+    from core.work_orders.verify_git import final_branch_tree_diff
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args: str) -> str:
+        proc = subprocess.run(
+            ["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8"
+        )
+        assert proc.returncode == 0, proc.stderr
+        return proc.stdout.strip()
+
+    git("init", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    (repo / "existing.txt").write_text("original\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "base")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    git("switch", "-c", "work")
+    (repo / "existing.txt").write_text("temporary edit\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "transient")
+    (repo / "existing.txt").write_text("original\n", encoding="utf-8")
+    (repo / "delivered.txt").write_text("delivered\n" * 10_000, encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "final")
+
+    monkeypatch.setattr(
+        "core.work_orders.range_attribution.attribute_range",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("supplemental tree context must not run ownership attribution")
+        ),
+    )
+    diff, note = final_branch_tree_diff(repo_root=repo)
+    assert diff is not None and "delivered.txt" in diff
+    assert "existing.txt" not in diff
+    assert len(diff) < 4_000, "tree context must not consume the primary diff's budget"
+    assert "supplemental current-tree" in str(note)
+
+    (repo / "uncommitted.txt").write_text("unreviewed", encoding="utf-8")
+    dirty, reason = final_branch_tree_diff(repo_root=repo)
+    assert dirty is None
+    assert "working tree" in str(reason)
+    (repo / "uncommitted.txt").unlink()
+
+    git("switch", "main")
+    (repo / "main-only.txt").write_text("later main", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "advance main")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("switch", "work")
+    diverged, reason = final_branch_tree_diff(repo_root=repo)
+    assert diverged is None
+    assert "not an ancestor" in str(reason)
+
+    git("switch", "-c", "reverted", "main")
+    (repo / "existing.txt").write_text("temporary again\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "temporary change")
+    (repo / "existing.txt").write_text("original\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "revert temporary change")
+    empty_diff, note = final_branch_tree_diff(repo_root=repo)
+    assert empty_diff is not None
+    assert "no paths differ" in empty_diff
+    assert "supplemental" in str(note)
+
+
+def test_verify_grades_boundary_with_labeled_tree_context(tmp_path: Path) -> None:
+    from core.work_orders.verify import verify_work_order
+
+    db_path = _make_db(tmp_path)
+    project_id = str(uuid.uuid4())
+    milestone_id = str(uuid.uuid4())
+    work_order_id = str(uuid.uuid4())
+    _seed(db_path, project_id=project_id, milestone_id=milestone_id, work_order_id=work_order_id)
+    _add_task(db_path, work_order_id=work_order_id, project_id=project_id, title="T1", desc="do it")
+    prompts_seen: dict[str, str] = {}
+
+    def graders(prompts: dict[str, str]) -> dict[str, dict]:
+        prompts_seen.update(prompts)
+        return {
+            "completion": {"passed": True, "completion_score": 1.0, "gaps": []},
+            "correctness": {"correctness_passed": True, "correctness_score": 1.0},
+            "quality": {"quality_passed": True, "quality_score": 1.0},
+        }
+
+    with (
+        _patch_db(db_path),
+        patch(
+            "core.work_orders.delivery_boundary.boundary_diff_text",
+            return_value=("HISTORICAL_HUNK" + "x" * 70_000, None),
+        ),
+        patch(
+            "core.work_orders.verify_git.final_branch_tree_diff",
+            return_value=("FINAL_TREE_DIFF" + "y" * 12_000, "supplemental current-tree comparison"),
+        ),
+        patch("core.work_orders.verify_graders._run_graders_parallel", side_effect=graders),
+    ):
+        result = verify_work_order(
+            work_order_id=work_order_id,
+            source_root=REPO_ROOT,
+            dream_studio_home=tmp_path,
+            planning_root=tmp_path / "planning",
+        )
+
+    assert result["ok"] is True
+    for role in ("completion", "correctness", "quality"):
+        prompt = prompts_seen[role]
+        assert prompt.index("FINAL_TREE_DIFF") < prompt.index("HISTORICAL_HUNK")
+        assert "supplemental, NOT work-order attribution" in prompt
+        assert "RECORDED DELIVERY BOUNDARY: primary attribution" in prompt
+    falsification = prompts_seen["falsification"]
+    assert falsification.index("HISTORICAL_HUNK") < falsification.index("FINAL_TREE_DIFF")
+    assert "RECORDED DELIVERY BOUNDARY: primary attribution" in falsification
+    assert "x" * 1_000 in falsification
+    assert len(falsification) < 70_000
+    assert result["evidence_layer"] == "recorded_boundary_with_tree_context"
+
+
+def test_combined_graded_range_says_boundary_was_read() -> None:
+    from core.work_orders.verify_main import _describe_graded_range
+
+    with patch(
+        "core.work_orders.delivery_boundary.boundary_commit_range",
+        return_value=("HEAD~1..HEAD", None),
+    ):
+        described = _describe_graded_range(
+            "wo",
+            repo_root=REPO_ROOT,
+            db_path=None,
+            evidence_layer="recorded_boundary_with_tree_context",
+        )
+    assert described["boundary_was_read"] is True
+    assert described["range_is_what_was_graded"] is False
+    assert "alongside supplemental" in described["undetermined"]
+    assert "was not read" not in described["undetermined"]
 
 
 # ---------------------------------------------------------------------------

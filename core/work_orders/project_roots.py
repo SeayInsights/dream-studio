@@ -38,6 +38,7 @@ strategy instead of being handed nothing. Requiring ``.git`` here broke a real t
 from __future__ import annotations
 
 import sqlite3
+import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -162,6 +163,42 @@ def worktree_repository(path: Path) -> Path | None:
     return None
 
 
+def _git_location(path: Path, argument: str) -> Path | None:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", argument],
+            cwd=path,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(f"cannot inspect checkout at {path}: {exc}") from exc
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    return (path / result.stdout.strip()).resolve()
+
+
+def validate_checkout(declared: Path, checkout: Path) -> Path:
+    """Return a checkout root only when it shares the declared Git repository."""
+    candidate = checkout.resolve()
+    expected = declared.resolve()
+    if not candidate.is_dir() or not expected.is_dir():
+        raise ValueError("checkout or registered project path does not exist")
+    top = _git_location(candidate, "--show-toplevel")
+    expected_top = _git_location(expected, "--show-toplevel")
+    common = _git_location(candidate, "--git-common-dir")
+    expected_common = _git_location(expected, "--git-common-dir")
+    if top is None or expected_top != expected or common is None or common != expected_common:
+        raise ValueError(
+            f"{candidate} is not a checkout of the registered repository at {expected}"
+        )
+    return top
+
+
 def _discover(
     root: Path, *, depth: int = _MAX_DISCOVERY_DEPTH
 ) -> tuple[list[Path], list[tuple[Path, Path]]]:
@@ -209,25 +246,108 @@ def resolve_project_roots(
         return ProjectRoots(reason=f"authority unavailable: {exc}")
     try:
         row = conn.execute(
-            "SELECT p.project_path FROM business_work_orders w"
-            " JOIN business_projects p ON w.project_id = p.project_id"
+            "SELECT p.project_path, w.checkout_bound FROM business_work_orders w"
+            " LEFT JOIN business_projects p ON w.project_id = p.project_id"
             " WHERE w.work_order_id = ?",
             (work_order_id,),
         ).fetchone()
+    except sqlite3.OperationalError as exc:
+        if "no such column: w.checkout_bound" not in str(exc).lower():
+            return ProjectRoots(reason=f"authority query failed: {exc}")
+        # Released operator databases may still be on schema 161. Marker and
+        # boundary validation continue to protect their existing bindings.
+        try:
+            row = conn.execute(
+                "SELECT p.project_path, NULL FROM business_work_orders w"
+                " LEFT JOIN business_projects p ON w.project_id = p.project_id"
+                " WHERE w.work_order_id = ?",
+                (work_order_id,),
+            ).fetchone()
+        except Exception as fallback_exc:  # noqa: BLE001
+            return ProjectRoots(reason=f"authority query failed: {fallback_exc}")
     except Exception as exc:  # noqa: BLE001
         return ProjectRoots(reason=f"authority query failed: {exc}")
     finally:
         conn.close()
 
-    if not row or not row[0]:
-        return ProjectRoots(reason="the project declares no project_path")
+    if not row:
+        return ProjectRoots(reason="authority query failed: work order not found")
 
-    declared = Path(row[0])
+    declared = Path(row[0]) if row[0] else None
+    # A work order may be explicitly bound to another checkout of this repository.
+    # Revalidate on every read: a removed or repointed worktree cannot silently fall
+    # back to the registered checkout and be graded as if it contained the work.
+    from .delivery_boundary import (
+        _git_ancestor,
+        _git_head,
+        read_checkout_marker,
+        read_delivery_boundary,
+    )
+
+    boundary = read_delivery_boundary(work_order_id, db_path=db_path) or {}
+    try:
+        marker = read_checkout_marker(work_order_id, db_path=db_path)
+    except Exception as exc:  # noqa: BLE001
+        return ProjectRoots(
+            declared=declared, reason=f"bound checkout unavailable: marker read failed: {exc}"
+        )
+    if row[1] and (not boundary.get("checkout_bound") or marker is None):
+        return ProjectRoots(
+            declared=declared,
+            reason="bound checkout unavailable: binding evidence is missing",
+        )
+    if declared is None:
+        if row[1] or boundary.get("checkout_bound") or marker is not None:
+            return ProjectRoots(
+                reason="bound checkout unavailable: registered project path is missing"
+            )
+        return ProjectRoots(reason="the project declares no project_path")
     if not declared.is_dir():
+        reason = f"declared project_path is not a directory: {declared}"
+        if row[1] or boundary.get("checkout_bound") or marker is not None:
+            reason = f"bound checkout unavailable: {reason}"
         return ProjectRoots(
             declared=declared,
             unreachable=[(str(declared), "declared project_path does not exist on disk")],
-            reason=f"declared project_path is not a directory: {declared}",
+            reason=reason,
+        )
+    if marker is not None and (
+        not boundary.get("checkout_bound")
+        or marker.get("repo_root") != boundary.get("repo_root")
+        or marker.get("start_commit") != boundary.get("start_commit")
+    ):
+        return ProjectRoots(
+            declared=declared,
+            reason="bound checkout unavailable: binding marker and delivery boundary disagree",
+        )
+    if boundary.get("checkout_bound"):
+        stored = boundary.get("repo_root")
+        try:
+            if not isinstance(stored, str) or not stored:
+                raise ValueError("recorded checkout path is missing")
+            selected = validate_checkout(declared, Path(stored))
+            head, why = _git_head(selected)
+            if head is None or not _git_ancestor(boundary.get("start_commit"), head, selected):
+                raise ValueError(
+                    f"bound checkout HEAD does not descend from its start commit: {why or head}"
+                )
+            end = boundary.get("end_commit")
+            if end and not _git_ancestor(end, head, selected):
+                raise ValueError("bound checkout HEAD does not contain its recorded end commit")
+        except (ValueError, RuntimeError) as exc:
+            return ProjectRoots(
+                declared=declared,
+                unreachable=[(str(stored), str(exc))],
+                reason=f"bound checkout unavailable: {exc}",
+            )
+        return ProjectRoots(
+            declared=declared,
+            roots=[selected],
+            checkouts=(
+                [(selected, worktree_repository(selected) or declared)]
+                if selected != declared
+                else []
+            ),
         )
 
     kind = git_kind(declared)
@@ -256,3 +376,15 @@ def resolve_project_roots(
     # every project that is not in git, which the operator called out explicitly: not
     # everything gets pushed to GitHub.
     return ProjectRoots(declared=declared, roots=[declared], versioned=False)
+
+
+def checkout_binding_error(work_order_id: str, db_path: Path) -> str | None:
+    roots = resolve_project_roots(work_order_id, db_path)
+    return (
+        roots.reason
+        if roots.reason
+        and roots.reason.startswith(
+            ("bound checkout unavailable:", "authority unavailable:", "authority query failed:")
+        )
+        else None
+    )

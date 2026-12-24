@@ -70,6 +70,1541 @@ def _git_repo(root: Path) -> tuple[Path, str]:
     return root, git("rev-parse", "HEAD")
 
 
+def _linked_checkout(repo: Path, checkout: Path) -> Path:
+    result = subprocess.run(
+        ["git", "worktree", "add", "-q", "-b", "checkout-test", str(checkout), "HEAD"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    return checkout
+
+
+def test_checkout_binding_uses_the_worktree_for_boundaries_and_checks(db, tmp_path):
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import record_delivery_boundary_end
+    from core.work_orders.project_roots import checkout_binding_error, resolve_project_roots
+    from core.work_orders.verify_executor import resolve_project_root
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+
+    corrected = bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=head,
+        reason="The registered checkout is on an unrelated branch",
+        db_path=db,
+    )
+    assert corrected["repo_root"] == str(checkout.resolve())
+    assert corrected["start_commit"] == base
+    assert corrected["end_commit"] == head
+    assert resolve_project_root(wo_id, db) == checkout.resolve()
+    assert resolve_project_roots(wo_id, db).roots == [checkout.resolve()]
+    assert checkout_binding_error(wo_id, db) is None
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    assert boundary["checkout_binding_history"][0]["repo_root"] == str(repo)
+    assert record_delivery_boundary_end(wo_id, repo_root=repo, db_path=db)["recorded"] is False
+    assert record_delivery_boundary_end(wo_id, repo_root=checkout, db_path=db)["end_commit"] == head
+
+
+def test_checkout_binding_rejects_another_repository_and_missing_worktree(db, tmp_path):
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.project_roots import checkout_binding_error, resolve_project_roots
+
+    repo, base = _git_repo(tmp_path / "repo")
+    other, _ = _git_repo(tmp_path / "other")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    with pytest.raises(ValueError, match="not a checkout"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=other,
+            base_commit=base,
+            end_commit=None,
+            reason="This checkout is from another repository",
+            db_path=db,
+        )
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=None,
+        reason="The registered checkout is the wrong worktree",
+        db_path=db,
+    )
+    checkout.rename(tmp_path / "moved-worktree")
+    assert "bound checkout unavailable" in checkout_binding_error(wo_id, db)
+    assert resolve_project_roots(wo_id, db).primary is None
+    from core.work_orders.close_main import check_close_gates, close_work_order
+
+    with patch("core.work_orders.close_main._require_db", return_value=db):
+        preview = check_close_gates(
+            work_order_id=wo_id,
+            source_root=repo,
+        )
+        closed = close_work_order(work_order_id=wo_id, source_root=repo, force=True)
+    assert "bound checkout unavailable" in preview["error"]
+    assert "bound checkout unavailable" in closed["error"]
+    with (
+        patch("core.work_orders.close_main._require_db", return_value=db),
+        patch(
+            "core.work_orders.project_roots.subprocess.run",
+            side_effect=AssertionError("nonexecuting preview must not invoke Git"),
+        ),
+    ):
+        no_exec = check_close_gates(work_order_id=wo_id, source_root=repo, run_checks=False)
+    assert no_exec["gates_pass"] is False
+    assert "checkout_binding" in no_exec["gates_not_run"]
+    import sqlite3
+
+    with sqlite3.connect(db) as conn:
+        project_id = conn.execute(
+            "SELECT project_id FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO business_tasks"
+            " (task_id, work_order_id, project_id, title, status, created_at, updated_at)"
+            " VALUES (?, ?, ?, 'Check checkout binding', 'complete', ?, ?)",
+            (
+                str(uuid.uuid4()),
+                wo_id,
+                project_id,
+                "2026-12-22T00:00:00+00:00",
+                "2026-12-22T00:00:00+00:00",
+            ),
+        )
+    from core.work_orders.verify_main import verify_work_order
+
+    with (
+        patch("core.work_orders.verify_main._require_db", return_value=db),
+        patch(
+            "core.work_orders.verify_graders._run_graders_parallel",
+            side_effect=AssertionError("provider must not be contacted"),
+        ),
+    ):
+        verdict = verify_work_order(work_order_id=wo_id, source_root=repo)
+    assert "bound checkout unavailable" in verdict["error"]
+
+
+def test_start_from_a_linked_checkout_records_that_checkout(db, tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+
+    from interfaces.cli.commands.work_order_lifecycle import _work_order_start
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    import sqlite3
+
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'created' WHERE work_order_id = ?",
+            (wo_id,),
+        )
+    fake_paths = MagicMock()
+    fake_paths.sqlite_path = db
+    fake_paths.dream_studio_home = tmp_path
+    monkeypatch.chdir(checkout)
+    with (
+        patch("interfaces.cli.ds.resolve_installed_runtime_paths", return_value=fake_paths),
+        patch("core.installed_runtime.resolve_installed_runtime_paths", return_value=fake_paths),
+    ):
+        result = _work_order_start(
+            work_order_id=wo_id,
+            source_root=repo,
+            dream_studio_home=tmp_path,
+            planning_root=tmp_path / "planning",
+            accept_no_brief=True,
+        )
+        monkeypatch.chdir(repo)
+        resumed = _work_order_start(
+            work_order_id=wo_id,
+            source_root=repo,
+            dream_studio_home=tmp_path,
+            planning_root=tmp_path / "planning",
+            accept_no_brief=True,
+        )
+    assert result == 0
+    assert resumed == 0
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    assert boundary["repo_root"] == str(checkout.resolve())
+    assert boundary["start_commit"] == head
+    assert boundary["start_commit"] != base
+    assert boundary["checkout_bound"] is True
+
+
+def test_start_from_registered_checkout_does_not_bind_branch_head(db, tmp_path, monkeypatch):
+    import sqlite3
+    from unittest.mock import MagicMock
+
+    from interfaces.cli.commands.work_order_lifecycle import _work_order_start
+
+    repo, _ = _git_repo(tmp_path / "repo")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'created' WHERE work_order_id = ?", (wo_id,)
+        )
+    fake_paths = MagicMock(sqlite_path=db, dream_studio_home=tmp_path)
+    monkeypatch.chdir(repo)
+    with patch("core.installed_runtime.resolve_installed_runtime_paths", return_value=fake_paths):
+        result = _work_order_start(
+            work_order_id=wo_id,
+            source_root=repo,
+            dream_studio_home=tmp_path,
+            planning_root=tmp_path / "planning",
+            accept_no_brief=True,
+        )
+    assert result == 0
+    assert read_delivery_boundary(wo_id, db_path=db)["checkout_bound"] is False
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'created' WHERE work_order_id = ?", (wo_id,)
+        )
+    with patch("core.installed_runtime.resolve_installed_runtime_paths", return_value=fake_paths):
+        restarted = _work_order_start(
+            work_order_id=wo_id,
+            source_root=repo,
+            dream_studio_home=tmp_path,
+            planning_root=tmp_path / "planning",
+            accept_no_brief=True,
+        )
+    assert restarted == 0
+
+
+def test_bound_work_order_survives_a_lost_boundary_by_refusing_review(db, tmp_path):
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.project_roots import checkout_binding_error
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=None,
+        reason="The work was started from the linked checkout",
+        db_path=db,
+    )
+    assert set_wo_artifact(
+        wo_id,
+        "report",
+        "{broken json",
+        instance_key="delivery_boundary",
+        db_path=db,
+    )
+    assert "binding evidence is missing" in checkout_binding_error(wo_id, db)
+
+
+def test_bound_checkout_rejects_unrelated_head_and_empty_repaired_range(db, tmp_path):
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.project_roots import checkout_binding_error
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    with pytest.raises(ValueError, match="empty commit range"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=head,
+            end_commit=head,
+            reason="A correction must include the delivered commits",
+            db_path=db,
+        )
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=head,
+        reason="The work was committed in the linked checkout",
+        db_path=db,
+    )
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@e",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@e",
+    }
+    for args in (("checkout", "--orphan", "unrelated"), ("commit", "--allow-empty", "-qm", "root")):
+        result = subprocess.run(
+            ["git", *args],
+            cwd=checkout,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+    assert "does not descend" in checkout_binding_error(wo_id, db)
+
+
+def test_bound_start_write_failure_keeps_work_order_created(db, tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+
+    from interfaces.cli.commands.work_order_lifecycle import _work_order_start
+
+    repo, _ = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    import sqlite3
+
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'created' WHERE work_order_id = ?", (wo_id,)
+        )
+    fake_paths = MagicMock(sqlite_path=db, dream_studio_home=tmp_path)
+    monkeypatch.chdir(checkout)
+    with (
+        patch("interfaces.cli.ds.resolve_installed_runtime_paths", return_value=fake_paths),
+        patch("core.installed_runtime.resolve_installed_runtime_paths", return_value=fake_paths),
+        patch(
+            "core.work_orders.delivery_boundary._write_bound_boundary",
+            side_effect=OSError("write failed"),
+        ),
+    ):
+        result = _work_order_start(
+            work_order_id=wo_id,
+            source_root=repo,
+            dream_studio_home=tmp_path,
+            planning_root=tmp_path / "planning",
+            accept_no_brief=True,
+        )
+    assert result == 1
+    with sqlite3.connect(db) as conn:
+        status = conn.execute(
+            "SELECT status FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+        ).fetchone()[0]
+    assert status == "created"
+    assert read_delivery_boundary(wo_id, db_path=db) is None
+
+
+def test_bound_work_order_with_both_artifacts_lost_refuses_review(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.project_roots import checkout_binding_error
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=None,
+        reason="Recovering a work order started in the wrong checkout",
+        db_path=db,
+    )
+    with sqlite3.connect(db) as conn:
+        assert (
+            conn.execute(
+                "SELECT checkout_bound FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+            ).fetchone()[0]
+            == 1
+        )
+        conn.execute(
+            "DELETE FROM business_work_order_artifacts WHERE work_order_id = ?"
+            " AND kind = 'report' AND instance_key IN ('delivery_boundary', 'checkout_binding_marker')",
+            (wo_id,),
+        )
+    assert "binding evidence is missing" in checkout_binding_error(wo_id, db)
+    from core.work_orders.close_main import close_work_order
+
+    with patch("core.work_orders.close_main._require_db", return_value=db):
+        result = close_work_order(work_order_id=wo_id, source_root=repo, force=True)
+    assert result["ok"] is False
+    assert "binding evidence is missing" in result["error"]
+
+
+def test_migration_backfills_existing_checkout_bindings(tmp_path):
+    import sqlite3
+
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+
+    legacy_db = tmp_path / "legacy.db"
+    bootstrap_database(legacy_db, target_version=161)
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(legacy_db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=legacy_db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=None,
+        reason="The work was already bound before migration 162",
+        db_path=legacy_db,
+    )
+    assert bootstrap_database(legacy_db) == 162
+    with sqlite3.connect(legacy_db) as conn:
+        assert (
+            conn.execute(
+                "SELECT checkout_bound FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+            ).fetchone()[0]
+            == 1
+        )
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM business_work_order_checkout_guards"
+                " WHERE work_order_id = ?",
+                (wo_id,),
+            ).fetchone()[0]
+            == 1
+        )
+        project_id = conn.execute(
+            "SELECT project_id FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+        ).fetchone()[0]
+        conn.execute(
+            "DELETE FROM business_work_order_artifacts WHERE work_order_id = ?"
+            " AND kind = 'report' AND instance_key = 'checkout_binding_marker'",
+            (wo_id,),
+        )
+        conn.execute("DELETE FROM business_work_orders WHERE work_order_id = ?", (wo_id,))
+        conn.execute(
+            "INSERT INTO business_work_orders (work_order_id, project_id, status)"
+            " VALUES (?, ?, 'in_progress')",
+            (wo_id, project_id),
+        )
+        assert (
+            conn.execute(
+                "SELECT checkout_bound FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+            ).fetchone()[0]
+            == 1
+        )
+
+
+def test_migration_162_replay_preserves_both_binding_artifacts(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "replay.db"
+    assert bootstrap_database(database) == 162
+    conn = sqlite3.connect(database)
+    try:
+        conn.execute(
+            "INSERT INTO business_work_orders (work_order_id, status) VALUES (?, ?)",
+            ("bound-work-order", "created"),
+        )
+        conn.executemany(
+            "INSERT INTO business_work_order_artifacts"
+            " (work_order_id, kind, instance_key, content) VALUES (?, ?, ?, ?)",
+            [
+                ("bound-work-order", "report", "checkout_binding_marker", "{}"),
+                ("bound-work-order", "report", "delivery_boundary", "{}"),
+            ],
+        )
+        conn.execute(
+            "UPDATE business_work_orders SET checkout_bound = 1 WHERE work_order_id = ?",
+            ("bound-work-order",),
+        )
+        conn.execute("DELETE FROM _schema_version WHERE version = 162")
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert bootstrap_database(database) == 162
+    conn = sqlite3.connect(database)
+    try:
+        keys = {
+            row[0]
+            for row in conn.execute(
+                "SELECT instance_key FROM business_work_order_artifacts WHERE work_order_id = ?",
+                ("bound-work-order",),
+            )
+        }
+        flag = conn.execute(
+            "SELECT checkout_bound FROM business_work_orders WHERE work_order_id = ?",
+            ("bound-work-order",),
+        ).fetchone()[0]
+        guard = conn.execute(
+            "SELECT COUNT(*) FROM business_work_order_checkout_guards WHERE work_order_id = ?",
+            ("bound-work-order",),
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    assert keys == {"checkout_binding_marker", "delivery_boundary"}
+    assert (flag, guard) == (1, 1)
+
+
+def test_new_binding_guard_survives_replace_without_delete_trigger(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.project_roots import checkout_binding_error
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=None,
+        reason="Use the linked checkout for this work order",
+        db_path=db,
+    )
+    with sqlite3.connect(db) as conn:
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM business_work_order_checkout_guards WHERE work_order_id = ?",
+                (wo_id,),
+            ).fetchone()[0]
+            == 1
+        )
+        project_id = conn.execute(
+            "SELECT project_id FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT OR REPLACE INTO business_work_orders (work_order_id, project_id, status)"
+            " VALUES (?, ?, 'in_progress')",
+            (wo_id, project_id),
+        )
+        assert (
+            conn.execute(
+                "SELECT checkout_bound FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+            ).fetchone()[0]
+            == 1
+        )
+        conn.execute(
+            "DELETE FROM business_work_order_artifacts WHERE work_order_id = ?"
+            " AND kind = 'report' AND instance_key IN ('delivery_boundary', 'checkout_binding_marker')",
+            (wo_id,),
+        )
+    assert "binding evidence is missing" in checkout_binding_error(wo_id, db)
+
+
+def test_bound_write_refuses_absent_work_order_row_atomically(db, tmp_path):
+    from core.work_orders.artifacts import get_wo_artifact
+    from core.work_orders.delivery_boundary import _boundary_transaction, _write_bound_boundary
+
+    repo, base = _git_repo(tmp_path / "repo")
+    wo_id = str(uuid.uuid4())
+    boundary = {
+        "work_order_id": wo_id,
+        "repo_root": str(repo),
+        "start_commit": base,
+        "checkout_bound": True,
+    }
+    with pytest.raises(RuntimeError, match="work order row is missing"):
+        with _boundary_transaction(db) as conn:
+            _write_bound_boundary(
+                wo_id,
+                boundary,
+                conn=conn,
+                db_path=db,
+                generator="test bound write",
+                project_root=repo,
+            )
+    assert get_wo_artifact(wo_id, "report", instance_key="delivery_boundary", db_path=db) is None
+    assert (
+        get_wo_artifact(wo_id, "report", instance_key="checkout_binding_marker", db_path=db) is None
+    )
+
+
+def test_bound_work_order_with_registered_path_missing_refuses_review(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.close_main import close_work_order
+    from core.work_orders.project_roots import checkout_binding_error
+    from core.work_orders.verify_main import verify_work_order
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=None,
+        reason="Work was performed in the linked checkout",
+        db_path=db,
+    )
+    _add_complete_task(db, wo_id)
+    repo.rename(tmp_path / "moved-repo")
+    assert "bound checkout unavailable" in checkout_binding_error(wo_id, db)
+    with (
+        patch("core.work_orders.close_main._require_db", return_value=db),
+        patch("core.work_orders.verify_main._require_db", return_value=db),
+    ):
+        closed = close_work_order(work_order_id=wo_id, source_root=tmp_path, force=True)
+        verified = verify_work_order(work_order_id=wo_id, source_root=tmp_path)
+    assert closed["ok"] is False
+    assert verified["ok"] is False
+    assert "bound checkout unavailable" in closed["error"]
+    assert "bound checkout unavailable" in verified["error"]
+    with sqlite3.connect(db) as conn:
+        project_id = conn.execute(
+            "SELECT project_id FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+        ).fetchone()[0]
+        conn.execute(
+            "UPDATE business_projects SET project_path = NULL WHERE project_id = ?", (project_id,)
+        )
+    assert "bound checkout unavailable" in checkout_binding_error(wo_id, db)
+    with (
+        patch("core.work_orders.close_main._require_db", return_value=db),
+        patch("core.work_orders.verify_main._require_db", return_value=db),
+    ):
+        assert (
+            close_work_order(work_order_id=wo_id, source_root=tmp_path, force=True)["ok"] is False
+        )
+        assert verify_work_order(work_order_id=wo_id, source_root=tmp_path)["ok"] is False
+    with sqlite3.connect(db) as conn:
+        conn.execute("DELETE FROM business_projects WHERE project_id = ?", (project_id,))
+    assert "bound checkout unavailable" in checkout_binding_error(wo_id, db)
+    with (
+        patch("core.work_orders.close_main._require_db", return_value=db),
+        patch("core.work_orders.verify_main._require_db", return_value=db),
+    ):
+        assert (
+            close_work_order(work_order_id=wo_id, source_root=tmp_path, force=True)["ok"] is False
+        )
+        assert verify_work_order(work_order_id=wo_id, source_root=tmp_path)["ok"] is False
+
+
+def test_verify_refuses_authority_query_failure(db, tmp_path):
+    from core.work_orders.artifacts import has_wo_artifact
+    from core.work_orders.project_roots import ProjectRoots
+    from core.work_orders.verify_main import verify_work_order
+
+    repo, _ = _git_repo(tmp_path / "repo")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    _add_complete_task(db, wo_id)
+    with (
+        patch("core.work_orders.verify_main._require_db", return_value=db),
+        patch(
+            "core.work_orders.project_roots.resolve_project_roots",
+            return_value=ProjectRoots(reason="authority query failed: database is locked"),
+        ),
+        patch("core.work_orders.verify_graders._run_graders_parallel", side_effect=AssertionError),
+    ):
+        result = verify_work_order(work_order_id=wo_id, source_root=repo)
+    assert result["ok"] is False
+    assert "authority query failed" in result["error"]
+    assert not has_wo_artifact(wo_id, "review_verdict", db_path=db)
+
+
+def test_bound_checkout_can_be_repaired_after_worktree_removal(db, tmp_path):
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.project_roots import checkout_binding_error
+
+    repo, base = _git_repo(tmp_path / "repo")
+    original = _linked_checkout(repo, tmp_path / "original")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=original,
+        base_commit=base,
+        end_commit=None,
+        reason="The work began in this linked checkout",
+        db_path=db,
+    )
+    removed = subprocess.run(
+        ["git", "worktree", "remove", "--force", str(original)], cwd=repo, capture_output=True
+    )
+    assert removed.returncode == 0
+    replacement = tmp_path / "replacement"
+    added = subprocess.run(
+        ["git", "worktree", "add", "-q", "-b", "replacement-test", str(replacement), "HEAD"],
+        cwd=repo,
+        capture_output=True,
+    )
+    assert added.returncode == 0
+    assert "bound checkout unavailable" in checkout_binding_error(wo_id, db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=replacement,
+        base_commit=base,
+        end_commit=None,
+        reason="The original worktree was removed; this replaces it",
+        db_path=db,
+    )
+    assert checkout_binding_error(wo_id, db) is None
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    assert boundary["repo_root"] == str(replacement.resolve())
+    assert boundary["checkout_binding_history"][-1]["repo_root"] == str(original.resolve())
+
+
+def _add_complete_task(db: Path, wo_id: str) -> None:
+    import sqlite3
+
+    with sqlite3.connect(db) as conn:
+        project_id = conn.execute(
+            "SELECT project_id FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO business_tasks"
+            " (task_id, work_order_id, project_id, title, status, created_at, updated_at)"
+            " VALUES (?, ?, ?, 'Review checkout binding', 'complete', ?, ?)",
+            (
+                str(uuid.uuid4()),
+                wo_id,
+                project_id,
+                "2026-12-22T00:00:00+00:00",
+                "2026-12-22T00:00:00+00:00",
+            ),
+        )
+
+
+def test_checkout_inspection_timeout_does_not_start_unbound(db, tmp_path, monkeypatch):
+    import sqlite3
+    from unittest.mock import MagicMock
+
+    from interfaces.cli.commands.work_order_lifecycle import _work_order_start
+
+    repo, _ = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'created' WHERE work_order_id = ?", (wo_id,)
+        )
+    fake_paths = MagicMock(sqlite_path=db, dream_studio_home=tmp_path)
+    monkeypatch.chdir(checkout)
+    with (
+        patch("core.installed_runtime.resolve_installed_runtime_paths", return_value=fake_paths),
+        patch(
+            "core.work_orders.project_roots.subprocess.run",
+            side_effect=subprocess.TimeoutExpired("git rev-parse", 10),
+        ),
+    ):
+        result = _work_order_start(
+            work_order_id=wo_id,
+            source_root=repo,
+            dream_studio_home=tmp_path,
+            planning_root=tmp_path / "planning",
+            accept_no_brief=True,
+        )
+    assert result == 1
+    assert read_delivery_boundary(wo_id, db_path=db) is None
+    with sqlite3.connect(db) as conn:
+        assert (
+            conn.execute(
+                "SELECT status FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+            ).fetchone()[0]
+            == "created"
+        )
+
+
+def test_late_start_cannot_overwrite_a_checkout_correction(db, tmp_path):
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=None,
+        reason="The start happened in the registered checkout by mistake",
+        db_path=db,
+    )
+    late = record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    assert late["recorded"] is False
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    assert boundary["repo_root"] == str(checkout.resolve())
+    assert len(boundary["checkout_binding_history"]) == 1
+
+
+def test_bound_checkout_rejects_head_that_lost_pinned_end(db, tmp_path):
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.project_roots import checkout_binding_error
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=head,
+        reason="The work was completed in this linked checkout",
+        db_path=db,
+    )
+    result = subprocess.run(["git", "reset", "--hard", base], cwd=checkout, capture_output=True)
+    assert result.returncode == 0
+    _second_commit(checkout, content="a different branch of work")
+    assert "does not contain its recorded end commit" in checkout_binding_error(wo_id, db)
+
+
+def test_close_bound_work_order_refuses_failed_end_stamp(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.close_main import close_work_order
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=None,
+        reason="The delivered work belongs to this linked checkout",
+        db_path=db,
+    )
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'pushed' WHERE work_order_id = ?", (wo_id,)
+        )
+    with (
+        patch("core.work_orders.close_main._require_db", return_value=db),
+        patch(
+            "core.work_orders.delivery_boundary._write_bound_boundary",
+            side_effect=OSError("disk full"),
+        ),
+    ):
+        result = close_work_order(work_order_id=wo_id, source_root=repo, force=True)
+    assert result["ok"] is False
+    assert "end commit could not be recorded" in result["error"]
+    with sqlite3.connect(db) as conn:
+        assert (
+            conn.execute(
+                "SELECT status FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+            ).fetchone()[0]
+            == "pushed"
+        )
+
+
+def test_close_refuses_ci_repair_that_changes_the_reviewed_range(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.close_main import close_work_order
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    reviewed_end = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=reviewed_end,
+        reason="The reviewed change belongs to this checkout",
+        db_path=db,
+    )
+    assert set_wo_artifact(
+        wo_id,
+        "review_verdict",
+        '{"passed": true}',
+        db_path=db,
+        generator="ds work-order verify",
+        project_root=checkout,
+    )
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'ci_issues' WHERE work_order_id = ?",
+            (wo_id,),
+        )
+
+    def repair_during_close(*_args, **_kwargs):
+        repaired_end = _second_commit(checkout, content="CI repair during close")
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=base,
+            end_commit=repaired_end,
+            reason="CI repair arrived after close evaluated the old review",
+            db_path=db,
+        )
+        return None
+
+    with (
+        patch("core.work_orders.close_main._require_db", return_value=db),
+        patch("core.work_orders.close_main.main_ci_blocks_close", side_effect=repair_during_close),
+    ):
+        result = close_work_order(work_order_id=wo_id, source_root=repo, force=True)
+    assert result["ok"] is False
+    assert "changed while close evaluated" in result["error"]
+    with sqlite3.connect(db) as conn:
+        assert (
+            conn.execute(
+                "SELECT status FROM business_work_orders WHERE work_order_id = ?", (wo_id,)
+            ).fetchone()[0]
+            == "ci_issues"
+        )
+
+
+def test_bound_end_stamp_refuses_to_replace_a_reviewed_commit(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.close_main import close_work_order
+    from core.work_orders.delivery_boundary import (
+        read_delivery_boundary,
+        record_delivery_boundary_end,
+    )
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    reviewed = _second_commit(checkout, content="reviewed work")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=reviewed,
+        reason="The reviewed change is pinned to this linked checkout",
+        db_path=db,
+    )
+
+    later = _second_commit(checkout, content="later unrelated work")
+    assert later != reviewed
+    result = record_delivery_boundary_end(wo_id, repo_root=checkout, db_path=db)
+
+    assert result["recorded"] is False
+    assert "differs from its recorded end commit" in result["reason"]
+    assert read_delivery_boundary(wo_id, db_path=db)["end_commit"] == reviewed
+
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'pushed' WHERE work_order_id = ?", (wo_id,)
+        )
+    with patch("core.work_orders.close_main._require_db", return_value=db):
+        closed = close_work_order(work_order_id=wo_id, source_root=repo, force=True)
+    assert closed["ok"] is False
+    assert "end commit could not be recorded" in closed["error"]
+    assert read_delivery_boundary(wo_id, db_path=db)["end_commit"] == reviewed
+
+
+def test_checkout_correction_and_end_stamp_serialize(db, tmp_path, monkeypatch):
+    import threading
+    import time
+
+    from core.work_orders import checkout_binding
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import (
+        read_checkout_marker,
+        record_delivery_boundary_end,
+    )
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    entered = threading.Event()
+    release = threading.Event()
+    original = checkout_binding._write_bound_boundary
+
+    def hold_write(*args, **kwargs):
+        entered.set()
+        assert release.wait(2)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(checkout_binding, "_write_bound_boundary", hold_write)
+    results = {}
+
+    def bind():
+        results["bind"] = bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=base,
+            end_commit=head,
+            reason="Correct the registered checkout before end stamping",
+            db_path=db,
+        )
+
+    def stamp():
+        results["stamp"] = record_delivery_boundary_end(wo_id, repo_root=repo, db_path=db)
+
+    binder = threading.Thread(target=bind)
+    ender = threading.Thread(target=stamp)
+    binder.start()
+    assert entered.wait(2)
+    ender.start()
+    time.sleep(0.05)
+    release.set()
+    binder.join(3)
+    ender.join(3)
+    assert not binder.is_alive() and not ender.is_alive()
+    assert results["bind"]["repo_root"] == str(checkout.resolve())
+    assert results["stamp"]["recorded"] is False
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    assert boundary["repo_root"] == str(checkout.resolve())
+    assert read_checkout_marker(wo_id, db_path=db)["repo_root"] == str(checkout.resolve())
+
+
+def test_marker_repair_preserves_an_existing_review_verdict(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import read_checkout_marker
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(
+        wo_id,
+        repo_root=checkout,
+        db_path=db,
+        checkout_bound=True,
+    )
+    assert set_wo_artifact(wo_id, "review_verdict", '{"passed": false}', db_path=db)
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "DELETE FROM business_work_order_artifacts"
+            " WHERE work_order_id = ? AND kind = 'report' AND instance_key = 'checkout_binding_marker'",
+            (wo_id,),
+        )
+    assert read_checkout_marker(wo_id, db_path=db) is None
+    result = bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=None,
+        reason="Backfill the marker for a bound work order",
+        db_path=db,
+    )
+    assert result["marker_repaired"] is True
+    assert read_checkout_marker(wo_id, db_path=db)["repo_root"] == str(checkout.resolve())
+    assert json.loads(get_wo_artifact(wo_id, "review_verdict", db_path=db))["passed"] is False
+
+
+def test_empty_bound_root_cannot_be_repaired_or_end_stamped(db, tmp_path, monkeypatch):
+    import sqlite3
+
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import record_delivery_boundary_end
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=checkout, db_path=db, checkout_bound=True)
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    boundary["repo_root"] = ""
+    assert set_wo_artifact(
+        wo_id, "report", json.dumps(boundary), instance_key="delivery_boundary", db_path=db
+    )
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "DELETE FROM business_work_order_artifacts"
+            " WHERE work_order_id = ? AND kind = 'report' AND instance_key = 'checkout_binding_marker'",
+            (wo_id,),
+        )
+
+    monkeypatch.chdir(checkout)
+    with pytest.raises(ValueError, match="recorded checkout"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=base,
+            end_commit=None,
+            reason="Repair the marker after a missing checkout root",
+            db_path=db,
+        )
+    stamped = record_delivery_boundary_end(wo_id, repo_root=checkout, db_path=db)
+    assert stamped["recorded"] is False
+    assert "bound checkout unavailable" in stamped["reason"]
+    assert read_delivery_boundary(wo_id, db_path=db)["repo_root"] == ""
+
+
+def test_git_enumeration_error_refuses_ownership_and_attribution(db, tmp_path, monkeypatch):
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.range_attribution import (
+        CommitOwnershipNotRecorded,
+        attribute_range,
+        read_owned_commits,
+        record_commit_ownership,
+    )
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    assert set_wo_artifact(wo_id, "review_verdict", '{"passed": false}', db_path=db)
+    assert set_wo_artifact(
+        wo_id,
+        "report",
+        json.dumps({"commits": [base]}),
+        instance_key="owned_commits",
+        db_path=db,
+    )
+    real_run = subprocess.run
+
+    def fail_log(cmd, *args, **kwargs):
+        if cmd[:2] == ["git", "log"]:
+            raise OSError("Git reader unavailable")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr("core.work_orders.range_attribution.subprocess.run", fail_log)
+    with pytest.raises(CommitOwnershipNotRecorded, match="enumeration could not run"):
+        record_commit_ownership(wo_id, repo_root=checkout, db_path=db, since=base)
+    with pytest.raises(CommitOwnershipNotRecorded, match="enumeration could not run"):
+        attribute_range(wo_id, f"{base}..HEAD", repo_root=checkout, db_path=db)
+    with pytest.raises(CommitOwnershipNotRecorded, match="enumeration could not run"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=base,
+            end_commit=head,
+            reason="Replace the checkout after a failed review",
+            db_path=db,
+        )
+    assert read_owned_commits(wo_id, db_path=db) == [base]
+    assert read_delivery_boundary(wo_id, db_path=db)["repo_root"] == str(repo.resolve())
+
+
+def test_failed_review_can_be_rebound_with_the_failure_preserved(db, tmp_path):
+    from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import read_delivery_boundary
+    from core.work_orders.range_attribution import read_owned_commits
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    failed = '{"passed": false, "reason": "old checkout"}'
+    assert set_wo_artifact(wo_id, "review_verdict", failed, db_path=db)
+    old_owned = json.dumps({"commits": [base]})
+    assert set_wo_artifact(wo_id, "report", old_owned, instance_key="owned_commits", db_path=db)
+
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=head,
+        reason="The failed review covered the wrong checkout",
+        db_path=db,
+    )
+
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    archive = boundary["checkout_binding_history"][-1]["failed_review_archive"]
+    owned_archive = boundary["checkout_binding_history"][-1]["owned_commits_archive"]
+    assert get_wo_artifact(wo_id, "report", instance_key=archive, db_path=db) == failed
+    assert get_wo_artifact(wo_id, "report", instance_key=owned_archive, db_path=db) == old_owned
+    assert get_wo_artifact(wo_id, "review_verdict", db_path=db) == failed
+    assert read_owned_commits(wo_id, db_path=db) == [head]
+
+
+@pytest.mark.parametrize("neighbor_owned", [True, False])
+def test_checkout_correction_does_not_claim_merged_neighbor_commits(db, tmp_path, neighbor_owned):
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.range_attribution import read_owned_commits, record_commit_ownership
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    ours = _second_commit(checkout, content="our checkout change")
+    (repo / "neighbor.txt").write_text("neighbor", encoding="utf-8")
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@e",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@e",
+    }
+
+    def git(root, *args):
+        result = subprocess.run(
+            ["git", *args],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout.strip()
+
+    git(repo, "add", "neighbor.txt")
+    git(repo, "commit", "-qm", "neighbor work order")
+    neighbor = git(repo, "rev-parse", "HEAD")
+    git(checkout, "merge", "--no-ff", "-m", "integrate neighbor", neighbor)
+    head = git(checkout, "rev-parse", "HEAD")
+
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    neighbor_wo = _wo_with_boundary(db, repo, "neighbor.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    if neighbor_owned:
+        assert set_wo_artifact(
+            neighbor_wo,
+            "report",
+            json.dumps({"commits": [neighbor]}),
+            instance_key="owned_commits",
+            db_path=db,
+        )
+    assert set_wo_artifact(wo_id, "review_verdict", '{"passed": false}', db_path=db)
+    assert set_wo_artifact(
+        wo_id,
+        "report",
+        json.dumps({"commits": [base]}),
+        instance_key="owned_commits",
+        db_path=db,
+    )
+
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=head,
+        reason="The reviewed checkout absorbed a separately owned branch",
+        db_path=db,
+    )
+    owned = read_owned_commits(wo_id, db_path=db)
+    assert ours in owned and head in owned
+    assert neighbor not in owned
+    assert record_commit_ownership(wo_id, repo_root=checkout, db_path=db, since=base) == []
+    assert neighbor not in read_owned_commits(wo_id, db_path=db)
+
+
+def test_checkout_correction_refuses_unreadable_neighbor_ownership(db, tmp_path, monkeypatch):
+    import sqlite3
+
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.range_attribution import (
+        CommitOwnershipNotRecorded,
+        _ownership_index,
+        record_commit_ownership,
+    )
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    assert set_wo_artifact(wo_id, "review_verdict", '{"passed": false}', db_path=db)
+    assert set_wo_artifact(
+        wo_id,
+        "report",
+        json.dumps({"commits": [base]}),
+        instance_key="owned_commits",
+        db_path=db,
+    )
+    real_connect = sqlite3.connect
+
+    def reject_readonly(database, *args, **kwargs):
+        if "mode=ro" in str(database):
+            raise sqlite3.OperationalError("read-only ownership unavailable")
+        return real_connect(database, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite3, "connect", reject_readonly)
+        with pytest.raises(CommitOwnershipNotRecorded, match="ownership could not be read"):
+            _ownership_index(db, wo_id, strict=True)
+
+    def unreadable_index(*_args, strict=False):
+        assert strict
+        raise CommitOwnershipNotRecorded("other work order ownership could not be read")
+
+    monkeypatch.setattr("core.work_orders.range_attribution._ownership_index", unreadable_index)
+    with pytest.raises(CommitOwnershipNotRecorded, match="ownership could not be read"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=base,
+            end_commit=head,
+            reason="The first review used an unrelated checkout",
+            db_path=db,
+        )
+    with pytest.raises(CommitOwnershipNotRecorded, match="ownership could not be read"):
+        record_commit_ownership(wo_id, repo_root=checkout, db_path=db, since=base)
+
+
+def test_ownership_index_refuses_malformed_neighbor_artifact(db, tmp_path):
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.range_attribution import (
+        CommitOwnershipNotRecorded,
+        _ownership_index,
+    )
+
+    repo, _ = _git_repo(tmp_path / "repo")
+    mine = _wo_with_boundary(db, repo, "a.txt")
+    neighbor = _wo_with_boundary(db, repo, "neighbor.txt")
+    assert set_wo_artifact(
+        neighbor,
+        "report",
+        "{invalid",
+        instance_key="owned_commits",
+        db_path=db,
+    )
+    with pytest.raises(CommitOwnershipNotRecorded, match="ownership is unreadable"):
+        _ownership_index(db, mine, strict=True)
+
+
+def test_attributed_review_refuses_unreadable_neighbor_ownership(db, tmp_path, monkeypatch):
+    from core.work_orders.range_attribution import (
+        CommitOwnershipNotRecorded,
+        attribute_range,
+    )
+
+    repo, base = _git_repo(tmp_path / "repo")
+    _second_commit(repo)
+
+    def unreadable_index(*_args, strict=False):
+        assert strict
+        raise CommitOwnershipNotRecorded("other work order ownership could not be read")
+
+    monkeypatch.setattr("core.work_orders.range_attribution._ownership_index", unreadable_index)
+    with pytest.raises(CommitOwnershipNotRecorded, match="ownership could not be read"):
+        attribute_range("wo-mine", f"{base}..HEAD", repo_root=repo, db_path=db)
+
+
+def test_pre_review_ownership_can_be_corrected_and_archived(db, tmp_path):
+    from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import read_delivery_boundary
+    from core.work_orders.range_attribution import read_owned_commits
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    old_owned = json.dumps({"commits": [base]})
+    assert set_wo_artifact(wo_id, "report", old_owned, instance_key="owned_commits", db_path=db)
+
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=head,
+        reason="The pre-review ownership came from the wrong checkout",
+        db_path=db,
+    )
+
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    archive = boundary["checkout_binding_history"][-1]["owned_commits_archive"]
+    assert get_wo_artifact(wo_id, "report", instance_key=archive, db_path=db) == old_owned
+    assert read_owned_commits(wo_id, db_path=db) == [head]
+    assert get_wo_artifact(wo_id, "review_verdict", db_path=db) is None
+
+
+def test_passing_review_still_blocks_checkout_rebinding(db, tmp_path):
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import read_delivery_boundary
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    assert set_wo_artifact(wo_id, "review_verdict", '{"passed": true}', db_path=db)
+
+    with pytest.raises(ValueError, match="passing or uncertain"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=base,
+            end_commit=head,
+            reason="A passing review must stay on its exact checkout",
+            db_path=db,
+        )
+    assert read_delivery_boundary(wo_id, db_path=db)["repo_root"] == str(repo.resolve())
+
+
+def test_ci_repair_extends_only_same_checkout_and_invalidates_review(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import read_delivery_boundary
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    reviewed_end = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=reviewed_end,
+        reason="Use the linked checkout for this work order",
+        db_path=db,
+    )
+    prior_verdict = '{"passed": true, "head": "reviewed"}'
+    assert set_wo_artifact(
+        wo_id,
+        "review_verdict",
+        prior_verdict,
+        db_path=db,
+        generator="ds work-order verify",
+        project_root=checkout,
+    )
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'ci_issues' WHERE work_order_id = ?",
+            (wo_id,),
+        )
+    repaired_end = _second_commit(checkout, content="CI repair")
+    with pytest.raises(ValueError, match="same checkout and base"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=repo,
+            base_commit=base,
+            end_commit=None,
+            reason="A CI repair must stay in its reviewed checkout",
+            db_path=db,
+        )
+    with pytest.raises(ValueError, match="same checkout and base"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=reviewed_end,
+            end_commit=repaired_end,
+            reason="A CI repair must retain the original base",
+            db_path=db,
+        )
+    assert read_delivery_boundary(wo_id, db_path=db)["end_commit"] == reviewed_end
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=repaired_end,
+        reason="CI failed on the reviewed commit and this descendant repairs it",
+        db_path=db,
+    )
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    archive = boundary["checkout_binding_history"][-1]["superseded_review_archive"]
+    assert get_wo_artifact(wo_id, "report", instance_key=archive, db_path=db) == prior_verdict
+    assert json.loads(get_wo_artifact(wo_id, "review_verdict", db_path=db))["passed"] is False
+    assert boundary["end_commit"] == repaired_end
+    next_repair = _second_commit(checkout, content="follow-up after a failed verification")
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=next_repair,
+        reason="The prior verification found another repair needed after CI failure",
+        db_path=db,
+    )
+    assert read_delivery_boundary(wo_id, db_path=db)["end_commit"] == next_repair
+
+
+def test_ci_repair_recovers_end_outside_its_own_base(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    reviewed_end = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=reviewed_end,
+        reason="Bind the reviewed work to its linked checkout",
+        db_path=db,
+    )
+    failed_verdict = '{"passed": false, "reason": "old end is invalid"}'
+    assert set_wo_artifact(wo_id, "review_verdict", failed_verdict, db_path=db)
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'ci_issues' WHERE work_order_id = ?",
+            (wo_id,),
+        )
+
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@e",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@e",
+    }
+
+    def git(*args: str) -> str:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout.strip()
+
+    git("switch", "--orphan", "unrelated")
+    (repo / "unrelated.txt").write_text("unrelated", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "wrong checkout head")
+    impossible_end = git("rev-parse", "HEAD")
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    boundary["end_commit"] = impossible_end
+    assert set_wo_artifact(
+        wo_id, "report", json.dumps(boundary), instance_key="delivery_boundary", db_path=db
+    )
+
+    repaired_end = _second_commit(checkout, content="fix after failed review")
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=repaired_end,
+        reason="Replace an end outside its recorded base after failed review",
+        db_path=db,
+    )
+    corrected = read_delivery_boundary(wo_id, db_path=db)
+    assert corrected["end_commit"] == repaired_end
+    assert corrected["checkout_binding_history"][-1]["end_commit"] == impossible_end
+    archive = corrected["checkout_binding_history"][-1]["superseded_review_archive"]
+    assert get_wo_artifact(wo_id, "report", instance_key=archive, db_path=db) == failed_verdict
+
+
+def test_ci_repair_commit_probes_reject_malformed_recorded_shas(tmp_path, monkeypatch):
+    import core.work_orders.checkout_binding as binding
+
+    def reject_git_call(*_args, **_kwargs):
+        pytest.fail("a malformed recorded SHA reached a Git subprocess")
+
+    monkeypatch.setattr(binding.subprocess, "run", reject_git_call)
+    valid = "a" * 40
+    for malformed in ("--help", "-bad", "deadbeef", None, 123):
+        assert binding._commit_exists(tmp_path, malformed) is False
+        assert binding._commit_descends_from(tmp_path, malformed, valid) is False
+        assert binding._commit_descends_from(tmp_path, valid, malformed) is False
+
+
 # ── Recording ──────────────────────────────────────────────────────────────────
 
 
@@ -794,7 +2329,7 @@ def test_neither_locator_reports_none_rather_than_empty():
 # -- WO-BOUNDARY-OPEN-END: a boundary needs an end -----------------------------
 
 
-def _second_commit(root: Path) -> str:
+def _second_commit(root: Path, *, content: str = "not this work order") -> str:
     """Add a commit AFTER the work order's own change, the way later work lands."""
     env = {
         **os.environ,
@@ -818,7 +2353,7 @@ def _second_commit(root: Path) -> str:
         assert out.returncode == 0, f"git {args}: {out.stderr}"
         return out.stdout.strip()
 
-    (root / "someone_elses_work.txt").write_text("not this work order", encoding="utf-8")
+    (root / "someone_elses_work.txt").write_text(content, encoding="utf-8")
     git("add", ".")
     git("commit", "-qm", "a later work order")
     return git("rev-parse", "HEAD")
@@ -1203,6 +2738,23 @@ def test_ownership_is_recorded_as_work_happens(db, tmp_path):
     again = record_commit_ownership("wo-mine", repo_root=root, db_path=db)
     assert len(again) == 1
     assert len(read_owned_commits("wo-mine", db_path=db)) == 4
+
+
+def test_ownership_progress_skips_neighbor_on_shared_lineage(db, tmp_path):
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.range_attribution import read_owned_commits, record_commit_ownership
+
+    repo, base = _git_repo(tmp_path / "repo")
+    neighbor = _second_commit(repo)
+    assert set_wo_artifact(
+        "wo-neighbor",
+        "report",
+        json.dumps({"commits": [neighbor]}),
+        instance_key="owned_commits",
+        db_path=db,
+    )
+    assert record_commit_ownership("wo-mine", repo_root=repo, db_path=db, since=base) == []
+    assert read_owned_commits("wo-mine", db_path=db) == []
 
 
 def test_recording_ownership_never_breaks_the_work(db, tmp_path):
@@ -2278,8 +3830,13 @@ def test_every_undetermined_head_distance_answers_under_one_key(db, tmp_path, mo
     # set, taken from the production constant rather than typed.
     from core.work_orders.verify_git import EVIDENCE_LAYERS
 
-    non_boundary = [n for n, _ in EVIDENCE_LAYERS if n != "recorded_delivery_boundary"]
+    non_boundary = [
+        n
+        for n, _ in EVIDENCE_LAYERS
+        if n not in {"recorded_delivery_boundary", "recorded_boundary_with_tree_context"}
+    ]
     assert non_boundary, "no non-boundary layer is declared, so this case cannot be driven"
+    assert non_boundary[0] == "commit_search_union", non_boundary
 
     # THE BOUNDARY IS PINNED BEFORE THIS CALL, and the ordering is the whole point. An
     # independent review traced the first version: this case ran while no boundary existed,
@@ -2441,9 +3998,14 @@ def test_a_disqualified_locator_survives_an_unreadable_boundary(db, tmp_path, mo
     wo_id = str(uuid.uuid4())
     _seed_work_order(db, wo_id, "closed")
 
-    non_boundary = [n for n, _ in EVIDENCE_LAYERS if n != "recorded_delivery_boundary"]
+    non_boundary = [
+        n
+        for n, _ in EVIDENCE_LAYERS
+        if n not in {"recorded_delivery_boundary", "recorded_boundary_with_tree_context"}
+    ]
     assert non_boundary, "no non-boundary layer is declared, so this case cannot be driven"
     layer = non_boundary[0]
+    assert layer == "commit_search_union", non_boundary
 
     def _boom(*a, **k):
         raise RuntimeError("boundary unreadable")

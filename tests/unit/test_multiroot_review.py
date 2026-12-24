@@ -1000,7 +1000,7 @@ def test_a_project_with_no_git_still_yields_evidence(db, tmp_path):
 
 def test_the_verdict_names_which_evidence_layer_answered():
     """certification_basis has TWO values -- "authority_evidence" and "git_diff" -- for
-    FOUR rungs. So it cannot distinguish a real diff from the current contents of some
+    five rungs. So it cannot distinguish a real diff from the current contents of some
     files, and those are very different strengths: a diff shows what this work order DID,
     file contents show only what the code IS.
 
@@ -1011,6 +1011,7 @@ def test_the_verdict_names_which_evidence_layer_answered():
 
     names = [name for name, _ in EVIDENCE_LAYERS]
     assert names == [
+        "recorded_boundary_with_tree_context",
         "recorded_delivery_boundary",
         "commit_search_union",
         "authority_executable_checks",
@@ -1020,6 +1021,9 @@ def test_the_verdict_names_which_evidence_layer_answered():
     for name, note in EVIDENCE_LAYERS:
         assert note and len(note) > 20, f"{name} has no usable explanation"
         assert evidence_layer_note(name) == note
+
+    combined = evidence_layer_note("recorded_boundary_with_tree_context")
+    assert "attribution source" in combined and "supplemental" in combined
 
     # The reader must be told when the evidence is the weaker kind.
     boundary = evidence_layer_note("recorded_delivery_boundary")

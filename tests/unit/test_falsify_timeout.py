@@ -74,6 +74,27 @@ def test_budget_keeps_at_least_one_section_and_handles_markerless_diffs():
     assert len(trimmed) == _FALSIFICATION_DIFF_BUDGET
 
 
+def test_oversized_primary_with_remediation_stays_within_budget():
+    primary = "=== commit range base..HEAD ===\n" + "p" * 70_000
+    remediation = "\n=== remediation evidence (closed gap WO child) ===\n" + "r" * 100
+    budget = 47_000
+
+    trimmed, truncated = budget_falsification_diff(primary + remediation, budget=budget)
+    assert truncated is True
+    assert len(trimmed) <= budget
+    assert trimmed.startswith("=== commit range base..HEAD ===")
+    assert "p" * 1_000 in trimmed
+    assert "remediation evidence" not in trimmed
+
+    older = "=== commit older ===\n" + "o" * 100 + "\n"
+    newest = "=== commit newest ===\n" + "n" * 70_000
+    trimmed, truncated = budget_falsification_diff(older + newest, budget=budget)
+    assert truncated is True
+    assert len(trimmed) <= budget
+    assert trimmed.startswith("=== commit newest ===")
+    assert "older" not in trimmed
+
+
 def test_remediation_evidence_sections_are_budgeted_too():
     """Closed-child remediation evidence (WO-GAP-EVIDENCE) uses its own header and
     must participate in the same whole-section budgeting — as whole sections, and

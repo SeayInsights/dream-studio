@@ -22,6 +22,7 @@ def _work_order_start(
     accept_no_brief: bool = False,
     in_sequence: bool = False,
     accept_structure: str | None = None,
+    checkout_root: Path | None = None,
 ) -> int:
     """CLI wrapper around `core.work_orders.start.start_work_order`.
 
@@ -64,6 +65,28 @@ def _work_order_start(
         # legacy behavior — the warning is still emitted to stderr.
         accept_no_brief = True
 
+    if checkout_root is None and brief_data.get("status") == "created":
+        # The CLI may run from a linked worktree while its installed source and the
+        # project's registered path both point elsewhere. Prefer that working tree
+        # only when Git proves it belongs to the same registered repository.
+        from core.installed_runtime import resolve_installed_runtime_paths
+        from core.work_orders.project_roots import resolve_project_roots, validate_checkout
+
+        db_path = resolve_installed_runtime_paths(
+            source_root=source_root, dream_studio_home=dream_studio_home
+        ).sqlite_path
+        declared = resolve_project_roots(work_order_id, db_path).declared
+        if declared is not None:
+            try:
+                checkout_root = validate_checkout(declared, Path.cwd())
+                if checkout_root == declared.resolve():
+                    checkout_root = None
+            except ValueError:
+                checkout_root = None
+            except RuntimeError as exc:
+                print(json.dumps({"ok": False, "error": str(exc)}, indent=2))
+                return 1
+
     result = start_work_order(
         work_order_id=work_order_id,
         source_root=source_root,
@@ -73,11 +96,43 @@ def _work_order_start(
         brief_data=brief_data,
         in_sequence=in_sequence,
         accept_structure=accept_structure,
+        checkout_root=checkout_root,
     )
     if result.get("ok") and result.get("sequence_warning"):
         print(result["sequence_warning"], file=sys.stderr)
     print(json.dumps(result, indent=2))
     return 0 if result.get("ok") else 1
+
+
+def _work_order_bind_checkout(
+    *,
+    work_order_id: str,
+    checkout: Path,
+    base_commit: str,
+    end_commit: str | None,
+    reason: str,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    from core.installed_runtime import resolve_installed_runtime_paths
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+
+    db_path = resolve_installed_runtime_paths(
+        source_root=source_root, dream_studio_home=dream_studio_home
+    ).sqlite_path
+    try:
+        result = bind_delivery_checkout(
+            work_order_id,
+            checkout=checkout,
+            base_commit=base_commit,
+            end_commit=end_commit,
+            reason=reason,
+            db_path=db_path,
+        )
+    except (ValueError, RuntimeError) as exc:
+        result = {"ok": False, "error": str(exc), "work_order_id": work_order_id}
+    print(json.dumps(result, indent=2))
+    return 0 if result["ok"] else 1
 
 
 def _work_order_close(
