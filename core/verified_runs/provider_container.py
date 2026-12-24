@@ -111,6 +111,7 @@ def _inspect_boundary(container: str) -> None:
             and config["User"] == "65534:65534"
             and host["NetworkMode"] == "bridge"
             and not host.get("Privileged")
+            and (host.get("LogConfig") or {}).get("Type") == "none"
         )
     except (KeyError, TypeError, ValueError):
         secure = False
@@ -262,6 +263,8 @@ class ProviderContainer:
             try:
                 self.staging = _docker(
                     "create",
+                    "--log-driver",
+                    "none",
                     "--workdir",
                     "/workspace",
                     self.image,
@@ -284,6 +287,8 @@ class ProviderContainer:
                     self.staging = ""
         args = [
             "create",
+            "--log-driver",
+            "none",
             "--interactive",
             "--network",
             "bridge",

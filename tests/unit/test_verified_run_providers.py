@@ -479,6 +479,30 @@ def test_oversized_provider_output_fails_before_it_enters_the_record(tmp_path: P
     assert all(len(line) <= 256 * 1024 for line in outcome.raw_lines)
 
 
+def test_oversized_provider_stderr_stops_the_run(tmp_path: Path, ws: Path, monkeypatch):
+    monkeypatch.setattr("core.verified_runs.providers.claude_code._MAX_STDOUT_CHARS", 1_000)
+    script = tmp_path / "stderr_provider.py"
+    script.write_text(
+        "import json, sys\n"
+        "sys.stderr.write('E' * 5000)\n"
+        "sys.stderr.flush()\n"
+        "init = {'type':'system','subtype':'init','permissionMode':'default',"
+        "'mcp_servers':[],'claude_code_version':'t','model':'m',"
+        "'tools':['Read','Glob','Grep','Edit','Write','MultiEdit']}\n"
+        "sys.stdout.write(json.dumps(init) + '\\n')\n"
+        "sys.stdout.write(json.dumps({'type':'result','subtype':'success',"
+        "'is_error':False,'result':'ok'}) + '\\n')\n"
+        "sys.stdout.flush()\n"
+        "sys.stdin.read()\n",
+        encoding="utf-8",
+    )
+    adapter = ClaudeCodeAdapter(executable=(sys.executable, str(script)), host_fixture=True)
+    outcome = adapter.run(RunSpec("task", ws, timeout_s=20), WorkspacePolicy(ws))
+    assert outcome.stop_reason == "process_failed", outcome.detail
+    assert "capture limit" in outcome.detail
+    assert not any("EEEEE" in line for line in outcome.raw_lines)
+
+
 def test_cumulative_provider_output_has_a_finite_capture_budget(
     tmp_path: Path, ws: Path, monkeypatch
 ):

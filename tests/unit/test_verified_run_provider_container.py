@@ -16,6 +16,7 @@ from core.verified_runs.provider_container import (
     DEFAULT_PROVIDER_IMAGE,
     ProviderContainer,
     _import_output,
+    _inspect_boundary,
     _read_output,
     ensure_provider_image,
 )
@@ -98,6 +99,71 @@ def test_failed_container_cleanup_refuses_to_report_finished(tmp_path, monkeypat
 
     assert calls == [("rm", "--force", "a" * 12)]
     assert container.container == "a" * 12
+
+
+def _boundary_inspect(log_type: str) -> str:
+    return json.dumps(
+        {
+            "HostConfig": {
+                "ReadonlyRootfs": False,
+                "Binds": None,
+                "Mounts": None,
+                "CapDrop": ["ALL"],
+                "SecurityOpt": ["no-new-privileges"],
+                "NetworkMode": "bridge",
+                "Privileged": False,
+                "LogConfig": {"Type": log_type, "Config": {}},
+            },
+            "Config": {"User": "65534:65534"},
+            "Mounts": None,
+        }
+    )
+
+
+def test_provider_create_discards_the_daemon_log(tmp_path, monkeypatch):
+    calls: list[tuple[str, ...]] = []
+    image_id = "sha256:" + ("c" * 64)
+
+    def docker(*args, **kwargs):
+        calls.append(tuple(args))
+        if args[:2] == ("image", "inspect"):
+            return SimpleNamespace(stdout="ok")
+        if args[0] == "commit":
+            return SimpleNamespace(stdout=image_id)
+        if args[0] == "create" and "chown" in args:
+            return SimpleNamespace(stdout="a" * 12)
+        if args[0] == "create":
+            return SimpleNamespace(stdout="b" * 12)
+        if args[0] == "inspect":
+            return SimpleNamespace(stdout=_boundary_inspect("none"))
+        return SimpleNamespace(stdout="", stderr="")
+
+    monkeypatch.setattr("core.verified_runs.provider_container._docker", docker)
+    monkeypatch.setattr(
+        "core.verified_runs.provider_container._snapshot",
+        lambda source, target: target.mkdir(),
+    )
+    monkeypatch.setattr(
+        "core.verified_runs.provider_container.subprocess.Popen",
+        lambda *args, **kwargs: SimpleNamespace(),
+    )
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    ProviderContainer(workspace, "python:3.12-slim", ("true",), {}).start()
+
+    creates = [call for call in calls if call and call[0] == "create"]
+    assert len(creates) == 2
+    for call in creates:
+        assert call[1:3] == ("--log-driver", "none")
+
+
+def test_provider_boundary_rejects_a_daemon_log(monkeypatch):
+    monkeypatch.setattr(
+        "core.verified_runs.provider_container._docker",
+        lambda *args, **kwargs: SimpleNamespace(stdout=_boundary_inspect("json-file")),
+    )
+    with pytest.raises(IsolationUnavailable, match="provider boundary"):
+        _inspect_boundary("b" * 12)
 
 
 def test_reused_default_image_must_match_the_shipped_recipe(monkeypatch):

@@ -332,7 +332,14 @@ class ClaudeCodeAdapter:
         lines: queue.Queue[str | None] = queue.Queue(maxsize=_STDOUT_QUEUE_LINES)
         consumer_done = threading.Event()
         output_overflow = threading.Event()
+        overflow_reason = ""
         stderr_tail: list[str] = []
+
+        def mark_overflow(reason: str) -> None:
+            nonlocal overflow_reason
+            if not overflow_reason:
+                overflow_reason = reason
+            output_overflow.set()
 
         def offer(line: str | None) -> None:
             while not consumer_done.is_set():
@@ -348,15 +355,21 @@ class ClaudeCodeAdapter:
                 if len(line) > _MAX_STDOUT_LINE or (
                     len(line) == _MAX_STDOUT_LINE and not line.endswith("\n")
                 ):
-                    output_overflow.set()
+                    mark_overflow("provider output exceeded the per-line limit")
                     break
                 offer(line.rstrip("\r\n"))
             offer(None)
 
         def pump_stderr() -> None:
+            # Keep reading after the budget so a blocked stderr pipe cannot stall
+            # the process before stdout delivers its result. Only the tail is kept.
             assert proc.stderr is not None
+            seen = 0
             while chunk := proc.stderr.readline(4096):
+                seen += len(chunk)
                 stderr_tail[:] = [("".join(stderr_tail) + chunk)[-_STDERR_TAIL:]]
+                if seen > _MAX_STDOUT_CHARS:
+                    mark_overflow("provider output exceeded the capture limit")
 
         pumps = [
             threading.Thread(target=pump_stdout, daemon=True),
@@ -396,6 +409,10 @@ class ClaudeCodeAdapter:
                 if remaining <= 0:
                     stop = "timeout"
                     outcome.detail = f"no end of turn within {spec.timeout_s:g} seconds"
+                    break
+                if output_overflow.is_set():
+                    stop = "process_failed"
+                    outcome.detail = overflow_reason or "provider output exceeded the capture limit"
                     break
                 try:
                     line = lines.get(timeout=min(0.25, remaining))
@@ -448,7 +465,7 @@ class ClaudeCodeAdapter:
                 pump.join(timeout=2)
             if ended and output_overflow.is_set():
                 stop = "process_failed"
-                outcome.detail = "provider output exceeded the per-line limit"
+                outcome.detail = overflow_reason or "provider output exceeded the per-line limit"
             for stream in (proc.stdin, proc.stdout, proc.stderr):
                 with contextlib.suppress(
                     OSError, ValueError, AttributeError

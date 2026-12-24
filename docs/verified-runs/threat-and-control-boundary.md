@@ -60,8 +60,11 @@ This boundary stops test code from reading the Studio home, changing the target 
 path, or rewriting the host evidence record through a mount. It does not prove the test is
 meaningful: a provider can write a weak test or manipulate pytest's summary text. Contract
 analysis, independent review, and exact-tree binding still matter. The managed Claude provider
-now runs in a separate no-mount Docker container. The Windows probe confirms the container
+now runs in a separate no-mount Docker container. The provider probe in
+`tests/install_checks/test_verified_run_provider_container.py` confirms that container
 cannot read a host sentinel or the clone's `.git`, and that only validated files are imported.
+The check-code probe in `tests/install_checks/test_verified_run_protected_evidence.py` confirms
+the separate no-mount check runner cannot read a host sentinel.
 The feature-review and real-run receipt admission gates remain closed pending controlled
 network egress and a Studio-owned producer of observed checks and review. A separate service identity is only needed for a
 stronger threat model that includes arbitrary same-user processes. See
@@ -79,7 +82,8 @@ stronger threat model that includes arbitrary same-user processes. See
 
 ## What this does not cover
 
-- A provider that damages something outside the workspace or sends data off the machine. First slice: reported as
-  uncontained, not prevented.
+- A provider that sends data off the machine over the Docker bridge, or a separate host process under the
+  operator's account. The managed Claude container has no host mount, so its filesystem writes cannot directly
+  reach the target or Studio home. Bridge egress is still not prevented.
 - A defect in the git or filesystem layer the isolation relies on.
 - An attacker who can already write the evidence store or the target repository directly.
