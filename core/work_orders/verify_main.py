@@ -675,9 +675,7 @@ def verify_work_order(
         if _evidence_layer == "recorded_delivery_boundary":
             from .verify_git import final_branch_tree_diff
 
-            _final_diff, _final_note = final_branch_tree_diff(
-                work_order_id, repo_root=Path(_search_root), db_path=db_path
-            )
+            _final_diff, _final_note = final_branch_tree_diff(repo_root=Path(_search_root))
             if _final_diff:
                 _tree_context = (
                     "=== CURRENT TREE COMPARISON: supplemental, NOT work-order attribution ===\n"
