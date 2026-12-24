@@ -29,7 +29,6 @@ NOW = "2026-01-01T00:00:00.000000Z"
 
 
 def test_final_branch_tree_excludes_transient_history(tmp_path: Path, monkeypatch) -> None:
-    from core.work_orders.range_attribution import Attribution
     from core.work_orders.verify_git import final_branch_tree_diff
 
     repo = tmp_path / "repo"
@@ -61,24 +60,18 @@ def test_final_branch_tree_excludes_transient_history(tmp_path: Path, monkeypatc
 
     monkeypatch.setattr(
         "core.work_orders.range_attribution.attribute_range",
-        lambda *args, **kwargs: Attribution(own=[git("rev-parse", "HEAD")]),
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("supplemental tree context must not run ownership attribution")
+        ),
     )
-    diff, note = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
+    diff, note = final_branch_tree_diff(repo_root=repo)
     assert diff is not None and "delivered.txt" in diff
     assert "existing.txt" not in diff
     assert len(diff) < 4_000, "tree context must not consume the primary diff's budget"
     assert "supplemental current-tree" in str(note)
 
-    monkeypatch.setattr(
-        "core.work_orders.range_attribution.attribute_range",
-        lambda *args, **kwargs: Attribution(excluded={git("rev-parse", "HEAD"): "other"}),
-    )
-    blocked, reason = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
-    assert blocked is None
-    assert "another work order" in str(reason)
-
     (repo / "uncommitted.txt").write_text("unreviewed", encoding="utf-8")
-    dirty, reason = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
+    dirty, reason = final_branch_tree_diff(repo_root=repo)
     assert dirty is None
     assert "working tree" in str(reason)
     (repo / "uncommitted.txt").unlink()
@@ -89,7 +82,7 @@ def test_final_branch_tree_excludes_transient_history(tmp_path: Path, monkeypatc
     git("commit", "-m", "advance main")
     git("update-ref", "refs/remotes/origin/main", "HEAD")
     git("switch", "work")
-    diverged, reason = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
+    diverged, reason = final_branch_tree_diff(repo_root=repo)
     assert diverged is None
     assert "not an ancestor" in str(reason)
 
@@ -100,11 +93,7 @@ def test_final_branch_tree_excludes_transient_history(tmp_path: Path, monkeypatc
     (repo / "existing.txt").write_text("original\n", encoding="utf-8")
     git("add", ".")
     git("commit", "-m", "revert temporary change")
-    monkeypatch.setattr(
-        "core.work_orders.range_attribution.attribute_range",
-        lambda *args, **kwargs: Attribution(own=[git("rev-parse", "HEAD")]),
-    )
-    empty_diff, note = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
+    empty_diff, note = final_branch_tree_diff(repo_root=repo)
     assert empty_diff is not None
     assert "no paths differ" in empty_diff
     assert "supplemental" in str(note)

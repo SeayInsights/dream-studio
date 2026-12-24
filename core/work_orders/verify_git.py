@@ -259,9 +259,7 @@ EVIDENCE_LAYERS: tuple[tuple[str, str], ...] = (
 _EVIDENCE_LAYER_NOTES = dict(EVIDENCE_LAYERS)
 
 
-def final_branch_tree_diff(
-    work_order_id: str, *, repo_root: Path, db_path: Path
-) -> tuple[str | None, str | None]:
+def final_branch_tree_diff(*, repo_root: Path) -> tuple[str | None, str | None]:
     """Return a supplemental current-tree comparison when Git can read it.
 
     Commit-by-commit evidence includes changes later reverted by a merge. The
@@ -296,20 +294,6 @@ def final_branch_tree_diff(
     status = git("status", "--porcelain")
     if status is None or status.returncode != 0 or status.stdout.strip():
         return None, "working tree is not clean or could not be read"
-
-    from .range_attribution import CommitOwnershipNotRecorded, attribute_range
-
-    try:
-        attribution = attribute_range(
-            work_order_id,
-            f"{default_ref}..HEAD",
-            repo_root=repo_root,
-            db_path=db_path,
-        )
-    except CommitOwnershipNotRecorded:
-        return None, "branch commit ownership could not be read"
-    if attribution.excluded:
-        return None, "branch includes commits owned by another work order"
 
     # Keep this context compact: falsification has a 60K input budget, and a
     # full tree diff placed before the primary boundary could consume all of it.
