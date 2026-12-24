@@ -14,8 +14,8 @@ other than ``default`` ends the run as ``unmediated`` before the provider can ac
 itself, so it is also a stated limit: it shows the configuration the CLI says it applied, not what a defect in the CLI
 would do. Settings files the owner or the repository carries are not read through any hook of this adapter's.
 
-WHAT IS NOT CONTAINED, and the capability map says so: a file tool is confined by the policy's path check, but the
-provider process itself runs with the owner's file permissions and inherits only the allow-listed environment below.
+The managed default runs the whole CLI in a disposable Docker filesystem. Explicit
+test executables retain the legacy host process path for protocol fixtures only.
 """
 
 from __future__ import annotations
@@ -28,9 +28,12 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable, Sequence
+from pathlib import PurePosixPath
 from typing import Any
 
 from core.verified_runs.proc import kill_tree
+from core.verified_runs.provider_container import DEFAULT_PROVIDER_IMAGE, ProviderContainer
+from core.verified_runs.protected_checks import IsolationUnavailable
 from core.verified_runs.providers.base import (
     DEFAULT_ALLOWED_TOOLS,
     Decision,
@@ -85,6 +88,7 @@ ENV_ALLOW = (
     "TERM",
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
     "ANTHROPIC_BASE_URL",
     "CLAUDE_CONFIG_DIR",
     "HTTP_PROXY",
@@ -96,12 +100,44 @@ ENV_ALLOW = (
     "SSL_CERT_FILE",
     "NODE_EXTRA_CA_CERTS",
 )
+_CONTAINER_ENV = (
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "SSL_CERT_FILE",
+    "NODE_EXTRA_CA_CERTS",
+)
 
 _MAX_FIELD = 2000
 _STDERR_TAIL = 3500
+_MAX_STDOUT_LINE = 256 * 1024
+_MAX_STDOUT_CHARS = 4 * 1024 * 1024
+_MAX_STDOUT_LINES = 10_000
+_STDOUT_QUEUE_LINES = 16
 _EXIT_WAIT_S = 10.0
 # What a line that is not JSON parses to, so the reader can tell it from any value the provider could have sent.
 _UNREADABLE = object()
+
+
+class _ContainerPathPolicy:
+    """Judge container absolute paths against the corresponding run clone path."""
+
+    def __init__(self, policy: Policy, workspace):
+        self.policy = policy
+        self.workspace = workspace
+
+    def decide(self, tool: str, tool_input: dict[str, Any]) -> Decision:
+        translated = dict(tool_input)
+        for key in ("file_path", "path", "notebook_path"):
+            raw = translated.get(key)
+            if isinstance(raw, str) and (raw == "/workspace" or raw.startswith("/workspace/")):
+                relative = PurePosixPath(raw).relative_to("/workspace")
+                translated[key] = str(self.workspace.joinpath(*relative.parts))
+        return self.policy.decide(tool, translated)
 
 
 def _bounded(value: Any, limit: int = _MAX_FIELD) -> Any:
@@ -174,19 +210,23 @@ class ClaudeCodeAdapter:
         self,
         executable: Sequence[str] = ("claude",),
         allowed_tools: Sequence[str] = DEFAULT_ALLOWED_TOOLS,
+        container_image: str = DEFAULT_PROVIDER_IMAGE,
+        host_fixture: bool = False,
     ):
         self.executable = tuple(executable)
         self.allowed_tools = tuple(allowed_tools)
+        self.container_image = container_image
+        self._fixture_process = host_fixture
 
     def matrix(self) -> dict[str, str]:
         """Per action class, as docs/verified-runs/provider-capability-map.md records it."""
         return {
             "file_write_in_workspace": "observed_and_controlled",
-            "file_write_outside_workspace": "controlled_by_policy_only_for_file_tools",
+            "file_write_outside_workspace": "blocked_by_container_for_managed_default",
             "shell_command": "denied_by_tool_set",
-            "network_call_by_provider_process": "neither",
+            "network_call_by_provider_process": "docker_bridge_egress_not_yet_restricted",
             "approval": "controlled",
-            "settings_or_hooks_change_by_provider": "unverified",
+            "settings_or_hooks_change_by_provider": "container_private_only",
             "token_usage": "reported_by_provider",
         }
 
@@ -247,7 +287,7 @@ class ClaudeCodeAdapter:
     ) -> RunOutcome:
         problem = self.mediation_problem(spec)
         command = tuple(self.build_command(spec))
-        env = build_env(ENV_ALLOW, {PROVIDER_ENV: "1"})
+        env = build_env(ENV_ALLOW if self._fixture_process else _CONTAINER_ENV, {PROVIDER_ENV: "1"})
         outcome = RunOutcome(
             stop_reason="process_failed", command=command, env_names_passed=tuple(sorted(env))
         )
@@ -255,44 +295,81 @@ class ClaudeCodeAdapter:
             outcome.stop_reason, outcome.detail = "unmediated", problem
             return outcome
 
-        popen_kwargs: dict[str, Any] = {}
-        if os.name == "nt":
-            popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-        else:
-            popen_kwargs["start_new_session"] = True
+        container: ProviderContainer | None = None
         try:
-            proc = subprocess.Popen(
-                list(command),
-                cwd=str(spec.workspace),
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                bufsize=1,
-                env=env,
-                **popen_kwargs,
-            )
-        except OSError as exc:
+            if self._fixture_process:
+                popen_kwargs: dict[str, Any] = {}
+                if os.name == "nt":
+                    popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+                else:
+                    popen_kwargs["start_new_session"] = True
+                proc = subprocess.Popen(
+                    list(command),
+                    cwd=str(spec.workspace),
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    bufsize=1,
+                    env=env,
+                    **popen_kwargs,
+                )
+            else:
+                container = ProviderContainer(spec.workspace, self.container_image, command, env)
+                proc = container.start()
+                outcome.isolation = "docker-no-mount"
+        except (OSError, IsolationUnavailable) as exc:
+            if container is not None:
+                container.finish(import_files=False)
             outcome.detail = f"could not start {command[0]}: {exc}"
             return outcome
 
-        lines: queue.Queue[str | None] = queue.Queue()
+        if container is not None:
+            policy = _ContainerPathPolicy(policy, spec.workspace)
+
+        lines: queue.Queue[str | None] = queue.Queue(maxsize=_STDOUT_QUEUE_LINES)
+        consumer_done = threading.Event()
+        output_overflow = threading.Event()
+        overflow_reason = ""
         stderr_tail: list[str] = []
+
+        def mark_overflow(reason: str) -> None:
+            nonlocal overflow_reason
+            if not overflow_reason:
+                overflow_reason = reason
+            output_overflow.set()
+
+        def offer(line: str | None) -> None:
+            while not consumer_done.is_set():
+                try:
+                    lines.put(line, timeout=0.1)
+                    return
+                except queue.Full:
+                    continue
 
         def pump_stdout() -> None:
             assert proc.stdout is not None
-            for line in proc.stdout:
-                lines.put(line.rstrip("\r\n"))
-            lines.put(None)
+            while line := proc.stdout.readline(_MAX_STDOUT_LINE + 1):
+                if len(line) > _MAX_STDOUT_LINE or (
+                    len(line) == _MAX_STDOUT_LINE and not line.endswith("\n")
+                ):
+                    mark_overflow("provider output exceeded the per-line limit")
+                    break
+                offer(line.rstrip("\r\n"))
+            offer(None)
 
         def pump_stderr() -> None:
+            # Keep reading after the budget so a blocked stderr pipe cannot stall
+            # the process before stdout delivers its result. Only the tail is kept.
             assert proc.stderr is not None
-            for line in proc.stderr:
-                stderr_tail.append(line)
-                if sum(len(s) for s in stderr_tail) > _STDERR_TAIL * 2:
-                    del stderr_tail[: len(stderr_tail) // 2]
+            seen = 0
+            while chunk := proc.stderr.readline(4096):
+                seen += len(chunk)
+                stderr_tail[:] = [("".join(stderr_tail) + chunk)[-_STDERR_TAIL:]]
+                if seen > _MAX_STDOUT_CHARS:
+                    mark_overflow("provider output exceeded the capture limit")
 
         pumps = [
             threading.Thread(target=pump_stdout, daemon=True),
@@ -324,12 +401,18 @@ class ClaudeCodeAdapter:
         if not sent:
             outcome.detail = "the provider process closed its input before the task was sent"
         ended = False
+        aborted = False
+        stdout_chars = 0
         try:
             while stop is None:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     stop = "timeout"
                     outcome.detail = f"no end of turn within {spec.timeout_s:g} seconds"
+                    break
+                if output_overflow.is_set():
+                    stop = "process_failed"
+                    outcome.detail = overflow_reason or "provider output exceeded the capture limit"
                     break
                 try:
                     line = lines.get(timeout=min(0.25, remaining))
@@ -338,11 +421,18 @@ class ClaudeCodeAdapter:
                 if line is None:
                     stop = "process_failed"
                     outcome.detail = (
-                        "the provider process closed its output before the end of the turn"
+                        "provider output exceeded the per-line limit"
+                        if output_overflow.is_set()
+                        else "the provider process closed its output before the end of the turn"
                     )
                     break
                 if not line.strip():
                     continue
+                stdout_chars += len(line)
+                if stdout_chars > _MAX_STDOUT_CHARS or len(outcome.raw_lines) >= _MAX_STDOUT_LINES:
+                    stop = "process_failed"
+                    outcome.detail = "provider output exceeded the capture limit"
+                    break
                 outcome.raw_lines.append(line)
                 index = len(outcome.raw_lines) - 1
                 reason = self._handle_line(line, index, outcome, policy, emit, send, stop_check)
@@ -351,7 +441,11 @@ class ClaudeCodeAdapter:
                     break
                 if reason is not None:
                     stop = reason
+        except BaseException:
+            aborted = True
+            raise
         finally:
+            consumer_done.set()
             if stop is not None or not ended:
                 kill_tree(proc)
             else:
@@ -369,11 +463,16 @@ class ClaudeCodeAdapter:
                 outcome.exit_code = None
             for pump in pumps:
                 pump.join(timeout=2)
+            if ended and output_overflow.is_set():
+                stop = "process_failed"
+                outcome.detail = overflow_reason or "provider output exceeded the per-line limit"
             for stream in (proc.stdin, proc.stdout, proc.stderr):
                 with contextlib.suppress(
                     OSError, ValueError, AttributeError
                 ):  # cleanup after the process is gone
                     stream.close()  # type: ignore[union-attr]
+            if aborted and container is not None:
+                container.finish(import_files=False)
 
         if stop is not None:
             outcome.stop_reason = stop
@@ -381,6 +480,15 @@ class ClaudeCodeAdapter:
             outcome.detail = (
                 outcome.detail + " | stderr: " + "".join(stderr_tail)[-_STDERR_TAIL:]
             ).strip(" |")
+        if container is not None:
+            try:
+                if outcome.stop_reason == "completed" and outcome.exit_code != 0:
+                    outcome.stop_reason = "process_failed"
+                    outcome.detail = f"provider container exited with {outcome.exit_code}"
+                container.finish(import_files=outcome.stop_reason == "completed")
+            except IsolationUnavailable as exc:
+                outcome.stop_reason = "process_failed"
+                outcome.detail = f"provider output could not be admitted: {exc}"
         return outcome
 
     def _handle_line(

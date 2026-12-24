@@ -95,7 +95,13 @@ def _full_record(tmp_path, ws, cap, *, claim_checks=("c1",), usage=None, extra=N
     store.append("criteria", ["add(1, 2) == 3"])
     store.append(
         "provider",
-        {"name": "claude_code", "version": "2.1.331", "model": "m", "permission_mode": "default"},
+        {
+            "name": "claude_code",
+            "version": "2.1.331",
+            "model": "m",
+            "permission_mode": "default",
+            "isolation": "docker-no-mount",
+        },
     )
     store.append(
         "provider", {"name": "claude_code", "stop_reason": "completed", "detail": "", "attempt": 1}
@@ -171,6 +177,8 @@ def test_a_complete_run_shows_every_section_the_brief_asks_for(tmp_path, run):
     text = view.render()
     assert view.run_status == "complete" and verdict.outcome == "PASS"
     assert view.request == "make add add two numbers"
+    assert view.provider["isolation"] == "docker-no-mount"
+    assert "isolation=docker-no-mount" in text
     assert [f["path"] for f in view.changed_files] == ["app.py", "test_app.py"]
     assert "functions changed: app.py::add" in text
     assert "functions added: test_app.py::test_add" in text

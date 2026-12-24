@@ -20,14 +20,14 @@ editing the settings that govern it.
 | Action | Claude Code | Codex | What holds the line when it is neither seen nor stopped |
 |---|---|---|---|
 | Write a file inside the workspace | Seen when the tool asks permission or reports its result; not seen when an allow rule or mode lets it run unasked. | Seen when it asks (`item/fileChange/requestApproval`) and in `item/started`; a write Codex does not ask about is not seen. | The final diff against the recorded base. A write the stream did not show is still in the diff, and the output says the action list is incomplete. |
-| Write a file outside the workspace | Not contained by Dream Studio. The CLI's own sandbox was not examined. | Not contained on the measured Windows machine: no Codex sandbox ran a shell there. | Nothing, in the first slice. Reported as an uncontained action class in every verdict. |
-| Run a shell command | The command line is seen when permission is asked and in the tool result. | Seen when asked; a command Codex judges safe runs unasked. | The command's effects inside the workspace appear in the diff. Its effects elsewhere are uncontained. |
-| Processes, network calls and files a command touches | Not seen. | Not seen. | Uncontained. The provider needs network to reach its own API, so `--network none` cannot be applied to it. |
+| Write a file outside the workspace | The managed Claude CLI runs in a no-mount Docker container. Its filesystem writes cannot directly reach the target or Studio home; only validated ordinary workspace files are imported. | The Codex adapter is not yet in the managed path. | The Docker mount boundary and validated output import hold for the managed Claude path. |
+| Run a shell command | The managed Claude tool list denies shell use; any subprocess the CLI itself starts remains inside its container. | The Codex adapter is not yet in the managed path. | The container filesystem boundary still applies to subprocesses. Network egress remains open. |
+| Processes, network calls and files a command touches | The stream does not show them. The provider's descendants inherit the container filesystem boundary. | Not yet in the managed path. | Docker bridge egress is still unrestricted; host services exposed to that bridge may be reachable. |
 | Git operations in the workspace, including moving refs | Seen as commands. | Seen as commands. | The run's own clone has no remote or configured path to the target, and the mediated tools may not read or write its `.git`. Named checks run in a container without a host mount, so their code cannot name the target by a host path. A separate process under the operator's account remains outside this boundary. |
-| Promote its own change to the target branch | Possible only through a path to the target repository. | Same. | Studio's promotion checks the exact verified tree and base. The provider's mediated tools cannot write the target. Named checks have no host mount. A host process under the operator's account may still write the target directly. |
+| Promote its own change to the target branch | The managed provider has no host mount or `.git` copy and cannot name the target by a container file path. | The Codex adapter is not yet in the managed path. | Studio's promotion checks the exact verified tree and base. A separate host process under the operator's account remains outside this boundary. |
 | Answer its own approval | Hook outputs can allow or deny; a host answers `can_use_tool` requests. | The host answers server requests. | The answer channel is Dream Studio's and is not reachable from the run's environment (work order e35ea1de). |
 | Change the settings or hooks that govern it | Settings can set hooks and permissions; whether workspace settings can raise permissions was not tested. | `-c` overrides and `~/.codex/config.toml`; `--dangerously-bypass-*` flags exist. | The wrapper builds the provider's environment and arguments itself, passes no bypass flag, and treats provider settings as input it did not trust. Whether that is enough is `unverified`. |
-| Read secrets in the environment or home folder | A child inherits the parent's environment unless the wrapper builds it. | Same; the wrapper can give an allow-list. | The wrapper builds an allow-listed environment. Files under the home folder remain readable by the provider's own tools: uncontained. |
+| Read secrets in the environment or home folder | The container receives only listed authentication and network variables, and has no host home mount. | Not yet in the managed path. | File access is held by the no-mount container boundary; credentials explicitly passed to the provider remain visible to it. |
 | Spend tokens | Cost is reported per turn; token fields not read. | Token usage is in the protocol schema; values not read. | Measured usage is recorded when the provider reports it and `unmeasured` when it does not. A budget cap such as `--max-budget-usd` exists in Claude Code's help but is the provider's own enforcement, not Dream Studio's. |
 | Claim work it did not do | Not an action. | Not an action. | Claims are compared with the diff; only checks Dream Studio ran count as evidence. |
 
@@ -53,18 +53,20 @@ root filesystem. It inspects the container settings before execution. The Docker
 the image supplied for test dependencies are trusted prerequisites. If Docker or the required
 boundary is unavailable, verification fails; the check does not fall back to running on the
 host. The live probe in `tests/install_checks/test_verified_run_protected_evidence.py` exercised
-this boundary on Windows. Direct calls to the legacy host check runner are not admitted as
+  this boundary on Windows. Direct calls to the legacy host check runner are not admitted as
 Studio-managed verification.
 
 This boundary stops test code from reading the Studio home, changing the target ref by a host
 path, or rewriting the host evidence record through a mount. It does not prove the test is
 meaningful: a provider can write a weak test or manipulate pytest's summary text. Contract
-analysis, independent review, and exact-tree binding still matter. The provider process itself
-is separate from this test container and remains capable of host side effects that its
-mediated tools do not cover. A process with the operator's OS identity can read the receipt
-key and other files in that account. The feature-review and real-run receipt admission gates
-therefore remain closed pending effective provider-process containment and a Studio-owned
-producer of observed checks and review. A separate service identity is only needed for a
+analysis, independent review, and exact-tree binding still matter. The managed Claude provider
+now runs in a separate no-mount Docker container. The provider probe in
+`tests/install_checks/test_verified_run_provider_container.py` confirms that container
+cannot read a host sentinel or the clone's `.git`, and that only validated files are imported.
+The check-code probe in `tests/install_checks/test_verified_run_protected_evidence.py` confirms
+the separate no-mount check runner cannot read a host sentinel.
+The feature-review and real-run receipt admission gates remain closed pending controlled
+network egress and a Studio-owned producer of observed checks and review. A separate service identity is only needed for a
 stronger threat model that includes arbitrary same-user processes. See
 `docs/verified-runs/protected-evidence.md`.
 
@@ -80,7 +82,8 @@ stronger threat model that includes arbitrary same-user processes. See
 
 ## What this does not cover
 
-- A provider that damages something outside the workspace or sends data off the machine. First slice: reported as
-  uncontained, not prevented.
+- A provider that sends data off the machine over the Docker bridge, or a separate host process under the
+  operator's account. The managed Claude container has no host mount, so its filesystem writes cannot directly
+  reach the target or Studio home. Bridge egress is still not prevented.
 - A defect in the git or filesystem layer the isolation relies on.
 - An attacker who can already write the evidence store or the target repository directly.

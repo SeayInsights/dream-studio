@@ -264,6 +264,10 @@ _MAY_SPELL_THE_HOME = {
         "core/verified_runs/protected_checks.py",
         '".git", "__pycache__", ".pytest_cache", ".hypothesis", ".dream-studio"',
     ): "project-local directory excluded from the check snapshot",
+    (
+        "core/verified_runs/provider_container.py",
+        '{".git", ".claude", ".dream-studio", "__pycache__", ".pytest_cache", ".hypothesis"}',
+    ): "directory name excluded from the provider archive",
     ("core/work_orders/handoff_validate_dryrun.py", 'if ".dream-studio" not in path:'): "path test",
     # A project's own .dream-studio directory.
     (

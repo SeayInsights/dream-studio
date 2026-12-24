@@ -216,6 +216,7 @@ class RunOutcome:
     tools_exposed: tuple[str, ...] | None = None
     env_names_passed: tuple[str, ...] = ()
     command: tuple[str, ...] = ()
+    isolation: str = "uncontained"
 
 
 class Policy(Protocol):
