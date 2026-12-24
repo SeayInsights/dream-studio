@@ -231,9 +231,9 @@ def _find_migration_files(source_root: Path, git_diff: str) -> list[Path]:
 # failure this milestone exists to remove -- so the reader is told which one they have.
 EVIDENCE_LAYERS: tuple[tuple[str, str], ...] = (
     (
-        "final_branch_tree",
-        "the clean branch's net tree change against its ancestor remote default branch;"
-        " no positively owned neighbor commit is present",
+        "recorded_boundary_with_tree_context",
+        "the recorded delivery boundary is the attribution source; a clean branch's"
+        " net comparison with its remote default branch is supplemental current-tree context",
     ),
     (
         "recorded_delivery_boundary",
@@ -262,12 +262,12 @@ _EVIDENCE_LAYER_NOTES = dict(EVIDENCE_LAYERS)
 def final_branch_tree_diff(
     work_order_id: str, *, repo_root: Path, db_path: Path
 ) -> tuple[str | None, str | None]:
-    """Return the final branch change only when its provenance can be checked.
+    """Return a supplemental current-tree comparison when Git can read it.
 
-    Commit-by-commit evidence includes changes later reverted by a merge. A clean
-    branch based on the current remote default branch has a better description of
-    delivered code: the net tree diff. If another work order positively owns a
-    branch-only commit, keep the attributed historical evidence instead.
+    Commit-by-commit evidence includes changes later reverted by a merge. The
+    net comparison shows which paths differ from the current default branch,
+    but cannot alone establish work-order attribution: that ref may move before
+    or after the work-order start. The caller must keep the recorded boundary.
     """
 
     def git(*args: str) -> subprocess.CompletedProcess[str] | None:
@@ -312,11 +312,12 @@ def final_branch_tree_diff(
         return None, "branch includes commits owned by another work order"
 
     diff = git("diff", "--binary", f"{default_ref}..HEAD")
-    if diff is None or diff.returncode != 0 or not diff.stdout.strip():
-        return None, "final branch tree has no readable net diff"
+    if diff is None or diff.returncode != 0:
+        return None, "final branch tree could not be read"
     return (
-        f"=== final branch tree {default_ref}..HEAD ===\n{diff.stdout.strip()}\n",
-        "final net tree diff; unclaimed branch commits are included",
+        f"=== final branch tree {default_ref}..HEAD ===\n"
+        f"{diff.stdout.strip() or '(no paths differ from the remote default branch)'}\n",
+        "supplemental current-tree comparison; branch base is not work-order scope",
     )
 
 

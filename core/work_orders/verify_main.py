@@ -664,9 +664,18 @@ def verify_work_order(
                 work_order_id, repo_root=Path(_search_root), db_path=db_path
             )
             if _final_diff:
-                git_diff = _final_diff
-                _evidence_layer = "final_branch_tree"
-                _boundary_note = _final_note
+                git_diff = (
+                    "=== CURRENT TREE COMPARISON: supplemental, NOT work-order attribution ===\n"
+                    "This compares HEAD with the local remote default branch. The ref can"
+                    " include earlier work or omit work already merged. Use the recorded"
+                    " boundary below for attribution. A historical hunk alone does not"
+                    " establish that the behavior remains in the current tree; check the"
+                    " comparison and current source before calling it a final violation.\n"
+                    f"{_final_diff}\n"
+                    "=== RECORDED DELIVERY BOUNDARY: primary attribution ===\n"
+                    f"{git_diff}"
+                )
+                _evidence_layer = "recorded_boundary_with_tree_context"
         # WO 654a54d7: placed AFTER choose_locator so the report can say whether the
         # boundary range is the set that was actually graded, rather than only naming
         # which range it is. Disclosure was the first fix and the review refused it.
@@ -679,7 +688,8 @@ def verify_work_order(
         _union_summary = (
             f"{_evidence_layer} in {_search_root} (roots not searched: the "
             "recorded checkout is the locator when it has content)"
-            if _evidence_layer in {"recorded_delivery_boundary", "final_branch_tree"}
+            if _evidence_layer
+            in {"recorded_delivery_boundary", "recorded_boundary_with_tree_context"}
             else union_evidence_summary(_root_provenance)
         )
         if git_diff is None and originating_wo_id:

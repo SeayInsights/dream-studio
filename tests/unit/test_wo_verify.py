@@ -66,7 +66,7 @@ def test_final_branch_tree_excludes_transient_history(tmp_path: Path, monkeypatc
     diff, note = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
     assert diff is not None and "delivered.txt" in diff
     assert "existing.txt" not in diff
-    assert "final net tree" in str(note)
+    assert "supplemental current-tree" in str(note)
 
     monkeypatch.setattr(
         "core.work_orders.range_attribution.attribute_range",
@@ -91,6 +91,69 @@ def test_final_branch_tree_excludes_transient_history(tmp_path: Path, monkeypatc
     diverged, reason = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
     assert diverged is None
     assert "not an ancestor" in str(reason)
+
+    git("switch", "-c", "reverted", "main")
+    (repo / "existing.txt").write_text("temporary again\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "temporary change")
+    (repo / "existing.txt").write_text("original\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "revert temporary change")
+    monkeypatch.setattr(
+        "core.work_orders.range_attribution.attribute_range",
+        lambda *args, **kwargs: Attribution(own=[git("rev-parse", "HEAD")]),
+    )
+    empty_diff, note = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
+    assert empty_diff is not None
+    assert "no paths differ" in empty_diff
+    assert "supplemental" in str(note)
+
+
+def test_verify_grades_boundary_with_labeled_tree_context(tmp_path: Path) -> None:
+    from core.work_orders.verify import verify_work_order
+
+    db_path = _make_db(tmp_path)
+    project_id = str(uuid.uuid4())
+    milestone_id = str(uuid.uuid4())
+    work_order_id = str(uuid.uuid4())
+    _seed(db_path, project_id=project_id, milestone_id=milestone_id, work_order_id=work_order_id)
+    _add_task(db_path, work_order_id=work_order_id, project_id=project_id, title="T1", desc="do it")
+    prompts_seen: dict[str, str] = {}
+
+    def graders(prompts: dict[str, str]) -> dict[str, dict]:
+        prompts_seen.update(prompts)
+        return {
+            "completion": {"passed": True, "completion_score": 1.0, "gaps": []},
+            "correctness": {"correctness_passed": True, "correctness_score": 1.0},
+            "quality": {"quality_passed": True, "quality_score": 1.0},
+        }
+
+    with (
+        _patch_db(db_path),
+        patch(
+            "core.work_orders.delivery_boundary.boundary_diff_text",
+            return_value=("HISTORICAL_HUNK", None),
+        ),
+        patch(
+            "core.work_orders.verify_git.final_branch_tree_diff",
+            return_value=("FINAL_TREE_DIFF", "supplemental current-tree comparison"),
+        ),
+        patch("core.work_orders.verify_graders._run_graders_parallel", side_effect=graders),
+    ):
+        result = verify_work_order(
+            work_order_id=work_order_id,
+            source_root=REPO_ROOT,
+            dream_studio_home=tmp_path,
+            planning_root=tmp_path / "planning",
+        )
+
+    assert result["ok"] is True
+    for role in ("completion", "correctness", "quality", "falsification"):
+        prompt = prompts_seen[role]
+        assert prompt.index("FINAL_TREE_DIFF") < prompt.index("HISTORICAL_HUNK")
+        assert "supplemental, NOT work-order attribution" in prompt
+        assert "RECORDED DELIVERY BOUNDARY: primary attribution" in prompt
+    assert result["evidence_layer"] == "recorded_boundary_with_tree_context"
 
 
 # ---------------------------------------------------------------------------
