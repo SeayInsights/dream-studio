@@ -24,7 +24,13 @@ from .delivery_boundary import (
 from .project_roots import resolve_project_roots, validate_checkout
 
 
+def _full_commit_sha(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F]{40,64}", value) is not None
+
+
 def _commit_exists(checkout: Path, sha: str) -> bool:
+    if not _full_commit_sha(sha):
+        return False
     try:
         result = subprocess.run(
             ["git", "cat-file", "-e", f"{sha}^{{commit}}"],
@@ -39,6 +45,8 @@ def _commit_exists(checkout: Path, sha: str) -> bool:
 
 
 def _commit_descends_from(checkout: Path, base: str, end: str) -> bool:
+    if not _full_commit_sha(base) or not _full_commit_sha(end):
+        return False
     try:
         result = subprocess.run(
             ["git", "merge-base", "--is-ancestor", base, end],
@@ -74,9 +82,9 @@ def bind_delivery_checkout(
 
     if len(reason.strip()) < 20:
         raise ValueError("checkout correction requires a reason of at least 20 characters")
-    if not re.fullmatch(r"[0-9a-fA-F]{40,64}", base_commit):
+    if not _full_commit_sha(base_commit):
         raise ValueError("base commit must be a full commit SHA")
-    if end_commit is not None and not re.fullmatch(r"[0-9a-fA-F]{40,64}", end_commit):
+    if end_commit is not None and not _full_commit_sha(end_commit):
         raise ValueError("end commit must be a full commit SHA")
     declared = resolve_project_roots(work_order_id, db_path).declared
     if declared is None:
