@@ -3764,7 +3764,11 @@ def test_every_undetermined_head_distance_answers_under_one_key(db, tmp_path, mo
     # set, taken from the production constant rather than typed.
     from core.work_orders.verify_git import EVIDENCE_LAYERS
 
-    non_boundary = [n for n, _ in EVIDENCE_LAYERS if n != "recorded_delivery_boundary"]
+    non_boundary = [
+        n
+        for n, _ in EVIDENCE_LAYERS
+        if n not in {"recorded_delivery_boundary", "recorded_boundary_with_tree_context"}
+    ]
     assert non_boundary, "no non-boundary layer is declared, so this case cannot be driven"
 
     # THE BOUNDARY IS PINNED BEFORE THIS CALL, and the ordering is the whole point. An
@@ -3927,7 +3931,11 @@ def test_a_disqualified_locator_survives_an_unreadable_boundary(db, tmp_path, mo
     wo_id = str(uuid.uuid4())
     _seed_work_order(db, wo_id, "closed")
 
-    non_boundary = [n for n, _ in EVIDENCE_LAYERS if n != "recorded_delivery_boundary"]
+    non_boundary = [
+        n
+        for n, _ in EVIDENCE_LAYERS
+        if n not in {"recorded_delivery_boundary", "recorded_boundary_with_tree_context"}
+    ]
     assert non_boundary, "no non-boundary layer is declared, so this case cannot be driven"
     layer = non_boundary[0]
 
