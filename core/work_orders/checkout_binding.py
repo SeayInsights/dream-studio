@@ -13,6 +13,8 @@ from typing import Any
 from .delivery_boundary import (
     _GIT_TIMEOUT,
     _boundary_transaction,
+    _bound_root_is_valid,
+    _bound_root_matches,
     _git_ancestor,
     _git_head,
     _write_bound_boundary,
@@ -85,11 +87,17 @@ def bind_delivery_checkout(
             raise ValueError("checkout can be corrected only before review or publication")
         boundary = read_delivery_boundary(work_order_id, db_path=db_path, conn=conn)
         marker = read_checkout_marker(work_order_id, db_path=db_path)
+        if (
+            boundary
+            and boundary.get("checkout_bound")
+            and not _bound_root_is_valid(boundary.get("repo_root"))
+        ):
+            raise ValueError("recorded checkout root is missing or invalid")
         ci_repair = row[0] == "ci_issues"
         if ci_repair and (
             not boundary
             or not boundary.get("checkout_bound")
-            or Path(boundary.get("repo_root") or "").resolve() != selected
+            or not _bound_root_matches(boundary.get("repo_root"), selected)
             or boundary.get("start_commit") != base_commit.lower()
             or not boundary.get("end_commit")
             or end_commit is None
@@ -111,7 +119,7 @@ def bind_delivery_checkout(
             )
         if boundary and boundary.get("checkout_bound"):
             same = (
-                Path(boundary.get("repo_root") or "").resolve() == selected
+                _bound_root_matches(boundary.get("repo_root"), selected)
                 and boundary.get("start_commit") == base_commit.lower()
                 and boundary.get("end_commit") == (end_commit.lower() if end_commit else None)
             )

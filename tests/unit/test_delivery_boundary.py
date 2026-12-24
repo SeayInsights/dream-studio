@@ -1043,6 +1043,93 @@ def test_marker_repair_preserves_an_existing_review_verdict(db, tmp_path):
     assert json.loads(get_wo_artifact(wo_id, "review_verdict", db_path=db))["passed"] is False
 
 
+def test_empty_bound_root_cannot_be_repaired_or_end_stamped(db, tmp_path, monkeypatch):
+    import sqlite3
+
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.delivery_boundary import record_delivery_boundary_end
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=checkout, db_path=db, checkout_bound=True)
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    boundary["repo_root"] = ""
+    assert set_wo_artifact(
+        wo_id, "report", json.dumps(boundary), instance_key="delivery_boundary", db_path=db
+    )
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "DELETE FROM business_work_order_artifacts"
+            " WHERE work_order_id = ? AND kind = 'report' AND instance_key = 'checkout_binding_marker'",
+            (wo_id,),
+        )
+
+    monkeypatch.chdir(checkout)
+    with pytest.raises(ValueError, match="recorded checkout"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=base,
+            end_commit=None,
+            reason="Repair the marker after a missing checkout root",
+            db_path=db,
+        )
+    stamped = record_delivery_boundary_end(wo_id, repo_root=checkout, db_path=db)
+    assert stamped["recorded"] is False
+    assert "bound checkout unavailable" in stamped["reason"]
+    assert read_delivery_boundary(wo_id, db_path=db)["repo_root"] == ""
+
+
+def test_git_enumeration_error_refuses_ownership_and_attribution(db, tmp_path, monkeypatch):
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.range_attribution import (
+        CommitOwnershipNotRecorded,
+        attribute_range,
+        read_owned_commits,
+        record_commit_ownership,
+    )
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    assert set_wo_artifact(wo_id, "review_verdict", '{"passed": false}', db_path=db)
+    assert set_wo_artifact(
+        wo_id,
+        "report",
+        json.dumps({"commits": [base]}),
+        instance_key="owned_commits",
+        db_path=db,
+    )
+    real_run = subprocess.run
+
+    def fail_log(cmd, *args, **kwargs):
+        if cmd[:2] == ["git", "log"]:
+            raise OSError("Git reader unavailable")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr("core.work_orders.range_attribution.subprocess.run", fail_log)
+    with pytest.raises(CommitOwnershipNotRecorded, match="enumeration could not run"):
+        record_commit_ownership(wo_id, repo_root=checkout, db_path=db, since=base)
+    with pytest.raises(CommitOwnershipNotRecorded, match="enumeration could not run"):
+        attribute_range(wo_id, f"{base}..HEAD", repo_root=checkout, db_path=db)
+    with pytest.raises(CommitOwnershipNotRecorded, match="enumeration could not run"):
+        bind_delivery_checkout(
+            wo_id,
+            checkout=checkout,
+            base_commit=base,
+            end_commit=head,
+            reason="Replace the checkout after a failed review",
+            db_path=db,
+        )
+    assert read_owned_commits(wo_id, db_path=db) == [base]
+    assert read_delivery_boundary(wo_id, db_path=db)["repo_root"] == str(repo.resolve())
+
+
 def test_failed_review_can_be_rebound_with_the_failure_preserved(db, tmp_path):
     from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
     from core.work_orders.checkout_binding import bind_delivery_checkout

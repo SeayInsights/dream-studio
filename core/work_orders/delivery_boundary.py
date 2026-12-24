@@ -42,6 +42,17 @@ _BINDING_KEY = "checkout_binding_marker"
 _GIT_TIMEOUT = 10
 
 
+def _bound_root_is_valid(recorded: Any) -> bool:
+    return isinstance(recorded, str) and bool(recorded.strip()) and Path(recorded).is_absolute()
+
+
+def _bound_root_matches(recorded: Any, selected: Path) -> bool:
+    """Only an explicit absolute recorded checkout may match a selected checkout."""
+    if not _bound_root_is_valid(recorded):
+        return False
+    return Path(recorded).resolve() == selected.resolve()
+
+
 @contextmanager
 def _boundary_transaction(db_path: Path | None):
     """Serialize boundary read-modify-write operations across processes."""
@@ -298,8 +309,7 @@ def record_delivery_boundary_end(
                     "reason": "no delivery boundary to close -- this work order started before boundaries were stamped",
                 }
             if boundary.get("checkout_bound") and (
-                repo_root is None
-                or Path(boundary.get("repo_root", "")).resolve() != repo_root.resolve()
+                repo_root is None or not _bound_root_matches(boundary.get("repo_root"), repo_root)
             ):
                 return {
                     "recorded": False,
