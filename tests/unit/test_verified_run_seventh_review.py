@@ -662,13 +662,21 @@ def test_links_in_finds_a_link_and_ignores_git(tmp_path):
 
 
 def test_a_repository_that_holds_a_link_stops_the_run_before_the_provider_and_leaves_no_clone(
-    tmp_path,
+    tmp_path, monkeypatch
 ):
     """G11: every check refused the source, so each paid attempt ended in the same refusal."""
+    # Git for Windows stores and checks out a link as a plain file unless core.symlinks is on, and with the
+    # machine's config blanked it falls back to probing. Ask for links outright, for this test's git calls and
+    # for the clone Studio makes, so the repository really holds one wherever the account can create links.
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.symlinks")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
     target = make_target(tmp_path)
     _symlink(target / "README.link", "README.md")
     git(target, "add", "-A")
     git(target, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "link")
+    stored = git(target, "ls-files", "-s", "README.link")
+    assert stored.startswith("120000 "), f"git did not record README.link as a link: {stored!r}"
     provider = _Counting()
     with pytest.raises(IsolationError, match="holds links"):
         run_verified_task(
