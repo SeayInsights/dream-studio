@@ -38,6 +38,22 @@ def _commit_exists(checkout: Path, sha: str) -> bool:
     return result.returncode == 0
 
 
+def _commit_descends_from(checkout: Path, base: str, end: str) -> bool:
+    try:
+        result = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", base, end],
+            cwd=checkout,
+            capture_output=True,
+            timeout=_GIT_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError("cannot inspect recorded end lineage") from exc
+    if result.returncode not in (0, 1):
+        raise ValueError("cannot inspect recorded end lineage")
+    return result.returncode == 0
+
+
 def bind_delivery_checkout(
     work_order_id: str,
     *,
@@ -94,6 +110,21 @@ def bind_delivery_checkout(
         ):
             raise ValueError("recorded checkout root is missing or invalid")
         ci_repair = row[0] == "ci_issues"
+        # An older CLI could stamp the registered checkout's HEAD while this work
+        # order was bound to a linked checkout. Such an end is impossible under its
+        # own recorded base. Permit a reviewed correction of that invalid end only;
+        # a valid but divergent end still cannot be rewritten as a CI repair.
+        invalid_prior_end = bool(
+            ci_repair
+            and boundary
+            and boundary.get("end_commit")
+            and isinstance(boundary.get("start_commit"), str)
+            and _commit_exists(selected, boundary["start_commit"])
+            and _commit_exists(selected, boundary["end_commit"])
+            and not _commit_descends_from(
+                selected, boundary["start_commit"], boundary["end_commit"]
+            )
+        )
         if ci_repair and (
             not boundary
             or not boundary.get("checkout_bound")
@@ -101,7 +132,9 @@ def bind_delivery_checkout(
             or boundary.get("start_commit") != base_commit.lower()
             or not boundary.get("end_commit")
             or end_commit is None
-            or not _git_ancestor(boundary["end_commit"], end_commit, selected)
+            or not (
+                _git_ancestor(boundary["end_commit"], end_commit, selected) or invalid_prior_end
+            )
         ):
             raise ValueError("CI repair must extend the recorded end in the same checkout and base")
         try:
