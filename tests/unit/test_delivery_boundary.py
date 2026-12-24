@@ -3770,6 +3770,7 @@ def test_every_undetermined_head_distance_answers_under_one_key(db, tmp_path, mo
         if n not in {"recorded_delivery_boundary", "recorded_boundary_with_tree_context"}
     ]
     assert non_boundary, "no non-boundary layer is declared, so this case cannot be driven"
+    assert non_boundary[0] == "commit_search_union", non_boundary
 
     # THE BOUNDARY IS PINNED BEFORE THIS CALL, and the ordering is the whole point. An
     # independent review traced the first version: this case ran while no boundary existed,
@@ -3938,6 +3939,7 @@ def test_a_disqualified_locator_survives_an_unreadable_boundary(db, tmp_path, mo
     ]
     assert non_boundary, "no non-boundary layer is declared, so this case cannot be driven"
     layer = non_boundary[0]
+    assert layer == "commit_search_union", non_boundary
 
     def _boom(*a, **k):
         raise RuntimeError("boundary unreadable")
