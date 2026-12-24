@@ -114,6 +114,10 @@ _CONTAINER_ENV = (
 
 _MAX_FIELD = 2000
 _STDERR_TAIL = 3500
+_MAX_STDOUT_LINE = 256 * 1024
+_MAX_STDOUT_CHARS = 4 * 1024 * 1024
+_MAX_STDOUT_LINES = 10_000
+_STDOUT_QUEUE_LINES = 16
 _EXIT_WAIT_S = 10.0
 # What a line that is not JSON parses to, so the reader can tell it from any value the provider could have sent.
 _UNREADABLE = object()
@@ -325,21 +329,34 @@ class ClaudeCodeAdapter:
         if container is not None:
             policy = _ContainerPathPolicy(policy, spec.workspace)
 
-        lines: queue.Queue[str | None] = queue.Queue()
+        lines: queue.Queue[str | None] = queue.Queue(maxsize=_STDOUT_QUEUE_LINES)
+        consumer_done = threading.Event()
+        output_overflow = threading.Event()
         stderr_tail: list[str] = []
+
+        def offer(line: str | None) -> None:
+            while not consumer_done.is_set():
+                try:
+                    lines.put(line, timeout=0.1)
+                    return
+                except queue.Full:
+                    continue
 
         def pump_stdout() -> None:
             assert proc.stdout is not None
-            for line in proc.stdout:
-                lines.put(line.rstrip("\r\n"))
-            lines.put(None)
+            while line := proc.stdout.readline(_MAX_STDOUT_LINE + 1):
+                if len(line) > _MAX_STDOUT_LINE or (
+                    len(line) == _MAX_STDOUT_LINE and not line.endswith("\n")
+                ):
+                    output_overflow.set()
+                    break
+                offer(line.rstrip("\r\n"))
+            offer(None)
 
         def pump_stderr() -> None:
             assert proc.stderr is not None
-            for line in proc.stderr:
-                stderr_tail.append(line)
-                if sum(len(s) for s in stderr_tail) > _STDERR_TAIL * 2:
-                    del stderr_tail[: len(stderr_tail) // 2]
+            while chunk := proc.stderr.readline(4096):
+                stderr_tail[:] = [("".join(stderr_tail) + chunk)[-_STDERR_TAIL:]]
 
         pumps = [
             threading.Thread(target=pump_stdout, daemon=True),
@@ -372,6 +389,7 @@ class ClaudeCodeAdapter:
             outcome.detail = "the provider process closed its input before the task was sent"
         ended = False
         aborted = False
+        stdout_chars = 0
         try:
             while stop is None:
                 remaining = deadline - time.monotonic()
@@ -386,11 +404,18 @@ class ClaudeCodeAdapter:
                 if line is None:
                     stop = "process_failed"
                     outcome.detail = (
-                        "the provider process closed its output before the end of the turn"
+                        "provider output exceeded the per-line limit"
+                        if output_overflow.is_set()
+                        else "the provider process closed its output before the end of the turn"
                     )
                     break
                 if not line.strip():
                     continue
+                stdout_chars += len(line)
+                if stdout_chars > _MAX_STDOUT_CHARS or len(outcome.raw_lines) >= _MAX_STDOUT_LINES:
+                    stop = "process_failed"
+                    outcome.detail = "provider output exceeded the capture limit"
+                    break
                 outcome.raw_lines.append(line)
                 index = len(outcome.raw_lines) - 1
                 reason = self._handle_line(line, index, outcome, policy, emit, send, stop_check)
@@ -403,6 +428,7 @@ class ClaudeCodeAdapter:
             aborted = True
             raise
         finally:
+            consumer_done.set()
             if stop is not None or not ended:
                 kill_tree(proc)
             else:
@@ -420,6 +446,9 @@ class ClaudeCodeAdapter:
                 outcome.exit_code = None
             for pump in pumps:
                 pump.join(timeout=2)
+            if ended and output_overflow.is_set():
+                stop = "process_failed"
+                outcome.detail = "provider output exceeded the per-line limit"
             for stream in (proc.stdin, proc.stdout, proc.stderr):
                 with contextlib.suppress(
                     OSError, ValueError, AttributeError

@@ -468,6 +468,31 @@ def test_event_normalization_keeps_every_line_and_never_drops_an_unknown_one(
     assert all(outcome.raw_lines[e.raw_index] for e in outcome.events if e.raw_index is not None)
 
 
+def test_oversized_provider_output_fails_before_it_enters_the_record(tmp_path: Path, ws: Path):
+    _, outcome = run_scenario(
+        tmp_path,
+        ws,
+        {"steps": [{"raw": "x" * (256 * 1024 + 1)}, {"result": {}}]},
+    )
+    assert outcome.stop_reason == "process_failed"
+    assert "per-line limit" in outcome.detail
+    assert all(len(line) <= 256 * 1024 for line in outcome.raw_lines)
+
+
+def test_cumulative_provider_output_has_a_finite_capture_budget(
+    tmp_path: Path, ws: Path, monkeypatch
+):
+    monkeypatch.setattr("core.verified_runs.providers.claude_code._MAX_STDOUT_CHARS", 10_000)
+    _, outcome = run_scenario(
+        tmp_path,
+        ws,
+        {"steps": [{"raw": "x" * 2_000} for _ in range(6)] + [{"result": {}}]},
+    )
+    assert outcome.stop_reason == "process_failed"
+    assert "capture limit" in outcome.detail
+    assert sum(len(line) for line in outcome.raw_lines) <= 10_000
+
+
 def test_usage_report_records_what_the_provider_reported_and_none_for_what_it_did_not(
     tmp_path: Path, ws: Path
 ):

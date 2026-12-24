@@ -16,8 +16,14 @@ The Windows live probes in
 test-code and provider-process boundaries. The managed Claude Code adapter now
 copies ordinary workspace files into a disposable provider container with no
 host mount, runs the CLI there, and imports validated regular files after it
-exits. The provider image is pinned to Claude Code 2.1.331. Docker and the image
-are trusted prerequisites; the run fails closed if the boundary cannot start.
+exits. The default provider recipe pins Claude Code 2.1.331. Studio rebuilds a
+locally tagged default image unless its recipe label matches the shipped recipe;
+this detects a stale tag, while the local Docker image store remains a trusted
+prerequisite. The run fails closed if the boundary cannot start or cleanup
+cannot be confirmed.
+Provider stdout capture is capped at 4 MiB, 10,000 lines, and 256 KiB per
+line; exceeding a cap stops the run. Stderr retains only its final 3,500
+characters for diagnostics.
 
 The receipt signer in `core/verified_runs/receipts.py` binds a payload digest to
 an exact work order and commit. Its key is stored outside the run workspace.

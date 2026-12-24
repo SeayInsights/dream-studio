@@ -6,6 +6,7 @@ untrusted archive content and is validated before it reaches the run clone.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -24,6 +25,7 @@ from core.verified_runs.protected_checks import IsolationUnavailable, _docker
 from core.verified_runs.providers.base import _is_device_name
 
 DEFAULT_PROVIDER_IMAGE = "dream-studio/claude-provider:2.1.331"
+_RECIPE_LABEL = "org.dream-studio.provider-recipe-sha256"
 _ID = re.compile(r"^[a-f0-9]{12,64}$")
 _IMAGE_ID = re.compile(r"^sha256:[a-f0-9]{64}$")
 _LOG = logging.getLogger(__name__)
@@ -39,20 +41,21 @@ def ensure_provider_image(image: str) -> None:
     if image != DEFAULT_PROVIDER_IMAGE:
         _docker("image", "inspect", image)
         return
-    image_missing = False
-    try:
-        _docker("image", "inspect", image)
-    except IsolationUnavailable:
-        image_missing = True
-    if not image_missing:
-        return
     try:
         dockerfile = Path(__file__).with_name("Dockerfile.provider").read_text(encoding="utf-8")
     except OSError as exc:
         raise IsolationUnavailable(f"provider image recipe could not be read: {exc}") from exc
+    recipe_hash = hashlib.sha256(dockerfile.encode("utf-8")).hexdigest()
+    try:
+        details = _docker("image", "inspect", "--format", "{{json .Config.Labels}}", image).stdout
+        labels = json.loads(details)
+        if isinstance(labels, dict) and labels.get(_RECIPE_LABEL) == recipe_hash:
+            return
+    except (IsolationUnavailable, TypeError, ValueError):
+        pass
     try:
         built = subprocess.run(
-            ["docker", "build", "-t", image, "-"],
+            ["docker", "build", "--label", f"{_RECIPE_LABEL}={recipe_hash}", "-t", image, "-"],
             input=dockerfile,
             capture_output=True,
             text=True,
@@ -325,6 +328,7 @@ class ProviderContainer:
         return self.process
 
     def finish(self, *, import_files: bool) -> None:
+        cleanup_failures: list[str] = []
         try:
             if import_files and self.container and _ID.fullmatch(self.container):
                 try:
@@ -352,6 +356,7 @@ class ProviderContainer:
                         _docker("rm", "--force", ident)
                     except IsolationUnavailable as exc:
                         _LOG.warning("provider container cleanup failed: %s", exc)
+                        cleanup_failures.append(field)
                     else:
                         setattr(self, field, "")
             if self.snapshot_image and _IMAGE_ID.fullmatch(self.snapshot_image):
@@ -359,5 +364,10 @@ class ProviderContainer:
                     _docker("image", "rm", self.snapshot_image)
                 except IsolationUnavailable as exc:
                     _LOG.warning("provider image cleanup failed: %s", exc)
+                    cleanup_failures.append("snapshot_image")
                 else:
                     self.snapshot_image = ""
+            if cleanup_failures:
+                raise IsolationUnavailable(
+                    "provider cleanup could not be confirmed: " + ", ".join(cleanup_failures)
+                )
