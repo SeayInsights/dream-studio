@@ -15,14 +15,20 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Sequence
 
 from core.verified_runs.isolation import _git_env
 from core.verified_runs.proc import run_bounded
-from core.verified_runs.protected_checks import DEFAULT_IMAGE, IsolationUnavailable, run_isolated
+from core.verified_runs.protected_checks import (
+    DEFAULT_IMAGE,
+    IsolationUnavailable,
+    run_isolated,
+)
 from core.verified_runs.providers.base import PROVIDER_ENV
 
 ENV_NAMES = (
@@ -92,6 +98,66 @@ def pytest_argv(*nodes: str) -> list[str]:
     return [sys.executable, "-m", "pytest", *nodes, "-q", "-p", "no:cacheprovider"]
 
 
+# A file whose bytes decide what pytest collects or how it exits. A change to one of these is a change to the
+# scorer, so the candidate's copy is not what the check runs.
+_SCORER_LEAVES = frozenset({"conftest.py", "pytest.ini", "tox.ini", "pytest.py"})
+
+
+def _pytest_section(text: str) -> str:
+    """The pytest configuration sections of a setup.cfg or pyproject.toml, or empty."""
+    kept: list[str] = []
+    keeping = False
+    for line in text.splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            keeping = stripped.startswith("[tool.pytest") or stripped in {
+                "[pytest]",
+                "[tool:pytest]",
+            }
+        if keeping:
+            kept.append(line)
+    return "".join(kept)
+
+
+def changed_scorer_paths(workspace: Path, base_commit: str, head: str) -> list[str]:
+    """Paths whose scorer bytes differ between ``base_commit`` and ``head``.
+
+    ``conftest.py``, ``pytest.ini``, ``tox.ini`` and a ``pytest.py`` module count on any change. ``pyproject.toml``
+    and ``setup.cfg`` count only when their pytest section differs, so an unrelated project-metadata edit is not a
+    scorer edit.
+    """
+    listed = _git(workspace, "diff", "--name-only", "--no-renames", "-z", base_commit, head)
+    names = [name for name in listed.split("\0") if name]
+    chosen: list[str] = []
+    for name in names:
+        leaf = name.replace("\\", "/").rsplit("/", 1)[-1]
+        if leaf in _SCORER_LEAVES:
+            chosen.append(name)
+            continue
+        if leaf not in {"pyproject.toml", "setup.cfg"}:
+            continue
+        base_blob = _blob(workspace, f"{base_commit}:{name}")
+        head_blob = _blob(workspace, f"{head}:{name}")
+        base_text = base_blob.decode("utf-8", "replace") if base_blob is not None else ""
+        head_text = head_blob.decode("utf-8", "replace") if head_blob is not None else ""
+        if _pytest_section(base_text) != _pytest_section(head_text):
+            chosen.append(name)
+    return chosen
+
+
+def _blob(workspace: Path, spec: str) -> bytes | None:
+    done = subprocess.run(
+        ["git", "show", spec],
+        cwd=str(workspace),
+        capture_output=True,
+        env=_git_env(),
+        check=False,
+    )
+    if done.returncode != 0:
+        return None
+    return done.stdout
+
+
 def _git(ws: Path, *args: str) -> str:
     done = subprocess.run(
         ["git", *args],
@@ -127,46 +193,15 @@ def not_run_payload(
     }
 
 
-def run_check(
-    workspace: Path,
-    argv: Sequence[str],
-    check_id: str,
+def _judge(
+    ran: Any,
+    modified: list[str],
+    after_tree: str,
     tree_hash: str,
-    covers: Sequence[str] = (),
-    purpose: str = "",
-    timeout_s: float = 300.0,
-    extra_env: dict[str, str] | None = None,
-    isolated: bool = False,
-    check_image: str | None = None,
-    extra_files: dict[Path, str] | None = None,
-) -> dict[str, Any]:
-    """Run ``argv`` in ``workspace`` and return the payload of a ``check`` evidence entry."""
-    actual = _git(workspace, "rev-parse", "HEAD^{tree}")
-    if actual != tree_hash:
-        raise CheckError(
-            f"the workspace is at tree {actual}, not the captured tree {tree_hash}; nothing was run"
-        )
-    env = {name: os.environ[name] for name in ENV_NAMES if name in os.environ}
-    env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", PROVIDER_ENV: "1"})
-    env.update(extra_env or {})
-    try:
-        ran = (
-            run_isolated(
-                workspace,
-                argv,
-                image=check_image or DEFAULT_IMAGE,
-                timeout_s=timeout_s,
-                extra_files=extra_files,
-            )
-            if isolated
-            else run_bounded(argv, workspace, env, timeout_s)
-        )
-    except (OSError, IsolationUnavailable) as exc:
-        # The command does not exist or cannot be started (a missing program, or a .cmd shim with no shell). That is a
-        # check that did not run, which the caller records as a failed check; it is not a crash of the whole run.
-        raise CheckError(f"the command could not be started: {exc}") from exc
-    modified = [n for n in _git(workspace, "diff", "--name-only", "HEAD").splitlines() if n]
-    after = _git(workspace, "rev-parse", "HEAD^{tree}")
+    timeout_s: float,
+    argv: Sequence[str],
+) -> tuple[bool, list[str]]:
+    """Whether this execution is a pass, and the notes that say why it is not."""
     notes: list[str] = []
     passed = ran.exit_code == 0 and not ran.timed_out
     if ran.timed_out:
@@ -177,10 +212,10 @@ def run_check(
             "the command changed tracked files of the tree it was checking: "
             + ", ".join(modified[:5])
         )
-    if after != tree_hash:
+    if after_tree != tree_hash:
         passed = False
         notes.append(
-            f"the command moved the workspace to tree {after}; the result is not for the captured tree"
+            f"the command moved the workspace to tree {after_tree}; the result is not for the captured tree"
         )
     if runs_pytest(argv):
         if ran.exit_code == 5 or "no tests ran" in ran.output_tail:
@@ -203,6 +238,200 @@ def run_check(
                 notes.append(
                     "pytest exited 0 but its own summary reports failures or errors; something changed its exit code"
                 )
+    return passed, notes
+
+
+def _overlay_base_scorer(
+    copy: Path, base_commit: str, paths: Sequence[str]
+) -> dict[str, bytes | None]:
+    """Write the base blob of each scorer path into ``copy``. A path absent at the base is removed."""
+    written: dict[str, bytes | None] = {}
+    for name in paths:
+        blob = _blob(copy, f"{base_commit}:{name}")
+        dest = copy / name
+        if blob is None:
+            if dest.is_file():
+                dest.unlink()
+            written[name] = None
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(blob)
+        written[name] = blob
+    return written
+
+
+def _command_edits(copy: Path, written: dict[str, bytes | None]) -> list[str]:
+    """Tracked changes other than the scorer files this harness just restored."""
+    names = [name for name in _git(copy, "diff", "--name-only", "-z", "HEAD").split("\0") if name]
+    edits = [name for name in names if name not in written]
+    for name, blob in written.items():
+        dest = copy / name
+        current = dest.read_bytes() if dest.is_file() else None
+        if current != blob:
+            edits.append(name)
+    others = _git(copy, "ls-files", "--others", "--exclude-standard", "-z")
+    edits.extend(name for name in others.split("\0") if name)
+    return edits
+
+
+def _run_on_base_scorer(
+    workspace: Path,
+    argv: Sequence[str],
+    check_id: str,
+    tree_hash: str,
+    covers: Sequence[str],
+    purpose: str,
+    timeout_s: float,
+    extra_env: dict[str, str] | None,
+    base_commit: str,
+    paths: Sequence[str],
+    isolated: bool,
+    check_image: str | None,
+    extra_files: dict[Path, str] | None,
+) -> dict[str, Any]:
+    """Run ``argv`` in a copy of the captured tree whose scorer files are the base blobs.
+
+    The candidate's conftest, pytest config and pytest module are not executed. The payload stays bound to the
+    captured tree and names the files taken from the base. Container isolation, when requested, applies to the copy.
+    """
+    parent = Path(tempfile.mkdtemp(prefix="studio-scorer-"))
+    copy = parent / "tree"
+    try:
+        cloned = subprocess.run(
+            [
+                "git",
+                "clone",
+                "--local",
+                "--no-hardlinks",
+                "-q",
+                str(workspace),
+                str(copy),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=_git_env(),
+            check=False,
+        )
+        if cloned.returncode != 0:
+            detail = (cloned.stderr or cloned.stdout or "git clone failed").strip()
+            raise CheckError(f"the base scorer could not be prepared: {detail}")
+        written = _overlay_base_scorer(copy, base_commit, paths)
+        env = {name: os.environ[name] for name in ENV_NAMES if name in os.environ}
+        env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", PROVIDER_ENV: "1"})
+        env.update(extra_env or {})
+        try:
+            ran = (
+                run_isolated(
+                    copy,
+                    argv,
+                    image=check_image or DEFAULT_IMAGE,
+                    timeout_s=timeout_s,
+                    extra_files=extra_files,
+                )
+                if isolated
+                else run_bounded(argv, copy, env, timeout_s)
+            )
+        except (OSError, IsolationUnavailable) as exc:
+            raise CheckError(f"the command could not be started: {exc}") from exc
+        modified = _command_edits(copy, written)
+        after = _git(copy, "rev-parse", "HEAD^{tree}")
+        passed, notes = _judge(ran, modified, after, tree_hash, timeout_s, argv)
+        shown = ", ".join(paths[:5])
+        notes.insert(
+            0,
+            "the candidate changed the scorer ("
+            + shown
+            + f"); this result used those files as they were at {base_commit[:12]}",
+        )
+        return {
+            "check_id": check_id,
+            "argv": list(argv),
+            "purpose": purpose,
+            "covers": list(covers),
+            "tree_hash": tree_hash,
+            "exit_code": ran.exit_code,
+            "passed": passed,
+            "timed_out": ran.timed_out,
+            "duration_s": ran.duration_s,
+            "output_tail": ran.output_tail,
+            "output_chars": ran.output_chars,
+            "tree_modified": modified,
+            "notes": notes,
+            "isolation": ran.isolation if isolated else "none",
+            "scorer_from": base_commit,
+            "scorer_paths": list(paths),
+        }
+    finally:
+        shutil.rmtree(parent, ignore_errors=True)
+
+
+def run_check(
+    workspace: Path,
+    argv: Sequence[str],
+    check_id: str,
+    tree_hash: str,
+    covers: Sequence[str] = (),
+    purpose: str = "",
+    timeout_s: float = 300.0,
+    extra_env: dict[str, str] | None = None,
+    isolated: bool = False,
+    check_image: str | None = None,
+    extra_files: dict[Path, str] | None = None,
+    base_commit: str | None = None,
+) -> dict[str, Any]:
+    """Run ``argv`` in ``workspace`` and return the payload of a ``check`` evidence entry.
+
+    When ``base_commit`` is set and the captured tree changed a scorer file, the command runs in a copy that has
+    the base bytes of those files. The candidate's copy is not the proof.
+    """
+    actual = _git(workspace, "rev-parse", "HEAD^{tree}")
+    if actual != tree_hash:
+        raise CheckError(
+            f"the workspace is at tree {actual}, not the captured tree {tree_hash}; nothing was run"
+        )
+    if base_commit and runs_pytest(argv):
+        head = _git(workspace, "rev-parse", "HEAD")
+        paths = changed_scorer_paths(workspace, base_commit, head)
+        if paths:
+            return _run_on_base_scorer(
+                workspace,
+                argv,
+                check_id,
+                tree_hash,
+                covers,
+                purpose,
+                timeout_s,
+                extra_env,
+                base_commit,
+                paths,
+                isolated,
+                check_image,
+                extra_files,
+            )
+    env = {name: os.environ[name] for name in ENV_NAMES if name in os.environ}
+    env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", PROVIDER_ENV: "1"})
+    env.update(extra_env or {})
+    try:
+        ran = (
+            run_isolated(
+                workspace,
+                argv,
+                image=check_image or DEFAULT_IMAGE,
+                timeout_s=timeout_s,
+                extra_files=extra_files,
+            )
+            if isolated
+            else run_bounded(argv, workspace, env, timeout_s)
+        )
+    except (OSError, IsolationUnavailable) as exc:
+        # The command does not exist or cannot be started (a missing program, or a .cmd shim with no shell). That is a
+        # check that did not run, which the caller records as a failed check; it is not a crash of the whole run.
+        raise CheckError(f"the command could not be started: {exc}") from exc
+    modified = [n for n in _git(workspace, "diff", "--name-only", "HEAD").splitlines() if n]
+    after = _git(workspace, "rev-parse", "HEAD^{tree}")
+    passed, notes = _judge(ran, modified, after, tree_hash, timeout_s, argv)
     return {
         "check_id": check_id,
         "argv": list(argv),
