@@ -231,6 +231,11 @@ def _find_migration_files(source_root: Path, git_diff: str) -> list[Path]:
 # failure this milestone exists to remove -- so the reader is told which one they have.
 EVIDENCE_LAYERS: tuple[tuple[str, str], ...] = (
     (
+        "recorded_boundary_with_tree_context",
+        "the recorded delivery boundary is the attribution source; a clean branch's"
+        " net comparison with its remote default branch is supplemental current-tree context",
+    ),
+    (
         "recorded_delivery_boundary",
         "the work order's stamped delivery boundary -- its commit range, else the "
         "boundary-scoped working tree, else the current contents of its boundary files "
@@ -252,6 +257,58 @@ EVIDENCE_LAYERS: tuple[tuple[str, str], ...] = (
 )
 
 _EVIDENCE_LAYER_NOTES = dict(EVIDENCE_LAYERS)
+
+
+def final_branch_tree_diff(*, repo_root: Path) -> tuple[str | None, str | None]:
+    """Return a supplemental current-tree comparison when Git can read it.
+
+    Commit-by-commit evidence includes changes later reverted by a merge. The
+    net comparison shows which paths differ from the current default branch,
+    but cannot alone establish work-order attribution: that ref may move before
+    or after the work-order start. The caller must keep the recorded boundary.
+    """
+
+    def git(*args: str) -> subprocess.CompletedProcess[str] | None:
+        try:
+            return subprocess.run(
+                ["git", *args],
+                cwd=str(repo_root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    default = git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+    if default is None or default.returncode != 0:
+        return None, "remote default branch unavailable"
+    default_ref = default.stdout.strip()
+    if not default_ref.startswith("refs/remotes/origin/"):
+        return None, "remote default branch is invalid"
+    ancestor = git("merge-base", "--is-ancestor", default_ref, "HEAD")
+    if ancestor is None or ancestor.returncode != 0:
+        return None, "remote default branch is not an ancestor of HEAD"
+    status = git("status", "--porcelain")
+    if status is None or status.returncode != 0 or status.stdout.strip():
+        return None, "working tree is not clean or could not be read"
+
+    # Keep this context compact: falsification has a 60K input budget, and a
+    # full tree diff placed before the primary boundary could consume all of it.
+    diff = git("diff", "--name-status", f"{default_ref}..HEAD")
+    if diff is None or diff.returncode != 0:
+        return None, "final branch tree could not be read"
+    manifest = diff.stdout.strip() or "(no paths differ from the remote default branch)"
+    truncated = len(manifest) > 12_000
+    if truncated:
+        manifest = manifest[:12_000].rsplit("\n", 1)[0] + "\n(manifest truncated)"
+    return (
+        f"=== final branch tree changed paths {default_ref}..HEAD ===\n" f"{manifest}\n",
+        "supplemental current-tree comparison; branch base is not work-order scope"
+        + ("; path manifest truncated" if truncated else ""),
+    )
 
 
 def evidence_layer_note(layer: str) -> str:

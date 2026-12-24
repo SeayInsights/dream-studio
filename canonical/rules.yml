@@ -1707,3 +1707,21 @@ rules:
       that names an authority-selecting or unreviewed path-shaped argument, takes **kwargs or
       a parameter its schema does not advertise, or leaves an object open, and its own
       checker is run over deliberately bad tools so it cannot stop checking unnoticed.
+  - id: a-work-order-reviews-its-bound-checkout
+    statement: >
+      A work order bound to a Git checkout records that checkout and an explicit commit
+      range. Start, review, executable checks, and close use the same checkout after
+      validating that it still belongs to the registered repository. A missing or
+      repointed checkout cannot fall back to the registered or Studio checkout and
+      cannot certify the work. A correction of an existing boundary records the
+      previous boundary, the replacement commits, and the reason.
+    source: core/work_orders/project_roots.py
+    enforced_by:
+      - tests/unit/test_delivery_boundary.py::test_checkout_binding_uses_the_worktree_for_boundaries_and_checks
+      - tests/unit/test_delivery_boundary.py::test_checkout_binding_rejects_another_repository_and_missing_worktree
+      - tests/unit/test_delivery_boundary.py::test_start_from_a_linked_checkout_records_that_checkout
+      - tests/unit/test_delivery_boundary.py::test_bound_work_order_survives_a_lost_boundary_by_refusing_review
+      - tests/unit/test_delivery_boundary.py::test_bound_checkout_rejects_unrelated_head_and_empty_repaired_range
+      - tests/unit/test_delivery_boundary.py::test_bound_start_write_failure_keeps_work_order_created
+      - tests/unit/test_delivery_boundary.py::test_checkout_correction_and_end_stamp_serialize
+      - tests/unit/test_delivery_boundary.py::test_marker_repair_preserves_an_existing_review_verdict

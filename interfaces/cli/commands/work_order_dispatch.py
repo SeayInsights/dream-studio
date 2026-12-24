@@ -85,6 +85,21 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     wo_start = work_order_sub.add_parser("start", help="Start a work order and write context")
     wo_start.add_argument("work_order_id", help="Work order UUID")
     wo_start.add_argument(
+        "--checkout",
+        default=None,
+        help="Bind this work order to a checkout of its registered Git repository",
+    )
+    wo_bind = work_order_sub.add_parser(
+        "bind-checkout", help="Correct an open work order's checkout and recorded commit range"
+    )
+    wo_bind.add_argument("work_order_id", help="Work order UUID")
+    wo_bind.add_argument("--checkout", required=True, help="Git checkout root containing the work")
+    wo_bind.add_argument("--base", required=True, help="Full SHA before this work order's changes")
+    wo_bind.add_argument(
+        "--end", default=None, help="Full SHA at the end of the work (current HEAD)"
+    )
+    wo_bind.add_argument("--reason", required=True, help="Why the recorded boundary is corrected")
+    wo_start.add_argument(
         "--planning-root",
         default=None,
         help="Override .planning/ directory (default: <cwd>/.planning)",
@@ -631,6 +646,19 @@ def dispatch(
             planning_root=planning_root,
             in_sequence=getattr(args, "in_sequence", False),
             accept_structure=getattr(args, "accept_structure", None),
+            checkout_root=Path(args.checkout) if args.checkout else None,
+        )
+    if args.work_order_command == "bind-checkout":
+        from interfaces.cli.commands.work_order_lifecycle import _work_order_bind_checkout
+
+        return _work_order_bind_checkout(
+            work_order_id=args.work_order_id,
+            checkout=Path(args.checkout),
+            base_commit=args.base,
+            end_commit=args.end,
+            reason=args.reason,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
         )
     if args.work_order_command == "create":
         return _work_order_create(

@@ -82,11 +82,13 @@ class Attribution:
         return self.narrowed and not self.own_evidence
 
 
-def _commits_in(expr: str, repo_root: Path) -> list[str]:
-    """Full SHAs in ``expr``, newest first. Empty on any git failure."""
+def _commits_in(
+    expr: str, repo_root: Path, *, first_parent: bool = False, strict: bool = False
+) -> list[str]:
+    """Full SHAs in ``expr``, newest first; strict callers refuse Git errors."""
     try:
         proc = subprocess.run(
-            ["git", "log", "--format=%H", expr],
+            ["git", "log", *(["--first-parent"] if first_parent else []), "--format=%H", expr],
             cwd=str(repo_root),
             capture_output=True,
             text=True,
@@ -94,11 +96,20 @@ def _commits_in(expr: str, repo_root: Path) -> list[str]:
             errors="replace",
             timeout=_GIT_TIMEOUT,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        if strict:
+            raise CommitOwnershipNotRecorded("git commit enumeration could not run") from exc
         return []
     if proc.returncode != 0:
+        if strict:
+            raise CommitOwnershipNotRecorded("git commit enumeration failed")
         return []
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def _first_parent_commits_in(expr: str, repo_root: Path) -> list[str]:
+    """Commits made on the checkout's lineage, excluding an absorbed branch's history."""
+    return _commits_in(expr, repo_root, first_parent=True, strict=True)
 
 
 def _subject(sha: str, repo_root: Path) -> str:
@@ -247,7 +258,12 @@ def record_commit_ownership(
     if not start:
         return []
 
-    fresh = [sha for sha in reversed(_commits_in(f"{start}..HEAD", repo_root)) if sha not in known]
+    other_owners = _ownership_index(db_path, work_order_id, strict=True)
+    fresh = [
+        sha
+        for sha in reversed(_first_parent_commits_in(f"{start}..HEAD", repo_root))
+        if sha not in known and sha not in other_owners
+    ]
     if not fresh:
         return []
 
@@ -280,14 +296,18 @@ def record_commit_ownership(
     return fresh
 
 
-def _ownership_index(db_path: Path, exclude: str) -> dict[str, str]:
+def _ownership_index(db_path: Path, exclude: str, *, strict: bool = False) -> dict[str, str]:
     """``{sha: work_order_id}`` from every OTHER work order's recorded ownership."""
     import sqlite3
 
     index: dict[str, str] = {}
     try:
         conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    except sqlite3.Error:
+    except sqlite3.Error as exc:
+        if strict:
+            raise CommitOwnershipNotRecorded(
+                "other work order ownership could not be read"
+            ) from exc
         return index
     try:
         rows = conn.execute(
@@ -295,21 +315,42 @@ def _ownership_index(db_path: Path, exclude: str) -> dict[str, str]:
             " WHERE instance_key = ?",
             (OWNERSHIP_KEY,),
         ).fetchall()
-    except sqlite3.Error:
+    except sqlite3.Error as exc:
+        if strict:
+            raise CommitOwnershipNotRecorded(
+                "other work order ownership could not be read"
+            ) from exc
         return index
     finally:
         conn.close()
 
     for wo_id, raw in rows:
-        if wo_id == exclude or not raw:
+        if wo_id == exclude:
+            continue
+        if not raw:
+            if strict:
+                raise CommitOwnershipNotRecorded(
+                    f"other work order ownership is unreadable for {wo_id}"
+                )
             continue
         try:
             payload = json.loads(raw)
-            if isinstance(payload.get("content"), str):
+            if isinstance(payload, dict) and isinstance(payload.get("content"), str):
                 payload = json.loads(payload["content"])
         except (TypeError, ValueError):
+            if strict:
+                raise CommitOwnershipNotRecorded(
+                    f"other work order ownership is unreadable for {wo_id}"
+                )
             continue
-        for sha in payload.get("commits") or []:
+        commits = payload.get("commits") if isinstance(payload, dict) else None
+        if not isinstance(commits, list) or any(not isinstance(sha, str) for sha in commits):
+            if strict:
+                raise CommitOwnershipNotRecorded(
+                    f"other work order ownership is unreadable for {wo_id}"
+                )
+            continue
+        for sha in commits:
             if isinstance(sha, str):
                 index.setdefault(sha, wo_id)
     return index
@@ -423,7 +464,7 @@ def attribute_range(
     work orders have overlapping windows, so subtracting on them drops commits that really
     do belong here -- measured, two of them, on the range this work order exists for.
     """
-    all_commits = _commits_in(expr, repo_root)
+    all_commits = _commits_in(expr, repo_root, strict=True)
     if not all_commits:
         return Attribution(own=[], note="")
 
@@ -448,7 +489,7 @@ def attribute_range(
                 f"over them cannot be applied."
             )
     owners, _unmappable_neighbours = _squash_aware_index(
-        _ownership_index(db_path, work_order_id), in_range, repo_root
+        _ownership_index(db_path, work_order_id, strict=True), in_range, repo_root
     )
     # ONLY THE ONES THAT COULD BE HERE. An unmappable sha's content might sit inside the
     # range under a commit whose message does not name it -- that is why the caveat exists.
