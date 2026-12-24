@@ -592,9 +592,9 @@ core/work_orders/verify_git.py|284|falsy-return
 core/work_orders/verify_graders.py|160|bare-except-pass
 core/work_orders/verify_graders.py|167|bare-except-pass
 core/work_orders/verify_graders.py|247|bare-except-pass
-core/work_orders/verify_main.py|418|falsy-return
-core/work_orders/verify_main.py|424|falsy-return
-core/work_orders/verify_main.py|734|bare-except-pass
+core/work_orders/verify_main.py|423|falsy-return
+core/work_orders/verify_main.py|429|falsy-return
+core/work_orders/verify_main.py|739|bare-except-pass
 core/work_orders/verify_persist.py|112|bare-except-pass
 core/work_orders/verify_persist.py|205|bare-except-pass
 core/work_orders/verify_persist.py|47|bare-except-pass
