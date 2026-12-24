@@ -293,7 +293,8 @@ def _describe_graded_range(
         # "why is there no number here" is how a reader learns to check only one of them.
         if evidence_layer == "recorded_boundary_with_tree_context":
             _undetermined(
-                "the boundary was read as primary attribution alongside supplemental"
+                f"the locator used {evidence_layer!r}; the boundary was read as primary"
+                " attribution alongside supplemental"
                 " current-tree context; its distance alone does not describe the full"
                 " graded input"
             )
@@ -1367,7 +1368,7 @@ def verify_work_order(
             # WO-MULTIROOT-REVIEW tasks 5-6: the rulebook this verdict used, named.
             "rules_provenance": _rules_provenance,
             # WO-MULTIROOT-REVIEW task 7: WHICH rung answered, and what that rung means.
-            # certification_basis has two values for four rungs, so it cannot tell a diff
+            # certification_basis has two values for five rungs, so it cannot tell a diff
             # from the current contents of some files -- very different strengths.
             "evidence_layer": _evidence_layer,
             "evidence_layer_note": evidence_layer_note(_evidence_layer),
