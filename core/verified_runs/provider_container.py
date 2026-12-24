@@ -51,8 +51,12 @@ def ensure_provider_image(image: str) -> None:
         labels = json.loads(details)
         if isinstance(labels, dict) and labels.get(_RECIPE_LABEL) == recipe_hash:
             return
-    except (IsolationUnavailable, TypeError, ValueError):
-        pass
+    except (IsolationUnavailable, TypeError, ValueError) as exc:
+        _LOG.info(
+            "provider image %s has no usable recipe label (%s); rebuilding from the shipped recipe",
+            image,
+            exc,
+        )
     try:
         built = subprocess.run(
             ["docker", "build", "--label", f"{_RECIPE_LABEL}={recipe_hash}", "-t", image, "-"],
