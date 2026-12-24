@@ -41,8 +41,11 @@ also blocks verification and close until the binding is repaired.
 A failed review verdict can be followed by a checkout correction: Studio archives that
 failed verdict and keeps it blocking until a fresh review replaces it. A passing verdict
 can be superseded only when the work order is in `ci_issues`, the checkout and base are
-unchanged, and the new end descends from the reviewed end. Studio archives the prior
-verdict and records a failing placeholder so a fresh review is required. An unreadable
+unchanged, and the new end descends from the reviewed end. If the recorded end is not
+even a descendant of its own base, Studio permits a same-checkout correction in
+`ci_issues` after a prior verdict; a valid divergent end remains blocked. Studio
+archives the prior verdict and records a failing placeholder so a fresh review is
+required. An unreadable
 verdict cannot be rebound. If commits were already attributed to the old
 checkout, Studio archives that list and records the commits in the corrected range.
 
