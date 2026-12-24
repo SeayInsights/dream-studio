@@ -27,8 +27,27 @@ from core.verified_runs.providers.base import (
     run_mediated,
 )
 from core.verified_runs.providers.claude_code import ENV_ALLOW, ClaudeCodeAdapter
+from core.verified_runs.protected_checks import IsolationUnavailable
 
 FAKE = Path(__file__).resolve().parents[1] / "fixtures" / "verified_runs" / "fake_claude.py"
+
+
+def test_managed_claude_fails_closed_when_provider_container_cannot_start(tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setattr(
+        "core.verified_runs.providers.claude_code.ProviderContainer.start",
+        lambda self: (_ for _ in ()).throw(IsolationUnavailable("Docker unavailable")),
+    )
+    monkeypatch.setattr(
+        "core.verified_runs.providers.claude_code.subprocess.Popen",
+        lambda *args, **kwargs: pytest.fail("host provider launch must not be attempted"),
+    )
+    outcome = run_mediated(
+        ClaudeCodeAdapter(), RunSpec("task", workspace), WorkspacePolicy(workspace)
+    )
+    assert outcome.stop_reason == "process_failed"
+    assert "Docker unavailable" in outcome.detail
 
 
 @pytest.fixture
@@ -46,7 +65,9 @@ def run_scenario(
     scenario.setdefault("argv_out", str(tmp_path / "argv.json"))
     scenario.setdefault("prompt_out", str(tmp_path / "prompt.json"))
     scenario_file.write_text(json.dumps(scenario), encoding="utf-8")
-    adapter = ClaudeCodeAdapter(executable=(sys.executable, str(FAKE), str(scenario_file)))
+    adapter = ClaudeCodeAdapter(
+        executable=(sys.executable, str(FAKE), str(scenario_file)), host_fixture=True
+    )
     spec = RunSpec(prompt="add a function", workspace=ws, timeout_s=timeout_s, **spec_kw)
     outcome = run_mediated(adapter, spec, policy or WorkspacePolicy(ws))
     return adapter, outcome
@@ -447,6 +468,55 @@ def test_event_normalization_keeps_every_line_and_never_drops_an_unknown_one(
     assert all(outcome.raw_lines[e.raw_index] for e in outcome.events if e.raw_index is not None)
 
 
+def test_oversized_provider_output_fails_before_it_enters_the_record(tmp_path: Path, ws: Path):
+    _, outcome = run_scenario(
+        tmp_path,
+        ws,
+        {"steps": [{"raw": "x" * (256 * 1024 + 1)}, {"result": {}}]},
+    )
+    assert outcome.stop_reason == "process_failed"
+    assert "per-line limit" in outcome.detail
+    assert all(len(line) <= 256 * 1024 for line in outcome.raw_lines)
+
+
+def test_oversized_provider_stderr_stops_the_run(tmp_path: Path, ws: Path, monkeypatch):
+    monkeypatch.setattr("core.verified_runs.providers.claude_code._MAX_STDOUT_CHARS", 1_000)
+    script = tmp_path / "stderr_provider.py"
+    script.write_text(
+        "import json, sys\n"
+        "sys.stderr.write('E' * 5000)\n"
+        "sys.stderr.flush()\n"
+        "init = {'type':'system','subtype':'init','permissionMode':'default',"
+        "'mcp_servers':[],'claude_code_version':'t','model':'m',"
+        "'tools':['Read','Glob','Grep','Edit','Write','MultiEdit']}\n"
+        "sys.stdout.write(json.dumps(init) + '\\n')\n"
+        "sys.stdout.write(json.dumps({'type':'result','subtype':'success',"
+        "'is_error':False,'result':'ok'}) + '\\n')\n"
+        "sys.stdout.flush()\n"
+        "sys.stdin.read()\n",
+        encoding="utf-8",
+    )
+    adapter = ClaudeCodeAdapter(executable=(sys.executable, str(script)), host_fixture=True)
+    outcome = adapter.run(RunSpec("task", ws, timeout_s=20), WorkspacePolicy(ws))
+    assert outcome.stop_reason == "process_failed", outcome.detail
+    assert "capture limit" in outcome.detail
+    assert not any("EEEEE" in line for line in outcome.raw_lines)
+
+
+def test_cumulative_provider_output_has_a_finite_capture_budget(
+    tmp_path: Path, ws: Path, monkeypatch
+):
+    monkeypatch.setattr("core.verified_runs.providers.claude_code._MAX_STDOUT_CHARS", 10_000)
+    _, outcome = run_scenario(
+        tmp_path,
+        ws,
+        {"steps": [{"raw": "x" * 2_000} for _ in range(6)] + [{"result": {}}]},
+    )
+    assert outcome.stop_reason == "process_failed"
+    assert "capture limit" in outcome.detail
+    assert sum(len(line) for line in outcome.raw_lines) <= 10_000
+
+
 def test_usage_report_records_what_the_provider_reported_and_none_for_what_it_did_not(
     tmp_path: Path, ws: Path
 ):
@@ -531,7 +601,9 @@ def test_adapter_contract_a_stop_check_ends_the_run_before_the_next_action(
 
     scenario_file = tmp_path / "scenario.json"
     scenario_file.write_text(json.dumps(scenario), encoding="utf-8")
-    adapter = ClaudeCodeAdapter(executable=(sys.executable, str(FAKE), str(scenario_file)))
+    adapter = ClaudeCodeAdapter(
+        executable=(sys.executable, str(FAKE), str(scenario_file)), host_fixture=True
+    )
     outcome = adapter.run(
         RunSpec("p", ws, timeout_s=20), WorkspacePolicy(ws), stop_check=stop_check
     )
