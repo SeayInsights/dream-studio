@@ -311,13 +311,19 @@ def final_branch_tree_diff(
     if attribution.excluded:
         return None, "branch includes commits owned by another work order"
 
-    diff = git("diff", "--binary", f"{default_ref}..HEAD")
+    # Keep this context compact: falsification has a 60K input budget, and a
+    # full tree diff placed before the primary boundary could consume all of it.
+    diff = git("diff", "--name-status", f"{default_ref}..HEAD")
     if diff is None or diff.returncode != 0:
         return None, "final branch tree could not be read"
+    manifest = diff.stdout.strip() or "(no paths differ from the remote default branch)"
+    truncated = len(manifest) > 12_000
+    if truncated:
+        manifest = manifest[:12_000].rsplit("\n", 1)[0] + "\n(manifest truncated)"
     return (
-        f"=== final branch tree {default_ref}..HEAD ===\n"
-        f"{diff.stdout.strip() or '(no paths differ from the remote default branch)'}\n",
-        "supplemental current-tree comparison; branch base is not work-order scope",
+        f"=== final branch tree changed paths {default_ref}..HEAD ===\n" f"{manifest}\n",
+        "supplemental current-tree comparison; branch base is not work-order scope"
+        + ("; path manifest truncated" if truncated else ""),
     )
 
 
