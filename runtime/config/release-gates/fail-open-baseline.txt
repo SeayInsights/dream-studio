@@ -588,12 +588,13 @@ core/work_orders/verify_gaps.py|474|falsy-return
 core/work_orders/verify_gaps.py|587|falsy-return
 core/work_orders/verify_gaps.py|830|falsy-return
 core/work_orders/verify_git.py|127|bare-except-pass
+core/work_orders/verify_git.py|284|falsy-return
 core/work_orders/verify_graders.py|160|bare-except-pass
 core/work_orders/verify_graders.py|167|bare-except-pass
 core/work_orders/verify_graders.py|247|bare-except-pass
 core/work_orders/verify_main.py|409|falsy-return
 core/work_orders/verify_main.py|415|falsy-return
-core/work_orders/verify_main.py|706|bare-except-pass
+core/work_orders/verify_main.py|726|bare-except-pass
 core/work_orders/verify_persist.py|112|bare-except-pass
 core/work_orders/verify_persist.py|205|bare-except-pass
 core/work_orders/verify_persist.py|47|bare-except-pass
