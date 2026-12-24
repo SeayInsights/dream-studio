@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -24,22 +23,11 @@ from core.work_orders.artifacts import (
 )
 from core.work_orders.close_gates import run_gate_check
 from core.work_orders.verify_persist import _persist_review_verdict
+from tests.helpers.git_repo import git as _git
 
 PROJECT_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 WO_ID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 NOW = "2026-08-18T00:00:00+00:00"
-
-
-def _git(repo: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", *args],
-        cwd=str(repo),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        check=True,
-    )
-    return result.stdout.strip()
 
 
 @pytest.fixture
@@ -48,8 +36,6 @@ def repo(tmp_path):
     repo = tmp_path / "target-repo"
     repo.mkdir()
     _git(repo, "init", "-q")
-    _git(repo, "config", "user.email", "test@test.local")
-    _git(repo, "config", "user.name", "Test")
     (repo / "a.txt").write_text("one", encoding="utf-8")
     _git(repo, "add", "a.txt")
     _git(repo, "commit", "-q", "-m", f"initial work ({WO_ID[:8]})")
