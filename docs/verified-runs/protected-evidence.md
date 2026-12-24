@@ -22,8 +22,11 @@ this detects a stale tag, while the local Docker image store remains a trusted
 prerequisite. The run fails closed if the boundary cannot start or cleanup
 cannot be confirmed.
 Provider stdout capture is capped at 4 MiB, 10,000 lines, and 256 KiB per
-line; exceeding a cap stops the run. Stderr retains only its final 3,500
-characters for diagnostics.
+line; exceeding a cap stops the run. Stderr is held to that same 4 MiB
+budget and then the run stops. The record keeps at most the final 3,500
+characters of stderr, and only when the turn failed or timed out. The
+provider container is created with logging driver `none`, so the Docker
+daemon does not keep a second copy of either stream.
 
 The receipt signer in `core/verified_runs/receipts.py` binds a payload digest to
 an exact work order and commit. Its key is stored outside the run workspace.
