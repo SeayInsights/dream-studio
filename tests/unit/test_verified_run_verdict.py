@@ -75,7 +75,17 @@ def _workspace(tmp_path: Path, files: dict[str, str], branch: str = "main"):
         (target / name).parent.mkdir(parents=True, exist_ok=True)
         (target / name).write_bytes(text.encode("utf-8"))
     _git(target, "add", "-A")
-    _git(target, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
+    _git(
+        target,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "commit",
+        "-q",
+        "-m",
+        "base",
+    )
     return target, create_run_workspace(target, tmp_path / "runs", "r1", target_branch=branch)
 
 
@@ -95,7 +105,9 @@ def captured(tmp_path):
 # ---- the check runner -------------------------------------------------------------------------------------------
 
 
-def test_a_passing_check_is_recorded_bound_to_the_tree_and_says_it_was_not_sandboxed(captured):
+def test_a_passing_check_is_recorded_bound_to_the_tree_and_says_it_was_not_sandboxed(
+    captured,
+):
     _, ws, cap = captured
     result = run_check(
         ws.path, pytest_argv("test_app.py"), "c1", cap.tree_hash, covers=["app.py::add"]
@@ -107,7 +119,8 @@ def test_a_passing_check_is_recorded_bound_to_the_tree_and_says_it_was_not_sandb
 
 def test_a_failing_check_is_recorded_as_failed_with_the_failure_in_the_tail(tmp_path):
     _, ws = _workspace(
-        tmp_path, {"app.py": "def add(a, b):\n    return a - b\n", "test_app.py": TEST_ADD}
+        tmp_path,
+        {"app.py": "def add(a, b):\n    return a - b\n", "test_app.py": TEST_ADD},
     )
     cap = capture(ws)
     result = run_check(ws.path, pytest_argv("test_app.py"), "c1", cap.tree_hash)
@@ -118,13 +131,18 @@ def test_a_failing_check_is_recorded_as_failed_with_the_failure_in_the_tail(tmp_
 def test_a_command_that_collects_no_tests_does_not_pass(captured):
     _, ws, cap = captured
     result = run_check(
-        ws.path, pytest_argv("test_app.py", "-k", "nothing_has_this_name"), "c1", cap.tree_hash
+        ws.path,
+        pytest_argv("test_app.py", "-k", "nothing_has_this_name"),
+        "c1",
+        cap.tree_hash,
     )
     assert result["passed"] is False
     assert any("no tests were collected" in n for n in result["notes"])
 
 
-def test_a_check_will_not_run_against_a_workspace_that_is_not_at_the_captured_tree(captured):
+def test_a_check_will_not_run_against_a_workspace_that_is_not_at_the_captured_tree(
+    captured,
+):
     _, ws, cap = captured
     sentinel = ws.path / "ran.txt"
     argv = [sys.executable, "-c", f"open({str(sentinel)!r}, 'w').write('x')"]
@@ -148,7 +166,11 @@ def test_a_check_that_outlives_its_timeout_is_killed_and_fails(captured):
 
 def test_a_check_that_edits_the_tree_it_was_checking_does_not_pass(captured):
     _, ws, cap = captured
-    argv = [sys.executable, "-c", "open('app.py', 'a').write('# changed by the check\\n')"]
+    argv = [
+        sys.executable,
+        "-c",
+        "open('app.py', 'a').write('# changed by the check\\n')",
+    ]
     result = run_check(ws.path, argv, "c1", cap.tree_hash)
     assert result["exit_code"] == 0 and result["passed"] is False
     assert result["tree_modified"] == ["app.py"]
@@ -163,7 +185,9 @@ def test_a_pytest_run_where_every_test_is_skipped_does_not_pass(tmp_path):
     assert any("no passed test" in n for n in result["notes"])
 
 
-def test_a_check_that_commits_a_change_does_not_pass_even_though_the_tree_is_clean(captured):
+def test_a_check_that_commits_a_change_does_not_pass_even_though_the_tree_is_clean(
+    captured,
+):
     _, ws, cap = captured
     code = (
         "import subprocess as s\n"
@@ -320,7 +344,10 @@ def test_a_claim_the_evidence_contradicts_fails_the_run(tmp_path, captured):
 def test_the_provider_gate_follows_how_the_run_ended(tmp_path, captured, stop_reason, expected):
     _, ws, cap = captured
     record = _record_for_gates(
-        tmp_path, ws, cap, provider={"name": "p", "stop_reason": stop_reason, "detail": "d"}
+        tmp_path,
+        ws,
+        cap,
+        provider={"name": "p", "stop_reason": stop_reason, "detail": "d"},
     )
     assert gate_provider(record).state == expected
 
@@ -372,7 +399,11 @@ def test_the_duplicate_gate_follows_the_report():
 
 
 def test_the_worst_state_wins():
-    gates = [Gate("a", "pass"), Gate("b", "unverified", "x", True), Gate("c", "fail", "y")]
+    gates = [
+        Gate("a", "pass"),
+        Gate("b", "unverified", "x", True),
+        Gate("c", "fail", "y"),
+    ]
     assert decide(gates, "t" * 40).outcome == FAIL
     assert decide(gates[:2], "t" * 40).outcome == UNVERIFIED
     assert decide(gates[:1], "t" * 40).outcome == PASS
@@ -389,7 +420,9 @@ def test_an_owner_exception_waives_an_unverified_waivable_gate_and_is_listed(tmp
     assert verdict.failure_context() == "nothing outstanding"
 
 
-def test_an_exception_that_is_not_the_owners_for_this_run_gate_and_tree_is_refused(tmp_path):
+def test_an_exception_that_is_not_the_owners_for_this_run_gate_and_tree_is_refused(
+    tmp_path,
+):
     owner = OwnerApprovals(tmp_path / "home")
     tree = "t" * 40
     gates = [Gate("claims", "unverified", "no link", True)]
@@ -412,7 +445,9 @@ def test_an_exception_that_is_not_the_owners_for_this_run_gate_and_tree_is_refus
     )  # no checker: just a claim
 
 
-def test_a_failed_or_non_waivable_gate_cannot_be_waived_even_with_a_real_approval(tmp_path):
+def test_a_failed_or_non_waivable_gate_cannot_be_waived_even_with_a_real_approval(
+    tmp_path,
+):
     owner = OwnerApprovals(tmp_path / "home")
     tree = "t" * 40
     for gate in (
@@ -432,7 +467,13 @@ def test_no_verdict_text_says_the_code_is_correct(tmp_path, captured):
     )
     verdict = decide(_gates(record, cap.tree_hash) + [gate_evidence(record)], cap.tree_hash, "r1")
     text = (verdict.summary() + " " + " ".join(g.detail for g in verdict.gates)).lower()
-    for phrase in ("proves", "proven", "guarantee", "is correct", "correctness is established"):
+    for phrase in (
+        "proves",
+        "proven",
+        "guarantee",
+        "is correct",
+        "correctness is established",
+    ):
         assert phrase not in text
 
 
@@ -507,6 +548,28 @@ def test_a_conftest_that_forces_a_zero_exit_over_a_failing_test_does_not_pass(tm
     result = run_check(ws.path, pytest_argv("test_app.py"), "c1", cap.tree_hash)
     assert result["exit_code"] == 0 and result["passed"] is False
     assert any("failures or errors" in n for n in result["notes"])
+
+
+def test_a_changed_pytest_config_does_not_supply_the_result(tmp_path):
+    tests = "def test_ok():\n    assert True\n\ndef test_bad():\n    assert False\n"
+    _, ws = _workspace(tmp_path, {"app.py": ADD, "test_app.py": tests})
+    (ws.path / "pytest.ini").write_text(
+        "[pytest]\naddopts = --deselect=test_app.py::test_bad\n",
+        encoding="utf-8",
+    )
+    cap = capture(ws)
+    on_candidate = run_check(ws.path, pytest_argv("test_app.py"), "c1", cap.tree_hash)
+    judged = run_check(
+        ws.path,
+        pytest_argv("test_app.py"),
+        "c1",
+        cap.tree_hash,
+        base_commit=ws.base_commit,
+    )
+    assert on_candidate["passed"] is True
+    assert judged["passed"] is False
+    assert judged["scorer_paths"] == ["pytest.ini"]
+    assert any("changed the scorer" in note for note in judged["notes"])
 
 
 def test_pytest_outcome_reads_only_the_last_line():

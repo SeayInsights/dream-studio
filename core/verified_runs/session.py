@@ -48,7 +48,11 @@ from core.verified_runs.isolation import (
     promote,
     restore,
 )
-from core.verified_runs.mutation import Effectiveness, measure_effectiveness
+from core.verified_runs.mutation import (
+    Effectiveness,
+    measure_effectiveness,
+    passes_without_the_change,
+)
 from core.verified_runs.property_checks import run_properties
 from core.verified_runs.protected_checks import DEFAULT_IMAGE
 from core.verified_runs.providers.base import (
@@ -191,6 +195,36 @@ def _effectiveness(
     return results
 
 
+def _unproven_test_gaps(
+    contracts: dict[str, Contract],
+    report: ContractReport,
+    workspace: RunWorkspace,
+    check_image: str,
+    *,
+    isolated: bool = True,
+) -> list[Gap]:
+    """A new mapped test that still passes on the base implementation is a contract gap."""
+    open_functions = {g.function for g in report.gaps}
+    gaps: list[Gap] = []
+    for key in report.checked:
+        contract = contracts.get(key)
+        if contract is None or key in open_functions or is_test_file(key.partition("::")[0]):
+            continue
+        tests = sorted({t for b in contract.behaviors for t in b.tests})
+        if not tests:
+            continue
+        for test_id, reason in passes_without_the_change(
+            workspace.path,
+            workspace.base_commit,
+            key,
+            tests,
+            isolated=isolated,
+            check_image=check_image,
+        ):
+            gaps.append(Gap(key, test_id, reason))
+    return gaps
+
+
 def _require_anchored(store: EvidenceStore) -> None:
     """The file must still end at the hash this process last wrote. Code a check started (a process that outlived the
     check) can rewrite the record after the last append; this is where that is noticed."""
@@ -272,6 +306,7 @@ def run_verified_task(
                     check.timeout_s,
                     isolated=True,
                     check_image=spec.check_image,
+                    base_commit=workspace.base_commit,
                 )
             except CheckError as exc:
                 # A check that could not run is a failed check. Recording it as a note would let the checks that did
@@ -300,6 +335,7 @@ def run_verified_task(
         contracts, parse_gaps = _contracts(spec, workspace, cap)
         report = check_contracts(changes, contracts, lambda rel: _show(workspace, cap.commit, rel))
         report.gaps = [*parse_gaps, *report.gaps]
+        report.gaps.extend(_unproven_test_gaps(contracts, report, workspace, spec.check_image))
         extra_gaps: list[Gap] = []
         for contract in contracts.values():
             if contract.properties and contract.function in report.checked:
