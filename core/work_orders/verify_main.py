@@ -102,9 +102,9 @@ def budget_falsification_diff(
     """Return ``(diff_for_analysis, truncated)`` within ``budget`` characters.
 
     Splits on the ``=== commit <sha> ===`` markers ``_collect_git_commits`` writes
-    and keeps NEWEST-first whole sections until the budget is spent, then restores
-    chronological order so the analyst reads the change as it happened. A diff with
-    no markers (authority-evidence text) is head-truncated. ``truncated`` is
+    and keeps NEWEST-first whole sections that fit, then restores chronological
+    order. An oversized first section is truncated to enforce the cap. A diff
+    with no markers (authority-evidence text) is head-truncated. ``truncated`` is
     recorded in the verdict so a partial analysis is never mistaken for a complete
     enumeration.
     """
@@ -131,18 +131,23 @@ def budget_falsification_diff(
     commits = [s for s in sections if not _is_evidence(s)]
     evidence = [s for s in sections if _is_evidence(s)]
 
-    kept: list[str] = []
+    order = {id(s): i for i, s in enumerate(sections)}
+    kept: list[tuple[int, str]] = []
     used = 0
     for group in (commits, evidence):
         for section in reversed(group):  # newest-first within the group
-            if used + len(section) > budget and kept:
-                continue  # this one does not fit; a smaller later one still might
-            kept.append(section)
+            if used + len(section) > budget:
+                if not kept:
+                    # One oversized newest section still gives the analyst evidence,
+                    # but must not break the hard cap or hide the caller's next layer.
+                    kept.append((order[id(section)], section[:budget]))
+                    used = budget
+                continue  # a smaller later section may still fit if space remains
+            kept.append((order[id(section)], section))
             used += len(section)
     # Restore the original order so the analyst reads the change as it happened.
-    order = {id(s): i for i, s in enumerate(sections)}
-    kept.sort(key=lambda s: order[id(s)])
-    return "".join(kept), True
+    kept.sort(key=lambda item: item[0])
+    return "".join(section for _, section in kept), True
 
 
 # ── Score computation ───────────────────────────────────────────────────────────
