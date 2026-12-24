@@ -1463,6 +1463,82 @@ def test_ci_repair_extends_only_same_checkout_and_invalidates_review(db, tmp_pat
     assert read_delivery_boundary(wo_id, db_path=db)["end_commit"] == next_repair
 
 
+def test_ci_repair_recovers_end_outside_its_own_base(db, tmp_path):
+    import sqlite3
+
+    from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    reviewed_end = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=reviewed_end,
+        reason="Bind the reviewed work to its linked checkout",
+        db_path=db,
+    )
+    failed_verdict = '{"passed": false, "reason": "old end is invalid"}'
+    assert set_wo_artifact(wo_id, "review_verdict", failed_verdict, db_path=db)
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "UPDATE business_work_orders SET status = 'ci_issues' WHERE work_order_id = ?",
+            (wo_id,),
+        )
+
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@e",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@e",
+    }
+
+    def git(*args: str) -> str:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=repo,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout.strip()
+
+    git("switch", "--orphan", "unrelated")
+    (repo / "unrelated.txt").write_text("unrelated", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "wrong checkout head")
+    impossible_end = git("rev-parse", "HEAD")
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    boundary["end_commit"] = impossible_end
+    assert set_wo_artifact(
+        wo_id, "report", json.dumps(boundary), instance_key="delivery_boundary", db_path=db
+    )
+
+    repaired_end = _second_commit(checkout, content="fix after failed review")
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=repaired_end,
+        reason="Replace an end outside its recorded base after failed review",
+        db_path=db,
+    )
+    corrected = read_delivery_boundary(wo_id, db_path=db)
+    assert corrected["end_commit"] == repaired_end
+    assert corrected["checkout_binding_history"][-1]["end_commit"] == impossible_end
+    archive = corrected["checkout_binding_history"][-1]["superseded_review_archive"]
+    assert get_wo_artifact(wo_id, "report", instance_key=archive, db_path=db) == failed_verdict
+
+
 # ── Recording ──────────────────────────────────────────────────────────────────
 
 
