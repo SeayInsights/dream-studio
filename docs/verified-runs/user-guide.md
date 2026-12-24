@@ -19,16 +19,18 @@ likely duplicate. It says so itself in every review.
 
 ## Setup
 
-* Git, and Python (3.12 was used) with this repository's requirements. Docker, running, because every check runs in a
-  container (see Limits). A run that needs checks and cannot reach Docker or its image stops before the provider is
-  started and says why. Properties a contract states run in the container image, which has Hypothesis; the host does not
-  need it.
-* For the Claude Code provider: the `claude` CLI installed and signed in. Nothing else is required.
+* Git, and Python (3.12 was used) with this repository's requirements. `hypothesis` is needed on this machine only for a
+  property check that runs without isolation; an isolated check uses the container image's copy (`requirements-dev.txt`
+  lists it).
+* For the Claude Code provider: Docker and either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` in the environment
+  that starts Studio. The pinned provider image is built on first use. The host `claude` login is not copied into the
+  container. Network access is required to build the image and contact the model API. A run that needs checks and
+  cannot reach Docker or its image stops before the provider is started and says why.
 * Not required: Dream Command, the agent and skill catalog, the Dream Studio authority database, any Claude hook.
   `ds verified-run capabilities` states this and creates nothing.
 * Runs and records live under `<studio home>/verified-runs` (`--runs-home` to choose). That folder must be outside
-  the repository you are working on. The owner key is kept there too, outside every workspace. The provider's tools
-  cannot read it, and a test the provider wrote runs in a container that mounts none of it (see Limits).
+  the repository you are working on. The owner key is kept there too, outside every workspace. The managed provider
+  and check containers do not mount it.
 
 ## Run one task
 
@@ -53,7 +55,8 @@ ds verified-run start --repo path/to/repo --branch main \
 * Contracts are required for new or changed Python functions unless you pass `--no-contracts`. The provider is told
   to write `studio-contracts.json` (summary, behaviors mapped to tests, a plan naming each check and its oracle). A
   test is named `path::test_name`, or `path::Class::test_name` (`path::Class.test_name` is read the same way). Tests
-  it writes run in the check container, not on this machine, but read them before trusting a pass.
+  it writes run in a separate no-mount Docker container, not on this machine. Review whether those tests assert the
+  right behavior before trusting a pass.
 * A run that changes no file is unverified (gate `change`): there is nothing for the checks to say about the request,
   and promotion refuses an empty change either way. The owner may waive the gate when no change was wanted.
 * The exit status is 0 only for a pass. A review is printed; `--json` prints the same data.
@@ -65,7 +68,7 @@ ds verified-run start --repo path/to/repo --branch main \
 
 | Provider | Status | What is established |
 |---|---|---|
-| `claude` | Implemented | Run headless with `--permission-prompt-tool stdio`, a fixed tool set, no MCP, no slash commands. Real runs on 2026-12-20 and 2026-12-21 (Claude Code 2.1.331, model alias `haiku`): init report matched, an edit was mediated and applied, usage reported; one whole task through the session driver ended in a pass on its recorded check with nothing promoted. Both are install checks, so they run only when asked. |
+| `claude` | Implemented | Runs headless in a no-mount Docker container with `--permission-prompt-tool stdio`, a fixed tool set, no MCP, no slash commands. The no-mount boundary and mediated edit passed a Windows live probe on 2026-12-23. Earlier real model runs on 2026-12-20 and 2026-12-21 used the host process, so model authentication and a full real run in the new container still need a live check. |
 | `codex` | Not implemented | Its app-server asks for approval of file changes and commands, but on the owner's Windows machine no Codex sandbox ran a shell, so an adapter cannot yet be shown to mediate it. See `provider-capability-map.md`. |
 | API model | Not implemented | The adapter interface (`providers/base.py`) takes a provider with no process and no flags; a test runs such an adapter. |
 
@@ -96,7 +99,8 @@ billed.
 
 * Python only. Other languages make the analysis `unverified` for those files, by name.
 * Only mediated tool calls are observed. The changed-file list compares base and final trees; it is not a capture of
-  every action. A provider that could run a shell and push to your repository's path would be caught after the fact.
+  every action. The managed Claude process has no host mount, but its Docker bridge network can still reach more than
+  the model API. Protected review and real-run admission stay closed while that gap and the independent reviewer remain.
 * Studio-managed checks run in a disposable Docker container with no host mounts, network or Docker socket. The
   container is non-root with a read-only filesystem. If Docker or the required settings are unavailable, verification
   fails; tests do not fall back to running as you on the host. The default image has Python, pytest and Hypothesis;
@@ -129,11 +133,10 @@ billed.
   elsewhere those are ordinary names.
 * An owner's override of a flagged duplicate is available only through the Python API; `approve` waives gates, not
   duplicate flags.
-* `approve` and `promote` refuse a process that carries the marker Studio puts in every provider process. This is a
-  guard against an accidental call from that process, not an identity boundary: a same-user process can clear the
-  marker and read owner credentials. Containerized checks do not have access to the host credentials, but the provider
-  process is not containerized. Treat owner action separation as incomplete until the provider and owner use separate
-  OS identities.
+* `approve` and `promote` refuse a process that carries the provider marker. The managed Claude provider now runs in
+  a no-mount container, so it cannot read host credentials by a file path. The marker remains only an accidental-call
+  guard. An arbitrary host process under the operator's account can clear it, and provider network egress is not yet
+  restricted to model APIs. The protected evidence admission flags remain closed.
 
 ## Approve, promote and read a marker
 

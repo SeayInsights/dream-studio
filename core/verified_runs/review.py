@@ -32,8 +32,9 @@ LIMITS = (
     "Only tool calls the harness mediated are recorded; an action taken outside that path is unverified, not absent.",
     "The changed-file list is a comparison of the base and the final tree, not a capture of every tool action.",
     "A passing check shows the tests as written passed; it does not show the code is correct.",
-    "Checks and tests the provider wrote ran in a disposable container (no network, read-only root, no host mounts); "
-    "the code is still the provider's, so read it before trusting a pass.",
+    "Check isolation is reported per check; only isolated results count as Studio-managed verification. "
+    "An isolated check runs in a disposable container (no network, read-only root, no host mounts), "
+    "but the code is still the provider's, so read it before trusting a pass.",
     "A record that is not anchored to a head hash held elsewhere cannot show it was not rewritten as a whole "
     "or cut short at the end.",
 )
@@ -495,7 +496,9 @@ def _build_view(record: RunRecord) -> ReviewView:
         criteria=(
             [str(c) for c in criteria[-1]] if criteria and isinstance(criteria[-1], list) else []
         ),
-        provider={k: first.get(k) for k in ("name", "version", "model", "permission_mode")},
+        provider={
+            k: first.get(k) for k in ("name", "version", "model", "permission_mode", "isolation")
+        },
         tree_hash=record.tree_hash,
         changed_files=capture_files(capture),
         sections=sections,

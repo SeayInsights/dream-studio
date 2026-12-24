@@ -16,12 +16,12 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0  # Need full history to get changed files
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.12'
 
@@ -30,11 +30,13 @@ jobs:
 
       - name: Get changed SKILL.md files
         id: changed-files
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
           # Get list of changed files in this PR
-          git fetch origin ${{ github.base_ref }}
+          git fetch origin "$BASE_REF"
           # --diff-filter=d excludes deleted files — the validator can only open files that exist
-          CHANGED_FILES=$(git diff --name-only --diff-filter=d origin/${{ github.base_ref }}...HEAD | grep 'skills/.*SKILL\.md$' || true)
+          CHANGED_FILES=$(git diff --name-only --diff-filter=d "origin/$BASE_REF...HEAD" | grep 'skills/.*SKILL\.md$' || true)
 
           if [ -z "$CHANGED_FILES" ]; then
             echo "No SKILL.md files changed"

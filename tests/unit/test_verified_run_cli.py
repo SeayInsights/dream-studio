@@ -69,7 +69,9 @@ def use_scenario(monkeypatch, tmp_path: Path, steps: list[dict]) -> None:
     monkeypatch.setattr(
         claude_code,
         "ClaudeCodeAdapter",
-        lambda: ClaudeCodeAdapter(executable=(sys.executable, str(FAKE), str(scenario))),
+        lambda: ClaudeCodeAdapter(
+            executable=(sys.executable, str(FAKE), str(scenario)), host_fixture=True
+        ),
     )
 
 

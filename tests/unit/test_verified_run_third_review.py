@@ -247,7 +247,7 @@ def test_a_token_cap_is_not_met_by_a_total_over_only_the_attempts_that_reported(
 
 def test_every_tool_call_on_one_stream_line_counts_toward_the_cap():
     """D4: only the last block of a line reached stop_check, so a line with three calls counted none."""
-    adapter = ClaudeCodeAdapter(executable=("unused",))
+    adapter = ClaudeCodeAdapter(executable=("unused",), host_fixture=True)
     line = json.dumps(
         {
             "type": "assistant",
@@ -277,7 +277,7 @@ def test_every_tool_call_on_one_stream_line_counts_toward_the_cap():
 
 
 def test_the_first_block_that_trips_the_cap_ends_the_line_with_its_reason():
-    adapter = ClaudeCodeAdapter(executable=("unused",))
+    adapter = ClaudeCodeAdapter(executable=("unused",), host_fixture=True)
     line = json.dumps(
         {
             "type": "assistant",

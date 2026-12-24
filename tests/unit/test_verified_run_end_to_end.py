@@ -547,7 +547,9 @@ def test_a_write_outside_the_workspace_is_denied_and_the_denial_is_in_the_review
 def cli_scenario(tmp_path: Path, steps: list[dict], init: dict | None = None) -> ClaudeCodeAdapter:
     scenario = tmp_path / "scenario.json"
     scenario.write_text(json.dumps({"init": init or {}, "steps": steps}), encoding="utf-8")
-    return ClaudeCodeAdapter(executable=(sys.executable, str(FAKE), str(scenario)))
+    return ClaudeCodeAdapter(
+        executable=(sys.executable, str(FAKE), str(scenario)), host_fixture=True
+    )
 
 
 def write_request(rid: str, path: Path, text: str) -> dict:
@@ -1050,7 +1052,9 @@ def test_a_provider_whose_turn_ends_without_reporting_its_configuration_is_not_a
     target = make_target(tmp_path, {"README.md": "x\n"})
     scenario = tmp_path / "scenario.json"
     scenario.write_text(json.dumps({"no_init": True, "steps": [{"result": {}}]}), encoding="utf-8")
-    adapter = ClaudeCodeAdapter(executable=(sys.executable, str(FAKE), str(scenario)))
+    adapter = ClaudeCodeAdapter(
+        executable=(sys.executable, str(FAKE), str(scenario)), host_fixture=True
+    )
     result = run_verified_task(
         target,
         tmp_path / "home",

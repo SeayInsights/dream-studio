@@ -310,6 +310,7 @@ def run_task(
                 "tools_exposed": (
                     None if outcome.tools_exposed is None else list(outcome.tools_exposed)
                 ),
+                "isolation": outcome.isolation,
             },
         )
         cap = capture(workspace)
