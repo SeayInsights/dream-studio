@@ -841,7 +841,8 @@ def test_the_init_report_records_what_else_the_cli_loaded_and_does_not_refuse_it
 
 
 def _adapter(fake: Path, scenario: Path):
-    return RealAdapter(executable=(sys.executable, str(fake), str(scenario)))
+    # The fake CLI is a host process. Without this, the adapter starts Docker and the scenario never runs.
+    return RealAdapter(executable=(sys.executable, str(fake), str(scenario)), host_fixture=True)
 
 
 def test_the_migration_notes_no_longer_claim_a_check_that_is_not_made():
