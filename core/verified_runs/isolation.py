@@ -153,6 +153,15 @@ def create_run_workspace(
         raise IsolationError(
             "the target checkout is on a detached HEAD; name a branch to promote to first"
         )
+    # Promotion writes refs/heads/<branch> and nothing else. A tag, ``origin/main`` or ``HEAD`` resolves to a commit and
+    # would start a paid run, then be refused at the end for not being a local branch.
+    # ``show-ref --verify`` takes the ref's exact name; ``rev-parse`` would read ``refs/heads/main~0`` as a revision.
+    if _git(
+        target_repo, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}", check=False
+    ).returncode:
+        raise IsolationError(
+            f"{branch!r} is not a local branch of {target_repo}; name the branch a passing run should move"
+        )
     base = _git(
         target_repo, "rev-parse", "--verify", f"{base_ref or branch}^{{commit}}"
     ).stdout.strip()
@@ -263,6 +272,14 @@ def _restore_holder(holder: Path, tip: str) -> str:
     git does not report), so what a failed merge left is the merge's own partial work. Empty when the checkout is clean again; otherwise it says the checkout is not, because a refusal that left
     the owner's files changed and said nothing would be worse than the failure.
     """
+    now = _git(holder, "rev-parse", "--verify", "HEAD", check=False).stdout.strip()
+    if now != tip:
+        # Something else moved the branch while this merge ran (another promotion that finished first). Resetting to
+        # ``tip`` would delete that work, and what is checked out is no longer this merge's to put back.
+        return (
+            f"; the target branch is now at {now[:12] or 'an unreadable commit'}, not the {tip[:12]} promotion started "
+            f"from, so the checkout at {holder} was left as it is"
+        )
     _git(holder, "reset", "-q", "--hard", tip, check=False)
     left = _git(holder, "status", "--porcelain", check=False).stdout.strip()
     if not left:
@@ -313,6 +330,13 @@ def _promote(workspace: RunWorkspace, cap: Capture, request: PromotionRequest) -
         raise PromotionRefused(
             f"the verdict is for tree {request.tree_hash}, the workspace holds {actual_tree}: a change after the check "
             "has no verdict"
+        )
+    base_tree = _git(
+        workspace.path, "rev-parse", f"{workspace.base_commit}^{{tree}}"
+    ).stdout.strip()
+    if actual_tree == base_tree:
+        raise PromotionRefused(
+            "the run's tree is the base commit's: it changed nothing, and promoting it would write an empty commit"
         )
     target = workspace.target_repo
     ref = f"refs/heads/{workspace.target_branch}"

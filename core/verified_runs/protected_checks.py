@@ -16,7 +16,7 @@ import sys
 import tempfile
 import time
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Mapping, Sequence
 
 from core.verified_runs.proc import BoundedRun, run_bounded
@@ -72,9 +72,27 @@ def _container_argv(argv: Sequence[str]) -> list[str]:
         out[0] = "python"
     elif executable in {"pytest", "pytest.exe", "py.test", "py.test.exe"}:
         out[0:1] = ["python", "-m", "pytest"]
-    elif Path(out[0]).is_absolute():
+    elif PurePosixPath(out[0]).is_absolute() or PureWindowsPath(out[0]).is_absolute():
+        # Either flavour: ``/bin/sh`` is a host path on Windows too, and ``C:\tools\x.exe`` on a POSIX host.
         raise IsolationUnavailable(f"host executable is not available in the container: {out[0]}")
     return out
+
+
+def links_in(source: Path) -> list[str]:
+    """Relative paths of every symbolic link and, on Windows, junction under ``source``, outside ``.git``.
+
+    A check source holding one is refused: a link stands in for a folder or file that the copy into the container
+    would follow or lose.
+    """
+    found: list[str] = []
+    for candidate in source.rglob("*"):
+        if ".git" in candidate.relative_to(source).parts[:1]:
+            continue
+        if candidate.is_symlink() or (
+            hasattr(candidate, "is_junction") and candidate.is_junction()
+        ):
+            found.append(candidate.relative_to(source).as_posix())
+    return found
 
 
 def _ensure_image(image: str) -> None:
@@ -108,6 +126,17 @@ def _ensure_image(image: str) -> None:
         )
 
 
+def preflight_isolation(image: str = DEFAULT_IMAGE) -> None:
+    """Raise ``IsolationUnavailable`` unless checks can run behind the boundary: Docker answers and ``image`` is there.
+
+    Called before a provider is started. A check that cannot run is otherwise found only after the paid attempt, and is
+    then counted as a failure the agent can fix, so the task spends every attempt it is allowed.
+    """
+    if not image or image.startswith("-") or any(c.isspace() for c in image):
+        raise IsolationUnavailable("invalid verification image")
+    _ensure_image(image)
+
+
 def run_isolated(
     source: Path,
     argv: Sequence[str],
@@ -136,13 +165,9 @@ def run_isolated(
     try:
         snapshot_dir = tempfile.TemporaryDirectory(prefix="studio-check-snapshot-")
         snapshot = Path(snapshot_dir.name) / "workspace"
-        for candidate in source.rglob("*"):
-            if candidate.is_symlink() or (
-                hasattr(candidate, "is_junction") and candidate.is_junction()
-            ):
-                raise IsolationUnavailable(
-                    f"verification source contains a link: {candidate.relative_to(source)}"
-                )
+        links = links_in(source)
+        if links:
+            raise IsolationUnavailable(f"verification source contains a link: {links[0]}")
         shutil.copytree(
             source,
             snapshot,

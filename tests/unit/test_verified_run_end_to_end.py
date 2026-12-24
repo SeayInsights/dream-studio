@@ -188,6 +188,7 @@ def test_a_buggy_function_is_rejected_by_its_contracts_test_and_the_fixed_one_pa
         "test_effectiveness",
         "contracts",
         "ignored_files",
+        "change",
         "evidence_record",
     }
     logs = [
@@ -748,14 +749,20 @@ def test_a_task_runs_with_no_dream_command_no_catalog_no_hook_and_no_operator_ho
         from core.verified_runs.session import TaskSpec, run_verified_task
         from core.verified_runs.task_loop import TaskBudget
         import test_verified_run_end_to_end as demo
-        result = run_verified_task(
-            Path(r"{target}"), Path(r"{tmp_path / 'standalone-home'}"),
-            TaskSpec("write add", checks=[demo.ADD_CHECK], budget=TaskBudget(max_attempts=1), require_contracts=False),
-            demo.Scripted([demo.add_files(demo.ADD_GOOD)]), run_id="standalone",
-        )
-        record_catalog = [e for e in result.view.as_dict()['sections']]
+        from core.verified_runs.isolation import IsolationError
+        try:
+            result = run_verified_task(
+                Path(r"{target}"), Path(r"{tmp_path / 'standalone-home'}"),
+                TaskSpec("write add", checks=[demo.ADD_CHECK], budget=TaskBudget(max_attempts=1), require_contracts=False),
+                demo.Scripted([demo.add_files(demo.ADD_GOOD)]), run_id="standalone",
+            )
+            outcome = result.verdict.outcome
+            record_catalog = [e for e in result.view.as_dict()['sections']]
+        except IsolationError as exc:
+            assert "no attempt was started" in str(exc), exc
+            outcome = "REFUSED"
         bad = [m for m in sys.modules if m.split('.')[0] in ('emitters', 'hooks', 'runtime', 'integrations')]
-        print(result.verdict.outcome, bad)
+        print(outcome, bad)
         """)
     env = {
         "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
@@ -777,9 +784,12 @@ def test_a_task_runs_with_no_dream_command_no_catalog_no_hook_and_no_operator_ho
     )
     assert done.returncode == 0, done.stderr[-3000:]
     outcome, bad = done.stdout.strip().split(" ", 1)
-    # A machine without Docker fails the named check closed, but must still run
+    # A machine without Docker is refused before any attempt (the checks cannot run), but it must still get that far
     # without Dream Command, a catalog, hooks, or the operator's Studio home.
-    assert outcome in (PASS, UNVERIFIED, FAIL) and bad == "[]"
+    assert outcome in (PASS, UNVERIFIED, FAIL, "REFUSED") and bad == "[]"
+    if outcome == "REFUSED":
+        assert not (tmp_path / "standalone-home" / "runs").exists()
+        return
     record = read_record(tmp_path / "standalone-home" / "records" / "standalone" / "evidence.jsonl")
     if outcome == FAIL:
         assert gate_check_isolation(record).state == "fail"
