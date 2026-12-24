@@ -231,6 +231,11 @@ def _find_migration_files(source_root: Path, git_diff: str) -> list[Path]:
 # failure this milestone exists to remove -- so the reader is told which one they have.
 EVIDENCE_LAYERS: tuple[tuple[str, str], ...] = (
     (
+        "final_branch_tree",
+        "the clean branch's net tree change against its ancestor remote default branch;"
+        " no positively owned neighbor commit is present",
+    ),
+    (
         "recorded_delivery_boundary",
         "the work order's stamped delivery boundary -- its commit range, else the "
         "boundary-scoped working tree, else the current contents of its boundary files "
@@ -252,6 +257,67 @@ EVIDENCE_LAYERS: tuple[tuple[str, str], ...] = (
 )
 
 _EVIDENCE_LAYER_NOTES = dict(EVIDENCE_LAYERS)
+
+
+def final_branch_tree_diff(
+    work_order_id: str, *, repo_root: Path, db_path: Path
+) -> tuple[str | None, str | None]:
+    """Return the final branch change only when its provenance can be checked.
+
+    Commit-by-commit evidence includes changes later reverted by a merge. A clean
+    branch based on the current remote default branch has a better description of
+    delivered code: the net tree diff. If another work order positively owns a
+    branch-only commit, keep the attributed historical evidence instead.
+    """
+
+    def git(*args: str) -> subprocess.CompletedProcess[str] | None:
+        try:
+            return subprocess.run(
+                ["git", *args],
+                cwd=str(repo_root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    default = git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+    if default is None or default.returncode != 0:
+        return None, "remote default branch unavailable"
+    default_ref = default.stdout.strip()
+    if not default_ref.startswith("refs/remotes/origin/"):
+        return None, "remote default branch is invalid"
+    ancestor = git("merge-base", "--is-ancestor", default_ref, "HEAD")
+    if ancestor is None or ancestor.returncode != 0:
+        return None, "remote default branch is not an ancestor of HEAD"
+    status = git("status", "--porcelain")
+    if status is None or status.returncode != 0 or status.stdout.strip():
+        return None, "working tree is not clean or could not be read"
+
+    from .range_attribution import CommitOwnershipNotRecorded, attribute_range
+
+    try:
+        attribution = attribute_range(
+            work_order_id,
+            f"{default_ref}..HEAD",
+            repo_root=repo_root,
+            db_path=db_path,
+        )
+    except CommitOwnershipNotRecorded:
+        return None, "branch commit ownership could not be read"
+    if attribution.excluded:
+        return None, "branch includes commits owned by another work order"
+
+    diff = git("diff", "--binary", f"{default_ref}..HEAD")
+    if diff is None or diff.returncode != 0 or not diff.stdout.strip():
+        return None, "final branch tree has no readable net diff"
+    return (
+        f"=== final branch tree {default_ref}..HEAD ===\n{diff.stdout.strip()}\n",
+        "final net tree diff; unclaimed branch commits are included",
+    )
 
 
 def evidence_layer_note(layer: str) -> str:

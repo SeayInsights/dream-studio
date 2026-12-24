@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import subprocess
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -25,6 +26,71 @@ from core.work_orders.artifact_envelope import unwrap, wrap  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-01-01T00:00:00.000000Z"
+
+
+def test_final_branch_tree_excludes_transient_history(tmp_path: Path, monkeypatch) -> None:
+    from core.work_orders.range_attribution import Attribution
+    from core.work_orders.verify_git import final_branch_tree_diff
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args: str) -> str:
+        proc = subprocess.run(
+            ["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8"
+        )
+        assert proc.returncode == 0, proc.stderr
+        return proc.stdout.strip()
+
+    git("init", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    (repo / "existing.txt").write_text("original\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "base")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+    git("switch", "-c", "work")
+    (repo / "existing.txt").write_text("temporary edit\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "transient")
+    (repo / "existing.txt").write_text("original\n", encoding="utf-8")
+    (repo / "delivered.txt").write_text("delivered\n", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "final")
+
+    monkeypatch.setattr(
+        "core.work_orders.range_attribution.attribute_range",
+        lambda *args, **kwargs: Attribution(own=[git("rev-parse", "HEAD")]),
+    )
+    diff, note = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
+    assert diff is not None and "delivered.txt" in diff
+    assert "existing.txt" not in diff
+    assert "final net tree" in str(note)
+
+    monkeypatch.setattr(
+        "core.work_orders.range_attribution.attribute_range",
+        lambda *args, **kwargs: Attribution(excluded={git("rev-parse", "HEAD"): "other"}),
+    )
+    blocked, reason = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
+    assert blocked is None
+    assert "another work order" in str(reason)
+
+    (repo / "uncommitted.txt").write_text("unreviewed", encoding="utf-8")
+    dirty, reason = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
+    assert dirty is None
+    assert "working tree" in str(reason)
+    (repo / "uncommitted.txt").unlink()
+
+    git("switch", "main")
+    (repo / "main-only.txt").write_text("later main", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "advance main")
+    git("update-ref", "refs/remotes/origin/main", "HEAD")
+    git("switch", "work")
+    diverged, reason = final_branch_tree_diff("wo", repo_root=repo, db_path=tmp_path / "db")
+    assert diverged is None
+    assert "not an ancestor" in str(reason)
 
 
 # ---------------------------------------------------------------------------
