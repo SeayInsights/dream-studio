@@ -1,5 +1,6 @@
 # Criteria declaration only. Harness evidence verification and admission are separate.
 version: 1
+required_count: 31
 checks:
 - id: the-other-half-enforced-by-nothing
   question: Two sites decide the same question. Does the second consult every predicate the first does,

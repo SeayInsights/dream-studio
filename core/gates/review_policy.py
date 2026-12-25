@@ -39,24 +39,36 @@ def load_checks(path: Path = POLICY) -> list[dict[str, Any]]:
     checks = data.get("checks")
     if not isinstance(checks, list) or not checks:
         raise ValueError(f"review policy has no checks: {path}")
+    required_count = data.get("required_count")
+    if type(required_count) is not int or required_count < 1 or len(checks) != required_count:
+        raise ValueError(f"review policy check count does not match its header: {path}")
     if any(not isinstance(check, dict) for check in checks):
         raise ValueError(f"review policy has a non-mapping check: {path}")
     ids = [check.get("id") for check in checks]
-    if any(not isinstance(value, str) or not value for value in ids) or len(ids) != len(set(ids)):
+    if any(not isinstance(value, str) or not value.strip() for value in ids) or len(ids) != len(
+        set(ids)
+    ):
         raise ValueError(f"review policy has duplicate or invalid check ids: {path}")
     for check in checks:
         if (
             not isinstance(check.get("question"), str)
             or not check["question"].strip()
-            or not any(key in check for key in ("detector", "eval", "judgment"))
+            or not any(check.get(key) for key in ("detector", "eval", "judgment"))
         ):
             raise ValueError(f"review check has no question or method: {check.get('id')}")
+        if "seat" in check or "model" in check:
+            raise ValueError(f"review check assigns a reviewer: {check.get('id')}")
+        if any(
+            key in check and (not isinstance(check[key], str) or not check[key].strip())
+            for key in ("detector", "eval")
+        ) or ("judgment" in check and check["judgment"] is not True):
+            raise ValueError(f"review check has invalid method: {check.get('id')}")
         scopes = check.get("scope", [])
         if not isinstance(scopes, list) or any(
             not isinstance(scope, str) or not scope for scope in scopes
         ):
             raise ValueError(f"review check has invalid scope: {check.get('id')}")
-        methods = check.get("method_requirements") or []
+        methods = check.get("method_requirements", [])
         if not isinstance(methods, list) or any(
             not isinstance(method, str) or method not in METHODS for method in methods
         ):
@@ -67,7 +79,11 @@ def load_checks(path: Path = POLICY) -> list[dict[str, Any]]:
 def changed_paths(diff: str) -> set[str]:
     """Include both sides of renames; any malformed header widens to all checks."""
     paths: set[str] = set()
-    for line in diff.splitlines():
+    lines = diff.splitlines()
+    if lines and not diff.endswith("\n") and "diff --git".startswith(lines[-1]):
+        _LOG.warning("truncated diff header; selecting the full review policy")
+        return set()
+    for line in lines:
         if not line.startswith("diff"):
             continue
         match = _DIFF_PATH.fullmatch(line)

@@ -24,7 +24,7 @@ def test_unknown_diff_uses_full_policy_and_scoped_diff_keeps_global_checks():
     assert select_checks("", checks=checks) == checks
     selected = select_checks("diff --git a/core/gates/x.py b/core/gates/x.py\n", checks=checks)
     assert selected
-    assert len(selected) <= len(checks)
+    assert len(selected) < len(checks)
     global_ids = {check["id"] for check in checks if not check.get("scope")}
     assert global_ids <= {check["id"] for check in selected}
 
@@ -68,7 +68,17 @@ def test_truncated_diff_header_widens_selection_and_logs(caplog):
     ]
     diff = "diff --git a/core/a.py b/core/a.py\ndiff --gi"
     assert select_checks(diff, checks=checks) == checks
-    assert "malformed diff header" in caplog.text
+    assert "truncated diff header" in caplog.text
+
+
+def test_truncated_header_prefix_widens_selection(caplog):
+    checks = [
+        {"id": "first", "scope": ["core/**"]},
+        {"id": "second", "scope": ["docs/**"]},
+    ]
+    diff = "diff --git a/core/a.py b/core/a.py\ndi"
+    assert select_checks(diff, checks=checks) == checks
+    assert "truncated diff header" in caplog.text
 
 
 def test_unknown_policy_version_is_rejected(tmp_path):
@@ -80,8 +90,39 @@ def test_unknown_policy_version_is_rejected(tmp_path):
 
 def test_non_mapping_check_blocks_cleanly(tmp_path):
     policy = tmp_path / "checks.yaml"
-    policy.write_text("version: 1\nchecks:\n- null\n")
+    policy.write_text("version: 1\nrequired_count: 1\nchecks:\n- null\n")
     with pytest.raises(ValueError, match="non-mapping check"):
+        load_checks(policy)
+
+
+def test_partial_policy_cannot_validate(tmp_path):
+    policy = tmp_path / "checks.yaml"
+    policy.write_text(
+        "version: 1\nrequired_count: 31\nchecks:\n"
+        "- id: one\n  question: Is it safe?\n  judgment: true\n"
+    )
+    with pytest.raises(ValueError, match="check count"):
+        load_checks(policy)
+
+
+@pytest.mark.parametrize("method", ["detector: ''", "eval: null", "judgment: false"])
+def test_empty_method_is_rejected(tmp_path, method):
+    policy = tmp_path / "checks.yaml"
+    policy.write_text(
+        "version: 1\nrequired_count: 1\nchecks:\n"
+        f"- id: one\n  question: Is it safe?\n  {method}\n"
+    )
+    with pytest.raises(ValueError, match="method"):
+        load_checks(policy)
+
+
+def test_review_policy_refuses_reviewer_assignment(tmp_path):
+    policy = tmp_path / "checks.yaml"
+    policy.write_text(
+        "version: 1\nrequired_count: 1\nchecks:\n"
+        "- id: one\n  question: Is it safe?\n  judgment: true\n  seat: someone\n"
+    )
+    with pytest.raises(ValueError, match="assigns a reviewer"):
         load_checks(policy)
 
 
