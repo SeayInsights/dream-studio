@@ -111,8 +111,15 @@ def test_start_passes_wsl_provider_to_the_managed_engine(tmp_path, monkeypatch, 
 
 def test_start_accepts_wsl_check_isolation():
     args = parse(
-        "start", "--repo", "repo", "--request", "test",
-        "--check-isolation", "wsl", "--wsl-distro", "Ubuntu",
+        "start",
+        "--repo",
+        "repo",
+        "--request",
+        "test",
+        "--check-isolation",
+        "wsl",
+        "--wsl-distro",
+        "Ubuntu",
     )
     assert args.check_isolation == "wsl" and args.wsl_distro == "Ubuntu"
 

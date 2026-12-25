@@ -203,8 +203,13 @@ def _effectiveness(
         if tests:
             results.append(
                 measure_effectiveness(
-                    workspace, key, tests, isolated=True, check_image=check_image,
-                    check_backend=check_backend, wsl_distro=wsl_distro,
+                    workspace,
+                    key,
+                    tests,
+                    isolated=True,
+                    check_image=check_image,
+                    check_backend=check_backend,
+                    wsl_distro=wsl_distro,
                 )
             )
     return results

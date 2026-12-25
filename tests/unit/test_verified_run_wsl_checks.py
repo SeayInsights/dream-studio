@@ -15,9 +15,9 @@ def test_check_boundary_is_read_only_and_has_no_network() -> None:
     args = _bwrap("/mnt/c/stage", ("python", "-c", "print(1)"))
     assert "--unshare-all" in args
     assert "--share-net" not in args
-    assert args[args.index("--ro-bind", args.index("--tmpfs")) + 1 : args.index("--chdir")] == [
-        "/mnt/c/stage", "/workspace"
-    ]
+    stage_index = args.index("--ro-bind", args.index("--tmpfs"))
+    assert args[stage_index + 1] == "/mnt/c/stage"
+    assert args[stage_index + 2] == "/workspace"
     assert "/mnt/c" not in args
 
 

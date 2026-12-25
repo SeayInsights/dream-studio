@@ -367,8 +367,11 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         return _fail("start", "invalid_check", str(exc), as_json=args.as_json, status=2)
     if args.check_isolation == "wsl" and args.check_image:
         return _fail(
-            "start", "invalid_check_image", "a Docker check image cannot be used with WSL checks",
-            as_json=args.as_json, status=2,
+            "start",
+            "invalid_check_image",
+            "a Docker check image cannot be used with WSL checks",
+            as_json=args.as_json,
+            status=2,
         )
     from core.verified_runs.protected_checks import DEFAULT_IMAGE
 

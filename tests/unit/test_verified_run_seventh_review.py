@@ -599,8 +599,11 @@ def test_missing_wsl_check_boundary_stops_before_provider_attempt(tmp_path, monk
     target = make_target(tmp_path)
     with pytest.raises(IsolationError, match="no attempt was started"):
         run_verified_task(
-            target, tmp_path / "home", TaskSpec("x", checks=[ADD_CHECK], check_backend="wsl"),
-            provider, run_id="r1",
+            target,
+            tmp_path / "home",
+            TaskSpec("x", checks=[ADD_CHECK], check_backend="wsl"),
+            provider,
+            run_id="r1",
         )
     assert len(requested) == 1 and requested[0][1:] == ("wsl", "Ubuntu")
     assert provider.calls == 0

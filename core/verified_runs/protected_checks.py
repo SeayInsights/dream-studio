@@ -141,8 +141,10 @@ def preflight_isolation(
 
         with tempfile.TemporaryDirectory(prefix="studio-wsl-preflight-") as temp:
             result = run_isolated_wsl(
-                Path(temp), ("python", "-m", "pytest", "--version"),
-                distro=wsl_distro, timeout_s=30,
+                Path(temp),
+                ("python", "-m", "pytest", "--version"),
+                distro=wsl_distro,
+                timeout_s=30,
             )
         if result.timed_out or result.exit_code != 0:
             raise IsolationUnavailable("WSL check runtime cannot run pytest inside the boundary")

@@ -207,9 +207,13 @@ def test_api_refuses_a_docker_check_image_with_wsl_checks(tmp_path):
         "/api/v1/runs",
         headers=_bearer(token),
         json={
-            "repo": str(tmp_path), "request": "edit", "provider": "claude",
-            "model": "sonnet", "criteria": ["unit test passes"],
-            "check_isolation": "wsl", "check_image": "custom",
+            "repo": str(tmp_path),
+            "request": "edit",
+            "provider": "claude",
+            "model": "sonnet",
+            "criteria": ["unit test passes"],
+            "check_isolation": "wsl",
+            "check_image": "custom",
         },
     )
     assert response.status_code == 422

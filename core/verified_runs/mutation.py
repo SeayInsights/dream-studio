@@ -195,7 +195,8 @@ def _run_tests(
             timeout_s=timeout_s,
             **(
                 {"backend": check_backend, "wsl_distro": wsl_distro}
-                if check_backend != "docker" else {}
+                if check_backend != "docker"
+                else {}
             ),
         )
         if isolated
@@ -232,8 +233,13 @@ def measure_effectiveness(
         )
         try:
             ran = _run_tests(
-                root, test_ids, timeout_s, isolated=isolated, check_image=check_image,
-                check_backend=check_backend, wsl_distro=wsl_distro,
+                root,
+                test_ids,
+                timeout_s,
+                isolated=isolated,
+                check_image=check_image,
+                check_backend=check_backend,
+                wsl_distro=wsl_distro,
             )
         except IsolationUnavailable as exc:
             result.status, result.detail = "isolation_unavailable", str(exc)
@@ -248,8 +254,13 @@ def measure_effectiveness(
             (root / path).write_bytes(mutant.source.encode(encoding, errors="replace"))
             try:
                 ran = _run_tests(
-                    root, test_ids, timeout_s, isolated=isolated, check_image=check_image,
-                    check_backend=check_backend, wsl_distro=wsl_distro,
+                    root,
+                    test_ids,
+                    timeout_s,
+                    isolated=isolated,
+                    check_image=check_image,
+                    check_backend=check_backend,
+                    wsl_distro=wsl_distro,
                 )
             except IsolationUnavailable as exc:
                 result.status, result.detail = "isolation_unavailable", str(exc)
@@ -397,8 +408,13 @@ def _restored_run(
     not_shown = "was not shown to fail with the implementation restored to the recorded base"
     try:
         ran = _run_tests(
-            root, [test_id], timeout_s, isolated=isolated, check_image=check_image,
-            check_backend=check_backend, wsl_distro=wsl_distro,
+            root,
+            [test_id],
+            timeout_s,
+            isolated=isolated,
+            check_image=check_image,
+            check_backend=check_backend,
+            wsl_distro=wsl_distro,
         )
     except IsolationUnavailable as exc:
         return [(test_id, f"{not_shown} (the run could not start: {exc})")]

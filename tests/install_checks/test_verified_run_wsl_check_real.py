@@ -47,8 +47,10 @@ def test_wsl_check_retains_only_bounded_output(tmp_path: Path) -> None:
     source = tmp_path / "source"
     source.mkdir()
     result = run_isolated_wsl(
-        source, ("python", "-c", "print('x' * 2000000)"),
-        timeout_s=30, max_output=1024,
+        source,
+        ("python", "-c", "print('x' * 2000000)"),
+        timeout_s=30,
+        max_output=1024,
     )
     assert result.exit_code == 0 and not result.timed_out, result.output_tail
     assert result.output_chars >= 2_000_000
@@ -59,10 +61,18 @@ def test_boundary_rejects_drive_alias_under_linux_system_path() -> None:
     with tempfile.TemporaryDirectory(prefix="studio-wsl-alias-") as root:
         stage = _linux_path("Ubuntu", Path(root))
         args = _bwrap(stage, ("/usr/bin/python3", "-c", BOUNDARY_PROBE))
-        args[args.index("--"):args.index("--")] = ["--ro-bind", stage, "/usr/local/share"]
+        marker = args.index("--")
+        args.insert(marker, "--ro-bind")
+        args.insert(marker + 1, stage)
+        args.insert(marker + 2, "/usr/local/share")
         result = subprocess.run(
-            _wsl("Ubuntu", *args), capture_output=True, text=True,
-            encoding="utf-8", errors="replace", timeout=30, check=False,
+            _wsl("Ubuntu", *args),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
         )
     assert result.returncode != 0
     assert not result.stderr.strip(), result.stderr
@@ -81,15 +91,25 @@ def test_named_check_records_wsl_isolation(tmp_path: Path) -> None:
     subprocess.run(["git", "add", "-A"], cwd=source, check=True)
     subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base"],
-        cwd=source, check=True,
+        cwd=source,
+        check=True,
     )
     tree = subprocess.run(
-        ["git", "rev-parse", "HEAD^{tree}"], cwd=source, capture_output=True,
-        text=True, check=True,
+        ["git", "rev-parse", "HEAD^{tree}"],
+        cwd=source,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
     ).stdout.strip()
     result = run_check(
-        source, pytest_argv("test_app.py"),
-        "unit", tree, isolated=True, check_backend="wsl",
+        source,
+        pytest_argv("test_app.py"),
+        "unit",
+        tree,
+        isolated=True,
+        check_backend="wsl",
     )
     assert result["passed"] is True and result["isolation"] == "wsl-bwrap-no-network"
 
@@ -106,25 +126,41 @@ def test_generated_property_and_mutation_checks_use_wsl(tmp_path: Path) -> None:
     subprocess.run(["git", "add", "-A"], cwd=source, check=True)
     subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base"],
-        cwd=source, check=True,
+        cwd=source,
+        check=True,
     )
     tree = subprocess.run(
-        ["git", "rev-parse", "HEAD^{tree}"], cwd=source, capture_output=True,
-        text=True, check=True,
+        ["git", "rev-parse", "HEAD^{tree}"],
+        cwd=source,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
     ).stdout.strip()
     contract = Contract(
-        "app.py::add", "add returns the sum of its inputs", (),
-        (Property(
-            "commutes", "addition is commutative", "equals",
-            {"a": "integers()", "b": "integers()"},
-            "b + a",
-        ),),
+        "app.py::add",
+        "add returns the sum of its inputs",
+        (),
+        (
+            Property(
+                "commutes",
+                "addition is commutative",
+                "equals",
+                {"a": "integers()", "b": "integers()"},
+                "b + a",
+            ),
+        ),
     )
     properties = run_properties(source, tree, contract, isolated=True, check_backend="wsl")
     assert not properties.gaps and properties.checks[0]["passed"] is True
     assert properties.checks[0]["isolation"] == "wsl-bwrap-no-network"
     mutation = measure_effectiveness(
-        source, "app.py::add", ["test_app.py::test_add"],
-        isolated=True, check_backend="wsl", limit=1,
+        source,
+        "app.py::add",
+        ["test_app.py::test_add"],
+        isolated=True,
+        check_backend="wsl",
+        limit=1,
     )
     assert mutation.status == "effective" and mutation.killed == 1, mutation.detail
