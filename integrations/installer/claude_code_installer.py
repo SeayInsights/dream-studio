@@ -17,13 +17,6 @@ from integrations.compiler.claude_code import (
     compile_pack,
     merge_claude_md,
 )
-from integrations.compiler.reviewers import (
-    project_reviewer_files,
-    resolve_agent_names,
-    resolve_seat_assignment,
-    seat_name_for_file,
-    set_model_alias,
-)
 from integrations.installer.base import FileOp, FileOpPlan, InstallerBase, RefusalError
 from integrations.installer.file_ops import (
     atomic_copy,
@@ -217,9 +210,7 @@ class ClaudeCodeInstaller(InstallerBase):
         agents: list[str] | None = None,
         hook_mode: Literal["module", "files"] | None = None,
     ):
-        """*agents*, if given, selects a project's own reviewer seats by name or slug.
-        Catalog specialist cards are not installed from ``canonical/agents``.
-        Catalog skills are installed with ``dream-catalog install --harness dream-studio``.
+        """Install Studio's Claude adapter without optional agent content.
 
         *hook_mode* picks how hooks run. "module": settings.json runs the app's own
         interpreter on the installed modules (`<python> -I -X utf8 -m runtime.dispatch.hooks`),
@@ -244,12 +235,11 @@ class ClaudeCodeInstaller(InstallerBase):
         self.git_repo_root = git_repo_root
         self.purge_retired_hooks = purge_retired_hooks
         self.skip_hook_install = skip_hook_install
-        self.agents = agents
-        self._allowed_reviewer_names: frozenset[str] | None = (
-            frozenset(p.name for p in resolve_agent_names(agents, repo_root=git_repo_root))
-            if agents is not None
-            else None
-        )
+        if agents:
+            raise RefusalError(
+                "Dream Studio does not install Claude agents. Install optional agents "
+                "through dream-catalog."
+            )
 
     def _get_source_root(self) -> Path:
         """Resolve Studio code root for hooks and launcher, separate from catalog content."""
@@ -451,41 +441,6 @@ class ClaudeCodeInstaller(InstallerBase):
                 safety_notes="settings.local.json is operator-local and excluded from all DS operations.",
             )
         )
-
-        # Project seats only. Catalog specialist cards under canonical/agents are not
-        # installed here. Skills come from `dream-catalog install --harness dream-studio`.
-        # Sourced from git_repo_root's `.ds-review-lanes.yml`. Empty whenever
-        # git_repo_root is unset or has no marker.
-
-        if self.git_repo_root is not None:
-            for project_file in project_reviewer_files(self.git_repo_root):
-                if (
-                    self._allowed_reviewer_names is not None
-                    and project_file.name not in self._allowed_reviewer_names
-                ):
-                    continue
-                seat = seat_name_for_file(project_file, repo_root=self.git_repo_root)
-                provider, model_override, _effort_override = resolve_seat_assignment(
-                    seat, "claude_code"
-                )
-                if provider != "claude_code" and self._allowed_reviewer_names is None:
-                    continue
-                content = project_file.read_text(encoding="utf-8")
-                if model_override is not None:
-                    content = set_model_alias(content, model_override)
-                target = self.config_root / "agents" / project_file.name
-                ops.append(
-                    FileOp(
-                        target=target,
-                        op="create",
-                        backup_required=target.exists(),
-                        source_hash=compute_hash(content),
-                        source_content=content,
-                        reason=f"Install {project_file.stem} project reviewer for Claude Code",
-                        safety_notes="Creates parent directories as needed.",
-                        backup_path=backup_base if target.exists() else None,
-                    )
-                )
 
         # 6a. NO WORKFLOW PROJECTION. The workflow registry reads
         # canonical/workflows/; the gate runner reads canonical/policies/pre-push.yaml.
