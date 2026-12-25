@@ -1,4 +1,4 @@
-"""Dream Studio owns workflows and consumes optional catalog content."""
+"""Dream Studio owns harness policy and consumes optional catalog content."""
 
 from __future__ import annotations
 
@@ -7,8 +7,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_studio_still_owns_workflows() -> None:
-    assert (ROOT / "canonical" / "workflows").is_dir()
+def test_studio_does_not_bundle_workflow_templates() -> None:
+    assert not (ROOT / "canonical" / "workflows").exists()
+    assert (ROOT / "canonical" / "policies" / "pre-push.yaml").is_file()
 
 
 def test_agent_and_skill_source_is_not_bundled() -> None:

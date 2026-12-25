@@ -713,7 +713,6 @@ SCOPES: dict[str, tuple[str, ...]] = {
     ),
     "Gate-integrity engineer": (
         ".github/workflows/**",
-        "canonical/workflows/**",
         "core/gates/**",
         "hooks/**",
         "runtime/hooks/**",

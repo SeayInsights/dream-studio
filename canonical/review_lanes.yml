@@ -61,7 +61,6 @@ lanes:
       - "SLSA v1.0 Build L2+"
     scope:
       - ".github/workflows/**"
-      - "canonical/workflows/**"
       - "core/gates/**"
       - "hooks/**"
       - "runtime/hooks/**"
