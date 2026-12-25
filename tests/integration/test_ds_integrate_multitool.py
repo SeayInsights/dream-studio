@@ -59,58 +59,46 @@ def test_detect_all_includes_new_targets():
         assert expected in ids, f"detect_all missing {expected}"
 
 
-def test_install_agents_subset_via_the_real_cli(tmp_path, monkeypatch, catalog_reviewers):
-    """The actual gap an operator hit right after per-seat model shipped: installing
-    codex and gemini_cli each gave all nine reviewers to both, with no way to split a
-    mixed roster (some seats on one tool, some on another) between them. --agents is
-    the fix; this proves it end to end through the real argv parser, not just the
-    installer classes directly.
+def test_nonclaude_install_writes_no_agents(tmp_path, monkeypatch, catalog_reviewers):
+    """Native adapters preserve catalog owned agents and install no Studio agents."""
+    from interfaces.cli.ds import main as ds_main
 
-    codex only (project-scoped, safely isolated by chdir alone) -- cursor's user scope
-    needs home= too, which the CLI does not expose a test hook for, so it stays out of
-    CLI-level integration tests the same way test_end_to_end above already excludes it.
-    """
+    for tool in ("codex", "gemini_cli"):
+        project = tmp_path / tool
+        project.mkdir()
+        agents_dir = project / (".gemini" if tool == "gemini_cli" else f".{tool}") / "agents"
+        agents_dir.mkdir(parents=True)
+        catalog_agent = agents_dir / "catalog-owned.md"
+        catalog_agent.write_text("# Catalog owned\n", encoding="utf-8")
+        monkeypatch.chdir(project)
+        assert ds_main(["integrate", "install", tool, "--scope", "project", "--execute"]) == 0
+        assert (project / "AGENTS.md").exists()
+        assert {p.name for p in agents_dir.iterdir()} == {"catalog-owned.md"}
+        assert catalog_agent.read_text(encoding="utf-8") == "# Catalog owned\n"
+
+    cursor_home = tmp_path / "cursor-home"
+    cursor_agents = cursor_home / ".cursor" / "agents"
+    cursor_agents.mkdir(parents=True)
+    cursor_agent = cursor_agents / "catalog-owned.md"
+    cursor_agent.write_text("# Catalog owned\n", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: cursor_home)
+    assert ds_main(["integrate", "install", "cursor", "--execute"]) == 0
+    assert (cursor_home / ".cursor" / "rules" / "AGENTS.md").exists()
+    assert {p.name for p in cursor_agents.iterdir()} == {"catalog-owned.md"}
+
+
+def test_nonclaude_legacy_agents_flag_refused_before_writes(
+    tmp_path, monkeypatch, capsys, catalog_reviewers
+):
     from interfaces.cli.ds import main as ds_main
 
     monkeypatch.chdir(tmp_path)
     rc = ds_main(
-        [
-            "integrate",
-            "install",
-            "codex",
-            "--agents",
-            "Finding integrity, review-boundary-semantics",
-            "--execute",
-        ]
+        ["integrate", "install", "gemini_cli", "--agents", "Finding integrity", "--execute"]
     )
-    assert rc == 0
-    written = {p.name for p in (tmp_path / ".codex" / "agents").iterdir()}
-    assert written == {"review-finding-integrity.toml", "review-boundary-semantics.toml"}
-
-
-def test_install_agents_subset_dry_run_reports_the_files_via_the_real_cli(
-    tmp_path, monkeypatch, catalog_reviewers
-):
-    import json
-
-    from interfaces.cli.ds import main as ds_main
-
-    monkeypatch.chdir(tmp_path)
-    # Capture stdout the same way the other CLI tests in this module rely on _print's
-    # side effect being observable -- via the real files it does or doesn't write,
-    # except a dry-run writes nothing, so this one reads the JSON _print emits instead.
-    import io
-    from contextlib import redirect_stdout
-
-    buf = io.StringIO()
-    with redirect_stdout(buf):
-        rc = ds_main(
-            ["integrate", "install", "gemini_cli", "--agents", "Finding integrity", "--dry-run"]
-        )
-    assert rc == 0
-    payload = json.loads(buf.getvalue())
-    assert payload["specialist_agents"]["files"] == ["review-finding-integrity.md"]
-    assert payload["specialist_agents"]["written"] == []
+    assert rc != 0
+    assert "does not install agents" in capsys.readouterr().err
+    assert not (tmp_path / "AGENTS.md").exists()
     assert not (tmp_path / ".gemini").exists()
 
 
@@ -118,8 +106,7 @@ def test_install_scope_user_via_the_real_cli_reaches_the_installer(tmp_path, mon
     """--scope user must not be silently dropped for codex -- proven by mocking the
     installer construction itself (never touching the real ~/.codex/) rather than
     exercising the write, since no safe home= override exists through this CLI
-    surface (see the comment on the --agents test below for the same limit on
-    cursor's user scope)."""
+    surface."""
     from unittest.mock import MagicMock, patch
 
     from interfaces.cli.ds import main as ds_main
@@ -127,22 +114,13 @@ def test_install_scope_user_via_the_real_cli_reaches_the_installer(tmp_path, mon
     monkeypatch.chdir(tmp_path)
     fake_agents_md = MagicMock()
     fake_agents_md.install.return_value = {"written": False}
-    fake_specialist = MagicMock()
-    fake_specialist.install.return_value = {"written": []}
-    with (
-        patch(
-            "integrations.installer.agents_target.AgentsTargetInstaller",
-            return_value=fake_agents_md,
-        ) as mock_agents_md_cls,
-        patch(
-            "integrations.installer.specialist_agents_codex_target.CodexAgentsInstaller",
-            return_value=fake_specialist,
-        ) as mock_specialist_cls,
-    ):
+    with patch(
+        "integrations.installer.agents_target.AgentsTargetInstaller",
+        return_value=fake_agents_md,
+    ) as mock_agents_md_cls:
         rc = ds_main(["integrate", "install", "codex", "--scope", "user", "--execute"])
     assert rc == 0
     assert mock_agents_md_cls.call_args.kwargs["scope"] == "user"
-    assert mock_specialist_cls.call_args.kwargs["scope"] == "user"
 
 
 def test_install_scope_project_via_the_real_cli_matches_omitting_it(tmp_path, monkeypatch):
@@ -150,8 +128,8 @@ def test_install_scope_project_via_the_real_cli_matches_omitting_it(tmp_path, mo
     dropped several layers downstream -- confirm it now genuinely reaches the
     installer and produces the exact same result as leaving --scope off entirely
     (codex's own default). --scope user is excluded from CLI-level tests the same
-    way cursor's user scope already is -- see the comment on the --agents test below;
-    no safe override for the real ~/.codex/ exists through this CLI surface."""
+    way cursor's user scope already is; no safe override for the real ~/.codex/
+    exists through this CLI surface."""
     from interfaces.cli.ds import main as ds_main
 
     monkeypatch.chdir(tmp_path)
@@ -203,7 +181,7 @@ def test_claude_install_refuses_legacy_agents_flag_without_writing(
         ]
     )
     assert rc != 0
-    assert "does not install Claude agents" in capsys.readouterr().err
+    assert "does not install agents" in capsys.readouterr().err
     assert not (tmp_path / ".claude").exists()
 
 
@@ -214,7 +192,7 @@ def test_agents_help_explains_claude_catalog_boundary(capsys):
         ds_main(["integrate", "install", "--help"])
     assert exit_info.value.code == 0
     help_text = " ".join(capsys.readouterr().out.split())
-    assert "Claude Code installation refuses this option" in help_text
+    assert "Dream Studio refuses agent installation" in help_text
     assert "install optional agents" in help_text
 
 
