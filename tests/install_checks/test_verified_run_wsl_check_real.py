@@ -1,0 +1,103 @@
+"""Opt-in real WSL probe for the check boundary."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from core.verified_runs.check_runner import pytest_argv, run_check
+from core.verified_runs.contract import Contract, Property
+from core.verified_runs.mutation import measure_effectiveness
+from core.verified_runs.property_checks import run_properties
+from core.verified_runs.protected_checks import preflight_isolation
+from core.verified_runs.wsl_checks import run_isolated_wsl
+
+pytestmark = pytest.mark.skipif(
+    os.name != "nt" or os.environ.get("DS_RUN_WSL_REAL") != "1",
+    reason="requires an operator-requested live WSL bubblewrap check",
+)
+
+
+def test_wsl_check_cannot_see_windows_mount_or_network(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "check.py").write_text(
+        "from pathlib import Path\n"
+        "import socket\n"
+        "assert Path('/workspace/check.py').is_file()\n"
+        "assert not Path('/mnt/c').exists()\n"
+        "assert not Path('/etc/shadow').exists()\n"
+        "with socket.socket() as connection:\n"
+        "    assert connection.connect_ex(('1.1.1.1', 53)) != 0\n"
+        "print('bounded')\n",
+        encoding="utf-8",
+    )
+    result = run_isolated_wsl(source, ("python", "check.py"), timeout_s=30)
+    assert result.exit_code == 0 and not result.timed_out, result.output_tail
+    assert result.isolation == "wsl-bwrap-no-network"
+    assert "bounded" in result.output_tail
+
+
+def test_named_check_records_wsl_isolation(tmp_path: Path) -> None:
+    preflight_isolation(backend="wsl", wsl_distro="Ubuntu")
+    source = tmp_path / "repo"
+    source.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=source, check=True)
+    (source / "app.py").write_text("value = 1\n", encoding="utf-8")
+    (source / "test_app.py").write_text(
+        "from app import value\n\ndef test_value():\n    assert value == 1\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "-A"], cwd=source, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base"],
+        cwd=source, check=True,
+    )
+    tree = subprocess.run(
+        ["git", "rev-parse", "HEAD^{tree}"], cwd=source, capture_output=True,
+        text=True, check=True,
+    ).stdout.strip()
+    result = run_check(
+        source, pytest_argv("test_app.py"),
+        "unit", tree, isolated=True, check_backend="wsl",
+    )
+    assert result["passed"] is True and result["isolation"] == "wsl-bwrap-no-network"
+
+
+def test_generated_property_and_mutation_checks_use_wsl(tmp_path: Path) -> None:
+    source = tmp_path / "repo"
+    source.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=source, check=True)
+    (source / "app.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+    (source / "test_app.py").write_text(
+        "from app import add\n\ndef test_add():\n    assert add(1, 2) == 3\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "-A"], cwd=source, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base"],
+        cwd=source, check=True,
+    )
+    tree = subprocess.run(
+        ["git", "rev-parse", "HEAD^{tree}"], cwd=source, capture_output=True,
+        text=True, check=True,
+    ).stdout.strip()
+    contract = Contract(
+        "app.py::add", "add returns the sum of its inputs", (),
+        (Property(
+            "commutes", "addition is commutative", "equals",
+            {"a": "integers()", "b": "integers()"},
+            "b + a",
+        ),),
+    )
+    properties = run_properties(source, tree, contract, isolated=True, check_backend="wsl")
+    assert not properties.gaps and properties.checks[0]["passed"] is True
+    assert properties.checks[0]["isolation"] == "wsl-bwrap-no-network"
+    mutation = measure_effectiveness(
+        source, "app.py::add", ["test_app.py::test_add"],
+        isolated=True, check_backend="wsl", limit=1,
+    )
+    assert mutation.status == "effective" and mutation.killed == 1, mutation.detail

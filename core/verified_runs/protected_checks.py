@@ -126,12 +126,29 @@ def _ensure_image(image: str) -> None:
         )
 
 
-def preflight_isolation(image: str = DEFAULT_IMAGE) -> None:
-    """Raise ``IsolationUnavailable`` unless checks can run behind the boundary: Docker answers and ``image`` is there.
+def preflight_isolation(
+    image: str = DEFAULT_IMAGE, *, backend: str = "docker", wsl_distro: str = "Ubuntu"
+) -> None:
+    """Raise ``IsolationUnavailable`` unless the selected check boundary can run.
 
     Called before a provider is started. A check that cannot run is otherwise found only after the paid attempt, and is
     then counted as a failure the agent can fix, so the task spends every attempt it is allowed.
     """
+    if backend == "wsl":
+        if image != DEFAULT_IMAGE:
+            raise IsolationUnavailable("a Docker check image cannot be used with WSL checks")
+        from core.verified_runs.wsl_checks import run_isolated_wsl
+
+        with tempfile.TemporaryDirectory(prefix="studio-wsl-preflight-") as temp:
+            result = run_isolated_wsl(
+                Path(temp), ("python", "-m", "pytest", "--version"),
+                distro=wsl_distro, timeout_s=30,
+            )
+        if result.timed_out or result.exit_code != 0:
+            raise IsolationUnavailable("WSL check runtime cannot run pytest inside the boundary")
+        return
+    if backend != "docker":
+        raise IsolationUnavailable(f"unsupported check backend: {backend}")
     if not image or image.startswith("-") or any(c.isspace() for c in image):
         raise IsolationUnavailable("invalid verification image")
     _ensure_image(image)
@@ -145,12 +162,29 @@ def run_isolated(
     timeout_s: float = 300,
     extra_files: Mapping[Path, str] | None = None,
     max_output: int = 4000,
+    backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
 ) -> IsolatedRun:
     """Copy a snapshot into a no-network, read-only, non-root container and run a check.
 
     ``extra_files`` maps owner-generated tests to absolute container paths. Only the
     harness should supply it. Source files are copied, never bind mounted.
     """
+    if backend == "wsl":
+        if image != DEFAULT_IMAGE:
+            raise IsolationUnavailable("a Docker check image cannot be used with WSL checks")
+        from core.verified_runs.wsl_checks import run_isolated_wsl
+
+        return run_isolated_wsl(
+            source,
+            argv,
+            distro=wsl_distro,
+            timeout_s=timeout_s,
+            extra_files=extra_files,
+            max_output=max_output,
+        )
+    if backend != "docker":
+        raise IsolationUnavailable(f"unsupported check isolation backend: {backend}")
     if not source.is_dir():
         raise IsolationUnavailable(f"check source is not a directory: {source}")
     if not image or image.startswith("-") or any(c.isspace() for c in image):

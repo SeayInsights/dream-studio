@@ -40,6 +40,7 @@ from core.verified_runs.verdict import (
     exception_subject,
     gate_analysis,
     gate_checks,
+    gate_check_isolation,
     gate_claims,
     gate_duplicates,
     gate_evidence,
@@ -241,6 +242,18 @@ def _record(tmp_path: Path, ws, cap, checks=(), claims=(), provider=None, skip=(
     for claim in claims:
         store.append("claim", claim)
     return store
+
+
+def test_wsl_checks_count_only_with_the_no_network_boundary(captured, tmp_path):
+    _, ws, cap = captured
+    base = {
+        "check_id": "unit", "tree_hash": cap.tree_hash, "passed": True,
+        "exit_code": 0,
+    }
+    safe = _record(tmp_path / "safe", ws, cap, checks=[{**base, "isolation": "wsl-bwrap-no-network"}])
+    assert gate_check_isolation(read_record(safe.path)).state == "pass"
+    unsafe = _record(tmp_path / "unsafe", ws, cap, checks=[{**base, "isolation": "none"}])
+    assert gate_check_isolation(read_record(unsafe.path)).state == "fail"
 
 
 def _gates(record, tree_hash, changes=None, dup=None):

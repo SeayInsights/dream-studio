@@ -173,6 +173,8 @@ def _run_tests(
     *,
     isolated: bool = False,
     check_image: str | None = None,
+    check_backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
 ):
     """The pytest run. Callers use ``timed_out``, ``exit_code`` and ``output_tail``."""
     env = {n: os.environ[n] for n in ENV_NAMES if n in os.environ}
@@ -186,7 +188,16 @@ def _run_tests(
     )
     argv = pytest_argv(*(pytest_node_id(test_id) for test_id in test_ids))
     return (
-        run_isolated(root, argv, image=check_image or DEFAULT_IMAGE, timeout_s=timeout_s)
+        run_isolated(
+            root,
+            argv,
+            image=check_image or DEFAULT_IMAGE,
+            timeout_s=timeout_s,
+            **(
+                {"backend": check_backend, "wsl_distro": wsl_distro}
+                if check_backend != "docker" else {}
+            ),
+        )
         if isolated
         else run_bounded(argv, root, env, timeout_s)
     )
@@ -201,6 +212,8 @@ def measure_effectiveness(
     *,
     isolated: bool = False,
     check_image: str | None = None,
+    check_backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
 ) -> Effectiveness:
     """Run ``test_ids`` against the unchanged copy and against mutants of ``function_key`` (``path::qualname``)."""
     path, _, qualname = function_key.partition("::")
@@ -218,7 +231,10 @@ def measure_effectiveness(
             workspace, root, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache")
         )
         try:
-            ran = _run_tests(root, test_ids, timeout_s, isolated=isolated, check_image=check_image)
+            ran = _run_tests(
+                root, test_ids, timeout_s, isolated=isolated, check_image=check_image,
+                check_backend=check_backend, wsl_distro=wsl_distro,
+            )
         except IsolationUnavailable as exc:
             result.status, result.detail = "isolation_unavailable", str(exc)
             return result
@@ -232,7 +248,8 @@ def measure_effectiveness(
             (root / path).write_bytes(mutant.source.encode(encoding, errors="replace"))
             try:
                 ran = _run_tests(
-                    root, test_ids, timeout_s, isolated=isolated, check_image=check_image
+                    root, test_ids, timeout_s, isolated=isolated, check_image=check_image,
+                    check_backend=check_backend, wsl_distro=wsl_distro,
                 )
             except IsolationUnavailable as exc:
                 result.status, result.detail = "isolation_unavailable", str(exc)
@@ -305,6 +322,8 @@ def passes_without_the_change(
     *,
     isolated: bool = False,
     check_image: str | None = None,
+    check_backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
 ) -> list[tuple[str, str]]:
     """New tests that do not fail when the implementation file is the base blob.
 
@@ -356,6 +375,8 @@ def passes_without_the_change(
                     timeout_s,
                     isolated=isolated,
                     check_image=check_image,
+                    check_backend=check_backend,
+                    wsl_distro=wsl_distro,
                 )
             )
     finally:
@@ -370,10 +391,15 @@ def _restored_run(
     *,
     isolated: bool,
     check_image: str | None,
+    check_backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
 ) -> list[tuple[str, str]]:
     not_shown = "was not shown to fail with the implementation restored to the recorded base"
     try:
-        ran = _run_tests(root, [test_id], timeout_s, isolated=isolated, check_image=check_image)
+        ran = _run_tests(
+            root, [test_id], timeout_s, isolated=isolated, check_image=check_image,
+            check_backend=check_backend, wsl_distro=wsl_distro,
+        )
     except IsolationUnavailable as exc:
         return [(test_id, f"{not_shown} (the run could not start: {exc})")]
     if ran.timed_out or ran.exit_code is None:

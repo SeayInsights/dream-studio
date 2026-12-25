@@ -587,6 +587,26 @@ def test_a_run_whose_checks_cannot_run_stops_before_any_provider_attempt(tmp_pat
     assert not (tmp_path / "home" / "runs" / "r1").exists()
 
 
+def test_missing_wsl_check_boundary_stops_before_provider_attempt(tmp_path, monkeypatch):
+    requested = []
+
+    def no_wsl(image, *, backend, wsl_distro):
+        requested.append((image, backend, wsl_distro))
+        raise IsolationUnavailable("WSL bubblewrap is unavailable")
+
+    monkeypatch.setattr(session, "preflight_isolation", no_wsl)
+    provider = _Counting()
+    target = make_target(tmp_path)
+    with pytest.raises(IsolationError, match="no attempt was started"):
+        run_verified_task(
+            target, tmp_path / "home", TaskSpec("x", checks=[ADD_CHECK], check_backend="wsl"),
+            provider, run_id="r1",
+        )
+    assert len(requested) == 1 and requested[0][1:] == ("wsl", "Ubuntu")
+    assert provider.calls == 0
+    assert not (tmp_path / "home" / "runs" / "r1").exists()
+
+
 def test_a_run_with_no_checks_and_no_contracts_asks_nothing_of_docker(tmp_path, monkeypatch):
     asked = []
     monkeypatch.setattr(session, "preflight_isolation", lambda image: asked.append(image))

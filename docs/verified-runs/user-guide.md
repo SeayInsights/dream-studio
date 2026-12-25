@@ -19,20 +19,19 @@ likely duplicate. It says so itself in every review.
 
 ## Setup
 
-* Git, and Python (3.12 was used) with this repository's requirements. `hypothesis` is needed on this machine only for a
-  property check that runs without isolation; an isolated check uses the container image's copy (`requirements-dev.txt`
-  lists it).
-* For the Claude Code provider: Docker and either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` in the environment
-  that starts Studio. The pinned provider image is built on first use. The host `claude` login is not copied into the
-  container. Network access is required to build the image and contact the model API.
+* Git and Python (3.12 was used) with this repository's requirements. Isolated checks use the selected runtime's
+  installed pytest and Hypothesis packages.
+* For the Docker Claude Code provider: Docker and either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` in the
+  environment that starts Studio. The pinned provider image is built on first use. The host `claude` login is not
+  copied into the container. Network access is required to build the image and contact the model API.
 * On Windows, `--provider-isolation wsl --wsl-distro Ubuntu` selects an optional WSL bubblewrap provider boundary.
   Install `bubblewrap`, Python 3, and a Linux Claude Code CLI in that distro. The Windows Claude CLI and its login
   are not imported. Provide a model credential in the Studio process environment. The harness stages the run clone,
   exposes only that copy to the provider, then validates and imports its output. A missing WSL runtime or boundary
-  fails the run. This option changes provider isolation only: checks still require Docker and fail closed without it.
+  fails the run. Select WSL checks separately with `--check-isolation wsl`.
   A CLI installed under `/opt/dream-studio-provider` is mounted read-only when present; a system CLI under `/usr`
-  also works. On this PC the Linux CLI was installed in the dedicated `/opt` directory.
-  A run that needs Docker checks stops before the provider starts when Docker or its image is unavailable.
+  also works. On this PC the Linux CLI was installed in the dedicated `/opt` directory. A run that selects Docker
+  checks stops before the provider starts when Docker or its image is unavailable.
 * Authenticate the contained Linux CLI through the environment of the **Windows process that starts Studio**. For
   a Claude Console key, set `ANTHROPIC_API_KEY`; for a subscription token, run `claude setup-token` in a normal WSL
   shell and set `CLAUDE_CODE_OAUTH_TOKEN` in the Studio launch environment. Do not put either value in the repository,
@@ -41,6 +40,9 @@ likely duplicate. It says so itself in every review.
   `~/.claude`, so a normal interactive Linux sign-in alone
   is not available inside it. See the [Claude Code setup](https://code.claude.com/docs/en/setup) and
   [authentication guide](https://code.claude.com/docs/en/quickstart).
+* To run checks without Docker on Windows, install Ubuntu in WSL with `bubblewrap`, Python 3, pytest, Hypothesis,
+  and the target project's test dependencies. Use `--check-isolation wsl --wsl-distro Ubuntu`. Install dependencies
+  before starting a run: checks have no network access. A custom `--check-image` applies only to Docker checks.
 * Not required: Dream Command, the agent and skill catalog, the Dream Studio authority database, any Claude hook.
   `ds verified-run capabilities` states this and creates nothing.
 * Runs and records live under `<studio home>/verified-runs` (`--runs-home` to choose). That folder must be outside
@@ -63,17 +65,21 @@ ds verified-run start --repo path/to/repo --branch main \
   starts.
 * `--check ID=COMMAND` is run on the resulting tree with a restricted environment (no API keys) and a timeout. Give
   at least one: a run with no check cannot be more than unverified. Commands are split with POSIX quoting; use forward
-  slashes in paths. `pytest ...` runs the pytest in the check container (the default image has pytest 9.0.3); your own
+  slashes in paths. `pytest ...` runs pytest in the selected check runtime (the default Docker image has pytest 9.0.3); your own
   `-q`, `-v` and colour options are dropped, because the runner reads pytest's closing summary line and needs the
   quiet form without colour. An absolute path to a host program is refused, on every platform. A repository that holds a symbolic link (or, on
   Windows, a junction) is refused before the provider is started: the isolated checks do not accept a source with one.
 * Contracts are required for new or changed Python functions unless you pass `--no-contracts`. The provider is told
   to write `studio-contracts.json` (summary, behaviors mapped to tests, a plan naming each check and its oracle). A
   test is named `path::test_name`, or `path::Class::test_name` (`path::Class.test_name` is read the same way). Tests
-  it writes run in a separate no-mount Docker container, not on this machine. Review whether those tests assert the
+  it writes run in a separate no-mount Docker container or WSL namespace. Review whether those tests assert the
   right behavior before trusting a pass.
 * A run that changes no file is unverified (gate `change`): there is nothing for the checks to say about the request,
   and promotion refuses an empty change either way. The owner may waive the gate when no change was wanted.
+* `--check-isolation wsl` copies the captured tree into a temporary snapshot and runs named, generated, baseline,
+  and mutation checks inside a no-network bubblewrap namespace. It mounts the snapshot read-only and hides Windows
+  drives and Studio evidence. A boundary probe runs before each check. If WSL, bubblewrap, or Linux test dependencies
+  are unavailable, the check fails and the run cannot pass.
 * The exit status is 0 only for a pass. A review is printed; `--json` prints the same data.
 * The run id, the record's path, the clone's path and the **head hash** are printed. Copy the head somewhere the agent
   and the run folder cannot write (a note, a ticket). `ds verified-run show RUN --anchor <the head hash printed at the end of the run>` then detects a record
@@ -117,9 +123,10 @@ billed.
 * Only mediated tool calls are observed. The changed-file list compares base and final trees; it is not a capture of
   every action. The managed Claude process has no host mount, but its Docker bridge network can still reach more than
   the model API. Protected review and real-run admission stay closed while that gap and the independent reviewer remain.
-* Studio-managed checks run in a disposable Docker container with no host mounts, network or Docker socket. The
-  container is non-root with a read-only filesystem. If Docker or the required settings are unavailable, verification
-  fails; tests do not fall back to running as you on the host. The default image has Python, pytest and Hypothesis;
+* Studio-managed checks run in a disposable Docker container or a WSL bubblewrap namespace with no host mounts or
+  network. The Docker container is non-root with a read-only filesystem; WSL checks use a read-only workspace and
+  the distro's Linux test runtime. If the selected boundary or dependencies are unavailable, verification fails;
+  tests do not fall back to running on the Windows host. The default Docker image has Python, pytest and Hypothesis;
   `--check-image` selects an image with a project's other test dependencies. A test the provider wrote may still be
   weak or forge pytest output, so a passing test is not proof that its assertions are useful.
 * Isolation is a separate clone, not a sandbox. The provider's network and environment are not contained, and the

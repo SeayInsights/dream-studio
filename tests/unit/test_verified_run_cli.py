@@ -109,6 +109,14 @@ def test_start_passes_wsl_provider_to_the_managed_engine(tmp_path, monkeypatch, 
     assert "fixture stopped" in capsys.readouterr().err
 
 
+def test_start_accepts_wsl_check_isolation():
+    args = parse(
+        "start", "--repo", "repo", "--request", "test",
+        "--check-isolation", "wsl", "--wsl-distro", "Ubuntu",
+    )
+    assert args.check_isolation == "wsl" and args.wsl_distro == "Ubuntu"
+
+
 def use_scenario(monkeypatch, tmp_path: Path, steps: list[dict]) -> None:
     scenario = tmp_path / "scenario.json"
     scenario.write_text(json.dumps({"steps": steps}), encoding="utf-8")
@@ -198,6 +206,7 @@ def test_capabilities_say_what_the_interface_does_and_does_not_need_and_touch_no
         (["--provider", "codex"], "no adapter yet"),
         (["--provider", "nope"], "unknown provider"),
         (["--check", "no-equals-sign"], "needs ID=COMMAND"),
+        (["--check-isolation", "wsl", "--check-image", "custom"], "Docker check image"),
     ],
 )
 def test_a_request_the_interface_cannot_honour_is_refused_with_the_reason_and_runs_nothing(

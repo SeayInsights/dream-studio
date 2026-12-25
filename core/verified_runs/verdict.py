@@ -205,7 +205,9 @@ def gate_check_isolation(record: RunRecord) -> Gate:
     if not checks:
         return Gate("check_isolation", "unverified", "no isolated verification was recorded")
     unsafe = [
-        c.get("check_id", "unknown") for c in checks if c.get("isolation") != "docker-no-mount"
+        c.get("check_id", "unknown")
+        for c in checks
+        if c.get("isolation") not in {"docker-no-mount", "wsl-bwrap-no-network"}
     ]
     if unsafe:
         return Gate("check_isolation", "fail", "unisolated checks: " + ", ".join(unsafe))
