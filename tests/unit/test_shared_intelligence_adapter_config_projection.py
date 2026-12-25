@@ -32,6 +32,21 @@ def test_adapter_config_projection_generates_markdown_from_sqlite_authority(tmp_
     assert projection["content_sha256"]
 
 
+def test_claude_projection_contains_harness_instructions_without_skill_routing(
+    tmp_path: Path,
+) -> None:
+    with _connect(_db(tmp_path)) as conn:
+        register_default_adapter_authority_profiles(conn)
+        projection = adapter_config_projection(conn, adapter_id="claude", project_id="dream-studio")
+
+    content = projection["content"]
+    assert "## Harness Instructions" in content
+    assert "## Skill Routing" not in content
+    assert "invoke it via the Skill tool" not in content
+    artifact = Path(__file__).resolve().parents[2] / projection["projection_path"]
+    assert artifact.read_text(encoding="utf-8") == content
+
+
 def test_adapter_config_projection_generates_json_for_tool_like_adapters(tmp_path: Path) -> None:
     with _connect(_db(tmp_path)) as conn:
         register_default_adapter_authority_profiles(conn)
