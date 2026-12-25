@@ -118,7 +118,7 @@ def declared_test_profile(repo_root: Path | None) -> dict[str, str]:
 #: mirrors `round_table.registry_for`, which states the reason.
 GATE_MANIFEST_PATHS = (
     (".dream-studio", "pre-push.yaml"),
-    ("canonical", "workflows", "pre-push.yaml"),
+    ("canonical", "policies", "pre-push.yaml"),
 )
 
 

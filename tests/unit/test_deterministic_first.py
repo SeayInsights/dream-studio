@@ -613,7 +613,7 @@ def test_the_sweep_was_retired_and_the_module_survives_as_a_library():
     import yaml
 
     manifest = yaml.safe_load(
-        (_REPO / "canonical" / "workflows" / "pre-push.yaml").read_text(encoding="utf-8")
+        (_REPO / "canonical" / "policies" / "pre-push.yaml").read_text(encoding="utf-8")
     )
     gates = manifest["gates"] if isinstance(manifest, dict) else manifest
     entry = next((g for g in gates if g.get("id") == "deterministic-first"), None)

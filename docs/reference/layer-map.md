@@ -130,7 +130,7 @@ run_pre_push_gates(
 ) -> PrePushReport
 ```
 
-- **Reads:** `canonical/workflows/pre-push.yaml`
+- **Reads:** `canonical/policies/pre-push.yaml`
 - **Writes (spool):** `gate.pre_push.failed` events for each failed blocking gate
 - **Returns:** `PrePushReport` with `overall_passed`, `failed_gates`, `advisory_warnings`
 
