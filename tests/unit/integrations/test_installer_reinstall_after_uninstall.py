@@ -12,6 +12,7 @@ from pathlib import Path
 
 from core.installed_productization_uninstall import _deregister_claude_hooks
 from integrations.installer.claude_code import ClaudeCodeInstaller
+from integrations.manifest import compute_hash, write_manifest
 
 
 def _ds_commands(settings: Path) -> list[str]:
@@ -80,3 +81,71 @@ def test_studio_reinstall_preserves_catalog_workflow_contract(tmp_path, monkeypa
                 root, "user", canonical_root=canonical, ds_home=tmp_path / "home"
             ).install("execute")
             assert target.read_text(encoding="utf-8") == "catalog-owned contract\n"
+
+
+def test_upgrade_retires_only_unmodified_studio_owned_content(tmp_path, monkeypatch):
+    home, root = tmp_path / "home", tmp_path / "root"
+    root.mkdir()
+    monkeypatch.setenv("DREAM_STUDIO_HOME", str(home))
+    paths = {
+        "skill": root / "skills" / "old-studio" / "SKILL.md",
+        "agent": root / "agents" / "old-studio.md",
+        "edited": root / "skills" / "edited" / "SKILL.md",
+        "catalog": root / "skills" / "catalog" / "SKILL.md",
+        "outside": tmp_path / "outside.md",
+    }
+    for path in paths.values():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("former Studio content\n", encoding="utf-8")
+    rows = [
+        {"path": str(path), "operation": "create", "content_hash": compute_hash(path.read_bytes())}
+        for path in paths.values()
+    ]
+    paths["edited"].write_text("operator edit\n", encoding="utf-8")
+    (root / ".dream-catalog-claude.json").write_text(
+        json.dumps(
+            {"files": {"skills/catalog/SKILL.md": compute_hash(paths["catalog"].read_bytes())}}
+        ),
+        encoding="utf-8",
+    )
+    write_manifest("claude_code", {"files": rows}, home, root)
+
+    result = ClaudeCodeInstaller(root, "user", ds_home=home, hook_mode="module").install("execute")
+
+    for name in ("skill", "agent"):
+        assert not paths[name].exists()
+        deleted = next(row for row in result["files_written"] if row["path"] == str(paths[name]))
+        assert deleted["op"] == "delete"
+        assert Path(deleted["backup_path"]).read_text(encoding="utf-8") == "former Studio content\n"
+    for name in ("edited", "catalog", "outside"):
+        assert paths[name].is_file()
+
+
+def test_upgrade_waits_for_catalog_ownership_journal(tmp_path, monkeypatch):
+    home, root = tmp_path / "home", tmp_path / "root"
+    root.mkdir()
+    monkeypatch.setenv("DREAM_STUDIO_HOME", str(home))
+    target = root / "skills" / "old-studio" / "SKILL.md"
+    target.parent.mkdir(parents=True)
+    target.write_text("former Studio content\n", encoding="utf-8")
+    write_manifest(
+        "claude_code",
+        {
+            "files": [
+                {
+                    "path": str(target),
+                    "operation": "create",
+                    "content_hash": compute_hash(target.read_bytes()),
+                }
+            ]
+        },
+        home,
+        root,
+    )
+    journal = root / ".dream-catalog-claude.json"
+    journal.write_text("not-json", encoding="utf-8")
+    installer = ClaudeCodeInstaller(root, "user", ds_home=home, hook_mode="module")
+    assert not any(op.target == target and op.op == "delete" for op in installer.plan().ops)
+    journal.unlink()
+    (root / ".dream-catalog-claude.pending.json").write_text("{}", encoding="utf-8")
+    assert not any(op.target == target and op.op == "delete" for op in installer.plan().ops)

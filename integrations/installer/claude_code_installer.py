@@ -292,6 +292,7 @@ class ClaudeCodeInstaller(InstallerBase):
         # The catalog owns selection, installation, updates and removal of skills.
         # Dream Studio's integration install must not copy or prune its files.
         existing_manifest = read_manifest("claude_code", self.ds_home, self.config_root)
+        ops.extend(self._retired_content_ops(existing_manifest, backup_base))
 
         # 2. CLAUDE.md — spliced between the AUTO-ROUTING markers, never truncated.
         #
@@ -620,6 +621,79 @@ class ClaudeCodeInstaller(InstallerBase):
                         safety_notes="Untouched in this run.",
                     )
                 )
+        return ops
+
+    def _retired_content_ops(
+        self, manifest: dict[str, Any] | None, backup_base: Path
+    ) -> list[FileOp]:
+        """Retire only unchanged skill and agent files a prior Studio install owns.
+
+        The catalog's ownership journal takes precedence. A pending or unreadable
+        journal makes this migration wait instead of guessing at ownership.
+        """
+        if not manifest:
+            return []
+        entries = manifest.get("files")
+        if not isinstance(entries, list):
+            return []
+        pending = self.config_root / ".dream-catalog-claude.pending.json"
+        if pending.exists() or pending.is_symlink():
+            return []
+        catalog_owned: set[str] = set()
+        catalog_state = self.config_root / ".dream-catalog-claude.json"
+        if catalog_state.is_symlink():
+            return []
+        if catalog_state.exists():
+            try:
+                data = json.loads(catalog_state.read_text(encoding="utf-8"))
+                files = data["files"]
+                if not isinstance(files, dict):
+                    return []
+                catalog_owned = set(files)
+            except (OSError, ValueError, KeyError, TypeError):
+                return []
+
+        config_root = self.config_root.resolve()
+        roots = (config_root / "skills", config_root / "agents")
+        ops: list[FileOp] = []
+        seen: set[Path] = set()
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("operation") not in {
+                "create",
+                "copy",
+                "merge_json",
+                "prepend_block",
+            }:
+                continue
+            path, expected = entry.get("path"), entry.get("content_hash")
+            if not isinstance(path, str) or not isinstance(expected, str) or not expected:
+                continue
+            target = Path(path)
+            if target.is_symlink() or not target.is_file():
+                continue
+            resolved = target.resolve()
+            if resolved in seen or not any(resolved.is_relative_to(root) for root in roots):
+                continue
+            relative = resolved.relative_to(config_root).as_posix()
+            if relative in catalog_owned:
+                continue
+            try:
+                if compute_hash(target.read_bytes()) != expected:
+                    continue
+            except OSError:
+                continue
+            seen.add(resolved)
+            ops.append(
+                FileOp(
+                    target=target,
+                    op="delete",
+                    backup_required=True,
+                    source_hash="",
+                    reason="Retire agent or skill from a former Dream Studio install",
+                    safety_notes="Manifest-owned, unmodified file; backed up before removal.",
+                    backup_path=backup_base,
+                )
+            )
         return ops
 
     def backup_root(self, ds_home: Path) -> Path:
