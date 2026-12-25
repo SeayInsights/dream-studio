@@ -166,6 +166,7 @@ def test_start_passes_bounded_spec_to_engine_without_promoting(tmp_path, monkeyp
             "criteria": ["unit test passes"],
             "checks": [{"id": "unit", "argv": ["python", "-m", "pytest", "test_app.py"]}],
             "provider_isolation": "wsl",
+            "check_isolation": "wsl",
             "wsl_distro": "Ubuntu",
         },
     )
@@ -174,6 +175,8 @@ def test_start_passes_bounded_spec_to_engine_without_promoting(tmp_path, monkeyp
     assert captured[0][2].checks[0].check_id == "unit"
     assert captured[0][3].isolation_backend == "wsl"
     assert captured[0][3].wsl_distro == "Ubuntu"
+    assert captured[0][2].check_backend == "wsl"
+    assert captured[0][2].wsl_distro == "Ubuntu"
     assert captured[0][2].budget.max_tokens == 20000
     assert captured[0][4]["promote_on_pass"] is False
 
@@ -195,6 +198,26 @@ def test_start_rejects_malformed_provider_isolation_before_running(tmp_path):
     )
     assert response.status_code == 422
     assert "provider_isolation" in response.json()["error"]["message"]
+
+
+def test_api_refuses_a_docker_check_image_with_wsl_checks(tmp_path):
+    client, home = _client(tmp_path)
+    token = auth.add_client("worker", capabilities=["verified_run:start"], dream_studio_home=home)
+    response = client.post(
+        "/api/v1/runs",
+        headers=_bearer(token),
+        json={
+            "repo": str(tmp_path),
+            "request": "edit",
+            "provider": "claude",
+            "model": "sonnet",
+            "criteria": ["unit test passes"],
+            "check_isolation": "wsl",
+            "check_image": "custom",
+        },
+    )
+    assert response.status_code == 422
+    assert "Docker check image" in response.json()["error"]["message"]
 
 
 def test_owner_endpoints_refuse_unknown_runs_even_with_owner_scope(tmp_path):

@@ -68,8 +68,10 @@ Not built: the Codex adapter, a command for the owner's duplicate override (Pyth
 citations, any language but Python, controlled provider egress, and Studio-owned review and real-run evidence
 admission. The managed Claude provider and provider-written checks run in separate Docker containers without host mounts.
 On Windows, the Claude provider can instead run inside WSL bubblewrap with only a staged workspace mounted. This
-provider option has a live mount-boundary probe, but no authenticated Linux Claude run yet. The check runner still
-requires Docker, so WSL provider isolation alone does not establish autonomous admission on a Docker-free host.
+provider option has a live mount-boundary probe, but no authenticated Linux Claude run yet.
+Windows operators can select a WSL bubblewrap check backend with `--check-isolation wsl`. It executes named, generated,
+base-implementation, and mutation checks against a read-only staged snapshot without network or Windows mounts. The
+Linux distro and test dependencies are trusted prerequisites; a missing boundary or dependency fails verification.
 
 ## What each product owns
 

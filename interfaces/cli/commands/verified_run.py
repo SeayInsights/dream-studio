@@ -101,6 +101,12 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="Contained provider runtime (WSL requires Linux provider installation)",
     )
     start.add_argument("--wsl-distro", default="Ubuntu", help="WSL distro for the wsl runtime")
+    start.add_argument(
+        "--check-isolation",
+        choices=("docker", "wsl"),
+        default="docker",
+        help="Contained runtime for named and generated checks",
+    )
     start.add_argument("--model", required=True, help="Provider model name or alias")
     start.add_argument(
         "--check-image",
@@ -228,7 +234,7 @@ def capabilities() -> dict[str, Any]:
         "providers": PROVIDERS,
         "providers_not_implemented": NOT_IMPLEMENTED,
         "provider_isolation_backends": ["docker", "wsl"],
-        "check_isolation_backends": ["docker"],
+        "check_isolation_backends": ["docker", "wsl"],
         "provider_capabilities": {
             "claude": ClaudeCodeAdapter().matrix(),
             "claude_wsl": ClaudeCodeAdapter(isolation_backend="wsl").matrix(),
@@ -359,6 +365,14 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         checks = [parse_check(c) for c in args.check]
     except ValueError as exc:
         return _fail("start", "invalid_check", str(exc), as_json=args.as_json, status=2)
+    if args.check_isolation == "wsl" and args.check_image:
+        return _fail(
+            "start",
+            "invalid_check_image",
+            "a Docker check image cannot be used with WSL checks",
+            as_json=args.as_json,
+            status=2,
+        )
     from core.verified_runs.protected_checks import DEFAULT_IMAGE
 
     spec = TaskSpec(
@@ -375,6 +389,8 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         ),
         model=args.model,
         check_image=args.check_image or DEFAULT_IMAGE,
+        check_backend=args.check_isolation,
+        wsl_distro=args.wsl_distro,
         target_branch=args.branch,
         require_contracts=not args.no_contracts,
     )
