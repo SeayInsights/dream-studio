@@ -89,7 +89,9 @@ def _installed_cli_root(distro: str) -> str | None:
             check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        raise IsolationUnavailable(f"WSL provider installation could not be inspected: {exc}") from exc
+        raise IsolationUnavailable(
+            f"WSL provider installation could not be inspected: {exc}"
+        ) from exc
     return _DEDICATED_CLI_ROOT if result.returncode == 0 else None
 
 
@@ -108,26 +110,53 @@ def _sandbox_prefix(
         "/usr/bin/bwrap",
         "--unshare-all",
         "--share-net",
-        "--cap-drop", "ALL",
+        "--cap-drop",
+        "ALL",
         "--die-with-parent",
         "--new-session",
-        "--ro-bind", "/usr", "/usr",
-        "--ro-bind", "/lib", "/lib",
-        "--ro-bind", "/lib64", "/lib64",
-        "--dir", "/etc",
-        "--dir", "/etc/ssl",
-        "--ro-bind", "/etc/ssl/certs", "/etc/ssl/certs",
-        "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf",
-        "--ro-bind", "/etc/hosts", "/etc/hosts",
-        "--ro-bind", "/etc/nsswitch.conf", "/etc/nsswitch.conf",
-        "--proc", "/proc",
-        "--dev", "/dev",
-        "--tmpfs", "/tmp",
-        "--bind", stage, "/workspace",
-        "--chdir", "/workspace",
+        "--ro-bind",
+        "/usr",
+        "/usr",
+        "--ro-bind",
+        "/lib",
+        "/lib",
+        "--ro-bind",
+        "/lib64",
+        "/lib64",
+        "--dir",
+        "/etc",
+        "--dir",
+        "/etc/ssl",
+        "--ro-bind",
+        "/etc/ssl/certs",
+        "/etc/ssl/certs",
+        "--ro-bind",
+        "/etc/resolv.conf",
+        "/etc/resolv.conf",
+        "--ro-bind",
+        "/etc/hosts",
+        "/etc/hosts",
+        "--ro-bind",
+        "/etc/nsswitch.conf",
+        "/etc/nsswitch.conf",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--tmpfs",
+        "/tmp",
+        "--bind",
+        stage,
+        "/workspace",
+        "--chdir",
+        "/workspace",
         "--clearenv",
-        "--setenv", "HOME", "/tmp",
-        "--setenv", "PATH", "/opt/dream-studio-provider/bin:/usr/local/bin:/usr/bin:/bin",
+        "--setenv",
+        "HOME",
+        "/tmp",
+        "--setenv",
+        "PATH",
+        "/opt/dream-studio-provider/bin:/usr/local/bin:/usr/bin:/bin",
     ]
     if cli_root is not None:
         if cli_root != _DEDICATED_CLI_ROOT:
@@ -136,9 +165,13 @@ def _sandbox_prefix(
     if secret_path is not None:
         args.extend(
             (
-                "--dir", "/run",
-                "--dir", "/run/secrets",
-                "--ro-bind", secret_path, "/run/secrets/provider.json",
+                "--dir",
+                "/run",
+                "--dir",
+                "/run/secrets",
+                "--ro-bind",
+                secret_path,
+                "/run/secrets/provider.json",
             )
         )
     for key in sorted(env):
@@ -192,7 +225,9 @@ def _validate_output(stage: Path) -> None:
         if stat.S_ISDIR(mode):
             continue
         if not stat.S_ISREG(mode):
-            raise IsolationUnavailable(f"provider output contains a link or special file: {relative}")
+            raise IsolationUnavailable(
+                f"provider output contains a link or special file: {relative}"
+            )
         files += 1
         try:
             size += path.stat().st_size
@@ -266,7 +301,9 @@ class WslProviderSandbox:
             if probe.returncode:
                 raise IsolationUnavailable("WSL bubblewrap did not prove the host mount is hidden")
             secret_linux: str | None = None
-            secret_values = {key: value for key, value in self.env.items() if key in _SECRET_ENV_ALLOWED}
+            secret_values = {
+                key: value for key, value in self.env.items() if key in _SECRET_ENV_ALLOWED
+            }
             benign_values = {key: value for key, value in self.env.items() if key in _ENV_ALLOWED}
             if secret_values:
                 secret = Path(self._temp.name) / "provider-env.json"
@@ -276,7 +313,9 @@ class WslProviderSandbox:
             self.process = subprocess.Popen(
                 _wsl(
                     self.distro,
-                    *_sandbox_args(stage_linux, self.command, benign_values, secret_linux, cli_root),
+                    *_sandbox_args(
+                        stage_linux, self.command, benign_values, secret_linux, cli_root
+                    ),
                 ),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
@@ -287,7 +326,13 @@ class WslProviderSandbox:
                 bufsize=1,
             )
             return self.process
-        except (OSError, UnicodeError, ValueError, subprocess.SubprocessError, IsolationUnavailable) as exc:
+        except (
+            OSError,
+            UnicodeError,
+            ValueError,
+            subprocess.SubprocessError,
+            IsolationUnavailable,
+        ) as exc:
             self.finish(import_files=False)
             if isinstance(exc, IsolationUnavailable):
                 raise
@@ -304,7 +349,9 @@ class WslProviderSandbox:
                 try:
                     _import_output(self._stage, self.workspace)
                 except (OSError, UnicodeError, ValueError) as exc:
-                    raise IsolationUnavailable(f"provider output could not be imported: {exc}") from exc
+                    raise IsolationUnavailable(
+                        f"provider output could not be imported: {exc}"
+                    ) from exc
         finally:
             cleanup_error: IsolationUnavailable | None = None
             if self._secret is not None:
