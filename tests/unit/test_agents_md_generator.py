@@ -82,6 +82,8 @@ def test_claude_md_imports_agents_md_no_dup():
     pack = compile_pack()
     claude_md = pack["files"]["CLAUDE.md"]
     assert "@AGENTS.md" in claude_md, "compiled CLAUDE.md must import @AGENTS.md"
+    assert "## Skill Routing" not in claude_md
+    assert "Skill routing, work-order types" not in claude_md
     assert (
         "| Pack | Skill | Mode keywords |" not in claude_md
     ), "routing table must not be duplicated"
