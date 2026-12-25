@@ -71,9 +71,8 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--agents",
         default=None,
         help=(
-            "Select legacy reviewer cards for non-Claude integrations only."
-            " Claude Code installation refuses this option; install optional"
-            " agents with dream-catalog."
+            "Retired. Dream Studio refuses agent installation for every provider;"
+            " install optional agents with dream-catalog."
         ),
     )
     install_mode_group = integrate_install.add_mutually_exclusive_group()
@@ -228,19 +227,17 @@ def dispatch(
 
         mode = "dry_run" if dry_run else "execute"
         agents_arg = getattr(args, "agents", None)
-        agents = [a.strip() for a in agents_arg.split(",") if a.strip()] if agents_arg else None
+        if agents_arg is not None:
+            raise RefusalError(
+                "Dream Studio does not install agents. Install optional agents "
+                "through dream-catalog."
+            )
 
         # Phase 20: native-AGENTS.md tools use the generic installer (AGENTS.md only,
         # no hooks/skills). Claude Code keeps its dedicated installer below.
         tool_id = getattr(args, "tool", "claude_code")
-        if tool_id == "claude_code" and agents:
-            raise RefusalError(
-                "Dream Studio does not install Claude agents. Install optional agents "
-                "through dream-catalog."
-            )
         if tool_id != "claude_code":
             from integrations.installer.agents_target import AgentsTargetInstaller
-            from integrations.targets.registry import get_target_spec
 
             installer = AgentsTargetInstaller(
                 tool_id,
@@ -249,34 +246,6 @@ def dispatch(
                 scope=scope,
             )
             result = installer.install(mode)
-
-            # The round table's compiled reviewers, for a tool that can host them --
-            # codex, gemini_cli and cursor, verified 2026-09 (see integrations/targets/
-            # registry.py). Additive to the AGENTS.md install above, not a replacement:
-            # a tool with no declared specialist_agent_format (windsurf, aider) simply
-            # gets AGENTS.md alone, same as before this capability existed. --agents
-            # narrows which of the nine land here; see resolve_agent_names for how an
-            # entry is matched.
-            spec = get_target_spec(tool_id)
-            if spec.specialist_agent_format == "md_frontmatter":
-                from integrations.installer.specialist_agents_target import (
-                    SpecialistAgentsInstaller,
-                )
-
-                specialist_installer = SpecialistAgentsInstaller(
-                    tool_id, project_root=Path.cwd(), agents=agents, scope=scope
-                )
-                result["specialist_agents"] = specialist_installer.install(mode)
-            elif spec.specialist_agent_format == "toml":
-                from integrations.installer.specialist_agents_codex_target import (
-                    CodexAgentsInstaller,
-                )
-
-                codex_installer = CodexAgentsInstaller(
-                    project_root=Path.cwd(), agents=agents, scope=scope
-                )
-                result["specialist_agents"] = codex_installer.install(mode)
-
             return _print(
                 {
                     "model_name": "dream_studio_integrate_install",
@@ -300,7 +269,6 @@ def dispatch(
                     canonical_root=canonical_root,
                     ds_home=ds_home,
                     git_repo_root=None,
-                    agents=agents,
                     purge_retired_hooks=getattr(args, "purge_retired_hooks", False),
                 )
                 installs.append(installer.install(mode))
@@ -349,7 +317,6 @@ def dispatch(
             ds_home=ds_home,
             git_repo_root=git_repo_root,
             skip_hook_install=_skip_hook,
-            agents=agents,
             purge_retired_hooks=getattr(args, "purge_retired_hooks", False),
         )
         result = installer.install(mode)

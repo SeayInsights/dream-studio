@@ -83,6 +83,7 @@ checkout, Studio archives that list and records the commits in the corrected ran
 | `ds integrate status` | Integration health summary |
 | `ds integrate install claude_code --execute` | Install Claude Code integration without optional agents; `--agents` is refused |
 | `ds integrate install claude_code --dry-run` | Simulate install |
+| `ds integrate install <tool> --agents <names>` | Refused for every provider; install optional agents with `dream-catalog` |
 | `ds integrate doctor` | Full health report |
 
 ## Memory
