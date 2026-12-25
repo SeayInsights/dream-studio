@@ -1,4 +1,4 @@
-"""A fresh install reads healthy, and an installed file is the source file, byte for byte.
+"""A fresh install reads healthy, and installed projections match their manifest hashes.
 
 WHY. On Windows `integrations.health.doctor` reported `installed_drifted` on a FRESH
 install. Two things disagreed about a file's bytes:
@@ -10,8 +10,8 @@ install. Two things disagreed about a file's bytes:
     read it back through `read_text`, which folds CRLF to LF before hashing.
 
 So any file whose working-tree bytes were CRLF hashed differently on the two sides. The
-fix is at the cause: the installer writes the projected text exactly (LF, the committed
-form, on every OS), the manifest records the hash of what it writes (never of a
+fix is at the cause: the installer writes projected text with LF on every OS,
+and the manifest records the hash of what it writes (never of a
 checkout's newline conversion), and a file git says must stay CRLF (`*.cmd`, `*.bat`:
 .gitattributes) is copied as bytes, so its CRLF survives. The doctor accepts the exact
 bytes or the newline-folded text, so an install made before the fix still verifies.
@@ -31,7 +31,6 @@ from integrations.installer.claude_code import ClaudeCodeInstaller
 from integrations.manifest import read_manifest, verify_file_hashes
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SOURCE = REPO_ROOT / "runtime" / "dispatch" / "hooks.py"
 
 
 @pytest.fixture()
@@ -45,8 +44,8 @@ def fresh(tmp_path: Path):
     return config_root, ds_home
 
 
-def _installed_hook(config_root: Path) -> Path:
-    return config_root / "hooks" / "dispatch" / "hooks.py"
+def _installed_projection(config_root: Path) -> Path:
+    return config_root / "AGENTS.md"
 
 
 def test_a_fresh_install_reads_healthy_in_the_integration_doctor(fresh):
@@ -69,27 +68,21 @@ def test_the_manifest_verifies_clean_after_a_fresh_install(fresh):
     assert verify_file_hashes(manifest) == []
 
 
-def test_studio_hook_is_installed_as_exactly_the_source_bytes(fresh):
-    """The installed Studio hook has LF bytes even when the checkout has CRLF."""
+def test_studio_projection_is_installed_with_lf_bytes(fresh):
     config_root, _ = fresh
-    installed = _installed_hook(config_root)
+    installed = _installed_projection(config_root)
     assert installed.is_file()
-    assert installed.read_bytes() == SOURCE.read_bytes().replace(b"\r\n", b"\n")
+    assert b"\r\n" not in installed.read_bytes()
 
 
-def test_no_installed_hook_has_platform_newlines_the_source_lacks(fresh):
+def test_studio_installs_no_hook_files(fresh):
     config_root, _ = fresh
-    crlf = [
-        p.relative_to(config_root).as_posix()
-        for p in (config_root / "hooks").rglob("*.py")
-        if b"\r\n" in p.read_bytes()
-    ]
-    assert crlf == []
+    assert not (config_root / "hooks").exists()
 
 
 def test_an_operator_edited_file_is_still_drift(fresh):
     config_root, ds_home = fresh
-    edited = _installed_hook(config_root)
+    edited = _installed_projection(config_root)
     edited.write_bytes(edited.read_bytes() + b"# edited by the operator\n")
     manifest = read_manifest("claude_code", ds_home, config_root)
     drift = verify_file_hashes(manifest)
@@ -102,7 +95,7 @@ def test_an_operator_edited_file_is_still_drift(fresh):
 
 def test_a_deleted_file_is_still_drift(fresh):
     config_root, ds_home = fresh
-    gone = _installed_hook(config_root)
+    gone = _installed_projection(config_root)
     gone.unlink()
     drift = verify_file_hashes(read_manifest("claude_code", ds_home, config_root))
     assert drift == [f"missing: {gone}"]
@@ -112,7 +105,7 @@ def test_a_line_ending_only_edit_is_not_drift_for_text_but_a_content_edit_is(fre
     """The doctor folds newlines for text, so a CRLF save (an editor on Windows) of an
     otherwise identical file is not reported; changing a character is."""
     config_root, ds_home = fresh
-    target = _installed_hook(config_root)
+    target = _installed_projection(config_root)
     original = target.read_bytes()
     target.write_bytes(original.replace(b"\n", b"\r\n"))
     manifest = read_manifest("claude_code", ds_home, config_root)
@@ -135,7 +128,7 @@ def test_a_line_ending_only_edit_is_not_drift_for_text_but_a_content_edit_is(fre
 )
 def test_the_newline_fold_folds_only_crlf_and_nothing_else_is_forgiven(fresh, variant):
     config_root, ds_home = fresh
-    target = _installed_hook(config_root)
+    target = _installed_projection(config_root)
     original = target.read_bytes()
     target.write_bytes(variant(original))
     manifest = read_manifest("claude_code", ds_home, config_root)
@@ -180,7 +173,9 @@ def test_an_install_made_before_the_fix_still_verifies(fresh):
     files, and the file on disk was written with platform newlines: both forms verify."""
     config_root, ds_home = fresh
     manifest = read_manifest("claude_code", ds_home, config_root)
-    entry = next(e for e in manifest["files"] if Path(e["path"]) == _installed_hook(config_root))
+    entry = next(
+        e for e in manifest["files"] if Path(e["path"]) == _installed_projection(config_root)
+    )
     path = Path(entry["path"])
     crlf_bytes = path.read_bytes().replace(b"\n", b"\r\n")
     path.write_bytes(crlf_bytes)  # what an older install wrote on Windows
