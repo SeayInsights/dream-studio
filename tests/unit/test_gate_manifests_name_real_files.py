@@ -30,12 +30,26 @@ PRE_PUSH = REPO_ROOT / "canonical" / "policies" / "pre-push.yaml"
 CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 
 
-def test_harness_gate_manifest_is_under_policies():
-    from core.gates.pre_push import DEFAULT_MANIFEST
+def test_harness_gate_manifest_is_under_policies(tmp_path):
+    from core.gates.pre_push import DEFAULT_MANIFEST, load_manifest
+    from core.projects.standards import GATE_MANIFEST_PATHS, gate_manifest_for
 
     assert DEFAULT_MANIFEST == PRE_PUSH
     assert PRE_PUSH.is_file()
     assert not (REPO_ROOT / "canonical" / "workflows" / "pre-push.yaml").exists()
+    assert load_manifest() == yaml.safe_load(PRE_PUSH.read_text(encoding="utf-8"))
+    assert ("canonical", "policies", "pre-push.yaml") in GATE_MANIFEST_PATHS
+    assert ("canonical", "workflows", "pre-push.yaml") not in GATE_MANIFEST_PATHS
+
+    policy = tmp_path / "canonical" / "policies" / "pre-push.yaml"
+    policy.parent.mkdir(parents=True)
+    policy.write_text("gates: []\n", encoding="utf-8")
+    legacy = tmp_path / "canonical" / "workflows" / "pre-push.yaml"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("gates: [legacy]\n", encoding="utf-8")
+    resolved, error = gate_manifest_for(tmp_path)
+    assert error is None
+    assert resolved == policy
 
 
 def _named_test_paths(text: str) -> list[str]:
