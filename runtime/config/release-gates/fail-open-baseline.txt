@@ -104,7 +104,7 @@ control/execution/workflow/engine.py|328|falsy-return
 control/execution/workflow/engine.py|48|bare-except-pass
 control/execution/workflow/engine.py|60|bare-except-pass
 control/execution/workflow/engine.py|72|bare-except-pass
-control/execution/workflow/registry.py|41|bare-except-pass
+control/execution/workflow/registry.py|48|bare-except-pass
 control/execution/workflow/runner.py|1159|falsy-return
 control/execution/workflow/runner.py|1219|bare-except-pass
 control/execution/workflow/runner.py|1269|bare-except-pass
@@ -589,9 +589,9 @@ core/work_orders/verify_gaps.py|587|falsy-return
 core/work_orders/verify_gaps.py|830|falsy-return
 core/work_orders/verify_git.py|127|bare-except-pass
 core/work_orders/verify_git.py|282|falsy-return
-core/work_orders/verify_graders.py|160|bare-except-pass
-core/work_orders/verify_graders.py|167|bare-except-pass
-core/work_orders/verify_graders.py|247|bare-except-pass
+core/work_orders/verify_graders.py|175|bare-except-pass
+core/work_orders/verify_graders.py|182|bare-except-pass
+core/work_orders/verify_graders.py|263|bare-except-pass
 core/work_orders/verify_main.py|424|falsy-return
 core/work_orders/verify_main.py|430|falsy-return
 core/work_orders/verify_main.py|738|bare-except-pass
@@ -605,7 +605,7 @@ interfaces/cli/build_adapters.py|95|falsy-return
 interfaces/cli/cli_utils.py|66|bare-except-pass
 interfaces/cli/commands/diagnostics.py|72|bare-except-pass
 interfaces/cli/commands/diagnostics.py|90|bare-except-pass
-interfaces/cli/commands/integrate.py|341|bare-except-pass
+interfaces/cli/commands/integrate.py|311|bare-except-pass
 interfaces/cli/commands/prd.py|63|falsy-return
 interfaces/cli/commands/project.py|969|bare-except-pass
 interfaces/cli/commands/prove.py|198|bare-except-pass
