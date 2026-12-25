@@ -3,6 +3,8 @@
 from core.gates.review_policy import (
     answer_failures,
     load_checks,
+    main,
+    prompt_block,
     select_checks,
     select_checks_for_paths,
 )
@@ -21,6 +23,8 @@ def test_unknown_diff_uses_full_policy_and_scoped_diff_keeps_global_checks():
     selected = select_checks("diff --git a/core/gates/x.py b/core/gates/x.py\n", checks=checks)
     assert selected
     assert len(selected) <= len(checks)
+    global_ids = {check["id"] for check in checks if not check.get("scope")}
+    assert global_ids <= {check["id"] for check in selected}
 
 
 def test_quoted_diff_path_selects_scoped_checks():
@@ -86,3 +90,25 @@ def test_required_review_methods_need_structured_evidence():
         }
     )
     assert answer_failures(checks, [answer]) == []
+    answer["counterfactual"]["exit_code"] = 0
+    assert any("counterfactual" in reason for reason in answer_failures(checks, [answer]))
+
+
+def test_prompt_names_each_selected_question_and_required_method():
+    prompt = prompt_block(
+        [
+            {
+                "id": "one",
+                "question": "Does the guard fail?",
+                "method_requirements": ["prove_the_break"],
+            }
+        ]
+    )
+    assert "one: Does the guard fail?" in prompt
+    assert "prove_the_break" in prompt
+    assert "review_checks" in prompt
+
+
+def test_validator_resolves_all_declared_checks(capsys):
+    assert main() == 0
+    assert "31 checks are declared and resolvable" in capsys.readouterr().out

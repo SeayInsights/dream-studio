@@ -166,6 +166,7 @@ def answer_failures(checks: list[dict[str, Any]], answers: Any) -> list[str]:
                 not isinstance(counterfactual, dict)
                 or not str(counterfactual.get("command") or "").strip()
                 or type(counterfactual.get("exit_code")) is not int
+                or counterfactual.get("exit_code") != 1
                 or not isinstance(mutation, dict)
                 or not all(
                     isinstance(mutation.get(key), str) and mutation[key]
