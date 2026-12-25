@@ -31,7 +31,7 @@ of truth.
 
 Adapter-specific files such as `CLAUDE.md`, `AGENTS.md`, Cursor rules, Copilot
 instructions, MCP command templates, and shell launchers project Studio
-authority and any explicitly selected catalog cards. They should say which
+authority. Optional catalog cards are installed independently. They should say which
 repository owns each part and be refreshed when that authority changes.
 
 Repo-root `CLAUDE.md` and `AGENTS.md` are the active Claude/Codex project
@@ -48,7 +48,7 @@ The distinction is who reads them:
 
 | surface | written by | read by | carries |
 |---|---|---|---|
-| `~/.claude/CLAUDE.md` + its `@AGENTS.md` | the installer, spliced between `AUTO-ROUTING` markers | anyone running Dream Studio | work-order types and close gates; selected catalog routes only when installed |
+| `~/.claude/CLAUDE.md` + its `@AGENTS.md` | the installer, spliced between `AUTO-ROUTING` markers | anyone running Dream Studio | harness work-order types and close gates, without catalog routing |
 | repo-root `CLAUDE.md`, `AGENTS.md` | committed by hand / `agents_md.py` | an agent working **on** this repository | how to test, gate, and commit here |
 
 Nobody installing Dream Studio reads the repo-root files: the installed runtime
@@ -66,18 +66,17 @@ refuses them outright — a refusal its own docstring records as having been
 accidental before it was made a rule.
 
 `integrations/compiler/agents_md.py` therefore builds two files, not one:
-`build_agents_md` for operator guidance, with catalog routing only for an
-explicitly attached selection, and `build_repo_agents_md` for the committed
+`build_agents_md` for harness operator guidance, without catalog routing,
+and `build_repo_agents_md` for the committed
 contributor file. Collapsing them would mix runtime instructions with repository
 contributor instructions.
 
 The generated operator guidance names supported CLI commands for project status,
 work-order tasks, review, and close. An adapter resolves the nearest
 `.dream-studio-project` marker before using those commands; the globally active
-project does not identify the checkout. Claude's native skill invocation and
-Codex's read-and-follow skill adapter are host-specific ways to use the same
-canonical mode. The shared `AGENTS.md` projection does not require a Claude
-`Skill(...)` tool or MCP commands that the installed server does not expose.
+project does not identify the checkout. The shared `AGENTS.md` projection does
+not invoke skills or workflows and does not require a Claude `Skill(...)` tool
+or MCP commands that the installed server does not expose.
 Source-edit hooks observe edits; task, review, and close gates consult authority.
 
 Adapter scratch folders, app-created worktrees, local session histories, and
