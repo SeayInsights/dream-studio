@@ -59,7 +59,6 @@ from interfaces.cli.commands import prove as prove_cmd  # noqa: E402
 from interfaces.cli.commands import enforce as enforce_cmd  # noqa: E402
 from interfaces.cli.commands import review as review_cmd  # noqa: E402
 from interfaces.cli.commands import self_install as self_install_cmd  # noqa: E402
-from interfaces.cli.commands import skill  # noqa: E402
 from interfaces.cli.commands import system  # noqa: E402
 from interfaces.cli.commands import task  # noqa: E402
 from interfaces.cli.commands import work_order  # noqa: E402
@@ -142,7 +141,6 @@ def build_parser() -> argparse.ArgumentParser:
     profile_cmd.register(subcommands)
     client_cmd.register(subcommands)
     integrate.register(subcommands)
-    skill.register(subcommands)
     work_order.register(subcommands)
     design_brief.register(subcommands)
     milestone.register(subcommands)
@@ -352,8 +350,6 @@ def _run(parser, args, source_root: Path, home: Path | None) -> int:
             return client_cmd.dispatch(args, source_root=source_root, dream_studio_home=home)
         if args.command == "integrate":
             return integrate.dispatch(args, source_root=source_root, dream_studio_home=home)
-        if args.command == "skill":
-            return skill.dispatch(args, source_root=source_root, dream_studio_home=home)
         if args.command == "work-order":
             return work_order.dispatch(args, source_root=source_root, dream_studio_home=home)
         if args.command == "design-brief":

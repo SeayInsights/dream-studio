@@ -170,21 +170,17 @@ below. Python 3.12+ is required.
 
 ### Optional agent and skill catalog
 
-The installed Dream Studio Python app runs without agent or skill content. An
-authorized checkout of the separately distributed catalog can be attached when
-you want Studio's CLI and Claude installer to read that content:
+The installed Dream Studio Python app runs without agent or skill content. Use
+the separately distributed catalog to find and install the packs you want:
 
 ```powershell
-$env:DREAM_STUDIO_CATALOG_ROOT = 'C:\path\to\dream-agent-skills'
-ds skill list
-ds integrate install claude_code --help
+dream-catalog list
+dream-catalog install claude --scope user --content both --dry-run
 ```
 
-The catalog also has its own `dream-catalog` installer. Pass
-`--harness dream-studio` when those skills should include Dream Studio commands.
-Dream Studio's current Claude integration
-still uses legacy hooks; the separate verification-harness work will replace
-that enforcement path.
+Pass `--harness dream-studio` to the catalog installer when those skills should
+include Dream Studio commands. Studio's Claude integration does not register
+provider hooks.
 
 ### One-line install (from source)
 

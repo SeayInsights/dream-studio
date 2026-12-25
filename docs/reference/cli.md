@@ -146,15 +146,6 @@ The write returns the confirmed `status`, `updated_at`, order, and block reason.
 
 ---
 
-## Skills
-
-| Command | Description |
-|---------|-------------|
-| `ds skill invoke SPECIFIER [--target PATH] [--work-order WO_ID] [--project PROJECT_ID]` | Invoke a skill (`pack:mode` format, e.g. `core:build`) |
-| `ds skill list [--pack PACK]` | List available skills |
-
----
-
 ## Projections
 
 | Command | Description |
