@@ -30,7 +30,17 @@ likely duplicate. It says so itself in every review.
   are not imported. Provide a model credential in the Studio process environment. The harness stages the run clone,
   exposes only that copy to the provider, then validates and imports its output. A missing WSL runtime or boundary
   fails the run. This option changes provider isolation only: checks still require Docker and fail closed without it.
+  A CLI installed under `/opt/dream-studio-provider` is mounted read-only when present; a system CLI under `/usr`
+  also works. On this PC the Linux CLI was installed in the dedicated `/opt` directory.
   A run that needs Docker checks stops before the provider starts when Docker or its image is unavailable.
+* Authenticate the contained Linux CLI through the environment of the **Windows process that starts Studio**. For
+  a Claude Console key, set `ANTHROPIC_API_KEY`; for a subscription token, run `claude setup-token` in a normal WSL
+  shell and set `CLAUDE_CODE_OAUTH_TOKEN` in the Studio launch environment. Do not put either value in the repository,
+  a command argument, or a chat message. Studio passes the value through a temporary secret file, deletes it before
+  staging cleanup, and reports a failed run if deletion fails. The sandbox uses `HOME=/tmp` and cannot read WSL
+  `~/.claude`, so a normal interactive Linux sign-in alone
+  is not available inside it. See the [Claude Code setup](https://code.claude.com/docs/en/setup) and
+  [authentication guide](https://code.claude.com/docs/en/quickstart).
 * Not required: Dream Command, the agent and skill catalog, the Dream Studio authority database, any Claude hook.
   `ds verified-run capabilities` states this and creates nothing.
 * Runs and records live under `<studio home>/verified-runs` (`--runs-home` to choose). That folder must be outside

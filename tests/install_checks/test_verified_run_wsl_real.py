@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from core.verified_runs.protected_checks import IsolationUnavailable
 from core.verified_runs.wsl_sandbox import WslProviderSandbox
 
 pytestmark = pytest.mark.skipif(
@@ -40,3 +41,34 @@ def test_wsl_provider_sees_only_staged_workspace(tmp_path: Path) -> None:
     assert (workspace / "app.py").read_text(encoding="utf-8") == "changed\n"
     assert (workspace / "new.py").read_text(encoding="utf-8") == "new\n"
     assert (workspace / ".git" / "config").read_text(encoding="utf-8") == "protected\n"
+
+
+def test_linux_claude_binary_is_visible_inside_sandbox(tmp_path: Path) -> None:
+    workspace = tmp_path / "run"
+    workspace.mkdir()
+    sandbox = WslProviderSandbox(workspace, ("claude", "--version"))
+    process = sandbox.start()
+    stdout, stderr = process.communicate(timeout=30)
+    sandbox.finish(import_files=False)
+    assert process.returncode == 0 and "Claude Code" in stdout, stderr
+
+
+def test_wsl_drvfs_alias_cannot_import_protected_metadata(tmp_path: Path) -> None:
+    workspace = tmp_path / "run"
+    workspace.mkdir()
+    (workspace / ".git").mkdir()
+    (workspace / ".git" / "config").write_text("protected\n", encoding="utf-8")
+    command = (
+        "/usr/bin/python3", "-c",
+        "from pathlib import Path; Path('/workspace/.git.').mkdir()",
+    )
+    sandbox = WslProviderSandbox(workspace, command, {"ANTHROPIC_API_KEY": "local-test-only"})
+    process = sandbox.start()
+    assert sandbox._temp is not None
+    stage_root = Path(sandbox._temp.name)
+    _stdout, stderr = process.communicate(timeout=30)
+    assert process.returncode == 0, stderr
+    with pytest.raises(IsolationUnavailable, match="forbidden path"):
+        sandbox.finish(import_files=True)
+    assert (workspace / ".git" / "config").read_text(encoding="utf-8") == "protected\n"
+    assert not stage_root.exists()
