@@ -666,11 +666,13 @@ def test_a_repository_that_holds_a_link_stops_the_run_before_the_provider_and_le
 ):
     """G11: every check refused the source, so each paid attempt ended in the same refusal."""
     # Git for Windows stores and checks out a link as a plain file unless core.symlinks is on, and with the
-    # machine's config blanked it falls back to probing. Ask for links outright, for this test's git calls and
-    # for the clone Studio makes, so the repository really holds one wherever the account can create links.
-    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
-    monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.symlinks")
-    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
+    # machine's config blanked it falls back to probing. Studio's own git calls drop every GIT_* variable except
+    # the pointers to the global and system config files, so a config file is the only way to reach the clone it
+    # makes. Point the global config at one that asks for links, so the clone holds one too wherever the account
+    # can create links.
+    links_on = tmp_path / "links-on.gitconfig"
+    links_on.write_text("[core]\n\tsymlinks = true\n", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(links_on))
     target = make_target(tmp_path)
     _symlink(target / "README.link", "README.md")
     git(target, "add", "-A")
