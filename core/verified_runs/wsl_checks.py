@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
@@ -18,6 +19,7 @@ from core.verified_runs.protected_checks import (
     _container_argv,
 )
 from core.verified_runs.provider_container import _snapshot
+from core.verified_runs.wsl_boundary import BOUNDARY_PROBE
 
 _DISTRO = re.compile(r"^[A-Za-z0-9._-]+$")
 
@@ -81,7 +83,7 @@ def _bwrap(stage: str, command: Sequence[str]) -> list[str]:
 
 
 def _run_wsl_bounded(argv: Sequence[str], timeout_s: float, max_output: int) -> BoundedRun:
-    """WSL's relay cannot be started suspended in a Windows job object."""
+    """Stream a bounded tail; WSL's relay cannot start suspended in a Windows job object."""
     started = time.monotonic()
     proc = subprocess.Popen(
         list(argv),
@@ -93,22 +95,44 @@ def _run_wsl_bounded(argv: Sequence[str], timeout_s: float, max_output: int) -> 
         encoding="utf-8",
         errors="replace",
     )
+    output_tail = ""
+    output_chars = 0
+    read_errors: list[OSError] = []
+
+    def drain_output() -> None:
+        nonlocal output_tail, output_chars
+        assert proc.stdout is not None
+        try:
+            while chunk := proc.stdout.read(4096):
+                output_chars += len(chunk)
+                output_tail = (output_tail + chunk)[-max_output:] if max_output else ""
+        except OSError as exc:
+            read_errors.append(exc)
+
+    reader = threading.Thread(target=drain_output, daemon=True)
+    reader.start()
     timed_out = False
     try:
-        output, _ = proc.communicate(timeout=timeout_s)
+        proc.wait(timeout=timeout_s)
     except subprocess.TimeoutExpired:
         timed_out = True
         kill_tree(proc)
         try:
-            output, _ = proc.communicate(timeout=20)
+            proc.wait(timeout=20)
         except subprocess.TimeoutExpired as exc:
             raise IsolationUnavailable("WSL check process did not stop after timeout") from exc
-    output = output or ""
+    reader.join(timeout=20)
+    if reader.is_alive():
+        raise IsolationUnavailable("WSL check output stream did not close")
+    if proc.stdout is not None:
+        proc.stdout.close()
+    if read_errors:
+        raise IsolationUnavailable(f"WSL check output could not be read: {read_errors[0]}")
     return BoundedRun(
         None if timed_out else proc.returncode,
         timed_out,
-        output[-max_output:],
-        len(output),
+        output_tail,
+        output_chars,
         round(time.monotonic() - started, 3),
     )
 
@@ -150,17 +174,12 @@ def run_isolated_wsl(
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(host, dest)
             linux_stage = _linux_path(distro, stage)
-            probe_script = (
-                "import pathlib,sys; sys.exit(not (pathlib.Path('/workspace').is_dir() "
-                "and not pathlib.Path('/mnt/c').exists() "
-                "and not pathlib.Path('/etc/shadow').exists()))"
-            )
             probe = subprocess.run(
                 _wsl(
                     distro,
                     *_bwrap(
                         linux_stage,
-                        ("/usr/bin/python3", "-c", probe_script),
+                        ("/usr/bin/python3", "-c", BOUNDARY_PROBE),
                     ),
                 ),
                 capture_output=True,

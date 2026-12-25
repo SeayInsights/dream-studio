@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,8 @@ from core.verified_runs.contract import Contract, Property
 from core.verified_runs.mutation import measure_effectiveness
 from core.verified_runs.property_checks import run_properties
 from core.verified_runs.protected_checks import preflight_isolation
-from core.verified_runs.wsl_checks import run_isolated_wsl
+from core.verified_runs.wsl_boundary import BOUNDARY_PROBE
+from core.verified_runs.wsl_checks import _bwrap, _linux_path, _wsl, run_isolated_wsl
 
 pytestmark = pytest.mark.skipif(
     os.name != "nt" or os.environ.get("DS_RUN_WSL_REAL") != "1",
@@ -39,6 +41,31 @@ def test_wsl_check_cannot_see_windows_mount_or_network(tmp_path: Path) -> None:
     assert result.exit_code == 0 and not result.timed_out, result.output_tail
     assert result.isolation == "wsl-bwrap-no-network"
     assert "bounded" in result.output_tail
+
+
+def test_wsl_check_retains_only_bounded_output(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    result = run_isolated_wsl(
+        source, ("python", "-c", "print('x' * 2000000)"),
+        timeout_s=30, max_output=1024,
+    )
+    assert result.exit_code == 0 and not result.timed_out, result.output_tail
+    assert result.output_chars >= 2_000_000
+    assert len(result.output_tail) == 1024
+
+
+def test_boundary_rejects_drive_alias_under_linux_system_path() -> None:
+    with tempfile.TemporaryDirectory(prefix="studio-wsl-alias-") as root:
+        stage = _linux_path("Ubuntu", Path(root))
+        args = _bwrap(stage, ("/usr/bin/python3", "-c", BOUNDARY_PROBE))
+        args[args.index("--"):args.index("--")] = ["--ro-bind", stage, "/usr/local/share"]
+        result = subprocess.run(
+            _wsl("Ubuntu", *args), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=30, check=False,
+        )
+    assert result.returncode != 0
+    assert not result.stderr.strip(), result.stderr
 
 
 def test_named_check_records_wsl_isolation(tmp_path: Path) -> None:
