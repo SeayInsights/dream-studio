@@ -109,7 +109,11 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "(POSIX quoting; use forward slashes in paths). Repeatable. With none, the run is unverified.",
     )
     start.add_argument(
-        "--criterion", action="append", default=[], help="An acceptance criterion to record"
+        "--criterion",
+        action="append",
+        default=[],
+        help="An acceptance criterion to record. Repeatable; at least one is required (refused by start, as JSON "
+        "under --json, rather than by the parser)",
     )
     start.add_argument("--max-attempts", type=_whole, default=3)
     start.add_argument("--max-tokens", type=_whole)

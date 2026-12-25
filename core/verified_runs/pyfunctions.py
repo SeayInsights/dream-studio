@@ -19,7 +19,9 @@ from __future__ import annotations
 import ast
 import copy
 import hashlib
+import io
 import subprocess
+import tokenize
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,6 +34,34 @@ SUPPORTED_SUFFIXES = (".py",)
 # What a file the parser cannot take in raises: a syntax error, a null byte, or an expression nested or chained
 # deeper than the parser's recursion limit (a provider can write one on purpose).
 UNREADABLE_SOURCE = (SyntaxError, ValueError, RecursionError, MemoryError)
+
+
+def source_encoding(data: bytes) -> str:
+    """The encoding Python itself would read ``data`` in: a ``# -*- coding: -*-`` cookie, a byte-order mark, or UTF-8."""
+    try:
+        return tokenize.detect_encoding(io.BytesIO(data).readline)[0]
+    except (SyntaxError, LookupError):
+        return "utf-8"
+
+
+def decode_source(data: bytes) -> str:
+    """Python source bytes as text, the way the interpreter decodes them, never raising.
+
+    A file with a latin-1 cookie is read as latin-1, and a UTF-8 byte-order mark is dropped (left in, it makes
+    ``ast.parse`` refuse a file Python imports). Bytes that are not valid in the encoding the file names are replaced.
+    """
+    try:
+        return data.decode(source_encoding(data))
+    except (UnicodeDecodeError, LookupError):
+        return data.decode("utf-8-sig", errors="replace")
+
+
+def read_source(path: Path) -> tuple[str, str]:
+    """``(text, encoding)`` of a Python file: its text with ``\\n`` newlines, as ``read_text`` gives it, and the
+    encoding to write a changed copy back in."""
+    data = Path(path).read_bytes()
+    text = decode_source(data).replace("\r\n", "\n").replace("\r", "\n")
+    return text, source_encoding(data)
 
 
 @dataclass(frozen=True)
@@ -363,7 +393,7 @@ def _show(workspace: RunWorkspace, commit: str, rel: str) -> str | None:
         capture_output=True,
         env=_git_env(),
     )
-    return done.stdout.decode("utf-8", errors="replace") if done.returncode == 0 else None
+    return decode_source(done.stdout) if done.returncode == 0 else None
 
 
 def analyze_capture(
@@ -452,4 +482,4 @@ def review_claims(
 
 def source_of(path: Path) -> dict[str, FunctionInfo]:
     """Functions of one file on disk, for callers that have a path and not a commit."""
-    return extract_functions(Path(path).read_text(encoding="utf-8"), str(path))
+    return extract_functions(read_source(Path(path))[0], str(path))

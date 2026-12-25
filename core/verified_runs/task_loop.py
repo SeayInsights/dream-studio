@@ -49,6 +49,7 @@ AGENT_FIXABLE = frozenset(
         "contracts",
         "test_effectiveness",
         "ignored_files",
+        "change",
     }
 )
 

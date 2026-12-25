@@ -19,11 +19,13 @@ likely duplicate. It says so itself in every review.
 
 ## Setup
 
-* Git, and Python (3.12 was used) with this repository's requirements. `hypothesis` is optional and is used only for properties
-  a contract states (`requirements-dev.txt` lists it).
+* Git, and Python (3.12 was used) with this repository's requirements. `hypothesis` is needed on this machine only for a
+  property check that runs without isolation; an isolated check uses the container image's copy (`requirements-dev.txt`
+  lists it).
 * For the Claude Code provider: Docker and either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` in the environment
   that starts Studio. The pinned provider image is built on first use. The host `claude` login is not copied into the
-  container. Network access is required to build the image and contact the model API.
+  container. Network access is required to build the image and contact the model API. A run that needs checks and
+  cannot reach Docker or its image stops before the provider is started and says why.
 * Not required: Dream Command, the agent and skill catalog, the Dream Studio authority database, any Claude hook.
   `ds verified-run capabilities` states this and creates nothing.
 * Runs and records live under `<studio home>/verified-runs` (`--runs-home` to choose). That folder must be outside
@@ -34,17 +36,29 @@ likely duplicate. It says so itself in every review.
 
 ```
 ds verified-run start --repo path/to/repo --branch main \
+  --provider claude --model haiku \
   --request "Add slugify_handle to handles.py" \
+  --criterion "slugify_handle lowercases and replaces spaces with hyphens" \
   --check "unit=pytest tests/test_handles.py" \
   --max-attempts 3 --max-usd 0.50 --max-tokens 200000
 ```
 
+* `--provider`, `--model`, `--request` and at least one `--criterion` are required. `--branch` must name a local branch
+  of the repository: a passing run moves that branch, and a tag, `origin/main` or `HEAD` is refused before anything
+  starts.
 * `--check ID=COMMAND` is run on the resulting tree with a restricted environment (no API keys) and a timeout. Give
   at least one: a run with no check cannot be more than unverified. Commands are split with POSIX quoting; use forward
-  slashes in paths. `pytest ...` runs this interpreter's pytest.
+  slashes in paths. `pytest ...` runs the pytest in the check container (the default image has pytest 9.0.3); your own
+  `-q`, `-v` and colour options are dropped, because the runner reads pytest's closing summary line and needs the
+  quiet form without colour. An absolute path to a host program is refused, on every platform. A repository that holds a symbolic link (or, on
+  Windows, a junction) is refused before the provider is started: the isolated checks do not accept a source with one.
 * Contracts are required for new or changed Python functions unless you pass `--no-contracts`. The provider is told
-  to write `studio-contracts.json` (summary, behaviors mapped to tests, a plan naming each check and its oracle). Tests
-  it writes run in a separate no-mount Docker container. Review whether those tests assert the right behavior.
+  to write `studio-contracts.json` (summary, behaviors mapped to tests, a plan naming each check and its oracle). A
+  test is named `path::test_name`, or `path::Class::test_name` (`path::Class.test_name` is read the same way). Tests
+  it writes run in a separate no-mount Docker container, not on this machine. Review whether those tests assert the
+  right behavior before trusting a pass.
+* A run that changes no file is unverified (gate `change`): there is nothing for the checks to say about the request,
+  and promotion refuses an empty change either way. The owner may waive the gate when no change was wanted.
 * The exit status is 0 only for a pass. A review is printed; `--json` prints the same data.
 * The run id, the record's path, the clone's path and the **head hash** are printed. Copy the head somewhere the agent
   and the run folder cannot write (a note, a ticket). `ds verified-run show RUN --anchor <the head hash printed at the end of the run>` then detects a record

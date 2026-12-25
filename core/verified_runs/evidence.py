@@ -34,6 +34,9 @@ from typing import Any, Iterator
 from core.verified_runs.isolation import Capture, RunWorkspace, _git_env
 
 GENESIS = "0" * 64
+_ENTRY_KEYS = frozenset(
+    {"seq", "kind", "payload", "prev", "hash"}
+)  # what an entry is, and so all the hash covers
 
 KINDS = (
     "request",
@@ -167,6 +170,10 @@ def verify_chain(
                     and isinstance(claimed_hash, str)
                 ):
                     raise TypeError("an entry field has the wrong type")
+                if set(entry) != _ENTRY_KEYS:
+                    # The hash covers seq, kind, payload and prev. Any other key is text nobody hashed, and it would
+                    # be shown (``show --json``) beside the entries that were.
+                    raise TypeError("an entry has a field the hash does not cover")
             except (ValueError, KeyError, TypeError, RecursionError):
                 # RecursionError: a line nested past the parser's depth. It is not a readable entry either.
                 problems.append(f"line {number} is not a readable entry")

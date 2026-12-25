@@ -24,6 +24,7 @@ from core.verified_runs.duplicates import DuplicateReport
 from core.verified_runs.evidence import (
     EvidenceTreeMismatch,
     RunRecord,
+    capture_files,
     evaluate_claims,
     require_tree,
     verify_event_log,
@@ -169,6 +170,26 @@ def gate_checks(record: RunRecord) -> Gate:
         )
         return Gate("checks", "fail", f"checks that did not pass: {names}")
     return Gate("checks", "pass", f"{len(checks)} check(s) passed on this tree")
+
+
+def gate_change(record: RunRecord) -> Gate:
+    """A run that left the tree as it found it has nothing to verify, whatever it said it did.
+
+    The checks pass on the unchanged base, and promotion would write an empty commit. The owner may still waive this
+    when no change was wanted.
+    """
+    cap = record.capture()
+    if cap is None:
+        return Gate("change", "unverified", "the record has no capture to read", True)
+    if capture_files(cap):
+        return Gate("change", "pass", "the run changed the tree")
+    return Gate(
+        "change",
+        "unverified",
+        "the run changed no file: its tree is the base commit's, so there is nothing for the checks to say about "
+        "the request",
+        True,
+    )
 
 
 def gate_check_isolation(record: RunRecord) -> Gate:

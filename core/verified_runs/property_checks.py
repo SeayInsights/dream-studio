@@ -16,7 +16,7 @@ from typing import Any
 
 from core.verified_runs.check_runner import CheckError, pytest_argv, run_check
 from core.verified_runs.contract import Contract, Gap, PropertyRejected, generate_property_test
-from core.verified_runs.pyfunctions import extract_functions
+from core.verified_runs.pyfunctions import extract_functions, read_source
 
 
 @dataclass
@@ -41,7 +41,7 @@ def run_properties(
     """Generate and run every property of ``contract``. A property that cannot be turned into a test is a gap."""
     out = PropertyRun()
     path, _, qualname = contract.function.partition("::")
-    source = (workspace / path).read_text(encoding="utf-8")
+    source, _ = read_source(workspace / path)
     target = extract_functions(source, path).get(qualname)
     for prop in contract.properties:
         if target is None:
@@ -59,7 +59,10 @@ def run_properties(
         except PropertyRejected as exc:
             out.gaps.append(Gap(contract.function, prop.id, f"no test was generated: {exc}"))
             continue
-        if not hypothesis_available():
+        # A property run in the container uses the container's Hypothesis (the image installs it); only a run on this
+        # machine needs it here. Asking this machine about a run that is not on it made every property a gap wherever
+        # Hypothesis was not installed, though the check would have run.
+        if not isolated and not hypothesis_available():
             out.gaps.append(
                 Gap(
                     contract.function,

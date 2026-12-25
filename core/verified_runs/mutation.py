@@ -26,11 +26,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from core.verified_runs.check_runner import ENV_NAMES, changed_scorer_paths, pytest_argv
-from core.verified_runs.contract import find_test
+from core.verified_runs.contract import find_test, pytest_node_id
 from core.verified_runs.proc import run_bounded
 from core.verified_runs.protected_checks import DEFAULT_IMAGE, IsolationUnavailable, run_isolated
 from core.verified_runs.providers.base import PROVIDER_ENV
-from core.verified_runs.pyfunctions import split_occurrence
+from core.verified_runs.pyfunctions import decode_source, read_source, split_occurrence
 
 _BIN = {
     ast.Add: ast.Sub,
@@ -184,12 +184,11 @@ def _run_tests(
             PROVIDER_ENV: "1",  # this runs provider-written tests: the owner commands must refuse it
         }
     )
+    argv = pytest_argv(*(pytest_node_id(test_id) for test_id in test_ids))
     return (
-        run_isolated(
-            root, pytest_argv(*test_ids), image=check_image or DEFAULT_IMAGE, timeout_s=timeout_s
-        )
+        run_isolated(root, argv, image=check_image or DEFAULT_IMAGE, timeout_s=timeout_s)
         if isolated
-        else run_bounded(pytest_argv(*test_ids), root, env, timeout_s)
+        else run_bounded(argv, root, env, timeout_s)
     )
 
 
@@ -206,7 +205,9 @@ def measure_effectiveness(
     """Run ``test_ids`` against the unchanged copy and against mutants of ``function_key`` (``path::qualname``)."""
     path, _, qualname = function_key.partition("::")
     result = Effectiveness(function_key, "no_mutants")
-    source = (workspace / path).read_text(encoding="utf-8")
+    source, encoding = read_source(
+        workspace / path
+    )  # as Python reads it: a coding cookie or a BOM is not a crash
     mutants = generate_mutants(source, qualname, limit)
     if not mutants:
         result.detail = "the function has nothing small enough to change, so the tests were not shown able to fail"
@@ -228,7 +229,7 @@ def measure_effectiveness(
             )
             return result
         for mutant in mutants:
-            (root / path).write_text(mutant.source, encoding="utf-8")
+            (root / path).write_bytes(mutant.source.encode(encoding, errors="replace"))
             try:
                 ran = _run_tests(
                     root, test_ids, timeout_s, isolated=isolated, check_image=check_image
@@ -275,7 +276,7 @@ def _new_test_ids(workspace: Path, base_commit: str, test_ids: list[str]) -> lis
             new.append(test_id)
             continue
         try:
-            found = find_test(blob.decode("utf-8"), name)
+            found = find_test(decode_source(blob), name)
         except (UnicodeDecodeError, SyntaxError):
             new.append(test_id)
             continue

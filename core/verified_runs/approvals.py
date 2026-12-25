@@ -7,10 +7,10 @@ approved. A provider can only reach the files its mediated tools allow (``Worksp
 can neither read the key nor mint a MAC, and an approval for one subject is useless for another.
 
 THE LIMIT, stated. This stops the provider's mediated tools. It does not stop code that runs as the owner and can read
-the key file: that process *is* the owner as far as the file system can tell. A check Studio runs is such code, and in a
-managed run its test files were written by the provider (``check_runner`` says ``isolation: none``). So a provider that
-can get a malicious test accepted into a check can read this key. Closing that needs the checks run in a sandbox that
-cannot see the Studio home; it is listed as open in ``docs/verified-runs/verification-status.md``.
+the key file: that process *is* the owner as far as the file system can tell. A check Studio runs executes test files the
+provider wrote, but in a disposable container that mounts nothing of the Studio home (``protected_checks``), so it cannot
+read this key unless that boundary fails. The boundary is exercised for real only by the install check, not by the unit
+tests; see ``docs/verified-runs/verification-status.md``.
 """
 
 from __future__ import annotations
