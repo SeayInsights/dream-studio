@@ -71,12 +71,9 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--agents",
         default=None,
         help=(
-            "Select reviewer seats by comma-separated seat name or agent slug."
-            " Claude Code uses this only for project reviewer seats;"
-            " install catalog reviewers with the catalog installer."
-            " Other supported"
-            " tools can install selected catalog reviewer cards. Without this option,"
-            " catalog reviewer cards are not installed."
+            "Select legacy reviewer cards for non-Claude integrations only."
+            " Claude Code installation refuses this option; install optional"
+            " agents with dream-catalog."
         ),
     )
     install_mode_group = integrate_install.add_mutually_exclusive_group()
@@ -236,6 +233,11 @@ def dispatch(
         # Phase 20: native-AGENTS.md tools use the generic installer (AGENTS.md only,
         # no hooks/skills). Claude Code keeps its dedicated installer below.
         tool_id = getattr(args, "tool", "claude_code")
+        if tool_id == "claude_code" and agents:
+            raise RefusalError(
+                "Dream Studio does not install Claude agents. Install optional agents "
+                "through dream-catalog."
+            )
         if tool_id != "claude_code":
             from integrations.installer.agents_target import AgentsTargetInstaller
             from integrations.targets.registry import get_target_spec

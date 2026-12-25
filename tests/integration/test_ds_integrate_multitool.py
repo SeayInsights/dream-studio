@@ -162,11 +162,31 @@ def test_install_scope_project_via_the_real_cli_matches_omitting_it(tmp_path, mo
 def test_claude_integration_does_not_install_optional_catalog_reviewers(
     tmp_path, monkeypatch, catalog_reviewers
 ):
-    """Studio's Claude installer leaves optional catalog reviewers to the catalog.
+    """Studio's Claude installer leaves optional catalog reviewers to the catalog."""
+    from interfaces.cli.ds import main as ds_main
 
-    A catalog fixture and --agents selection must not silently restore the retired
-    bundled-agent path. Project scope keeps the install inside tmp_path/.claude.
-    """
+    monkeypatch.chdir(tmp_path)
+    rc = ds_main(
+        [
+            "integrate",
+            "install",
+            "claude_code",
+            "--scope",
+            "project",
+            "--execute",
+        ]
+    )
+    assert rc == 0
+    agents_dir = tmp_path / ".claude" / "agents"
+    reviewer_names = {p.name for p in agents_dir.glob("review-*.md")}
+    assert reviewer_names == set()
+    # Domain specialists and catalog reviewers are installed separately.
+    assert not any(not p.name.startswith("review-") for p in agents_dir.glob("*.md"))
+
+
+def test_claude_install_refuses_legacy_agents_flag_without_writing(
+    tmp_path, monkeypatch, capsys, catalog_reviewers
+):
     from interfaces.cli.ds import main as ds_main
 
     monkeypatch.chdir(tmp_path)
@@ -179,15 +199,12 @@ def test_claude_integration_does_not_install_optional_catalog_reviewers(
             "project",
             "--agents",
             "Finding integrity",
-            "--execute",
+            "--dry-run",
         ]
     )
-    assert rc == 0
-    agents_dir = tmp_path / ".claude" / "agents"
-    reviewer_names = {p.name for p in agents_dir.glob("review-*.md")}
-    assert reviewer_names == set()
-    # Domain specialists and catalog reviewers are installed separately.
-    assert not any(not p.name.startswith("review-") for p in agents_dir.glob("*.md"))
+    assert rc != 0
+    assert "does not install Claude agents" in capsys.readouterr().err
+    assert not (tmp_path / ".claude").exists()
 
 
 def test_agents_help_explains_claude_catalog_boundary(capsys):
@@ -197,9 +214,8 @@ def test_agents_help_explains_claude_catalog_boundary(capsys):
         ds_main(["integrate", "install", "--help"])
     assert exit_info.value.code == 0
     help_text = " ".join(capsys.readouterr().out.split())
-    assert "Claude Code uses this only" in help_text
-    assert "project reviewer seats" in help_text
-    assert "catalog installer" in help_text
+    assert "Claude Code installation refuses this option" in help_text
+    assert "install optional agents" in help_text
 
 
 def test_end_to_end(tmp_path, monkeypatch):
