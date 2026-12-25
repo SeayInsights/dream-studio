@@ -444,6 +444,9 @@ def test_an_override_not_signed_by_this_owner_for_this_function_leaves_the_dupli
 ):
     target = dup_target(tmp_path)
     owner = OwnerApprovals(tmp_path / "owner-home")
+    # The owner has a key. Without one every approval is refused for want of a key, and the signature this test is
+    # about is never looked at: a check of the MAC that always said yes would pass the test all the same.
+    owner.approve({"warm": "the key"})
     impostor = OwnerApprovals(tmp_path / "other-home")
     info = extract_functions(RENAMED_COPY, "handles.py")["slugify_handle"]
     forged = impostor.approve(override_subject("demo-forged", info))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import os
 import subprocess
 import sys
 
@@ -70,7 +71,11 @@ def test_host_executed_check_cannot_support_admission():
     assert gate_check_isolation(Record("docker-no-mount")).state == "pass"
 
 
-def test_legacy_host_check_can_read_outside_run_and_is_labeled_unsafe(tmp_path):
+def test_legacy_host_check_can_read_outside_run_and_is_labeled_unsafe(tmp_path, monkeypatch):
+    # The commit below must not read this machine's git config: a signing agent configured there (1Password, GPG)
+    # refuses to sign when it is locked, and the test then fails for a reason that has nothing to do with it.
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_SYSTEM", os.devnull)
     owner = tmp_path / "owner-secret"
     owner.write_text("sentinel", encoding="utf-8")
     repo = tmp_path / "repo"

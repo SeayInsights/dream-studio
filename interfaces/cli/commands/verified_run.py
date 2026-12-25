@@ -2,7 +2,7 @@
 
 This command does not read the Dream Studio authority database, the agent and skill catalog, Dream Command, or any
 Claude hook. It needs git and a provider. Output is a review of the evidence record, and the exit status says whether
-the verdict is a pass (0) or not (1); a usage error is 2.
+the verdict is a pass (0) or not (1); a usage error is 2; `show` and `list` exit 3 for a record that does not verify.
 """
 
 from __future__ import annotations
@@ -273,15 +273,25 @@ def _fail(command: str, code: str, message: str, *, as_json: bool, status: int) 
 
 
 def parse_check(text: str):
-    from core.verified_runs.check_runner import pytest_argv
-    from core.verified_runs.session import CheckSpec
+    from core.verified_runs.session import check_spec
 
     check_id, sep, command = text.partition("=")
     if not sep or not check_id.strip() or not command.strip():
         raise ValueError(f"--check needs ID=COMMAND, got {text!r}")
-    words = shlex.split(command, posix=True)
-    argv = tuple(pytest_argv(*words[1:])) if words[0] == "pytest" else tuple(words)
-    return CheckSpec(check_id.strip(), argv, purpose=command.strip())
+    return check_spec(check_id.strip(), shlex.split(command, posix=True), command.strip())
+
+
+# A record that does not verify is not a success: a script that runs `show RUN --anchor HEAD && trust` must stop.
+# Same codes as approve and promote use for a tampered record (3) and for one Studio did not write (1).
+_RECORD_PROBLEM = {
+    "tampered": ("evidence_tampered", 3),
+    "unreadable": ("record_unreadable", 1),
+}
+
+
+def _severity(code: int) -> int:
+    """Tampered outranks unreadable outranks fine, whatever the numbers say."""
+    return {0: 0, 1: 1, 3: 2}[code]
 
 
 def _view_for(record_path: Path, anchor: str | None):
@@ -553,8 +563,12 @@ def _owner(command: str, args: argparse.Namespace, home: Path) -> int:
 
 def _list(home: Path, as_json: bool) -> int:
     rows = []
+    status = 0
     for record in sorted((home / "records").glob("*/evidence.jsonl")):
         view = _view_for(record, None)
+        problem = _RECORD_PROBLEM.get(view.run_status)
+        if problem:
+            status = max(status, problem[1], key=_severity)
         verdict = view.sections.get("verdict")
         rows.append(
             {
@@ -564,7 +578,19 @@ def _list(home: Path, as_json: bool) -> int:
                 "request": view.request[:80],
             }
         )
+    bad = [
+        f"{row['run_id']} is {row['record']}" for row in rows if row["record"] in _RECORD_PROBLEM
+    ]
     if as_json:
+        if bad:
+            # The same rule as `show`: nothing from a record that does not verify is handed back as a success.
+            return _fail(
+                "list",
+                "records_do_not_verify",
+                "records that do not verify: " + "; ".join(bad) + " (show RUN for each)",
+                as_json=True,
+                status=status,
+            )
         _print_json("list", data=rows)
     else:
         for row in rows:
@@ -573,7 +599,7 @@ def _list(home: Path, as_json: bool) -> int:
             )
         if not rows:
             print("no runs recorded")
-    return 0
+    return status
 
 
 def dispatch(
@@ -639,8 +665,13 @@ def dispatch(
     events = (
         reading.entries[slice(args.cursor, next_cursor)] if reading.status != "tampered" else []
     )
+    view = build_view(reading)
+    problem = _RECORD_PROBLEM.get(view.run_status)
+    if problem and args.as_json:
+        # Nothing in a record that does not verify is evidence, so the machine-readable answer carries no run data.
+        return _fail("show", problem[0], view.chain, as_json=True, status=problem[1])
     _emit(
-        build_view(reading),
+        view,
         args.as_json,
         command="show",
         metadata={
@@ -649,4 +680,4 @@ def dispatch(
             "next_cursor": next_cursor if reading.status != "tampered" else None,
         },
     )
-    return 0
+    return problem[1] if problem else 0

@@ -260,8 +260,15 @@ def test_list_and_show_read_a_recorded_run_and_an_anchor_that_does_not_match_mar
     )
     followed = json.loads(capsys.readouterr().out)["data"]
     assert followed["events"] == [] and followed["next_cursor"] == shown_data["next_cursor"]
-    cmd.dispatch(parse("show", run_id, "--runs-home", str(home), "--anchor", "0" * 64, "--json"))
-    assert json.loads(capsys.readouterr().out)["data"]["run"]["run_status"] == "tampered"
+    # A record that does not match its anchor is an error for a script, not a successful read: exit 3, as approve and
+    # promote exit for a tampered record, and no run data in the machine-readable answer.
+    status = cmd.dispatch(
+        parse("show", run_id, "--runs-home", str(home), "--anchor", "0" * 64, "--json")
+    )
+    answer = json.loads(capsys.readouterr().out)
+    assert status == 3 and answer["ok"] is False and answer["data"] is None
+    assert answer["error"]["code"] == "evidence_tampered"
+    assert "does not match the anchor" in answer["error"]["message"]
 
 
 def test_show_for_an_unknown_run_is_a_usage_error(tmp_path, capsys):

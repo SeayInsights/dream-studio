@@ -13,7 +13,8 @@ unproven. Your branch moves only if you ask (`--promote`) and the verdict is a p
 checked.
 
 It does not prove the agent's code is correct. A pass means: the agent finished under mediation, the named checks
-passed on the final tree, every completion claim is linked to observed files and a passing check, and (for
+passed on the final tree, each completion claim is recorded with the files that changed and the checks that ran
+(it adds nothing the checks do not already show), and (for
 Python) every added or changed function has a contract whose mapped tests were shown able to fail and no unresolved
 likely duplicate. It says so itself in every review.
 
@@ -59,7 +60,12 @@ ds verified-run start --repo path/to/repo --branch main \
   right behavior before trusting a pass.
 * A run that changes no file is unverified (gate `change`): there is nothing for the checks to say about the request,
   and promotion refuses an empty change either way. The owner may waive the gate when no change was wanted.
-* The exit status is 0 only for a pass. A review is printed; `--json` prints the same data.
+* The exit status of `start` is 0 only for a pass. A review is printed; `--json` prints the same data.
+* `show` and `list` exit 0 only when every record they read verifies. A record that was changed, or that does not
+  match the `--anchor` you give, exits 3; one that verifies but is not shaped as Studio writes it exits 1. With
+  `--json` that is an error answer with no run data (`evidence_tampered`, `record_unreadable`,
+  `records_do_not_verify`), so `show RUN --anchor HASH && trust` stops where it should. `list` as text still prints
+  every row.
 * The run id, the record's path, the clone's path and the **head hash** are printed. Copy the head somewhere the agent
   and the run folder cannot write (a note, a ticket). `ds verified-run show RUN --anchor <the head hash printed at the end of the run>` then detects a record
   that was rewritten whole or cut short, which the record alone cannot show.
