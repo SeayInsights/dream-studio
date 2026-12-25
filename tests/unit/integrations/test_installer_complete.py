@@ -318,51 +318,6 @@ def test_execute_does_not_write_readme_as_agent(config_root, canonical_root, ds_
 # ── Execute: dispatcher hooks ─────────────────────────────────────────────────
 
 
-def test_execute_installs_dispatcher_hooks_in_settings_json(config_root, canonical_root, ds_home):
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    found_dispatcher = any(
-        _cmd_has_dispatcher(h.get("command", ""))
-        for entry in settings.get("hooks", {}).get("UserPromptSubmit", [])
-        for h in entry.get("hooks", [])
-    )
-    assert found_dispatcher, "Dispatcher hook not found in settings.json UserPromptSubmit"
-
-
-def test_execute_installs_emitter_hooks_in_settings_json(config_root, canonical_root, ds_home):
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    found_emitter = any(
-        _cmd_has_emitter(h.get("command", ""))
-        for entry in settings.get("hooks", {}).get("UserPromptSubmit", [])
-        for h in entry.get("hooks", [])
-    )
-    assert found_emitter, "Emitter hook not found in settings.json"
-
-
-def test_second_install_does_not_duplicate_hooks(config_root, canonical_root, ds_home):
-    """Running install twice must not duplicate hooks in settings.json."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    installer.install("execute")
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    dispatcher_count = sum(
-        1
-        for entry in settings.get("hooks", {}).get("UserPromptSubmit", [])
-        for h in entry.get("hooks", [])
-        if _cmd_has_dispatcher(h.get("command", ""))
-    )
-    assert dispatcher_count == 1, f"Dispatcher hook duplicated: found {dispatcher_count}"
-
-
 # ── Execute: installed-version written ───────────────────────────────────────
 
 
@@ -401,35 +356,7 @@ def test_execute_result_includes_validation_key(config_root, canonical_root, ds_
     result = installer.install("execute")
     assert "validation" in result
     v = result["validation"]
-    assert "skills_found" in v
-    assert "agents_found" in v
-    assert "dispatcher_hooks_ok" in v
-    assert isinstance(v["pass"], bool)
-
-
-def test_execute_validation_reports_skills_found(config_root, canonical_root, ds_home):
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    result = installer.install("execute")
-    assert result["validation"]["skills_found"] == 0
-    assert result["validation"]["pass"] is True
-
-
-def test_execute_validation_reports_agents_found(config_root, canonical_root, ds_home):
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    result = installer.install("execute")
-    assert result["validation"]["agents_found"] == 0
-
-
-def test_execute_validation_reports_dispatcher_ok(config_root, canonical_root, ds_home):
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    result = installer.install("execute")
-    assert result["validation"]["dispatcher_hooks_ok"] is True
+    assert v == {"studio_hooks_absent": True, "pass": True}
 
 
 # ── Full skill directory sync ─────────────────────────────────────────────────
@@ -523,98 +450,6 @@ def test_execute_does_not_install_catalog_workflow_contract(config_root, canonic
 
 
 # ── Hook file installs ────────────────────────────────────────────────────────
-
-
-def test_execute_installs_run_py_to_hooks_dir(config_root, canonical_root, ds_home):
-    """emitters/claude_code/run.py must be copied to hooks/run.py."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    assert (config_root / "hooks" / "run.py").is_file()
-
-
-def test_execute_installs_dispatch_hooks_to_hooks_dir(config_root, canonical_root, ds_home):
-    """runtime/dispatch/hooks.py must be copied to hooks/dispatch/hooks.py."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    assert (config_root / "hooks" / "dispatch" / "hooks.py").is_file()
-
-
-def test_execute_writes_plugin_root_sidecar(config_root, canonical_root, ds_home):
-    """hooks/.plugin-root sidecar must point at the installed hooks dir."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    sidecar = config_root / "hooks" / ".plugin-root"
-    assert sidecar.is_file()
-    content = sidecar.read_text(encoding="utf-8").strip()
-    # WO-RT changed content from repo_root to hooks_dir so _get_plugin_root()
-    # resolves handler paths inside the installed runtime, not the repo working tree.
-    assert content == str(config_root / "hooks")
-
-
-def test_execute_installs_meta_handlers(config_root, canonical_root, ds_home):
-    """At least one meta handler must be present in hooks/runtime/hooks/meta/."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    meta_dir = config_root / "hooks" / "runtime" / "hooks" / "meta"
-    handlers = (
-        [f for f in meta_dir.glob("*.py") if f.name != "__init__.py"] if meta_dir.is_dir() else []
-    )
-    assert len(handlers) >= 1
-
-
-def test_execute_installs_hook_init_py_files(config_root, canonical_root, ds_home):
-    """__init__.py files must be installed for hook package namespaces."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    assert (config_root / "hooks" / "dispatch" / "__init__.py").is_file()
-    assert (config_root / "hooks" / "control" / "__init__.py").is_file()
-
-
-def test_execute_installs_posttooluse_matcher_entries(config_root, canonical_root, ds_home):
-    """settings.json PostToolUse section must contain entries with matcher fields."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    post_tool_entries = settings.get("hooks", {}).get("PostToolUse", [])
-    matchers = {entry.get("matcher") for entry in post_tool_entries if "matcher" in entry}
-    assert "Skill" in matchers, "PostToolUse must have a 'Skill' matcher entry"
-    assert "Edit|Write" in matchers, "PostToolUse must have an 'Edit|Write' matcher entry"
-    assert (
-        "Read" not in matchers
-    ), "PostToolUse must NOT have a 'Read' matcher (overhead with no consumer)"
-
-
-def test_hook_commands_use_hooks_dir_path(config_root, canonical_root, ds_home):
-    """Hook commands must reference the hooks/ dir path, not filesystem-walking one-liners."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    hooks_dir_posix = (config_root / "hooks").as_posix()
-    all_cmds = [
-        h.get("command", "")
-        for entries in settings.get("hooks", {}).values()
-        for entry in entries
-        for h in entry.get("hooks", [])
-        if isinstance(h, dict)
-    ]
-    # At least one command must reference the installed hooks_dir (forward-slash normalized)
-    assert any(
-        hooks_dir_posix in cmd for cmd in all_cmds
-    ), f"No command references hooks_dir={hooks_dir_posix!r}. Commands: {all_cmds}"
 
 
 # ── Legacy hook purge ─────────────────────────────────────────────────────────
@@ -733,64 +568,6 @@ def test_hook_commands_use_python_cmd_placeholder_resolved(config_root, canonica
     assert not any(
         "{python_cmd}" in cmd for cmd in all_cmds
     ), "{python_cmd} placeholder was not resolved in hook commands"
-
-
-def test_hook_commands_use_absolute_interpreter_on_windows_mock(
-    config_root, canonical_root, ds_home
-):
-    """On Windows, hook commands must use the ABSOLUTE quoted interpreter, never bare 'py'
-    (WO-INSTALL-PY-ABS) — so a reinstall regenerates a self-contained command instead of
-    clobbering an operator's absolute-path edit."""
-    with patch("platform.system", return_value="Windows"):
-        installer = ClaudeCodeInstaller(
-            config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-        )
-        with patch(
-            "integrations.installer.claude_code_launcher._write_path_to_profile",
-            return_value={"action": "skipped", "profile": ""},
-        ):
-            installer.install("execute")
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    all_cmds = [
-        h.get("command", "")
-        for entries in settings.get("hooks", {}).values()
-        for entry in entries
-        for h in entry.get("hooks", [])
-        if isinstance(h, dict)
-    ]
-    interp = f'"{sys.executable.replace(chr(92), "/")}"'
-    hook_cmds = [cmd for cmd in all_cmds if cmd.strip()]
-    assert hook_cmds, "no hook commands were generated"
-    assert not any(
-        cmd.startswith("py ") for cmd in hook_cmds
-    ), "no hook command may use the bare 'py' launcher on Windows"
-    assert any(
-        cmd.startswith(interp) for cmd in hook_cmds
-    ), "hook commands must invoke the absolute quoted interpreter"
-
-
-def test_hook_commands_use_sys_executable_on_linux_mock(config_root, canonical_root, ds_home):
-    """When platform is Linux, hook commands must use sys.executable."""
-    with patch("platform.system", return_value="Linux"):
-        installer = ClaudeCodeInstaller(
-            config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-        )
-        with patch(
-            "integrations.installer.claude_code_launcher._write_path_to_profile",
-            return_value={"action": "skipped", "profile": ""},
-        ):
-            installer.install("execute")
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    all_cmds = [
-        h.get("command", "")
-        for entries in settings.get("hooks", {}).values()
-        for entry in entries
-        for h in entry.get("hooks", [])
-        if isinstance(h, dict)
-    ]
-    assert any(
-        sys.executable in cmd for cmd in all_cmds
-    ), f"sys.executable ({sys.executable!r}) not found in any hook command"
 
 
 def test_launcher_cmd_written_on_windows(ds_home):
@@ -937,45 +714,6 @@ def test_dedup_same_matcher_same_command_different_slash_style():
     result = dedup_hooks_by_normalized_command(settings)
     entries = result["hooks"]["PostToolUse"]
     assert len(entries) == 1, f"Expected 1 entry after dedup, got {len(entries)}"
-
-
-def test_second_install_after_dedup_fix_produces_correct_hook_counts(
-    config_root, canonical_root, ds_home
-):
-    """Reinstall on top of backslash-path settings dedups to the template counts."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-
-    # Mutate all installed hook commands to use backslashes, simulating a prior
-    # install that wrote all-backslash paths (different from the mixed/forward-slash
-    # paths the template now generates).
-    settings_path = config_root / "settings.json"
-    settings = json.loads(settings_path.read_text(encoding="utf-8"))
-    for entries in settings.get("hooks", {}).values():
-        for entry in entries:
-            for h in entry.get("hooks", []):
-                if isinstance(h, dict) and "command" in h:
-                    h["command"] = h["command"].replace("/", "\\")
-    settings_path.write_text(json.dumps(settings), encoding="utf-8")
-
-    # Second install — dedup must collapse the backslash+forward-slash duplicates.
-    installer.install("execute")
-    settings2 = json.loads(settings_path.read_text(encoding="utf-8"))
-    hooks = settings2.get("hooks", {})
-
-    ups = len(hooks.get("UserPromptSubmit", []))
-    stop = len(hooks.get("Stop", []))
-    pc = len(hooks.get("PostCompact", []))
-    ptu = len(hooks.get("PostToolUse", []))
-    pre = len(hooks.get("PreToolUse", []))
-
-    assert ups == 2, f"UserPromptSubmit: expected 2, got {ups}"
-    assert stop == 3, f"Stop: expected 3 (emitter, dispatcher, enforcement), got {stop}"
-    assert pc == 2, f"PostCompact: expected 2, got {pc}"
-    assert ptu == 3, f"PostToolUse: expected 3 (Read matcher removed), got {ptu}"
-    assert pre == 1, f"PreToolUse: expected 1 (edit enforcement), got {pre}"
 
 
 # ── Fix verifications ─────────────────────────────────────────────────────────
@@ -1176,13 +914,3 @@ def test_project_scope_install_writes_no_hook_registrations(config_root, canonic
     assert (
         "statusLine" not in settings
     ), "project scope must not write a statusLine either -- the status line is gone"
-
-
-def test_user_scope_install_writes_hook_registrations(config_root, canonical_root, ds_home):
-    """User-scope install must keep hook registrations in settings.json."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    assert "hooks" in settings, "User-scope settings.json must contain hook registrations"

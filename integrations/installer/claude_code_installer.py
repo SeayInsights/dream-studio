@@ -7,8 +7,6 @@ WO-GF-CONTROL-INSTALL-split: see claude_code.py facade docstring.
 from __future__ import annotations
 
 import json
-import platform
-import stat
 from pathlib import Path
 from typing import Any, Literal
 
@@ -32,21 +30,13 @@ from integrations.manifest import (
     write_manifest,
 )
 from integrations.targets.claude_code.settings_merge import (
-    dedup_hooks_by_normalized_command,
+    deregister_ds_hooks,
     load_settings,
-    merge_settings,
-    purge_all_hook_registrations,
-    purge_legacy_hooks,
-    purge_read_posttooluse_matcher,
-    purge_superseded_ds_hooks,
     settings_to_json,
 )
 from integrations.targets.claude_code.settings_merge import DS_HOOK_FILES
 
 from .claude_code_fileops import (
-    _collect_hook_file_ops,
-    _interpolate_hook_modules,
-    _interpolate_hooks_dir,
     _prune_empty_ancestors,
 )
 from .claude_code_launcher import _first_run_guide, _get_ds_version, _write_global_launcher
@@ -54,7 +44,6 @@ from .claude_code_shared import (
     _REPO_ROOT,
     _app_python,
     _compute_file_hash_chunked,
-    _python_cmd,
 )
 from .claude_code_fileops import (
     MODULE_FOR_HOOK_FILE,
@@ -156,38 +145,18 @@ def will_change(op: FileOp) -> bool:
 
 
 def _post_install_validate(config_root: Path, settings_path: Path) -> dict[str, Any]:
-    """Lightweight post-install validation — checks installed artifacts directly."""
-    skills_dir = config_root / "skills"
-    skills_found = (
-        [d.name for d in skills_dir.iterdir() if d.is_dir() and (d / "SKILL.md").is_file()]
-        if skills_dir.is_dir()
-        else []
-    )
-    agents_dir = config_root / "agents"
-    agents_found = [f.stem for f in agents_dir.glob("*.md")] if agents_dir.is_dir() else []
-    dispatcher_ok = False
+    """Validate that Studio left no Claude hook registration in this root."""
+    studio_hooks_absent = True
     if settings_path.is_file():
         try:
             data = json.loads(settings_path.read_text(encoding="utf-8"))
-            for entry in data.get("hooks", {}).get("UserPromptSubmit", []):
-                for h in entry.get("hooks", []):
-                    cmd = h.get("command", "")
-                    if (
-                        "dispatch/hooks.py" in cmd
-                        or "dispatch\\hooks.py" in cmd
-                        or "runtime/dispatch/hooks" in cmd
-                        or "runtime.dispatch.hooks" in cmd
-                        or "'dispatch'/'hooks.py'" in cmd
-                    ):
-                        dispatcher_ok = True
-                        break
-        except Exception:
-            pass
+            _, remaining = deregister_ds_hooks(data, config_root / "hooks")
+            studio_hooks_absent = remaining == 0
+        except (OSError, ValueError, TypeError):
+            studio_hooks_absent = False
     return {
-        "skills_found": len(skills_found),
-        "agents_found": len(agents_found),
-        "dispatcher_hooks_ok": dispatcher_ok,
-        "pass": dispatcher_ok,
+        "studio_hooks_absent": studio_hooks_absent,
+        "pass": studio_hooks_absent,
     }
 
 
@@ -374,32 +343,11 @@ class ClaudeCodeInstaller(InstallerBase):
                 )
             )
 
-        # 3. settings.json — merge_json (with {hooks_dir} interpolation + legacy purge)
+        # 3. Retire Studio's registrations without changing foreign hooks.
         hooks_dir = self.config_root / "hooks"
-        if self.hook_mode == "module":
-            interpolated_hooks = _interpolate_hook_modules(pack["settings_hooks"], _python_cmd())
-        else:
-            interpolated_hooks = _interpolate_hooks_dir(pack["settings_hooks"], hooks_dir)
         settings_target = self.config_root / "settings.json"
         existing_settings = load_settings(settings_target)
-        # Every Dream Studio hook this install does not register goes, in either mode: a
-        # previous install's copied-file commands, another app interpreter's module
-        # commands, or (files mode) an app's module commands, so nothing runs twice.
-        # Ownership is the exact shape is_ds_hook_command() accepts, never a substring.
-        existing_settings, _superseded = purge_superseded_ds_hooks(
-            existing_settings,
-            {h.get("command", "") for e in interpolated_hooks for h in e.get("hooks", [])},
-            hooks_dir,
-        )
-        merged, skip_reasons = merge_settings(existing_settings, interpolated_hooks)
-        merged, _purged = purge_legacy_hooks(merged)
-        merged = dedup_hooks_by_normalized_command(merged, hooks_dir)
-        merged = purge_read_posttooluse_matcher(merged)
-        if self.scope == "project":
-            # Project-scope settings must not register hook events — the user-global
-            # ~/.claude/settings.json is the single dispatch surface.  Registering hooks
-            # in both settings files causes every event to fire twice.
-            merged = purge_all_hook_registrations(merged)
+        merged, retired_count = deregister_ds_hooks(existing_settings, hooks_dir)
         # NO STATUS LINE. It ran a separate Python process on every render and
         # shelled out to git four times per run (rev-parse, branch, status
         # --porcelain, remote get-url) -- measured at 159 ms x ~30 renders, about
@@ -408,11 +356,6 @@ class ClaudeCodeInstaller(InstallerBase):
         # bar is not worth a per-render subprocess budget.
         merged.pop("statusLine", None)
         merged_content = settings_to_json(merged)
-        reason = (
-            "Remove hook registrations from project-scope settings (single dispatch surface: user-global)"
-            if self.scope == "project"
-            else "Append DS spool emitter hooks (UserPromptSubmit, Stop, PostCompact, PostToolUse)"
-        )
         ops.append(
             FileOp(
                 target=settings_target,
@@ -420,12 +363,8 @@ class ClaudeCodeInstaller(InstallerBase):
                 backup_required=True,
                 source_hash=compute_hash(merged_content),
                 source_content=merged_content,
-                reason=reason,
-                safety_notes=(
-                    "Additive only — never removes existing hooks. " f"Skipped: {skip_reasons}"
-                    if skip_reasons
-                    else "Additive only."
-                ),
+                reason=f"Retire {retired_count} Dream Studio hook registrations",
+                safety_notes="Foreign hooks are preserved; prior settings file is backed up.",
                 backup_path=backup_base,
             )
         )
@@ -455,48 +394,10 @@ class ClaudeCodeInstaller(InstallerBase):
         # Removed rather than guarded: a drift check on a file with no reader is just a
         # more expensive way to keep a redundant copy.
 
-        # 7. Hook files — copy hook scripts, meta handlers, and .plugin-root sidecar
-        source_root = self._get_source_root()
-        if self.hook_mode == "files":
-            ops.extend(_collect_hook_file_ops(source_root, hooks_dir, source_root, backup_base))
-        else:
-            # Module mode copies nothing. A previous files-mode install's copies -- the
-            # handler tree, its __init__ shims and the .plugin-root/.ds-source-root sidecars
-            # that put the checkout on sys.path -- are removed, but only the ones this
-            # root's manifest records this installer writing.
-            ops.extend(self._stale_hook_copy_ops(existing_manifest, hooks_dir, backup_base))
-
-        # 7b. Git pre-push hook — install to <git_repo_root>/.git/hooks/pre-push (B.3).
-        # Opt-in: only when git_repo_root is explicitly provided. The CLI sets this
-        # to cwd when running `ds integrate install`; tests leave it None so the
-        # operator's real .git/hooks/ is never touched.
-        # Skipped when skip_hook_install=True (set via config.json skip_hook_install key).
-        git_hook_src = source_root / "hooks" / "git" / "pre-push"
-        git_hooks_dir = (self.git_repo_root / ".git" / "hooks") if self.git_repo_root else None
-        if (
-            not self.skip_hook_install
-            and git_hook_src.is_file()
-            and git_hooks_dir is not None
-            and git_hooks_dir.is_dir()
-        ):
-            hook_content = git_hook_src.read_text(encoding="utf-8")
-            git_hook_target = git_hooks_dir / "pre-push"
-            ops.append(
-                FileOp(
-                    target=git_hook_target,
-                    op="create",
-                    backup_required=git_hook_target.exists(),
-                    source_hash=compute_hash(hook_content),
-                    source_content=hook_content,
-                    reason="Install Dream Studio pre-push gate (B.3)",
-                    safety_notes=(
-                        "Runs canonical/policies/pre-push.yaml gates before every push. "
-                        "Bypass in emergencies with `git push --no-verify`. "
-                        "Existing pre-push hook is backed up before overwrite."
-                    ),
-                    backup_path=backup_base if git_hook_target.exists() else None,
-                )
-            )
+        # A running session may still call its old copied entry point. Retire those
+        # copies according to the recorded manifest, without registering new hooks.
+        ops.extend(self._stale_hook_copy_ops(existing_manifest, hooks_dir, backup_base))
+        ops.extend(self._stale_git_hook_ops(existing_manifest, backup_base))
 
         # 8. installed-version: write version marker (must be last). Module mode runs from
         # an installed app, whose installed-version (`<version> <sha>`) is written by
@@ -518,13 +419,52 @@ class ClaudeCodeInstaller(InstallerBase):
                 )
             )
 
-        # A path this plan writes is never also deleted by it. The skill sweep removes
-        # files a skill directory does not ship, and the workflow contract is installed
-        # into one: deleted first and then (manifest says "unchanged") not written, it
-        # vanished on every second install.
+        # A path this plan writes is never also deleted by it.
         written = {str(op.target) for op in ops if op.op not in ("delete", "skip", "keep")}
         ops = [op for op in ops if not (op.op == "delete" and str(op.target) in written)]
         return FileOpPlan(ops=ops, tool="claude_code", scope=self.scope)
+
+    def _stale_git_hook_ops(
+        self, manifest: dict[str, Any] | None, backup_base: Path
+    ) -> list[FileOp]:
+        """Remove only an unchanged pre-push hook this adapter recorded installing."""
+        if self.git_repo_root is None or not isinstance(manifest, dict):
+            return []
+        entries = manifest.get("files")
+        if not isinstance(entries, list):
+            return []
+        target = self.git_repo_root / ".git" / "hooks" / "pre-push"
+        if target.is_symlink() or not target.is_file():
+            return []
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("operation") not in {
+                "create",
+                "copy",
+                "unchanged",
+            }:
+                continue
+            if entry.get("path") != str(target):
+                continue
+            expected = entry.get("content_hash")
+            if not isinstance(expected, str) or not expected:
+                continue
+            try:
+                if compute_hash(target.read_bytes()) != expected:
+                    continue
+            except OSError:
+                continue
+            return [
+                FileOp(
+                    target=target,
+                    op="delete",
+                    backup_required=True,
+                    source_hash="",
+                    reason="Retire manifest-owned Dream Studio pre-push hook",
+                    safety_notes="Unchanged installed file; backed up before removal.",
+                    backup_path=backup_base,
+                )
+            ]
+        return []
 
     def _stale_hook_copy_ops(
         self, manifest: dict[str, Any] | None, hooks_dir: Path, backup_base: Path
@@ -912,39 +852,7 @@ class ClaudeCodeInstaller(InstallerBase):
         )
         write_manifest("claude_code", manifest, self.ds_home, self.config_root)
 
-        # B.3: ensure the git pre-push hook is executable on Unix-like systems.
-        # FileOp's atomic_write does not preserve the +x bit and Windows ignores it.
         git_hook_installed = False
-        if self.skip_hook_install:
-            print(
-                "\nPre-push hook installation skipped"
-                " (config: skip_hook_install=true).\n"
-                "To install it, remove skip_hook_install from config.json"
-                " and re-run ds integrate install."
-            )
-        elif self.git_repo_root is not None:
-            git_hook_path = self.git_repo_root / ".git" / "hooks" / "pre-push"
-            if git_hook_path.is_file():
-                if platform.system() != "Windows":
-                    try:
-                        git_hook_path.chmod(
-                            git_hook_path.stat().st_mode
-                            | stat.S_IEXEC
-                            | stat.S_IXGRP
-                            | stat.S_IXOTH
-                        )
-                    except OSError:
-                        pass
-                git_hook_installed = True
-                print(
-                    "\nPre-push hook installed to .git/hooks/pre-push\n"
-                    "  Checks: formatting (black), lint baseline, skill-sync,"
-                    " eval suite, atlas-leak, docs-drift\n"
-                    "  To bypass once:    git push --no-verify\n"
-                    "  To disable always: set skip_hook_install=true in"
-                    " ~/.dream-studio/config.json, then re-run ds integrate install\n"
-                    "  Docs: docs/contributing/pre-push-hook.md"
-                )
 
         # Post-install validation (inline lightweight check)
         validation = _post_install_validate(self.config_root, self.config_root / "settings.json")
