@@ -14,8 +14,7 @@ WO-GF-CLI-split: this module is now a thin facade. It runs as a script
 importable module, so it re-establishes its own REPO_ROOT/sys.path bootstrap
 BEFORE importing its siblings — ``setup_shared`` (paths, StepResult, UTF-8
 console reconfigure), ``setup_steps`` (venv/deps/memory/analytics/marker/
-excludes), ``setup_hooks`` (settings.json merge, hook projection sync,
-uninstall, coexistence test), ``setup_diagnostics`` (read-only doctor/check
+excludes), ``setup_hooks`` (legacy hook retirement), ``setup_diagnostics`` (read-only doctor/check
 reporting), and ``setup_main`` (argparse entrypoint). Every public and
 private name that used to live here is re-exported below so existing imports
 and test patches (``interfaces.cli.setup.<name>``) keep working unchanged.
@@ -37,14 +36,7 @@ from interfaces.cli.setup_diagnostics import (  # noqa: E402
     _print_schema_compatibility,
     _schema_compatibility_report,
 )
-from interfaces.cli.setup_hooks import (  # noqa: E402
-    SETTINGS_JSON,
-    _collect_commands,
-    step_settings_merge,
-    step_sync_hook_projection,
-    step_uninstall,
-    test_coexistence,
-)
+from interfaces.cli.setup_hooks import SETTINGS_JSON, step_uninstall  # noqa: E402
 from interfaces.cli.setup_main import main  # noqa: E402
 from interfaces.cli.setup_shared import (  # noqa: E402
     HOOKS_JSON,
@@ -80,13 +72,9 @@ __all__ = [
     "step_analytics_bootstrap",
     "step_memory_init",
     "step_local_adapter_excludes",
-    # setup_hooks
+    # legacy hook retirement
     "SETTINGS_JSON",
-    "_collect_commands",
-    "step_settings_merge",
-    "step_sync_hook_projection",
     "step_uninstall",
-    "test_coexistence",
     # setup_diagnostics
     "_local_adapter_exclude_report",
     "_schema_compatibility_report",
