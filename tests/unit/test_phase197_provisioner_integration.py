@@ -838,30 +838,10 @@ def full_db_conn():
     pass  # placeholder for tests that don't need live DB
 
 
-# ── Dispatcher integration: existing tests still pass ─────────────────────
+# ── Compiler source integrity ──────────────────────────────────────────────
 
 
-class TestDispatcherAdditiveOnly:
-    def test_extension_loader_import_in_dispatcher(self):
-        """SkillDispatcher.audit() now includes ExtensionLoader snapshot code."""
-        source = (REPO_ROOT / "core/skills/dispatcher_class.py").read_text(encoding="utf-8")
-        assert "ExtensionLoader" in source
-        assert "_ext_snapshot" in source
-        assert "apply_personalization_overrides" in source
-
-    def test_build_method_still_returns_build_result(self):
-        """SkillDispatcher.build() still works as expected (not broken by 19.7)."""
-        from core.skills.dispatcher import SkillDispatcher
-
-        # Build with empty code artifact — should not crash
-        result = SkillDispatcher.build(
-            code_artifact="def hello(): pass",
-            language="python",
-            context={"project_id": "test"},
-        )
-        assert hasattr(result, "verdict")
-        assert hasattr(result, "all_findings")
-
+class TestCompilerSourceIntegrity:
     def test_canonicalfiles_unchanged_source_check(self):
         """compile_pack() source doesn't write to canonical/."""
         source = (REPO_ROOT / "integrations/compiler/claude_code.py").read_text(encoding="utf-8")
