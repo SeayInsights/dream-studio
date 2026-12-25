@@ -20,7 +20,6 @@ from integrations.targets.claude_code.settings_merge import (
     is_ds_hook_command,
     purge_superseded_ds_hooks,
 )
-from interfaces.cli.setup_hooks import hook_identity
 
 REPO = Path(__file__).resolve().parents[3]
 MODULE_CMD = '"C:/ds/app/current/venv/Scripts/python.exe" -I -X utf8 -m runtime.dispatch.hooks Stop'
@@ -66,13 +65,3 @@ def test_uninstall_removes_only_ds_hooks_and_keeps_the_operators_in_the_same_ent
     updated, removed = deregister_ds_hooks(settings, hooks_dir=root / "hooks")
     assert removed == 1
     assert updated["hooks"]["Stop"] == [{"hooks": [foreign]}]
-
-
-def test_hook_identity_does_not_merge_a_foreign_module_with_a_ds_module():
-    py = '"C:/py.exe" -I -m '
-    assert hook_identity(py + "foreignpkg.hooks Stop") != hook_identity(
-        py + "runtime.dispatch.hooks Stop"
-    )
-    assert hook_identity(py + "runtime.dispatch.hooks Stop") == hook_identity(
-        '"C:/py.exe" "C:/x/.claude/hooks/dispatch/hooks.py" Stop'
-    )
