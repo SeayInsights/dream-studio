@@ -30,8 +30,8 @@ def test_merge_settings_handles_missing_settings_json(tmp_path):
     assert isinstance(merged, dict)
 
 
-def test_install_creates_settings_json_when_missing(tmp_path, canonical_root_minimal):
-    """Installer must create settings.json from scratch when none exists."""
+def test_install_does_not_create_settings_json_when_missing(tmp_path, canonical_root_minimal):
+    """A hook-free install leaves a root without settings.json without one."""
     from integrations.installer.claude_code import ClaudeCodeInstaller
 
     config_root = tmp_path / "claude_config"
@@ -48,9 +48,7 @@ def test_install_creates_settings_json_when_missing(tmp_path, canonical_root_min
         )
         installer.install("execute")
 
-    assert (config_root / "settings.json").is_file()
-    data = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    assert "hooks" not in data
+    assert not (config_root / "settings.json").exists()
 
 
 # ── Issue 4: ~/.dream-studio missing on clean install ─────────────────────────
