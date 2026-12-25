@@ -143,9 +143,9 @@ def _load_full_yaml_nodes(yaml_path: str) -> dict[str, Any]:
 
 
 #: Characters that mean something only to a SHELL. A completion_check is argv, not shell:
-#: it names an executable and its arguments, and every check in canonical/workflows is
-#: `py -m <module> [args]`. A raw check containing one of these cannot be honoured in argv
-#: mode, and is BLOCKED rather than reinterpreted -- passing a pipe through as a literal
+#: it names an executable and its arguments. A raw check containing one of these
+#: cannot be honoured in argv mode, and is BLOCKED rather than reinterpreted --
+#: passing a pipe through as a literal
 #: argument would let a check that used to pipe exit 0 for the wrong reason, which is a
 #: fail-open in the one mechanism that exists to be unbypassable.
 _SHELL_METACHARACTERS = ("|", ";", "&", ">", "<", chr(96), "$", chr(10))

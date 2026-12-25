@@ -8,6 +8,8 @@ from pathlib import Path
 
 import yaml
 
+from core.config.catalog import content_root
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 try:
@@ -20,12 +22,17 @@ try:
 except ImportError:
     _estimate_cost = None  # type: ignore[assignment]
 
-_DEFAULT_DIR = Path(__file__).resolve().parents[3] / "canonical" / "workflows"
+_STUDIO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def list_workflows(workflows_dir: Path | None = None) -> list[dict]:
-    """Return enriched metadata dicts for every *.yaml in workflows_dir."""
-    d = workflows_dir or _DEFAULT_DIR
+    """Return metadata from an explicit directory or the optional catalog."""
+    if workflows_dir is None:
+        catalog = content_root(_STUDIO_ROOT)
+        if catalog is None:
+            return []
+        workflows_dir = catalog / "canonical" / "workflows"
+    d = workflows_dir
     result = []
     for p in sorted(d.glob("*.yaml")):
         try:

@@ -25,7 +25,6 @@ _CONTRACT_DOMAINS_OPS: tuple[dict[str, Any], ...] = (
         "source_patterns": [
             "hooks/**",
             "runtime/hooks/**",
-            "canonical/workflows/**",
             "canonical/policies/pre-push.yaml",
             "control/execution/workflow/**",
         ],
@@ -53,16 +52,8 @@ _CONTRACT_DOMAINS_OPS: tuple[dict[str, Any], ...] = (
         "source_patterns": [
             "core/shared_intelligence/expert_workflows.py",
             "core/shared_intelligence/expert_workflows_*.py",
-            # skills/career/** removed (Wave 2): the career skill pack was deleted along with
-            # the career_ops telemetry layer. canonical/skills/** (DS packs) is a different
-            # path and is NOT matched here.
-            # workflows/**: removed (O1). This pattern was BROKEN — workflow YAMLs live at
-            # canonical/workflows/ but "workflows/**" does NOT match "canonical/workflows/**"
-            # (fnmatch prefix mismatch). The pattern matched zero files. Also: the 24 canonical
-            # workflow templates are general dev tools, not expert-workflow-system components
-            # (grep confirmed zero coupling to expert_workflows.py). The 7 relevant workflow
-            # files (idea-to-pr, fix-issue, etc.) are a separate O2 coverage gap to add
-            # deliberately with correct canonical/ prefixes in a follow-on WO.
+            # Optional skill packs and authored workflow templates live in the
+            # independent catalog and are outside Studio's contract registry.
             "projections/api/routes/shared_intelligence.py",
         ],
         "contract_refs": [
@@ -349,11 +340,10 @@ _CONTRACT_DOMAINS_OPS: tuple[dict[str, Any], ...] = (
         "public_export_boundary": "skill_surface_docs_are_agent_contracts_not_public_api",
     },
     {
-        # Track both the remaining workflow tree and the harness gate policy location.
+        # Track the harness gate policy location.
         "domain_id": "repo_structure_navigation",
         "domain_name": "Repository Structure And Navigation",
         "source_patterns": [
-            "canonical/workflows/**",
             "canonical/policies/pre-push.yaml",
         ],
         "contract_refs": [
