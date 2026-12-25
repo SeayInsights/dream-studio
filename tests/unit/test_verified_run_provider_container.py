@@ -37,9 +37,7 @@ from core.verified_runs.verdict import gate_provider
 def test_completed_provider_requires_containment(isolation, expected):
     record = SimpleNamespace(
         payloads=lambda kind: (
-            [{"stop_reason": "completed", "isolation": isolation}]
-            if kind == "provider"
-            else []
+            [{"stop_reason": "completed", "isolation": isolation}] if kind == "provider" else []
         )
     )
     assert gate_provider(record).state == expected

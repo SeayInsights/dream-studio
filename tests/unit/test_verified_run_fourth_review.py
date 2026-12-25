@@ -142,7 +142,10 @@ class Scripted:
         if self.on_run:
             self.on_run()
         return RunOutcome(
-            "completed", usage=self.usage or Usage(), model="m", final_text="done",
+            "completed",
+            usage=self.usage or Usage(),
+            model="m",
+            final_text="done",
             isolation="brokered-api",
         )
 

@@ -142,7 +142,10 @@ class Scripted:
             if policy.decide("Write", {"file_path": str(path)}).allow:
                 path.write_bytes(text.encode("utf-8"))
         return RunOutcome(
-            "completed", usage=usage or Usage(), model="m", final_text=self.final_text,
+            "completed",
+            usage=usage or Usage(),
+            model="m",
+            final_text=self.final_text,
             isolation="brokered-api",
         )
 

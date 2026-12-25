@@ -22,16 +22,12 @@ def test_boundary_hides_windows_mount() -> None:
         {},
     )
     assert "--unshare-all" in args and "--die-with-parent" in args
-    assert args[args.index("--bind") + 1 : args.index("--bind") + 3] == [
-        "/mnt/c/Users/operator/AppData/Local/Temp/stage/workspace",
-        "/workspace",
-    ]
+    bind_at = args.index("--bind")
+    assert args[bind_at + 1] == "/mnt/c/Users/operator/AppData/Local/Temp/stage/workspace"
+    assert args[bind_at + 2] == "/workspace"
     assert not any(part == "/mnt/c" for part in args)
-    assert args[args.index("--clearenv") + 1 : args.index("--clearenv") + 4] == [
-        "--setenv",
-        "HOME",
-        "/tmp",
-    ]
+    clearenv_at = args.index("--clearenv")
+    assert [args[clearenv_at + i] for i in (1, 2, 3)] == ["--setenv", "HOME", "/tmp"]
     with pytest.raises(IsolationUnavailable, match="environment values"):
         _sandbox_args("/mnt/c/stage", ("/usr/bin/true",), {"ANTHROPIC_API_KEY": "secret"})
 

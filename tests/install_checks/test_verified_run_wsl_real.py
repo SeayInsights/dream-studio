@@ -55,11 +55,23 @@ def test_provider_boundary_rejects_drive_alias_under_linux_system_path() -> None
     with tempfile.TemporaryDirectory(prefix="studio-wsl-alias-") as root:
         stage = _linux_path("Ubuntu", Path(root))
         result = subprocess.run(
-            _wsl("Ubuntu", *_sandbox_prefix(stage, {}),
-                 "--ro-bind", stage, "/usr/local/share", "--",
-                 "/usr/bin/python3", "-c", BOUNDARY_PROBE),
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=30, check=False,
+            _wsl(
+                "Ubuntu",
+                *_sandbox_prefix(stage, {}),
+                "--ro-bind",
+                stage,
+                "/usr/local/share",
+                "--",
+                "/usr/bin/python3",
+                "-c",
+                BOUNDARY_PROBE,
+            ),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
         )
     assert result.returncode != 0
     assert not result.stderr.strip(), result.stderr
@@ -81,7 +93,8 @@ def test_wsl_drvfs_alias_cannot_import_protected_metadata(tmp_path: Path) -> Non
     (workspace / ".git").mkdir()
     (workspace / ".git" / "config").write_text("protected\n", encoding="utf-8")
     command = (
-        "/usr/bin/python3", "-c",
+        "/usr/bin/python3",
+        "-c",
         "from pathlib import Path; Path('/workspace/.git.').mkdir()",
     )
     sandbox = WslProviderSandbox(workspace, command, {"ANTHROPIC_API_KEY": "local-test-only"})

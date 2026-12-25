@@ -91,9 +91,18 @@ def test_start_passes_wsl_provider_to_the_managed_engine(tmp_path, monkeypatch, 
     monkeypatch.setattr(session, "run_verified_task", stopped_before_provider)
     result = cmd.dispatch(
         parse(
-            "start", "--repo", str(tmp_path), "--request", "make a change",
-            "--provider-isolation", "wsl", "--wsl-distro", "Ubuntu",
-            "--no-duplicate-check", "--runs-home", str(tmp_path / "runs"),
+            "start",
+            "--repo",
+            str(tmp_path),
+            "--request",
+            "make a change",
+            "--provider-isolation",
+            "wsl",
+            "--wsl-distro",
+            "Ubuntu",
+            "--no-duplicate-check",
+            "--runs-home",
+            str(tmp_path / "runs"),
         )
     )
     assert result == 1 and chosen == [("wsl", "Ubuntu")]

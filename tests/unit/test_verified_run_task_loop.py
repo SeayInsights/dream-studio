@@ -81,7 +81,10 @@ class ScriptedAdapter:
         text = self.contents[min(n, len(self.contents) - 1)]
         (spec.workspace / "app.py").write_bytes(text)
         return RunOutcome(
-            "completed", usage=self.usage or Usage(), model="m", final_text="done",
+            "completed",
+            usage=self.usage or Usage(),
+            model="m",
+            final_text="done",
             isolation="brokered-api",
         )
 

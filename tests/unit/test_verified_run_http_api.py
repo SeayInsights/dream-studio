@@ -185,8 +185,11 @@ def test_start_rejects_malformed_provider_isolation_before_running(tmp_path):
         "/api/v1/runs",
         headers=_bearer(token),
         json={
-            "repo": str(tmp_path), "request": "edit", "provider": "claude",
-            "model": "sonnet", "criteria": ["file exists"],
+            "repo": str(tmp_path),
+            "request": "edit",
+            "provider": "claude",
+            "model": "sonnet",
+            "criteria": ["file exists"],
             "provider_isolation": [],
         },
     )
