@@ -70,6 +70,7 @@ def bind_delivery_checkout(
     end_commit: str | None,
     reason: str,
     db_path: Path,
+    supersede_review: bool = False,
 ) -> dict[str, Any]:
     """Correct a boundary with explicit commits and preserve its prior values."""
     from .artifacts import get_wo_artifact, set_wo_artifact
@@ -118,6 +119,18 @@ def bind_delivery_checkout(
         ):
             raise ValueError("recorded checkout root is missing or invalid")
         ci_repair = row[0] == "ci_issues"
+        if supersede_review and (
+            ci_repair
+            or not boundary
+            or not boundary.get("checkout_bound")
+            or not _bound_root_matches(boundary.get("repo_root"), selected)
+            or not boundary.get("end_commit")
+            or end_commit is None
+            or boundary.get("end_commit") == end_commit.lower()
+        ):
+            raise ValueError(
+                "review supersession requires a changed end in the same unpublished checkout"
+            )
         # An older CLI could stamp the registered checkout's HEAD while this work
         # order was bound to a linked checkout. Such an end is impossible under its
         # own recorded base. Permit a reviewed correction of that invalid end only;
@@ -189,14 +202,25 @@ def bind_delivery_checkout(
                 }
         prior_verdict = get_wo_artifact(work_order_id, "review_verdict", db_path=db_path)
         verdict_archive: str | None = None
+        passing_supersession = False
         if prior_verdict:
             try:
                 parsed_verdict = json.loads(prior_verdict)
             except (TypeError, ValueError) as exc:
                 raise ValueError("existing review verdict is unreadable") from exc
-            if not isinstance(parsed_verdict, dict) or (
-                parsed_verdict.get("passed") is not False
-                and not (ci_repair and parsed_verdict.get("passed") is True)
+            passing_supersession = (
+                supersede_review
+                and isinstance(parsed_verdict, dict)
+                and parsed_verdict.get("passed") is True
+            )
+            if (
+                not isinstance(parsed_verdict, dict)
+                or (
+                    parsed_verdict.get("passed") is not False
+                    and not (ci_repair and parsed_verdict.get("passed") is True)
+                    and not passing_supersession
+                )
+                or (supersede_review and not passing_supersession)
             ):
                 raise ValueError(
                     "existing passing or uncertain review verdict must be resolved before changing the checkout"
@@ -209,6 +233,8 @@ def bind_delivery_checkout(
             )
         if ci_repair and not prior_verdict:
             raise ValueError("CI repair requires a prior review verdict")
+        if supersede_review and not prior_verdict:
+            raise ValueError("review supersession requires a prior passing verdict")
         prior_owned_raw = get_wo_artifact(
             work_order_id, OWNERSHIP_KIND, instance_key=OWNERSHIP_KEY, db_path=db_path
         )
@@ -259,9 +285,13 @@ def bind_delivery_checkout(
             "reason": reason.strip(),
         }
         if verdict_archive:
-            previous["superseded_review_archive" if ci_repair else "failed_review_archive"] = (
-                verdict_archive
-            )
+            previous[
+                (
+                    "superseded_review_archive"
+                    if ci_repair or passing_supersession
+                    else "failed_review_archive"
+                )
+            ] = verdict_archive
         if owned_archive:
             previous["owned_commits_archive"] = owned_archive
         boundary = boundary or {
@@ -297,11 +327,20 @@ def bind_delivery_checkout(
             )
             if not archived:
                 raise ValueError("review verdict could not be archived")
-            if ci_repair:
+            if ci_repair or passing_supersession:
                 invalidated = set_wo_artifact(
                     work_order_id,
                     "review_verdict",
-                    json.dumps({"passed": False, "reason": "superseded by CI repair"}),
+                    json.dumps(
+                        {
+                            "passed": False,
+                            "reason": (
+                                "superseded by CI repair"
+                                if ci_repair
+                                else "superseded by checkout correction; new range requires review"
+                            ),
+                        }
+                    ),
                     db_path=db_path,
                     generator="ds work-order bind-checkout (review invalidated)",
                     project_root=selected,
