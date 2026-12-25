@@ -3,6 +3,9 @@
 The repository pre-push gate manifest is now `canonical/policies/pre-push.yaml`.
 It is a harness policy, separate from the historical workflow templates described below.
 
+`DS_GRADER_MAX_ATTEMPTS` can lower the provider attempt ceiling for one run
+(1 through 20, default 20). It limits calls, not the tokens used within one call.
+
 Phase 5.5A — Workflow Runtime Reliability audit and classification.
 
 **2026-06-10 (WO-CONSTITUTION-GATES):** `canonical/workflows/pre-push.yaml` extended with four dependency rule gates

@@ -99,6 +99,21 @@ _ROLE_RETRY_TIMEOUTS: dict[str, int] = {"falsification": 300}
 # gate. A single retry on a flaky provider is not a retry policy, it is a coin flip.
 _MAX_GRADER_ATTEMPTS = 20
 
+
+def _attempt_limit() -> int:
+    """Allow an operator to lower this run's call cap without widening the default."""
+    value = os.environ.get("DS_GRADER_MAX_ATTEMPTS")
+    if value is None:
+        return _MAX_GRADER_ATTEMPTS
+    try:
+        limit = int(value)
+    except ValueError as exc:
+        raise ValueError("DS_GRADER_MAX_ATTEMPTS must be an integer from 1 to 20") from exc
+    if not 1 <= limit <= _MAX_GRADER_ATTEMPTS:
+        raise ValueError("DS_GRADER_MAX_ATTEMPTS must be an integer from 1 to 20")
+    return limit
+
+
 # ...AND A WALL-CLOCK CEILING, because the attempt count alone is not a budget. A grader
 # whose every attempt times out at the 360s collect window consumes 20 x 360s = TWO HOURS
 # on one role, and a work order runs several roles -- so a single degraded provider could
@@ -180,8 +195,9 @@ def _retry_budget_exhausted(started: float, attempts: int) -> str | None:
     conformance path retried identically by copy, which is how a fix to one has previously
     missed the other.
     """
-    if attempts >= _MAX_GRADER_ATTEMPTS:
-        return f"attempt ceiling reached ({_MAX_GRADER_ATTEMPTS} attempts)"
+    limit = _attempt_limit()
+    if attempts >= limit:
+        return f"attempt ceiling reached ({limit} attempts)"
     elapsed = time.monotonic() - started
     if elapsed >= _MAX_GRADER_RETRY_SECONDS:
         return (
@@ -260,6 +276,7 @@ def collect_grader_with_retry(
     ``role`` selects the per-role collect/retry budget (WO-FALSIFY-TIMEOUT) so this
     path and the parallel path give a role the same window.
     """
+    _attempt_limit()
     try:
         proc = _spawn_grader(prompt, profile)
     except FileNotFoundError:
@@ -322,6 +339,7 @@ def _run_graders_parallel(
             mocks["falsification"] = _MOCK_FALSIFICATION.copy()
         return mocks
 
+    _attempt_limit()
     # Spawn each grader through its per-role provider profile
     # (config.grader_profiles.resolve_grader_profile). When the resolved provider is
     # absent (CI, or any host without it) Popen raises FileNotFoundError, and an
