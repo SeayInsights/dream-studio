@@ -319,12 +319,17 @@ def test_pre_push_docs_drift_gate_blocks_a_real_missing_doc_case() -> None:
     # --help) -- preferred here over the DREAM_STUDIO_CHANGED_FILES env var,
     # which the manifest's own env now pins empty (see the ambient-env test
     # below) and which an explicit CLI arg makes unambiguous either way.
+    # --base-ref HEAD gives this synthetic case an empty trailer range. A real
+    # branch may carry a reviewed-no-change trailer for the same domain; letting
+    # it into this test would test that unrelated commit instead of the gate.
     gate = dict(gate)
     gate["command"] = [
         sys.executable,
         *gate["command"][1:],
         "--changed-file",
         "core/shared_intelligence/contract_atlas.py",
+        "--base-ref",
+        "HEAD",
     ]
 
     result = pre_push_mod.run_gate(gate, repo_root=REPO_ROOT)
