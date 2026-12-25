@@ -78,73 +78,6 @@ def test_installed_agent_count_matches_source(config_root, ds_home):
 # ── Dispatcher hooks in settings.json ────────────────────────────────────────
 
 
-def test_install_adds_dispatcher_hook_for_all_events(config_root, ds_home):
-    """Dispatcher hook is present for all 4 hook events."""
-    installer = _make_installer(config_root, ds_home)
-    installer.install("execute")
-
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    hooks = settings.get("hooks", {})
-    for event in ("UserPromptSubmit", "Stop", "PostCompact", "PostToolUse"):
-        found = any(
-            (
-                "runtime/dispatch/hooks" in h.get("command", "")
-                or "'dispatch'/'hooks.py'" in h.get("command", "")
-                or "hooks/dispatch/hooks.py" in h.get("command", "")  # stable-path format
-                or "hooks\\dispatch\\hooks.py" in h.get("command", "")  # stable-path Windows
-            )
-            for entry in hooks.get(event, [])
-            for h in entry.get("hooks", [])
-        )
-        assert found, f"Dispatcher hook missing for event {event}"
-
-
-def test_install_adds_emitter_hook_for_all_events(config_root, ds_home):
-    """Emitter hook is present for all 4 hook events."""
-    installer = _make_installer(config_root, ds_home)
-    installer.install("execute")
-
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    hooks = settings.get("hooks", {})
-    for event in ("UserPromptSubmit", "Stop", "PostCompact", "PostToolUse"):
-        found = any(
-            (
-                "'emitters'/'claude_code'" in h.get("command", "")
-                or "hooks/run.py" in h.get("command", "")  # stable-path format
-                or "hooks\\run.py" in h.get("command", "")  # stable-path Windows
-            )
-            for entry in hooks.get(event, [])
-            for h in entry.get("hooks", [])
-        )
-        assert found, f"Emitter hook missing for event {event}"
-
-
-def test_reinstall_does_not_duplicate_hooks(config_root, ds_home):
-    """Running install twice does not duplicate any hooks."""
-    installer = _make_installer(config_root, ds_home)
-    installer.install("execute")
-    installer.install("execute")
-
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    for event in ("UserPromptSubmit", "Stop", "PostCompact", "PostToolUse"):
-        disp_count = sum(
-            1
-            for entry in settings.get("hooks", {}).get(event, [])
-            for h in entry.get("hooks", [])
-            if (
-                "runtime/dispatch/hooks" in h.get("command", "")
-                or "'dispatch'/'hooks.py'" in h.get("command", "")
-                or "hooks/dispatch/hooks.py" in h.get("command", "")
-                or "hooks\\dispatch\\hooks.py" in h.get("command", "")
-            )
-        )
-        # PostToolUse has 2 active matchers (Skill, Edit|Write).
-        # Read matcher is intentionally removed by purge_read_posttooluse_matcher
-        # (pure overhead — no active consumer).
-        expected = 2 if event == "PostToolUse" else 1
-        assert disp_count == expected, f"Dispatcher hook count wrong for {event}: {disp_count}"
-
-
 # ── installed-version written ─────────────────────────────────────────────────
 
 
@@ -173,9 +106,7 @@ def test_install_result_validation_passes(config_root, ds_home):
     installer = _make_installer(config_root, ds_home)
     result = installer.install("execute")
     v = result["validation"]
-    assert v["skills_found"] == 0
-    assert v["agents_found"] == 0
-    assert v["dispatcher_hooks_ok"] is True
+    assert v["studio_hooks_absent"] is True
     assert v["pass"] is True
 
 
@@ -197,8 +128,7 @@ def test_doctor_checks_pass_after_install(config_root, ds_home, tmp_path):
     installer = _make_installer(config_root, ds_home)
     installer.install("execute")
 
-    # _check_dispatcher_hooks reads from config_root (installed ~/.claude dir)
-    assert _check_dispatcher_hooks(config_root) is True
+    assert _check_dispatcher_hooks(config_root) is False
 
     skills_info = _check_skills_installed(config_root, source_root=REPO_ROOT)
     assert skills_info["installed"] == 0

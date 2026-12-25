@@ -22,6 +22,7 @@ from unittest.mock import patch
 import pytest
 
 from integrations.installer.base import RefusalError
+from integrations.manifest import compute_hash, write_manifest
 from integrations.installer.claude_code import ClaudeCodeInstaller
 
 
@@ -72,6 +73,29 @@ def _commands(config_root: Path) -> list[str]:
     ]
 
 
+def _seed_previous_hook_install(config_root: Path, ds_home: Path) -> None:
+    """Model the manifest and files left by a released files-mode installer."""
+    rows = []
+    for rel in (
+        "run.py",
+        "dispatch/hooks.py",
+        "runtime/hooks/meta/on-prompt-dispatch.py",
+        "runtime/hooks/meta/on-edit-enforce.py",
+        "runtime/hooks/meta/on-stop-enforce.py",
+    ):
+        path = config_root / "hooks" / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"previous Studio copy: {rel}\n", encoding="utf-8")
+        rows.append(
+            {
+                "path": str(path),
+                "operation": "copy",
+                "content_hash": compute_hash(path.read_bytes()),
+            }
+        )
+    write_manifest("claude_code", {"files": rows}, ds_home, config_root)
+
+
 # --- files mode into an app home ---------------------------------------------------
 
 
@@ -88,16 +112,6 @@ def test_files_mode_refuses_a_self_installed_home(tmp_path, canonical_root, ds_h
     assert not (config_root / "settings.json").exists()
     assert not (ds_home / "bin").exists()
     assert (ds_home / "state" / "installed-version").read_text(encoding="utf-8") == "0.1.0 abc\n"
-
-
-def test_files_mode_drops_module_commands_so_nothing_runs_twice(tmp_path, canonical_root, ds_home):
-    config_root = tmp_path / "claude"
-    config_root.mkdir()
-    _install(config_root, canonical_root, ds_home, "module")
-    _install(config_root, canonical_root, ds_home, "files")
-    commands = _commands(config_root)
-    assert commands
-    assert not [c for c in commands if " -m " in c], commands
 
 
 # --- exact-shape ownership ---------------------------------------------------------
@@ -171,7 +185,7 @@ def test_copied_hooks_become_stubs_first_and_go_on_the_next_install(
 ):
     config_root = tmp_path / "claude"
     config_root.mkdir()
-    _install(config_root, canonical_root, ds_home, "files")
+    _seed_previous_hook_install(config_root, ds_home)
     hooks = config_root / "hooks"
     entry = hooks / "dispatch" / "hooks.py"
     handler = hooks / "runtime" / "hooks" / "meta" / "on-prompt-dispatch.py"
@@ -222,7 +236,7 @@ def test_the_enforcement_entry_points_hand_off_instead_of_exiting_zero(
     in every running session. Their stubs run the installed module instead."""
     config_root = tmp_path / "claude"
     config_root.mkdir()
-    _install(config_root, canonical_root, ds_home, "files")
+    _seed_previous_hook_install(config_root, ds_home)
     _install(config_root, canonical_root, ds_home, "module")
     hooks = config_root / "hooks"
     for rel, module in (
@@ -241,7 +255,7 @@ def test_doctor_counts_retired_stubs_as_expected_not_stale(tmp_path, canonical_r
 
     config_root = tmp_path / "claude"
     config_root.mkdir()
-    _install(config_root, canonical_root, ds_home, "files")
+    _seed_previous_hook_install(config_root, ds_home)
     _install(config_root, canonical_root, ds_home, "module")
     info = _check_hook_freshness(canonical_root, config_root)
     assert info["ok"], info
@@ -250,11 +264,3 @@ def test_doctor_counts_retired_stubs_as_expected_not_stale(tmp_path, canonical_r
 
 
 # --- UTF-8 mode --------------------------------------------------------------------
-
-
-def test_module_hooks_run_in_utf8_mode(tmp_path, canonical_root, ds_home):
-    config_root = tmp_path / "claude"
-    config_root.mkdir()
-    _install(config_root, canonical_root, ds_home, "module")
-    ds = [c for c in _commands(config_root) if " -m " in c]
-    assert ds and all(" -I -X utf8 -m " in c for c in ds), ds

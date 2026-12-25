@@ -95,7 +95,7 @@ def test_every_template_hook_maps_to_an_installed_module():
             assert (REPO / (module.replace(".", "/") + ".py")).is_file(), module
 
 
-def test_module_mode_plan_copies_nothing_and_runs_modules(tmp_path, canonical_root, ds_home):
+def test_module_mode_plan_copies_nothing_and_registers_no_hooks(tmp_path, canonical_root, ds_home):
     config_root = tmp_path / "claude"
     config_root.mkdir()
     plan = ClaudeCodeInstaller(
@@ -106,61 +106,7 @@ def test_module_mode_plan_copies_nothing_and_runs_modules(tmp_path, canonical_ro
     assert not [op for op in plan.ops if op.target.name == "installed-version"]
 
     settings_op = next(op for op in plan.ops if op.target.name == "settings.json")
-    commands = [
-        h["command"]
-        for entries in json.loads(settings_op.source_content)["hooks"].values()
-        for e in entries
-        for h in e["hooks"]
-    ]
-    assert commands
-    for cmd in commands:
-        assert " -I -X utf8 -m " in cmd, cmd
-        assert "{hooks_dir}" not in cmd and "hooks/" not in cmd.replace("\\", "/"), cmd
-    assert any("-m runtime.dispatch.hooks UserPromptSubmit" in c for c in commands)
-    assert any("-m runtime.hooks.meta.on-edit-enforce" in c for c in commands)
-
-
-def test_switching_to_module_mode_removes_the_copies_and_the_old_commands(
-    tmp_path, canonical_root, ds_home
-):
-    config_root = tmp_path / "claude"
-    config_root.mkdir()
-    (config_root / "settings.json").write_text(
-        json.dumps({"hooks": {"Stop": [{"hooks": [FOREIGN]}]}}), encoding="utf-8"
-    )
-    _install(config_root, canonical_root, ds_home, "files")
-    hooks_dir = config_root / "hooks"
-    assert (hooks_dir / ".ds-source-root").is_file()
-    assert (hooks_dir / "dispatch" / "hooks.py").is_file()
-    stray = hooks_dir / "operator-own-hook.py"
-    stray.write_text("# not ours", encoding="utf-8")
-
-    result = _install(config_root, canonical_root, ds_home, "module")
-    assert result["hook_mode"] == "module"
-    # Installs only retire the copies (a running session still calls them); an explicit
-    # purge removes them: see test_installer_app_home_and_ownership.py.
-    result = _install(config_root, canonical_root, ds_home, "module")
-    assert result["hook_files_removed"] == 0
-    assert (hooks_dir / "dispatch" / "hooks.py").is_file()
-    result = _install(config_root, canonical_root, ds_home, "module", purge_retired_hooks=True)
-    assert result["hook_files_removed"] > 0
-    assert not (hooks_dir / ".ds-source-root").exists()
-    assert not (hooks_dir / ".plugin-root").exists()
-    assert not (hooks_dir / "dispatch").exists()
-    assert not (hooks_dir / "runtime").exists()
-    assert stray.is_file(), "a file the installer never recorded must survive"
-
-    commands = _commands(config_root)
-    assert "echo foreign-hook" in commands
-    ds_commands = [c for c in commands if c != "echo foreign-hook"]
-    assert ds_commands and all(" -I -X utf8 -m " in c for c in ds_commands), ds_commands
-    registrations = [
-        (event, e.get("matcher"), h["command"])
-        for event, entries in _settings(config_root)["hooks"].items()
-        for e in entries
-        for h in e.get("hooks", [])
-    ]
-    assert len(registrations) == len(set(registrations)), "a hook is registered twice"
+    assert "hooks" not in json.loads(settings_op.source_content)
 
 
 def test_each_config_root_keeps_its_own_manifest(tmp_path, canonical_root, ds_home):
