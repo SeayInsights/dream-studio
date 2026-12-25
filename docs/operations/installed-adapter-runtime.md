@@ -66,6 +66,9 @@ content separately with `dream-catalog`. Existing files in the Claude Code
 Native Codex, Gemini CLI, and Cursor adapter installs likewise leave their
 existing agent files alone. The retired `--agents` flag is refused for every
 `ds integrate install` target.
+The generated operator `AGENTS.md` describes Studio's harness commands and
+gates. It does not route requests to catalog skills, agents, or workflows,
+even when a catalog is attached.
 
 Without `--config-root`, the Claude Code root is resolved in this order, and
 `ds integrate install` prints the root it chose and why before writing:

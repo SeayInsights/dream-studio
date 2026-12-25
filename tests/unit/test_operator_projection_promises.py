@@ -61,6 +61,8 @@ def test_no_skill_id_names_a_pack_that_does_not_exist(projection):
     nothing, and improvises.
     """
     declared = _declared_packs()
+    assert "## Skill Routing" not in projection
+    assert "### Command Routing" not in projection
     referenced = set(re.findall(r"`(ds-[a-z0-9-]+):[a-z-]+`", projection))
     phantom = sorted(r for r in referenced if r not in declared)
     assert not phantom, (
