@@ -493,14 +493,11 @@ def test_execute_new_catalog_file_does_not_appear_on_reinstall(
 
 
 def test_the_installer_does_not_project_workflows(config_root, canonical_root, ds_home):
-    """canonical/workflows/ is the source AND the only reader.
+    """The optional catalog owns templates; Studio installs none of them.
 
-    control.execution.workflow.registry resolves _DEFAULT_DIR to canonical, and
-    core.gates.pre_push reads canonical/policies/pre-push.yaml directly. Nothing
-    has ever read the installed copy -- so the install step wrote 24 YAMLs
-    (~230 KB) that were never opened, and then went stale against canonical. The
-    CHANGELOG records that drift shipping a bug: two gates present in one file
-    and missing from the other.
+    The registry resolves an attached catalog, and core.gates.pre_push reads
+    canonical/policies/pre-push.yaml directly. Nothing has read an installed
+    workflow copy. The former install step wrote 24 unused YAMLs that went stale.
 
     A second copy nobody reads cannot help and can only be wrong.
     """
@@ -511,7 +508,7 @@ def test_the_installer_does_not_project_workflows(config_root, canonical_root, d
     projected = config_root / "workflows"
     assert not projected.is_dir() or not list(
         projected.glob("*.yaml")
-    ), "the installer is projecting workflows again; canonical is the only source"
+    ), "the installer is projecting catalog workflows again"
 
 
 def test_execute_does_not_install_catalog_workflow_contract(config_root, canonical_root, ds_home):
