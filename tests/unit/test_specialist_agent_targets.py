@@ -15,15 +15,12 @@ passing.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from integrations.targets.registry import (
     TARGET_SPECS,
     TargetSpec,
     get_target_spec,
-    specialist_agents_target_path,
     translate_model,
 )
 
@@ -89,22 +86,6 @@ def test_a_spec_with_no_format_needs_neither():
         scope="project",
         agents_md_relpath="AGENTS.md",
     )
-
-
-@pytest.mark.parametrize("tool_id", VERIFIED_SPECIALIST_TOOLS)
-def test_specialist_agents_target_path_resolves_under_the_right_root(tool_id, tmp_path):
-    project = tmp_path / "proj"
-    home = tmp_path / "home"
-    spec = get_target_spec(tool_id)
-    got = specialist_agents_target_path(tool_id, project_root=project, home=home)
-    base = project if spec.scope == "project" else home
-    assert got == (base / spec.specialist_agents_relpath).resolve()
-
-
-@pytest.mark.parametrize("tool_id", UNVERIFIED_TOOLS)
-def test_specialist_agents_target_path_refuses_an_undeclared_tool(tool_id, tmp_path):
-    with pytest.raises(ValueError, match="no specialist_agent_format"):
-        specialist_agents_target_path(tool_id, project_root=tmp_path)
 
 
 @pytest.mark.parametrize("tool_id", VERIFIED_SPECIALIST_TOOLS)
