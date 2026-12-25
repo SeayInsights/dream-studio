@@ -99,6 +99,11 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--end", default=None, help="Full SHA at the end of the work (current HEAD)"
     )
     wo_bind.add_argument("--reason", required=True, help="Why the recorded boundary is corrected")
+    wo_bind.add_argument(
+        "--supersede-review",
+        action="store_true",
+        help="Archive a passing unpublished review and require a new review of the corrected range",
+    )
     wo_start.add_argument(
         "--planning-root",
         default=None,
@@ -657,6 +662,7 @@ def dispatch(
             base_commit=args.base,
             end_commit=args.end,
             reason=args.reason,
+            supersede_review=args.supersede_review,
             source_root=source_root,
             dream_studio_home=dream_studio_home,
         )

@@ -1216,6 +1216,127 @@ def test_failed_review_can_be_rebound_with_the_failure_preserved(db, tmp_path):
     assert read_owned_commits(wo_id, db_path=db) == [head]
 
 
+def test_passing_review_rebase_requires_explicit_supersession(db, tmp_path):
+    from core.work_orders import artifacts
+    from core.work_orders.artifacts import get_wo_artifact, set_wo_artifact
+    from core.work_orders.checkout_binding import bind_delivery_checkout
+    from core.work_orders.range_attribution import read_owned_commits
+
+    repo, base = _git_repo(tmp_path / "repo")
+    checkout = _linked_checkout(repo, tmp_path / "worktree")
+    old_head = _second_commit(checkout)
+    wo_id = _wo_with_boundary(db, repo, "a.txt")
+    record_delivery_boundary(wo_id, repo_root=repo, db_path=db)
+    bind_delivery_checkout(
+        wo_id,
+        checkout=checkout,
+        base_commit=base,
+        end_commit=old_head,
+        reason="Bind the original reviewed checkout and its completed range",
+        db_path=db,
+    )
+    passed = '{"passed": true, "review": "original range"}'
+    assert set_wo_artifact(wo_id, "review_verdict", passed, db_path=db)
+    assert set_wo_artifact(
+        wo_id,
+        "report",
+        json.dumps({"commits": [old_head]}),
+        instance_key="owned_commits",
+        db_path=db,
+    )
+
+    def git(root: Path, *args: str) -> str:
+        result = subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@e", *args],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=True,
+        )
+        return result.stdout.strip()
+
+    (repo / "neighbor.txt").write_text("new main content", encoding="utf-8")
+    git(repo, "add", "neighbor.txt")
+    git(repo, "commit", "-qm", "neighbor")
+    new_base = git(repo, "rev-parse", "HEAD")
+    original_branch = git(repo, "symbolic-ref", "--short", "HEAD")
+    git(checkout, "rebase", original_branch)
+    new_head = git(checkout, "rev-parse", "HEAD")
+    assert old_head != new_head
+    kwargs = dict(
+        checkout=checkout,
+        base_commit=new_base,
+        end_commit=new_head,
+        reason="Rebased onto new main after the first independent review",
+        db_path=db,
+    )
+    with pytest.raises(ValueError, match="passing or uncertain review"):
+        bind_delivery_checkout(wo_id, **kwargs)
+    assert get_wo_artifact(wo_id, "review_verdict", db_path=db) == passed
+
+    real_write = artifacts.set_wo_artifact
+
+    def fail_after_archive(*args, **options):
+        if len(args) > 1 and args[1] == "review_verdict":
+            raise OSError("injected failure while invalidating review")
+        return real_write(*args, **options)
+
+    with patch("core.work_orders.artifacts.set_wo_artifact", side_effect=fail_after_archive):
+        with pytest.raises(OSError, match="injected failure"):
+            bind_delivery_checkout(wo_id, supersede_review=True, **kwargs)
+    assert get_wo_artifact(wo_id, "review_verdict", db_path=db) == passed
+    old_boundary = read_delivery_boundary(wo_id, db_path=db)
+    assert old_boundary["start_commit"] == base and old_boundary["end_commit"] == old_head
+    assert read_owned_commits(wo_id, db_path=db) == [old_head]
+
+    bind_delivery_checkout(wo_id, supersede_review=True, **kwargs)
+    boundary = read_delivery_boundary(wo_id, db_path=db)
+    archive = boundary["checkout_binding_history"][-1]["superseded_review_archive"]
+    assert get_wo_artifact(wo_id, "report", instance_key=archive, db_path=db) == passed
+    current = json.loads(get_wo_artifact(wo_id, "review_verdict", db_path=db))
+    assert current["passed"] is False and "requires review" in current["reason"]
+    assert boundary["start_commit"] == new_base and boundary["end_commit"] == new_head
+    assert read_owned_commits(wo_id, db_path=db) == [new_head]
+
+
+def test_bind_checkout_cli_requires_supersede_flag(tmp_path, monkeypatch):
+    from interfaces.cli.commands import work_order_dispatch
+    from interfaces.cli.ds import build_parser
+
+    captured = []
+    monkeypatch.setattr(
+        "interfaces.cli.commands.work_order_lifecycle._work_order_bind_checkout",
+        lambda **kwargs: captured.append(kwargs) or 0,
+    )
+    common = [
+        "work-order",
+        "bind-checkout",
+        "wo-id",
+        "--checkout",
+        str(tmp_path),
+        "--base",
+        "a" * 40,
+        "--end",
+        "b" * 40,
+        "--reason",
+        "The reviewed commit range changed after a rebase",
+    ]
+    for extra in ([], ["--supersede-review"]):
+        args = build_parser().parse_args([*common, *extra])
+        assert (
+            work_order_dispatch.dispatch(
+                args,
+                source_root=tmp_path,
+                dream_studio_home=None,
+            )
+            == 0
+        )
+    assert [call["supersede_review"] for call in captured] == [False, True]
+
+
 @pytest.mark.parametrize("neighbor_owned", [True, False])
 def test_checkout_correction_does_not_claim_merged_neighbor_commits(db, tmp_path, neighbor_owned):
     from core.work_orders.artifacts import set_wo_artifact
