@@ -24,17 +24,14 @@ from core.health.validate import run_validation
 from core.installed_runtime import resolve_installed_runtime_paths
 
 from .doctor_checks import (
-    _check_agents_installed,
     _check_dispatcher_hooks,
     _check_failed_events,
     _check_handoff_spawner,
-    _check_hook_freshness,
     _check_installed_app,
     _check_pack_work_order_types,
     _check_stale_dbs,
     _check_version_current,
 )
-from .doctor_skill_sync import _check_skills_installed
 
 #: Runs the ds entry point from an explicit code root (argv[1]); the rest is ds's argv.
 _DS_BOOTSTRAP = (
@@ -115,13 +112,10 @@ def run_doctor_checks(
     claude_dir = claude_config_root()
 
     studio_hook_present = _check_dispatcher_hooks(claude_dir)
-    skills_info = _check_skills_installed(claude_dir, source_root=source_root)
-    agents_info = _check_agents_installed(claude_dir, source_root)
     failed_info = _check_failed_events(paths.dream_studio_home)
     version_info = _check_version_current(source_root, paths.dream_studio_home)
     handoff_spawner_info = _check_handoff_spawner(source_root)
     stale_dbs_info = _check_stale_dbs(paths.dream_studio_home)
-    hook_freshness_info = _check_hook_freshness(source_root, claude_dir)
     installed_app_info = _check_installed_app(paths.dream_studio_home)
     pack_types_info = _check_pack_work_order_types()
 
@@ -206,10 +200,7 @@ def run_doctor_checks(
 
     core_pass = validation["ready"]
     critical_fail = (
-        studio_hook_present
-        or skills_info["missing"]
-        or failed_info["count"] >= 6
-        or version_info["current"] is False
+        studio_hook_present or failed_info["count"] >= 6 or version_info["current"] is False
     )
     has_warnings = 0 < failed_info["count"] < 6
 
@@ -230,12 +221,7 @@ def run_doctor_checks(
 
     fix_actions: list[str] = []
     if fix:
-        if (
-            studio_hook_present
-            or skills_info["missing"]
-            or agents_info["missing"]
-            or hook_freshness_info["stale"]
-        ):
+        if studio_hook_present:
             try:
                 # The root this doctor examined, named explicitly: integrate would
                 # otherwise resolve one itself, and from a working directory inside some
@@ -304,15 +290,12 @@ def run_doctor_checks(
             "module_profiles_valid": not validation["module_profile_errors"],
             "doctor_runs_read_only": not (fix or record_counts),
             "studio_hooks_absent": not studio_hook_present,
-            "skills_installed": skills_info,
-            "agents_installed": agents_info,
             "failed_events": failed_info,
             "version_current": version_info,
             "schema_coherence": schema_coherence_info,
             "overhead": overhead_info,
             "handoff_spawner": handoff_spawner_info,
             "stale_dbs": stale_dbs_info,
-            "hook_freshness": hook_freshness_info,
             "bypass_audit": bypass_audit_info,
             "installed_app": installed_app_info,
             "pack_work_order_types": pack_types_info,
