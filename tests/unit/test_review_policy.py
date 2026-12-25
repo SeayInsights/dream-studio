@@ -161,3 +161,38 @@ def test_missing_policy_blocks(monkeypatch, capsys):
     )
     assert main() == 1
     assert "review-policy: BLOCKED" in capsys.readouterr().out
+
+
+def test_detector_validation_does_not_import_repository_code(tmp_path, monkeypatch):
+    policy = tmp_path / "canonical" / "policies" / "review_checks.yaml"
+    policy.parent.mkdir(parents=True)
+    detector = tmp_path / "core" / "gates" / "detector.py"
+    detector.parent.mkdir(parents=True)
+    marker = tmp_path / "imported.txt"
+    detector.write_text(
+        "from pathlib import Path\n"
+        + f"Path({marker.as_posix()!r}).write_text('executed')\n"
+        + "def main():\n    return 0\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("core.gates.review_policy.POLICY", policy)
+    monkeypatch.setattr(
+        "core.gates.review_policy.load_checks",
+        lambda: [{"id": "one", "detector": "py -m core.gates.detector"}],
+    )
+    assert main() == 0
+    assert not marker.exists()
+
+
+def test_validator_refuses_policy_reference_outside_repo(tmp_path, monkeypatch, capsys):
+    policy = tmp_path / "repo" / "canonical" / "policies" / "review_checks.yaml"
+    policy.parent.mkdir(parents=True)
+    outside = tmp_path / "outside.py"
+    outside.write_text("def test_one(): pass\n", encoding="utf-8")
+    monkeypatch.setattr("core.gates.review_policy.POLICY", policy)
+    monkeypatch.setattr(
+        "core.gates.review_policy.load_checks",
+        lambda: [{"id": "one", "eval": "../outside.py"}],
+    )
+    assert main() == 1
+    assert "review-policy: BLOCKED" in capsys.readouterr().out

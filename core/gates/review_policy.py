@@ -10,7 +10,7 @@ import ast
 import fnmatch
 import logging
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import yaml
@@ -20,6 +20,7 @@ _DIFF_PATH = re.compile(
     r'^diff --git (?:"a/((?:\\.|[^"])*)"|a/(.*?)) (?:"b/((?:\\.|[^"])*)"|b/(.*))$',
     re.MULTILINE,
 )
+_PY_MODULE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 METHODS = frozenset(
     {
         "enumerate_paired_sites",
@@ -229,25 +230,45 @@ def answer_failures(checks: list[dict[str, Any]], answers: Any) -> list[str]:
     return failures
 
 
-def main() -> int:
-    import importlib
+def _declared_file(root: Path, relative: str) -> Path:
+    """Locate a policy reference inside the repository without executing it."""
+    windows_path = PureWindowsPath(relative)
+    if not relative or Path(relative).is_absolute() or windows_path.drive:
+        raise ValueError("policy reference must be a relative repository file")
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root) or not path.is_file() or path.stat().st_size > 2_000_000:
+        raise ValueError("policy reference is missing, outside the repository, or too large")
+    return path
 
-    root = POLICY.parents[2]
+
+def main() -> int:
+
+    root = POLICY.parents[2].resolve()
     try:
         checks = load_checks()
         for check in checks:
-            if check.get("eval") and not (root / str(check["eval"])).is_file():
-                raise ValueError(f"{check['id']}: graded eval does not exist: {check['eval']}")
+            if check.get("eval"):
+                _declared_file(root, str(check["eval"]))
             if check.get("detector"):
                 command = str(check["detector"]).split()
-                if len(command) < 3 or command[1] != "-m":
+                if (
+                    len(command) != 3
+                    or command[0] not in {"py", "python", "python3"}
+                    or command[1] != "-m"
+                    or not _PY_MODULE.fullmatch(command[2])
+                ):
                     raise ValueError(f"{check['id']}: detector must name a Python module")
-                module = importlib.import_module(command[2])
-                if not callable(getattr(module, "main", None)):
+                detector = _declared_file(root, command[2].replace(".", "/") + ".py")
+                tree = ast.parse(detector.read_text(encoding="utf-8"), filename=str(detector))
+                if not any(
+                    isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and node.name == "main"
+                    for node in tree.body
+                ):
                     raise ValueError(f"{check['id']}: detector has no main()")
             if check.get("judgment") and not check.get("why"):
                 raise ValueError(f"{check['id']}: judgment needs a reason")
-    except (OSError, ValueError, ImportError, yaml.YAMLError) as exc:
+    except (OSError, ValueError, SyntaxError, UnicodeError, yaml.YAMLError) as exc:
         print(f"review-policy: BLOCKED -- {exc}")
         return 1
     print(f"review-policy: {len(checks)} checks are declared and resolvable")
