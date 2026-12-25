@@ -203,45 +203,34 @@ def test_doctor_reports_studio_hook_absence(tmp_path):
     assert isinstance(result["checks"]["studio_hooks_absent"], bool)
 
 
-def test_doctor_checks_skills_installed(tmp_path):
-    """Doctor output includes skills_installed key with expected structure."""
+def test_doctor_fix_does_not_repair_optional_catalog_content(tmp_path):
+    from core.health.doctor_main import run_doctor_checks
+
     _minimal_sqlite(tmp_path)
-    _doctor_status = _get_doctor_status()
+    with (
+        patch("core.health.doctor_main.claude_config_root", return_value=tmp_path / "claude"),
+        patch("core.health.doctor_main._check_dispatcher_hooks", return_value=False),
+        patch(
+            "core.health.doctor_main._check_version_current",
+            return_value={"repo": "same", "installed": "same", "current": True},
+        ),
+        patch(
+            "core.health.doctor_main._check_skills_installed",
+            create=True,
+            side_effect=AssertionError("Studio inspected optional skills"),
+        ),
+        patch(
+            "core.health.doctor_main._check_agents_installed",
+            create=True,
+            side_effect=AssertionError("Studio inspected optional agents"),
+        ),
+        patch("core.health.doctor_main.subprocess.run") as run,
+    ):
+        result = run_doctor_checks(source_root=REPO_ROOT_9C, dream_studio_home=tmp_path, fix=True)
 
-    with patch("interfaces.cli.ds.resolve_installed_runtime_paths") as mock_rip:
-        mock_rt = MagicMock()
-        mock_rt.source_root = REPO_ROOT_9C
-        mock_rt.dream_studio_home = tmp_path
-        mock_rt.sqlite_path = tmp_path / "state" / "studio.db"
-        mock_rip.return_value = mock_rt
-        with patch("interfaces.cli.ds.Path.home", return_value=tmp_path / "claude"):
-            result = _doctor_status(source_root=REPO_ROOT_9C, dream_studio_home=tmp_path)
-
-    si = result["checks"]["skills_installed"]
-    assert "total_expected" in si
-    assert "installed" in si
-    assert "missing" in si
-    assert isinstance(si["missing"], list)
-
-
-def test_doctor_checks_agents_installed(tmp_path):
-    """Doctor output includes agents_installed key with expected structure."""
-    _minimal_sqlite(tmp_path)
-    _doctor_status = _get_doctor_status()
-
-    with patch("interfaces.cli.ds.resolve_installed_runtime_paths") as mock_rip:
-        mock_rt = MagicMock()
-        mock_rt.source_root = REPO_ROOT_9C
-        mock_rt.dream_studio_home = tmp_path
-        mock_rt.sqlite_path = tmp_path / "state" / "studio.db"
-        mock_rip.return_value = mock_rt
-        with patch("interfaces.cli.ds.Path.home", return_value=tmp_path / "claude"):
-            result = _doctor_status(source_root=REPO_ROOT_9C, dream_studio_home=tmp_path)
-
-    ai = result["checks"]["agents_installed"]
-    assert "total_expected" in ai
-    assert "installed" in ai
-    assert "missing" in ai
+    assert "skills_installed" not in result["checks"]
+    assert "agents_installed" not in result["checks"]
+    assert not any("integrate" in str(call) for call in run.call_args_list)
 
 
 def test_doctor_checks_failed_events(tmp_path):
@@ -310,45 +299,3 @@ def test_doctor_status_is_fail_when_failed_events_nonzero(tmp_path):
 
     assert result["status"] == "fail"
     assert result["checks"]["failed_events"]["count"] == 1
-
-
-def test_doctor_fix_calls_install_when_skills_missing(tmp_path):
-    """doctor --fix should call integrate install when skills are missing."""
-    _minimal_sqlite(tmp_path)
-    _doctor_status = _get_doctor_status()
-
-    missing_skills = {"total_expected": 1, "installed": 0, "missing": ["ds-bootstrap"]}
-
-    with patch("interfaces.cli.ds.resolve_installed_runtime_paths") as mock_rip:
-        mock_rt = MagicMock()
-        mock_rt.source_root = REPO_ROOT_9C
-        mock_rt.dream_studio_home = tmp_path
-        mock_rt.sqlite_path = tmp_path / "state" / "studio.db"
-        mock_rip.return_value = mock_rt
-        with patch("interfaces.cli.ds.Path.home", return_value=tmp_path / "claude"):
-            with patch("interfaces.cli.commands.system._check_dispatcher_hooks", return_value=True):
-                with patch(
-                    "interfaces.cli.commands.system._check_skills_installed",
-                    return_value=missing_skills,
-                ):
-                    with patch(
-                        "interfaces.cli.commands.system._check_version_current",
-                        return_value={
-                            "repo": "2026-05-17",
-                            "installed": "2026-05-17",
-                            "current": True,
-                        },
-                    ):
-                        with patch("subprocess.run") as mock_sub:
-                            mock_sub.return_value = MagicMock(returncode=0)
-                            result = _doctor_status(
-                                source_root=REPO_ROOT_9C,
-                                dream_studio_home=tmp_path,
-                                fix=True,
-                            )
-
-    # Verify subprocess was called with the update/install command
-    assert mock_sub.called
-    call_args = mock_sub.call_args[0][0]
-    assert any(kw in call_args for kw in ("integrate", "update", "install"))
-    assert "fix_actions" in result
