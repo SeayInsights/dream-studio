@@ -16,7 +16,7 @@ the diff. Operator instruction, 2026-09-09: "use the round table to review anyth
 it is pushed."
 
 NOT A GATE, on purpose. The detector lanes are already blocking gates in
-`canonical/workflows/pre-push.yaml`; adding a second caller that fails the same way would be
+`canonical/policies/pre-push.yaml`; adding a second caller that fails the same way would be
 two mechanisms for one rule, which is how they drift and the weaker one becomes the policy.
 This is the review surface, and its exit code reflects only whether the detectors it ran
 could be run and came back clean.

@@ -2,7 +2,7 @@
 
 Three times in one day a manifest pointed at a file an earlier cull had deleted:
 
-  canonical/workflows/pre-push.yaml   4 dead entries in `pin-tests`, so pytest
+  canonical/workflows/pre-push.yaml  4 dead entries in `pin-tests`, so pytest
                                       errored on a missing path and the gate
                                       failed before running anything
   .github/workflows/ci.yml            test_gate_fixture_resurrection.py in the
@@ -26,8 +26,16 @@ from pathlib import Path
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PRE_PUSH = REPO_ROOT / "canonical" / "workflows" / "pre-push.yaml"
+PRE_PUSH = REPO_ROOT / "canonical" / "policies" / "pre-push.yaml"
 CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+
+
+def test_harness_gate_manifest_is_under_policies():
+    from core.gates.pre_push import DEFAULT_MANIFEST
+
+    assert DEFAULT_MANIFEST == PRE_PUSH
+    assert PRE_PUSH.is_file()
+    assert not (REPO_ROOT / "canonical" / "workflows" / "pre-push.yaml").exists()
 
 
 def _named_test_paths(text: str) -> list[str]:

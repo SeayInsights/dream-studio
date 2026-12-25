@@ -26,6 +26,7 @@ _CONTRACT_DOMAINS_OPS: tuple[dict[str, Any], ...] = (
             "hooks/**",
             "runtime/hooks/**",
             "canonical/workflows/**",
+            "canonical/policies/pre-push.yaml",
             "control/execution/workflow/**",
         ],
         "contract_refs": [
@@ -348,12 +349,12 @@ _CONTRACT_DOMAINS_OPS: tuple[dict[str, Any], ...] = (
         "public_export_boundary": "skill_surface_docs_are_agent_contracts_not_public_api",
     },
     {
-        # Studio's workflow tree remains local after agent and skill packs move to the
-        # independent catalog. Its structure documentation should follow workflow changes.
+        # Track both the remaining workflow tree and the harness gate policy location.
         "domain_id": "repo_structure_navigation",
         "domain_name": "Repository Structure And Navigation",
         "source_patterns": [
             "canonical/workflows/**",
+            "canonical/policies/pre-push.yaml",
         ],
         "contract_refs": [
             "STRUCTURE.md",
