@@ -18,10 +18,13 @@ from core.verified_runs.wsl_sandbox import (
     _wsl,
 )
 
-pytestmark = pytest.mark.skipif(
-    os.name != "nt" or os.environ.get("DS_RUN_WSL_REAL") != "1",
-    reason="requires an operator-requested live WSL bubblewrap check",
-)
+pytestmark = [
+    pytest.mark.install_check,
+    pytest.mark.skipif(
+        os.name != "nt" or os.environ.get("DS_RUN_WSL_REAL") != "1",
+        reason="requires an operator-requested live WSL bubblewrap check",
+    ),
+]
 
 
 def test_wsl_provider_sees_only_staged_workspace(tmp_path: Path) -> None:
