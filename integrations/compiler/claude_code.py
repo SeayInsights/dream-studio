@@ -605,13 +605,9 @@ def compile_pack(
             )
             agents_md_content = ""
     else:
-        from core.skills.command_triggers import command_routing_table
+        from integrations.compiler.agents_md import build_agents_md
 
-        agents_md_content = (
-            "# Dream Studio\n\nNo agent or skill catalog is attached. "
-            "Use the `ds` CLI for project state, verification, and evidence.\n\n"
-            + command_routing_table()
-        )
+        agents_md_content = build_agents_md(packs_yaml_path=packs_path)
 
     pack: dict[str, Any] = {
         "tool": "claude_code",
