@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -134,7 +133,7 @@ def test_explicit_catalog_checkout_must_exist(monkeypatch, tmp_path: Path) -> No
         content_root(tmp_path / "studio")
 
 
-def test_cli_lists_modes_from_explicit_catalog_checkout(tmp_path: Path) -> None:
+def test_studio_cli_has_no_skill_command_even_with_external_catalog(tmp_path: Path) -> None:
     external = tmp_path / "external"
     _make_content(external)
     cli = Path(__file__).resolve().parents[2] / "interfaces" / "cli" / "ds.py"
@@ -147,11 +146,10 @@ def test_cli_lists_modes_from_explicit_catalog_checkout(tmp_path: Path) -> None:
         text=True,
         encoding="utf-8",
         errors="replace",
-        check=True,
+        check=False,
     )
-    data = json.loads(result.stdout)
-    assert data["ok"] is True
-    assert [skill["specifier"] for skill in data["skills"]] == ["sample:check"]
+    assert result.returncode == 2
+    assert "invalid choice: 'skill'" in result.stderr
 
 
 def test_compiler_and_installer_omit_catalog_content_when_absent(
