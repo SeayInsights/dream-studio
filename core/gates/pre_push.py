@@ -1,4 +1,4 @@
-"""Pre-push gate runner — reads canonical/workflows/pre-push.yaml and executes
+"""Pre-push gate runner — reads canonical/policies/pre-push.yaml and executes
 each gate via subprocess. Used by the git pre-push hook (B.3) and exposed via
 ``ds workflow run pre-push --non-interactive`` (B.3 wiring).
 
@@ -27,7 +27,7 @@ from core.gates import registry as _registry
 from core.gates.bypass_event import INVOCATION_ENV
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_MANIFEST = REPO_ROOT / "canonical" / "workflows" / "pre-push.yaml"
+DEFAULT_MANIFEST = REPO_ROOT / "canonical" / "policies" / "pre-push.yaml"
 
 
 @dataclass
@@ -506,7 +506,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=(
             "Run THAT project's own gates, declared in its tree"
-            " (.dream-studio/gates.yaml, or canonical/workflows/pre-push.yaml)."
+            " (.dream-studio/gates.yaml, or canonical/policies/pre-push.yaml)."
             " A project declaring none is refused rather than gated on Dream Studio's"
             " rules, which would fail for reasons about Dream Studio."
         ),

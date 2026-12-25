@@ -21,7 +21,7 @@ push. The ones you are most likely to meet:
 | `docs-drift` | `py interfaces/cli/contract_docs_drift_gate.py` | Docs/code reference drift |
 | `migration-risk` | `py -m core.gates.migration_risk` | Migration-class changes pushed without the matrix-watch acknowledgement |
 
-`canonical/workflows/pre-push.yaml` is the authority for the full list — it also
+`canonical/policies/pre-push.yaml` is the authority for the full list — it also
 carries the architectural rule gates (`rule1`–`rule4`, `authority-boundary`),
 `pin-tests`, `unit-collect`, `revert-format`, `rubric-immutability`,
 `test-fixture-resurrection`, and `leanness`. Each entry has its own

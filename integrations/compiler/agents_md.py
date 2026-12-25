@@ -107,7 +107,7 @@ The full unit suite takes roughly 35 minutes on Windows and does not OOM.
 ## Gates
 
 The repository's own quality gates are declared in
-`canonical/workflows/pre-push.yaml` and run with `py -m core.gates.pre_push`.
+`canonical/policies/pre-push.yaml` and run with `py -m core.gates.pre_push`.
 They are ordinary Python and need no Dream Studio install.
 
 ## Before and after a source edit

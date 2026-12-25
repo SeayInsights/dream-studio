@@ -487,10 +487,9 @@ class ClaudeCodeInstaller(InstallerBase):
                     )
                 )
 
-        # 6a. NO WORKFLOW PROJECTION. canonical/workflows/ is the source AND the only
-        # reader: control.execution.workflow.registry resolves _DEFAULT_DIR to it, and
-        # core.gates.pre_push reads canonical/workflows/pre-push.yaml directly. Nothing
-        # in the codebase has ever read the installed copy.
+        # 6a. NO WORKFLOW PROJECTION. The workflow registry reads
+        # canonical/workflows/; the gate runner reads canonical/policies/pre-push.yaml.
+        # Nothing in the codebase has ever read the installed workflow copy.
         #
         # So this step wrote 24 YAMLs (~230 KB) that were never opened -- and then the
         # copy went stale against canonical, which is the drift the CHANGELOG records as
@@ -535,7 +534,7 @@ class ClaudeCodeInstaller(InstallerBase):
                     source_content=hook_content,
                     reason="Install Dream Studio pre-push gate (B.3)",
                     safety_notes=(
-                        "Runs canonical/workflows/pre-push.yaml gates before every push. "
+                        "Runs canonical/policies/pre-push.yaml gates before every push. "
                         "Bypass in emergencies with `git push --no-verify`. "
                         "Existing pre-push hook is backed up before overwrite."
                     ),

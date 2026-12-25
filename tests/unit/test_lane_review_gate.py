@@ -136,7 +136,7 @@ def test_no_authority_is_not_gated_rather_than_passed():
 
 def test_the_pre_push_manifest_runs_it_as_blocking():
     manifest = yaml.safe_load(
-        (REPO_ROOT / "canonical/workflows/pre-push.yaml").read_text(encoding="utf-8")
+        (REPO_ROOT / "canonical/policies/pre-push.yaml").read_text(encoding="utf-8")
     )
     [gate] = [g for g in manifest["gates"] if g["id"] == "lane-review"]
     assert gate["tier"] == "blocking"

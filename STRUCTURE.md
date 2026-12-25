@@ -16,8 +16,9 @@ Dream Studio is a local-first AI orchestration and operational intelligence plat
 
 ```text
 dream-studio/
-  canonical/                         Studio rules and workflow definitions
-    workflows/                       YAML workflows (e.g. idea-to-pr.yaml)
+  canonical/                         Harness policies and remaining workflow definitions
+    policies/                        Pre-push gate policy and review criteria
+    workflows/                       Legacy YAML workflow templates
   core/                              authority, telemetry, release, work-order, shared-intelligence
   control/                           session, research, execution models
   projections/                       API and dashboard projection surfaces
@@ -29,6 +30,10 @@ dream-studio/
   core/config/catalog.py             optional external catalog resolver
 ```
 <!-- END DIRECTORY-TREE -->
+
+<!-- Reviewed 2026-12-25: the pre-push gate manifest moved from workflow
+     templates to canonical/policies/pre-push.yaml. Gate execution still uses
+     core/gates/pre_push.py; remaining workflow templates are separate. -->
 
 ---
 

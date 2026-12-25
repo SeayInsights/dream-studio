@@ -67,7 +67,7 @@ def test_each_check_has_exactly_one_home() -> None:
     assert "lint-baseline" not in checks, "lint runs in pre-push; this is the third copy"
 
     repo = pathlib.Path(__file__).resolve().parents[2]
-    prepush = (repo / "canonical" / "workflows" / "pre-push.yaml").read_text(encoding="utf-8")
+    prepush = (repo / "canonical" / "policies" / "pre-push.yaml").read_text(encoding="utf-8")
     assert "id: format-check" in prepush, "format lost its one home"
     assert "id: lint-check" in prepush, "lint lost its one home"
 
