@@ -189,7 +189,7 @@ def test_rule4_excludes_planning_dir(tmp_path: Path) -> None:
 
 
 def test_dependency_rule_gates_registered_in_pre_push_manifest() -> None:
-    manifest_path = REPO_ROOT / "canonical" / "workflows" / "pre-push.yaml"
+    manifest_path = REPO_ROOT / "canonical" / "policies" / "pre-push.yaml"
     assert manifest_path.is_file(), "pre-push.yaml must exist"
     content = manifest_path.read_text(encoding="utf-8")
     assert "rule1-adapters-no-authority" in content

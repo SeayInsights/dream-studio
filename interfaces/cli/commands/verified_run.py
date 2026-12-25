@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from core.config.paths import home_dir
+from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 
 #: Bumped when the shape of `capabilities` or of `--json` output changes incompatibly.
 INTERFACE_VERSION = 2
@@ -94,6 +95,19 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     start.add_argument("--request", required=True, help="What the provider is asked to do")
     start.add_argument("--branch", help="Target branch (default: the checkout's current branch)")
     start.add_argument("--provider", required=True, help="claude (codex is not implemented)")
+    start.add_argument(
+        "--provider-isolation",
+        choices=("docker", "wsl"),
+        default=DEFAULT_ISOLATION_BACKEND,
+        help="Contained provider runtime (WSL requires Linux provider installation)",
+    )
+    start.add_argument("--wsl-distro", default="Ubuntu", help="WSL distro for the wsl runtime")
+    start.add_argument(
+        "--check-isolation",
+        choices=("docker", "wsl"),
+        default=DEFAULT_ISOLATION_BACKEND,
+        help="Contained runtime for named and generated checks",
+    )
     start.add_argument("--model", required=True, help="Provider model name or alias")
     start.add_argument(
         "--check-image",
@@ -200,8 +214,8 @@ def runs_home(args: argparse.Namespace, dream_studio_home: Path | None) -> Path:
 
 
 def capabilities() -> dict[str, Any]:
-    from core.verified_runs.review import LIMITS
     from core.verified_runs.providers.claude_code import ClaudeCodeAdapter
+    from core.verified_runs.review import LIMITS
     from core.verified_runs.session import standalone_statement
 
     return {
@@ -220,8 +234,14 @@ def capabilities() -> dict[str, Any]:
         "not_yet_implemented": ["duplicate-override approval (Python API only)"],
         "providers": PROVIDERS,
         "providers_not_implemented": NOT_IMPLEMENTED,
+        "provider_isolation_backends": ["docker", "wsl"],
+        "check_isolation_backends": ["docker", "wsl"],
+        "default_provider_isolation": DEFAULT_ISOLATION_BACKEND,
+        "default_check_isolation": DEFAULT_ISOLATION_BACKEND,
         "provider_capabilities": {
-            "claude": ClaudeCodeAdapter().matrix(),
+            "claude": ClaudeCodeAdapter(isolation_backend=DEFAULT_ISOLATION_BACKEND).matrix(),
+            "claude_docker": ClaudeCodeAdapter(isolation_backend="docker").matrix(),
+            "claude_wsl": ClaudeCodeAdapter(isolation_backend="wsl").matrix(),
             "codex": {
                 "file_write_in_workspace": "unavailable",
                 "file_write_outside_workspace": "unavailable",
@@ -359,6 +379,14 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         checks = [parse_check(c) for c in args.check]
     except ValueError as exc:
         return _fail("start", "invalid_check", str(exc), as_json=args.as_json, status=2)
+    if args.check_isolation == "wsl" and args.check_image:
+        return _fail(
+            "start",
+            "invalid_check_image",
+            "a Docker check image cannot be used with WSL checks",
+            as_json=args.as_json,
+            status=2,
+        )
     from core.verified_runs.protected_checks import DEFAULT_IMAGE
 
     spec = TaskSpec(
@@ -375,6 +403,8 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         ),
         model=args.model,
         check_image=args.check_image or DEFAULT_IMAGE,
+        check_backend=args.check_isolation,
+        wsl_distro=args.wsl_distro,
         target_branch=args.branch,
         require_contracts=not args.no_contracts,
     )
@@ -383,7 +413,9 @@ def _start(args: argparse.Namespace, home: Path) -> int:
             Path(args.repo),
             home,
             spec,
-            ClaudeCodeAdapter(),
+            ClaudeCodeAdapter(
+                isolation_backend=args.provider_isolation, wsl_distro=args.wsl_distro
+            ),
             registry=None if args.no_duplicate_check else Registry(home / "registry.db"),
             owner=OwnerApprovals(home),
             promote_on_pass=args.promote,

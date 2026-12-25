@@ -24,6 +24,7 @@ from core.verified_runs.isolation import IsolationError
 from core.verified_runs.marker import read_marker
 from core.verified_runs.owner import OwnerActionRefused, approve_exception, promote_recorded
 from core.verified_runs.review import build_view
+from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 from integrations.mcp import auth
 from interfaces.cli.commands.verified_run import capabilities
 
@@ -107,6 +108,9 @@ def _start_input(body: Any) -> tuple[dict[str, Any] | None, str | None]:
         "max_tool_calls_per_attempt",
         "check_image",
         "branch",
+        "provider_isolation",
+        "check_isolation",
+        "wsl_distro",
     }
     if set(body) - allowed:
         return None, "unknown start field: " + ", ".join(sorted(set(body) - allowed))
@@ -163,6 +167,17 @@ def _start_input(body: Any) -> tuple[dict[str, Any] | None, str | None]:
     branch = body.get("branch")
     if branch is not None and (not isinstance(branch, str) or not branch.strip()):
         return None, "branch must be a nonempty string"
+    provider_isolation = body.get("provider_isolation", DEFAULT_ISOLATION_BACKEND)
+    if not isinstance(provider_isolation, str) or provider_isolation not in {"docker", "wsl"}:
+        return None, "provider_isolation must be docker or wsl"
+    check_isolation = body.get("check_isolation", DEFAULT_ISOLATION_BACKEND)
+    if not isinstance(check_isolation, str) or check_isolation not in {"docker", "wsl"}:
+        return None, "check_isolation must be docker or wsl"
+    if check_isolation == "wsl" and image is not None:
+        return None, "a Docker check image cannot be used with WSL checks"
+    distro = body.get("wsl_distro", "Ubuntu")
+    if not isinstance(distro, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", distro):
+        return None, "wsl_distro must be a simple distro name"
     return body, None
 
 
@@ -335,6 +350,8 @@ def build_app(*, dream_studio_home: Path | None = None) -> FastAPI:
             model=fields["model"],
             check_image=fields.get("check_image") or DEFAULT_IMAGE,
             target_branch=fields.get("branch"),
+            check_backend=fields.get("check_isolation", DEFAULT_ISOLATION_BACKEND),
+            wsl_distro=fields.get("wsl_distro", "Ubuntu"),
         )
         try:
             result = await run_in_threadpool(
@@ -342,7 +359,10 @@ def build_app(*, dream_studio_home: Path | None = None) -> FastAPI:
                 repo,
                 run_home,
                 spec,
-                ClaudeCodeAdapter(),
+                ClaudeCodeAdapter(
+                    isolation_backend=fields.get("provider_isolation", DEFAULT_ISOLATION_BACKEND),
+                    wsl_distro=fields.get("wsl_distro", "Ubuntu"),
+                ),
                 registry=Registry(run_home / "registry.db"),
                 owner=OwnerApprovals(run_home),
                 promote_on_pass=False,

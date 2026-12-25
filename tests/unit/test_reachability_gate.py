@@ -499,7 +499,7 @@ def test_the_gate_was_retired_and_the_module_survives_as_a_library():
     from core.gates.reachability import REPO_ROOT
 
     manifest = yaml.safe_load(
-        (REPO_ROOT / "canonical" / "workflows" / "pre-push.yaml").read_text(encoding="utf-8")
+        (REPO_ROOT / "canonical" / "policies" / "pre-push.yaml").read_text(encoding="utf-8")
     )
     gates = manifest["gates"] if isinstance(manifest, dict) else manifest
     entry = next((g for g in gates if g.get("id") == "reachability"), None)
@@ -529,7 +529,7 @@ def test_the_projected_manifest_matches_canonical():
     """
     from core.gates.reachability import REPO_ROOT
 
-    canonical = REPO_ROOT / "canonical" / "workflows" / "pre-push.yaml"
+    canonical = REPO_ROOT / "canonical" / "policies" / "pre-push.yaml"
     projected = REPO_ROOT / ".claude" / "workflows" / "pre-push.yaml"
     assert projected.is_file(), f"no projected manifest on this machine ({projected})"
     assert projected.read_bytes().replace(b"\r\n", b"\n") == canonical.read_bytes().replace(

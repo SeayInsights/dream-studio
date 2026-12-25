@@ -3,7 +3,7 @@
 Dream Studio runs the checks; the provider does not. A check runs in the run's own clone, at the tree that was captured,
 and its result is bound to that tree hash so a result for one tree cannot support a claim about another.
 
-Studio-managed calls use a disposable Docker snapshot with no host mounts or network.
+Studio-managed calls use a disposable Docker or WSL snapshot with no host mounts or network.
 Direct legacy calls can still select the host runner for diagnostic use, and record
 ``isolation: none``; the admission gate refuses those results.
 
@@ -52,6 +52,10 @@ ENV_NAMES = (
     "LANG",
     "LC_ALL",
 )
+
+
+def _backend_args(backend: str, distro: str) -> dict[str, str]:
+    return {"backend": backend, "wsl_distro": distro} if backend != "docker" else {}
 
 
 # pytest's closing line, e.g. "1 failed, 2 passed, 1 skipped, 1 warning in 0.05s" (with or without "=" rules around it).
@@ -369,6 +373,8 @@ def _run_on_base_scorer(
     isolated: bool,
     check_image: str | None,
     extra_files: dict[Path, str] | None,
+    check_backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
 ) -> dict[str, Any]:
     """Run ``argv`` in a copy of the captured tree whose scorer files are the base blobs.
 
@@ -410,6 +416,7 @@ def _run_on_base_scorer(
                     image=check_image or DEFAULT_IMAGE,
                     timeout_s=timeout_s,
                     extra_files=extra_files,
+                    **_backend_args(check_backend, wsl_distro),
                 )
                 if isolated
                 else run_bounded(argv, copy, env, timeout_s)
@@ -461,6 +468,8 @@ def run_check(
     check_image: str | None = None,
     extra_files: dict[Path, str] | None = None,
     base_commit: str | None = None,
+    check_backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
 ) -> dict[str, Any]:
     """Run ``argv`` in ``workspace`` and return the payload of a ``check`` evidence entry.
 
@@ -490,6 +499,8 @@ def run_check(
                 isolated,
                 check_image,
                 extra_files,
+                check_backend,
+                wsl_distro,
             )
     env = {name: os.environ[name] for name in ENV_NAMES if name in os.environ}
     env.update({"PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1", PROVIDER_ENV: "1"})
@@ -502,6 +513,7 @@ def run_check(
                 image=check_image or DEFAULT_IMAGE,
                 timeout_s=timeout_s,
                 extra_files=extra_files,
+                **_backend_args(check_backend, wsl_distro),
             )
             if isolated
             else run_bounded(argv, workspace, env, timeout_s)

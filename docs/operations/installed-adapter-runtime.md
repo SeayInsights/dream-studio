@@ -59,6 +59,17 @@ Only `--purge-retired-hooks` removes them. `ds integrate install claude_code --c
 under `<home>/integrations/claude_code/roots/`. An app defaults to the home it was
 installed into.
 
+The Claude Code installer does not create project reviewer agents or install
+optional catalog agents. `--agents` is refused for `claude_code`; install agent
+content separately with `dream-catalog`. Existing files in the Claude Code
+`agents/` directory are left in place.
+Native Codex, Gemini CLI, and Cursor adapter installs likewise leave their
+existing agent files alone. The retired `--agents` flag is refused for every
+`ds integrate install` target.
+The generated operator `AGENTS.md` describes Studio's harness commands and
+gates. It does not route requests to catalog skills, agents, or workflows,
+even when a catalog is attached.
+
 Without `--config-root`, the Claude Code root is resolved in this order, and
 `ds integrate install` prints the root it chose and why before writing:
 

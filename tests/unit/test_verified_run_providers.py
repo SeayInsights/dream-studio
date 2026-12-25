@@ -44,10 +44,32 @@ def test_managed_claude_fails_closed_when_provider_container_cannot_start(tmp_pa
         lambda *args, **kwargs: pytest.fail("host provider launch must not be attempted"),
     )
     outcome = run_mediated(
-        ClaudeCodeAdapter(), RunSpec("task", workspace), WorkspacePolicy(workspace)
+        ClaudeCodeAdapter(isolation_backend="docker"),
+        RunSpec("task", workspace),
+        WorkspacePolicy(workspace),
     )
     assert outcome.stop_reason == "process_failed"
     assert "Docker unavailable" in outcome.detail
+
+
+def test_managed_claude_wsl_selection_fails_closed_without_linux_provider(tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setattr(
+        "core.verified_runs.providers.claude_code.WslProviderSandbox.start",
+        lambda self: (_ for _ in ()).throw(IsolationUnavailable("Linux Claude unavailable")),
+    )
+    monkeypatch.setattr(
+        "core.verified_runs.providers.claude_code.ProviderContainer.start",
+        lambda self: pytest.fail("Docker must not start when WSL was selected"),
+    )
+    outcome = run_mediated(
+        ClaudeCodeAdapter(isolation_backend="wsl"),
+        RunSpec("task", workspace),
+        WorkspacePolicy(workspace),
+    )
+    assert outcome.stop_reason == "process_failed"
+    assert "Linux Claude unavailable" in outcome.detail
 
 
 @pytest.fixture

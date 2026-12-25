@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 from types import SimpleNamespace
 from fastapi.testclient import TestClient
@@ -32,6 +34,9 @@ def test_capabilities_require_auth_and_return_a_versioned_envelope(tmp_path):
     body = response.json()
     assert body["api_version"] == 1 and body["ok"] is True
     assert "provider_capabilities" in body["data"]
+    expected = "wsl" if os.name == "nt" else "docker"
+    assert body["data"]["default_provider_isolation"] == expected
+    assert body["data"]["default_check_isolation"] == expected
 
 
 def test_read_client_cannot_start_or_approve_a_run(tmp_path):
@@ -146,7 +151,7 @@ def test_start_passes_bounded_spec_to_engine_without_promoting(tmp_path, monkeyp
     captured = []
 
     def fake_run(repo, run_home, spec, adapter, **options):
-        captured.append((repo, run_home, spec, adapter.name, options))
+        captured.append((repo, run_home, spec, adapter, options))
         return SimpleNamespace(
             run_id="r1",
             head="a" * 64,
@@ -165,13 +170,92 @@ def test_start_passes_bounded_spec_to_engine_without_promoting(tmp_path, monkeyp
             "model": "sonnet",
             "criteria": ["unit test passes"],
             "checks": [{"id": "unit", "argv": ["python", "-m", "pytest", "test_app.py"]}],
+            "provider_isolation": "wsl",
+            "check_isolation": "wsl",
+            "wsl_distro": "Ubuntu",
         },
     )
     assert response.status_code == 200
     assert response.json()["data"]["verdict"] == "UNVERIFIED"
     assert captured[0][2].checks[0].check_id == "unit"
+    assert captured[0][3].isolation_backend == "wsl"
+    assert captured[0][3].wsl_distro == "Ubuntu"
+    assert captured[0][2].check_backend == "wsl"
+    assert captured[0][2].wsl_distro == "Ubuntu"
     assert captured[0][2].budget.max_tokens == 20000
     assert captured[0][4]["promote_on_pass"] is False
+
+
+def test_start_defaults_to_host_contained_runtime(tmp_path, monkeypatch):
+    import core.verified_runs.session as session
+
+    client, home = _client(tmp_path)
+    token = auth.add_client("worker", capabilities=["verified_run:start"], dream_studio_home=home)
+    captured = []
+
+    def fake_run(_repo, _run_home, spec, adapter, **_options):
+        captured.append((spec.check_backend, adapter.isolation_backend))
+        return SimpleNamespace(
+            run_id="r1",
+            head="a" * 64,
+            view=SimpleNamespace(as_dict=lambda: {"run_status": "complete"}),
+            verdict=SimpleNamespace(outcome="UNVERIFIED"),
+        )
+
+    monkeypatch.setattr(session, "run_verified_task", fake_run)
+    response = client.post(
+        "/api/v1/runs",
+        headers=_bearer(token),
+        json={
+            "repo": str(tmp_path),
+            "request": "add function",
+            "provider": "claude",
+            "model": "sonnet",
+            "criteria": ["unit test passes"],
+        },
+    )
+    assert response.status_code == 200
+    expected = "wsl" if os.name == "nt" else "docker"
+    assert captured == [(expected, expected)]
+
+
+def test_start_rejects_malformed_provider_isolation_before_running(tmp_path):
+    client, home = _client(tmp_path)
+    token = auth.add_client("worker", capabilities=["verified_run:start"], dream_studio_home=home)
+    response = client.post(
+        "/api/v1/runs",
+        headers=_bearer(token),
+        json={
+            "repo": str(tmp_path),
+            "request": "edit",
+            "provider": "claude",
+            "model": "sonnet",
+            "criteria": ["file exists"],
+            "provider_isolation": [],
+        },
+    )
+    assert response.status_code == 422
+    assert "provider_isolation" in response.json()["error"]["message"]
+
+
+def test_api_refuses_a_docker_check_image_with_wsl_checks(tmp_path):
+    client, home = _client(tmp_path)
+    token = auth.add_client("worker", capabilities=["verified_run:start"], dream_studio_home=home)
+    response = client.post(
+        "/api/v1/runs",
+        headers=_bearer(token),
+        json={
+            "repo": str(tmp_path),
+            "request": "edit",
+            "provider": "claude",
+            "model": "sonnet",
+            "criteria": ["unit test passes"],
+            "check_isolation": "wsl",
+            "check_image": "custom",
+        },
+    )
+    assert response.status_code == 422
+    assert "Docker check image" in response.json()["error"]["message"]
 
 
 def test_owner_endpoints_refuse_unknown_runs_even_with_owner_scope(tmp_path):

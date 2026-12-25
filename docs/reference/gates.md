@@ -2,7 +2,7 @@
 
 Two-tier gate system governing push authorization and work order closure.
 
-**Pre-push workflow:** `canonical/workflows/pre-push.yaml`  
+**Pre-push policy:** `canonical/policies/pre-push.yaml`
 **Runner:** `core/gates/pre_push.py`  
 **CI strategy:** `docs/operations/lightweight-github-ci-strategy.md`
 
@@ -152,7 +152,7 @@ Each failed pre-push gate emits a `gate.pre_push.failed` event via `CanonicalEve
 
 ## Cross-references
 
-- Pre-push workflow definition: `canonical/workflows/pre-push.yaml`
+- Pre-push gate policy: `canonical/policies/pre-push.yaml`
 - Migration-risk gate source: `core/gates/migration_risk.py`
 - Pre-push runner: `core/gates/pre_push.py`
 - CI strategy rationale: `docs/operations/lightweight-github-ci-strategy.md`

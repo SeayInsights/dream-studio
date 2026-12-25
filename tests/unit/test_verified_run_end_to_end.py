@@ -110,7 +110,11 @@ class Scripted:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(text.encode("utf-8"))
         return RunOutcome(
-            "completed", usage=self.usage or Usage(), model="m", final_text=self.final_text
+            "completed",
+            usage=self.usage or Usage(),
+            model="m",
+            final_text=self.final_text,
+            isolation="brokered-api",
         )
 
 
@@ -789,16 +793,43 @@ def test_a_task_runs_with_no_dream_command_no_catalog_no_hook_and_no_operator_ho
     )
     assert done.returncode == 0, done.stderr[-3000:]
     outcome, bad = done.stdout.strip().split(" ", 1)
-    # A machine without Docker is refused before any attempt (the checks cannot run), but it must still get that far
+    # A machine without the selected isolation runtime is refused before any attempt, but it must still get that far
     # without Dream Command, a catalog, hooks, or the operator's Studio home.
     assert outcome in (PASS, UNVERIFIED, FAIL, "REFUSED") and bad == "[]"
     if outcome == "REFUSED":
-        assert not (tmp_path / "standalone-home" / "runs").exists()
+        runs = tmp_path / "standalone-home" / "runs"
+        assert not runs.exists() or not any(runs.iterdir())
+        assert not (tmp_path / "standalone-home" / "records" / "standalone").exists()
         return
     record = read_record(tmp_path / "standalone-home" / "records" / "standalone" / "evidence.jsonl")
     if outcome == FAIL:
         assert gate_check_isolation(record).state == "fail"
     assert record.payloads("catalog")[0]["available"] is False
+
+
+def test_unavailable_wsl_boundary_removes_the_clone_before_any_attempt(tmp_path, monkeypatch):
+    import core.verified_runs.session as session
+    from core.verified_runs.isolation import IsolationError
+    from core.verified_runs.protected_checks import IsolationUnavailable
+
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    home = tmp_path / "home"
+
+    def unavailable(*_args, **_kwargs):
+        raise IsolationUnavailable("missing WSL boundary")
+
+    monkeypatch.setattr(session, "preflight_isolation", unavailable)
+    with pytest.raises(IsolationError, match="no attempt was started"):
+        run_verified_task(
+            target,
+            home,
+            TaskSpec("write add", checks=[ADD_CHECK], require_contracts=False, check_backend="wsl"),
+            Scripted([add_files(ADD_GOOD)]),
+            run_id="missing-wsl",
+        )
+    runs = home / "runs"
+    assert not runs.exists() or not any(runs.iterdir())
+    assert not (home / "records" / "missing-wsl").exists()
 
 
 def test_the_provider_is_told_where_to_write_its_contract_only_when_contracts_are_required(

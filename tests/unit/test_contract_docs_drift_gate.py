@@ -34,6 +34,15 @@ def test_contract_registry_has_required_release_blocking_domains() -> None:
     assert all(domain["release_blocking"] is True for domain in registry["domains"])
 
 
+def test_harness_gate_policy_changes_require_runtime_and_structure_docs() -> None:
+    report = change_impact_report(["canonical/policies/pre-push.yaml"])
+    assert report["status"] == "fail"
+    assert {domain["domain_id"] for domain in report["blocking_domains"]} >= {
+        "workflow_and_hooks",
+        "repo_structure_navigation",
+    }
+
+
 def test_contract_docs_drift_blocks_source_change_without_required_docs() -> None:
     report = change_impact_report(["core/shared_intelligence/contract_atlas.py"])
 
@@ -215,7 +224,7 @@ def test_docs_drift_runs_in_both_pre_push_and_ci_and_blocks_in_both() -> None:
     import yaml
 
     manifest = yaml.safe_load(
-        (REPO_ROOT / "canonical" / "workflows" / "pre-push.yaml").read_text(encoding="utf-8")
+        (REPO_ROOT / "canonical" / "policies" / "pre-push.yaml").read_text(encoding="utf-8")
     )
     local = [g for g in manifest["gates"] if g["id"] == "docs-drift"]
     assert local, "docs-drift is missing from pre-push -- a push can go green locally and red on CI"
@@ -269,7 +278,7 @@ def test_gates_docs_do_not_claim_atlas_leak_blocks_pre_push() -> None:
     import yaml
 
     manifest = yaml.safe_load(
-        (REPO_ROOT / "canonical" / "workflows" / "pre-push.yaml").read_text(encoding="utf-8")
+        (REPO_ROOT / "canonical" / "policies" / "pre-push.yaml").read_text(encoding="utf-8")
     )
     assert not [g for g in manifest["gates"] if g["id"] == "atlas-leak"], (
         "atlas-leak is back in pre-push.yaml -- the CI-only doc claims this test guards need "
@@ -310,12 +319,17 @@ def test_pre_push_docs_drift_gate_blocks_a_real_missing_doc_case() -> None:
     # --help) -- preferred here over the DREAM_STUDIO_CHANGED_FILES env var,
     # which the manifest's own env now pins empty (see the ambient-env test
     # below) and which an explicit CLI arg makes unambiguous either way.
+    # --base-ref HEAD gives this synthetic case an empty trailer range. A real
+    # branch may carry a reviewed-no-change trailer for the same domain; letting
+    # it into this test would test that unrelated commit instead of the gate.
     gate = dict(gate)
     gate["command"] = [
         sys.executable,
         *gate["command"][1:],
         "--changed-file",
         "core/shared_intelligence/contract_atlas.py",
+        "--base-ref",
+        "HEAD",
     ]
 
     result = pre_push_mod.run_gate(gate, repo_root=REPO_ROOT)

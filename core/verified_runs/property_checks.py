@@ -37,6 +37,8 @@ def run_properties(
     *,
     isolated: bool = False,
     check_image: str | None = None,
+    check_backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
 ) -> PropertyRun:
     """Generate and run every property of ``contract``. A property that cannot be turned into a test is a gap."""
     out = PropertyRun()
@@ -92,6 +94,8 @@ def run_properties(
                     isolated=isolated,
                     check_image=check_image,
                     extra_files={test_file: container_test} if isolated else None,
+                    check_backend=check_backend,
+                    wsl_distro=wsl_distro,
                 )
             except CheckError as exc:
                 out.gaps.append(

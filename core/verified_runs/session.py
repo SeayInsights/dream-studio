@@ -71,6 +71,7 @@ from core.verified_runs.providers.base import (
 )
 from core.verified_runs.pyfunctions import analyze_capture, decode_source
 from core.verified_runs.review import ReviewView, build_view, record_review_inputs
+from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
 from core.verified_runs.verdict import (
     Gate,
@@ -124,6 +125,8 @@ class TaskSpec:
     budget: TaskBudget = field(default_factory=TaskBudget)
     model: str | None = None
     check_image: str = DEFAULT_IMAGE
+    check_backend: str = DEFAULT_ISOLATION_BACKEND
+    wsl_distro: str = "Ubuntu"
     target_branch: str | None = None
     contracts_path: str = CONTRACTS_PATH
     require_contracts: bool = True
@@ -200,6 +203,8 @@ def _effectiveness(
     report: ContractReport,
     workspace: Path,
     check_image: str,
+    check_backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
 ) -> list[Effectiveness]:
     """Measure only the contracts whose gaps are closed: a test that does not exist cannot be shown able to fail."""
     open_functions = {g.function for g in report.gaps}
@@ -211,7 +216,15 @@ def _effectiveness(
         tests = sorted({t for b in contract.behaviors for t in b.tests})
         if tests:
             results.append(
-                measure_effectiveness(workspace, key, tests, isolated=True, check_image=check_image)
+                measure_effectiveness(
+                    workspace,
+                    key,
+                    tests,
+                    isolated=True,
+                    check_image=check_image,
+                    check_backend=check_backend,
+                    wsl_distro=wsl_distro,
+                )
             )
     return results
 
@@ -221,6 +234,8 @@ def _unproven_test_gaps(
     report: ContractReport,
     workspace: RunWorkspace,
     check_image: str,
+    check_backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
     *,
     isolated: bool = True,
 ) -> list[Gap]:
@@ -241,6 +256,8 @@ def _unproven_test_gaps(
             tests,
             isolated=isolated,
             check_image=check_image,
+            check_backend=check_backend,
+            wsl_distro=wsl_distro,
         ):
             gaps.append(Gap(key, test_id, reason))
     return gaps
@@ -273,9 +290,7 @@ def run_verified_task(
     """Run one task. ``home`` holds the runs (clones) and records; it must not be inside ``target_repo``."""
     run_id = run_id or uuid.uuid4().hex[:12]
     home = Path(home)
-    if spec.checks or spec.require_contracts:
-        # Every check runs in a container. Found out only after the provider has been paid for, a missing Docker or image
-        # reads as a failure the agent can fix, and the task spends every attempt it is allowed.
+    if (spec.checks or spec.require_contracts) and spec.check_backend == "docker":
         try:
             preflight_isolation(spec.check_image)
         except IsolationUnavailable as exc:
@@ -285,6 +300,23 @@ def run_verified_task(
     workspace = create_run_workspace(
         target_repo, home / "runs", run_id, target_branch=spec.target_branch
     )
+    if (spec.checks or spec.require_contracts) and spec.check_backend != "docker":
+        # Check the selected boundary before starting a paid provider attempt.
+        try:
+            preflight_isolation(
+                spec.check_image,
+                backend=spec.check_backend,
+                wsl_distro=spec.wsl_distro,
+                source=workspace.path,
+                checks=[(check.argv, check.timeout_s) for check in spec.checks],
+            )
+        except Exception as exc:
+            remove_workspace(workspace)
+            if isinstance(exc, IsolationUnavailable):
+                raise IsolationError(
+                    f"no attempt was started: the checks cannot run behind the required boundary ({exc})"
+                ) from exc
+            raise
     if spec.checks or spec.require_contracts:
         links = links_in(workspace.path)
         if links:
@@ -345,6 +377,8 @@ def run_verified_task(
                     check.timeout_s,
                     isolated=True,
                     check_image=spec.check_image,
+                    check_backend=spec.check_backend,
+                    wsl_distro=spec.wsl_distro,
                     base_commit=workspace.base_commit,
                 )
             except CheckError as exc:
@@ -374,7 +408,11 @@ def run_verified_task(
         contracts, parse_gaps = _contracts(spec, workspace, cap)
         report = check_contracts(changes, contracts, lambda rel: _show(workspace, cap.commit, rel))
         report.gaps = [*parse_gaps, *report.gaps]
-        report.gaps.extend(_unproven_test_gaps(contracts, report, workspace, spec.check_image))
+        report.gaps.extend(
+            _unproven_test_gaps(
+                contracts, report, workspace, spec.check_image, spec.check_backend, spec.wsl_distro
+            )
+        )
         extra_gaps: list[Gap] = []
         for contract in contracts.values():
             if contract.properties and contract.function in report.checked:
@@ -384,13 +422,17 @@ def run_verified_task(
                     contract,
                     isolated=True,
                     check_image=spec.check_image,
+                    check_backend=spec.check_backend,
+                    wsl_distro=spec.wsl_distro,
                 )
                 for payload in props.checks:
                     store.append("check", payload)
                 extra_gaps += props.gaps
                 # Hypothesis leaves .hypothesis/ behind; the next capture must not see it.
                 restore(workspace, cap.commit)
-        effectiveness = _effectiveness(contracts, report, workspace.path, spec.check_image)
+        effectiveness = _effectiveness(
+            contracts, report, workspace.path, spec.check_image, spec.check_backend, spec.wsl_distro
+        )
         duplicates: DuplicateReport | None = None
         if registry is not None:
             if registry.indexed_commit() != workspace.base_commit:

@@ -164,7 +164,9 @@ def test_compiler_and_installer_omit_catalog_content_when_absent(
     monkeypatch.setattr(catalog, "content_root", lambda _root: None)
     pack = compile_pack()
     assert "skills/ds-bootstrap/SKILL.md" not in pack["files"]
-    assert "No agent or skill catalog is attached" in pack["files"]["AGENTS.md"]
+    assert "## Work Order Types" in pack["files"]["AGENTS.md"]
+    assert "## Skill Routing" not in pack["files"]["AGENTS.md"]
+    assert "### Command Routing" not in pack["files"]["AGENTS.md"]
     installer = ClaudeCodeInstaller(
         config_root=tmp_path / "claude",
         ds_home=tmp_path / "studio-home",

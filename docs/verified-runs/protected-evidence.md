@@ -1,7 +1,11 @@
 # Protected check execution
 
-Studio-managed named checks, generated properties, and mutation checks now run in
-disposable Docker containers. The harness copies the source into a temporary image;
+On Windows, Studio-managed named checks, generated properties, and mutation checks
+use contained WSL bubblewrap runs by default. The harness stages a read-only source
+snapshot and starts the check without network or access to Windows mounts. Missing
+WSL, bubblewrap, cgroup containment, or required test dependencies fails the run.
+Docker remains an explicit option on Windows and the default elsewhere. For Docker
+checks, the harness copies the source into a temporary image;
 it does not mount the checkout, the Studio home, the Docker socket, or the host
 filesystem. The runtime is non-root, read-only, without network or capabilities.
 The harness inspects these settings before starting the test. A missing Docker
@@ -13,10 +17,11 @@ first use.
 The Windows live probes in
 `tests/install_checks/test_verified_run_protected_evidence.py` and
 `tests/install_checks/test_verified_run_provider_container.py` check both the
-test-code and provider-process boundaries. The managed Claude Code adapter now
-copies ordinary workspace files into a disposable provider container with no
-host mount, runs the CLI there, and imports validated regular files after it
-exits. The default provider recipe pins Claude Code 2.1.331. Studio rebuilds a
+test-code and provider-process boundaries. The managed Claude Code adapter copies
+ordinary workspace files into a contained provider runtime, runs the CLI there,
+and imports validated regular files after it exits. On Windows, that runtime
+defaults to WSL bubblewrap; Docker remains an explicit option. The default Docker
+provider recipe pins Claude Code 2.1.331. Studio rebuilds a
 locally tagged default image unless its recipe label matches the shipped recipe;
 this detects a stale tag, while the local Docker image store remains a trusted
 prerequisite. The run fails closed if the boundary cannot start or cleanup

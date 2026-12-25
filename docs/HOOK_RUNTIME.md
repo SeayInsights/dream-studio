@@ -1,5 +1,8 @@
 # Hook Runtime Authority
 
+The current repository pre-push gate policy is `canonical/policies/pre-push.yaml`.
+The dated entries below describe the path used when each change was made.
+
 Phase 5.4A — Hook Runtime Reliability audit and classification.
 
 **2026-06-10 (WO-CONSTITUTION-GATES):** Four dependency rule gates added to `canonical/workflows/pre-push.yaml`:
