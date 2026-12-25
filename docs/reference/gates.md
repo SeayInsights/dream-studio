@@ -12,8 +12,8 @@ Two-tier gate system governing push authorization and work order closure.
 
 | Tier | Failure behavior | Covers |
 |------|-----------------|--------|
-| **Blocking** | Exit 1 — halts `git push` | Correctness, safety, authority integrity |
-| **Advisory** | Prints `[WARN]` — push proceeds | Hygiene, drift, informational |
+| **Blocking** | Exit 1 — gate run fails | Correctness, safety, authority integrity |
+| **Advisory** | Prints `[WARN]` — gate run continues | Hygiene, drift, informational |
 
 ---
 
