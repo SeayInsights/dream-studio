@@ -57,7 +57,8 @@ def test_dry_run_plan_lists_intended_targets(fake_claude_config, canonical_root,
     ops_by_name = {Path(op["target"]).name: op for op in result["plan"]}
     assert "SKILL.md" not in ops_by_name
     assert "CLAUDE.md" in ops_by_name
-    assert "settings.json" in ops_by_name
+    # A root with no settings.json is not given one: the hook-free install has nothing to retire from it.
+    assert "settings.json" not in ops_by_name
     assert "settings.local.json" in ops_by_name
     assert ops_by_name["settings.local.json"]["op"] == "skip"
 
