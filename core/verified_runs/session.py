@@ -71,6 +71,7 @@ from core.verified_runs.providers.base import (
 )
 from core.verified_runs.pyfunctions import analyze_capture, decode_source
 from core.verified_runs.review import ReviewView, build_view, record_review_inputs
+from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
 from core.verified_runs.verdict import (
     Gate,
@@ -111,7 +112,7 @@ class TaskSpec:
     budget: TaskBudget = field(default_factory=TaskBudget)
     model: str | None = None
     check_image: str = DEFAULT_IMAGE
-    check_backend: str = "docker"
+    check_backend: str = DEFAULT_ISOLATION_BACKEND
     wsl_distro: str = "Ubuntu"
     target_branch: str | None = None
     contracts_path: str = CONTRACTS_PATH

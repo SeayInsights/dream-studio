@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from core.config.paths import home_dir
+from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 
 #: Bumped when the shape of `capabilities` or of `--json` output changes incompatibly.
 INTERFACE_VERSION = 2
@@ -97,14 +98,14 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     start.add_argument(
         "--provider-isolation",
         choices=("docker", "wsl"),
-        default="docker",
+        default=DEFAULT_ISOLATION_BACKEND,
         help="Contained provider runtime (WSL requires Linux provider installation)",
     )
     start.add_argument("--wsl-distro", default="Ubuntu", help="WSL distro for the wsl runtime")
     start.add_argument(
         "--check-isolation",
         choices=("docker", "wsl"),
-        default="docker",
+        default=DEFAULT_ISOLATION_BACKEND,
         help="Contained runtime for named and generated checks",
     )
     start.add_argument("--model", required=True, help="Provider model name or alias")
@@ -235,8 +236,11 @@ def capabilities() -> dict[str, Any]:
         "providers_not_implemented": NOT_IMPLEMENTED,
         "provider_isolation_backends": ["docker", "wsl"],
         "check_isolation_backends": ["docker", "wsl"],
+        "default_provider_isolation": DEFAULT_ISOLATION_BACKEND,
+        "default_check_isolation": DEFAULT_ISOLATION_BACKEND,
         "provider_capabilities": {
-            "claude": ClaudeCodeAdapter().matrix(),
+            "claude": ClaudeCodeAdapter(isolation_backend=DEFAULT_ISOLATION_BACKEND).matrix(),
+            "claude_docker": ClaudeCodeAdapter(isolation_backend="docker").matrix(),
             "claude_wsl": ClaudeCodeAdapter(isolation_backend="wsl").matrix(),
             "codex": {
                 "file_write_in_workspace": "unavailable",

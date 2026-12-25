@@ -581,7 +581,11 @@ def test_a_run_whose_checks_cannot_run_stops_before_any_provider_attempt(tmp_pat
     target = make_target(tmp_path)
     with pytest.raises(IsolationError, match="no attempt was started"):
         run_verified_task(
-            target, tmp_path / "home", TaskSpec("x", checks=[ADD_CHECK]), provider, run_id="r1"
+            target,
+            tmp_path / "home",
+            TaskSpec("x", checks=[ADD_CHECK], check_backend="docker"),
+            provider,
+            run_id="r1",
         )
     assert provider.calls == 0
     assert not (tmp_path / "home" / "runs" / "r1").exists()

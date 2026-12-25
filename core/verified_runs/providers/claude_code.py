@@ -14,8 +14,9 @@ other than ``default`` ends the run as ``unmediated`` before the provider can ac
 itself, so it is also a stated limit: it shows the configuration the CLI says it applied, not what a defect in the CLI
 would do. Settings files the owner or the repository carries are not read through any hook of this adapter's.
 
-The managed default runs the whole CLI in a disposable Docker filesystem. Explicit
-test executables retain the legacy host process path for protocol fixtures only.
+The managed default runs the whole CLI in WSL bubblewrap on Windows and in a
+disposable Docker filesystem elsewhere. Explicit test executables retain the
+legacy host process path for protocol fixtures only.
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ from core.verified_runs.providers.base import (
     Usage,
     build_env,
 )
+from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 from core.verified_runs.wsl_sandbox import WslProviderSandbox
 
 # A bypass flag makes a run unmediated. Matched against the caller's extra arguments.
@@ -216,7 +218,7 @@ class ClaudeCodeAdapter:
         allowed_tools: Sequence[str] = DEFAULT_ALLOWED_TOOLS,
         container_image: str = DEFAULT_PROVIDER_IMAGE,
         host_fixture: bool = False,
-        isolation_backend: str = "docker",
+        isolation_backend: str = DEFAULT_ISOLATION_BACKEND,
         wsl_distro: str = "Ubuntu",
     ):
         if isolation_backend not in ("docker", "wsl"):
