@@ -137,7 +137,7 @@ _LOCK_STALE_S = 60.0
 
 @contextmanager
 def _approvals_lock(home: Path, run_id: str, wait_s: float = 15.0) -> Iterator[None]:
-    """One approve at a time per run, so two answers cannot overwrite each other."""
+    """One owner command at a time per run: two approvals cannot overwrite each other, two promotes cannot overlap."""
     lock = _approvals_file(home, run_id).with_suffix(".lock")
     lock.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + wait_s
@@ -165,7 +165,7 @@ def _approvals_lock(home: Path, run_id: str, wait_s: float = 15.0) -> Iterator[N
                 continue
             if time.monotonic() > deadline:
                 raise OwnerActionRefused(
-                    f"another approval for run {run_id} holds {lock}; remove it if no approve is running"
+                    f"another owner command for run {run_id} holds {lock}; remove it if none is running"
                 ) from None
             time.sleep(0.05)
     try:
@@ -480,7 +480,20 @@ def promote_recorded(
     refuse_inside_provider()
     if not confirmed:
         raise OwnerActionRefused("a promotion needs the owner's explicit yes; none was given")
-    record = _load(home, run_id, anchor)
+    _load(
+        home, run_id, anchor
+    )  # a run with no record is refused here, before a lock folder is made for it
+    # One owner command per run at a time. Two promotes of the same run that overlapped each read "not yet promoted",
+    # and the one that lost the race restored the checkout to the old tip: the target branch lost the commit the
+    # other had just promoted, or both recorded a promotion.
+    with _approvals_lock(home, run_id):
+        return _promote_recorded_locked(home, run_id, anchor)
+
+
+def _promote_recorded_locked(home: Path, run_id: str, anchor: str | None) -> PromotionAnswer:
+    record = _load(
+        home, run_id, anchor
+    )  # read again under the lock: another promote may have finished
     earlier = _already_promoted(record)
     if earlier is not None:
         raise OwnerActionRefused(

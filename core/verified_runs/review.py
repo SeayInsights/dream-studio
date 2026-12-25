@@ -13,7 +13,7 @@ a statement that nothing else happened.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from core.verified_runs.evidence import (
@@ -32,7 +32,9 @@ LIMITS = (
     "Only tool calls the harness mediated are recorded; an action taken outside that path is unverified, not absent.",
     "The changed-file list is a comparison of the base and the final tree, not a capture of every tool action.",
     "A passing check shows the tests as written passed; it does not show the code is correct.",
-    "Check isolation is reported per check; only isolated results count as Studio-managed verification.",
+    "Check isolation is reported per check; only isolated results count as Studio-managed verification. "
+    "An isolated check runs in a disposable container (no network, read-only root, no host mounts), "
+    "but the code is still the provider's, so read it before trusting a pass.",
     "A record that is not anchored to a head hash held elsewhere cannot show it was not rewritten as a whole "
     "or cut short at the end.",
 )
@@ -149,7 +151,7 @@ def _note(store: EvidenceStore, attempt: int, section: str, body: dict[str, Any]
 
 @dataclass
 class ReviewView:
-    run_status: str  # complete | incomplete | tampered
+    run_status: str  # complete | incomplete | tampered | unreadable (verifies, but not shaped as Studio writes it)
     chain: str
     head: str
     missing_kinds: tuple[str, ...]
@@ -417,7 +419,36 @@ def _check_view(check: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+#: What building a view raises on an entry whose hash is right and whose contents are not shaped as Studio writes them.
+_MISSHAPED = (
+    KeyError,
+    TypeError,
+    AttributeError,
+    ValueError,
+    IndexError,
+    OverflowError,
+    RecursionError,
+)
+
+
 def build_view(record: RunRecord) -> ReviewView:
+    """The view of ``record``. A record whose entries verify but are not shaped as Studio writes them (rewritten with its
+    hashes recomputed, which only an anchor can tell from the original) is shown as unreadable, not as a traceback: one
+    such record must not stop ``list`` from showing every other run."""
+    try:
+        return _build_view(record)
+    except _MISSHAPED as exc:
+        blank = RunRecord([], record.chain, "unreadable", record.missing, None, record.path)
+        view = _build_view(blank)
+        return replace(
+            view,
+            chain=f"{view.chain}; its entries are not shaped as Studio writes them "
+            f"({type(exc).__name__}: {exc}), so none was read",
+            event_log="not checked: the record is unreadable",
+        )
+
+
+def _build_view(record: RunRecord) -> ReviewView:
     if record.status == "tampered":
         # What a record that does not verify holds is not read: its entries can have any shape, and a reader that
         # trusted one would fail on it instead of saying the record is tampered. The chain statement is the finding.

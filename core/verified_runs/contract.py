@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -213,10 +214,28 @@ def _call_name(call: ast.Call) -> str:
     return func.id if isinstance(func, ast.Name) else ""
 
 
+def _test_name_parts(name: str) -> list[str]:
+    """``['Class', 'test']`` for ``Class::test``, ``Class.test`` and ``Class::test[param]``: pytest writes the first and
+    the parameter, a contract may write the second, and neither is a function name until it is split.
+    """
+    return [part for part in re.split(r"::|\.", name.split("[", 1)[0]) if part]
+
+
+def pytest_node_id(test_id: str) -> str:
+    """``test_id`` as pytest takes it: ``path::Class::test``. A contract's ``path::Class.test`` is not a node id."""
+    path, sep, name = test_id.partition("::")
+    if not sep:
+        return test_id
+    head, bracket, rest = name.partition("[")
+    return f"{path}::{'::'.join(_test_name_parts(head))}{bracket}{rest}"
+
+
 def find_test(source: str, test_name: str) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
-    """The test function (or method, as ``Class.name``) in ``source``."""
+    """The test function (or method, as ``Class::name`` or ``Class.name``) in ``source``."""
     tree = ast.parse(source)
-    parts = test_name.split(".")
+    parts = _test_name_parts(test_name)
+    if not parts:
+        return None
     scope: list[ast.stmt] = tree.body
     for part in parts[:-1]:
         scope = next((n.body for n in scope if isinstance(n, ast.ClassDef) and n.name == part), [])

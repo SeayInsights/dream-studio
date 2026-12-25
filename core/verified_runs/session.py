@@ -41,11 +41,13 @@ from core.verified_runs.evidence import (
 )
 from core.verified_runs.isolation import (
     Capture,
+    IsolationError,
     RunWorkspace,
     _git_env,
     create_run_workspace,
     PromotionRefused,
     promote,
+    remove_workspace,
     restore,
 )
 from core.verified_runs.mutation import (
@@ -54,7 +56,12 @@ from core.verified_runs.mutation import (
     passes_without_the_change,
 )
 from core.verified_runs.property_checks import run_properties
-from core.verified_runs.protected_checks import DEFAULT_IMAGE
+from core.verified_runs.protected_checks import (
+    DEFAULT_IMAGE,
+    IsolationUnavailable,
+    links_in,
+    preflight_isolation,
+)
 from core.verified_runs.providers.base import (
     DEFAULT_PROTECTED_NAMES,
     Policy,
@@ -62,7 +69,7 @@ from core.verified_runs.providers.base import (
     RunOutcome,
     WorkspacePolicy,
 )
-from core.verified_runs.pyfunctions import analyze_capture
+from core.verified_runs.pyfunctions import analyze_capture, decode_source
 from core.verified_runs.review import ReviewView, build_view, record_review_inputs
 from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
 from core.verified_runs.verdict import (
@@ -70,6 +77,7 @@ from core.verified_runs.verdict import (
     Verdict,
     decide,
     gate_analysis,
+    gate_change,
     gate_checks,
     gate_check_isolation,
     gate_claims,
@@ -153,7 +161,7 @@ def _show(workspace: RunWorkspace, commit: str, rel: str) -> str | None:
         capture_output=True,
         env=_git_env(),
     )
-    return done.stdout.decode("utf-8", errors="replace") if done.returncode == 0 else None
+    return decode_source(done.stdout) if done.returncode == 0 else None
 
 
 def _contracts(
@@ -252,9 +260,27 @@ def run_verified_task(
     """Run one task. ``home`` holds the runs (clones) and records; it must not be inside ``target_repo``."""
     run_id = run_id or uuid.uuid4().hex[:12]
     home = Path(home)
+    if spec.checks or spec.require_contracts:
+        # Every check runs in a container. Found out only after the provider has been paid for, a missing Docker or image
+        # reads as a failure the agent can fix, and the task spends every attempt it is allowed.
+        try:
+            preflight_isolation(spec.check_image)
+        except IsolationUnavailable as exc:
+            raise IsolationError(
+                f"no attempt was started: the checks cannot run behind the required boundary ({exc})"
+            ) from exc
     workspace = create_run_workspace(
         target_repo, home / "runs", run_id, target_branch=spec.target_branch
     )
+    if spec.checks or spec.require_contracts:
+        links = links_in(workspace.path)
+        if links:
+            # The base itself holds a link, and every check refuses a source with one: the provider could not fix that.
+            remove_workspace(workspace)
+            raise IsolationError(
+                "no attempt was started: the repository holds links, and the isolated checks refuse a source "
+                f"that has any ({', '.join(links[:5])})"
+            )
     store = EvidenceStore(home / "records" / run_id / "evidence.jsonl")
     store.append(
         "request",
@@ -354,6 +380,10 @@ def run_verified_task(
         effectiveness = _effectiveness(contracts, report, workspace.path, spec.check_image)
         duplicates: DuplicateReport | None = None
         if registry is not None:
+            if registry.indexed_commit() != workspace.base_commit:
+                # The registry file is shared: another run rebuilt it from its own repository or commit while this
+                # one worked. Search this run's base, not whatever was indexed last.
+                registry.refresh(target_repo, workspace.base_commit)
             duplicates = check_duplicates(
                 registry,
                 changes,
@@ -361,6 +391,7 @@ def run_verified_task(
                 spec.justifications,
                 overrides,
                 owner,
+                expected_commit=workspace.base_commit,
             )
         record = read_record(store.path)
         checks_gate = gate_checks(record)
@@ -378,6 +409,7 @@ def run_verified_task(
             gate_provider(record),
             gate_tree(record, cap.tree_hash),
             gate_ignored(record),
+            gate_change(record),
             checks_gate,
             gate_check_isolation(record),
             gate_claims(record),

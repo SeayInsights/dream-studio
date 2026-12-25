@@ -510,8 +510,8 @@ core/utils/milestone.py|82|falsy-return
 core/validation/structure.py|108|falsy-return
 core/validation/structure.py|55|falsy-return
 core/validation/structure.py|72|falsy-return
-core/verified_runs/receipts.py|47|falsy-return
-core/verified_runs/receipts.py|98|falsy-return
+core/verified_runs/receipts.py|124|falsy-return
+core/verified_runs/receipts.py|36|falsy-return
 core/work_orders/artifact_envelope.py|119|falsy-return
 core/work_orders/artifact_envelope.py|166|falsy-return
 core/work_orders/artifact_envelope.py|94|falsy-return

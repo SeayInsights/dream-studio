@@ -19,7 +19,7 @@ def _verified_run_unit_check_runner(monkeypatch, request):
     if not request.node.path.name.startswith("test_verified_run_"):
         return
 
-    from core.verified_runs import check_runner, mutation
+    from core.verified_runs import check_runner, mutation, session
     from core.verified_runs.check_runner import ENV_NAMES
     from core.verified_runs.proc import run_bounded
     from core.verified_runs.protected_checks import IsolatedRun
@@ -69,3 +69,6 @@ def _verified_run_unit_check_runner(monkeypatch, request):
 
     monkeypatch.setattr(check_runner, "run_isolated", run_snapshot)
     monkeypatch.setattr(mutation, "run_isolated", run_snapshot)
+    # The run asks Docker whether checks can run before it starts a provider; the double runs them on the host, so
+    # there is nothing to ask. A test of the preflight itself patches this name again.
+    monkeypatch.setattr(session, "preflight_isolation", lambda image: None)

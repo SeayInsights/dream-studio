@@ -35,15 +35,19 @@ class SpendEntry:
 
     @property
     def measured_tokens(self) -> int | None:
-        """Input plus output plus cache tokens the provider reported, or None if it reported none of them."""
-        parts = [
-            self.input_tokens,
-            self.output_tokens,
-            self.cache_read_tokens,
-            self.cache_creation_tokens,
-        ]
-        known = [p for p in parts if p is not None]
-        return sum(known) if known else None
+        """Input plus output plus cache tokens the provider reported, or None when input or output is missing.
+
+        A sum over one side is not a measurement of the total, only a lower bound: reading it as the total lets a task
+        whose output was never reported pass a token cap it may have exceeded. Cache counts are added when present.
+        """
+        if self.input_tokens is None or self.output_tokens is None:
+            return None
+        return (
+            self.input_tokens
+            + self.output_tokens
+            + (self.cache_read_tokens or 0)
+            + (self.cache_creation_tokens or 0)
+        )
 
     def as_payload(self) -> dict:
         return {

@@ -37,6 +37,26 @@ def defined_tests(path: Path) -> set[str]:
     }
 
 
+def asserting_tests(path: Path) -> set[str]:
+    """The tests in ``path`` that can fail: they hold an ``assert``, a ``pytest.raises`` or a ``pytest.fail``."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    out: set[str] = set()
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for node in ast.walk(fn):
+            called = node.func if isinstance(node, ast.Call) else None
+            if isinstance(node, ast.Assert) or (
+                isinstance(called, ast.Attribute)
+                and called.attr in {"raises", "fail"}
+                and isinstance(called.value, ast.Name)
+                and called.value.id == "pytest"
+            ):
+                out.add(fn.name)
+                break
+    return out
+
+
 def problems(text: str, root: Path = ROOT) -> list[str]:
     found: list[str] = []
     table = rows(text)
@@ -62,6 +82,8 @@ def problems(text: str, root: Path = ROOT) -> list[str]:
                     found.append(f"{claim[:50]}: {node} is not a test node in an existing file")
                 elif name not in defined_tests(file):
                     found.append(f"{claim[:50]}: {path} defines no {name}")
+                elif name not in asserting_tests(file):
+                    found.append(f"{claim[:50]}: {path}::{name} asserts nothing, so it cannot fail")
     return found
 
 

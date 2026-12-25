@@ -13,12 +13,14 @@ file of the tree it was asked to check is not a check of that tree.
 
 from __future__ import annotations
 
+import configparser
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -53,16 +55,20 @@ ENV_NAMES = (
 
 
 # pytest's closing line, e.g. "1 failed, 2 passed, 1 skipped, 1 warning in 0.05s" (with or without "=" rules around it).
-_PYTEST_SUMMARY = re.compile(r"^[= ]*((?:\d+ [A-Za-z]+(?: \([^)]*\))?(?:, )?)+) in [\d.:]+s\b")
+#   pytest 9 adds "3 subtests passed" to it, so a count may be two words: "1 passed, 3 subtests passed in 0.78s".
+_PYTEST_SUMMARY = re.compile(
+    r"^[= ]*((?:\d+ (?:subtests )?[A-Za-z]+(?: \([^)]*\))?(?:, )?)+) in [\d.:]+s\b"
+)
+_ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")  # colour codes, if the command asked pytest for colour
 
 
 def pytest_outcome(output_tail: str) -> dict[str, int] | None:
     """The counts on pytest's own final line, or None when that line is not there.
 
     Only the last non-empty line is read. The word "passed" elsewhere in the output (a warning, a test's own print) is
-    not a result.
+    not a result. A count of subtests is kept under its two words (``"subtests passed"``), apart from the tests.
     """
-    lines = [line for line in output_tail.splitlines() if line.strip()]
+    lines = [line for line in _ANSI.sub("", output_tail).splitlines() if line.strip()]
     if not lines:
         return None
     found = _PYTEST_SUMMARY.match(lines[-1].strip())
@@ -71,7 +77,10 @@ def pytest_outcome(output_tail: str) -> dict[str, int] | None:
     counts: dict[str, int] = {}
     for part in found.group(1).split(", "):
         number, word = part.split(" ", 1)
-        counts[word.split(" ")[0]] = int(number)
+        words = word.split(" ")
+        counts[" ".join(words[:2]) if words[0] == "subtests" and len(words) > 1 else words[0]] = (
+            int(number)
+        )
     return counts
 
 
@@ -94,37 +103,104 @@ def runs_pytest(argv: Sequence[str]) -> bool:
     return False
 
 
+_VALUE_SHORT = frozenset(
+    "kmpcoWrn"
+)  # short pytest options that take a value; the rest of the word is that value
+
+
+def _without_verbosity_and_colour(args: Sequence[str]) -> list[str]:
+    """``args`` without pytest's own quiet, verbose and colour options, which this runner sets itself.
+
+    A second ``-q`` makes pytest print no closing summary line, and the check is then refused for want of one; colour
+    puts escape codes in it. ``-xq`` loses only its ``q``, and the value of an option that takes one (``-k``, ``-m``,
+    ``-p``...) is left as written.
+    """
+    kept: list[str] = []
+    skip_value = False
+    for arg in args:
+        if skip_value:
+            skip_value = False
+            continue
+        if arg in ("--quiet", "--verbose") or arg.startswith("--color="):
+            continue
+        if arg == "--color":
+            skip_value = True
+            continue
+        if arg.startswith("-") and not arg.startswith("--") and len(arg) > 1:
+            word = "-"
+            for index, char in enumerate(arg[1:], 1):
+                if char in _VALUE_SHORT:
+                    word += arg[index:]
+                    break
+                if char not in "qv":
+                    word += char
+            if word != "-":
+                kept.append(word)
+            continue
+        kept.append(arg)
+    return kept
+
+
 def pytest_argv(*nodes: str) -> list[str]:
-    return [sys.executable, "-m", "pytest", *nodes, "-q", "-p", "no:cacheprovider"]
+    return [
+        sys.executable,
+        "-m",
+        "pytest",
+        *_without_verbosity_and_colour(nodes),
+        "-q",
+        "--color=no",
+        "-p",
+        "no:cacheprovider",
+    ]
 
 
 # A file whose bytes decide what pytest collects or how it exits. A change to one of these is a change to the
 # scorer, so the candidate's copy is not what the check runs.
-_SCORER_LEAVES = frozenset({"conftest.py", "pytest.ini", "tox.ini", "pytest.py"})
+_SCORER_LEAVES = frozenset(
+    {
+        "conftest.py",
+        "pytest.ini",
+        ".pytest.ini",  # pytest reads this one too
+        "pytest.toml",  # and these two, from pytest 9
+        ".pytest.toml",
+        "tox.ini",
+        "pytest.py",
+    }
+)
 
 
-def _pytest_section(text: str) -> str:
-    """The pytest configuration sections of a setup.cfg or pyproject.toml, or empty."""
-    kept: list[str] = []
-    keeping = False
-    for line in text.splitlines(keepends=True):
-        stripped = line.strip()
-        if stripped.startswith("[") and stripped.endswith("]"):
-            keeping = stripped.startswith("[tool.pytest") or stripped in {
-                "[pytest]",
-                "[tool:pytest]",
-            }
-        if keeping:
-            kept.append(line)
-    return "".join(kept)
+def _pytest_settings(leaf: str, text: str) -> object:
+    """What a setup.cfg or pyproject.toml says to pytest, parsed, or the whole text when it cannot be parsed.
+
+    Read as the file's own format, not by looking for a header line: a header followed by a comment, a spaced or
+    quoted ``[ tool . pytest ]``, and dotted keys under ``[tool]`` are all the same configuration to pytest and none of
+    them looks like ``[tool.pytest``. A file that does not parse stands for itself, so any change to it counts.
+    """
+    if leaf == "pyproject.toml":
+        try:
+            data = tomllib.loads(text)
+        except tomllib.TOMLDecodeError:
+            return text
+        tool = data.get("tool")
+        return tool.get("pytest") if isinstance(tool, dict) else None
+    parser = configparser.RawConfigParser(strict=False)
+    try:
+        parser.read_string(text)
+    except configparser.Error:
+        return text
+    return {
+        name: dict(parser.items(name))
+        for name in parser.sections()
+        if name in {"tool:pytest", "pytest"}
+    }
 
 
 def changed_scorer_paths(workspace: Path, base_commit: str, head: str) -> list[str]:
     """Paths whose scorer bytes differ between ``base_commit`` and ``head``.
 
-    ``conftest.py``, ``pytest.ini``, ``tox.ini`` and a ``pytest.py`` module count on any change. ``pyproject.toml``
-    and ``setup.cfg`` count only when their pytest section differs, so an unrelated project-metadata edit is not a
-    scorer edit.
+    ``conftest.py``, every pytest ini or toml file name, ``tox.ini`` and a ``pytest.py`` module count on any change.
+    ``pyproject.toml`` and ``setup.cfg`` count only when their pytest settings differ, so an unrelated
+    project-metadata edit is not a scorer edit.
     """
     listed = _git(workspace, "diff", "--name-only", "--no-renames", "-z", base_commit, head)
     names = [name for name in listed.split("\0") if name]
@@ -140,7 +216,7 @@ def changed_scorer_paths(workspace: Path, base_commit: str, head: str) -> list[s
         head_blob = _blob(workspace, f"{head}:{name}")
         base_text = base_blob.decode("utf-8", "replace") if base_blob is not None else ""
         head_text = head_blob.decode("utf-8", "replace") if head_blob is not None else ""
-        if _pytest_section(base_text) != _pytest_section(head_text):
+        if _pytest_settings(leaf, base_text) != _pytest_settings(leaf, head_text):
             chosen.append(name)
     return chosen
 
@@ -233,7 +309,12 @@ def _judge(
                 notes.append(
                     "pytest exited 0 but reported no passed test (all skipped or deselected), so nothing was checked"
                 )
-            elif counts.get("failed", 0) or counts.get("error", 0) or counts.get("errors", 0):
+            elif (
+                counts.get("failed", 0)
+                or counts.get("error", 0)
+                or counts.get("errors", 0)
+                or counts.get("subtests failed", 0)
+            ):
                 passed = False
                 notes.append(
                     "pytest exited 0 but its own summary reports failures or errors; something changed its exit code"

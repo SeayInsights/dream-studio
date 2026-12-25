@@ -30,9 +30,10 @@ import re
 import sqlite3
 import subprocess
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Iterator
 
 from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
 from core.verified_runs.isolation import _git_env
@@ -40,6 +41,7 @@ from core.verified_runs.pyfunctions import (
     UNREADABLE_SOURCE,
     ChangeSet,
     FunctionInfo,
+    decode_source,
     extract_functions,
 )
 
@@ -90,10 +92,16 @@ class Registry:
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        """A connection that commits (or rolls back) and is then closed; ``with sqlite3.connect()`` alone never closes."""
         conn = sqlite3.connect(self.path)
         conn.row_factory = sqlite3.Row
-        return conn
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     def indexed_commit(self) -> str | None:
         with self._connect() as conn:
@@ -113,7 +121,7 @@ class Registry:
         for rel in names:
             if not rel.endswith(".py") or rel.startswith(skip):
                 continue
-            source = _git_bytes(repo, "show", f"{sha}:{rel}").decode("utf-8", errors="replace")
+            source = decode_source(_git_bytes(repo, "show", f"{sha}:{rel}"))
             try:
                 found = extract_functions(source, rel)
             except UNREADABLE_SOURCE:
@@ -270,11 +278,14 @@ def check_duplicates(
     justifications: dict[str, dict[str, str]] | None = None,
     overrides: dict[str, OwnerApproval] | None = None,
     approvals: OwnerApprovals | None = None,
+    expected_commit: str | None = None,
 ) -> DuplicateReport:
     """Look up each added or behavior-changed function and decide whether every flag is resolved.
 
     ``justifications`` maps a function key to {candidate key: reason}. ``overrides`` maps a function key to the owner's
-    approval of it; ``approvals`` is what checks them.
+    approval of it; ``approvals`` is what checks them. ``expected_commit`` is the commit the registry must have been
+    built from (the run's base): the registry file is shared by every run, so another run that rebuilt it from a
+    different repository or commit would otherwise be searched as if it were this one.
     """
     indexed = registry.indexed_commit()
     if indexed is None:
@@ -282,6 +293,15 @@ def check_duplicates(
             "UNVERIFIED",
             None,
             detail="the duplicate registry has not been built from any commit, so nothing was searched",
+        )
+    if expected_commit is not None and indexed != expected_commit:
+        return DuplicateReport(
+            "UNVERIFIED",
+            indexed,
+            detail=(
+                f"the duplicate registry holds commit {indexed[:12]}, not this run's base {expected_commit[:12]} "
+                "(another run rebuilt the shared registry), so nothing was searched"
+            ),
         )
     gone = {r.key for r in changes.removed} | {r.before.key for r in changes.renamed}
     subjects = [*changes.added, *[c.after for c in changes.changed if not c.docs_only]]

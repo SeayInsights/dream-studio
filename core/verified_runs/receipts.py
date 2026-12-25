@@ -7,8 +7,12 @@ import hmac
 import json
 import os
 import re
+import time
 from pathlib import Path
 
+_KEY_BYTES = 32
+_KEY_WAITS = 40  # how many times a creator waits for another issuer that is writing the key, ...
+_KEY_WAIT_S = 0.05  # ... and for how long each time: two seconds in all
 _SHA40 = re.compile(r"^[a-f0-9]{40}$")
 _SHA64 = re.compile(r"^[a-f0-9]{64}$")
 _KINDS = frozenset({"real_run", "ai_review"})
@@ -26,28 +30,50 @@ class ProtectedReceipts:
         self.owner_home = owner_home
         self.key_path = owner_home / "receipt-key-v1"
 
-    def _key(self, *, create: bool) -> bytes | None:
-        if create:
-            self.owner_home.mkdir(mode=0o700, parents=True, exist_ok=True)
-            try:
-                fd = os.open(self.key_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            except FileExistsError:
-                fd = None
-            if fd is not None:
-                try:
-                    with os.fdopen(fd, "wb") as stream:
-                        stream.write(os.urandom(32))
-                        stream.flush()
-                        os.fsync(stream.fileno())
-                except BaseException:
-                    self.key_path.unlink(missing_ok=True)
-                    raise
+    def _read(self) -> bytes | None:
         try:
             key = self.key_path.read_bytes()
         except OSError:
             # An unavailable key cannot issue or validate a receipt.
             return None
-        return key if len(key) == 32 else None
+        return key if len(key) == _KEY_BYTES else None
+
+    def _write(self, path: Path, *, exclusive: bool) -> None:
+        flags = os.O_CREAT | os.O_WRONLY | (os.O_EXCL if exclusive else os.O_TRUNC)
+        fd = os.open(path, flags, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(os.urandom(_KEY_BYTES))
+                stream.flush()
+                os.fsync(stream.fileno())
+        except BaseException:
+            path.unlink(missing_ok=True)
+            raise
+
+    def _ensure_key(self) -> None:
+        """Make sure a whole key is on disk.
+
+        Whoever creates the file writes it a moment later, so another issuer can find it empty. It waits for the
+        writer instead of reading an empty file as a broken key, and a key that stays short (a writer that died, a
+        truncated file) is replaced as ``OwnerApprovals`` replaces a short key: it is no key, and it would never mend.
+        """
+        self.owner_home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for _ in range(_KEY_WAITS):
+            if self._read() is not None:
+                return
+            try:
+                self._write(self.key_path, exclusive=True)
+                return
+            except FileExistsError:
+                time.sleep(_KEY_WAIT_S)
+        staging = self.key_path.with_name(f"{self.key_path.name}.{os.getpid()}.tmp")
+        self._write(staging, exclusive=False)
+        os.replace(staging, self.key_path)
+
+    def _key(self, *, create: bool) -> bytes | None:
+        if create:
+            self._ensure_key()
+        return self._read()
 
     @staticmethod
     def _fields(

@@ -491,8 +491,13 @@ def test_a_rewritten_record_is_shown_and_listed_and_its_pending_listing_given_wi
     """F4: a changed_files that was a list of strings or a number raised TypeError out of show and list."""
     home, _ = _passing_run(tmp_path)
     _rewrite(home, "r1", REWRITES[name])
+    capsys.readouterr()
     cmd.dispatch(parse("show", "r1", "--runs-home", str(home)))
+    shown = capsys.readouterr().out
     cmd.dispatch(parse("list", "--runs-home", str(home)))
+    listed = capsys.readouterr().out
+    assert shown.startswith("RUN ") and "record:" in shown  # a rendered run, not a traceback
+    assert "r1" in listed
     try:
         pending_exceptions(home, "r1")
         why_nothing_to_waive(home, "r1")
