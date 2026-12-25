@@ -442,9 +442,9 @@ class ClaudeCodeInstaller(InstallerBase):
             )
         )
 
-        # 6a. NO WORKFLOW PROJECTION. The workflow registry reads
-        # canonical/workflows/; the gate runner reads canonical/policies/pre-push.yaml.
-        # Nothing in the codebase has ever read the installed workflow copy.
+        # 6a. NO WORKFLOW PROJECTION. The optional catalog owns authored templates;
+        # Studio's gate runner reads canonical/policies/pre-push.yaml. Nothing in
+        # the codebase has ever read the installed workflow copy.
         #
         # So this step wrote 24 YAMLs (~230 KB) that were never opened -- and then the
         # copy went stale against canonical, which is the drift the CHANGELOG records as

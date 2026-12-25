@@ -554,20 +554,17 @@ def test_a_rule_cannot_be_both_held_up_and_not(tmp_path):
 
 
 # --------------------------------------------------------------------------
-# The five the cull left behind are declared, not quietly dropped
+# The four Studio rules the cull left behind are declared, not quietly dropped
 # --------------------------------------------------------------------------
 
 
 def test_the_rules_the_cull_left_unenforced_say_so_in_writing():
-    """3b2dc373 and 67ba10e removed the gates holding these up. The statements are kept
-    because the concerns are real; what changed is that the register no longer claims
-    something enforces them."""
+    """The remaining Studio declarations name the gate removals honestly."""
     declared = {d["rule"] for d in audit()["declared"]}
     assert declared == {
         "the-unclassified-pile-may-only-shrink",
         "a-decided-question-has-one-supported-read",
         "a-gate-does-not-get-slower-as-it-is-adopted",
-        "a-workflow-node-states-how-it-is-verified",
         "a-completion-check-names-its-subject",
     }
 
