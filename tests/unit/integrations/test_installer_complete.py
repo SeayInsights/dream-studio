@@ -496,7 +496,7 @@ def test_the_installer_does_not_project_workflows(config_root, canonical_root, d
     """canonical/workflows/ is the source AND the only reader.
 
     control.execution.workflow.registry resolves _DEFAULT_DIR to canonical, and
-    core.gates.pre_push reads canonical/workflows/pre-push.yaml directly. Nothing
+    core.gates.pre_push reads canonical/policies/pre-push.yaml directly. Nothing
     has ever read the installed copy -- so the install step wrote 24 YAMLs
     (~230 KB) that were never opened, and then went stale against canonical. The
     CHANGELOG records that drift shipping a bug: two gates present in one file

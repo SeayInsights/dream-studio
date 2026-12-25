@@ -171,7 +171,7 @@ def test_the_gate_is_registered_in_the_pre_push_manifest():
     import yaml
 
     manifest = yaml.safe_load(
-        (REPO_ROOT / "canonical" / "workflows" / "pre-push.yaml").read_text(encoding="utf-8")
+        (REPO_ROOT / "canonical" / "policies" / "pre-push.yaml").read_text(encoding="utf-8")
     )
     gates = manifest["gates"] if isinstance(manifest, dict) else manifest
     entry = next((g for g in gates if g.get("id") == "instruction-commands"), None)
