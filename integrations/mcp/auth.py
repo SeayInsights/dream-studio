@@ -141,7 +141,7 @@ def _write_doc(doc: dict[str, Any], dream_studio_home: Path | None = None) -> No
 
 
 def _credential_hash(token: str) -> str:
-    return sha256(token.encode("utf-8")).hexdigest()
+    return sha256(token.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def _now_iso() -> str:
@@ -277,6 +277,18 @@ def rotate_client(name: str, dream_studio_home: Path | None = None) -> str:
 # --------------------------------------------------------------------------------
 
 
+def _same(presented: str, stored: str) -> bool:
+    """Constant-time equality of two strings.
+
+    As bytes: ``compare_digest`` refuses a ``str`` with a character outside ASCII, and a caller chooses what it
+    sends (and a file that is not trusted holds what it is compared with), so that was an unhandled exception, an
+    HTTP 500, where the answer is "not the token".
+    """
+    return secrets.compare_digest(
+        presented.encode("utf-8", "surrogatepass"), stored.encode("utf-8", "surrogatepass")
+    )
+
+
 def authenticate(
     header_value: str | None, *, dream_studio_home: Path | None = None
 ) -> Identity | None:
@@ -290,11 +302,11 @@ def authenticate(
         return None
     doc = _read_doc(dream_studio_home)
     root = doc.get("token")
-    if isinstance(root, str) and root and secrets.compare_digest(presented, root):
+    if isinstance(root, str) and root and _same(presented, root):
         return Identity(name="operator", capabilities=None)
     presented_hash = _credential_hash(presented)
     for name, record in doc["clients"].items():
         stored_hash = record.get("token_hash")
-        if isinstance(stored_hash, str) and secrets.compare_digest(presented_hash, stored_hash):
+        if isinstance(stored_hash, str) and _same(presented_hash, stored_hash):
             return Identity(name=name, capabilities=frozenset(record.get("capabilities", ())))
     return None
