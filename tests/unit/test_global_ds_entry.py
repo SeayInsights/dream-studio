@@ -178,8 +178,8 @@ def _minimal_sqlite(tmp_path: Path) -> Path:
     return db_path
 
 
-def test_doctor_checks_dispatcher_hooks_installed(tmp_path):
-    """Doctor output includes dispatcher_hooks_installed key."""
+def test_doctor_reports_studio_hook_absence(tmp_path):
+    """Doctor reports whether the old Studio hook registrations remain."""
     _minimal_sqlite(tmp_path)
     ds_home = tmp_path
 
@@ -199,8 +199,8 @@ def test_doctor_checks_dispatcher_hooks_installed(tmp_path):
         with patch("interfaces.cli.ds.Path.home", return_value=tmp_path / "claude"):
             result = _doctor_status(source_root=REPO_ROOT_9C, dream_studio_home=ds_home)
 
-    assert "dispatcher_hooks_installed" in result["checks"]
-    assert isinstance(result["checks"]["dispatcher_hooks_installed"], bool)
+    assert "studio_hooks_absent" in result["checks"]
+    assert isinstance(result["checks"]["studio_hooks_absent"], bool)
 
 
 def test_doctor_checks_skills_installed(tmp_path):
@@ -282,32 +282,6 @@ def test_doctor_checks_version_current(tmp_path):
     assert "installed" in vc
     assert "current" in vc
     assert isinstance(vc["current"], bool)
-
-
-def test_doctor_status_is_fail_when_dispatcher_hooks_not_installed(tmp_path):
-    """Doctor status must be 'fail' when dispatcher_hooks_installed is False."""
-    _minimal_sqlite(tmp_path)
-    _doctor_status = _get_doctor_status()
-
-    from interfaces.cli.commands.system import _check_dispatcher_hooks, _check_version_current
-
-    with patch("interfaces.cli.ds.resolve_installed_runtime_paths") as mock_rip:
-        mock_rt = MagicMock()
-        mock_rt.source_root = REPO_ROOT_9C
-        mock_rt.dream_studio_home = tmp_path
-        mock_rt.sqlite_path = tmp_path / "state" / "studio.db"
-        mock_rip.return_value = mock_rt
-        with patch("interfaces.cli.ds.Path.home", return_value=tmp_path / "claude"):
-            with patch(
-                "interfaces.cli.commands.system._check_dispatcher_hooks", return_value=False
-            ):
-                with patch(
-                    "interfaces.cli.commands.system._check_version_current",
-                    return_value={"repo": "2026-05-17", "installed": "2026-05-17", "current": True},
-                ):
-                    result = _doctor_status(source_root=REPO_ROOT_9C, dream_studio_home=tmp_path)
-
-    assert result["status"] == "fail"
 
 
 def test_doctor_status_is_fail_when_failed_events_nonzero(tmp_path):

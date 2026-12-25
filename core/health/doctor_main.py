@@ -114,7 +114,7 @@ def run_doctor_checks(
     )
     claude_dir = claude_config_root()
 
-    dispatcher_ok = _check_dispatcher_hooks(claude_dir)
+    studio_hook_present = _check_dispatcher_hooks(claude_dir)
     skills_info = _check_skills_installed(claude_dir, source_root=source_root)
     agents_info = _check_agents_installed(claude_dir, source_root)
     failed_info = _check_failed_events(paths.dream_studio_home)
@@ -206,7 +206,7 @@ def run_doctor_checks(
 
     core_pass = validation["ready"]
     critical_fail = (
-        not dispatcher_ok
+        studio_hook_present
         or skills_info["missing"]
         or failed_info["count"] >= 6
         or version_info["current"] is False
@@ -231,7 +231,7 @@ def run_doctor_checks(
     fix_actions: list[str] = []
     if fix:
         if (
-            not dispatcher_ok
+            studio_hook_present
             or skills_info["missing"]
             or agents_info["missing"]
             or hook_freshness_info["stale"]
@@ -303,7 +303,7 @@ def run_doctor_checks(
             "schema_version_known": validation["schema_version"] is not None,
             "module_profiles_valid": not validation["module_profile_errors"],
             "doctor_runs_read_only": not (fix or record_counts),
-            "dispatcher_hooks_installed": dispatcher_ok,
+            "studio_hooks_absent": not studio_hook_present,
             "skills_installed": skills_info,
             "agents_installed": agents_info,
             "failed_events": failed_info,

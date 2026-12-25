@@ -1,41 +1,77 @@
-"""Reinstalling after `ds uninstall --execute` wires the hooks again.
-
-The executor treated a file as unchanged when the manifest's recorded hash equalled the
-new content's hash, without looking at the file: uninstall had removed the hooks from
-settings.json, the recorded hash still matched, and the reinstall wrote nothing.
-"""
+"""An adapter reinstall retires former Studio files without taking catalog ownership."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from core.installed_productization_uninstall import _deregister_claude_hooks
 from integrations.installer.claude_code import ClaudeCodeInstaller
 from integrations.manifest import compute_hash, write_manifest
 
 
-def _ds_commands(settings: Path) -> list[str]:
+def _commands(settings: Path) -> list[str]:
     data = json.loads(settings.read_text(encoding="utf-8"))
     return [h["command"] for es in data.get("hooks", {}).values() for e in es for h in e["hooks"]]
 
 
-def test_reinstall_after_uninstall_rewires_the_hooks(tmp_path, monkeypatch):
+def test_reinstall_removes_studio_hooks_and_preserves_foreign_hook(tmp_path, monkeypatch):
     home, root = tmp_path / "home", tmp_path / "root"
     (home / "state").mkdir(parents=True)
     root.mkdir()
     monkeypatch.setenv("DREAM_STUDIO_HOME", str(home))
     monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(home / "state" / "studio.db"))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(root))
-    (root / "settings.json").write_text(json.dumps({"theme": "dark"}), encoding="utf-8")
+    studio = "python -I -X utf8 -m runtime.dispatch.hooks Stop"
+    foreign = "python -m operator_tool Stop"
+    settings = {
+        "theme": "dark",
+        "hooks": {"Stop": [{"hooks": [{"command": studio}, {"command": foreign}]}]},
+    }
+    (root / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
 
     ClaudeCodeInstaller(root, "user", ds_home=home, hook_mode="module").install("execute")
-    assert _ds_commands(root / "settings.json")
-    _deregister_claude_hooks(root / "settings.json")
-    assert not _ds_commands(root / "settings.json")
+    assert _commands(root / "settings.json") == [foreign]
 
     ClaudeCodeInstaller(root, "user", ds_home=home, hook_mode="module").install("execute")
-    assert _ds_commands(root / "settings.json"), "the reinstall left settings.json with no hooks"
+    assert _commands(root / "settings.json") == [foreign]
+    assert json.loads((root / "settings.json").read_text(encoding="utf-8"))["theme"] == "dark"
+
+
+def test_reinstall_retires_only_unchanged_manifest_owned_git_hook(tmp_path, monkeypatch):
+    home, root, repo = tmp_path / "home", tmp_path / "root", tmp_path / "repo"
+    root.mkdir()
+    hooks = repo / ".git" / "hooks"
+    hooks.mkdir(parents=True)
+    monkeypatch.setenv("DREAM_STUDIO_HOME", str(home))
+    hook = hooks / "pre-push"
+    hook.write_text("old Studio hook\n", encoding="utf-8")
+    write_manifest(
+        "claude_code",
+        {
+            "files": [
+                {
+                    "path": str(hook),
+                    "operation": "create",
+                    "content_hash": compute_hash(hook.read_bytes()),
+                }
+            ]
+        },
+        home,
+        root,
+    )
+
+    result = ClaudeCodeInstaller(
+        root, "user", ds_home=home, git_repo_root=repo, hook_mode="module"
+    ).install("execute")
+    assert not hook.exists()
+    deleted = next(row for row in result["files_written"] if row["path"] == str(hook))
+    assert Path(deleted["backup_path"]).read_text(encoding="utf-8") == "old Studio hook\n"
+
+    hook.write_text("operator hook\n", encoding="utf-8")
+    ClaudeCodeInstaller(root, "user", ds_home=home, git_repo_root=repo, hook_mode="module").install(
+        "execute"
+    )
+    assert hook.read_text(encoding="utf-8") == "operator hook\n"
 
 
 def test_catalog_skill_edited_on_disk_is_not_rewritten_by_studio(tmp_path, monkeypatch):
