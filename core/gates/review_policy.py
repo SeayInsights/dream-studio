@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import fnmatch
+import logging
 import re
 from pathlib import Path
 from typing import Any
@@ -27,41 +28,66 @@ METHODS = frozenset(
         "verify_cited_records",
     }
 )
+_LOG = logging.getLogger(__name__)
 
 
 def load_checks(path: Path = POLICY) -> list[dict[str, Any]]:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    checks = data.get("checks") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
+        raise ValueError(f"unsupported review policy version: {path}")
+    checks = data.get("checks")
     if not isinstance(checks, list) or not checks:
         raise ValueError(f"review policy has no checks: {path}")
+    if any(not isinstance(check, dict) for check in checks):
+        raise ValueError(f"review policy has a non-mapping check: {path}")
     ids = [check.get("id") for check in checks]
-    if len(ids) != len(set(ids)) or any(not isinstance(value, str) for value in ids):
+    if any(not isinstance(value, str) or not value for value in ids) or len(ids) != len(set(ids)):
         raise ValueError(f"review policy has duplicate or invalid check ids: {path}")
     for check in checks:
-        if not check.get("question") or not any(
-            key in check for key in ("detector", "eval", "judgment")
+        if (
+            not isinstance(check.get("question"), str)
+            or not check["question"].strip()
+            or not any(key in check for key in ("detector", "eval", "judgment"))
         ):
             raise ValueError(f"review check has no question or method: {check.get('id')}")
+        scopes = check.get("scope", [])
+        if not isinstance(scopes, list) or any(
+            not isinstance(scope, str) or not scope for scope in scopes
+        ):
+            raise ValueError(f"review check has invalid scope: {check.get('id')}")
         methods = check.get("method_requirements") or []
-        if not isinstance(methods, list) or set(methods) - METHODS:
+        if not isinstance(methods, list) or any(
+            not isinstance(method, str) or method not in METHODS for method in methods
+        ):
             raise ValueError(f"review check has unknown method requirement: {check.get('id')}")
     return checks
 
 
 def changed_paths(diff: str) -> set[str]:
+    """Include both sides of renames; any malformed header widens to all checks."""
     paths: set[str] = set()
-    for match in _DIFF_PATH.finditer(diff):
-        quoted, plain = match.group(3), match.group(4)
-        if quoted is None:
-            paths.add(plain)
+    for line in diff.splitlines():
+        if not line.startswith("diff"):
             continue
-        try:
-            # Git uses C-style quoting when a path contains spaces or escapes.
-            decoded = ast.literal_eval('"' + quoted + '"')
-            paths.add(decoded.encode("latin-1").decode("utf-8") if "\\" in quoted else decoded)
-        except (SyntaxError, ValueError, UnicodeError):
-            # Unknown quoting must widen the selection, never silently omit a path.
+        match = _DIFF_PATH.fullmatch(line)
+        if match is None:
+            _LOG.warning("malformed diff header; selecting the full review policy")
             return set()
+        for quoted, plain in ((match.group(1), match.group(2)), (match.group(3), match.group(4))):
+            if quoted is None:
+                decoded = plain
+            else:
+                try:
+                    # Git uses C-style quoting when a path contains spaces or escapes.
+                    value = ast.literal_eval('"' + quoted + '"')
+                    decoded = value.encode("latin-1").decode("utf-8") if "\\" in quoted else value
+                except (SyntaxError, ValueError, UnicodeError):
+                    _LOG.warning("unparseable diff path; selecting the full review policy")
+                    return set()
+            if not decoded:
+                _LOG.warning("empty diff path; selecting the full review policy")
+                return set()
+            paths.add(decoded)
     return paths
 
 
@@ -88,7 +114,11 @@ def select_checks_for_paths(
                 p == prefix or p.startswith(prefix + "/") for p in paths
             ):
                 return True
-            if any(fnmatch.fnmatchcase(p, pattern) for p in paths):
+            if any(
+                fnmatch.fnmatchcase(p, pattern)
+                or (pattern.startswith("**/") and fnmatch.fnmatchcase(p, pattern[3:]))
+                for p in paths
+            ):
                 return True
         return False
 
@@ -217,7 +247,7 @@ def main() -> int:
                     raise ValueError(f"{check['id']}: detector has no main()")
             if check.get("judgment") and not check.get("why"):
                 raise ValueError(f"{check['id']}: judgment needs a reason")
-    except (OSError, ValueError, ImportError) as exc:
+    except (OSError, ValueError, ImportError, yaml.YAMLError) as exc:
         print(f"review-policy: BLOCKED -- {exc}")
         return 1
     print(f"review-policy: {len(checks)} checks are declared and resolvable")

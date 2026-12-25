@@ -1,5 +1,7 @@
 """The harness asks each applicable review question without reviewer seats."""
 
+import pytest
+
 from core.gates.review_policy import (
     answer_failures,
     load_checks,
@@ -43,6 +45,44 @@ def test_quoted_diff_path_selects_scoped_checks():
             {"core/gates/x.py", "docs/design notes/plan.md"}, checks=checks
         )
     } == {"plain", "quoted"}
+
+
+def test_rename_selects_checks_for_source_and_destination():
+    checks = [
+        {"id": "old", "scope": ["core/gates/**"]},
+        {"id": "new", "scope": ["docs/**"]},
+    ]
+    selected = select_checks("diff --git a/core/gates/old.py b/docs/new.py\n", checks=checks)
+    assert {check["id"] for check in selected} == {"old", "new"}
+
+
+def test_recursive_python_scope_includes_root_file():
+    checks = [{"id": "python", "scope": ["**/*.py"]}]
+    assert select_checks("diff --git a/main.py b/main.py\n", checks=checks) == checks
+
+
+def test_truncated_diff_header_widens_selection_and_logs(caplog):
+    checks = [
+        {"id": "first", "scope": ["core/**"]},
+        {"id": "second", "scope": ["docs/**"]},
+    ]
+    diff = "diff --git a/core/a.py b/core/a.py\ndiff --gi"
+    assert select_checks(diff, checks=checks) == checks
+    assert "malformed diff header" in caplog.text
+
+
+def test_unknown_policy_version_is_rejected(tmp_path):
+    policy = tmp_path / "checks.yaml"
+    policy.write_text("version: 2\nchecks:\n- id: one\n  question: Why?\n  judgment: true\n")
+    with pytest.raises(ValueError, match="unsupported review policy version"):
+        load_checks(policy)
+
+
+def test_non_mapping_check_blocks_cleanly(tmp_path):
+    policy = tmp_path / "checks.yaml"
+    policy.write_text("version: 1\nchecks:\n- null\n")
+    with pytest.raises(ValueError, match="non-mapping check"):
+        load_checks(policy)
 
 
 def test_a_missing_or_unevidenced_answer_blocks_the_review():
@@ -112,3 +152,12 @@ def test_prompt_names_each_selected_question_and_required_method():
 def test_validator_resolves_all_declared_checks(capsys):
     assert main() == 0
     assert "31 checks are declared and resolvable" in capsys.readouterr().out
+
+
+def test_missing_policy_blocks(monkeypatch, capsys):
+    monkeypatch.setattr(
+        "core.gates.review_policy.load_checks",
+        lambda: (_ for _ in ()).throw(FileNotFoundError("missing policy")),
+    )
+    assert main() == 1
+    assert "review-policy: BLOCKED" in capsys.readouterr().out
