@@ -276,15 +276,9 @@ def run_verified_task(
     """Run one task. ``home`` holds the runs (clones) and records; it must not be inside ``target_repo``."""
     run_id = run_id or uuid.uuid4().hex[:12]
     home = Path(home)
-    if spec.checks or spec.require_contracts:
-        # Check the selected boundary before starting a paid provider attempt.
+    if (spec.checks or spec.require_contracts) and spec.check_backend == "docker":
         try:
-            if spec.check_backend == "docker":
-                preflight_isolation(spec.check_image)
-            else:
-                preflight_isolation(
-                    spec.check_image, backend=spec.check_backend, wsl_distro=spec.wsl_distro
-                )
+            preflight_isolation(spec.check_image)
         except IsolationUnavailable as exc:
             raise IsolationError(
                 f"no attempt was started: the checks cannot run behind the required boundary ({exc})"
@@ -292,6 +286,23 @@ def run_verified_task(
     workspace = create_run_workspace(
         target_repo, home / "runs", run_id, target_branch=spec.target_branch
     )
+    if (spec.checks or spec.require_contracts) and spec.check_backend != "docker":
+        # Check the selected boundary before starting a paid provider attempt.
+        try:
+            preflight_isolation(
+                spec.check_image,
+                backend=spec.check_backend,
+                wsl_distro=spec.wsl_distro,
+                source=workspace.path,
+                checks=[(check.argv, check.timeout_s) for check in spec.checks],
+            )
+        except Exception as exc:
+            remove_workspace(workspace)
+            if isinstance(exc, IsolationUnavailable):
+                raise IsolationError(
+                    f"no attempt was started: the checks cannot run behind the required boundary ({exc})"
+                ) from exc
+            raise
     if spec.checks or spec.require_contracts:
         links = links_in(workspace.path)
         if links:

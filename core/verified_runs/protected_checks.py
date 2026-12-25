@@ -24,6 +24,13 @@ from core.verified_runs.proc import BoundedRun, run_bounded
 DEFAULT_IMAGE = "dream-studio/verified-check:py312-v1"
 _CONTAINER_ID = re.compile(r"^[a-f0-9]{12,64}$")
 _IMAGE_ID = re.compile(r"^sha256:[a-f0-9]{64}$")
+_MISSING_TEST_DEPENDENCY = re.compile(
+    r"(?:ModuleNotFoundError|ImportError): No module named|cannot open shared object file"
+)
+_MISSING_CHECK_COMMAND = re.compile(
+    r"(?:^|\n)bwrap: execvp [^\n]+: No such file or directory"
+    r"|(?:^|\n)/usr/bin/python3: No module named [^\n]+"
+)
 _LOG = logging.getLogger(__name__)
 
 
@@ -127,7 +134,12 @@ def _ensure_image(image: str) -> None:
 
 
 def preflight_isolation(
-    image: str = DEFAULT_IMAGE, *, backend: str = "docker", wsl_distro: str = "Ubuntu"
+    image: str = DEFAULT_IMAGE,
+    *,
+    backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
+    source: Path | None = None,
+    checks: Sequence[tuple[Sequence[str], float]] = (),
 ) -> None:
     """Raise ``IsolationUnavailable`` unless the selected check boundary can run.
 
@@ -142,12 +154,51 @@ def preflight_isolation(
         with tempfile.TemporaryDirectory(prefix="studio-wsl-preflight-") as temp:
             result = run_isolated_wsl(
                 Path(temp),
-                ("python", "-m", "pytest", "--version"),
+                ("python", "-c", "import pytest, hypothesis"),
                 distro=wsl_distro,
                 timeout_s=30,
             )
         if result.timed_out or result.exit_code != 0:
-            raise IsolationUnavailable("WSL check runtime cannot run pytest inside the boundary")
+            raise IsolationUnavailable(
+                "WSL check runtime cannot import pytest and Hypothesis inside the boundary"
+            )
+        if source is not None:
+            collected = run_isolated_wsl(
+                source,
+                ("python", "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"),
+                distro=wsl_distro,
+                timeout_s=60,
+            )
+            if collected.timed_out or collected.exit_code in {3, 4}:
+                raise IsolationUnavailable(
+                    "WSL project test collection failed before the provider starts"
+                )
+            if collected.exit_code not in {0, 5} and _MISSING_TEST_DEPENDENCY.search(
+                collected.output_tail
+            ):
+                raise IsolationUnavailable(
+                    "WSL project tests need a missing Linux dependency before the provider starts"
+                )
+            for argv, timeout_s in checks:
+                baseline = run_isolated_wsl(
+                    source,
+                    argv,
+                    distro=wsl_distro,
+                    timeout_s=timeout_s,
+                    max_output=16000,
+                )
+                if baseline.timed_out or baseline.exit_code is None:
+                    raise IsolationUnavailable(
+                        "WSL selected check did not finish before the provider starts"
+                    )
+                if _MISSING_CHECK_COMMAND.search(baseline.output_tail):
+                    raise IsolationUnavailable(
+                        "WSL selected check command is unavailable before the provider starts"
+                    )
+                if _MISSING_TEST_DEPENDENCY.search(baseline.output_tail):
+                    raise IsolationUnavailable(
+                        "WSL selected check needs a missing Linux dependency before the provider starts"
+                    )
         return
     if backend != "docker":
         raise IsolationUnavailable(f"unsupported check backend: {backend}")

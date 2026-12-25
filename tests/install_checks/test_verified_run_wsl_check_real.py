@@ -11,9 +11,11 @@ import pytest
 
 from core.verified_runs.check_runner import pytest_argv, run_check
 from core.verified_runs.contract import Contract, Property
+from core.verified_runs.isolation import IsolationError
 from core.verified_runs.mutation import measure_effectiveness
 from core.verified_runs.property_checks import run_properties
-from core.verified_runs.protected_checks import preflight_isolation
+from core.verified_runs.protected_checks import IsolationUnavailable, preflight_isolation
+from core.verified_runs.session import CheckSpec, TaskSpec, run_verified_task
 from core.verified_runs.wsl_boundary import BOUNDARY_PROBE
 from core.verified_runs.wsl_checks import (
     _MEMORY_LIMIT,
@@ -175,6 +177,116 @@ def test_named_check_records_wsl_isolation(tmp_path: Path) -> None:
         check_backend="wsl",
     )
     assert result["passed"] is True and result["isolation"] == "wsl-bwrap-no-network"
+
+
+def test_preflight_rejects_missing_project_test_dependency(tmp_path: Path) -> None:
+    source = tmp_path / "repo"
+    source.mkdir()
+    (source / "test_dependency.py").write_text(
+        "import definitely_missing_studio_test_dependency\n", encoding="utf-8"
+    )
+    with pytest.raises(IsolationUnavailable, match="missing Linux dependency"):
+        preflight_isolation(backend="wsl", wsl_distro="Ubuntu", source=source)
+
+
+@pytest.mark.parametrize(
+    "broken_test",
+    ["def test_broken(:\n", "from collections import definitely_missing_symbol\n"],
+)
+def test_preflight_allows_project_test_error_for_provider_repair(
+    tmp_path: Path, broken_test: str
+) -> None:
+    source = tmp_path / "repo"
+    source.mkdir()
+    (source / "test_broken.py").write_text(broken_test, encoding="utf-8")
+    check = (("python", "-m", "pytest", "-q", "test_broken.py"), 30.0)
+    preflight_isolation(backend="wsl", wsl_distro="Ubuntu", source=source, checks=[check])
+
+
+def test_preflight_collects_existing_project_tests(tmp_path: Path) -> None:
+    source = tmp_path / "repo"
+    source.mkdir()
+    (source / "test_ready.py").write_text("def test_ready():\n    assert True\n", encoding="utf-8")
+    preflight_isolation(backend="wsl", wsl_distro="Ubuntu", source=source)
+
+
+def test_preflight_rejects_dependency_imported_by_selected_test(tmp_path: Path) -> None:
+    source = tmp_path / "repo"
+    source.mkdir()
+    (source / "test_runtime.py").write_text(
+        "def test_runtime():\n    import definitely_missing_studio_test_dependency\n",
+        encoding="utf-8",
+    )
+    check = (("python", "-m", "pytest", "-q", "test_runtime.py"), 30.0)
+    with pytest.raises(IsolationUnavailable, match="selected check needs a missing"):
+        preflight_isolation(backend="wsl", source=source, checks=[check])
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("definitely_missing_studio_check_command",),
+        ("python", "-m", "definitely_missing_studio_check_module"),
+    ],
+)
+def test_preflight_rejects_missing_selected_command(tmp_path: Path, argv: tuple[str, ...]) -> None:
+    source = tmp_path / "repo"
+    source.mkdir()
+    with pytest.raises(IsolationUnavailable, match="check command is unavailable"):
+        preflight_isolation(backend="wsl", source=source, checks=[(argv, 15.0)])
+
+
+def test_preflight_allows_selected_test_that_needs_code_repair(tmp_path: Path) -> None:
+    source = tmp_path / "repo"
+    source.mkdir()
+    (source / "test_runtime.py").write_text(
+        "def test_runtime():\n    assert False\n", encoding="utf-8"
+    )
+    check = (("python", "-m", "pytest", "-q", "test_runtime.py"), 30.0)
+    preflight_isolation(backend="wsl", source=source, checks=[check])
+
+
+def test_live_preflight_uses_clean_clone_before_provider(tmp_path: Path) -> None:
+    source = tmp_path / "repo"
+    source.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=source, check=True)
+    (source / "test_dependency.py").write_text(
+        "def test_dependency():\n    import definitely_missing_studio_test_dependency\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "test_dependency.py"], cwd=source, check=True)
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-qm",
+            "base",
+        ],
+        cwd=source,
+        check=True,
+    )
+    (source / ".env").write_text("operator-secret-sentinel", encoding="utf-8")
+
+    class ForbiddenProvider:
+        def run(self, *args, **kwargs):
+            raise AssertionError("provider started before WSL dependency preflight")
+
+    spec = TaskSpec(
+        "fix test dependency",
+        checks=[CheckSpec("dependency", tuple(pytest_argv("test_dependency.py")))],
+        check_backend="wsl",
+    )
+    with pytest.raises(IsolationError, match="no attempt was started") as failure:
+        run_verified_task(source, tmp_path / "home", spec, ForbiddenProvider(), run_id="r1")
+    assert "operator-secret-sentinel" not in str(failure.value)
+    assert not (tmp_path / "home" / "runs" / "r1").exists()
+    assert not (tmp_path / "home" / "records" / "r1").exists()
 
 
 def test_generated_property_and_mutation_checks_use_wsl(tmp_path: Path) -> None:

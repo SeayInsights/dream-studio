@@ -82,6 +82,11 @@ ds verified-run start --repo path/to/repo --branch main \
   and a 200% CPU quota; the run timeout also applies. A boundary probe runs before each check. If WSL, bubblewrap,
   the systemd user manager, or Linux test dependencies
   are unavailable, the check fails and the run cannot pass.
+  Before a provider starts, preflight uses the clean committed run clone to import pytest and Hypothesis, collect the
+  project's existing tests, and run selected checks in the same boundary to detect missing Linux packages. Untracked
+  files from the live checkout are absent. Existing assertion, syntax, and import errors in project code remain work
+  for the provider. A selected check whose Linux command, Python module, or test dependency is unavailable stops before
+  a provider attempt. A dependency introduced by new provider-written code can still fail a later check.
 * The exit status is 0 only for a pass. A review is printed; `--json` prints the same data.
 * The run id, the record's path, the clone's path and the **head hash** are printed. Copy the head somewhere the agent
   and the run folder cannot write (a note, a ticket). `ds verified-run show RUN --anchor <the head hash printed at the end of the run>` then detects a record

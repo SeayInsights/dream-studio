@@ -11,7 +11,8 @@ from core.verified_runs.protected_checks import IsolationUnavailable
 from core.verified_runs.wsl_checks import _bwrap, run_isolated_wsl
 
 
-def test_check_boundary_is_read_only_and_has_no_network() -> None:
+def test_check_boundary_declares_read_only_and_no_network() -> None:
+    """Live behavior is exercised by test_wsl_check_cannot_see_windows_mount_or_network."""
     args = _bwrap("/mnt/c/stage", ("python", "-c", "print(1)"))
     assert "--unshare-all" in args
     assert "--share-net" not in args
