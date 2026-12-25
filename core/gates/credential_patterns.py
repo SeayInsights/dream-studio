@@ -1,24 +1,19 @@
 """Single source of truth for credential-detection patterns (WO ed3aa5db).
 
-Three surfaces detect leaked credentials, and each used to hardcode its own regexes /
-prefixes, drifting apart in coverage and strictness:
+Credential scanners previously hardcoded their own regexes and prefixes, drifting
+apart in coverage and strictness:
 
   * ``core/gates/secret_scan.py``            — the fail-closed CI secret-scan gate (tree +
     git history). The strictest and most complete set — the authoritative one.
   * ``core/release/repo_publication_readiness.py`` — the pre-publication content scan.
     It carried a looser 4-rule subset, so it MISSED Slack/Google/Stripe/GitHub-PAT/
     aws-secret leaks and over-matched short non-secrets.
-  * ``core/skills/build/security.py``        — the fast static linter for LLM-generated
-    Python. A deliberately-loose *prefix* heuristic (a different modality): flag a literal
-    that merely starts with a known credential prefix, even short/partial ones.
 
 This module holds the patterns once so the three cannot drift:
 
   ``CREDENTIAL_PATTERNS``  — the structured, high-confidence regexes for content scanning
                              (secret_scan + repo_publication_readiness).
-  ``CREDENTIAL_PREFIXES``  — the literal prefixes those families start with, for the fast
-                             prefix heuristic (security.py). A superset of the prefixes
-                             security.py previously hardcoded — coverage only grows.
+  ``CREDENTIAL_PREFIXES``  — the literal prefixes used by heuristic scanners.
   ``SCANNER_EXCLUDED_PATH_SUBSTRINGS`` — the shared scan-exclusion policy: paths that
                              legitimately contain credential *patterns/fixtures* (this
                              module, the scanners, their tests, semgrep rules, security
@@ -50,9 +45,7 @@ CREDENTIAL_PATTERNS: dict[str, re.Pattern[str]] = {
     ),
 }
 
-# Literal prefixes the families above begin with — for the fast prefix heuristic that lints
-# LLM-generated code (core/skills/build/security.py), where even a short/partial literal is
-# worth flagging. Superset of security.py's former hardcoded list; coverage only grows.
+# Literal prefixes used by the token-shaped heuristic below.
 CREDENTIAL_PREFIXES: tuple[str, ...] = (
     "sk-",
     "sk_live_",
