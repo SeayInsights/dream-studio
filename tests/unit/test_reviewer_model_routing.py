@@ -27,8 +27,7 @@ def isolated_seat_pin_home(tmp_path, monkeypatch):
     """Seat-provider pins (core.config.seat_providers) live in config.json under
     DREAM_STUDIO_HOME -- isolated to a per-test tmp dir so setting one here cannot leak
     into this developer's real ~/.dream-studio or into another test in this session
-    (conftest.py sets DREAM_STUDIO_HOME once, session-wide). Same approach
-    test_seat_pin_installer_routing.py's isolated_ds_home fixture uses."""
+    (conftest.py sets DREAM_STUDIO_HOME once, session-wide)."""
     monkeypatch.setenv("DREAM_STUDIO_HOME", str(tmp_path / "ds-home"))
 
 
