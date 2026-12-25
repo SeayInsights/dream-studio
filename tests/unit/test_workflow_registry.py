@@ -23,6 +23,21 @@ def _write(path: Path, data: dict) -> None:
 
 
 class TestListWorkflows:
+    def test_default_is_empty_without_catalog(self, monkeypatch):
+        monkeypatch.setattr("control.execution.workflow.registry.content_root", lambda _root: None)
+        assert list_workflows() == []
+
+    def test_default_reads_attached_catalog(self, monkeypatch, tmp_path):
+        workflows = tmp_path / "canonical" / "workflows"
+        workflows.mkdir(parents=True)
+        _write(workflows / "sample.yaml", {"name": "sample", "nodes": []})
+        monkeypatch.setattr(
+            "control.execution.workflow.registry.content_root", lambda _root: tmp_path
+        )
+        result = list_workflows()
+        assert [entry["name"] for entry in result] == ["sample"]
+        assert result[0]["yaml_path"] == str(workflows / "sample.yaml")
+
     def test_entry_per_yaml(self, tmp_path):
         _write(tmp_path / "alpha.yaml", {"name": "alpha", "description": "A", "nodes": []})
         _write(tmp_path / "beta.yaml", {"name": "beta", "description": "B", "nodes": []})

@@ -3,6 +3,11 @@
 The current repository pre-push gate policy is `canonical/policies/pre-push.yaml`.
 The dated entries below describe the path used when each change was made.
 
+Authored workflow templates now live in the optional `dream-agent-skills` catalog.
+Studio's workflow registry reads that catalog when attached and returns an empty list
+otherwise. This source move does not change hook registration or handler execution;
+the pre-push policy remains a Studio harness policy.
+
 Phase 5.4A — Hook Runtime Reliability audit and classification.
 
 **2026-06-10 (WO-CONSTITUTION-GATES):** Four dependency rule gates added to `canonical/workflows/pre-push.yaml`:

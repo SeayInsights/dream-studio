@@ -296,10 +296,13 @@ def test_the_internal_description_does_not_leak_into_the_payload(db):
 def _next_iteration_command() -> str:
     """The autonomous loop's selector instructions, as an agent reads them."""
     import yaml
+    from core.config.catalog import content_root
 
-    data = yaml.safe_load(
-        Path("canonical/workflows/execute-work-orders.yaml").read_text(encoding="utf-8")
-    )
+    catalog = content_root(Path(__file__).resolve().parents[2])
+    template = catalog / "canonical/workflows/execute-work-orders.yaml" if catalog else None
+    if template is None or not template.is_file():
+        pytest.skip("execute-work-orders template is in the optional catalog")
+    data = yaml.safe_load(template.read_text(encoding="utf-8"))
     node = next(n for n in data["nodes"] if n["id"] == "next-iteration")
     return node["command"]
 

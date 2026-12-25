@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 from control.execution.workflow.runner import _SHELL_METACHARACTERS, WorkflowRunner, check_argv
+from core.config.catalog import content_root
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -223,9 +224,14 @@ def test_every_shipped_completion_check_is_runnable_as_argv():
     the guard, which is the compatibility claim, and a YAML parser is not needed to find
     them.
     """
+    catalog = content_root(REPO_ROOT)
+    workflows_dir = catalog / "canonical" / "workflows" if catalog else None
+    if workflows_dir is None or not workflows_dir.is_dir():
+        pytest.skip("workflow templates are in the optional catalog")
+
     pattern = re.compile(r"^\s*completion_check:\s*(?P<check>\S.*)$", re.MULTILINE)
     found = 0
-    for manifest in sorted((REPO_ROOT / "canonical" / "workflows").glob("*.y*ml")):
+    for manifest in sorted(workflows_dir.glob("*.y*ml")):
         text = manifest.read_text(encoding="utf-8")
         for match in pattern.finditer(text):
             raw = match.group("check").strip()

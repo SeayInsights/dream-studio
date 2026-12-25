@@ -14,7 +14,9 @@ from integrations.installer.claude_code import ClaudeCodeInstaller
 @pytest.fixture
 def canonical_root(tmp_path):
     root = tmp_path / "canonical"
-    (root / "workflows").mkdir(parents=True)
+    policy = root / "policies" / "pre-push.yaml"
+    policy.parent.mkdir(parents=True)
+    policy.write_text("gates: []\n", encoding="utf-8")
     return root
 
 
