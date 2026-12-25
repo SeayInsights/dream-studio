@@ -14,6 +14,8 @@ import pytest
 
 from core.verified_runs.providers import claude_code
 from core.verified_runs.providers.claude_code import ClaudeCodeAdapter
+from core.verified_runs.runtime_defaults import default_isolation_backend
+from core.verified_runs.session import TaskSpec
 from interfaces.cli.commands import verified_run as cmd
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -62,6 +64,21 @@ def parse(*argv: str) -> argparse.Namespace:
         if "--criterion" not in args:
             args.extend(("--criterion", "The requested change passes its named check"))
     return parser.parse_args(["verified-run", *args])
+
+
+def test_contained_runtime_defaults_follow_host_and_explicit_selection():
+    assert default_isolation_backend("nt") == "wsl"
+    assert default_isolation_backend("posix") == "docker"
+    args = parse("start", "--repo", "repo", "--request", "make a change")
+    expected = "wsl" if os.name == "nt" else "docker"
+    assert args.provider_isolation == args.check_isolation == expected
+    assert TaskSpec(request="make a change").check_backend == expected
+    assert ClaudeCodeAdapter().isolation_backend == expected
+    explicit = parse(
+        "start", "--repo", "repo", "--request", "make a change",
+        "--provider-isolation", "docker", "--check-isolation", "docker",
+    )
+    assert explicit.provider_isolation == explicit.check_isolation == "docker"
 
 
 def test_start_accepts_explicit_wsl_provider_isolation():
@@ -455,6 +472,8 @@ def run_good(tmp_path, target, monkeypatch, capsys, *flags: str):
             str(home),
             "--check",
             "unit=pytest test_x.py",
+            "--check-isolation",
+            "docker",
             "--max-attempts",
             "1",
             *flags,
@@ -509,6 +528,8 @@ def test_cli_only_consumer_sees_buggy_result_and_cannot_promote_it(
             str(home),
             "--check",
             "unit=pytest test_x.py",
+            "--check-isolation",
+            "docker",
             "--no-contracts",
             "--max-attempts",
             "1",

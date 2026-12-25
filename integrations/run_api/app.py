@@ -24,6 +24,7 @@ from core.verified_runs.isolation import IsolationError
 from core.verified_runs.marker import read_marker
 from core.verified_runs.owner import OwnerActionRefused, approve_exception, promote_recorded
 from core.verified_runs.review import build_view
+from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 from integrations.mcp import auth
 from interfaces.cli.commands.verified_run import capabilities
 
@@ -155,10 +156,10 @@ def _start_input(body: Any) -> tuple[dict[str, Any] | None, str | None]:
     image = body.get("check_image")
     if image is not None and (not isinstance(image, str) or not image.strip()):
         return None, "check_image must be a nonempty string"
-    provider_isolation = body.get("provider_isolation", "docker")
+    provider_isolation = body.get("provider_isolation", DEFAULT_ISOLATION_BACKEND)
     if not isinstance(provider_isolation, str) or provider_isolation not in {"docker", "wsl"}:
         return None, "provider_isolation must be docker or wsl"
-    check_isolation = body.get("check_isolation", "docker")
+    check_isolation = body.get("check_isolation", DEFAULT_ISOLATION_BACKEND)
     if not isinstance(check_isolation, str) or check_isolation not in {"docker", "wsl"}:
         return None, "check_isolation must be docker or wsl"
     if check_isolation == "wsl" and image is not None:
@@ -317,7 +318,7 @@ def build_app(*, dream_studio_home: Path | None = None) -> FastAPI:
             ),
             model=fields["model"],
             check_image=fields.get("check_image") or DEFAULT_IMAGE,
-            check_backend=fields.get("check_isolation", "docker"),
+            check_backend=fields.get("check_isolation", DEFAULT_ISOLATION_BACKEND),
             wsl_distro=fields.get("wsl_distro", "Ubuntu"),
         )
         try:
@@ -327,7 +328,7 @@ def build_app(*, dream_studio_home: Path | None = None) -> FastAPI:
                 run_home,
                 spec,
                 ClaudeCodeAdapter(
-                    isolation_backend=fields.get("provider_isolation", "docker"),
+                    isolation_backend=fields.get("provider_isolation", DEFAULT_ISOLATION_BACKEND),
                     wsl_distro=fields.get("wsl_distro", "Ubuntu"),
                 ),
                 registry=Registry(run_home / "registry.db"),
