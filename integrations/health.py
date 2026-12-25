@@ -25,10 +25,10 @@ class IntegrationState(str, Enum):
 
 
 def _canonical_readable(canonical_root: Path | None) -> bool:
-    """True if Studio's own workflow source is available for an integration plan."""
+    """True if Studio's harness policy source is available for an integration plan."""
     if canonical_root is None:
         return False
-    return (canonical_root / "workflows").is_dir()
+    return (canonical_root / "policies" / "pre-push.yaml").is_file()
 
 
 def _check_spool(spool_root: Path | None, tool_id: str) -> str | None:
