@@ -390,15 +390,13 @@ def _inject_routing_table(projection_content: str, routing_table: str) -> str:
     return before + "\n" + routing_table + after
 
 
-# Phase 20: CLAUDE.md no longer embeds the routing table — it imports the generated
-# universal target AGENTS.md, which is the single source of truth for routing /
-# work-order types / gate definitions. This eliminates routing/gate duplication
-# between the two adapter files.
+# CLAUDE.md imports the generated harness AGENTS.md rather than repeating its
+# work-order and gate instructions.
 _AGENTS_IMPORT_BLOCK = (
-    "Skill routing, work-order types, and gate definitions are defined once in the"
+    "Harness work-order types and gate definitions are defined once in the"
     " generated universal target. Import it here:\n\n@AGENTS.md\n\n"
-    "The installer compiles this operator projection from packs.yaml and canonical"
-    " skill sources when the integration is installed."
+    "The installer compiles this operator projection from Studio commands and"
+    " policies when the integration is installed."
 )
 
 
