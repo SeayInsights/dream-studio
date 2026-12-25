@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -173,10 +174,10 @@ def test_execute_creates_backup_for_existing_settings(config_root, canonical_roo
 
 
 def _seed_prior_manifest_with_orphan(config_root, ds_home, orphan_path):
-    """Record `orphan_path` as if a prior install wrote it, then create it on disk.
+    """Record a formerly Studio-written file now owned by the catalog.
 
-    Mirrors an operator who installed before a mode moved to a different pack: the
-    manifest remembers the file, and the file is still physically present.
+    The old Studio manifest remains, but the catalog journal names the file after
+    ownership moves. Reinstalling Studio must leave the catalog's copy alone.
     """
     from integrations.manifest import build_manifest, compute_hash, write_manifest
 
@@ -202,6 +203,18 @@ def _seed_prior_manifest_with_orphan(config_root, ds_home, orphan_path):
         ],
     )
     write_manifest("claude_code", manifest, ds_home)
+    (config_root / ".dream-catalog-claude.json").write_text(
+        json.dumps(
+            {
+                "files": {
+                    orphan_path.relative_to(config_root).as_posix(): compute_hash(
+                        "STALE PRE-MOVE CONTENT"
+                    )
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
 
 
 def test_plan_does_not_prune_catalog_skill_file(config_root, canonical_root, ds_home):
