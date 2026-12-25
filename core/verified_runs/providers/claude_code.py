@@ -14,8 +14,9 @@ other than ``default`` ends the run as ``unmediated`` before the provider can ac
 itself, so it is also a stated limit: it shows the configuration the CLI says it applied, not what a defect in the CLI
 would do. Settings files the owner or the repository carries are not read through any hook of this adapter's.
 
-The managed default runs the whole CLI in a disposable Docker filesystem. Explicit
-test executables retain the legacy host process path for protocol fixtures only.
+The managed default runs the whole CLI in WSL bubblewrap on Windows and in a
+disposable Docker filesystem elsewhere. Explicit test executables retain the
+legacy host process path for protocol fixtures only.
 """
 
 from __future__ import annotations
@@ -32,19 +33,24 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from core.verified_runs.proc import kill_tree
-from core.verified_runs.provider_container import DEFAULT_PROVIDER_IMAGE, ProviderContainer
 from core.verified_runs.protected_checks import IsolationUnavailable
+from core.verified_runs.provider_container import (
+    DEFAULT_PROVIDER_IMAGE,
+    ProviderContainer,
+)
 from core.verified_runs.providers.base import (
     DEFAULT_ALLOWED_TOOLS,
+    PROVIDER_ENV,
     Decision,
     Policy,
     ProviderEvent,
     RunOutcome,
     RunSpec,
     Usage,
-    PROVIDER_ENV,
     build_env,
 )
+from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
+from core.verified_runs.wsl_sandbox import WslProviderSandbox
 
 # A bypass flag makes a run unmediated. Matched against the caller's extra arguments.
 _FORBIDDEN_FLAGS = (
@@ -212,14 +218,30 @@ class ClaudeCodeAdapter:
         allowed_tools: Sequence[str] = DEFAULT_ALLOWED_TOOLS,
         container_image: str = DEFAULT_PROVIDER_IMAGE,
         host_fixture: bool = False,
+        isolation_backend: str = DEFAULT_ISOLATION_BACKEND,
+        wsl_distro: str = "Ubuntu",
     ):
+        if isolation_backend not in ("docker", "wsl"):
+            raise ValueError(f"unsupported provider isolation backend: {isolation_backend}")
         self.executable = tuple(executable)
         self.allowed_tools = tuple(allowed_tools)
         self.container_image = container_image
         self._fixture_process = host_fixture
+        self.isolation_backend = isolation_backend
+        self.wsl_distro = wsl_distro
 
     def matrix(self) -> dict[str, str]:
         """Per action class, as docs/verified-runs/provider-capability-map.md records it."""
+        if self.isolation_backend == "wsl":
+            return {
+                "file_write_in_workspace": "observed_and_controlled",
+                "file_write_outside_workspace": "blocked_by_wsl_bwrap_for_managed_default",
+                "shell_command": "denied_by_tool_set",
+                "network_call_by_provider_process": "wsl_network_egress_not_yet_restricted",
+                "approval": "controlled",
+                "settings_or_hooks_change_by_provider": "wsl_sandbox_private_only",
+                "token_usage": "reported_by_provider",
+            }
         return {
             "file_write_in_workspace": "observed_and_controlled",
             "file_write_outside_workspace": "blocked_by_container_for_managed_default",
@@ -295,7 +317,7 @@ class ClaudeCodeAdapter:
             outcome.stop_reason, outcome.detail = "unmediated", problem
             return outcome
 
-        container: ProviderContainer | None = None
+        container: ProviderContainer | WslProviderSandbox | None = None
         try:
             if self._fixture_process:
                 popen_kwargs: dict[str, Any] = {}
@@ -317,9 +339,17 @@ class ClaudeCodeAdapter:
                     **popen_kwargs,
                 )
             else:
-                container = ProviderContainer(spec.workspace, self.container_image, command, env)
+                container = (
+                    WslProviderSandbox(spec.workspace, command, env, self.wsl_distro)
+                    if self.isolation_backend == "wsl"
+                    else ProviderContainer(spec.workspace, self.container_image, command, env)
+                )
                 proc = container.start()
-                outcome.isolation = "docker-no-mount"
+                outcome.isolation = (
+                    "wsl-bwrap-workspace-only"
+                    if self.isolation_backend == "wsl"
+                    else "docker-no-mount"
+                )
         except (OSError, IsolationUnavailable) as exc:
             if container is not None:
                 container.finish(import_files=False)

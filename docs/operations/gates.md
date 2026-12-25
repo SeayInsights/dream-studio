@@ -1,7 +1,7 @@
 # Gate System — Two-Tier Model (AD-3)
 
 **Canonical reference for the Dream Studio gate system.**  
-Implementation: `core/gates/pre_push.py`, `canonical/workflows/pre-push.yaml`, `core/work_orders/close.py`
+Implementation: `core/gates/pre_push.py`, `canonical/policies/pre-push.yaml`, `core/work_orders/close.py`
 
 ---
 
@@ -18,7 +18,7 @@ Gates are classified into two tiers based on what they protect:
 
 ## Pre-Push Gate Registry
 
-Defined in `canonical/workflows/pre-push.yaml`. Each gate declares its `tier`.
+Defined in `canonical/policies/pre-push.yaml`. Each gate declares its `tier`.
 
 | Gate | Tier | What it checks |
 |------|------|---------------|
@@ -77,7 +77,7 @@ Use advisory gates for hygiene signals where the cost of false positives (blocki
 
 ## Adding or Reclassifying a Gate
 
-1. Add/update the entry in `canonical/workflows/pre-push.yaml` with `tier: blocking|advisory`.
+1. Add/update the entry in `canonical/policies/pre-push.yaml` with `tier: blocking|advisory`.
 2. If adding a WO-close gate: add a branch in `core/work_orders/close.py:run_gate_check()`.
 3. Update this file.
 4. Verify with a test run: a blocking gate halts on failure; an advisory gate emits `[WARN]` but overall passes.

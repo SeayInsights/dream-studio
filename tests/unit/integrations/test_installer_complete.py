@@ -496,7 +496,7 @@ def test_the_installer_does_not_project_workflows(config_root, canonical_root, d
     """canonical/workflows/ is the source AND the only reader.
 
     control.execution.workflow.registry resolves _DEFAULT_DIR to canonical, and
-    core.gates.pre_push reads canonical/workflows/pre-push.yaml directly. Nothing
+    core.gates.pre_push reads canonical/policies/pre-push.yaml directly. Nothing
     has ever read the installed copy -- so the install step wrote 24 YAMLs
     (~230 KB) that were never opened, and then went stale against canonical. The
     CHANGELOG records that drift shipping a bug: two gates present in one file
@@ -1024,25 +1024,15 @@ def test_packs_yaml_has_ds_fullstack_skill_id(routing_catalog):
     ), f"fullstack pack skill should be ds-fullstack, got {fullstack['skill']!r}"
 
 
-def test_compiled_claude_md_contains_ds_website_row(routing_catalog):
-    """Phase 20: routing lives in the generated AGENTS.md; CLAUDE.md imports it."""
+def test_compiled_claude_md_keeps_catalog_routing_out(routing_catalog):
+    """The optional catalog cannot add skill routes to Studio's guidance."""
     from integrations.compiler.claude_code import compile_pack
 
     pack = compile_pack(routing_catalog)
     agents_md = pack["files"]["AGENTS.md"]
-    assert "ds-website" in agents_md, "Generated AGENTS.md does not contain ds-website routing row"
-    assert "@AGENTS.md" in pack["files"]["CLAUDE.md"], "CLAUDE.md must import @AGENTS.md"
-
-
-def test_compiled_claude_md_contains_ds_fullstack_row(routing_catalog):
-    """Phase 20: routing lives in the generated AGENTS.md; CLAUDE.md imports it."""
-    from integrations.compiler.claude_code import compile_pack
-
-    pack = compile_pack(routing_catalog)
-    agents_md = pack["files"]["AGENTS.md"]
-    assert (
-        "ds-fullstack" in agents_md
-    ), "Generated AGENTS.md does not contain ds-fullstack routing row"
+    assert "## Work Order Types" in agents_md
+    assert "ds-website" not in agents_md
+    assert "ds-fullstack" not in agents_md
     assert "@AGENTS.md" in pack["files"]["CLAUDE.md"], "CLAUDE.md must import @AGENTS.md"
 
 

@@ -98,6 +98,27 @@ def test_attempts_are_capped(stub) -> None:
     assert result.get("grader_attempts") == verify_graders._MAX_GRADER_ATTEMPTS
 
 
+def test_operator_can_cap_this_run_at_one_attempt(stub, monkeypatch) -> None:
+    monkeypatch.setenv("DS_GRADER_MAX_ATTEMPTS", "1")
+    calls = stub([{"unreviewable": True, "reason": "grader_no_summary"}] * 3)
+    result = verify_graders.collect_grader_with_retry("prompt", None, role="completion")
+    assert len(calls) == 1
+    assert result["grader_attempts"] == 1
+    assert "attempt ceiling" in result["grader_retry_stopped_by"]
+
+
+def test_invalid_operator_attempt_cap_fails_closed(stub, monkeypatch) -> None:
+    monkeypatch.setenv("DS_GRADER_MAX_ATTEMPTS", "0")
+    monkeypatch.delenv(verify_graders._MOCK_ENV, raising=False)
+    calls = stub([{"unreviewable": True, "reason": "grader_no_summary"}])
+    with pytest.raises(ValueError, match="DS_GRADER_MAX_ATTEMPTS"):
+        verify_graders.collect_grader_with_retry("prompt", None, role="completion")
+    assert calls == []
+    with pytest.raises(ValueError, match="DS_GRADER_MAX_ATTEMPTS"):
+        verify_graders._run_graders_parallel({"completion": "prompt"})
+    assert calls == []
+
+
 def test_a_missing_cli_is_not_retried(stub) -> None:
     """A re-spawn cannot conjure a missing binary; retrying 20 times would waste minutes."""
     calls = stub([{"unreviewable": True, "reason": "grader_cli_unavailable"}])

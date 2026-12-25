@@ -80,7 +80,13 @@ class ScriptedAdapter:
         n = len(self.prompts) - 1
         text = self.contents[min(n, len(self.contents) - 1)]
         (spec.workspace / "app.py").write_bytes(text)
-        return RunOutcome("completed", usage=self.usage or Usage(), model="m", final_text="done")
+        return RunOutcome(
+            "completed",
+            usage=self.usage or Usage(),
+            model="m",
+            final_text="done",
+            isolation="brokered-api",
+        )
 
 
 GOOD, BAD = b"def add(a, b):\n    return a + b\n", b"def add(a, b):\n    return a - b\n"

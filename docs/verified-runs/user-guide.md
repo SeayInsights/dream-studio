@@ -20,13 +20,32 @@ likely duplicate. It says so itself in every review.
 
 ## Setup
 
-* Git, and Python (3.12 was used) with this repository's requirements. `hypothesis` is needed on this machine only for a
-  property check that runs without isolation; an isolated check uses the container image's copy (`requirements-dev.txt`
-  lists it).
-* For the Claude Code provider: Docker and either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` in the environment
-  that starts Studio. The pinned provider image is built on first use. The host `claude` login is not copied into the
-  container. Network access is required to build the image and contact the model API. A run that needs checks and
-  cannot reach Docker or its image stops before the provider is started and says why.
+* Git and Python (3.12 was used) with this repository's requirements. Isolated checks use the selected runtime's
+  installed pytest and Hypothesis packages.
+* For the Docker Claude Code provider: Docker and either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` in the
+  environment that starts Studio. The pinned provider image is built on first use. The host `claude` login is not
+  copied into the container. Network access is required to build the image and contact the model API.
+* On Windows, omitted isolation options select WSL bubblewrap for both the provider and checks. Set
+  `--wsl-distro Ubuntu` to choose the distro; use explicit `--provider-isolation docker` and
+  `--check-isolation docker` only when a contained Docker setup is intended.
+  Install `bubblewrap`, Python 3, and a Linux Claude Code CLI in that distro. The Windows Claude CLI and its login
+  are not imported. Provide a model credential in the Studio process environment. The harness stages the run clone,
+  exposes only that copy to the provider, then validates and imports its output. A missing WSL runtime or boundary
+  fails the run. Studio does not fall back to a Windows provider or check process.
+  A CLI installed under `/opt/dream-studio-provider` is mounted read-only when present; a system CLI under `/usr`
+  also works. On this PC the Linux CLI was installed in the dedicated `/opt` directory. A run that selects Docker
+  checks stops before the provider starts when Docker or its image is unavailable.
+* Authenticate the contained Linux CLI through the environment of the **Windows process that starts Studio**. For
+  a Claude Console key, set `ANTHROPIC_API_KEY`; for a subscription token, run `claude setup-token` in a normal WSL
+  shell and set `CLAUDE_CODE_OAUTH_TOKEN` in the Studio launch environment. Do not put either value in the repository,
+  a command argument, or a chat message. Studio passes the value through a temporary secret file, deletes it before
+  staging cleanup, and reports a failed run if deletion fails. The sandbox uses `HOME=/tmp` and cannot read WSL
+  `~/.claude`, so a normal interactive Linux sign-in alone
+  is not available inside it. See the [Claude Code setup](https://code.claude.com/docs/en/setup) and
+  [authentication guide](https://code.claude.com/docs/en/quickstart).
+* For the default Windows check runtime, install Ubuntu in WSL with `bubblewrap`, a running systemd user manager,
+  Python 3, pytest, Hypothesis, and the target project's test dependencies. Install dependencies
+  before starting a run: checks have no network access. A custom `--check-image` applies only to Docker checks.
 * Not required: Dream Command, the agent and skill catalog, the Dream Studio authority database, any Claude hook.
   `ds verified-run capabilities` states this and creates nothing.
 * Runs and records live under `<studio home>/verified-runs` (`--runs-home` to choose). That folder must be outside
@@ -49,17 +68,28 @@ ds verified-run start --repo path/to/repo --branch main \
   starts.
 * `--check ID=COMMAND` is run on the resulting tree with a restricted environment (no API keys) and a timeout. Give
   at least one: a run with no check cannot be more than unverified. Commands are split with POSIX quoting; use forward
-  slashes in paths. `pytest ...` runs the pytest in the check container (the default image has pytest 9.0.3); your own
+  slashes in paths. `pytest ...` runs pytest in the selected check runtime (WSL on Windows, Docker elsewhere); your own
   `-q`, `-v` and colour options are dropped, because the runner reads pytest's closing summary line and needs the
   quiet form without colour. An absolute path to a host program is refused, on every platform. A repository that holds a symbolic link (or, on
   Windows, a junction) is refused before the provider is started: the isolated checks do not accept a source with one.
 * Contracts are required for new or changed Python functions unless you pass `--no-contracts`. The provider is told
   to write `studio-contracts.json` (summary, behaviors mapped to tests, a plan naming each check and its oracle). A
   test is named `path::test_name`, or `path::Class::test_name` (`path::Class.test_name` is read the same way). Tests
-  it writes run in a separate no-mount Docker container, not on this machine. Review whether those tests assert the
+  it writes run in a separate no-mount Docker container or WSL namespace. Review whether those tests assert the
   right behavior before trusting a pass.
 * A run that changes no file is unverified (gate `change`): there is nothing for the checks to say about the request,
   and promotion refuses an empty change either way. The owner may waive the gate when no change was wanted.
+* `--check-isolation wsl` copies the captured tree into a temporary snapshot and runs named, generated, baseline,
+  and mutation checks inside a no-network bubblewrap namespace. It mounts the snapshot read-only and hides Windows
+  drives and Studio evidence. A systemd user scope limits each check to 1 GiB of memory, 128 processes, no swap,
+  and a 200% CPU quota; the run timeout also applies. A boundary probe runs before each check. If WSL, bubblewrap,
+  the systemd user manager, or Linux test dependencies
+  are unavailable, the check fails and the run cannot pass.
+  Before a provider starts, preflight uses the clean committed run clone to import pytest and Hypothesis, collect the
+  project's existing tests, and run selected checks in the same boundary to detect missing Linux packages. Untracked
+  files from the live checkout are absent. Existing assertion, syntax, and import errors in project code remain work
+  for the provider. A selected check whose Linux command, Python module, or test dependency is unavailable stops before
+  a provider attempt. A dependency introduced by new provider-written code can still fail a later check.
 * The exit status of `start` is 0 only for a pass. A review is printed; `--json` prints the same data.
 * `show` and `list` exit 0 only when every record they read verifies. A record that was changed, or that does not
   match the `--anchor` you give, exits 3; one that verifies but is not shaped as Studio writes it exits 1. With
@@ -74,7 +104,8 @@ ds verified-run start --repo path/to/repo --branch main \
 
 | Provider | Status | What is established |
 |---|---|---|
-| `claude` | Implemented | Runs headless in a no-mount Docker container with `--permission-prompt-tool stdio`, a fixed tool set, no MCP, no slash commands. The no-mount boundary and mediated edit passed a Windows live probe on 2026-12-23. Earlier real model runs on 2026-12-20 and 2026-12-21 used the host process, so model authentication and a full real run in the new container still need a live check. |
+| `claude` with Docker | Implemented | Runs headless in a no-mount Docker container with `--permission-prompt-tool stdio`, a fixed tool set, no MCP, no slash commands. The no-mount boundary and mediated edit passed a Windows live probe on 2026-12-23. Earlier real model runs on 2026-12-20 and 2026-12-21 used the host process, so model authentication and a full real run in the new container still need a live check. Select both Docker isolation options on Windows. |
+| `claude` with WSL | Provider and check boundaries implemented | Live bubblewrap probes confirmed that the provider sees only its staged workspace and that checks run without network or Windows drives. The Linux Claude CLI version was checked, but a full authenticated model run has not been tested. This is the default on Windows. |
 | `codex` | Not implemented | Its app-server asks for approval of file changes and commands, but on the owner's Windows machine no Codex sandbox ran a shell, so an adapter cannot yet be shown to mediate it. See `provider-capability-map.md`. |
 | API model | Not implemented | The adapter interface (`providers/base.py`) takes a provider with no process and no flags; a test runs such an adapter. |
 
@@ -107,13 +138,14 @@ billed.
 * Only mediated tool calls are observed. The changed-file list compares base and final trees; it is not a capture of
   every action. The managed Claude process has no host mount, but its Docker bridge network can still reach more than
   the model API. Protected review and real-run admission stay closed while that gap and the independent reviewer remain.
-* Studio-managed checks run in a disposable Docker container with no host mounts, network or Docker socket. The
-  container is non-root with a read-only filesystem. If Docker or the required settings are unavailable, verification
-  fails; tests do not fall back to running as you on the host. The default image has Python, pytest and Hypothesis;
+* Studio-managed checks run in a disposable Docker container or a WSL bubblewrap namespace with no host mounts or
+  network. The Docker container is non-root with a read-only filesystem; WSL checks use a read-only workspace and
+  the distro's Linux test runtime. If the selected boundary or dependencies are unavailable, verification fails;
+  tests do not fall back to running on the Windows host. The default Docker image has Python, pytest and Hypothesis;
   `--check-image` selects an image with a project's other test dependencies. A test the provider wrote may still be
   weak or forge pytest output, so a passing test is not proof that its assertions are useful.
-* Isolation is a separate clone, not a sandbox. The provider's network and environment are not contained, and the
-  `claude` CLI still loads your installed plugins and agents (whether `--setting-sources` removes them is untested).
+* The provider receives a staged copy inside a contained runtime and cannot access the Windows drive from WSL.
+  Provider network access is still needed for the model API and is not restricted to that destination.
 * Token and spend caps are checked between attempts; a single long turn cannot be stopped by them. A cap with no usage
   reported stops the task. An attempt that passes but leaves the task over a cap (or with a cap that could not be
   measured) keeps its verdict, is printed as `OVER BUDGET`, and is not promoted by `--promote`; wall time spent judging

@@ -8,11 +8,14 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from core.verified_runs.providers import claude_code
 from core.verified_runs.providers.claude_code import ClaudeCodeAdapter
+from core.verified_runs.runtime_defaults import default_isolation_backend
+from core.verified_runs.session import TaskSpec
 from interfaces.cli.commands import verified_run as cmd
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -63,13 +66,179 @@ def parse(*argv: str) -> argparse.Namespace:
     return parser.parse_args(["verified-run", *args])
 
 
+def test_contained_runtime_defaults_follow_host_and_explicit_selection():
+    assert default_isolation_backend("nt") == "wsl"
+    assert default_isolation_backend("posix") == "docker"
+    args = parse("start", "--repo", "repo", "--request", "make a change")
+    expected = "wsl" if os.name == "nt" else "docker"
+    assert args.provider_isolation == args.check_isolation == expected
+    assert TaskSpec(request="make a change").check_backend == expected
+    assert ClaudeCodeAdapter().isolation_backend == expected
+    explicit = parse(
+        "start",
+        "--repo",
+        "repo",
+        "--request",
+        "make a change",
+        "--provider-isolation",
+        "docker",
+        "--check-isolation",
+        "docker",
+    )
+    assert explicit.provider_isolation == explicit.check_isolation == "docker"
+
+
+def test_start_accepts_explicit_wsl_provider_isolation():
+    args = parse(
+        "start",
+        "--repo",
+        "repo",
+        "--request",
+        "make a change",
+        "--provider-isolation",
+        "wsl",
+        "--wsl-distro",
+        "Ubuntu",
+    )
+    assert args.provider_isolation == "wsl" and args.wsl_distro == "Ubuntu"
+
+
+def test_start_passes_wsl_provider_to_the_managed_engine(tmp_path, monkeypatch, capsys):
+    import core.verified_runs.session as session
+    from core.verified_runs.isolation import IsolationError
+
+    chosen = []
+
+    def stopped_before_provider(_repo, _home, _spec, adapter, **_options):
+        chosen.append((adapter.isolation_backend, adapter.wsl_distro))
+        raise IsolationError("fixture stopped before provider execution")
+
+    monkeypatch.setattr(session, "run_verified_task", stopped_before_provider)
+    result = cmd.dispatch(
+        parse(
+            "start",
+            "--repo",
+            str(tmp_path),
+            "--request",
+            "make a change",
+            "--provider-isolation",
+            "wsl",
+            "--wsl-distro",
+            "Ubuntu",
+            "--no-duplicate-check",
+            "--runs-home",
+            str(tmp_path / "runs"),
+        )
+    )
+    assert result == 1 and chosen == [("wsl", "Ubuntu")]
+    assert "fixture stopped" in capsys.readouterr().err
+
+
+def test_start_accepts_wsl_check_isolation():
+    args = parse(
+        "start",
+        "--repo",
+        "repo",
+        "--request",
+        "test",
+        "--check-isolation",
+        "wsl",
+        "--wsl-distro",
+        "Ubuntu",
+    )
+    assert args.check_isolation == "wsl" and args.wsl_distro == "Ubuntu"
+
+
+@pytest.mark.parametrize(
+    ("command", "failure_output", "timed_out"),
+    [
+        (
+            "definitely_missing_studio_check_command",
+            "bwrap: execvp definitely_missing_studio_check_command: No such file or directory",
+            False,
+        ),
+        (
+            "python -m definitely_missing_studio_check_module",
+            "/usr/bin/python3: No module named definitely_missing_studio_check_module",
+            False,
+        ),
+        ("python -m pytest", "", True),
+    ],
+)
+def test_missing_wsl_check_command_stops_before_provider_attempt(
+    target, tmp_path, monkeypatch, command, failure_output, timed_out
+):
+    import core.verified_runs.protected_checks as protected_checks
+    import core.verified_runs.session as session
+    import core.verified_runs.wsl_checks as wsl_checks
+
+    provider_calls = []
+    monkeypatch.setattr(
+        ClaudeCodeAdapter,
+        "run",
+        lambda *args, **kwargs: provider_calls.append((args, kwargs)),
+    )
+    selected = []
+
+    def check_runtime(source, argv, *, distro, timeout_s, max_output=4000, output_observer=None):
+        assert source != target
+        stage = (
+            "runtime"
+            if "import pytest, hypothesis" in argv
+            else "collection" if "--collect-only" in argv else "selected"
+        )
+        selected.append(stage)
+        failed = stage == "selected"
+        if failed and output_observer is not None:
+            output_observer(failure_output)
+        return SimpleNamespace(
+            timed_out=failed and timed_out,
+            exit_code=None if failed and timed_out else 1 if failed else 0,
+            output_tail=failure_output if failed else "ready",
+        )
+
+    monkeypatch.setattr(wsl_checks, "run_isolated_wsl", check_runtime)
+    monkeypatch.setattr(session, "preflight_isolation", protected_checks.preflight_isolation)
+    home = tmp_path / "runs-home"
+    result = cmd.dispatch(
+        parse(
+            "start",
+            "--repo",
+            str(target),
+            "--request",
+            "repair the project",
+            "--check-isolation",
+            "wsl",
+            "--check",
+            f"smoke={command}",
+            "--no-contracts",
+            "--no-duplicate-check",
+            "--runs-home",
+            str(home),
+        )
+    )
+    assert result == 1 and selected == ["runtime", "collection", "selected"]
+    assert not provider_calls
+    assert not (home / "runs").exists() or not any((home / "runs").iterdir())
+    assert not (home / "records").exists()
+
+
 def use_scenario(monkeypatch, tmp_path: Path, steps: list[dict]) -> None:
     scenario = tmp_path / "scenario.json"
     scenario.write_text(json.dumps({"steps": steps}), encoding="utf-8")
+
+    class ContainedFixture(ClaudeCodeAdapter):
+        def run(self, *args, **kwargs):
+            outcome = super().run(*args, **kwargs)
+            # This scripted CLI fixture stands in for a brokered provider. The
+            # real host fixture is deliberately refused by the admission gate.
+            outcome.isolation = "brokered-api"
+            return outcome
+
     monkeypatch.setattr(
         claude_code,
         "ClaudeCodeAdapter",
-        lambda: ClaudeCodeAdapter(
+        lambda **_kwargs: ContainedFixture(
             executable=(sys.executable, str(FAKE), str(scenario)), host_fixture=True
         ),
     )
@@ -143,6 +312,7 @@ def test_capabilities_say_what_the_interface_does_and_does_not_need_and_touch_no
         (["--provider", "codex"], "no adapter yet"),
         (["--provider", "nope"], "unknown provider"),
         (["--check", "no-equals-sign"], "needs ID=COMMAND"),
+        (["--check-isolation", "wsl", "--check-image", "custom"], "Docker check image"),
     ],
 )
 def test_a_request_the_interface_cannot_honour_is_refused_with_the_reason_and_runs_nothing(
@@ -316,6 +486,8 @@ def run_good(tmp_path, target, monkeypatch, capsys, *flags: str):
             str(home),
             "--check",
             "unit=pytest test_x.py",
+            "--check-isolation",
+            "docker",
             "--max-attempts",
             "1",
             *flags,
@@ -370,6 +542,8 @@ def test_cli_only_consumer_sees_buggy_result_and_cannot_promote_it(
             str(home),
             "--check",
             "unit=pytest test_x.py",
+            "--check-isolation",
+            "docker",
             "--no-contracts",
             "--max-attempts",
             "1",

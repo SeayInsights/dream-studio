@@ -17,13 +17,39 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Mapping, Sequence
+from typing import Callable, Mapping, Sequence
 
 from core.verified_runs.proc import BoundedRun, run_bounded
 
 DEFAULT_IMAGE = "dream-studio/verified-check:py312-v1"
 _CONTAINER_ID = re.compile(r"^[a-f0-9]{12,64}$")
 _IMAGE_ID = re.compile(r"^sha256:[a-f0-9]{64}$")
+_MISSING_TEST_DEPENDENCY = re.compile(
+    r"(?:ModuleNotFoundError|ImportError): No module named|cannot open shared object file"
+)
+_MISSING_CHECK_COMMAND = re.compile(
+    r"(?:^|\n)bwrap: execvp [^\n]+: No such file or directory"
+    r"|(?:^|\n)/usr/bin/python3: No module named [^\n]+"
+)
+
+
+def _watch_missing_check_output() -> tuple[set[str], Callable[[str], None]]:
+    """Remember only diagnostic flags while the isolated runner streams bounded output."""
+    found: set[str] = set()
+    overlap = ""
+
+    def observe(chunk: str) -> None:
+        nonlocal overlap
+        sample = overlap + chunk
+        if _MISSING_TEST_DEPENDENCY.search(sample):
+            found.add("dependency")
+        if _MISSING_CHECK_COMMAND.search(sample):
+            found.add("command")
+        overlap = sample[-1024:]
+
+    return found, observe
+
+
 _LOG = logging.getLogger(__name__)
 
 
@@ -126,12 +152,80 @@ def _ensure_image(image: str) -> None:
         )
 
 
-def preflight_isolation(image: str = DEFAULT_IMAGE) -> None:
-    """Raise ``IsolationUnavailable`` unless checks can run behind the boundary: Docker answers and ``image`` is there.
+def preflight_isolation(
+    image: str = DEFAULT_IMAGE,
+    *,
+    backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
+    source: Path | None = None,
+    checks: Sequence[tuple[Sequence[str], float]] = (),
+) -> None:
+    """Raise ``IsolationUnavailable`` unless the selected check boundary can run.
 
     Called before a provider is started. A check that cannot run is otherwise found only after the paid attempt, and is
     then counted as a failure the agent can fix, so the task spends every attempt it is allowed.
     """
+    if backend == "wsl":
+        if image != DEFAULT_IMAGE:
+            raise IsolationUnavailable("a Docker check image cannot be used with WSL checks")
+        from core.verified_runs.wsl_checks import run_isolated_wsl
+
+        with tempfile.TemporaryDirectory(prefix="studio-wsl-preflight-") as temp:
+            result = run_isolated_wsl(
+                Path(temp),
+                ("python", "-c", "import pytest, hypothesis"),
+                distro=wsl_distro,
+                timeout_s=30,
+            )
+        if result.timed_out or result.exit_code != 0:
+            raise IsolationUnavailable(
+                "WSL check runtime cannot import pytest and Hypothesis inside the boundary"
+            )
+        if source is not None:
+            collection_signals, observe_collection = _watch_missing_check_output()
+            collected = run_isolated_wsl(
+                source,
+                ("python", "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"),
+                distro=wsl_distro,
+                timeout_s=60,
+                output_observer=observe_collection,
+            )
+            if collected.timed_out or collected.exit_code in {3, 4}:
+                raise IsolationUnavailable(
+                    "WSL project test collection failed before the provider starts"
+                )
+            if collected.exit_code not in {0, 5} and (
+                "dependency" in collection_signals
+                or _MISSING_TEST_DEPENDENCY.search(collected.output_tail)
+            ):
+                raise IsolationUnavailable(
+                    "WSL project tests need a missing Linux dependency before the provider starts"
+                )
+            for argv, timeout_s in checks:
+                signals, observe_selected = _watch_missing_check_output()
+                baseline = run_isolated_wsl(
+                    source,
+                    argv,
+                    distro=wsl_distro,
+                    timeout_s=timeout_s,
+                    max_output=16000,
+                    output_observer=observe_selected,
+                )
+                if baseline.timed_out or baseline.exit_code is None:
+                    raise IsolationUnavailable(
+                        "WSL selected check did not finish before the provider starts"
+                    )
+                if "command" in signals or _MISSING_CHECK_COMMAND.search(baseline.output_tail):
+                    raise IsolationUnavailable(
+                        "WSL selected check command is unavailable before the provider starts"
+                    )
+                if "dependency" in signals or _MISSING_TEST_DEPENDENCY.search(baseline.output_tail):
+                    raise IsolationUnavailable(
+                        "WSL selected check needs a missing Linux dependency before the provider starts"
+                    )
+        return
+    if backend != "docker":
+        raise IsolationUnavailable(f"unsupported check backend: {backend}")
     if not image or image.startswith("-") or any(c.isspace() for c in image):
         raise IsolationUnavailable("invalid verification image")
     _ensure_image(image)
@@ -145,12 +239,29 @@ def run_isolated(
     timeout_s: float = 300,
     extra_files: Mapping[Path, str] | None = None,
     max_output: int = 4000,
+    backend: str = "docker",
+    wsl_distro: str = "Ubuntu",
 ) -> IsolatedRun:
     """Copy a snapshot into a no-network, read-only, non-root container and run a check.
 
     ``extra_files`` maps owner-generated tests to absolute container paths. Only the
     harness should supply it. Source files are copied, never bind mounted.
     """
+    if backend == "wsl":
+        if image != DEFAULT_IMAGE:
+            raise IsolationUnavailable("a Docker check image cannot be used with WSL checks")
+        from core.verified_runs.wsl_checks import run_isolated_wsl
+
+        return run_isolated_wsl(
+            source,
+            argv,
+            distro=wsl_distro,
+            timeout_s=timeout_s,
+            extra_files=extra_files,
+            max_output=max_output,
+        )
+    if backend != "docker":
+        raise IsolationUnavailable(f"unsupported check isolation backend: {backend}")
     if not source.is_dir():
         raise IsolationUnavailable(f"check source is not a directory: {source}")
     if not image or image.startswith("-") or any(c.isspace() for c in image):

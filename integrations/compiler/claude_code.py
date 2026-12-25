@@ -390,15 +390,13 @@ def _inject_routing_table(projection_content: str, routing_table: str) -> str:
     return before + "\n" + routing_table + after
 
 
-# Phase 20: CLAUDE.md no longer embeds the routing table — it imports the generated
-# universal target AGENTS.md, which is the single source of truth for routing /
-# work-order types / gate definitions. This eliminates routing/gate duplication
-# between the two adapter files.
+# CLAUDE.md imports the generated harness AGENTS.md rather than repeating its
+# work-order and gate instructions.
 _AGENTS_IMPORT_BLOCK = (
-    "Skill routing, work-order types, and gate definitions are defined once in the"
+    "Harness work-order types and gate definitions are defined once in the"
     " generated universal target. Import it here:\n\n@AGENTS.md\n\n"
-    "The installer compiles this operator projection from packs.yaml and canonical"
-    " skill sources when the integration is installed."
+    "The installer compiles this operator projection from Studio commands and"
+    " policies when the integration is installed."
 )
 
 
@@ -607,13 +605,9 @@ def compile_pack(
             )
             agents_md_content = ""
     else:
-        from core.skills.command_triggers import command_routing_table
+        from integrations.compiler.agents_md import build_agents_md
 
-        agents_md_content = (
-            "# Dream Studio\n\nNo agent or skill catalog is attached. "
-            "Use the `ds` CLI for project state, verification, and evidence.\n\n"
-            + command_routing_table()
-        )
+        agents_md_content = build_agents_md(packs_yaml_path=packs_path)
 
     pack: dict[str, Any] = {
         "tool": "claude_code",

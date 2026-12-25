@@ -270,7 +270,7 @@ def test_execute_manifest_no_longer_lists_removed_orphan(config_root, canonical_
 
 
 # --------------------------------------------------------------------------
-# A project's own round-table seat, via git_repo_root
+# Project review-lane files are never installed as Claude agents
 # --------------------------------------------------------------------------
 
 _PROJECT_LANE_YAML = """
@@ -332,7 +332,7 @@ def project_with_two_seats(tmp_path):
     return root
 
 
-def test_plan_includes_a_project_seat_when_git_repo_root_has_a_marker(
+def test_plan_ignores_project_review_lanes_when_git_repo_root_has_a_marker(
     config_root, canonical_root, ds_home, project_with_marker
 ):
     installer = ClaudeCodeInstaller(
@@ -344,9 +344,8 @@ def test_plan_includes_a_project_seat_when_git_repo_root_has_a_marker(
     )
     plan = installer.plan()
     ops = {op.target.name: op for op in plan.ops}
-    assert "review-pci-scope.md" in ops
-    assert ops["review-pci-scope.md"].op == "create"
-    assert ops["review-pci-scope.md"].target == config_root / "agents" / "review-pci-scope.md"
+    assert "review-pci-scope.md" not in ops
+    assert not [op for op in plan.ops if op.target.parent == config_root / "agents"]
 
 
 def test_plan_has_no_project_seat_without_git_repo_root(config_root, canonical_root, ds_home):
@@ -375,7 +374,7 @@ def test_plan_has_no_project_seat_when_git_repo_root_has_no_marker(
     assert "review-pci-scope.md" not in ops
 
 
-def test_execute_writes_the_project_seat_into_the_agents_dir(
+def test_execute_preserves_existing_agent_and_ignores_project_review_lanes(
     config_root, canonical_root, ds_home, project_with_marker
 ):
     installer = ClaudeCodeInstaller(
@@ -385,25 +384,21 @@ def test_execute_writes_the_project_seat_into_the_agents_dir(
         ds_home=ds_home,
         git_repo_root=project_with_marker,
     )
+    agents_dir = config_root / "agents"
+    agents_dir.mkdir()
+    catalog_agent = agents_dir / "catalog-agent.md"
+    catalog_agent.write_text("# Catalog owned\n", encoding="utf-8")
     installer.install("execute")
-    written = config_root / "agents" / "review-pci-scope.md"
-    assert written.is_file()
-    assert "name: review-pci-scope" in written.read_text(encoding="utf-8")
+    assert not (agents_dir / "review-pci-scope.md").exists()
+    assert catalog_agent.read_text(encoding="utf-8") == "# Catalog owned\n"
 
 
 # --------------------------------------------------------------------------
-# --agents on claude_code itself
+# Optional catalog content and the retired --agents flag
 # --------------------------------------------------------------------------
 #
-# The subset flag was wired into SpecialistAgentsInstaller and CodexAgentsInstaller
-# (the codex/gemini_cli/cursor path) but never into ClaudeCodeInstaller, a separate,
-# older installer that globs canonical/agents/ with no filter at all -- so
-# `ds integrate install claude_code --agents "one seat"` still installed all nine
-# reviewers regardless. Caught by an operator diffing --agents' real behavior across
-# tools (codex correctly narrowed; claude_code silently didn't).
-#
-# The attached catalog fixture carries one reviewer and domain specialist. The
-# subset behavior is independent of the repository's optional catalog install.
+# The attached catalog fixture carries one reviewer and domain specialist.
+# Studio's Claude install leaves both to the independent catalog installer.
 
 
 @pytest.fixture
@@ -425,18 +420,16 @@ def reviewer_catalog(tmp_path, monkeypatch):
     return canonical
 
 
-def test_agents_subset_does_not_install_catalog_reviewer_cards(
+def test_claude_install_does_not_install_catalog_reviewer_cards(
     config_root, ds_home, reviewer_catalog
 ):
-    installer = ClaudeCodeInstaller(
-        config_root, "user", ds_home=ds_home, agents=["Finding integrity"]
-    )
+    installer = ClaudeCodeInstaller(config_root, "user", ds_home=ds_home)
     plan = installer.plan()
     reviewer_names = {op.target.name for op in plan.ops if op.target.name.startswith("review-")}
     assert reviewer_names == set()
 
 
-def test_agents_subset_does_not_install_catalog_domain_specialists(
+def test_claude_install_does_not_install_catalog_domain_specialists(
     config_root, ds_home, reviewer_catalog
 ):
     """Selecting a reviewer does not silently select unrelated catalog agents."""
@@ -449,52 +442,37 @@ def test_agents_subset_does_not_install_catalog_domain_specialists(
     }
     assert domain_specialist_names == set()
 
-    installer_subset = ClaudeCodeInstaller(
-        config_root, "user", ds_home=ds_home, agents=["Finding integrity"]
-    )
-    subset_plan = installer_subset.plan()
-    subset_domain_names = {
-        op.target.name
-        for op in subset_plan.ops
-        if "agents" in op.target.parts and not op.target.name.startswith("review-")
-    }
-    assert subset_domain_names == set()
 
-
-def test_agents_subset_can_also_name_a_project_seat_on_claude_code(
+def test_claude_install_refuses_legacy_agent_selection(
     config_root, canonical_root, ds_home, project_with_marker
 ):
-    installer = ClaudeCodeInstaller(
-        config_root,
-        "user",
-        canonical_root=canonical_root,
-        ds_home=ds_home,
-        git_repo_root=project_with_marker,
-        agents=["PCI Scope"],
-    )
-    plan = installer.plan()
-    reviewer_names = {op.target.name for op in plan.ops if op.target.name.startswith("review-")}
-    assert reviewer_names == {"review-pci-scope.md"}
+    with pytest.raises(RefusalError, match="does not install Claude agents"):
+        ClaudeCodeInstaller(
+            config_root,
+            "user",
+            canonical_root=canonical_root,
+            ds_home=ds_home,
+            git_repo_root=project_with_marker,
+            agents=["PCI Scope"],
+        )
 
 
-def test_agents_subset_with_an_unknown_name_raises_at_construction(config_root, ds_home):
-    with pytest.raises(ValueError, match="unknown"):
+def test_unknown_agent_name_is_also_refused(config_root, ds_home):
+    with pytest.raises(RefusalError, match="does not install Claude agents"):
         ClaudeCodeInstaller(config_root, "user", ds_home=ds_home, agents=["Not A Real Seat"])
 
 
-def test_agents_subset_excludes_a_project_s_other_seat(
+def test_multiple_project_review_lanes_do_not_create_agents(
     config_root, canonical_root, ds_home, project_with_two_seats
 ):
-    """Two project seats exist; naming one must not pull in the other -- the case a
-    single-project-seat fixture can't distinguish from "the filter did nothing"."""
+    """A second project lane cannot accidentally re-enable agent projection."""
     installer = ClaudeCodeInstaller(
         config_root,
         "user",
         canonical_root=canonical_root,
         ds_home=ds_home,
         git_repo_root=project_with_two_seats,
-        agents=["PCI Scope"],
     )
     plan = installer.plan()
     reviewer_names = {op.target.name for op in plan.ops if op.target.name.startswith("review-")}
-    assert reviewer_names == {"review-pci-scope.md"}
+    assert reviewer_names == set()

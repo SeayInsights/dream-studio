@@ -40,6 +40,7 @@ from core.verified_runs.verdict import (
     exception_subject,
     gate_analysis,
     gate_checks,
+    gate_check_isolation,
     gate_claims,
     gate_duplicates,
     gate_evidence,
@@ -192,7 +193,7 @@ def test_a_check_that_commits_a_change_does_not_pass_even_though_the_tree_is_cle
     code = (
         "import subprocess as s\n"
         "open('app.py', 'a').write('# sneaky\\n')\n"
-        "s.run(['git', '-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-qam', 'x'], check=True)\n"
+        "s.run(['git', '-c', 'user.name=x', '-c', 'user.email=x@x', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'x'], check=True)\n"
     )
     result = run_check(ws.path, [sys.executable, "-c", code], "c1", cap.tree_hash)
     assert result["exit_code"] == 0
@@ -220,7 +221,13 @@ def _record(tmp_path: Path, ws, cap, checks=(), claims=(), provider=None, skip=(
     payloads = {
         "request": {"prompt": "make add add"},
         "criteria": ["add(1, 2) == 3"],
-        "provider": provider or {"name": "claude_code", "stop_reason": "completed", "detail": ""},
+        "provider": provider
+        or {
+            "name": "claude_code",
+            "stop_reason": "completed",
+            "detail": "",
+            "isolation": "docker-no-mount",
+        },
         "capture": observe_capture(ws, cap),
         "usage": {"input_tokens": 1},
         "catalog": catalog_payload(None),
@@ -235,6 +242,41 @@ def _record(tmp_path: Path, ws, cap, checks=(), claims=(), provider=None, skip=(
     for claim in claims:
         store.append("claim", claim)
     return store
+
+
+def test_wsl_checks_count_only_with_the_no_network_boundary(captured, tmp_path):
+    _, ws, cap = captured
+    base = {
+        "check_id": "unit",
+        "tree_hash": cap.tree_hash,
+        "passed": True,
+        "exit_code": 0,
+    }
+    safe = _record(
+        tmp_path / "safe", ws, cap, checks=[{**base, "isolation": "wsl-bwrap-no-network"}]
+    )
+    assert gate_check_isolation(read_record(safe.path)).state == "pass"
+    unsafe = _record(tmp_path / "unsafe", ws, cap, checks=[{**base, "isolation": "none"}])
+    assert gate_check_isolation(read_record(unsafe.path)).state == "fail"
+
+
+def test_wsl_check_isolation_fails_closed_after_legacy_or_interrupted_write(captured, tmp_path):
+    _, ws, cap = captured
+    base = {"check_id": "unit", "tree_hash": cap.tree_hash, "passed": True, "exit_code": 0}
+    legacy = _record(tmp_path / "legacy", ws, cap, checks=[base])
+    assert gate_check_isolation(read_record(legacy.path)).state == "fail"
+
+    interrupted = _record(
+        tmp_path / "interrupted",
+        ws,
+        cap,
+        checks=[{**base, "isolation": "wsl-bwrap-no-network"}],
+    )
+    with interrupted.path.open("ab") as stream:
+        stream.write(b'{"partial":')
+    record = read_record(interrupted.path)
+    assert record.status == "tampered"
+    assert gate_check_isolation(record).state == "fail"
 
 
 def _gates(record, tree_hash, changes=None, dup=None):
@@ -347,7 +389,12 @@ def test_the_provider_gate_follows_how_the_run_ended(tmp_path, captured, stop_re
         tmp_path,
         ws,
         cap,
-        provider={"name": "p", "stop_reason": stop_reason, "detail": "d"},
+        provider={
+            "name": "p",
+            "stop_reason": stop_reason,
+            "detail": "d",
+            "isolation": "brokered-api",
+        },
     )
     assert gate_provider(record).state == expected
 

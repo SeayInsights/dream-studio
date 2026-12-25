@@ -111,6 +111,7 @@ def _work_order_bind_checkout(
     base_commit: str,
     end_commit: str | None,
     reason: str,
+    supersede_review: bool,
     source_root: Path,
     dream_studio_home: Path | None,
 ) -> int:
@@ -128,6 +129,7 @@ def _work_order_bind_checkout(
             end_commit=end_commit,
             reason=reason,
             db_path=db_path,
+            supersede_review=supersede_review,
         )
     except (ValueError, RuntimeError) as exc:
         result = {"ok": False, "error": str(exc), "work_order_id": work_order_id}

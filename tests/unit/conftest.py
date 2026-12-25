@@ -1,7 +1,7 @@
 """Deterministic check execution for verified-run unit tests.
 
 This is a test double for result and tree handling. It does not prove host
-containment; the install check exercises the real Docker boundary.
+containment; install checks exercise the real Docker and WSL boundaries.
 """
 
 from __future__ import annotations
@@ -25,8 +25,18 @@ def _verified_run_unit_check_runner(monkeypatch, request):
     from core.verified_runs.protected_checks import IsolatedRun
     from core.verified_runs.providers.base import PROVIDER_ENV
 
-    def run_snapshot(source, argv, *, image=None, timeout_s=300, extra_files=None, max_output=4000):
-        del image
+    def run_snapshot(
+        source,
+        argv,
+        *,
+        image=None,
+        timeout_s=300,
+        extra_files=None,
+        max_output=4000,
+        backend="docker",
+        wsl_distro="Ubuntu",
+    ):
+        del image, backend, wsl_distro
         with tempfile.TemporaryDirectory(prefix="studio-unit-check-") as temp:
             snapshot = Path(temp) / "workspace"
             if any(candidate.is_symlink() for candidate in source.rglob("*")):
@@ -69,6 +79,10 @@ def _verified_run_unit_check_runner(monkeypatch, request):
 
     monkeypatch.setattr(check_runner, "run_isolated", run_snapshot)
     monkeypatch.setattr(mutation, "run_isolated", run_snapshot)
-    # The run asks Docker whether checks can run before it starts a provider; the double runs them on the host, so
-    # there is nothing to ask. A test of the preflight itself patches this name again.
-    monkeypatch.setattr(session, "preflight_isolation", lambda image: None)
+
+    # The run checks the selected runtime before starting a provider; the double runs on the host, so there is
+    # nothing to ask. A test of the preflight itself patches this name again.
+    def skip_preflight(image, *, backend="docker", wsl_distro="Ubuntu", source=None, checks=()):
+        del image, backend, wsl_distro, source, checks
+
+    monkeypatch.setattr(session, "preflight_isolation", skip_preflight)

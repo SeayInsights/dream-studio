@@ -48,7 +48,7 @@ The full unit suite takes roughly 35 minutes on Windows and does not OOM.
 ## Gates
 
 The repository's own quality gates are declared in
-`canonical/workflows/pre-push.yaml` and run with:
+`canonical/policies/pre-push.yaml` and run with:
 
 ```
 py -m core.gates.pre_push

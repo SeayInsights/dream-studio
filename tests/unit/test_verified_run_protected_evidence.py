@@ -51,6 +51,7 @@ def test_receipt_from_another_owner_cannot_be_replayed(tmp_path):
 def test_host_executed_check_cannot_support_admission():
     class Record:
         tree_hash = "a" * 40
+        status = "complete"
 
         def __init__(self, isolation):
             self.isolation = isolation
