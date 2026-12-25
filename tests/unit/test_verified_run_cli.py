@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -109,6 +110,93 @@ def test_start_passes_wsl_provider_to_the_managed_engine(tmp_path, monkeypatch, 
     assert "fixture stopped" in capsys.readouterr().err
 
 
+def test_start_accepts_wsl_check_isolation():
+    args = parse(
+        "start",
+        "--repo",
+        "repo",
+        "--request",
+        "test",
+        "--check-isolation",
+        "wsl",
+        "--wsl-distro",
+        "Ubuntu",
+    )
+    assert args.check_isolation == "wsl" and args.wsl_distro == "Ubuntu"
+
+
+@pytest.mark.parametrize(
+    ("command", "failure_output", "timed_out"),
+    [
+        (
+            "definitely_missing_studio_check_command",
+            "bwrap: execvp definitely_missing_studio_check_command: No such file or directory",
+            False,
+        ),
+        (
+            "python -m definitely_missing_studio_check_module",
+            "/usr/bin/python3: No module named definitely_missing_studio_check_module",
+            False,
+        ),
+        ("python -m pytest", "", True),
+    ],
+)
+def test_missing_wsl_check_command_stops_before_provider_attempt(
+    target, tmp_path, monkeypatch, command, failure_output, timed_out
+):
+    import core.verified_runs.protected_checks as protected_checks
+    import core.verified_runs.session as session
+    import core.verified_runs.wsl_checks as wsl_checks
+
+    provider_calls = []
+    monkeypatch.setattr(
+        ClaudeCodeAdapter,
+        "run",
+        lambda *args, **kwargs: provider_calls.append((args, kwargs)),
+    )
+    selected = []
+
+    def check_runtime(source, argv, *, distro, timeout_s, max_output=4000):
+        assert source != target
+        stage = (
+            "runtime"
+            if "import pytest, hypothesis" in argv
+            else "collection" if "--collect-only" in argv else "selected"
+        )
+        selected.append(stage)
+        failed = stage == "selected"
+        return SimpleNamespace(
+            timed_out=failed and timed_out,
+            exit_code=None if failed and timed_out else 1 if failed else 0,
+            output_tail=failure_output if failed else "ready",
+        )
+
+    monkeypatch.setattr(wsl_checks, "run_isolated_wsl", check_runtime)
+    monkeypatch.setattr(session, "preflight_isolation", protected_checks.preflight_isolation)
+    home = tmp_path / "runs-home"
+    result = cmd.dispatch(
+        parse(
+            "start",
+            "--repo",
+            str(target),
+            "--request",
+            "repair the project",
+            "--check-isolation",
+            "wsl",
+            "--check",
+            f"smoke={command}",
+            "--no-contracts",
+            "--no-duplicate-check",
+            "--runs-home",
+            str(home),
+        )
+    )
+    assert result == 1 and selected == ["runtime", "collection", "selected"]
+    assert not provider_calls
+    assert not (home / "runs").exists() or not any((home / "runs").iterdir())
+    assert not (home / "records").exists()
+
+
 def use_scenario(monkeypatch, tmp_path: Path, steps: list[dict]) -> None:
     scenario = tmp_path / "scenario.json"
     scenario.write_text(json.dumps({"steps": steps}), encoding="utf-8")
@@ -198,6 +286,7 @@ def test_capabilities_say_what_the_interface_does_and_does_not_need_and_touch_no
         (["--provider", "codex"], "no adapter yet"),
         (["--provider", "nope"], "unknown provider"),
         (["--check", "no-equals-sign"], "needs ID=COMMAND"),
+        (["--check-isolation", "wsl", "--check-image", "custom"], "Docker check image"),
     ],
 )
 def test_a_request_the_interface_cannot_honour_is_refused_with_the_reason_and_runs_nothing(
