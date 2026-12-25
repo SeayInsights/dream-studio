@@ -862,6 +862,9 @@ def test_first_run_guide_contains_config_json_step():
     assert (
         "director_name" in _FIRST_RUN_GUIDE_TEXT
     ), "_FIRST_RUN_GUIDE_TEXT missing director_name field reference"
+    assert 'ds project register --name "Your Project" --path .' in _FIRST_RUN_GUIDE_TEXT
+    assert "ds project status <project_id>" in _FIRST_RUN_GUIDE_TEXT
+    assert "ds skill invoke" not in _FIRST_RUN_GUIDE_TEXT
 
 
 # ── Dispatch consolidation (WO-U) ─────────────────────────────────────────────
