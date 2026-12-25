@@ -22,6 +22,8 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
+
 # `tests/` on the path before importing conftest -- the convention
 # tests/unit/test_on_stop_handoff.py already uses for `load_handler`.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -400,12 +402,16 @@ def test_loop_and_manual_honor_escalation(tmp_path: Path) -> None:
     assert res_esc["escalation"]["level"] >= 1
     assert res_esc["escalation"]["designated_executor"] == "opus"
 
-    # The autonomous loop honors the same flag: the execute-work-orders workflow has an
-    # escalation-probe node that calls `ds work-order executor` and an implement node
-    # instructed to run the retry on the resolved executor.
-    wf = (REPO_ROOT / "canonical" / "workflows" / "execute-work-orders.yaml").read_text(
-        encoding="utf-8"
-    )
+
+def test_optional_loop_template_honors_escalation() -> None:
+    """The catalog template asks the harness for the resolved executor."""
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    template = catalog / "canonical/workflows/execute-work-orders.yaml" if catalog else None
+    if template is None or not template.is_file():
+        pytest.skip("execute-work-orders template is in the optional catalog")
+    wf = template.read_text(encoding="utf-8")
     assert "escalation-probe" in wf
     assert "work-order executor" in wf
     assert "HONOR THE ESCALATION EXECUTOR" in wf

@@ -21,11 +21,13 @@ def test_detected_not_integrated_when_config_exists_no_manifest(tmp_path, ds_hom
     assert result["state"] == IntegrationState.DETECTED_NOT_INTEGRATED.value
 
 
-def test_plan_available_when_canonical_readable(tmp_path, ds_home):
+def test_plan_available_when_harness_policy_readable(tmp_path, ds_home):
     config_root = tmp_path / ".claude"
     config_root.mkdir()
     canonical_root = tmp_path / "canonical"
-    (canonical_root / "workflows").mkdir(parents=True)
+    policy = canonical_root / "policies" / "pre-push.yaml"
+    policy.parent.mkdir(parents=True)
+    policy.write_text("gates: []\n", encoding="utf-8")
 
     result = doctor("claude_code", config_root, ds_home=ds_home, canonical_root=canonical_root)
     assert result["state"] == IntegrationState.PLAN_AVAILABLE.value

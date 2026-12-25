@@ -1120,7 +1120,6 @@ def _old_fnmatch_lane_is_relevant(patterns: list[str], paths: list[str]) -> bool
 # assumed.
 _PATTERN_EXAMPLES: dict[str, tuple[str, str]] = {
     ".github/workflows/**": (".github/workflows/ci.yml", "hooks/run.sh"),
-    "canonical/workflows/**": ("canonical/workflows/README.md", ".github/workflows/ci.yml"),
     "core/gates/**": ("core/gates/__init__.py", "core/event_store/__init__.py"),
     # Anchored to the REPO-ROOT hooks/ directory (deployment hook scripts) -- the old
     # fnmatch-based matcher also fired this lane for an unrelated nested directory that
