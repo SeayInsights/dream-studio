@@ -218,9 +218,29 @@ def _read_output(container: str, destination: Path) -> None:
         raise IsolationUnavailable(f"provider output is not a safe archive: {exc}") from exc
 
 
+def _lands_in_excluded(root: Path, target: Path) -> bool:
+    """True when the file system takes ``target`` to a protected name under ``root``, or out of it.
+
+    Names are matched literally when the archive is read, but a file system can give a folder a second name: on
+    Windows ``GIT~1`` is ``.git`` once ``.git`` exists. Asking the file system where the path really goes, before
+    anything is written, is what catches every such name and not only the ones listed.
+    """
+    try:
+        parts = Path(os.path.realpath(target)).relative_to(root).parts
+    except ValueError:
+        return True
+    return any(part.lower() in _EXCLUDED for part in parts)
+
+
 def _import_output(source: Path, destination: Path) -> None:
     # Validation and extraction have finished before touching the run clone. The
     # clone's .git and provider settings are never imported from the container.
+    root = Path(os.path.realpath(destination))
+    for path in source.rglob("*"):
+        if _lands_in_excluded(root, destination / path.relative_to(source)):
+            raise IsolationUnavailable(
+                f"provider output would write to protected run state: {path.relative_to(source)}"
+            )
     for path in destination.rglob("*"):
         relative = path.relative_to(destination)
         if any(part.lower() in _EXCLUDED for part in relative.parts):
