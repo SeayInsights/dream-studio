@@ -222,6 +222,44 @@ def test_preflight_rejects_dependency_imported_by_selected_test(tmp_path: Path) 
         preflight_isolation(backend="wsl", source=source, checks=[check])
 
 
+def test_preflight_rejects_dependency_before_long_output(tmp_path: Path) -> None:
+    source = tmp_path / "repo"
+    source.mkdir()
+    (source / "long_output_check.py").write_text(
+        "import sys\n"
+        "import traceback\n"
+        "try:\n"
+        "    import definitely_missing_studio_test_dependency\n"
+        "except ModuleNotFoundError:\n"
+        "    traceback.print_exc()\n"
+        "    print('x' * 200000)\n"
+        "    sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    check = (("python", "long_output_check.py"), 30.0)
+    with pytest.raises(IsolationUnavailable, match="missing Linux dependency") as failure:
+        preflight_isolation(backend="wsl", source=source, checks=[check])
+    assert "definitely_missing_studio_test_dependency" not in str(failure.value)
+
+
+def test_wsl_output_observer_failure_stops_check(tmp_path: Path, caplog) -> None:
+    source = tmp_path / "repo"
+    source.mkdir()
+
+    def broken_observer(_chunk: str) -> None:
+        raise ValueError("private output")
+
+    with pytest.raises(IsolationUnavailable, match="output observer failed") as failure:
+        run_isolated_wsl(
+            source,
+            ("python", "-c", "print('check output')"),
+            output_observer=broken_observer,
+        )
+    assert "private output" not in str(failure.value)
+    assert "ValueError" in caplog.text
+    assert "private output" not in caplog.text
+
+
 @pytest.mark.parametrize(
     "argv",
     [

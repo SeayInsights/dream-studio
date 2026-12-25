@@ -649,7 +649,7 @@ def test_missing_wsl_check_dependency_stops_before_provider_attempt(
         (target / ".env").write_text("owner secret", encoding="utf-8")
     calls = []
 
-    def check_runtime(source, argv, *, distro, timeout_s, max_output=4000):
+    def check_runtime(source, argv, *, distro, timeout_s, max_output=4000, output_observer=None):
         calls.append((source, tuple(argv)))
         assert not (source / ".env").exists()
         stage = (
@@ -662,6 +662,10 @@ def test_missing_wsl_check_dependency_stops_before_provider_attempt(
             assert "def test_selected_dependency():" in content
             assert "import definitely_missing_studio_test_dependency" in content
         failed = stage == missing_stage
+        if failed and output_observer is not None and stage in {"collection", "selected"}:
+            output_observer(
+                "ModuleNotFoundError: No module named 'definitely_missing_studio_test_dependency'"
+            )
         return SimpleNamespace(
             timed_out=False,
             exit_code=1 if failed else 0,
@@ -701,11 +705,13 @@ def test_selected_wsl_check_runtime_import_stops_before_provider_attempt(tmp_pat
     calls = []
     sources = []
 
-    def check_runtime(source, argv, *, distro, timeout_s, max_output=4000):
+    def check_runtime(source, argv, *, distro, timeout_s, max_output=4000, output_observer=None):
         sources.append(source)
         assert not (source / ".env").exists()
         calls.append(tuple(argv))
         selected_check = len(calls) == 3
+        if selected_check and output_observer is not None:
+            output_observer("ModuleNotFoundError: No module named 'missing_package'")
         return SimpleNamespace(
             timed_out=False,
             exit_code=1 if selected_check else 0,
@@ -732,6 +738,41 @@ def test_selected_wsl_check_runtime_import_stops_before_provider_attempt(tmp_pat
     assert not (tmp_path / "home" / "records" / "r1").exists()
     assert len(calls) == 3 and calls[2] == tuple(ADD_CHECK.argv)
     assert all(source != target for source in sources)
+
+
+def test_missing_dependency_before_long_output_stops_before_provider_attempt(tmp_path, monkeypatch):
+    target = make_target(tmp_path)
+    calls = []
+
+    def check_runtime(source, argv, *, distro, timeout_s, max_output=4000, output_observer=None):
+        stage = (
+            "runtime"
+            if "import pytest, hypothesis" in argv
+            else "collection" if "--collect-only" in argv else "selected"
+        )
+        calls.append(stage)
+        if stage == "selected":
+            assert output_observer is not None
+            output_observer("ModuleNotFoundError: No module na")
+            output_observer("med 'definitely_missing_studio_test_dependency'\n" + "x" * 17000)
+            return SimpleNamespace(timed_out=False, exit_code=1, output_tail="x" * 16000)
+        return SimpleNamespace(timed_out=False, exit_code=0, output_tail="ready")
+
+    monkeypatch.setattr(wsl_checks, "run_isolated_wsl", check_runtime)
+    monkeypatch.setattr(session, "preflight_isolation", protected_checks.preflight_isolation)
+    provider = _Counting()
+    with pytest.raises(IsolationError, match="missing Linux dependency") as failure:
+        run_verified_task(
+            target,
+            tmp_path / "home",
+            TaskSpec("x", checks=[ADD_CHECK], check_backend="wsl"),
+            provider,
+            run_id="r1",
+        )
+    assert "definitely_missing_studio_test_dependency" not in str(failure.value)
+    assert calls == ["runtime", "collection", "selected"] and provider.calls == 0
+    assert not (tmp_path / "home" / "runs" / "r1").exists()
+    assert not (tmp_path / "home" / "records" / "r1").exists()
 
 
 def test_a_run_with_no_checks_and_no_contracts_asks_nothing_of_docker(tmp_path, monkeypatch):

@@ -156,7 +156,7 @@ def test_missing_wsl_check_command_stops_before_provider_attempt(
     )
     selected = []
 
-    def check_runtime(source, argv, *, distro, timeout_s, max_output=4000):
+    def check_runtime(source, argv, *, distro, timeout_s, max_output=4000, output_observer=None):
         assert source != target
         stage = (
             "runtime"
@@ -165,6 +165,8 @@ def test_missing_wsl_check_command_stops_before_provider_attempt(
         )
         selected.append(stage)
         failed = stage == "selected"
+        if failed and output_observer is not None:
+            output_observer(failure_output)
         return SimpleNamespace(
             timed_out=failed and timed_out,
             exit_code=None if failed and timed_out else 1 if failed else 0,
