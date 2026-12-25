@@ -537,8 +537,25 @@ def test_dry_run_lists_each_roots_integration_plan(si, repo, home, tmp_path):
     detail = integrate[0]
     assert detail["settings"] == str(root / "settings.json")
     assert detail["manifest"].endswith("manifest.json")
-    assert set(detail["operations"]) >= {"create", "merge_json"}
+    # A root with no settings.json gets none: the hook-free install does not create a provider settings file.
+    assert "create" in detail["operations"]
+    assert "merge_json" not in detail["operations"]
     assert all(" -I -X utf8 -m " in c for c in detail["hook_commands"])
+
+
+def test_dry_run_still_plans_to_merge_an_existing_settings_file(si, repo, home, tmp_path):
+    """The other half of the hook-free rule: a settings.json that is already there is merged, so retired
+    Studio hook registrations are still removed from it. Without this, 'writes no settings file' would
+    pass for an install that never touches settings at all."""
+    root = tmp_path / "claude-root"
+    root.mkdir()
+    (root / "settings.json").write_text("{}\n", encoding="utf-8")
+    plan = si.resolve_plan(home=home, repo=repo, ref="HEAD", config_roots=[root])
+    integrate = [
+        w for w in si.self_install(plan, dry_run=True)["writes"] if w["step"] == "integrate"
+    ]
+    assert len(integrate) == 1
+    assert "merge_json" in integrate[0]["operations"]
 
 
 def test_dry_run_lists_the_pre_migration_backup(si, repo, home):
@@ -712,7 +729,8 @@ def test_the_integration_preview_lists_only_what_will_change(si, repo, home, tmp
     # The installed hook interpreter differs (the new app's), so settings.json may change.
     assert sum(preview["operations"].values()) <= 3, preview["operations"]
     assert len(preview["backups"]) <= 3, preview["backups"][:5]
-    assert preview["unchanged"] >= 4, "the installed Studio files should compare unchanged"
+    # Three Studio files now, not four: a fresh root no longer gets a settings.json to compare.
+    assert preview["unchanged"] >= 3, "the installed Studio files should compare unchanged"
 
 
 def _backup_dir(root: Path, name: str, age: int) -> Path:
