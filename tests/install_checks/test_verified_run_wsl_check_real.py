@@ -17,10 +17,13 @@ from core.verified_runs.protected_checks import preflight_isolation
 from core.verified_runs.wsl_boundary import BOUNDARY_PROBE
 from core.verified_runs.wsl_checks import _bwrap, _linux_path, _wsl, run_isolated_wsl
 
-pytestmark = pytest.mark.skipif(
-    os.name != "nt" or os.environ.get("DS_RUN_WSL_REAL") != "1",
-    reason="requires an operator-requested live WSL bubblewrap check",
-)
+pytestmark = [
+    pytest.mark.install_check,
+    pytest.mark.skipif(
+        os.name != "nt" or os.environ.get("DS_RUN_WSL_REAL") != "1",
+        reason="requires an operator-requested live WSL bubblewrap check",
+    ),
+]
 
 
 def test_wsl_check_cannot_see_windows_mount_or_network(tmp_path: Path) -> None:
