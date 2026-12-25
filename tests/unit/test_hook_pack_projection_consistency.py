@@ -65,18 +65,6 @@ def test_runtime_preflight_hook_packs_covers_every_hook_owning_pack():
     assert not missing, f"runtime preflight would report handlers under {missing} as missing"
 
 
-def test_setup_diagnostics_expected_subdirs_covers_every_hook_owning_pack():
-    import inspect
-
-    from interfaces.cli import setup_diagnostics
-
-    src = inspect.getsource(setup_diagnostics._projection_completeness_report)
-    assert "SYNC_HOOK_PACKS" in src, (
-        "expected_subdirs should reuse setup_hooks.SYNC_HOOK_PACKS rather than "
-        "a second hardcoded pack tuple that can drift independently"
-    )
-
-
 def test_a_pack_with_no_hook_content_is_named_nowhere():
     """domains/ is now an empty leftover dir -- not a regression, but every
     site should agree it owns no handler files, so no test should expect it

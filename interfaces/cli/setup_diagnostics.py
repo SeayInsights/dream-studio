@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import json
 
-from interfaces.cli.setup_hooks import SETTINGS_JSON, SYNC_HOOK_PACKS
-from interfaces.cli.setup_shared import HOOKS_JSON, REPO_ROOT, REQUIREMENTS, StepResult, VENV_DIR
+from interfaces.cli.setup_hooks import SETTINGS_JSON
+from interfaces.cli.setup_shared import REPO_ROOT, REQUIREMENTS, StepResult, VENV_DIR
 from interfaces.cli.setup_steps import step_python_version
 
 # ---------------------------------------------------------------------------
@@ -71,46 +71,6 @@ def _schema_compatibility_report() -> dict:
         }
 
 
-def _projection_completeness_report() -> dict:
-    """Return DS hook projection health without writing anything."""
-    projection_root = REPO_ROOT / ".claude" / "hooks" / "runtime" / "hooks"
-    plugin_root_path = REPO_ROOT / ".claude" / "hooks" / ".plugin-root"
-    expected_subdirs = SYNC_HOOK_PACKS
-
-    present = [s for s in expected_subdirs if (projection_root / s).is_dir()]
-    missing = [s for s in expected_subdirs if s not in present]
-
-    plugin_root_ok = False
-    plugin_root_value = ""
-    expected_plugin_root = str(REPO_ROOT / ".claude" / "hooks")
-    if plugin_root_path.exists():
-        plugin_root_value = plugin_root_path.read_text(encoding="utf-8").strip()
-        plugin_root_ok = plugin_root_value == expected_plugin_root
-
-    # Check settings.json for DS hook presence
-    ds_hooks_present = False
-    if SETTINGS_JSON.exists():
-        try:
-            with SETTINGS_JSON.open(encoding="utf-8") as fh:
-                settings = json.load(fh)
-            for groups in settings.get("hooks", {}).values():
-                if any(g.get("dream_studio_managed") for g in groups):
-                    ds_hooks_present = True
-                    break
-        except Exception:
-            pass
-
-    return {
-        "present_subdirs": present,
-        "missing_subdirs": missing,
-        "plugin_root_ok": plugin_root_ok,
-        "plugin_root_value": plugin_root_value,
-        "plugin_root_expected": expected_plugin_root,
-        "ds_hooks_present": ds_hooks_present,
-        "all_ok": not missing and plugin_root_ok and ds_hooks_present,
-    }
-
-
 def _print_schema_compatibility() -> bool:
     """Report runtime DB/code compatibility without creating or migrating the DB."""
     report = _schema_compatibility_report()
@@ -133,7 +93,7 @@ def _print_schema_compatibility() -> bool:
 
 def _check_only_json() -> int:
     """Read-only doctor report for operator/dashboard automation."""
-    if not HOOKS_JSON.exists():
+    if not REQUIREMENTS.exists():
         print(
             json.dumps(
                 {
@@ -141,7 +101,7 @@ def _check_only_json() -> int:
                     "read_only": True,
                     "repo_root": str(REPO_ROOT),
                     "ready_for_apply": False,
-                    "error": f"hooks.json not found at {HOOKS_JSON}",
+                    "error": f"requirements.txt not found at {REQUIREMENTS}",
                 },
                 indent=2,
                 sort_keys=True,
@@ -157,7 +117,6 @@ def _check_only_json() -> int:
         {"label": label, "path": str(path), "exists": path.exists()}
         for label, path in [
             ("requirements.txt", REQUIREMENTS),
-            ("hooks.json", HOOKS_JSON),
             (".venv", VENV_DIR),
             ("settings.json", SETTINGS_JSON),
         ]
@@ -195,8 +154,8 @@ def _check_only() -> int:
         ("Python version", step_python_version),
     ]
     # Validate repo root before anything else
-    if not HOOKS_JSON.exists():
-        print(f"  ✗ Repo root — hooks.json not found at {HOOKS_JSON}")
+    if not REQUIREMENTS.exists():
+        print(f"  ✗ Repo root — requirements.txt not found at {REQUIREMENTS}")
         print("    Run from the repo root: py interfaces/cli/setup.py --check")
         return 1
 
@@ -205,7 +164,6 @@ def _check_only() -> int:
     # Report file existence (read-only)
     for label, path in [
         ("requirements.txt", REQUIREMENTS),
-        ("hooks.json", HOOKS_JSON),
         (".venv", VENV_DIR),
         ("settings.json", SETTINGS_JSON),
     ]:
@@ -238,24 +196,5 @@ def _check_only() -> int:
             "    setup --check policy: advisory exit 0; treat blocked_newer_than_code "
             "as a readiness blocker for setup --apply, dashboard bootstrap, and migration checks."
         )
-
-    proj = _projection_completeness_report()
-    ds_marker = "  ✓" if proj["ds_hooks_present"] else "  ✗"
-    print(f"{ds_marker} DS hooks in settings.json (dream_studio_managed)")
-    subdirs_ok = not proj["missing_subdirs"]
-    subdirs_marker = "  ✓" if subdirs_ok else "  ✗"
-    subdirs_detail = (
-        "meta/quality/domains/core all present"
-        if subdirs_ok
-        else f"missing: {', '.join(proj['missing_subdirs'])}"
-    )
-    print(f"{subdirs_marker} .claude/hooks/ projection — {subdirs_detail}")
-    pr_marker = "  ✓" if proj["plugin_root_ok"] else "  ✗"
-    pr_detail = (
-        proj["plugin_root_value"]
-        if proj["plugin_root_ok"]
-        else f"got '{proj['plugin_root_value']}' expected '{proj['plugin_root_expected']}'"
-    )
-    print(f"{pr_marker} .plugin-root — {pr_detail}")
 
     return 0
