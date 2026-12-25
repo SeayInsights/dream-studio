@@ -822,7 +822,9 @@ def test_the_init_report_records_what_else_the_cli_loaded_and_does_not_refuse_it
     from core.verified_runs.providers import claude_code
 
     fake = ROOT / "tests" / "fixtures" / "verified_runs" / "fake_claude.py"
-    monkeypatch.setattr(claude_code, "ClaudeCodeAdapter", lambda: _adapter(fake, scenario))
+    monkeypatch.setattr(
+        claude_code, "ClaudeCodeAdapter", lambda **_kwargs: _adapter(fake, scenario)
+    )
     code = cmd.dispatch(
         parse(
             "start",

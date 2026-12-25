@@ -115,7 +115,10 @@ class Scripted:
             if policy.decide("Write", {"file_path": str(path)}).allow:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(text.encode("utf-8"))
-        return RunOutcome("completed", usage=self.usage or Usage(), model="m", final_text="done")
+        return RunOutcome(
+            "completed", usage=self.usage or Usage(), model="m", final_text="done",
+            isolation="brokered-api",
+        )
 
 
 def tip(target: Path) -> str:

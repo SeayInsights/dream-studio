@@ -220,7 +220,13 @@ def _record(tmp_path: Path, ws, cap, checks=(), claims=(), provider=None, skip=(
     payloads = {
         "request": {"prompt": "make add add"},
         "criteria": ["add(1, 2) == 3"],
-        "provider": provider or {"name": "claude_code", "stop_reason": "completed", "detail": ""},
+        "provider": provider
+        or {
+            "name": "claude_code",
+            "stop_reason": "completed",
+            "detail": "",
+            "isolation": "docker-no-mount",
+        },
         "capture": observe_capture(ws, cap),
         "usage": {"input_tokens": 1},
         "catalog": catalog_payload(None),
@@ -347,7 +353,12 @@ def test_the_provider_gate_follows_how_the_run_ended(tmp_path, captured, stop_re
         tmp_path,
         ws,
         cap,
-        provider={"name": "p", "stop_reason": stop_reason, "detail": "d"},
+        provider={
+            "name": "p",
+            "stop_reason": stop_reason,
+            "detail": "d",
+            "isolation": "brokered-api",
+        },
     )
     assert gate_provider(record).state == expected
 

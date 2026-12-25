@@ -21,6 +21,28 @@ from core.verified_runs.provider_container import (
     ensure_provider_image,
 )
 from core.verified_runs.protected_checks import IsolationUnavailable
+from core.verified_runs.verdict import gate_provider
+
+
+@pytest.mark.parametrize(
+    "isolation, expected",
+    [
+        ("docker-no-mount", "pass"),
+        ("wsl-bwrap-workspace-only", "pass"),
+        ("brokered-api", "pass"),
+        ("uncontained", "fail"),
+        (None, "fail"),
+    ],
+)
+def test_completed_provider_requires_containment(isolation, expected):
+    record = SimpleNamespace(
+        payloads=lambda kind: (
+            [{"stop_reason": "completed", "isolation": isolation}]
+            if kind == "provider"
+            else []
+        )
+    )
+    assert gate_provider(record).state == expected
 
 
 @pytest.mark.parametrize(
