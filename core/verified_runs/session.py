@@ -16,10 +16,10 @@ import subprocess
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
-from core.verified_runs.check_runner import CheckError, not_run_payload, run_check
+from core.verified_runs.check_runner import CheckError, not_run_payload, pytest_argv, run_check
 from core.verified_runs.contract import (
     Contract,
     ContractReport,
@@ -101,6 +101,19 @@ class CheckSpec:
     covers: tuple[str, ...] = ()
     purpose: str = ""
     timeout_s: float = 300.0
+
+
+def check_spec(check_id: str, argv: Sequence[str], purpose: str = "") -> CheckSpec:
+    """A check from a command line, built the same way for every caller.
+
+    A command that starts with ``pytest`` runs under the interpreter, with the verbosity and colour options Studio
+    reads the result by: a caller's own ``-qq`` would otherwise make pytest print no summary and the check read as
+    failed. The CLI and the HTTP API both come here, so one command means the same check from either.
+    """
+    words = tuple(argv)
+    if words and words[0] == "pytest":
+        words = tuple(pytest_argv(*words[1:]))
+    return CheckSpec(check_id, words, purpose=purpose)
 
 
 @dataclass

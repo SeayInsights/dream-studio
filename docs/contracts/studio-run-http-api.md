@@ -23,8 +23,8 @@ independent of this transport version.
 | Method | Path | Grant | Result |
 |---|---|---|---|
 | GET | `/api/v1/capabilities` | `verified_run:read` | Provider observations, controls, and coverage gaps |
-| GET | `/api/v1/runs` | `verified_run:read` | Up to 100 run summaries, with `verdict: null` when absent |
-| GET | `/api/v1/runs/{id}?cursor=0&limit=100&anchor=...` | `verified_run:read` | Run view and evidence events, with `next_cursor`; a tampered record returns no events |
+| GET | `/api/v1/runs?cursor=0&limit=100` | `verified_run:read` | Run summaries with `verdict: null` when absent, at most `limit` (1 to 1,000), plus `meta` with `total`, `cursor` and `next_cursor` (`null` on the last page); a list that is cut says so |
+| GET | `/api/v1/runs/{id}?cursor=0&limit=100&anchor=...` | `verified_run:read` | Run view and evidence events, with `next_cursor`; a tampered or misshaped record is a `409` error (`evidence_tampered`, `record_unreadable`) with no run data |
 | GET | `/api/v1/marker?path=...` | `verified_run:read` | Managed marker status, including `unreadable` |
 | POST | `/api/v1/runs` | `verified_run:start` | A completed run id, head anchor, view, and recorded verdict; this call waits for the bounded run |
 | POST | `/api/v1/runs/{id}/approve` | `verified_run:approve` | Owner approval for one waivable gate, requiring `confirmed: true` |
@@ -45,7 +45,9 @@ until the provider and owner credentials have separate OS identities.
 
 `POST /runs` requires `repo`, `request`, `provider`, `model`, and at least one
 nonempty `criteria` string. Optional `checks` are objects with `id` and an
-`argv` string list. The only mediated provider available today is `claude`;
+`argv` string list; a command starting with `pytest` is built as the CLI builds it
+(this interpreter's pytest, with the options Studio reads the result by). Optional
+`branch` names the target branch, as `--branch` does. The only mediated provider available today is `claude`;
 Codex returns `provider_unavailable`. No run is promoted by `start`; promotion
 is a separate owner call. A run without named checks can finish as
 `UNVERIFIED` and cannot be promoted.
@@ -58,6 +60,10 @@ calls, 900 seconds per attempt, and 3,600 seconds overall. The USD value is
 an estimate based on available provider usage and price data, not a bill.
 The engine records when usage cannot be measured; the wall and attempt caps
 still apply.
+
+Unlike the CLI, an HTTP start cannot promote, drop behavior contracts or skip the
+duplicate check, and it always applies the caps above; those are deliberate for a
+caller that reaches the server over a socket. The CLI has no default caps.
 
 The API does not expose a database path or give clients authority table access.
 It returns what the evidence record actually contains, including missing

@@ -30,31 +30,69 @@ def rows(text: str) -> list[list[str]]:
     return out
 
 
-def defined_tests(path: Path) -> set[str]:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    return {
-        n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-    }
+def _own_nodes(fn: ast.AST):
+    """Every node of a function's own body: not the bodies of functions, lambdas or classes defined inside it."""
+    stack = list(ast.iter_child_nodes(fn))
+    while stack:
+        node = stack.pop()
+        yield node
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            stack.extend(ast.iter_child_nodes(node))
 
 
-def asserting_tests(path: Path) -> set[str]:
-    """The tests in ``path`` that can fail: they hold an ``assert``, a ``pytest.raises`` or a ``pytest.fail``."""
+def _is_pytest_call(node: ast.AST, names: set[str]) -> bool:
+    called = node.func if isinstance(node, ast.Call) else None
+    return (
+        isinstance(called, ast.Attribute)
+        and called.attr in names
+        and isinstance(called.value, ast.Name)
+        and called.value.id == "pytest"
+    )
+
+
+def _is_switched_off(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """Decorated ``@pytest.mark.skip`` or ``xfail``: it never fails the run, whatever it asserts."""
+    for decorator in fn.decorator_list:
+        target = decorator.func if isinstance(decorator, ast.Call) else decorator
+        if isinstance(target, ast.Attribute) and target.attr in {"skip", "xfail"}:
+            return True
+    return False
+
+
+def _can_fail(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """An ``assert`` of something that is not a constant, a ``pytest.raises`` or a ``pytest.fail``, in its own body."""
+    for node in _own_nodes(fn):
+        if isinstance(node, ast.Assert) and not isinstance(node.test, ast.Constant):
+            return True
+        if _is_pytest_call(node, {"raises", "fail"}):
+            return True
+    return False
+
+
+def citable_tests(path: Path) -> dict[str, str | None]:
+    """The tests a row may cite in ``path``, each with the reason it should not be cited, or ``None``.
+
+    A test is a ``test*`` function at the top of the module or in a class there. A nested function, a helper and a
+    function pytest does not collect are not tests, so citing one proves nothing.
+    """
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    out: set[str] = set()
-    for fn in ast.walk(tree):
-        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+    found: dict[str, str | None] = {}
+    candidates = [n for n in tree.body]
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            candidates.extend(node.body)
+    for fn in candidates:
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or not fn.name.startswith(
+            "test"
+        ):
             continue
-        for node in ast.walk(fn):
-            called = node.func if isinstance(node, ast.Call) else None
-            if isinstance(node, ast.Assert) or (
-                isinstance(called, ast.Attribute)
-                and called.attr in {"raises", "fail"}
-                and isinstance(called.value, ast.Name)
-                and called.value.id == "pytest"
-            ):
-                out.add(fn.name)
-                break
-    return out
+        if _is_switched_off(fn):
+            found[fn.name] = "is skipped or expected to fail, so it never fails the run"
+        elif not _can_fail(fn):
+            found[fn.name] = "asserts nothing that can be false, so it cannot fail"
+        else:
+            found[fn.name] = None
+    return found
 
 
 def problems(text: str, root: Path = ROOT) -> list[str]:
@@ -80,10 +118,12 @@ def problems(text: str, root: Path = ROOT) -> list[str]:
                 file = root / path
                 if not name or not file.is_file():
                     found.append(f"{claim[:50]}: {node} is not a test node in an existing file")
-                elif name not in defined_tests(file):
-                    found.append(f"{claim[:50]}: {path} defines no {name}")
-                elif name not in asserting_tests(file):
-                    found.append(f"{claim[:50]}: {path}::{name} asserts nothing, so it cannot fail")
+                else:
+                    tests = citable_tests(file)
+                    if name not in tests:
+                        found.append(f"{claim[:50]}: {path} defines no test named {name}")
+                    elif tests[name] is not None:
+                        found.append(f"{claim[:50]}: {path}::{name} {tests[name]}")
     return found
 
 
@@ -114,3 +154,80 @@ def test_no_row_says_a_test_proves_the_system_correct():
     text = PAGE.read_text(encoding="utf-8").lower()
     for phrase in ("proves the code is correct", "guarantees correctness", "is immutable"):
         assert phrase not in text
+
+
+_CITED_FILE = """
+import pytest
+
+
+def test_real():
+    value = len("ab")
+    assert value == 2
+
+
+def test_raises():
+    with pytest.raises(ValueError):
+        int("x")
+
+
+def test_trivial():
+    assert True
+
+
+@pytest.mark.skip
+def test_skipped():
+    assert 1 == 2
+
+
+@pytest.mark.xfail(reason="x")
+def test_expected_to_fail():
+    assert 1 == 2
+
+
+def test_outer():
+    def test_inside():
+        assert 1 == 2
+
+    return None
+
+
+def test_lambda_only():
+    check = lambda: (_ for _ in ()).throw(AssertionError())
+    return check
+
+
+def _helper_that_asserts():
+    assert 1 == 1
+
+
+class TestGroup:
+    def test_in_a_class(self):
+        assert 1 == 1
+"""
+
+
+def _cited(tmp_path: Path, name: str) -> list[str]:
+    (tmp_path / "tests" / "unit").mkdir(parents=True)
+    (tmp_path / "tests" / "unit" / "test_x.py").write_text(_CITED_FILE, encoding="utf-8")
+    header = "| Claim | Basis | Evidence or reason |\n|---|---|---|\n"
+    row = f"| c | verified by test | tests/unit/test_x.py::{name} |\n"
+    return problems(header + row, root=tmp_path)
+
+
+def test_the_checker_accepts_a_test_that_asserts_raises_or_sits_in_a_class(tmp_path):
+    for name in ("test_real", "test_raises", "test_in_a_class"):
+        assert _cited(tmp_path / name, name) == [], name
+
+
+def test_the_checker_refuses_a_trivial_a_skipped_a_nested_or_a_helper_citation(tmp_path):
+    """The eighth reviewer's four cases: each was accepted as 'verified by test' before."""
+    for name in (
+        "test_trivial",  # assert True
+        "test_skipped",  # @pytest.mark.skip
+        "test_expected_to_fail",  # @pytest.mark.xfail
+        "test_outer",  # its only assert is in a function nothing calls
+        "test_lambda_only",
+        "test_inside",  # a nested function is not a test, even when it is named like one
+        "_helper_that_asserts",  # not collected, so it never runs
+    ):
+        assert _cited(tmp_path / name, name), f"{name} was accepted"

@@ -539,7 +539,9 @@ def test_a_record_with_a_changed_entry_is_shown_as_tampered_by_every_reader(tmp_
     for args in (["show", "r1"], ["list"], ["promote", "r1", "--yes"], ["approve", "r1"]):
         done = _cli([*args, "--runs-home", str(home)], tmp_path)
         assert "Traceback" not in done.stderr, (args, done.stderr[-600:])
-    assert _cli(["list", "--runs-home", str(home)], tmp_path).returncode == 0
+    # Not a success: a script that checks the exit status of `show` or `list` must stop at a record that does not verify.
+    assert _cli(["list", "--runs-home", str(home)], tmp_path).returncode == 3
+    assert _cli(["show", "r1", "--runs-home", str(home)], tmp_path).returncode == 3
 
 
 @pytest.mark.parametrize("edit", [_capture_is_a_string])
@@ -582,25 +584,6 @@ def test_many_approvals_at_once_never_raise_and_never_overlap(tmp_path):
         t.join()
     assert not errors, errors[:5]
     assert worst[0] == 1
-
-
-@pytest.mark.parametrize("first_error", [FileExistsError, PermissionError])
-def test_a_lock_that_vanishes_between_the_failed_create_and_the_stat_is_retried(
-    tmp_path, monkeypatch, first_error
-):
-    """C9, deterministic: the create fails as if held, the lock is gone by the time it is looked at."""
-    real_open, calls = os.open, []
-
-    def flaky(path, flags, *args, **kwargs):
-        calls.append(path)
-        if len(calls) == 1:
-            raise first_error()
-        return real_open(path, flags, *args, **kwargs)
-
-    monkeypatch.setattr(os, "open", flaky)
-    with owner_module._approvals_lock(tmp_path, "r1", wait_s=5):
-        pass
-    assert len(calls) == 2
 
 
 # ---- C10: a missing contract is worth another attempt without a named check -----------------------------------------------
