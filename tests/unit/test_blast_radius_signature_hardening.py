@@ -78,7 +78,7 @@ INTROSPECTING_CALLERS = {
     ),
     "signature-of-attribute": "import inspect\nsig = inspect.signature(thing.do_work)\n",
     "signature-of-class-attribute": (
-        "import inspect\nsig = inspect.signature(WorkflowRunner.do_work)\n"
+        "import inspect\nsig = inspect.signature(ExampleRunner.do_work)\n"
     ),
     "bare-signature-import": "from inspect import signature\nsignature(do_work)\n",
     "getfullargspec": "import inspect\nassert inspect.getfullargspec(do_work).args == ['a']\n",
@@ -104,20 +104,17 @@ def test_a_file_introspecting_the_function_is_reported_for_a_compatible_change(
     assert _flagged(tmp_path, caller)
 
 
-def test_the_workflow_runner_shape_is_reported(tmp_path: Path) -> None:
-    """The real instance, tests/unit/test_workflow_runner.py: the file asserts
-    `list(sig.parameters) == ["self", "node_id", "ynode"]`. It was reported by the old
-    detector, and by the refinement only because the same file happened to contain mock
-    assertion text."""
+def test_class_method_signature_introspection_is_reported(tmp_path: Path) -> None:
+    """A class method signature assertion must be reported when its shape changes."""
     _write(
         tmp_path / CALLER,
         "import inspect\n\n"
         "def test_x():\n"
-        "    sig = inspect.signature(WorkflowRunner._verify_completion)\n"
-        '    assert list(sig.parameters) == ["self", "node_id", "ynode"]\n',
+        "    sig = inspect.signature(ExampleRunner.inspect_result)\n"
+        '    assert list(sig.parameters) == ["self", "item_id", "result"]\n',
     )
     diff = _diff(
-        ["self, node_id, ynode"], ["self, node_id, ynode, *, extra=None"], name="_verify_completion"
+        ["self, item_id, result"], ["self, item_id, result, *, extra=None"], name="inspect_result"
     )
     findings = detect_changed_signature_callers(diff, repo_root=tmp_path)
     assert CALLER in {f["path"] for f in findings}
