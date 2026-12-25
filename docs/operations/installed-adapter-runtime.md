@@ -47,14 +47,12 @@ running from a git checkout:
 | `<home>/state/backups/launchers/<stamp>/` | The previous file of each PATH launcher an install repointed; never pruned |
 | `<home>/state/repointed-launchers.json` | Which launchers the last repointing install rewrote and where each previous file is |
 
-Claude Code hooks installed from the app run the app's modules,
-`<home>/app/current/venv/Scripts/python.exe -I -X utf8 -m runtime.dispatch.hooks <event>`;
-nothing is copied into the config root's `hooks/` directory and no `.ds-source-root`
-sidecar is written. Copies an earlier files-mode install recorded are retired, not
-deleted: each entry script becomes a stub. `run.py` and `dispatch/hooks.py` exit 0 and
-ask for a session restart; the two enforcement entry points hand the call to the
-installed module, so enforcement stays on in a session that started before the install.
-Only `--purge-retired-hooks` removes them. `ds integrate install claude_code --config-root <path>`
+The Claude Code adapter registers no provider hooks. Reinstall removes only
+Dream Studio hook commands from `settings.json` and preserves foreign commands.
+Copies an earlier files-mode install recorded are retired for sessions still
+calling them: entry scripts become stubs until `--purge-retired-hooks` removes
+them. An unchanged, manifest-owned Git pre-push hook is backed up and removed;
+an operator-edited hook remains. `ds integrate install claude_code --config-root <path>`
 (repeatable) installs into each named Claude Code config root with its own manifest
 under `<home>/integrations/claude_code/roots/`. An app defaults to the home it was
 installed into.
@@ -82,10 +80,10 @@ Without `--config-root`, the Claude Code root is resolved in this order, and
 3. the active Dream Studio profile's `claude_config_dir`;
 4. `~/.claude`.
 
-An install writes only into that root, the Dream Studio home and (from a checkout,
-without `--config-root`) the working directory's `.git/hooks`; a plan that writes
-anywhere else is refused. `ds doctor --fix` repairs the root it examined and passes it
-as `--config-root`, so it never writes a git hook.
+An install writes only into that root and the Dream Studio home, apart from
+retiring a recorded pre-push hook in the named repository. A plan that writes
+anywhere else is refused. `ds doctor --fix` repairs the root it examined and
+passes it as `--config-root`.
 
 ## Global Command Surface
 
