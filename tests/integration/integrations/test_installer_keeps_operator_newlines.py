@@ -1,7 +1,7 @@
 """A managed-region merge keeps the newline the operator's own file uses.
 
-WHY (#925). The installer writes the files it projects as LF on every OS (so an installed
-file is the committed file, byte for byte). But CLAUDE.md and settings.json are the
+WHY (#925). The installer writes the files it projects with LF on every OS.
+But CLAUDE.md and settings.json are the
 OPERATOR's files: the installer only merges a managed region into them. An operator's CRLF
 CLAUDE.md came back LF after an install that changed the managed region, and so did a CRLF
 settings.json (content preserved, recoverable from the backup, but every line of a file the
@@ -70,14 +70,15 @@ def test_settings_json_keeps_its_own_newline_after_a_merge(tmp_path: Path, newli
     assert (crlf, lf) == ((crlf, 0) if newline == "\r\n" else (0, lf)), (crlf, lf)
     data = json.loads(merged.decode("utf-8"))
     assert data["permissions"]["allow"] == ["Bash(ls:*)"]  # the operator's own setting survives
-    assert "hooks" in data
+    assert "hooks" not in data
 
 
-def test_a_new_claude_md_and_settings_are_lf(tmp_path: Path):
+def test_new_studio_projection_files_are_lf(tmp_path: Path):
     config_root = _install(tmp_path, {})
-    for name in ("CLAUDE.md", "settings.json"):
+    for name in ("CLAUDE.md", "AGENTS.md"):
         crlf, lf = _newlines((config_root / name).read_bytes())
         assert crlf == 0 and lf > 0, name
+    assert "hooks" not in json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
 
 
 def test_a_file_with_mostly_crlf_stays_crlf(tmp_path: Path):
@@ -97,22 +98,22 @@ def test_a_second_install_changes_nothing(tmp_path: Path):
     assert (config_root / "CLAUDE.md").read_bytes() == first
 
 
-def test_projected_hook_files_stay_lf_even_next_to_crlf_operator_files(tmp_path: Path):
+def test_projected_agent_instructions_stay_lf_next_to_crlf_operator_files(tmp_path: Path):
     config_root = _install(tmp_path, {"CLAUDE.md": OPERATOR_MD.replace("\n", "\r\n").encode()})
-    hook = (config_root / "hooks" / "dispatch" / "hooks.py").read_bytes()
-    assert b"\r\n" not in hook
+    instructions = (config_root / "AGENTS.md").read_bytes()
+    assert b"\r\n" not in instructions
 
 
-def test_a_projected_file_that_changed_is_rewritten_as_lf_whatever_it_held(tmp_path: Path):
+def test_an_edited_projection_is_rewritten_as_lf(tmp_path: Path):
     """The newline of the operator's own files is theirs to keep; a file the installer
-    projects is its own, and comes back as the committed LF even over an edited CRLF copy."""
+    projects is its own and is rewritten with LF bytes."""
     config_root = _install(tmp_path, {})
-    hook = config_root / "hooks" / "dispatch" / "hooks.py"
-    hook.write_bytes(b"edited by someone\r\nwith windows line ends\r\n")
+    instructions = config_root / "AGENTS.md"
+    instructions.write_bytes(b"edited by someone\r\nwith windows line ends\r\n")
     ClaudeCodeInstaller(
         config_root, "user", canonical_root=REPO_ROOT / "canonical", ds_home=tmp_path / "ds_home"
     ).install("execute")
-    data = hook.read_bytes()
+    data = instructions.read_bytes()
     assert b"edited by someone" not in data and b"\r\n" not in data
 
 
