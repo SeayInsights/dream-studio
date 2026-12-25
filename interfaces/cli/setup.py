@@ -6,7 +6,7 @@ Usage:
     py interfaces/cli/setup.py --check       # read-only doctor report
     py interfaces/cli/setup.py --help        # print help only
 
-Re-run after ``git pull`` to sync settings and pick up any new hooks.
+Re-run after ``git pull`` to refresh the local runtime prerequisites.
 Requirements: Python 3.11+, no third-party dependencies.
 
 WO-GF-CLI-split: this module is now a thin facade. It runs as a script
@@ -35,7 +35,6 @@ from interfaces.cli.setup_diagnostics import (  # noqa: E402
     _check_only_json,
     _local_adapter_exclude_report,
     _print_schema_compatibility,
-    _projection_completeness_report,
     _schema_compatibility_report,
 )
 from interfaces.cli.setup_hooks import (  # noqa: E402
@@ -91,7 +90,6 @@ __all__ = [
     # setup_diagnostics
     "_local_adapter_exclude_report",
     "_schema_compatibility_report",
-    "_projection_completeness_report",
     "_print_schema_compatibility",
     "_check_only_json",
     "_check_only",
