@@ -150,16 +150,14 @@ These fields personalize all project intelligence
 outputs, coaching, and daily standup briefings.
 Without them all responses are generic.
 
-Get started in 4 steps:
+Get started:
   1. Register your project:
-     ds project register --name "Your Project"
-  2. Set it active:
-     ds project set-active <project_id>
-  3. Scope it (guided conversation):
-     ds skill invoke ds-project:scope
-  4. Start your first work order:
+     ds project register --name "Your Project" --path .
+  2. Inspect that project's state and next work order:
+     ds project status <project_id>
      ds project next <project_id>
-     ds work-order start <work_order_id>
+  3. If a work order is ready, start it with ds work-order start <work_order_id>.
+     Use ds work-order create --help to plan new work.
 
 Run `ds doctor` at any time to check health."""
 
