@@ -71,7 +71,6 @@ shipped-root-data = [
     "adapter-projections/**/*",
     "schemas/*.json",
     "templates/**/*",
-    "hooks/git/pre-push",
     "core/verified_runs/Dockerfile.check",
     "core/verified_runs/Dockerfile.provider",
 ]
