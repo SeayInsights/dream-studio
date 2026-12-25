@@ -16,7 +16,7 @@ from core.gates.secret_scan import find_secrets
 
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO / ".github" / "workflows" / "security-baseline.yml"
-PRE_PUSH = REPO / "canonical" / "workflows" / "pre-push.yaml"
+PRE_PUSH = REPO / "canonical" / "policies" / "pre-push.yaml"
 CI = REPO / ".github" / "workflows" / "ci.yml"
 BASELINE = REPO / "runtime" / "config" / "release-gates" / "flake8-baseline.txt"
 
