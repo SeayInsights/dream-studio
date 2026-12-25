@@ -43,6 +43,7 @@ def test_tools_list_names_every_registered_tool():
     resp = handle_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     names = {t["name"] for t in resp["result"]["tools"]}
     assert names == {t.name for t in TOOLS}
+    assert "ds_skill_list" not in names
 
 
 def test_every_tool_carries_a_description_and_input_schema():
@@ -58,13 +59,13 @@ def test_tools_call_on_a_readonly_tool_succeeds():
             "jsonrpc": "2.0",
             "id": 3,
             "method": "tools/call",
-            "params": {"name": "ds_skill_list", "arguments": {}},
+            "params": {"name": "ds_doctor", "arguments": {}},
         }
     )
     result = resp["result"]
     assert result["isError"] is False
     payload = json.loads(result["content"][0]["text"])
-    assert "skills" in payload
+    assert isinstance(payload, dict)
 
 
 def test_tools_call_unknown_tool_is_refused_as_invalid_params():
@@ -2081,7 +2082,7 @@ def test_mcp_endpoint_serves_a_tool_call_with_the_right_token(client):
             "jsonrpc": "2.0",
             "id": 1,
             "method": "tools/call",
-            "params": {"name": "ds_skill_list", "arguments": {}},
+            "params": {"name": "ds_doctor", "arguments": {}},
         },
         headers={"Authorization": f"Bearer {token}"},
     )

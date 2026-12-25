@@ -16,6 +16,14 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DS_ENTRY = REPO_ROOT / "interfaces" / "cli" / "ds_entry.py"
 
 
+def test_studio_cli_has_no_skill_command():
+    from interfaces.cli.ds import build_parser
+
+    parser = build_parser()
+    commands = next(action for action in parser._actions if action.dest == "command")
+    assert "skill" not in commands.choices
+
+
 def test_ds_entry_exists():
     assert DS_ENTRY.is_file(), f"ds_entry.py not found at {DS_ENTRY}"
 
