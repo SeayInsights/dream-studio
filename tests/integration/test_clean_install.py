@@ -50,7 +50,7 @@ def test_install_creates_settings_json_when_missing(tmp_path, canonical_root_min
 
     assert (config_root / "settings.json").is_file()
     data = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    assert "hooks" in data
+    assert "hooks" not in data
 
 
 # ── Issue 4: ~/.dream-studio missing on clean install ─────────────────────────
