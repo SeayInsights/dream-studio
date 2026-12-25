@@ -75,8 +75,15 @@ def test_contained_runtime_defaults_follow_host_and_explicit_selection():
     assert TaskSpec(request="make a change").check_backend == expected
     assert ClaudeCodeAdapter().isolation_backend == expected
     explicit = parse(
-        "start", "--repo", "repo", "--request", "make a change",
-        "--provider-isolation", "docker", "--check-isolation", "docker",
+        "start",
+        "--repo",
+        "repo",
+        "--request",
+        "make a change",
+        "--provider-isolation",
+        "docker",
+        "--check-isolation",
+        "docker",
     )
     assert explicit.provider_isolation == explicit.check_isolation == "docker"
 

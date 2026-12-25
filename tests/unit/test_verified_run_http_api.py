@@ -196,17 +196,22 @@ def test_start_defaults_to_host_contained_runtime(tmp_path, monkeypatch):
     def fake_run(_repo, _run_home, spec, adapter, **_options):
         captured.append((spec.check_backend, adapter.isolation_backend))
         return SimpleNamespace(
-            run_id="r1", head="a" * 64,
+            run_id="r1",
+            head="a" * 64,
             view=SimpleNamespace(as_dict=lambda: {"run_status": "complete"}),
             verdict=SimpleNamespace(outcome="UNVERIFIED"),
         )
 
     monkeypatch.setattr(session, "run_verified_task", fake_run)
     response = client.post(
-        "/api/v1/runs", headers=_bearer(token),
+        "/api/v1/runs",
+        headers=_bearer(token),
         json={
-            "repo": str(tmp_path), "request": "add function", "provider": "claude",
-            "model": "sonnet", "criteria": ["unit test passes"],
+            "repo": str(tmp_path),
+            "request": "add function",
+            "provider": "claude",
+            "model": "sonnet",
+            "criteria": ["unit test passes"],
         },
     )
     assert response.status_code == 200

@@ -45,7 +45,8 @@ def test_managed_claude_fails_closed_when_provider_container_cannot_start(tmp_pa
     )
     outcome = run_mediated(
         ClaudeCodeAdapter(isolation_backend="docker"),
-        RunSpec("task", workspace), WorkspacePolicy(workspace)
+        RunSpec("task", workspace),
+        WorkspacePolicy(workspace),
     )
     assert outcome.stop_reason == "process_failed"
     assert "Docker unavailable" in outcome.detail

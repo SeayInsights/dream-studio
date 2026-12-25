@@ -26,8 +26,15 @@ def _verified_run_unit_check_runner(monkeypatch, request):
     from core.verified_runs.providers.base import PROVIDER_ENV
 
     def run_snapshot(
-        source, argv, *, image=None, timeout_s=300, extra_files=None,
-        max_output=4000, backend="docker", wsl_distro="Ubuntu",
+        source,
+        argv,
+        *,
+        image=None,
+        timeout_s=300,
+        extra_files=None,
+        max_output=4000,
+        backend="docker",
+        wsl_distro="Ubuntu",
     ):
         del image, backend, wsl_distro
         with tempfile.TemporaryDirectory(prefix="studio-unit-check-") as temp:
