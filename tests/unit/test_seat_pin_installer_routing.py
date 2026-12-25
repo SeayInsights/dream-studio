@@ -1,4 +1,4 @@
-"""A pinned seat (core.config.seat_providers) changes what the installers do.
+"""A pinned seat (core.config.seat_providers) changes legacy installers.
 
 `SpecialistAgentsInstaller` (md_frontmatter: gemini_cli, cursor, windsurf, aider) and
 `CodexAgentsInstaller` (TOML) both consult `integrations.compiler.reviewers.
@@ -6,9 +6,7 @@ resolve_seat_assignment()` per file now: a seat pinned to a DIFFERENT provider t
 one being installed is skipped in the unfiltered "install everything" pass (so it isn't
 installed twice, once under its own name and once under the pin's), but an explicit
 --agents request for that exact seat is honored anyway -- naming it directly is a
-stronger signal than the standing pin. A seat pinned to the SAME provider, or with no
-pin at all, installs exactly as it always has, with the pin's own model/effort override
-applied where it's set.
+stronger signal than the standing pin. Claude Code no longer installs project seats.
 """
 
 from __future__ import annotations
@@ -19,6 +17,7 @@ import pytest
 
 from core.config import seat_providers
 from integrations.compiler.reviewers import reviewer_files, seat_name_for_file
+from integrations.installer.base import RefusalError
 from integrations.installer.claude_code_installer import ClaudeCodeInstaller
 from integrations.installer.specialist_agents_codex_target import CodexAgentsInstaller
 from integrations.installer.specialist_agents_target import SpecialistAgentsInstaller
@@ -233,23 +232,22 @@ def test_claude_code_unfiltered_install_skips_a_project_seat_pinned_elsewhere(
     assert "review-pci-scope.md" not in ops
 
 
-def test_claude_code_explicit_agents_installs_a_seat_pinned_elsewhere_anyway(
+def test_claude_code_refuses_explicit_project_seat_even_when_pinned_elsewhere(
     config_root, canonical_root, tmp_path, project_with_marker
 ):
     seat_providers.set_seat_provider("PCI Scope", provider="codex")
-    installer = ClaudeCodeInstaller(
-        config_root,
-        "user",
-        canonical_root=canonical_root,
-        ds_home=tmp_path / "ds_home",
-        git_repo_root=project_with_marker,
-        agents=["PCI Scope"],
-    )
-    ops = {op.target.name: op for op in installer.plan().ops}
-    assert "review-pci-scope.md" in ops
+    with pytest.raises(RefusalError, match="does not install Claude agents"):
+        ClaudeCodeInstaller(
+            config_root,
+            "user",
+            canonical_root=canonical_root,
+            ds_home=tmp_path / "ds_home",
+            git_repo_root=project_with_marker,
+            agents=["PCI Scope"],
+        )
 
 
-def test_claude_code_applies_a_pinned_model_override_verbatim(
+def test_claude_code_ignores_a_pinned_model_override(
     config_root, canonical_root, tmp_path, project_with_marker
 ):
     seat_providers.set_seat_provider("PCI Scope", provider="claude_code", model="haiku")
@@ -261,10 +259,10 @@ def test_claude_code_applies_a_pinned_model_override_verbatim(
         git_repo_root=project_with_marker,
     )
     ops = {op.target.name: op for op in installer.plan().ops}
-    assert "model: haiku" in ops["review-pci-scope.md"].source_content
+    assert "review-pci-scope.md" not in ops
 
 
-def test_claude_code_an_unpinned_project_seat_installs_exactly_as_before(
+def test_claude_code_does_not_install_an_unpinned_project_seat(
     config_root, canonical_root, tmp_path, project_with_marker
 ):
     installer = ClaudeCodeInstaller(
@@ -275,5 +273,4 @@ def test_claude_code_an_unpinned_project_seat_installs_exactly_as_before(
         git_repo_root=project_with_marker,
     )
     ops = {op.target.name: op for op in installer.plan().ops}
-    assert "review-pci-scope.md" in ops
-    assert "model: sonnet" in ops["review-pci-scope.md"].source_content
+    assert "review-pci-scope.md" not in ops

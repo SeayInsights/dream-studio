@@ -59,6 +59,11 @@ Only `--purge-retired-hooks` removes them. `ds integrate install claude_code --c
 under `<home>/integrations/claude_code/roots/`. An app defaults to the home it was
 installed into.
 
+The Claude Code installer does not create project reviewer agents or install
+optional catalog agents. `--agents` is refused for `claude_code`; install agent
+content separately with `dream-catalog`. Existing files in the Claude Code
+`agents/` directory are left in place.
+
 Without `--config-root`, the Claude Code root is resolved in this order, and
 `ds integrate install` prints the root it chose and why before writing:
 
