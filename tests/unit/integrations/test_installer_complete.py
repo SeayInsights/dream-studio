@@ -1024,25 +1024,15 @@ def test_packs_yaml_has_ds_fullstack_skill_id(routing_catalog):
     ), f"fullstack pack skill should be ds-fullstack, got {fullstack['skill']!r}"
 
 
-def test_compiled_claude_md_contains_ds_website_row(routing_catalog):
-    """Phase 20: routing lives in the generated AGENTS.md; CLAUDE.md imports it."""
+def test_compiled_claude_md_keeps_catalog_routing_out(routing_catalog):
+    """The optional catalog cannot add skill routes to Studio's guidance."""
     from integrations.compiler.claude_code import compile_pack
 
     pack = compile_pack(routing_catalog)
     agents_md = pack["files"]["AGENTS.md"]
-    assert "ds-website" in agents_md, "Generated AGENTS.md does not contain ds-website routing row"
-    assert "@AGENTS.md" in pack["files"]["CLAUDE.md"], "CLAUDE.md must import @AGENTS.md"
-
-
-def test_compiled_claude_md_contains_ds_fullstack_row(routing_catalog):
-    """Phase 20: routing lives in the generated AGENTS.md; CLAUDE.md imports it."""
-    from integrations.compiler.claude_code import compile_pack
-
-    pack = compile_pack(routing_catalog)
-    agents_md = pack["files"]["AGENTS.md"]
-    assert (
-        "ds-fullstack" in agents_md
-    ), "Generated AGENTS.md does not contain ds-fullstack routing row"
+    assert "## Work Order Types" in agents_md
+    assert "ds-website" not in agents_md
+    assert "ds-fullstack" not in agents_md
     assert "@AGENTS.md" in pack["files"]["CLAUDE.md"], "CLAUDE.md must import @AGENTS.md"
 
 
