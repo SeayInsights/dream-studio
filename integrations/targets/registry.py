@@ -311,32 +311,6 @@ def agents_md_target_path(
     return (Path(home or Path.home()) / relpath).resolve()
 
 
-def specialist_agents_target_path(
-    tool_id: str,
-    *,
-    project_root: Path,
-    home: Path | None = None,
-    scope: str | None = None,
-) -> Path:
-    """Resolve where this tool's compiled specialist agents belong.
-
-    Raises KeyError (via get_target_spec, for an unknown tool_id) or ValueError for a
-    known tool that declares no specialist_agent_format -- there is no path to resolve
-    for a capability the tool does not have, and returning one anyway would let a caller
-    write files nothing reads. *scope*, when given, overrides the tool's own default
-    the same way `agents_md_target_path` does.
-    """
-    spec = get_target_spec(tool_id)
-    if spec.specialist_agent_format is None:
-        raise ValueError(
-            f"{tool_id}: declares no specialist_agent_format -- this tool has no"
-            " compiled-specialist-agent target to resolve a path for"
-        )
-    resolved = resolve_scope(spec, scope)
-    base = project_root if resolved == "project" else (home or Path.home())
-    return (Path(base) / spec.specialist_agents_relpath).resolve()
-
-
 def translate_model(tool_id: str, canonical_alias: str) -> str:
     """This tool's own model string for one of Dream Studio's canonical seat aliases.
 

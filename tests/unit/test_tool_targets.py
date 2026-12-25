@@ -13,7 +13,6 @@ from integrations.targets.registry import (
     agents_md_target_path,
     get_target_spec,
     resolve_scope,
-    specialist_agents_target_path,
 )
 
 
@@ -134,13 +133,6 @@ def test_codex_project_scope_agents_md_is_unchanged_by_the_new_parameter(tmp_pat
     assert got == (project / "AGENTS.md").resolve()
     # Same result with scope omitted entirely -- "project" is codex's own default.
     assert agents_md_target_path("codex", project_root=project, home=home) == got
-
-
-def test_codex_user_scope_specialist_agents_land_under_codex_home(tmp_path):
-    project = tmp_path / "proj"
-    home = tmp_path / "home"
-    got = specialist_agents_target_path("codex", project_root=project, home=home, scope="user")
-    assert got == (home / ".codex" / "agents").resolve()
 
 
 def test_agents_md_target_path_refuses_an_unsupported_scope_for_gemini_cli(tmp_path):
