@@ -44,7 +44,9 @@ def test_managed_claude_fails_closed_when_provider_container_cannot_start(tmp_pa
         lambda *args, **kwargs: pytest.fail("host provider launch must not be attempted"),
     )
     outcome = run_mediated(
-        ClaudeCodeAdapter(), RunSpec("task", workspace), WorkspacePolicy(workspace)
+        ClaudeCodeAdapter(isolation_backend="docker"),
+        RunSpec("task", workspace),
+        WorkspacePolicy(workspace),
     )
     assert outcome.stop_reason == "process_failed"
     assert "Docker unavailable" in outcome.detail

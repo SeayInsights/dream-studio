@@ -193,7 +193,7 @@ def test_a_check_that_commits_a_change_does_not_pass_even_though_the_tree_is_cle
     code = (
         "import subprocess as s\n"
         "open('app.py', 'a').write('# sneaky\\n')\n"
-        "s.run(['git', '-c', 'user.name=x', '-c', 'user.email=x@x', 'commit', '-qam', 'x'], check=True)\n"
+        "s.run(['git', '-c', 'user.name=x', '-c', 'user.email=x@x', '-c', 'commit.gpgsign=false', 'commit', '-qam', 'x'], check=True)\n"
     )
     result = run_check(ws.path, [sys.executable, "-c", code], "c1", cap.tree_hash)
     assert result["exit_code"] == 0
