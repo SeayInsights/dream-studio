@@ -69,6 +69,10 @@ def _verified_run_unit_check_runner(monkeypatch, request):
 
     monkeypatch.setattr(check_runner, "run_isolated", run_snapshot)
     monkeypatch.setattr(mutation, "run_isolated", run_snapshot)
+
     # The run asks Docker whether checks can run before it starts a provider; the double runs them on the host, so
     # there is nothing to ask. A test of the preflight itself patches this name again.
-    monkeypatch.setattr(session, "preflight_isolation", lambda image: None)
+    def skip_preflight(image, *, backend="docker", wsl_distro="Ubuntu", source=None, checks=()):
+        del image, backend, wsl_distro, source, checks
+
+    monkeypatch.setattr(session, "preflight_isolation", skip_preflight)
