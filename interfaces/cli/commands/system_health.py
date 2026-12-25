@@ -46,11 +46,11 @@ def register_health(subcommands: argparse._SubParsersAction) -> None:  # type: i
 
     _doctor_cmd = subcommands.add_parser(
         "doctor",
-        help="Verify Claude Code integration health (skills, agents, hooks, routing)",
+        help="Verify Studio authority, installed runtime, and adapter health",
         description=(
-            "Verify Claude Code integration health: dispatcher hooks wired, skills\n"
-            "installed and current, agents deployed, routing triggers covered, version\n"
-            "current. Use this after `ds integrate install` or before starting a session.\n"
+            "Verify Studio authority and installed runtime health, including whether\n"
+            "retired Studio provider hooks remain. Optional catalog agents and skills\n"
+            "are not required. Use this after `ds self-install` or adapter changes.\n"
             "For DB-level health (schema version, migrations), use `ds validate`."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -95,8 +95,8 @@ def register_health(subcommands: argparse._SubParsersAction) -> None:  # type: i
         help="Verify DB health (schema version, migrations, module profiles)",
         description=(
             "Verify DB health: schema version, migration completeness, module profile\n"
-            "validity. Use this after migrations or DB-related changes. For Claude Code\n"
-            "integration health (skills, agents, hooks, routing), use `ds doctor`."
+            "validity. Use this after migrations or DB-related changes. For installed\n"
+            "runtime and adapter health, use `ds doctor`."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
