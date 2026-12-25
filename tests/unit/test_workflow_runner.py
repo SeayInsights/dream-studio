@@ -745,10 +745,12 @@ def test_no_orchestrator_node_claims_an_observable_it_cannot_have():
     until someone writes checks that observe the effect from outside.
     """
     import yaml
+    from core.config.catalog import content_root
 
-    path = (
-        Path(__file__).resolve().parents[2] / "canonical" / "workflows" / "execute-work-orders.yaml"
-    )
+    catalog = content_root(Path(__file__).resolve().parents[2])
+    path = catalog / "canonical/workflows/execute-work-orders.yaml" if catalog else None
+    if path is None or not path.is_file():
+        pytest.skip("execute-work-orders template is in the optional catalog")
     nodes = yaml.safe_load(path.read_text(encoding="utf-8"))["nodes"]
     assert nodes
 

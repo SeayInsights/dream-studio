@@ -1,7 +1,8 @@
 # Workflow Runtime Authority
 
-The repository pre-push gate manifest is now `canonical/policies/pre-push.yaml`.
-It is a harness policy, separate from the historical workflow templates described below.
+The repository pre-push gate manifest is `canonical/policies/pre-push.yaml`.
+It is a harness policy. Authored workflow templates live in the optional
+`dream-agent-skills` catalog; Studio's registry discovers them only when attached.
 
 `DS_GRADER_MAX_ATTEMPTS` can lower the provider attempt ceiling for one run
 (1 through 20, default 20). It limits calls, not the tokens used within one call.
@@ -21,7 +22,7 @@ Phase 5.5A — Workflow Runtime Reliability audit and classification.
 
 | Component | Path | Role |
 |-----------|------|------|
-| Workflow templates | `workflows/*.yaml` | Declarative DAG definitions |
+| Workflow templates | Optional catalog `canonical/workflows/*.yaml` | Declarative DAG definitions |
 | Engine (pure logic) | `control/execution/workflow/engine.py` | File locking, template resolution, condition evaluation, ready-node computation |
 | State CLI | `control/execution/workflow/state.py` | State read/write, own CLI: start/update/pause/resume/abort/next/eval (`py -m control.execution.workflow.state <cmd>`) |
 | Runner | `control/execution/workflow/runner.py` | `WorkflowRunner` — computes the ready wave and dispatches each node's skill/command content; does not execute it |
@@ -30,7 +31,7 @@ Phase 5.5A — Workflow Runtime Reliability audit and classification.
 | Cost estimator | `control/execution/workflow/cost.py` | Token cost estimation |
 | Registry | `control/execution/workflow/registry.py` | Workflow metadata enrichment |
 
-**`canonical/skills/workflow/SKILL.md` is the accurate description of what an agent can
+**The optional catalog's `canonical/skills/workflow/SKILL.md` describes what an agent can
 actually drive via `ds workflow`.** The rest of this document — written before the Runner
 and `ds_workflow.py` existed — describes the State CLI's own richer verb set
 (`update`/`pause`/`resume`/`abort`/`next`/`eval`), which is real Python you can run
@@ -75,7 +76,7 @@ operator stood in, and no other project could be gated at all.
 
 | Invocation | Manifest | Tree measured |
 |---|---|---|
-| (no flags) — what this repo's git hook runs | `canonical/workflows/pre-push.yaml` | Dream Studio |
+| (no flags) — what this repo's git hook runs | `canonical/policies/pre-push.yaml` | Dream Studio |
 | `--repo-root DIR` | `DIR/.dream-studio/pre-push.yaml` | `DIR` |
 | `--manifest FILE` | `FILE` | `--repo-root` if given, else Dream Studio |
 

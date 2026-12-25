@@ -22,6 +22,8 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
+
 from unittest.mock import MagicMock, patch
 
 from core.config.sqlite_bootstrap import bootstrap_database
@@ -266,12 +268,16 @@ def test_loop_and_cli_enforce_tasks_done(tmp_path: Path) -> None:
     assert exit_code == 1, "CLI close wrapper must fail (exit 1) when a task is pending"
     assert _wo_status(db_path, work_order_id) == "pushed"
 
-    # ── Loop path: the autonomous execute-work-orders workflow closes via the
-    # same gated CLI command (`ds work-order close`) rather than a raw status
-    # write — so the loop inherits the identical tasks_done enforcement. ──────
-    wf = (REPO_ROOT / "canonical" / "workflows" / "execute-work-orders.yaml").read_text(
-        encoding="utf-8"
-    )
+
+def test_optional_loop_template_uses_gated_close() -> None:
+    """The catalog loop closes work orders through the harness gate."""
+    from core.config.catalog import content_root
+
+    catalog = content_root(REPO_ROOT)
+    template = catalog / "canonical/workflows/execute-work-orders.yaml" if catalog else None
+    if template is None or not template.is_file():
+        pytest.skip("execute-work-orders template is in the optional catalog")
+    wf = template.read_text(encoding="utf-8")
     assert "work-order close" in wf, (
         "The autonomous loop must close work orders through the gated CLI command, "
         "not a path that bypasses close_work_order."

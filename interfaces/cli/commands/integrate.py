@@ -129,7 +129,7 @@ def dispatch(
                 t.tool_id,
                 t.config_root,
                 ds_home=ds_home,
-                canonical_root=canonical_root,
+                canonical_root=source_root / "canonical",
             )
             statuses.append(
                 {
@@ -155,7 +155,7 @@ def dispatch(
             detected.tool_id,
             detected.config_root,
             ds_home=ds_home,
-            canonical_root=canonical_root,
+            canonical_root=source_root / "canonical",
         )
         return _print(
             {

@@ -25,10 +25,20 @@ from pathlib import Path
 
 import pytest
 
+from core.config.catalog import content_root
+
 pytestmark = pytest.mark.runtime_reliability
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-WORKFLOWS_DIR = REPO_ROOT / "canonical" / "workflows"
+_catalog = content_root(REPO_ROOT)
+WORKFLOWS_DIR = (
+    _catalog / "canonical" / "workflows"
+    if _catalog is not None
+    else REPO_ROOT / "canonical" / "workflows"
+)
+requires_catalog_workflows = pytest.mark.skipif(
+    not WORKFLOWS_DIR.is_dir(), reason="workflow templates are in the optional catalog"
+)
 ENGINE_DIR = REPO_ROOT / "control" / "execution" / "workflow"
 
 # WO-GF-CONTROL-INSTALL (#544) split the monolithic state.py into a thin re-export
@@ -60,6 +70,7 @@ def _load_module(name: str, path: Path) -> types.ModuleType:
 # ── 1. Workflow YAML files exist and are parseable ─────────────────────────
 
 
+@requires_catalog_workflows
 class TestWorkflowYAMLFiles:
 
     def _yaml_files(self):
@@ -89,6 +100,7 @@ class TestWorkflowYAMLFiles:
 # ── 2. Representative workflows validate successfully ──────────────────────
 
 
+@requires_catalog_workflows
 class TestRepresentativeWorkflowValidation:
 
     REPRESENTATIVE = [
@@ -187,6 +199,7 @@ class TestStateLocking:
 
 class TestRetryBehavior:
 
+    @requires_catalog_workflows
     def test_retry_declared_in_workflows(self):
         """At least 10 workflows declare retry fields."""
         count = 0
@@ -221,6 +234,7 @@ class TestRetryBehavior:
 
 class TestTimeoutBehavior:
 
+    @requires_catalog_workflows
     def test_timeout_declared_in_workflows(self):
         """At least 10 workflows declare timeout_seconds."""
         count = 0
@@ -287,6 +301,7 @@ class TestGateBehavior:
 # ── 8. Dashboard-dependent workflows identified ────────────────────────────
 
 
+@requires_catalog_workflows
 class TestDashboardDependency:
 
     DASHBOARD_WORKFLOWS = ["studio-analytics.yaml", "security-audit.yaml"]
@@ -315,6 +330,7 @@ class TestModelPortability:
 
     CLAUDE_MODELS = {"opus", "sonnet", "haiku"}
 
+    @requires_catalog_workflows
     def test_workflows_use_claude_model_names(self):
         """Document that workflows use Claude-specific model names."""
         models_found = set()
