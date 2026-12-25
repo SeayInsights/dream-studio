@@ -68,7 +68,7 @@ Every command in steps 3-5 should return exit code 0 on success.
 
 - All steps complete without manual intervention beyond what is documented
 - `ds validate` reports `"ready": true` (DB authority plane)
-- `ds doctor` reports `"status": "pass"` (Claude Code integration plane; missing career pack skills are expected — that pack requires an external service)
+- `ds doctor` reports `"status": "pass"` for the installed Studio runtime and adapters; optional catalog content is checked by the catalog
 - No tracebacks, `ImportError`, or `ModuleNotFoundError` at any step
 - Exit codes are 0 for all successful commands
 

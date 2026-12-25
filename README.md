@@ -270,7 +270,7 @@ After adding to PATH, run `ds` from any directory.
 
 ```powershell
 ds validate   # DB health: schema version, migrations, module profiles
-ds doctor     # Integration health: skills, agents, hooks, routing
+ds doctor     # Installed runtime and adapter health
 ```
 
 Both must pass before first use. See [Health checks](#health-checks) for when to run each.
@@ -458,13 +458,13 @@ Checks the SQLite database is healthy: schema version matches latest migration, 
 
 Returns `ready: true` when the DB is at the current schema version with no profile errors.
 
-#### `ds doctor` — Claude Code integration plane
-Checks the Claude Code integration is wired correctly: dispatcher hooks present, skills installed and current, agents deployed, routing triggers covered, installed version current. Run after:
+#### `ds doctor` — installed runtime and adapter plane
+Checks Studio's installed version, authority, adapter state, and whether retired Studio hooks remain. Optional catalog skills and agents are outside this health check. Run after:
 - `ds self-install --repo <checkout> --config-root <root> --execute` (or `ds integrate install claude_code --config-root <root> --execute` from the installed app)
 - Manual edits to `~/.claude/settings.json` or `CLAUDE.md`
 - Upgrading Dream Studio or before starting a new session
 
-Returns `status: pass` when the integration layer is fully wired and current.
+Returns `status: pass` when the installed Studio runtime is healthy.
 
 These commands are independent. A passing `ds validate` does NOT mean the integration is wired; a passing `ds doctor` does NOT mean the DB schema is current. Use both for full coverage.
 

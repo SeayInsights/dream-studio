@@ -1,41 +1,19 @@
-"""Setup overhead analyzer — advisory checks for heavy MCPs, skill YAML gaps, permission sprawl.
+"""Setup overhead analyzer — advisory checks for heavy MCPs and permission sprawl.
 
 All findings are advisory only. This module never raises or blocks. Called by run_doctor_checks()
 and the WO-V first-run wizard (they both consume the shared run_overhead_checks() entry point).
 
-Promoted from interfaces/cli/lint_skills.py (CI-only) to core/health/ (shared health layer):
-  - _parse_frontmatter() — minimal key:value frontmatter extractor
-  - skill-missing-YAML check — SKILL.md files without frontmatter delimiters
 """
 
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any
 
 from core.config.paths import claude_config_root
 
 # ── Frontmatter parser (promoted from lint_skills.py) ────────────────────────
-
-
-def _parse_frontmatter(text: str) -> dict[str, str] | None:
-    """Extract YAML-like frontmatter from a Markdown file.
-
-    Looks for a fenced block: ^--- ... ---^. Returns a flat key:value dict or None
-    when no frontmatter block is found. Does not support nested structures or
-    multi-line values — intentionally minimal and safe.
-    """
-    match = re.match(r"^---\s*\n(.*?)\n---\s*\n", text, re.DOTALL)
-    if not match:
-        return None
-    fields: dict[str, str] = {}
-    for line in match.group(1).splitlines():
-        if ":" in line:
-            key, _, val = line.partition(":")
-            fields[key.strip()] = val.strip().strip('"').strip("'")
-    return fields
 
 
 # ── Individual checks ─────────────────────────────────────────────────────────
@@ -124,37 +102,6 @@ def _check_permission_sprawl(claude_dir: Path) -> list[dict[str, str]]:
     return findings
 
 
-def _check_skills_missing_yaml(source_root: Path) -> list[dict[str, str]]:
-    """Find SKILL.md files that lack YAML frontmatter.
-
-    Frontmatter (name, description, pack) is required for skill-sync and routing.
-    A missing block means the skill may not be discoverable or correctly routed.
-    """
-    findings: list[dict[str, str]] = []
-    canonical_skills = source_root / "canonical" / "skills"
-    if not canonical_skills.exists():
-        return findings
-
-    for skill_md in sorted(canonical_skills.rglob("SKILL.md")):
-        try:
-            text = skill_md.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        if _parse_frontmatter(text) is None:
-            rel = str(skill_md.relative_to(source_root))
-            findings.append(
-                {
-                    "check": "skill_missing_yaml",
-                    "path": rel,
-                    "severity": "advisory",
-                    "summary": f"{rel} lacks YAML frontmatter.",
-                    "remediation": "Add --- frontmatter with name, description, and pack fields.",
-                }
-            )
-
-    return findings
-
-
 # ── Public entry point ────────────────────────────────────────────────────────
 
 
@@ -176,14 +123,12 @@ def run_overhead_checks(
         findings     → list of finding dicts ({check, severity, summary, remediation, ...})
         finding_count→ len(findings)
     """
-    _source_root = Path(source_root)
     _claude_dir = Path(claude_dir) if claude_dir is not None else claude_config_root()
 
     try:
         findings: list[dict[str, str]] = []
         findings.extend(_check_mcp_footprint(_claude_dir))
         findings.extend(_check_permission_sprawl(_claude_dir))
-        findings.extend(_check_skills_missing_yaml(_source_root))
     except Exception:
         findings = []
 

@@ -3,14 +3,13 @@
 Verifies:
 - acquire_project() registers via the unified write path (mutations.register_project)
 - detect_stack and scan/delta reachable through the facade
-- overhead analyzer flags: heavy Python MCP, permission sprawl, skill missing YAML
+- overhead analyzer flags: heavy Python MCP and permission sprawl
 - ds doctor includes the overhead check in its output
 """
 
 from __future__ import annotations
 
 import json
-import textwrap
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -168,50 +167,6 @@ def test_overhead_does_not_flag_specific_permissions(tmp_path: Path) -> None:
     result = run_overhead_checks(source_root=tmp_path, claude_dir=claude_dir)
     sprawl_findings = [f for f in result["findings"] if f["check"] == "permission_sprawl"]
     assert sprawl_findings == []
-
-
-def test_overhead_flags_skill_missing_yaml(tmp_path: Path) -> None:
-    skills_dir = tmp_path / "canonical" / "skills" / "ds-test"
-    skills_dir.mkdir(parents=True)
-    skill_md = skills_dir / "SKILL.md"
-    # No frontmatter — just a bare heading
-    skill_md.write_text("# Test Skill\n\nSome content.\n", encoding="utf-8")
-
-    from core.health.overhead import run_overhead_checks
-
-    result = run_overhead_checks(
-        source_root=tmp_path,
-        claude_dir=tmp_path / "nonexistent-claude",
-    )
-    yaml_findings = [f for f in result["findings"] if f["check"] == "skill_missing_yaml"]
-    assert len(yaml_findings) == 1
-    assert "SKILL.md" in yaml_findings[0]["path"]
-
-
-def test_overhead_does_not_flag_skill_with_yaml(tmp_path: Path) -> None:
-    skills_dir = tmp_path / "canonical" / "skills" / "ds-ok"
-    skills_dir.mkdir(parents=True)
-    skill_md = skills_dir / "SKILL.md"
-    skill_md.write_text(
-        textwrap.dedent("""\
-            ---
-            name: ds-ok
-            description: Test skill with frontmatter
-            pack: core
-            ---
-            # Test Skill
-            """),
-        encoding="utf-8",
-    )
-
-    from core.health.overhead import run_overhead_checks
-
-    result = run_overhead_checks(
-        source_root=tmp_path,
-        claude_dir=tmp_path / "nonexistent-claude",
-    )
-    yaml_findings = [f for f in result["findings"] if f["check"] == "skill_missing_yaml"]
-    assert yaml_findings == []
 
 
 def test_overhead_pass_when_no_settings(tmp_path: Path) -> None:
