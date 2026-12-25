@@ -62,7 +62,11 @@ installed into.
 The Claude Code installer does not create project reviewer agents or install
 optional catalog agents. `--agents` is refused for `claude_code`; install agent
 content separately with `dream-catalog`. Existing files in the Claude Code
-`agents/` directory are left in place.
+`agents/` and `skills/` directories are preserved unless an earlier Studio
+manifest proves Studio wrote the exact bytes still on disk. Reinstall backs up
+and removes those unchanged Studio-owned files. Files named in the catalog
+ownership journal and operator edits stay. A pending or unreadable catalog
+journal pauses retirement.
 Native Codex, Gemini CLI, and Cursor adapter installs likewise leave their
 existing agent files alone. The retired `--agents` flag is refused for every
 `ds integrate install` target.
