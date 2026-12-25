@@ -24,8 +24,23 @@ likely duplicate. It says so itself in every review.
   lists it).
 * For the Claude Code provider: Docker and either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` in the environment
   that starts Studio. The pinned provider image is built on first use. The host `claude` login is not copied into the
-  container. Network access is required to build the image and contact the model API. A run that needs checks and
-  cannot reach Docker or its image stops before the provider is started and says why.
+  container. Network access is required to build the image and contact the model API.
+* On Windows, `--provider-isolation wsl --wsl-distro Ubuntu` selects an optional WSL bubblewrap provider boundary.
+  Install `bubblewrap`, Python 3, and a Linux Claude Code CLI in that distro. The Windows Claude CLI and its login
+  are not imported. Provide a model credential in the Studio process environment. The harness stages the run clone,
+  exposes only that copy to the provider, then validates and imports its output. A missing WSL runtime or boundary
+  fails the run. This option changes provider isolation only: checks still require Docker and fail closed without it.
+  A CLI installed under `/opt/dream-studio-provider` is mounted read-only when present; a system CLI under `/usr`
+  also works. On this PC the Linux CLI was installed in the dedicated `/opt` directory.
+  A run that needs Docker checks stops before the provider starts when Docker or its image is unavailable.
+* Authenticate the contained Linux CLI through the environment of the **Windows process that starts Studio**. For
+  a Claude Console key, set `ANTHROPIC_API_KEY`; for a subscription token, run `claude setup-token` in a normal WSL
+  shell and set `CLAUDE_CODE_OAUTH_TOKEN` in the Studio launch environment. Do not put either value in the repository,
+  a command argument, or a chat message. Studio passes the value through a temporary secret file, deletes it before
+  staging cleanup, and reports a failed run if deletion fails. The sandbox uses `HOME=/tmp` and cannot read WSL
+  `~/.claude`, so a normal interactive Linux sign-in alone
+  is not available inside it. See the [Claude Code setup](https://code.claude.com/docs/en/setup) and
+  [authentication guide](https://code.claude.com/docs/en/quickstart).
 * Not required: Dream Command, the agent and skill catalog, the Dream Studio authority database, any Claude hook.
   `ds verified-run capabilities` states this and creates nothing.
 * Runs and records live under `<studio home>/verified-runs` (`--runs-home` to choose). That folder must be outside
@@ -69,6 +84,7 @@ ds verified-run start --repo path/to/repo --branch main \
 | Provider | Status | What is established |
 |---|---|---|
 | `claude` | Implemented | Runs headless in a no-mount Docker container with `--permission-prompt-tool stdio`, a fixed tool set, no MCP, no slash commands. The no-mount boundary and mediated edit passed a Windows live probe on 2026-12-23. Earlier real model runs on 2026-12-20 and 2026-12-21 used the host process, so model authentication and a full real run in the new container still need a live check. |
+| `claude` with WSL | Provider boundary implemented | A live bubblewrap probe confirmed that the staged workspace was visible while the Windows C: mount and run clone `.git` were hidden. The Linux Claude CLI and a full authenticated model run have not been tested. Named checks still use Docker, so this path cannot yet yield autonomous admission on a machine without Docker. |
 | `codex` | Not implemented | Its app-server asks for approval of file changes and commands, but on the owner's Windows machine no Codex sandbox ran a shell, so an adapter cannot yet be shown to mediate it. See `provider-capability-map.md`. |
 | API model | Not implemented | The adapter interface (`providers/base.py`) takes a provider with no process and no flags; a test runs such an adapter. |
 

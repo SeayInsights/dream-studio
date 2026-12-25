@@ -146,7 +146,7 @@ def test_start_passes_bounded_spec_to_engine_without_promoting(tmp_path, monkeyp
     captured = []
 
     def fake_run(repo, run_home, spec, adapter, **options):
-        captured.append((repo, run_home, spec, adapter.name, options))
+        captured.append((repo, run_home, spec, adapter, options))
         return SimpleNamespace(
             run_id="r1",
             head="a" * 64,
@@ -165,13 +165,36 @@ def test_start_passes_bounded_spec_to_engine_without_promoting(tmp_path, monkeyp
             "model": "sonnet",
             "criteria": ["unit test passes"],
             "checks": [{"id": "unit", "argv": ["python", "-m", "pytest", "test_app.py"]}],
+            "provider_isolation": "wsl",
+            "wsl_distro": "Ubuntu",
         },
     )
     assert response.status_code == 200
     assert response.json()["data"]["verdict"] == "UNVERIFIED"
     assert captured[0][2].checks[0].check_id == "unit"
+    assert captured[0][3].isolation_backend == "wsl"
+    assert captured[0][3].wsl_distro == "Ubuntu"
     assert captured[0][2].budget.max_tokens == 20000
     assert captured[0][4]["promote_on_pass"] is False
+
+
+def test_start_rejects_malformed_provider_isolation_before_running(tmp_path):
+    client, home = _client(tmp_path)
+    token = auth.add_client("worker", capabilities=["verified_run:start"], dream_studio_home=home)
+    response = client.post(
+        "/api/v1/runs",
+        headers=_bearer(token),
+        json={
+            "repo": str(tmp_path),
+            "request": "edit",
+            "provider": "claude",
+            "model": "sonnet",
+            "criteria": ["file exists"],
+            "provider_isolation": [],
+        },
+    )
+    assert response.status_code == 422
+    assert "provider_isolation" in response.json()["error"]["message"]
 
 
 def test_owner_endpoints_refuse_unknown_runs_even_with_owner_scope(tmp_path):

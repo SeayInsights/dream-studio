@@ -94,6 +94,13 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     start.add_argument("--request", required=True, help="What the provider is asked to do")
     start.add_argument("--branch", help="Target branch (default: the checkout's current branch)")
     start.add_argument("--provider", required=True, help="claude (codex is not implemented)")
+    start.add_argument(
+        "--provider-isolation",
+        choices=("docker", "wsl"),
+        default="docker",
+        help="Contained provider runtime (WSL requires Linux provider installation)",
+    )
+    start.add_argument("--wsl-distro", default="Ubuntu", help="WSL distro for the wsl runtime")
     start.add_argument("--model", required=True, help="Provider model name or alias")
     start.add_argument(
         "--check-image",
@@ -200,8 +207,8 @@ def runs_home(args: argparse.Namespace, dream_studio_home: Path | None) -> Path:
 
 
 def capabilities() -> dict[str, Any]:
-    from core.verified_runs.review import LIMITS
     from core.verified_runs.providers.claude_code import ClaudeCodeAdapter
+    from core.verified_runs.review import LIMITS
     from core.verified_runs.session import standalone_statement
 
     return {
@@ -220,8 +227,11 @@ def capabilities() -> dict[str, Any]:
         "not_yet_implemented": ["duplicate-override approval (Python API only)"],
         "providers": PROVIDERS,
         "providers_not_implemented": NOT_IMPLEMENTED,
+        "provider_isolation_backends": ["docker", "wsl"],
+        "check_isolation_backends": ["docker"],
         "provider_capabilities": {
             "claude": ClaudeCodeAdapter().matrix(),
+            "claude_wsl": ClaudeCodeAdapter(isolation_backend="wsl").matrix(),
             "codex": {
                 "file_write_in_workspace": "unavailable",
                 "file_write_outside_workspace": "unavailable",
@@ -373,7 +383,9 @@ def _start(args: argparse.Namespace, home: Path) -> int:
             Path(args.repo),
             home,
             spec,
-            ClaudeCodeAdapter(),
+            ClaudeCodeAdapter(
+                isolation_backend=args.provider_isolation, wsl_distro=args.wsl_distro
+            ),
             registry=None if args.no_duplicate_check else Registry(home / "registry.db"),
             owner=OwnerApprovals(home),
             promote_on_pass=args.promote,

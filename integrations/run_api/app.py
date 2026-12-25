@@ -99,6 +99,8 @@ def _start_input(body: Any) -> tuple[dict[str, Any] | None, str | None]:
         "attempt_timeout_s",
         "max_tool_calls_per_attempt",
         "check_image",
+        "provider_isolation",
+        "wsl_distro",
     }
     if set(body) - allowed:
         return None, "unknown start field: " + ", ".join(sorted(set(body) - allowed))
@@ -152,6 +154,12 @@ def _start_input(body: Any) -> tuple[dict[str, Any] | None, str | None]:
     image = body.get("check_image")
     if image is not None and (not isinstance(image, str) or not image.strip()):
         return None, "check_image must be a nonempty string"
+    provider_isolation = body.get("provider_isolation", "docker")
+    if not isinstance(provider_isolation, str) or provider_isolation not in {"docker", "wsl"}:
+        return None, "provider_isolation must be docker or wsl"
+    distro = body.get("wsl_distro", "Ubuntu")
+    if not isinstance(distro, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", distro):
+        return None, "wsl_distro must be a simple distro name"
     return body, None
 
 
@@ -310,7 +318,10 @@ def build_app(*, dream_studio_home: Path | None = None) -> FastAPI:
                 repo,
                 run_home,
                 spec,
-                ClaudeCodeAdapter(),
+                ClaudeCodeAdapter(
+                    isolation_backend=fields.get("provider_isolation", "docker"),
+                    wsl_distro=fields.get("wsl_distro", "Ubuntu"),
+                ),
                 registry=Registry(run_home / "registry.db"),
                 owner=OwnerApprovals(run_home),
                 promote_on_pass=False,

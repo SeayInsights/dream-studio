@@ -63,13 +63,68 @@ def parse(*argv: str) -> argparse.Namespace:
     return parser.parse_args(["verified-run", *args])
 
 
+def test_start_accepts_explicit_wsl_provider_isolation():
+    args = parse(
+        "start",
+        "--repo",
+        "repo",
+        "--request",
+        "make a change",
+        "--provider-isolation",
+        "wsl",
+        "--wsl-distro",
+        "Ubuntu",
+    )
+    assert args.provider_isolation == "wsl" and args.wsl_distro == "Ubuntu"
+
+
+def test_start_passes_wsl_provider_to_the_managed_engine(tmp_path, monkeypatch, capsys):
+    import core.verified_runs.session as session
+    from core.verified_runs.isolation import IsolationError
+
+    chosen = []
+
+    def stopped_before_provider(_repo, _home, _spec, adapter, **_options):
+        chosen.append((adapter.isolation_backend, adapter.wsl_distro))
+        raise IsolationError("fixture stopped before provider execution")
+
+    monkeypatch.setattr(session, "run_verified_task", stopped_before_provider)
+    result = cmd.dispatch(
+        parse(
+            "start",
+            "--repo",
+            str(tmp_path),
+            "--request",
+            "make a change",
+            "--provider-isolation",
+            "wsl",
+            "--wsl-distro",
+            "Ubuntu",
+            "--no-duplicate-check",
+            "--runs-home",
+            str(tmp_path / "runs"),
+        )
+    )
+    assert result == 1 and chosen == [("wsl", "Ubuntu")]
+    assert "fixture stopped" in capsys.readouterr().err
+
+
 def use_scenario(monkeypatch, tmp_path: Path, steps: list[dict]) -> None:
     scenario = tmp_path / "scenario.json"
     scenario.write_text(json.dumps({"steps": steps}), encoding="utf-8")
+
+    class ContainedFixture(ClaudeCodeAdapter):
+        def run(self, *args, **kwargs):
+            outcome = super().run(*args, **kwargs)
+            # This scripted CLI fixture stands in for a brokered provider. The
+            # real host fixture is deliberately refused by the admission gate.
+            outcome.isolation = "brokered-api"
+            return outcome
+
     monkeypatch.setattr(
         claude_code,
         "ClaudeCodeAdapter",
-        lambda: ClaudeCodeAdapter(
+        lambda **_kwargs: ContainedFixture(
             executable=(sys.executable, str(FAKE), str(scenario)), host_fixture=True
         ),
     )

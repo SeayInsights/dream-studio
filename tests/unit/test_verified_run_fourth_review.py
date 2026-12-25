@@ -141,7 +141,13 @@ class Scripted:
                 path.write_bytes(text.encode("utf-8"))
         if self.on_run:
             self.on_run()
-        return RunOutcome("completed", usage=self.usage or Usage(), model="m", final_text="done")
+        return RunOutcome(
+            "completed",
+            usage=self.usage or Usage(),
+            model="m",
+            final_text="done",
+            isolation="brokered-api",
+        )
 
 
 def run(
