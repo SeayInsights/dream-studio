@@ -597,9 +597,7 @@ def test_dry_run_refuses_a_live_app_with_no_record_like_the_real_run(si, repo, h
     assert "--repo" in dry["error"]
 
 
-def test_dry_run_lists_the_activation_carry_over_and_the_integration_backups(
-    si, repo, home, tmp_path
-):
+def test_dry_run_lists_activation_without_backing_up_unchanged_settings(si, repo, home, tmp_path):
     mig = repo / "core" / "event_store" / "migrations"
     mig.mkdir(parents=True)
     for n in (1, 2, 3):
@@ -624,8 +622,7 @@ def test_dry_run_lists_the_activation_carry_over_and_the_integration_backups(
     assert carry[0]["content"] == "3"
     integrate = [w for w in writes if w["step"] == "integrate"][0]
     backups = integrate["backups"]
-    assert any(b.startswith(str(home / "backups" / "claude_code")) for b in backups), backups
-    assert any("settings.json" in b for b in backups)
+    assert backups == [], "a hook-free dry run does not rewrite operator settings"
 
 
 def test_the_app_environment_keeps_a_scoped_create_authority(si, home, monkeypatch):
