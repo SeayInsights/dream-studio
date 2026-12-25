@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -10,7 +11,7 @@ import tempfile
 import threading
 import time
 from math import ceil
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 
 from core.verified_runs.proc import BoundedRun, kill_tree
@@ -23,6 +24,7 @@ from core.verified_runs.provider_container import _snapshot
 from core.verified_runs.wsl_boundary import BOUNDARY_PROBE
 
 _DISTRO = re.compile(r"^[A-Za-z0-9._-]+$")
+_LOG = logging.getLogger(__name__)
 _MEMORY_LIMIT = 1024 * 1024 * 1024
 _TASK_LIMIT = 128
 
@@ -139,7 +141,12 @@ def _bwrap(stage: str, command: Sequence[str]) -> list[str]:
     ]
 
 
-def _run_wsl_bounded(argv: Sequence[str], timeout_s: float, max_output: int) -> BoundedRun:
+def _run_wsl_bounded(
+    argv: Sequence[str],
+    timeout_s: float,
+    max_output: int,
+    output_observer: Callable[[str], None] | None = None,
+) -> BoundedRun:
     """Stream a bounded tail; WSL's relay cannot start suspended in a Windows job object."""
     started = time.monotonic()
     proc = subprocess.Popen(
@@ -155,14 +162,21 @@ def _run_wsl_bounded(argv: Sequence[str], timeout_s: float, max_output: int) -> 
     output_tail = ""
     output_chars = 0
     read_errors: list[OSError] = []
+    observer_failed = False
 
     def drain_output() -> None:
-        nonlocal output_tail, output_chars
+        nonlocal output_tail, output_chars, observer_failed
         assert proc.stdout is not None
         try:
             while chunk := proc.stdout.read(4096):
                 output_chars += len(chunk)
                 output_tail = (output_tail + chunk)[-max_output:] if max_output else ""
+                if output_observer is not None and not observer_failed:
+                    try:
+                        output_observer(chunk)
+                    except Exception as exc:
+                        _LOG.warning("WSL check output observer failed: %s", type(exc).__name__)
+                        observer_failed = True
         except OSError as exc:
             read_errors.append(exc)
 
@@ -185,6 +199,8 @@ def _run_wsl_bounded(argv: Sequence[str], timeout_s: float, max_output: int) -> 
         proc.stdout.close()
     if read_errors:
         raise IsolationUnavailable(f"WSL check output could not be read: {read_errors[0]}")
+    if observer_failed:
+        raise IsolationUnavailable("WSL check output observer failed")
     return BoundedRun(
         None if timed_out else proc.returncode,
         timed_out,
@@ -202,6 +218,7 @@ def run_isolated_wsl(
     timeout_s: float = 300,
     extra_files: Mapping[Path, str] | None = None,
     max_output: int = 4000,
+    output_observer: Callable[[str], None] | None = None,
 ) -> IsolatedRun:
     """Run a check in a read-only snapshot with no Windows mounts or network."""
     if not source.is_dir():
@@ -254,6 +271,7 @@ def run_isolated_wsl(
                 _wsl(distro, *_resource_scope(_bwrap(linux_stage, command), timeout_s)),
                 timeout_s,
                 max_output,
+                output_observer,
             )
             return IsolatedRun(
                 ran.exit_code,

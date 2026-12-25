@@ -34,10 +34,13 @@ def test_missing_wsl_boundary_does_not_run_check(tmp_path: Path, monkeypatch) ->
         started.append(argv)
         return subprocess.CompletedProcess(argv, 1)
 
+    def forbidden_check(_argv, _timeout_s, _max_output, output_observer=None):
+        pytest.fail("an uncontained check started")
+
     monkeypatch.setattr("core.verified_runs.wsl_checks.subprocess.run", failed_probe)
     monkeypatch.setattr(
         "core.verified_runs.wsl_checks._run_wsl_bounded",
-        lambda *_a, **_k: pytest.fail("an uncontained check started"),
+        forbidden_check,
     )
     with pytest.raises(IsolationUnavailable, match="did not prove"):
         run_isolated_wsl(workspace, ("python", "-c", "print(1)"))

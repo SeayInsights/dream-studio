@@ -17,7 +17,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Mapping, Sequence
+from typing import Callable, Mapping, Sequence
 
 from core.verified_runs.proc import BoundedRun, run_bounded
 
@@ -31,6 +31,25 @@ _MISSING_CHECK_COMMAND = re.compile(
     r"(?:^|\n)bwrap: execvp [^\n]+: No such file or directory"
     r"|(?:^|\n)/usr/bin/python3: No module named [^\n]+"
 )
+
+
+def _watch_missing_check_output() -> tuple[set[str], Callable[[str], None]]:
+    """Remember only diagnostic flags while the isolated runner streams bounded output."""
+    found: set[str] = set()
+    overlap = ""
+
+    def observe(chunk: str) -> None:
+        nonlocal overlap
+        sample = overlap + chunk
+        if _MISSING_TEST_DEPENDENCY.search(sample):
+            found.add("dependency")
+        if _MISSING_CHECK_COMMAND.search(sample):
+            found.add("command")
+        overlap = sample[-1024:]
+
+    return found, observe
+
+
 _LOG = logging.getLogger(__name__)
 
 
@@ -163,39 +182,44 @@ def preflight_isolation(
                 "WSL check runtime cannot import pytest and Hypothesis inside the boundary"
             )
         if source is not None:
+            collection_signals, observe_collection = _watch_missing_check_output()
             collected = run_isolated_wsl(
                 source,
                 ("python", "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"),
                 distro=wsl_distro,
                 timeout_s=60,
+                output_observer=observe_collection,
             )
             if collected.timed_out or collected.exit_code in {3, 4}:
                 raise IsolationUnavailable(
                     "WSL project test collection failed before the provider starts"
                 )
-            if collected.exit_code not in {0, 5} and _MISSING_TEST_DEPENDENCY.search(
-                collected.output_tail
+            if collected.exit_code not in {0, 5} and (
+                "dependency" in collection_signals
+                or _MISSING_TEST_DEPENDENCY.search(collected.output_tail)
             ):
                 raise IsolationUnavailable(
                     "WSL project tests need a missing Linux dependency before the provider starts"
                 )
             for argv, timeout_s in checks:
+                signals, observe_selected = _watch_missing_check_output()
                 baseline = run_isolated_wsl(
                     source,
                     argv,
                     distro=wsl_distro,
                     timeout_s=timeout_s,
                     max_output=16000,
+                    output_observer=observe_selected,
                 )
                 if baseline.timed_out or baseline.exit_code is None:
                     raise IsolationUnavailable(
                         "WSL selected check did not finish before the provider starts"
                     )
-                if _MISSING_CHECK_COMMAND.search(baseline.output_tail):
+                if "command" in signals or _MISSING_CHECK_COMMAND.search(baseline.output_tail):
                     raise IsolationUnavailable(
                         "WSL selected check command is unavailable before the provider starts"
                     )
-                if _MISSING_TEST_DEPENDENCY.search(baseline.output_tail):
+                if "dependency" in signals or _MISSING_TEST_DEPENDENCY.search(baseline.output_tail):
                     raise IsolationUnavailable(
                         "WSL selected check needs a missing Linux dependency before the provider starts"
                     )
