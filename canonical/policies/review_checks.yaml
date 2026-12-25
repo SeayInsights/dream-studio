@@ -1,0 +1,466 @@
+# Criteria declaration only. Harness evidence verification and admission are separate.
+version: 1
+checks:
+- id: the-other-half-enforced-by-nothing
+  question: Two sites decide the same question. Does the second consult every predicate the first does,
+    or a subset of them?
+  signature: A fix makes site B "share the predicate" with site A, and shares one of the two that A actually
+    requires. The comment claims the two cannot drift; that is true of one predicate and false of the
+    pair.
+  scope:
+  - .github/workflows/**
+  - canonical/policies/**
+  - core/gates/**
+  - hooks/**
+  - runtime/hooks/**
+  method_requirements:
+  - enumerate_paired_sites
+  - prove_the_break
+  eval: tests/evals/test_review_lane_predicate_parity.py
+- id: a-contract-that-names-one-of-two-mechanisms
+  question: The code says mechanisms X and Y make this claim true. Does the contract document name both,
+    or only the one that was there first?
+  signature: A normative line is generic enough to stay true while the decision record beneath it still
+    names a single mechanism — so availability now rests on two things and the contract admits one.
+  scope: []
+  method_requirements:
+  - enumerate_paired_sites
+  - verify_cited_records
+  judgment: true
+  why: THERE IS NOTHING TO CHECK AGAINST YET. This check compares a code claim to the decision record it
+    cites, and `docs/adr/` in this repo holds only `ADR-000-template.md` and a README — no ADR has been
+    written. A detector would grep for `ADR-\d+` citations, collect the mechanisms citing each one, and
+    assert the ADR names them; with zero ADRs it would pass vacuously, which is worse than an honest declaration.
+    Add a detector when the first real ADR lands.
+- id: an-unenumerated-behaviour-change
+  question: What does a caller see differently after this change, and does the change say so?
+  signature: A response contract changes — a status code, a new raise on an existing path, a changed return
+    type — and the PR body enumerates everything except that.
+  scope: []
+  eval: tests/evals/test_review_lane_behaviour_change_enumerated.py
+- id: a-produced-value-with-no-reader
+  question: A value is produced and honestly computed. Does anything actually read it, and when nothing
+    does, what does the default say in its place?
+  signature: A producer returns several fields; the consumer destructures one. The unread field would
+    have said "still loading" or "the request failed", so a fallback speaks instead -- and the fallback
+    MAKES A POSITIVE CLAIM. A placeholder reading "no_data" is indistinguishable from a real measurement
+    of nothing, so a broken fetch and an empty result render identically. A fallback admitting "unknown"
+    would be untidy; one asserting a measurement is the compared-nothing-reported-clean family.
+  scope: []
+  method_requirements:
+  - enumerate_paired_sites
+  eval: tests/evals/test_review_lane_value_reaches_a_reader.py
+- id: a-status-the-far-end-does-not-handle
+  question: The producer's vocabulary has more members than the consumer has branches. What does the consumer
+    render for the member it does not know?
+  signature: 'A status enum grows a member -- or always had one -- and the consumer branches on the ones
+    it knows and lets the rest fall to a default. The default is a MEMBER OF THE SAME VOCABULARY rather
+    than an error, so the unknown status renders as a different, plausible reading instead of failing.
+    Checking that the KEYS match the producer is what makes this easy to miss: the envelope is verified
+    and the meaning inside it is not.'
+  scope: []
+  method_requirements:
+  - enumerate_paired_sites
+  eval: tests/evals/test_review_lane_status_survives_translation.py
+- id: a-test-that-cannot-fail
+  question: This test is green. Show me it going red — what does it look like when the thing it guards
+    is broken?
+  signature: 'A test with assertions on computed values, reading as thorough, whose verdict does not actually
+    depend on the thing it tests. It passes against the correct code AND against the defect it claims
+    to catch. Often it has MORE assertions than a real test of the same subject, which is why "it has
+    assertions" and "it can fail" get confused. Two ordinary shapes: it only ever passes inputs that should
+    succeed, so the refusing branch is never exercised; or it asserts on a value the test itself constructed
+    rather than on the subject''s answer.'
+  scope: []
+  method_requirements:
+  - prove_the_break
+  eval: tests/evals/test_review_lane_a_test_that_cannot_fail.py
+- id: a-channel-outside-the-accounting
+  question: What is the full capability surface of the thing being guarded, independent of what the guard
+    says about itself?
+  signature: 'A guard declares its dimensions -- caps, allowed values, a rule -- and enforces every one
+    correctly. The adversarial inputs are derived from that list, so they all probe stated limits and
+    all get refused, and the review reports the guard safe. The defect is a mechanism of the underlying
+    FORMAT or LIBRARY that the guard''s accounting never sees: bytes consumed and expanded internally
+    before anything is handed back, so no accounting the caller writes can count them. Three variants
+    of one shape: verifying that a rule is ENFORCED rather than whether the rule is RIGHT; verifying a
+    producer''s transitions rather than what RENDERS; verifying the caps a guard DECLARES rather than
+    a channel outside its accounting. Each time the review took its frame from the artifact under review.'
+  scope: []
+  method_requirements:
+  - enumerate_paired_sites
+  - prove_the_break
+  - fetch_authoritative_docs
+  eval: tests/evals/test_review_lane_the_surface_outside_the_rules.py
+- id: chair-and-verdict-owner
+  question: What is the single merge recommendation here, and is every finding's severity calibrated against
+    it rather than stated in isolation -- WITHOUT letting an estimate of real-world impact downgrade a
+    finding that falsifies a claim the PR's own text makes?
+  signature: 'Many opinions and no verdict. Findings arrive at assorted severities with nothing reconciling
+    them, so the author receives twenty-seven views instead of one decision and picks whichever is cheapest.
+    Its sharper form: a finding proves a guarantee the PR itself states (a ''fully'', an ''every'', a
+    ''matched in full'') is false, and the chair rates it by estimated consequence (''sends nothing, so
+    minor'') instead of by the fact that the PR''s own stated contract broke.'
+  scope: []
+  judgment: true
+  why: A verdict is one recommendation over a set of findings that do not exist until the other checks
+    have run, so nothing can be computed from the diff alone. It becomes an eval once review returns
+    a finding set worth grading -- and the floor rule (a broken self-stated guarantee cannot be downgraded
+    by impact) is exactly the sub-question that would grade first, once there is a finding set to grade
+    it against.
+- id: evidence-referee
+  question: Which SHA and which command prove this claim, and does reverting the fix actually turn the
+    check red?
+  signature: A claim with no reproduction. The author's summary is taken as the finding, the fix is read
+    rather than run, and nobody checks that the guard fails when the guarded thing is broken.
+  scope: []
+  method_requirements:
+  - prove_the_break
+  judgment: true
+  why: No review artefact in this repo yet carries a per-finding reproduction command, so there is no
+    field to check. It becomes an eval the moment a verdict records the command that proves each finding
+    -- which is this check's first structured evidence requirement.
+- id: reviewer-s-reviewer
+  question: Does every finding still hold against current HEAD, and which ones should be withdrawn?
+  signature: A finding that was true at review time and is false now, or was never true. Nobody re-checks,
+    so the author argues with a stale objection and the reviewer's overreach costs more than the defect.
+  scope: []
+  method_requirements:
+  - verify_cited_records
+  judgment: true
+  why: It audits other review findings, which do not exist until review has run, so it has no input at
+    diff time. It becomes an eval once a verdict carries per-finding reproductions that can be replayed
+    at HEAD.
+- id: authz-and-identity
+  question: Which principal is this, what may it do, and what happens to the sessions that already exist
+    when that answer changes?
+  signature: Permission derive-and-intersect that widens, a token class mistaken for another, admin scope
+    acquired by a path nobody enumerated, or a lifecycle where revocation does not revoke.
+  scope: []
+  method_requirements:
+  - enumerate_paired_sites
+  - prove_the_break
+  judgment: true
+  why: There is no machine-readable authorization model in this repo to diff a change against. It becomes
+    a detector the day the permission derivation is expressed as data rather than as code paths.
+- id: secrets-and-data-at-rest
+  question: Where does this secret come to rest, who can read it there, and what rotates it?
+  signature: A credential written somewhere durable with the wrong mode or the wrong scope -- a cluster
+    dump in plaintext, a secret store with no condition, a PAT seeded into a script that ships.
+  scope:
+  - '**/*.env*'
+  - '**/secret*'
+  - '**/*credential*'
+  - .github/workflows/**
+  method_requirements:
+  - fetch_authoritative_docs
+  judgment: true
+  why: Scope and rotation live in cluster and provider configuration this repo does not contain, so there
+    is nothing local to compute against. The literal-secret half is already covered by the security-scan
+    gate.
+- id: supply-chain-and-provenance
+  question: What exactly is being installed and published here, and does the identity signing it match
+    the identity that built it?
+  signature: A lockfile valid on the branch and invalid on the merge, a tag where a digest was meant,
+    a signature check that trusts any dispatch ref, or a name that resolves to somebody else's package.
+  scope:
+  - requirements*.txt
+  - '**/*.lock'
+  - package.json
+  - pyproject.toml
+  - .github/workflows/**
+  - '**/uv.lock'
+  method_requirements:
+  - fetch_authoritative_docs
+  judgment: true
+  why: Requires resolving registry and workflow identities outside this repo. The pinning half could become
+    a detector over lockfiles and action refs without waiting for the rest.
+- id: cloud-iam-and-iac
+  question: Which external identity can assume this role, and what can it reach once it has?
+  signature: An OIDC trust subject matched loosely, a policy pairing CreateRole with PassRole on a wildcard
+    resource, an unpinned provider, or a default region that silently places data elsewhere.
+  scope:
+  - '*.tf'
+  - '*.tfvars'
+  - '**/terraform/**'
+  - '**/*iam*'
+  method_requirements:
+  - fetch_authoritative_docs
+  judgment: true
+  why: No IaC in this repository for a detector to examine, and a detector that examines nothing reports
+    clean, which is the compared-nothing-reported-clean shape this registry exists to refuse.
+- id: gitops-and-rollout-safety
+  question: What is the blast radius when this reconciles automatically, and what does prune remove that
+    nobody listed?
+  signature: Automation whose failure mode is deletion. Self-heal and prune acting on an incomplete inventory,
+    or an optional mount that silently disables a provider rather than failing.
+  scope:
+  - '**/k8s/**'
+  - '**/helm/**'
+  - '**/kustomize/**'
+  - '**/charts/**'
+  - '**/zarf*'
+  method_requirements:
+  - enumerate_paired_sites
+  - fetch_authoritative_docs
+  judgment: true
+  why: Needs cluster state to compute what a prune would remove. Dream Studio ships no GitOps manifests
+    today, so this check applies to projects that do rather than to this one.
+- id: release-and-version-model
+  question: Does the version this produces mean what the ecosystem consuming it thinks it means?
+  signature: A tag treated as a release, an upgrade task scaffolded and presented as validation, or a
+    version string that is legal here and illegal to the platform that reads it.
+  scope:
+  - '**/.released_version'
+  - '**/version*'
+  - .github/workflows/**
+  - CHANGELOG.md
+  method_requirements:
+  - fetch_authoritative_docs
+  judgment: true
+  why: The format rules differ per target ecosystem and this repo publishes to none of them yet. The released-version
+    sentinel is already guarded by its own migration gate.
+- id: data-and-migration
+  question: Does this migration go forward and back, and does the schema still hold every invariant afterwards?
+  signature: Forward-only in practice, numbering that collides or skips, a constraint relaxed to make
+    a migration pass, or orphan rows nobody counted.
+  scope:
+  - '**/migrations/**'
+  - '**/*.sql'
+  - core/event_store/**
+  method_requirements:
+  - enumerate_paired_sites
+  - prove_the_break
+  judgment: true
+  why: Dream Studio already runs migration-risk and migration-authority gates for the mechanical half.
+    This check covers the semantic half -- does the row still mean what it meant -- so it can be
+    asked explicitly.
+- id: design-system-conformance
+  question: Does this component take the promotion path, and does the styling actually reach the browser?
+  signature: A token bypassed for a raw value, a component that never enters the barrel, or a stylesheet
+    that is written, reviewed, merged, and never served.
+  scope:
+  - '**/*.css'
+  - '**/*.scss'
+  - '**/*.tsx'
+  - '**/*.jsx'
+  - docs/**
+  - '*.md'
+  method_requirements:
+  - enumerate_paired_sites
+  - prove_the_break
+  judgment: true
+  why: Dream Studio ships no design system or frontend bundle, so a detector would examine zero sites.
+    Registered for the projects the round table is called from, not for this one.
+- id: accessibility
+  question: Can this be operated without a mouse, and does every control have a name a screen reader will
+    say?
+  signature: An ARIA ownership tree that does not match the visual one, a collapsed nav whose controls
+    lose their accessible names, a tooltip with no association and no Escape.
+  scope:
+  - '**/*.html'
+  - '**/*.tsx'
+  - '**/*.jsx'
+  - '**/*.vue'
+  method_requirements:
+  - prove_the_break
+  - fetch_authoritative_docs
+  judgment: true
+  why: No rendered markup in this repository to check. The thinness of the evidence -- one reviewer, one
+    stack -- is the reason to keep this check rather than skip it.
+- id: frontend-behavior-and-payload
+  question: Does this control do what it looks like it does, and what did it cost to download?
+  signature: A control that looks live and is dead, a hooks-rules violation that only shows under a specific
+    render order, or a payload nobody measured.
+  scope:
+  - '**/*.tsx'
+  - '**/*.jsx'
+  - '**/*.ts'
+  - '**/*.js'
+  - '**/*.css'
+  method_requirements:
+  - prove_the_break
+  judgment: true
+  why: No frontend in this repository. Registered so a project convening this table from its own tree
+    is asked the question, which is the reason the table was made portable.
+- id: cli-and-operator-ergonomics
+  question: Can an operator run this from a clean box using only what the docs say?
+  signature: Help text that contradicts the defaults, a deprecated alias the documentation still recommends,
+    an exit code that reports success on failure, or a runbook with a missing step.
+  scope:
+  - interfaces/cli/**
+  - '**/*runbook*'
+  - docs/operations/**
+  method_requirements:
+  - fetch_authoritative_docs
+  - prove_the_break
+  judgment: true
+  why: Comparing help text against actual default values needs a parse of both, which is buildable here
+    and simply is not built. This is the strongest detector candidate on the bench.
+- id: agent-and-plugin-runtime
+  question: What does this cap or namespace do to the model rather than to the operator?
+  signature: A limit that misleads the thing consuming it. A silent truncation the agent reads as the
+    whole input, a manifest placeholder that ships, an allowlist that widens a profile nobody reviewed.
+  scope:
+  - core/config/catalog.py
+  - core/skills/**
+  - integrations/compiler/**
+  - integrations/installer/**
+  - integrations/targets/**
+  method_requirements:
+  - fetch_authoritative_docs
+  - prove_the_break
+  judgment: true
+  why: Whether a truncation misleads depends on what the consumer infers from it, and the consumer is
+    a model. Registered because Dream Studio is an agent runtime and this is its own failure surface.
+- id: mission-domain-consequence
+  question: Weighted by mission effect rather than code severity, what is the worst thing this change
+    permits?
+  signature: A control enforced as vocabulary rather than as a ceiling. A marking that does not follow
+    the data, a dissemination rule that is advisory, an air-gap assumption contradicted by a default URL.
+  scope: []
+  judgment: true
+  why: Mission consequence is an external judgement about what the software is used for, and cannot be
+    computed from the change. This check requires an explicit contextual judgment.
+- id: governance-canon-and-board
+  question: Does this contradict another document that is also in force, OR does it rest a claim on a
+    citation that exists but does not actually say what this document needs it to say?
+  signature: Two canonical documents authorizing and forbidding the same act, an ADR edited rather than
+    superseded, canon propagated to one repo and not its siblings, or a cited ADR/ticket/doc that is real
+    and on-topic but never actually covers the specific thing being built on top of it.
+  scope:
+  - docs/**
+  - canonical/**
+  - '*.md'
+  method_requirements:
+  - enumerate_paired_sites
+  - verify_cited_records
+  judgment: true
+  why: Detecting that two documents contradict each other, or that one document's claim outruns what its
+    own citation establishes, both require reading the cited material for meaning rather than confirming
+    it exists. The mechanical half -- ADR numbering and immutability -- is already covered by existing
+    docs gates.
+- id: docs-style-and-attribution
+  question: Does anything shipping here carry a name, a path, or a trailer that should not leave this
+    machine?
+  signature: AI attribution trailers on commits, a personal absolute path in a shipped file, a required
+    section missing from SECURITY.md, or an entry-point link that 404s.
+  scope:
+  - docs/**
+  - '*.md'
+  - '**/*.md'
+  detector: py -m core.gates.shipped_artifact_hygiene
+- id: code-quality-and-structure
+  question: Is this reachable, is it duplicated, and does it sit on the right side of a module boundary?
+  signature: Dead code kept because deleting it felt risky, a second copy of a rule that must agree with
+    the first, or a layering violation that makes the next change cost more.
+  scope: []
+  method_requirements:
+  - enumerate_paired_sites
+  - prove_the_break
+  judgment: true
+  why: The leanness gate already measures this and is advisory on purpose, because the count is large
+    and the severity is contextual. This check requires a decision on the advisory output.
+- id: untrusted-code-with-credentials
+  question: When branch, pull request, fork, or dependency code runs in CI, which credentials can it reach
+    and which trust policy permits that reach?
+  signature: An untrusted job can read a secret or assume a cloud role through its trigger, token permission,
+    action reference, or role trust subject.
+  scope:
+  - .github/workflows/**
+  - .github/actions/**
+  - .gitlab-ci.yml
+  - .circleci/**
+  - azure-pipelines*.yml
+  - /Jenkinsfile*
+  - '**/*oidc*'
+  - '**/*iam*'
+  - '**/*trust*'
+  - '*.tf'
+  method_requirements:
+  - enumerate_paired_sites
+  - fetch_authoritative_docs
+  judgment: true
+  why: No complete machine-readable inventory joins CI jobs to external role trust policies here; a reviewer
+    must inspect the live trust configuration and workflow together.
+- id: credential-lifetime-and-blast-radius
+  question: If a credential were copied today, how long would it remain valid, what could it do, and where
+    would revocation have to occur?
+  signature: A long-lived or overprivileged credential rests on a host or in CI, is shared across jobs,
+    or cannot be inventoried and revoked promptly.
+  scope:
+  - '**/*token*'
+  - '**/*credential*'
+  - '**/secret*'
+  - '**/auth/**'
+  - '**/*key*'
+  - '**/*session*'
+  - '**/.env*'
+  - '**/*compose*'
+  - .github/workflows/**
+  method_requirements:
+  - enumerate_paired_sites
+  judgment: true
+  why: The issuing systems' token inventories, expiry settings, and effective grants are not present as
+    one local model that a detector could evaluate.
+- id: input-reaching-a-dangerous-call
+  question: Which values can an outside actor control, and can any reach a command, path, query, request,
+    interpreter search path, or unbounded read?
+  signature: Attacker-controlled input reaches a sensitive operation without a check at the point of use,
+    including an unsafe working directory or a missing size bound.
+  scope:
+  - '**/*.py'
+  - '**/*.ts'
+  - '**/*.js'
+  - '**/*.go'
+  - '**/*.sh'
+  - '**/*.ps1'
+  method_requirements:
+  - enumerate_paired_sites
+  - prove_the_break
+  judgment: true
+  why: The repository has no complete model of which entry points an outside actor controls; the reviewer
+    must trace a real input and try a failing case.
+- id: a-check-that-fails-open
+  question: When a guard cannot decide because of an error, timeout, missing value, or malformed rule,
+    what does its caller do and is that safe?
+  signature: A failed lookup or parser is treated as permission, a malformed deny rule matches nothing,
+    or a fallback silently discards a required restriction.
+  scope:
+  - '**/*.py'
+  - '**/*.ts'
+  - '**/*.js'
+  - '**/*.go'
+  - '**/*rule*'
+  - '**/*deny*'
+  - '**/*policy*'
+  - '**/*.rego'
+  - .github/workflows/**
+  method_requirements:
+  - enumerate_paired_sites
+  - prove_the_break
+  judgment: true
+  why: The safety of an unknown result depends on the consuming decision, so a reviewer must pair the
+    guard with its caller and reproduce the failure.
+- id: misuse-that-leaves-no-record
+  question: If this new capability were misused, which record would identify the actor, credential, action,
+    and time, and who would receive an alert?
+  signature: A privileged action has no audit event, the event lacks identity, logs are mutable or expire
+    too soon, or no one receives a signal from them.
+  scope:
+  - '**/auth/**'
+  - '**/*audit*'
+  - '**/*logging*'
+  - '**/*token*'
+  - '**/*key*'
+  - '**/*session*'
+  - '**/*role*'
+  - '**/*permission*'
+  - '**/.env*'
+  - '**/*compose*'
+  - .github/workflows/**
+  method_requirements:
+  - enumerate_paired_sites
+  judgment: true
+  why: Retention, tamper protection, and alert routing live in systems outside the source tree, and there
+    is no local capability-to-audit-event contract yet.

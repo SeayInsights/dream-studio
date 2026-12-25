@@ -1,0 +1,227 @@
+"""Declare and select seat-free review criteria.
+
+This module does not admit a review. Evidence replay and admission must run in
+the harness's contained runtime before these criteria become a gate.
+"""
+
+from __future__ import annotations
+
+import ast
+import fnmatch
+import re
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+POLICY = Path(__file__).resolve().parents[2] / "canonical" / "policies" / "review_checks.yaml"
+_DIFF_PATH = re.compile(
+    r'^diff --git (?:"a/((?:\\.|[^"])*)"|a/(.*?)) (?:"b/((?:\\.|[^"])*)"|b/(.*))$',
+    re.MULTILINE,
+)
+METHODS = frozenset(
+    {
+        "enumerate_paired_sites",
+        "prove_the_break",
+        "fetch_authoritative_docs",
+        "verify_cited_records",
+    }
+)
+
+
+def load_checks(path: Path = POLICY) -> list[dict[str, Any]]:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    checks = data.get("checks") if isinstance(data, dict) else None
+    if not isinstance(checks, list) or not checks:
+        raise ValueError(f"review policy has no checks: {path}")
+    ids = [check.get("id") for check in checks]
+    if len(ids) != len(set(ids)) or any(not isinstance(value, str) for value in ids):
+        raise ValueError(f"review policy has duplicate or invalid check ids: {path}")
+    for check in checks:
+        if not check.get("question") or not any(
+            key in check for key in ("detector", "eval", "judgment")
+        ):
+            raise ValueError(f"review check has no question or method: {check.get('id')}")
+        methods = check.get("method_requirements") or []
+        if not isinstance(methods, list) or set(methods) - METHODS:
+            raise ValueError(f"review check has unknown method requirement: {check.get('id')}")
+    return checks
+
+
+def changed_paths(diff: str) -> set[str]:
+    paths: set[str] = set()
+    for match in _DIFF_PATH.finditer(diff):
+        quoted, plain = match.group(3), match.group(4)
+        if quoted is None:
+            paths.add(plain)
+            continue
+        try:
+            # Git uses C-style quoting when a path contains spaces or escapes.
+            decoded = ast.literal_eval('"' + quoted + '"')
+            paths.add(decoded.encode("latin-1").decode("utf-8") if "\\" in quoted else decoded)
+        except (SyntaxError, ValueError, UnicodeError):
+            # Unknown quoting must widen the selection, never silently omit a path.
+            return set()
+    return paths
+
+
+def select_checks(diff: str, *, checks: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Select applicable criteria; unknown changed paths trigger the full policy."""
+    return select_checks_for_paths(changed_paths(diff), checks=checks)
+
+
+def select_checks_for_paths(
+    paths: set[str], *, checks: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    """Select checks from a packet's explicit path inventory."""
+    checks = checks if checks is not None else load_checks()
+    if not paths:
+        return checks
+
+    def applies(check: dict[str, Any]) -> bool:
+        scopes = check.get("scope") or []
+        if not scopes:
+            return True
+        for pattern in scopes:
+            prefix = pattern.removesuffix("/**")
+            if pattern.endswith("/**") and any(
+                p == prefix or p.startswith(prefix + "/") for p in paths
+            ):
+                return True
+            if any(fnmatch.fnmatchcase(p, pattern) for p in paths):
+                return True
+        return False
+
+    return [check for check in checks if applies(check)]
+
+
+def prompt_block(checks: list[dict[str, Any]]) -> str:
+    """Ask the independent grader every selected question with a structured answer."""
+    lines = [
+        "Harness review policy. Add review_checks to the same JSON response.",
+        "For EACH id below, include one review_checks entry",
+        "with id, verdict (pass, not_applicable, finding, or cannot-tell), and concrete evidence.",
+        "Use not_applicable only when you inspected the relevant current source and",
+        "can explain why the question has no applicable mechanism in this change.",
+        "For not_applicable include applicability_reason and inspected_refs (file:line).",
+        "For pass include required paired_sites and citations_verified as applicable.",
+        "For fetch_authoritative_docs use docs_consulted records with https URL and",
+        "a quoted_span copied from the fetched document. Local files do not count.",
+        "For prove_the_break use a single pytest test node that passes on current code",
+        "and fails after a mutation to a changed production file. Provide counterfactual",
+        "with command, exit_code: 1, and mutation: {path, old_text, new_text}.",
+        "A finding or cannot-tell blocks admission. Do not invent evidence.",
+    ]
+    for check in checks:
+        methods = ", ".join(check.get("method_requirements") or [])
+        lines.append(f"- {check['id']}: {check['question']}")
+        if check.get("signature"):
+            lines.append(f"  Failure pattern: {check['signature']}")
+        lines.append(f"  Method: {methods or 'inspect the diff and current tree'}")
+    return "\n".join(lines)
+
+
+def answer_failures(checks: list[dict[str, Any]], answers: Any) -> list[str]:
+    """Missing, repeated, or unsupported answers cannot certify a review."""
+    if not isinstance(answers, list):
+        return ["independent grader supplied no review_checks answers"]
+    expected = {check["id"] for check in checks}
+    by_id = {check["id"]: check for check in checks}
+    seen: set[str] = set()
+    failures: list[str] = []
+    for answer in answers:
+        check_id = answer.get("id") if isinstance(answer, dict) else None
+        if not isinstance(check_id, str) or check_id not in expected:
+            failures.append("unknown or malformed review check answer")
+            continue
+        if check_id in seen:
+            failures.append(f"duplicate review check answer: {check_id}")
+        seen.add(check_id)
+        verdict = answer.get("verdict")
+        if verdict == "not_applicable":
+            refs = answer.get("inspected_refs")
+            if (
+                not str(answer.get("evidence") or "").strip()
+                or not str(answer.get("applicability_reason") or "").strip()
+                or not isinstance(refs, list)
+                or not refs
+                or not all(isinstance(ref, str) and ref.strip() for ref in refs)
+            ):
+                failures.append(f"review check has no evidenced applicability decision: {check_id}")
+            continue
+        if verdict != "pass" or not str(answer.get("evidence") or "").strip():
+            failures.append(f"review check has no evidenced pass: {check_id}")
+        methods = by_id[check_id].get("method_requirements") or []
+        if "enumerate_paired_sites" in methods:
+            sites = answer.get("paired_sites")
+            if (
+                not isinstance(sites, list)
+                or len({str(site).strip() for site in sites if str(site).strip()}) < 2
+            ):
+                failures.append(f"review check lacks two inspected sites: {check_id}")
+        if "prove_the_break" in methods and answer.get("verdict") == "pass":
+            counterfactual = answer.get("counterfactual")
+            mutation = counterfactual.get("mutation") if isinstance(counterfactual, dict) else None
+            if (
+                not isinstance(counterfactual, dict)
+                or not str(counterfactual.get("command") or "").strip()
+                or type(counterfactual.get("exit_code")) is not int
+                or not isinstance(mutation, dict)
+                or not all(
+                    isinstance(mutation.get(key), str) and mutation[key]
+                    for key in ("path", "old_text", "new_text")
+                )
+            ):
+                failures.append(f"review check lacks a counterfactual result: {check_id}")
+        if "fetch_authoritative_docs" in methods:
+            docs = answer.get("docs_consulted")
+            if (
+                not isinstance(docs, list)
+                or not docs
+                or not all(
+                    isinstance(doc, dict)
+                    and isinstance(doc.get("url"), str)
+                    and isinstance(doc.get("quoted_span"), str)
+                    and doc["url"].strip()
+                    and doc["quoted_span"].strip()
+                    for doc in docs
+                )
+            ):
+                failures.append(f"review check lacks consulted documents: {check_id}")
+        if "verify_cited_records" in methods:
+            citations = answer.get("citations_verified")
+            if not isinstance(citations, list) or not any(
+                str(citation).strip() for citation in citations
+            ):
+                failures.append(f"review check lacks verified citations: {check_id}")
+    failures.extend(f"review check unanswered: {check_id}" for check_id in sorted(expected - seen))
+    return failures
+
+
+def main() -> int:
+    import importlib
+
+    root = POLICY.parents[2]
+    try:
+        checks = load_checks()
+        for check in checks:
+            if check.get("eval") and not (root / str(check["eval"])).is_file():
+                raise ValueError(f"{check['id']}: graded eval does not exist: {check['eval']}")
+            if check.get("detector"):
+                command = str(check["detector"]).split()
+                if len(command) < 3 or command[1] != "-m":
+                    raise ValueError(f"{check['id']}: detector must name a Python module")
+                module = importlib.import_module(command[2])
+                if not callable(getattr(module, "main", None)):
+                    raise ValueError(f"{check['id']}: detector has no main()")
+            if check.get("judgment") and not check.get("why"):
+                raise ValueError(f"{check['id']}: judgment needs a reason")
+    except (OSError, ValueError, ImportError) as exc:
+        print(f"review-policy: BLOCKED -- {exc}")
+        return 1
+    print(f"review-policy: {len(checks)} checks are declared and resolvable")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
