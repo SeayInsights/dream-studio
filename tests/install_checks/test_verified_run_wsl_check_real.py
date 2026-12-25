@@ -15,7 +15,15 @@ from core.verified_runs.mutation import measure_effectiveness
 from core.verified_runs.property_checks import run_properties
 from core.verified_runs.protected_checks import preflight_isolation
 from core.verified_runs.wsl_boundary import BOUNDARY_PROBE
-from core.verified_runs.wsl_checks import _bwrap, _linux_path, _wsl, run_isolated_wsl
+from core.verified_runs.wsl_checks import (
+    _MEMORY_LIMIT,
+    _TASK_LIMIT,
+    _bwrap,
+    _linux_path,
+    _resource_scope,
+    _wsl,
+    run_isolated_wsl,
+)
 
 pytestmark = [
     pytest.mark.install_check,
@@ -35,6 +43,12 @@ def test_wsl_check_cannot_see_windows_mount_or_network(tmp_path: Path) -> None:
         "assert Path('/workspace/check.py').is_file()\n"
         "assert not Path('/mnt/c').exists()\n"
         "assert not Path('/etc/shadow').exists()\n"
+        "try:\n"
+        "    Path('/workspace/unwanted.txt').write_text('no')\n"
+        "except OSError:\n"
+        "    pass\n"
+        "else:\n"
+        "    raise AssertionError('workspace is writable')\n"
         "with socket.socket() as connection:\n"
         "    assert connection.connect_ex(('1.1.1.1', 53)) != 0\n"
         "print('bounded')\n",
@@ -44,6 +58,31 @@ def test_wsl_check_cannot_see_windows_mount_or_network(tmp_path: Path) -> None:
     assert result.exit_code == 0 and not result.timed_out, result.output_tail
     assert result.isolation == "wsl-bwrap-no-network"
     assert "bounded" in result.output_tail
+
+
+def test_wsl_check_scope_enforces_memory_process_and_cpu_limits() -> None:
+    script = (
+        "from pathlib import Path\n"
+        "p = Path('/proc/self/cgroup').read_text().strip().split(':')[-1]\n"
+        "root = Path('/sys/fs/cgroup') / p.lstrip('/')\n"
+        "for name in ('memory.max', 'memory.swap.max', 'pids.max', 'cpu.max'):\n"
+        "    print((root / name).read_text().strip())\n"
+    )
+    result = subprocess.run(
+        _wsl("Ubuntu", *_resource_scope(("/usr/bin/python3", "-c", script), 30)),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    memory, swap, tasks, cpu = result.stdout.splitlines()
+    assert memory == str(_MEMORY_LIMIT)
+    assert swap == "0"
+    assert tasks == str(_TASK_LIMIT)
+    assert cpu.split() == ["200000", "100000"]
 
 
 def test_wsl_check_retains_only_bounded_output(tmp_path: Path) -> None:
@@ -67,6 +106,27 @@ def test_boundary_rejects_drive_alias_under_linux_system_path() -> None:
         marker = args.index("--")
         args.insert(marker, "--ro-bind")
         args.insert(marker + 1, stage)
+        args.insert(marker + 2, "/usr/local/share")
+        result = subprocess.run(
+            _wsl("Ubuntu", *args),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            check=False,
+        )
+    assert result.returncode != 0
+    assert not result.stderr.strip(), result.stderr
+
+
+def test_boundary_rejects_other_filesystems_under_linux_system_path() -> None:
+    with tempfile.TemporaryDirectory(prefix="studio-wsl-nested-mount-") as root:
+        stage = _linux_path("Ubuntu", Path(root))
+        args = _bwrap(stage, ("/usr/bin/python3", "-c", BOUNDARY_PROBE))
+        marker = args.index("--")
+        args.insert(marker, "--ro-bind")
+        args.insert(marker + 1, "/tmp")
         args.insert(marker + 2, "/usr/local/share")
         result = subprocess.run(
             _wsl("Ubuntu", *args),

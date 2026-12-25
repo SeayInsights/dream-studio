@@ -40,8 +40,8 @@ likely duplicate. It says so itself in every review.
   `~/.claude`, so a normal interactive Linux sign-in alone
   is not available inside it. See the [Claude Code setup](https://code.claude.com/docs/en/setup) and
   [authentication guide](https://code.claude.com/docs/en/quickstart).
-* To run checks without Docker on Windows, install Ubuntu in WSL with `bubblewrap`, Python 3, pytest, Hypothesis,
-  and the target project's test dependencies. Use `--check-isolation wsl --wsl-distro Ubuntu`. Install dependencies
+* To run checks without Docker on Windows, install Ubuntu in WSL with `bubblewrap`, a running systemd user manager,
+  Python 3, pytest, Hypothesis, and the target project's test dependencies. Use `--check-isolation wsl --wsl-distro Ubuntu`. Install dependencies
   before starting a run: checks have no network access. A custom `--check-image` applies only to Docker checks.
 * Not required: Dream Command, the agent and skill catalog, the Dream Studio authority database, any Claude hook.
   `ds verified-run capabilities` states this and creates nothing.
@@ -78,7 +78,9 @@ ds verified-run start --repo path/to/repo --branch main \
   and promotion refuses an empty change either way. The owner may waive the gate when no change was wanted.
 * `--check-isolation wsl` copies the captured tree into a temporary snapshot and runs named, generated, baseline,
   and mutation checks inside a no-network bubblewrap namespace. It mounts the snapshot read-only and hides Windows
-  drives and Studio evidence. A boundary probe runs before each check. If WSL, bubblewrap, or Linux test dependencies
+  drives and Studio evidence. A systemd user scope limits each check to 1 GiB of memory, 128 processes, no swap,
+  and a 200% CPU quota; the run timeout also applies. A boundary probe runs before each check. If WSL, bubblewrap,
+  the systemd user manager, or Linux test dependencies
   are unavailable, the check fails and the run cannot pass.
 * The exit status is 0 only for a pass. A review is printed; `--json` prints the same data.
 * The run id, the record's path, the clone's path and the **head hash** are printed. Copy the head somewhere the agent

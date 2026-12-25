@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from math import ceil
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 
@@ -22,6 +23,30 @@ from core.verified_runs.provider_container import _snapshot
 from core.verified_runs.wsl_boundary import BOUNDARY_PROBE
 
 _DISTRO = re.compile(r"^[A-Za-z0-9._-]+$")
+_MEMORY_LIMIT = 1024 * 1024 * 1024
+_TASK_LIMIT = 128
+
+
+def _resource_scope(command: Sequence[str], timeout_s: float) -> list[str]:
+    """Put untrusted checks in a bounded Linux cgroup before bubblewrap starts."""
+    return [
+        "/usr/bin/systemd-run",
+        "--user",
+        "--scope",
+        "--quiet",
+        "--collect",
+        "-p",
+        f"MemoryMax={_MEMORY_LIMIT}",
+        "-p",
+        "MemorySwapMax=0",
+        "-p",
+        f"TasksMax={_TASK_LIMIT}",
+        "-p",
+        "CPUQuota=200%",
+        "-p",
+        f"RuntimeMaxSec={max(1, ceil(timeout_s)) + 20}s",
+        *command,
+    ]
 
 
 def _wsl(distro: str, *args: str) -> list[str]:
@@ -211,9 +236,9 @@ def run_isolated_wsl(
             probe = subprocess.run(
                 _wsl(
                     distro,
-                    *_bwrap(
-                        linux_stage,
-                        ("/usr/bin/python3", "-c", BOUNDARY_PROBE),
+                    *_resource_scope(
+                        _bwrap(linux_stage, ("/usr/bin/python3", "-c", BOUNDARY_PROBE)),
+                        30,
                     ),
                 ),
                 capture_output=True,
@@ -226,7 +251,7 @@ def run_isolated_wsl(
             if probe.returncode:
                 raise IsolationUnavailable("WSL bubblewrap did not prove the check boundary")
             ran = _run_wsl_bounded(
-                _wsl(distro, *_bwrap(linux_stage, command)),
+                _wsl(distro, *_resource_scope(_bwrap(linux_stage, command), timeout_s)),
                 timeout_s,
                 max_output,
             )
