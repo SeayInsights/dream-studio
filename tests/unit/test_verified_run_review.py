@@ -104,7 +104,14 @@ def _full_record(tmp_path, ws, cap, *, claim_checks=("c1",), usage=None, extra=N
         },
     )
     store.append(
-        "provider", {"name": "claude_code", "stop_reason": "completed", "detail": "", "attempt": 1}
+        "provider",
+        {
+            "name": "claude_code",
+            "stop_reason": "completed",
+            "detail": "",
+            "attempt": 1,
+            "isolation": "docker-no-mount",
+        },
     )
     log_raw_lines(store, ["{}"])
     store.append("capture", observe_capture(ws, cap))
