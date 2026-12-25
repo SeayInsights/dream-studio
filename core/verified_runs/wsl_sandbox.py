@@ -20,6 +20,7 @@ from pathlib import Path
 from core.verified_runs.protected_checks import IsolationUnavailable
 from core.verified_runs.provider_container import _EXCLUDED, _import_output, _snapshot
 from core.verified_runs.providers.base import PROVIDER_ENV, _is_device_name
+from core.verified_runs.wsl_boundary import BOUNDARY_PROBE
 
 _DISTRO = re.compile(r"^[A-Za-z0-9._-]+$")
 _MAX_FILES = 20_000
@@ -245,7 +246,7 @@ class WslProviderSandbox:
             stage_linux = _linux_path(self.distro, self._stage)
             cli_root = _installed_cli_root(self.distro)
             base = _sandbox_prefix(stage_linux, {}, cli_root=cli_root)
-            # A live boundary probe must see its workspace and must not see C:.
+            # Reject host drive aliases under recursively mounted Linux system paths.
             probe = subprocess.run(
                 _wsl(
                     self.distro,
@@ -253,8 +254,7 @@ class WslProviderSandbox:
                     "--",
                     "/usr/bin/python3",
                     "-c",
-                    "import pathlib,sys; sys.exit(not (pathlib.Path('/workspace').is_dir() "
-                    "and not pathlib.Path('/mnt/c').exists()))",
+                    BOUNDARY_PROBE,
                 ),
                 capture_output=True,
                 text=True,
