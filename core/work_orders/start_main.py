@@ -380,18 +380,6 @@ def start_work_order(
     except Exception:
         pass
 
-    workflow_template = brief_data.get("workflow_template")
-    if workflow_template:
-        result["workflow"] = {
-            "template": workflow_template,
-            "first_node": "think",
-            "invoke": f"workflow: {workflow_template}",
-        }
-        result["next_step"] = (
-            f"This work order uses the `{workflow_template}` workflow. "
-            f"First node: `think`. Invoke `ds-core:think` to begin."
-        )
-
     # Attach soft sequence warning when lower-seq WOs were detected.
     if _seq_blockers:
         blocker_lines = "; ".join(

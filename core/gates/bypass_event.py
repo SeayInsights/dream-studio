@@ -30,7 +30,7 @@ def invocation() -> str:
     """Who started this gate run: a declared launcher, else what the environment shows.
 
     ``pre_push_hook`` (hooks/git/pre-push), ``pre_push_runner`` (core.gates.pre_push run
-    without the hook: ``ds workflow run pre-push`` or ``py -m core.gates.pre_push``) and
+    without the hook: ``py -m core.gates.pre_push``) and
     ``ci_gate`` (interfaces/cli/ci_gate.py) are declared by those launchers. Undeclared:
     ``github_actions`` when GITHUB_ACTIONS is set, otherwise ``direct`` -- the gate was
     run on its own, by an operator or a script, and nothing says which.

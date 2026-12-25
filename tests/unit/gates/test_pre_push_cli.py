@@ -1,75 +1,45 @@
-"""B.3 — `ds workflow run pre-push --non-interactive` dispatch tests.
-
-Covers the special-case wiring in `interfaces/cli/ds_workflow.py::cmd_run` that
-routes the pre-push command to `core.gates.pre_push` instead of the model-driven
-workflow runner.
-"""
+"""The deterministic gate runner remains available without a workflow command."""
 
 from __future__ import annotations
 
-import argparse
-import sys
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
-from interfaces.cli import ds_workflow
-
-
-def _make_args(wf_key: str, *, non_interactive: bool = False, dry_run: bool = False):
-    return argparse.Namespace(
-        wf_key=wf_key,
-        non_interactive=non_interactive,
-        dry_run=dry_run,
-    )
+from core.gates.pre_push import PrePushReport, main
+from interfaces.cli.ds import build_parser
 
 
-def test_non_interactive_pre_push_dispatches_to_gate_runner():
-    """`ds workflow run pre-push --non-interactive` calls core.gates.pre_push."""
-    from core.gates.pre_push import PrePushReport
-
-    fake_report = PrePushReport(overall_passed=True, gates=[])
-    with patch("core.gates.pre_push.run_pre_push_gates", return_value=fake_report) as mock_run:
-        exit_code = ds_workflow.cmd_run(_make_args("pre-push", non_interactive=True))
-    assert exit_code == 0
-    mock_run.assert_called_once()
+def test_studio_cli_has_no_workflow_command():
+    parser = build_parser()
+    commands = next(action for action in parser._actions if action.dest == "command")
+    assert "workflow" not in commands.choices
 
 
-def test_non_interactive_pre_push_returns_1_on_failure():
-    from core.gates.pre_push import PrePushReport
-
-    fake_report = PrePushReport(overall_passed=False, gates=[])
-    with patch("core.gates.pre_push.run_pre_push_gates", return_value=fake_report):
-        exit_code = ds_workflow.cmd_run(_make_args("pre-push", non_interactive=True))
-    assert exit_code == 1
-
-
-def test_non_interactive_rejects_non_pre_push(capsys):
-    """Only `pre-push` is allowed with --non-interactive; other names error out."""
-    exit_code = ds_workflow.cmd_run(_make_args("self-audit", non_interactive=True))
-    assert exit_code == 2
-    err = capsys.readouterr().err
-    assert "--non-interactive" in err
-    assert "pre-push" in err
+def test_direct_gate_runner_uses_selected_project_manifest(tmp_path: Path):
+    project = tmp_path / "project"
+    manifest = project / ".dream-studio" / "pre-push.yaml"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("gates: []\n", encoding="utf-8")
+    report = PrePushReport(overall_passed=True, gates=[])
+    with patch("core.gates.pre_push.run_pre_push_gates", return_value=report) as run:
+        assert main(["--repo", str(project)]) == 0
+    run.assert_called_once_with(manifest_path=manifest, repo_root=project)
 
 
-def test_interactive_pre_push_does_not_call_gate_runner():
-    """Without --non-interactive, pre-push goes through the normal workflow runner path."""
-    with patch("core.gates.pre_push.run_pre_push_gates") as mock_gate:
-        with patch("control.execution.workflow.runner.WorkflowRunner") as mock_runner_cls:
-            mock_runner_cls.return_value.run.return_value = "completed"
-            ds_workflow.cmd_run(_make_args("pre-push", non_interactive=False))
-    mock_gate.assert_not_called()
-    mock_runner_cls.assert_called_once()
+def test_direct_gate_runner_refuses_missing_manifest(tmp_path: Path):
+    project = tmp_path / "project"
+    project.mkdir()
+    with patch("core.gates.pre_push.run_pre_push_gates") as run:
+        assert main(["--repo", str(project)]) == 2
+    run.assert_not_called()
 
 
-def test_parser_accepts_non_interactive_flag():
-    """The argument parser exposes --non-interactive on the run subcommand."""
-    parser = argparse.ArgumentParser()
-    sub = parser.add_subparsers(dest="command")
-    ds_workflow.add_workflow_subcommand(sub)
-
-    args = parser.parse_args(["workflow", "run", "pre-push", "--non-interactive"])
-    assert args.non_interactive is True
-    assert args.wf_key == "pre-push"
+def test_direct_gate_runner_accepts_explicit_manifest(tmp_path: Path):
+    project = tmp_path / "project"
+    project.mkdir()
+    manifest = tmp_path / "declared.yaml"
+    manifest.write_text("gates: []\n", encoding="utf-8")
+    report = PrePushReport(overall_passed=True, gates=[])
+    with patch("core.gates.pre_push.run_pre_push_gates", return_value=report) as run:
+        assert main(["--repo", str(project), "--manifest", str(manifest)]) == 0
+    run.assert_called_once_with(manifest_path=manifest, repo_root=project)

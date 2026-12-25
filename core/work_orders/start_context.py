@@ -54,7 +54,6 @@ def write_work_order_context(
     pre_gate = brief_data.get("pre_gate")
     build_exec = brief_data.get("build_exec")
     post_gate = brief_data.get("post_gate")
-    workflow_template = brief_data.get("workflow_template")
     pending_tasks = brief_data.get("pending_tasks") or []
     brief_locked = brief_data.get("brief_locked")
     brief_warning = brief_data.get("brief_warning", False)
@@ -96,8 +95,6 @@ def write_work_order_context(
         f"- **Build executor:** {build_exec or '—'}",
         f"- **Post-build gate:** {post_gate or '—'}",
     ]
-    if workflow_template:
-        lines.append(f"- **Workflow:** {workflow_template} — invoke `ds-core:think` to begin")
     lines += [
         "",
         "## Open Tasks",

@@ -47,7 +47,7 @@ def hook_scripts_on_disk() -> set[str]:
         for p in (ROOT / "runtime" / "hooks").rglob("*.py")
         if p.name.startswith("on-") or p.name == "enqueue.py"
     }
-    found |= set(ENTRY_POINTS.values()) | {"hooks/git/pre-push"}
+    found |= set(ENTRY_POINTS.values())
     return found
 
 

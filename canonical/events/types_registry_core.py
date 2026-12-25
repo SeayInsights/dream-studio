@@ -383,7 +383,7 @@ _CORE_ENTRIES: tuple[EventTypeMeta, ...] = (
     EventTypeMeta(
         EventType.GATE_PRE_PUSH_FAILED,
         "sdlc",
-        "A pre-push gate failed during `ds workflow run pre-push --non-interactive`",
+        "A declared pre-push gate failed during a deterministic gate run",
         True,
         EventCategory.PRODUCTION_EMITTED,
     ),

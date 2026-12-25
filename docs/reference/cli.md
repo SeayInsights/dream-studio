@@ -155,18 +155,6 @@ The write returns the confirmed `status`, `updated_at`, order, and block reason.
 
 ---
 
-## Workflows
-
-| Command | Description |
-|---------|-------------|
-| `ds workflow start YAML_PATH [--name NAME]` | Initialise a workflow from a YAML file |
-| `ds workflow status [WF_KEY]` | Show workflow status |
-| `ds workflow list` | List all active workflows |
-| `ds workflow advance WF_KEY [--dry-run]` | Execute the next wave of ready nodes |
-| `ds workflow run WF_KEY [--dry-run] [--non-interactive]` | Run workflow to completion |
-
----
-
 ## Projections
 
 | Command | Description |
