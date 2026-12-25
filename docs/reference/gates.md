@@ -19,8 +19,9 @@ Two-tier gate system governing push authorization and work order closure.
 
 ## Pre-Push Gates
 
-Run via `ds workflow run pre-push --non-interactive` (triggered by `hooks/git/pre-push`).  
-Local invocation: `py -m core.gates.pre_push`.
+Run locally with `py -m core.gates.pre_push`. For another repository, use its
+declared manifest with `--repo PATH` and optionally `--manifest PATH`. CI invokes
+the same deterministic gate runner.
 
 | Gate | Tier | What it checks | Command |
 |------|------|----------------|---------|
@@ -72,7 +73,7 @@ A gate escape hatch that fires leaves one `gate.bypassed` event, and each event 
 | `head_sha` | `HEAD` when the gate ran |
 | `base_ref` / `base_sha` | The ref the diff was taken against, and the commit it pointed at; `null` when no base was named or it did not resolve |
 | `trailer_commits` | (`docs_drift_reviewed_no_change` only) shas of the commits in `base_ref..HEAD` whose `Docs-Reviewed-No-Change` trailer cleared a listed domain, oldest first; empty when the domain was cleared by flag or environment variable |
-| `invocation` | Who started the gate: `pre_push_hook` (`hooks/git/pre-push`), `pre_push_runner` (`core.gates.pre_push` or `ds workflow run pre-push` without the hook), `ci_gate` (`interfaces/cli/ci_gate.py`), `github_actions`, or `direct` (run on its own; nothing says by whom). A launcher declares itself through `DREAM_STUDIO_GATE_INVOCATION`; the gate never guesses, and a value outside that list is ignored. A git hook installed before this field existed does not declare itself, so its runs read `pre_push_runner` until the hook is reinstalled. |
+| `invocation` | Who started the gate: `pre_push_runner` (`core.gates.pre_push`), `ci_gate` (`interfaces/cli/ci_gate.py`), `github_actions`, or `direct` (run on its own; nothing says by whom). Historical records may contain `pre_push_hook`. A launcher declares itself through `DREAM_STUDIO_GATE_INVOCATION`; the gate never guesses, and a value outside that list is ignored. |
 
 Events written before these fields existed have none of them. They are still counted, as unattributed.
 

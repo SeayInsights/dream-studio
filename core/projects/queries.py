@@ -614,11 +614,6 @@ def get_project_state(
                     )
                 elif wo_row["status"] == "created":
                     next_action = f"Run: ds work-order start {wo_row['work_order_id']}"
-                    if workflow_template:
-                        next_action += (
-                            f"\nWorkflow: `{workflow_template}`. "
-                            f"First node: `think`. Invoke `ds-core:think` to begin."
-                        )
                 else:
                     next_action = (
                         f"Work order in progress. Complete remaining tasks, "

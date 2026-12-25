@@ -1,13 +1,13 @@
-# Pre-Push Hook
+# Local Gates
 
-The Dream Studio pre-push hook (`hooks/git/pre-push`) runs automatically before
-every `git push`. It is installed to `.git/hooks/pre-push` when you run
-`ds integrate install claude_code --execute` from the repo root.
+Run `py -m core.gates.pre_push` from the repository root to check the declared
+gates. Pull request CI also runs the applicable checks. Studio does not install
+a Git hook.
 
 ## What It Checks
 
-Twenty gates run in order (cheapest first). A failure in any gate blocks the
-push. The ones you are most likely to meet:
+The declared gates run in order. A blocking failure makes the runner exit with
+status 1. The ones you are most likely to meet:
 
 | Gate | Command | What it catches |
 |------|---------|-----------------|
@@ -26,11 +26,11 @@ carries the architectural rule gates (`rule1`–`rule4`, `authority-boundary`),
 `pin-tests`, `unit-collect`, `revert-format`, `rubric-immutability`,
 `test-fixture-resurrection`, and `leanness`. Each entry has its own
 `description` and `fail_hint`; read the manifest rather than this table when a
-gate you do not recognise blocks a push.
+gate you do not recognise fails a run.
 
 ## If a Gate Blocks Your Push
 
-**format-check:** Run `py -m black .` to auto-fix, then re-push.
+**format-check:** Run `py -m black .` to auto-fix, then rerun the gates.
 
 **lint-check:** Run `py interfaces/cli/lint_baseline.py check` to see findings.
 Fix them, or update the baseline with `py interfaces/cli/lint_baseline.py update`
@@ -39,7 +39,7 @@ if they are intentional.
 **skill-sync:** The `_ENFORCEMENT_BLOCK` constant in the compiler has regressed
 back to CLI references. Restore the function-call form per the A4/A5 invariant.
 
-**test-suite:** Fix the failing eval in `tests/evals/` before re-pushing.
+**test-suite:** Fix the failing eval in `tests/evals/` before rerunning the gates.
 
 **locale-decode:** Add `encoding="utf-8", errors="replace"` to the subprocess
 call the gate names. `text=True` on its own decodes the child's output with the
@@ -56,30 +56,6 @@ See the contract-atlas docs for resolution steps.
 **docs-drift:** Run `py interfaces/cli/contract_docs_drift_gate.py` to see which
 doc references have drifted. Update docs or the drift baseline as appropriate.
 
-## Bypass the Hook (Single Push)
-
-```bash
-git push --no-verify
-```
-
-Use this only in emergencies. Document why in your PR description and fix
-the underlying gate failure in the next commit.
-
-## Disable the Hook Permanently
-
-Add `skip_hook_install` to `~/.dream-studio/config.json`:
-
-```json
-{
-  "skip_hook_install": true
-}
-```
-
-Then re-run the installer to remove the hook:
-
-```powershell
-ds integrate install claude_code --execute
-```
-
-The installer will print a confirmation that hook installation was skipped.
-To re-enable, remove the key and run the installer again.
+For another project, use `py -m core.gates.pre_push --repo PATH`. That project
+must declare its own gate manifest. `--manifest PATH` selects an explicit
+manifest instead of the conventional path.

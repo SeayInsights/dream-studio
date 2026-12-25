@@ -565,7 +565,6 @@ def test_the_rules_the_cull_left_unenforced_say_so_in_writing():
         "the-unclassified-pile-may-only-shrink",
         "a-decided-question-has-one-supported-read",
         "a-gate-does-not-get-slower-as-it-is-adopted",
-        "a-completion-check-names-its-subject",
     }
 
 
