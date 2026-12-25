@@ -76,6 +76,7 @@ def test_staged_workspace_round_trip(tmp_path: Path, monkeypatch) -> None:
     assert (workspace / ".git" / "config").read_text(encoding="utf-8") == "protected\n"
     assert any("--unshare-all" in argv for argv in commands)
     assert all("test-secret-value" not in " ".join(argv) for argv in commands)
+    assert any("/opt/dream-studio-provider" in argv for argv in commands)
     assert not (workspace / "provider-env.json").exists()
 
 
@@ -84,6 +85,14 @@ def test_forbidden_output_cannot_reach_run_workspace(tmp_path: Path) -> None:
     stage.mkdir()
     (stage / ".git").mkdir()
     (stage / ".git" / "config").write_text("malicious\n", encoding="utf-8")
+    with pytest.raises(IsolationUnavailable, match="forbidden path"):
+        _validate_output(stage)
+
+
+def test_windows_alias_of_protected_path_is_refused(tmp_path: Path) -> None:
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    (stage / ".git.").mkdir()
     with pytest.raises(IsolationUnavailable, match="forbidden path"):
         _validate_output(stage)
 

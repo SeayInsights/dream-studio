@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -23,6 +24,7 @@ from core.verified_runs.providers.base import PROVIDER_ENV, _is_device_name
 _DISTRO = re.compile(r"^[A-Za-z0-9._-]+$")
 _MAX_FILES = 20_000
 _MAX_OUTPUT_BYTES = 128 * 1024 * 1024
+_DEDICATED_CLI_ROOT = "/opt/dream-studio-provider"
 _ENV_ALLOWED = frozenset({"LANG", "LC_ALL", "TERM"})
 _SECRET_ENV_ALLOWED = frozenset(
     {
@@ -76,8 +78,25 @@ def _linux_path(distro: str, path: Path) -> str:
     return translated
 
 
+def _installed_cli_root(distro: str) -> str | None:
+    """Mount only the dedicated package directory when the distro has one."""
+    try:
+        result = subprocess.run(
+            _wsl(distro, "/usr/bin/test", "-d", _DEDICATED_CLI_ROOT + "/bin"),
+            capture_output=True,
+            timeout=20,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise IsolationUnavailable(f"WSL provider installation could not be inspected: {exc}") from exc
+    return _DEDICATED_CLI_ROOT if result.returncode == 0 else None
+
+
 def _sandbox_prefix(
-    stage: str, env: Mapping[str, str], secret_path: str | None = None
+    stage: str,
+    env: Mapping[str, str],
+    secret_path: str | None = None,
+    cli_root: str | None = None,
 ) -> list[str]:
     unexpected = sorted(set(env) - _ENV_ALLOWED)
     if unexpected:
@@ -107,8 +126,12 @@ def _sandbox_prefix(
         "--chdir", "/workspace",
         "--clearenv",
         "--setenv", "HOME", "/tmp",
-        "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
+        "--setenv", "PATH", "/opt/dream-studio-provider/bin:/usr/local/bin:/usr/bin:/bin",
     ]
+    if cli_root is not None:
+        if cli_root != _DEDICATED_CLI_ROOT:
+            raise IsolationUnavailable("invalid WSL provider installation root")
+        args.extend(("--dir", "/opt", "--ro-bind", cli_root, cli_root))
     if secret_path is not None:
         args.extend(
             (
@@ -127,6 +150,7 @@ def _sandbox_args(
     command: Sequence[str],
     env: Mapping[str, str],
     secret_path: str | None = None,
+    cli_root: str | None = None,
 ) -> list[str]:
     if not command or not all(isinstance(item, str) and item for item in command):
         raise IsolationUnavailable("provider command is empty or invalid")
@@ -140,7 +164,7 @@ def _sandbox_args(
         if secret_path is not None
         else list(command)
     )
-    return [*_sandbox_prefix(stage, env, secret_path), "--", *executable]
+    return [*_sandbox_prefix(stage, env, secret_path, cli_root), "--", *executable]
 
 
 def _validate_output(stage: Path) -> None:
@@ -153,7 +177,10 @@ def _validate_output(stage: Path) -> None:
             raise IsolationUnavailable("provider output exceeded entry limit")
         relative = path.relative_to(stage)
         if any(
-            part.lower() in _EXCLUDED or ":" in part or _is_device_name(part)
+            part.lower() in _EXCLUDED
+            or part.rstrip(" .") != part
+            or ":" in part
+            or _is_device_name(part)
             for part in relative.parts
         ):
             raise IsolationUnavailable(f"provider output has a forbidden path: {relative}")
@@ -174,6 +201,26 @@ def _validate_output(stage: Path) -> None:
             raise IsolationUnavailable("provider output exceeded file or size limit")
 
 
+def _cleanup_stage(temp: tempfile.TemporaryDirectory[str]) -> None:
+    target = Path(temp.name).resolve()
+    temp_root = Path(tempfile.gettempdir()).resolve()
+    if target.parent != temp_root or not target.name.startswith("studio-wsl-provider-"):
+        raise IsolationUnavailable("WSL provider staging path is outside the expected temp root")
+    try:
+        temp.cleanup()
+    except OSError as exc:
+        if os.name != "nt":
+            raise IsolationUnavailable(f"WSL provider staging cleanup failed: {exc}") from exc
+        # DrvFs can create names ending in dots or spaces that Win32's normal
+        # path conversion cannot delete. The extended path names them exactly.
+        try:
+            shutil.rmtree("\\\\?\\" + str(target))
+        except OSError as retry_exc:
+            raise IsolationUnavailable(
+                f"WSL provider staging cleanup failed; retry removal at {target}: {retry_exc}"
+            ) from retry_exc
+
+
 @dataclass
 class WslProviderSandbox:
     workspace: Path
@@ -183,6 +230,7 @@ class WslProviderSandbox:
     process: subprocess.Popen[str] | None = None
     _temp: tempfile.TemporaryDirectory[str] | None = None
     _stage: Path | None = None
+    _secret: Path | None = None
 
     def start(self) -> subprocess.Popen[str]:
         if self.process is not None:
@@ -195,7 +243,8 @@ class WslProviderSandbox:
         try:
             _snapshot(self.workspace, self._stage)
             stage_linux = _linux_path(self.distro, self._stage)
-            base = _sandbox_prefix(stage_linux, {})
+            cli_root = _installed_cli_root(self.distro)
+            base = _sandbox_prefix(stage_linux, {}, cli_root=cli_root)
             # A live boundary probe must see its workspace and must not see C:.
             probe = subprocess.run(
                 _wsl(
@@ -221,12 +270,13 @@ class WslProviderSandbox:
             benign_values = {key: value for key, value in self.env.items() if key in _ENV_ALLOWED}
             if secret_values:
                 secret = Path(self._temp.name) / "provider-env.json"
+                self._secret = secret
                 secret.write_text(json.dumps(secret_values), encoding="utf-8")
                 secret_linux = _linux_path(self.distro, secret)
             self.process = subprocess.Popen(
                 _wsl(
                     self.distro,
-                    *_sandbox_args(stage_linux, self.command, benign_values, secret_linux),
+                    *_sandbox_args(stage_linux, self.command, benign_values, secret_linux, cli_root),
                 ),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
@@ -256,11 +306,23 @@ class WslProviderSandbox:
                 except (OSError, UnicodeError, ValueError) as exc:
                     raise IsolationUnavailable(f"provider output could not be imported: {exc}") from exc
         finally:
+            cleanup_error: IsolationUnavailable | None = None
+            if self._secret is not None:
+                try:
+                    self._secret.unlink(missing_ok=True)
+                except OSError as exc:
+                    cleanup_error = IsolationUnavailable(
+                        f"WSL provider credential file could not be removed: {self._secret}: {exc}"
+                    )
+                else:
+                    self._secret = None
             if self._temp is not None:
                 try:
-                    self._temp.cleanup()
-                except OSError as exc:
-                    raise IsolationUnavailable(f"WSL provider staging cleanup failed: {exc}") from exc
-                finally:
+                    _cleanup_stage(self._temp)
+                except IsolationUnavailable as exc:
+                    cleanup_error = cleanup_error or exc
+                else:
                     self._temp = None
                     self._stage = None
+            if cleanup_error is not None:
+                raise cleanup_error
