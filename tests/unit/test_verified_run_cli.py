@@ -63,13 +63,37 @@ def parse(*argv: str) -> argparse.Namespace:
     return parser.parse_args(["verified-run", *args])
 
 
+def test_start_accepts_explicit_wsl_provider_isolation():
+    args = parse(
+        "start",
+        "--repo",
+        "repo",
+        "--request",
+        "make a change",
+        "--provider-isolation",
+        "wsl",
+        "--wsl-distro",
+        "Ubuntu",
+    )
+    assert args.provider_isolation == "wsl" and args.wsl_distro == "Ubuntu"
+
+
 def use_scenario(monkeypatch, tmp_path: Path, steps: list[dict]) -> None:
     scenario = tmp_path / "scenario.json"
     scenario.write_text(json.dumps({"steps": steps}), encoding="utf-8")
+
+    class ContainedFixture(ClaudeCodeAdapter):
+        def run(self, *args, **kwargs):
+            outcome = super().run(*args, **kwargs)
+            # This scripted CLI fixture stands in for a brokered provider. The
+            # real host fixture is deliberately refused by the admission gate.
+            outcome.isolation = "brokered-api"
+            return outcome
+
     monkeypatch.setattr(
         claude_code,
         "ClaudeCodeAdapter",
-        lambda: ClaudeCodeAdapter(
+        lambda **_kwargs: ContainedFixture(
             executable=(sys.executable, str(FAKE), str(scenario)), host_fixture=True
         ),
     )

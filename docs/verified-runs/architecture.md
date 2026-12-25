@@ -67,6 +67,9 @@ admission is work order e92de3c6.
 Not built: the Codex adapter, a command for the owner's duplicate override (Python API only), research-claim
 citations, any language but Python, controlled provider egress, and Studio-owned review and real-run evidence
 admission. The managed Claude provider and provider-written checks run in separate Docker containers without host mounts.
+On Windows, the Claude provider can instead run inside WSL bubblewrap with only a staged workspace mounted. This
+provider option has a live mount-boundary probe, but no authenticated Linux Claude run yet. The check runner still
+requires Docker, so WSL provider isolation alone does not establish autonomous admission on a Docker-free host.
 
 ## What each product owns
 

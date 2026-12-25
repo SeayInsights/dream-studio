@@ -110,7 +110,11 @@ class Scripted:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(text.encode("utf-8"))
         return RunOutcome(
-            "completed", usage=self.usage or Usage(), model="m", final_text=self.final_text
+            "completed",
+            usage=self.usage or Usage(),
+            model="m",
+            final_text=self.final_text,
+            isolation="brokered-api",
         )
 
 

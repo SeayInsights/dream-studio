@@ -99,6 +99,13 @@ def gate_provider(record: RunRecord) -> Gate:
     reason = found[-1].get("stop_reason")
     detail = found[-1].get("detail") or ""
     if reason == "completed":
+        isolation = found[-1].get("isolation")
+        if isolation not in {"docker-no-mount", "wsl-bwrap-workspace-only", "brokered-api"}:
+            return Gate(
+                "provider_run",
+                "fail",
+                f"the completed provider was not contained ({isolation or 'unknown'})",
+            )
         return Gate(
             "provider_run",
             "pass",
