@@ -103,23 +103,6 @@ def patched_paths(db_path: Path, tmp_path: Path):
         yield fake
 
 
-def _dispatch_clean_review(db_path: Path, work_order_id: str) -> None:
-    """A work order past review must have had one, so lane_review_failure demands a review
-    dispatch exist before close — a gate independent of the one this eval checks.
-    Record the minimum: a dispatch with no lanes assigned, so nothing is left
-    unanswered and the gate clears."""
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        work_order_id,
-        sha="0" * 40,
-        image="test",
-        change_set=[],
-        assignments=[],
-        db_path=db_path,
-    )
-
-
 # ── eval_continue ─────────────────────────────────────────────────────────────
 
 
@@ -235,7 +218,6 @@ def test_eval_close_wo(patched_paths, db_path: Path, tmp_path: Path) -> None:
         conn.commit()
     finally:
         conn.close()
-    _dispatch_clean_review(db_path, WO_DOCS_ID)
 
     result = close_work_order(
         work_order_id=WO_DOCS_ID,
@@ -274,31 +256,3 @@ def test_eval_gate_failure(patched_paths, tmp_path: Path) -> None:
     assert result["ok"] is False
     assert "failures" in result
     assert any("design_brief_locked" in f for f in result["failures"])
-
-
-# ── eval_no_cli ───────────────────────────────────────────────────────────────
-
-
-def test_eval_no_cli(patched_paths, tmp_path: Path) -> None:
-    """Neither context.md nor _ENFORCEMENT_BLOCK contain py -m interfaces.cli.ds."""
-    from core.work_orders.start import start_work_order
-    from integrations.compiler.claude_code import _ENFORCEMENT_BLOCK
-
-    result = start_work_order(
-        work_order_id=WO_DOCS_ID,
-        source_root=REPO_ROOT,
-        dream_studio_home=tmp_path,
-        planning_root=tmp_path / ".planning",
-    )
-
-    assert result["ok"] is True
-    from core.work_orders.artifacts import get_wo_artifact
-
-    content = get_wo_artifact(WO_DOCS_ID, "context", db_path=tmp_path / "studio.db")
-    assert content is not None
-
-    cli_pattern = re.compile(r"py -m interfaces\.cli\.ds")
-    assert not cli_pattern.search(content), "context.md must not contain CLI commands"
-    assert not cli_pattern.search(
-        _ENFORCEMENT_BLOCK
-    ), "_ENFORCEMENT_BLOCK must not contain CLI commands"

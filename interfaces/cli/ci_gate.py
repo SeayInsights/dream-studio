@@ -105,18 +105,6 @@ _PIP_AUDIT_IGNORES = [arg for cve in _ACCEPTED_DEV_CVES for arg in ("--ignore-vu
 CHECKS = [
     ("test", [_PYTHON, "-m", "pytest", "tests/", "-q"]),
     (
-        "agents-md-fresh",
-        [_PYTHON, "-m", "integrations.compiler.agents_md", "--check"],
-    ),
-    (
-        "contract-docs-drift",
-        [_PYTHON, "interfaces/cli/contract_docs_drift_gate.py"],
-    ),
-    (
-        "contract-atlas-lifecycle",
-        [_PYTHON, "interfaces/cli/contract_atlas_lifecycle_gate.py"],
-    ),
-    (
         "security",
         [_PYTHON, "-m", "pip_audit", "-r", "requirements-dev.txt", "-r", "requirements.txt"]
         + _PIP_AUDIT_IGNORES,

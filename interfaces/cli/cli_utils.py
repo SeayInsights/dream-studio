@@ -51,31 +51,10 @@ def _require_home_for_install(command: str) -> Path:
 
 
 def _default_claude_settings_paths() -> list[str]:
-    """Resolve the two generated .claude settings.json copies (hook-projection model).
-
-    Mirrors install: the detected (project or user) scope copy plus the user-global
-    copy. Returns deduped absolute path strings so uninstall clears both — nothing
-    left hanging.
-    """
-    paths: list[Path] = []
-    try:
-        from integrations.detector import detect_claude_code
-
-        detected = detect_claude_code()
-        paths.append(Path(detected.config_root) / "settings.json")
-    except Exception:  # noqa: BLE001 — detection is best-effort; user-global is the fallback
-        pass
+    """Resolve the user-global .claude settings.json copy."""
     from core.config.paths import claude_config_root
 
-    paths.append(claude_config_root() / "settings.json")
-    seen: set[str] = set()
-    deduped: list[str] = []
-    for p in paths:
-        key = str(p.resolve())
-        if key not in seen:
-            seen.add(key)
-            deduped.append(str(p))
-    return deduped
+    return [str((claude_config_root() / "settings.json").resolve())]
 
 
 def _changed_files_from_args(args: Any) -> list[str]:
