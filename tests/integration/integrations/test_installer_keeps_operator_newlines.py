@@ -78,7 +78,7 @@ def test_new_studio_projection_files_are_lf(tmp_path: Path):
     for name in ("CLAUDE.md", "AGENTS.md"):
         crlf, lf = _newlines((config_root / name).read_bytes())
         assert crlf == 0 and lf > 0, name
-    assert "hooks" not in json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
+    assert not (config_root / "settings.json").exists()
 
 
 def test_a_file_with_mostly_crlf_stays_crlf(tmp_path: Path):

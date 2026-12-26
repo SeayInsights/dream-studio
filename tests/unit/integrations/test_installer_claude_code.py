@@ -67,7 +67,8 @@ def test_plan_does_not_copy_catalog_skill(config_root, canonical_root, ds_home):
     assert "SKILL.md" not in ops
 
 
-def test_plan_includes_settings_json_merge(config_root, canonical_root, ds_home):
+def test_plan_merges_an_existing_settings_json(config_root, canonical_root, ds_home):
+    (config_root / "settings.json").write_text("{}\n", encoding="utf-8")
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
@@ -75,6 +76,15 @@ def test_plan_includes_settings_json_merge(config_root, canonical_root, ds_home)
     ops = {op.target.name: op for op in plan.ops}
     assert "settings.json" in ops
     assert ops["settings.json"].op == "merge_json"
+
+
+def test_plan_has_no_settings_json_op_when_there_is_no_settings_file(
+    config_root, canonical_root, ds_home
+):
+    installer = ClaudeCodeInstaller(
+        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
+    )
+    assert "settings.json" not in {op.target.name for op in installer.plan().ops}
 
 
 def test_plan_always_skips_settings_local_json(config_root, canonical_root, ds_home):
@@ -127,13 +137,13 @@ def test_execute_does_not_copy_catalog_skill(config_root, canonical_root, ds_hom
     assert not skill_md.exists()
 
 
-def test_execute_writes_settings_json(config_root, canonical_root, ds_home):
+def test_execute_does_not_create_settings_json(config_root, canonical_root, ds_home):
     installer = ClaudeCodeInstaller(
         config_root, "user", canonical_root=canonical_root, ds_home=ds_home
     )
     installer.install("execute")
     settings = config_root / "settings.json"
-    assert settings.exists()
+    assert not settings.exists()
 
 
 def test_execute_preserves_existing_settings_keys(config_root, canonical_root, ds_home):

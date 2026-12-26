@@ -551,25 +551,6 @@ def test_python_cmd_returns_sys_executable_on_non_windows():
             assert _python_cmd() == sys.executable
 
 
-def test_hook_commands_use_python_cmd_placeholder_resolved(config_root, canonical_root, ds_home):
-    """After install, no hook command should still contain the literal {python_cmd} placeholder."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    all_cmds = [
-        h.get("command", "")
-        for entries in settings.get("hooks", {}).values()
-        for entry in entries
-        for h in entry.get("hooks", [])
-        if isinstance(h, dict)
-    ]
-    assert not any(
-        "{python_cmd}" in cmd for cmd in all_cmds
-    ), "{python_cmd} placeholder was not resolved in hook commands"
-
-
 def test_launcher_cmd_written_on_windows(ds_home):
     """Windows launcher must be ds.cmd."""
     with (
@@ -814,18 +795,6 @@ def test_execute_removes_a_statusline_left_by_an_earlier_install(
     assert "statusLine" not in settings, "a stale statusLine entry survived the install"
 
 
-def test_execute_statusline_command_has_no_placeholders(config_root, canonical_root, ds_home):
-    """statusLine.command must have {hooks_dir} and {python_cmd} resolved after install."""
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root, ds_home=ds_home
-    )
-    installer.install("execute")
-    settings = json.loads((config_root / "settings.json").read_text(encoding="utf-8"))
-    cmd = settings.get("statusLine", {}).get("command", "")
-    assert "{hooks_dir}" not in cmd, "statusLine.command still contains {hooks_dir} placeholder"
-    assert "{python_cmd}" not in cmd, "statusLine.command still contains {python_cmd} placeholder"
-
-
 def test_the_statusline_source_is_gone_and_stays_gone():
     """The status line was deleted, not disabled. Nothing should re-add the source.
 
@@ -905,12 +874,4 @@ def test_project_scope_install_writes_no_hook_registrations(config_root, canonic
     )
     installer.install("execute")
     settings_path = config_root / "settings.json"
-    assert settings_path.exists(), "settings.json must be written"
-    settings = json.loads(settings_path.read_text(encoding="utf-8"))
-    assert "hooks" not in settings, (
-        "Project-scope settings.json must not contain hook registrations — "
-        "user-global ~/.claude/settings.json is the single dispatch surface"
-    )
-    assert (
-        "statusLine" not in settings
-    ), "project scope must not write a statusLine either -- the status line is gone"
+    assert not settings_path.exists(), "a hook-free install writes no provider settings file"
