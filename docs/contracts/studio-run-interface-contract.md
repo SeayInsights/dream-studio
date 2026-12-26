@@ -28,6 +28,11 @@ object with a stable `code` and a human-readable `message`. A run that has not
 reached a verdict has `verdict: null`. The terminal exit code is 0 for a
 successful read or a passing completed run, 1 for a refused owner action or a
 nonpassing run, 2 for input or version errors, and 3 for a tampered record.
+`show` and `list` follow the same rule for what they read: a record that was
+changed or does not match `--anchor` is exit 3 and a record that verifies but
+is not shaped as Studio writes it is exit 1, each an error answer (`data` is
+`null`; codes `evidence_tampered`, `record_unreadable`, `records_do_not_verify`),
+never a successful read.
 The JSON response still contains the run id and any recorded verdict when the
 exit code is 1. Provider-reported usage is labeled as such, never billed cost.
 

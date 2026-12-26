@@ -355,19 +355,20 @@ class ClaudeCodeInstaller(InstallerBase):
         # Removed at the operator's instruction rather than optimised: a status
         # bar is not worth a per-render subprocess budget.
         merged.pop("statusLine", None)
-        merged_content = settings_to_json(merged)
-        ops.append(
-            FileOp(
-                target=settings_target,
-                op="merge_json",
-                backup_required=True,
-                source_hash=compute_hash(merged_content),
-                source_content=merged_content,
-                reason=f"Retire {retired_count} Dream Studio hook registrations",
-                safety_notes="Foreign hooks are preserved; prior settings file is backed up.",
-                backup_path=backup_base,
+        if settings_target.is_file():
+            merged_content = settings_to_json(merged)
+            ops.append(
+                FileOp(
+                    target=settings_target,
+                    op="merge_json",
+                    backup_required=True,
+                    source_hash=compute_hash(merged_content),
+                    source_content=merged_content,
+                    reason=f"Retire {retired_count} Dream Studio hook registrations",
+                    safety_notes="Foreign hooks are preserved; prior settings file is backed up.",
+                    backup_path=backup_base,
+                )
             )
-        )
 
         # 4. settings.local.json — always skip
         local_target = self.config_root / "settings.local.json"
