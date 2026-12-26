@@ -131,6 +131,7 @@ jobs:
       # 3-platform round trip to tell you to run `black .`. One home per check.
 
       - name: Dependency vulnerability scan
+        if: matrix.os == 'ubuntu-latest'
         continue-on-error: true
         # Accepted dev-only transitive CVEs (via semgrep's click~=8.1.8 / mcp==1.29.0 /
         # wcmatch~=8 / pyjwt~=2.13.0 pins; unfloorable without breaking the Windows install or
