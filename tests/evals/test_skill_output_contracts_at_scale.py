@@ -32,7 +32,7 @@ from pathlib import Path
 
 import pytest
 
-from control.analysis.stacks.detector_core import detect_stack
+from core.projects.stacks.detector_core import detect_stack
 from core.files import store
 from interfaces.cli.ds_files import cmd_files_read, cmd_files_write
 

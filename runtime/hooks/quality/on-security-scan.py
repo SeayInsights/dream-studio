@@ -24,7 +24,7 @@ import json
 import sys
 from pathlib import Path
 
-from control.analysis import security_patterns  # noqa: E402
+from core.gates import security_patterns  # noqa: E402
 
 
 def main() -> None:

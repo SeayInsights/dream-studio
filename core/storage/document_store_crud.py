@@ -13,7 +13,6 @@ from typing import Any
 from canonical.events.envelope import CanonicalEventEnvelope
 from canonical.events.types import EventType as CanonicalEventType
 from emitters.shared.spool_writer import write_envelopes
-from core.ontology.lifecycles import LIFECYCLE_CATALOG
 from .document_store_schema import _ACTIVE, _ARCHIVED, _docs_connection, _docs_transaction, logger
 
 # Security scanning (Wave 4)
@@ -289,7 +288,7 @@ class DocumentStore:
 
         if "status" in fields:
             new_status = fields["status"]
-            if not LIFECYCLE_CATALOG.validate_state("artifact", new_status):
+            if new_status not in (_ACTIVE, _ARCHIVED):
                 logger.warning("Unrecognized document status: %s", new_status)
 
         # JSON-encode metadata and tags if present

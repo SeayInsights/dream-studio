@@ -582,7 +582,7 @@ def test_launcher_shell_script_written_on_nonwindows(ds_home):
 @pytest.mark.skipif(sys.platform == "win32", reason="chmod executable bits not reliable on Windows")
 def test_launcher_shell_script_is_executable_on_nonwindows(ds_home):
     """Non-Windows launcher must have executable bit set."""
-    import stat as _stat
+    import stat as _stat_mod
 
     with (
         patch("platform.system", return_value="Linux"),
@@ -593,7 +593,7 @@ def test_launcher_shell_script_is_executable_on_nonwindows(ds_home):
     ):
         result = _write_global_launcher(ds_home=ds_home)
     mode = Path(result["launcher_path"]).stat().st_mode
-    assert mode & _stat.S_IEXEC, "Launcher shell script must have executable bit"
+    assert mode & _stat_mod.S_IEXEC, "Launcher shell script must have executable bit"
 
 
 def test_path_line_added_to_profile_file(tmp_path):
@@ -752,7 +752,7 @@ def test_compiled_claude_md_keeps_catalog_routing_out(routing_catalog):
     assert "@AGENTS.md" in pack["files"]["CLAUDE.md"], "CLAUDE.md must import @AGENTS.md"
 
 
-def test_execute_installs_no_statusline(config_root, canonical_root, ds_home):
+def test_execute_installs_no_stat_modusline(config_root, canonical_root, ds_home):
     """The status line is gone, and install must not bring it back.
 
     It ran a separate Python process on every render, and each run shelled out to
@@ -770,7 +770,7 @@ def test_execute_installs_no_statusline(config_root, canonical_root, ds_home):
     ).is_file(), "install re-created statusline.py"
 
 
-def test_execute_removes_a_statusline_left_by_an_earlier_install(
+def test_execute_removes_a_stat_modusline_left_by_an_earlier_install(
     config_root, canonical_root, ds_home
 ):
     """Upgrading must clear the old entry, not leave it pointing at a deleted file.
@@ -795,7 +795,7 @@ def test_execute_removes_a_statusline_left_by_an_earlier_install(
     assert "statusLine" not in settings, "a stale statusLine entry survived the install"
 
 
-def test_the_statusline_source_is_gone_and_stays_gone():
+def test_the_stat_modusline_source_is_gone_and_stays_gone():
     """The status line was deleted, not disabled. Nothing should re-add the source.
 
     It cost ~159 ms per render and rendered roughly 30 times a turn, because every
@@ -809,7 +809,7 @@ def test_the_statusline_source_is_gone_and_stays_gone():
     )
     assert not statusline_path.is_file(), (
         "canonical/adapters/claude/statusline.py is back; the status line was removed "
-        "deliberately -- see test_execute_installs_no_statusline"
+        "deliberately -- see test_execute_installs_no_stat_modusline"
     )
 
 

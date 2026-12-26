@@ -35,7 +35,7 @@ _REPO_ROOT = _SCRIPT_DIR.parent
 sys.path.insert(0, str(_REPO_ROOT / "hooks"))
 
 from core.learning.gotcha_scanner import search_gotchas  # noqa: E402
-from control.session.parser import scan_sessions  # noqa: E402
+from interfaces.cli.session_parser import scan_sessions  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Constants

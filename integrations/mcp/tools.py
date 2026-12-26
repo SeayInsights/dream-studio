@@ -597,38 +597,6 @@ def _doctor(ctx: CallContext, /) -> Any:
     )
 
 
-def _memory_query(
-    ctx: CallContext,
-    /,
-    *,
-    text: str | None = None,
-    category: str | None = None,
-    tags: list[str] | None = None,
-    limit: int = 10,
-) -> Any:
-    from core.config.paths import home_dir
-    from core.memory.store_shared import MemoryQuery
-    from core.memory.store_main import MemoryStore
-
-    home = ctx.dream_studio_home or home_dir()
-    db_path = home / "state" / "studio.db"
-    store = MemoryStore(db_path=str(db_path))
-    query = MemoryQuery(text=text, category=category, tags=tags, limit=limit)
-    results = store.retrieve(query)
-    return {
-        "results": [
-            {
-                "memory_id": getattr(r, "memory_id", None),
-                "content": getattr(r, "content", None),
-                "category": getattr(r, "category", None),
-                "importance": getattr(r, "importance", None),
-                "relevance_score": getattr(r, "relevance_score", None),
-            }
-            for r in results
-        ]
-    }
-
-
 TOOLS: list[Tool] = [
     Tool(
         name="ds_project_list",
@@ -1220,24 +1188,6 @@ TOOLS: list[Tool] = [
         description="Read-only health check for the installed Studio harness.",
         input_schema={"type": "object", "additionalProperties": False, "properties": {}},
         handler=_doctor,
-    ),
-    Tool(
-        name="ds_memory_query",
-        description=(
-            "Search recorded memory (lessons, gotchas, preferences) by text, category, "
-            "or tags. Read-only."
-        ),
-        input_schema={
-            "type": "object",
-            "additionalProperties": False,
-            "properties": {
-                "text": {"type": "string"},
-                "category": {"type": "string"},
-                "tags": {"type": "array", "items": {"type": "string"}},
-                "limit": {"type": "integer", "description": "Default 10."},
-            },
-        },
-        handler=_memory_query,
     ),
 ]
 
