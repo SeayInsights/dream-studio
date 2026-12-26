@@ -173,11 +173,6 @@ HOOKS: dict[str, HookEntry] = {
         "telemetry", "Event emitter installed as hooks/run.py."
     ),
     "hooks/on-commit.py": HookEntry("telemetry", "Git commit hook entry."),
-    "hooks/git/pre-push": HookEntry(
-        "advisory",
-        "Git pre-push hook; the same gates run in CI and with "
-        "`py -m core.gates.pre_push`, so it is a convenience copy.",
-    ),
 }
 
 

@@ -3,7 +3,7 @@ description: >
   Pre-push gates that block `git push` on regressions in formatting, lint
   baseline, source-skill integrity, evals, and contract atlas leakage.
   Advisory gates surface hygiene signals without blocking push.
-  Invoked by hooks/git/pre-push.
+  Invoked directly by the local gate runner and CI.
 version: 2
 on_failure: stop
 

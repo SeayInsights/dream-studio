@@ -11,15 +11,12 @@ the spool writer.
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 import uuid
 from pathlib import Path
 
 import pytest
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 from core.gates import bypass_event, migration_risk  # noqa: E402
 from core.gates.bypass_event import INVOCATION_ENV, invocation, run_context  # noqa: E402
@@ -331,18 +328,6 @@ def test_migration_risk_bypass_names_the_run(repo, migration_gate, monkeypatch):
 
 
 # -- the launchers declare themselves ------------------------------------------------------
-
-
-def test_the_git_hook_declares_itself_on_the_command_it_runs():
-    text = (REPO_ROOT / "hooks" / "git" / "pre-push").read_text(encoding="utf-8")
-    match = re.search(
-        rf"^{INVOCATION_ENV}=(\w+) \"\$PY\" -m interfaces\.cli\.ds workflow run pre-push",
-        text,
-        re.MULTILINE,
-    )
-    assert match, "the hook must set the invocation on the very command that runs the gates"
-    assert match.group(1) == "pre_push_hook"
-    assert match.group(1) in bypass_event.DECLARED_INVOCATIONS
 
 
 def test_ci_gate_declares_itself_to_every_check_it_starts(monkeypatch, tmp_path):

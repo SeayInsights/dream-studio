@@ -54,7 +54,7 @@ one answer, and two of those three learn the answer too late to be useful:
 
 | surface | when it ran | what it cost |
 |---|---|---|
-| pre-push (`format-check`, `lint-check`) | before the push | seconds, locally, where the fix is |
+| local gate runner (`format-check`, `lint-check`) | when invoked | seconds, locally, where the fix is |
 | `pr-smoke` (`.github/workflows/ci.yml`) | after the push | a full 3-platform round trip to say "run `black .`" |
 | `full-ci` (`interfaces/cli/ci_gate.py`) | **post-merge** | a formatting failure discovered once it is already on `main` |
 

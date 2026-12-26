@@ -344,18 +344,6 @@ def test_chain_4_link_3_workflow_steps_executed_unknown():
     pytest.fail("UNKNOWN: runner completeness needs investigation (INV-3)")
 
 
-def test_chain_4_link_4_workflow_step_skill_invoke_post_a3():
-    """C4-L4: Workflow step → skill invoked. UNKNOWN → UNIT_TESTED post-A3 (#17).
-
-    Runner now imports core.skills.invocation directly (no subprocess shell-out).
-    """
-    from control.execution.workflow.runner import WorkflowRunner
-    from core.skills.invocation import load_skill_content
-
-    assert WorkflowRunner is not None
-    assert callable(load_skill_content)
-
-
 @pytest.mark.xfail(
     strict=False,
     reason="C4-L5 UNTESTED per chain map; 0 workflow events in canonical_events; "

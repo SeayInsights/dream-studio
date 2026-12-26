@@ -119,15 +119,7 @@ def test_main_still_takes_no_arguments_for_this_repo():
 
 
 def test_the_manifest_name_is_the_one_that_already_existed():
-    """NOT A NEW CONVENTION. `interfaces/cli/ds_workflow.PROJECT_GATE_MANIFEST` had
-    already established `.dream-studio/pre-push.yaml` for
-    `ds workflow run pre-push --repo-root`, and this module first shipped inventing a
-    second name. Two names for one fact means a project writing either is gated by one
-    door and refused by the other, with nothing saying why."""
-    from interfaces.cli.ds_workflow import PROJECT_GATE_MANIFEST
-
+    """The direct gate runner reads the documented project manifest path."""
     from core.projects.standards import GATE_MANIFEST_PATHS
 
-    assert (
-        pathlib.Path(*GATE_MANIFEST_PATHS[0]) == PROJECT_GATE_MANIFEST
-    ), "the two doors onto a project's gate manifest disagree about its name"
+    assert pathlib.Path(*GATE_MANIFEST_PATHS[0]).as_posix() == ".dream-studio/pre-push.yaml"
