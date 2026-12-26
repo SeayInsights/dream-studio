@@ -46,7 +46,7 @@ def db_home(tmp_path):
             "INSERT INTO business_work_orders"
             " (work_order_id, project_id, milestone_id, title, description, status,"
             " work_order_type, created_at, updated_at)"
-            " VALUES (?, ?, ?, 'Build hero', NULL, 'closed', 'ui_component', ?, ?)",
+            " VALUES (?, ?, ?, 'Build main_view', NULL, 'closed', 'ui_component', ?, ?)",
             (WO_UI, PROJECT_ID, MILESTONE_ID, NOW, NOW),
         )
         # API work order (api_endpoint)

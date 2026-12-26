@@ -162,7 +162,7 @@ def test_rule4_fires_on_synthetic_violation(tmp_path: Path) -> None:
 
 def test_rule4_excludes_tests_dir(tmp_path: Path) -> None:
     # Test fixtures build canonical_events as a regular table — must be ignored.
-    test_file = tmp_path / "tests" / "unit" / "test_something.py"
+    test_file = tmp_path / "tests" / "unit" / "test_sample_case.py"
     test_file.parent.mkdir(parents=True)
     test_file.write_text(
         'db.execute("INSERT INTO canonical_events VALUES (?,?,?,?)", (e,t,ts,p))\n',

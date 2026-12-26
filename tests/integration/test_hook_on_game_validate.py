@@ -298,31 +298,31 @@ class TestValidateJsonData:
 
 class TestValidateAssetNaming:
     def test_valid_prefix(self, tmp_path: Path):
-        f = tmp_path / "assets" / "chr_hero.glb"
+        f = tmp_path / "assets" / "chr_player.glb"
         f.parent.mkdir(parents=True)
         f.write_text("", encoding="utf-8")
-        result = validate_asset_naming(f, "assets/chr_hero.glb")
+        result = validate_asset_naming(f, "assets/chr_player.glb")
         assert not result.warnings
 
     def test_missing_prefix(self, tmp_path: Path):
-        f = tmp_path / "assets" / "hero.glb"
+        f = tmp_path / "assets" / "player.glb"
         f.parent.mkdir(parents=True)
         f.write_text("", encoding="utf-8")
-        result = validate_asset_naming(f, "assets/hero.glb")
+        result = validate_asset_naming(f, "assets/player.glb")
         assert any("prefix" in w for w in result.warnings)
 
     def test_spaces_in_name(self, tmp_path: Path):
-        f = tmp_path / "assets" / "my hero.glb"
+        f = tmp_path / "assets" / "my player.glb"
         f.parent.mkdir(parents=True)
         f.write_text("", encoding="utf-8")
-        result = validate_asset_naming(f, "assets/my hero.glb")
+        result = validate_asset_naming(f, "assets/my player.glb")
         assert any("spaces" in e for e in result.errors)
 
     def test_ignores_non_asset_dirs(self, tmp_path: Path):
-        f = tmp_path / "scripts" / "hero.glb"
+        f = tmp_path / "scripts" / "player.glb"
         f.parent.mkdir(parents=True)
         f.write_text("", encoding="utf-8")
-        result = validate_asset_naming(f, "scripts/hero.glb")
+        result = validate_asset_naming(f, "scripts/player.glb")
         assert not result.warnings and not result.errors
 
 

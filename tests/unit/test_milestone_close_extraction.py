@@ -46,7 +46,7 @@ def db_path(tmp_path: Path) -> Path:
             " (work_order_id, project_id, milestone_id, title, description, status,"
             " work_order_type, created_at, updated_at)"
             " VALUES (?, ?, ?, ?, '', 'closed', 'ui_component', ?, ?)",
-            (WO_UI_ID, PROJECT_ID, MILESTONE_ID, "Build hero", NOW, NOW),
+            (WO_UI_ID, PROJECT_ID, MILESTONE_ID, "Build main_view", NOW, NOW),
         )
         conn.execute(
             "INSERT INTO business_work_orders"

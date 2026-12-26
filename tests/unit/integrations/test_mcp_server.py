@@ -2049,22 +2049,22 @@ def client(mcp_home):
 
 
 def test_health_endpoint_needs_no_auth(client):
-    test_client, _home = client
-    resp = test_client.get("/health")
+    mcp_client, _home = client
+    resp = mcp_client.get("/health")
     assert resp.status_code == 200
     assert resp.json()["status"] == "healthy"
 
 
 def test_mcp_endpoint_refuses_missing_auth(client):
-    test_client, _home = client
-    resp = test_client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+    mcp_client, _home = client
+    resp = mcp_client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize"})
     assert resp.status_code == 401
 
 
 def test_mcp_endpoint_refuses_wrong_token(client):
-    test_client, home = client
+    mcp_client, home = client
     auth.ensure_token(dream_studio_home=home)
-    resp = test_client.post(
+    resp = mcp_client.post(
         "/mcp",
         json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
         headers={"Authorization": "Bearer wrong"},
@@ -2073,9 +2073,9 @@ def test_mcp_endpoint_refuses_wrong_token(client):
 
 
 def test_mcp_endpoint_serves_a_tool_call_with_the_right_token(client):
-    test_client, home = client
+    mcp_client, home = client
     token, _ = auth.ensure_token(dream_studio_home=home)
-    resp = test_client.post(
+    resp = mcp_client.post(
         "/mcp",
         json={
             "jsonrpc": "2.0",
@@ -2090,9 +2090,9 @@ def test_mcp_endpoint_serves_a_tool_call_with_the_right_token(client):
 
 
 def test_mcp_endpoint_returns_202_for_a_notification(client):
-    test_client, home = client
+    mcp_client, home = client
     token, _ = auth.ensure_token(dream_studio_home=home)
-    resp = test_client.post(
+    resp = mcp_client.post(
         "/mcp",
         json={"jsonrpc": "2.0", "method": "notifications/initialized"},
         headers={"Authorization": f"Bearer {token}"},
@@ -2101,9 +2101,9 @@ def test_mcp_endpoint_returns_202_for_a_notification(client):
 
 
 def test_mcp_endpoint_rejects_malformed_json_body(client):
-    test_client, home = client
+    mcp_client, home = client
     token, _ = auth.ensure_token(dream_studio_home=home)
-    resp = test_client.post(
+    resp = mcp_client.post(
         "/mcp",
         content=b"not json",
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
