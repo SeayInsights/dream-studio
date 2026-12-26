@@ -25,7 +25,6 @@ from __future__ import annotations
 import functools
 import json
 import os
-import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -41,6 +40,7 @@ from core.verified_runs.evidence import (
     read_record,
     record_promotion,
 )
+from core.verified_runs.filelock import exclusive
 from core.verified_runs.isolation import Capture, PromotionRefused, RunWorkspace, promote
 from core.verified_runs.marker import MarkerReading, read_marker
 from core.verified_runs.providers.base import PROVIDER_ENV
@@ -132,47 +132,19 @@ def _save_exceptions(home: Path, run_id: str, items: dict[str, OwnerApproval]) -
     os.replace(staging, file)
 
 
-_LOCK_STALE_S = 60.0
-
-
 @contextmanager
 def _approvals_lock(home: Path, run_id: str, wait_s: float = 15.0) -> Iterator[None]:
-    """One owner command at a time per run: two approvals cannot overwrite each other, two promotes cannot overlap."""
+    """One owner command at a time per run: two approvals cannot overwrite each other, two promotes cannot overlap.
+
+    Held by the operating system for as long as the command runs, however long that is, and released if it dies.
+    """
     lock = _approvals_file(home, run_id).with_suffix(".lock")
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    deadline = time.monotonic() + wait_s
-    while True:
-        try:
-            handle = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            break
-        except (FileExistsError, PermissionError) as exc:
-            # PermissionError: on Windows a lock being deleted by the process that held it refuses a new open.
-            # With no lock there and a folder this process may not write to, it is not a lock at all.
-            if (
-                isinstance(exc, PermissionError)
-                and not lock.exists()
-                and not os.access(lock.parent, os.W_OK)
-            ):
-                raise OwnerActionRefused(
-                    f"cannot create {lock}: this account may not write to {lock.parent}"
-                ) from None
-            try:
-                age = time.time() - lock.stat().st_mtime
-            except FileNotFoundError:
-                age = 0.0  # released between the open and the stat: try again
-            if age > _LOCK_STALE_S:
-                lock.unlink(missing_ok=True)  # left by a process that died
-                continue
-            if time.monotonic() > deadline:
-                raise OwnerActionRefused(
-                    f"another owner command for run {run_id} holds {lock}; remove it if none is running"
-                ) from None
-            time.sleep(0.05)
-    try:
+    with exclusive(
+        lock,
+        wait_s,
+        lambda why: OwnerActionRefused(f"owner command for run {run_id} cannot go on: {why}"),
+    ):
         yield
-    finally:
-        os.close(handle)
-        lock.unlink(missing_ok=True)
 
 
 def _is_folder_name(run_id: str) -> bool:

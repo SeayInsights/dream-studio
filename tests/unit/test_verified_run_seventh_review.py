@@ -940,7 +940,8 @@ def test_a_misshaped_record_is_shown_as_unreadable_and_does_not_stop_the_listing
     _rewrite(home, "r1", MISSHAPED[name])
     view = build_view(read_record(record_path(home, "r1")))
     assert view.run_status == "unreadable" and "not shaped as Studio writes them" in view.chain
-    assert cmd.dispatch(parse("list", "--runs-home", str(home))) in (0, None)
+    # The listing is not stopped (the row is printed) but the exit status says a record is bad (eighth review, F2).
+    assert cmd.dispatch(parse("list", "--runs-home", str(home))) == 1
     assert "unreadable" in capsys.readouterr().out
 
 
