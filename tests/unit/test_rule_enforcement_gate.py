@@ -221,19 +221,19 @@ def test_the_known_dangling_reference_fails_the_real_register_when_it_comes_back
     shipped = (REPO_ROOT / "canonical" / "rules.yml").read_text(encoding="utf-8")
     assert audit()["broken"] == []
 
-    anchor = "      - core/gates/review_lane_registry.py\n"
+    anchor = "      - tests/unit/test_board_changes.py::test_board_write_is_versioned_scoped_and_read_back\n"
     mutated = shipped.replace(
         anchor,
         anchor
-        + "      - tests/unit/test_round_table.py::test_no_lane_asks_more_than_its_enforcement_x\n",
+        + "      - tests/unit/test_board_changes.py::test_nonexistent_dangling_node_x\n",
         1,
     )
     assert mutated != shipped, "the mutation did not apply; the rule moved"
     path = tmp_path / "rules.yml"
     path.write_text(mutated, encoding="utf-8")
     broken = audit(path)["broken"]
-    assert [b["rule"] for b in broken] == ["detector-lane-declares-what-it-leaves-undecided"]
-    assert broken[0]["reference"].endswith("test_no_lane_asks_more_than_its_enforcement_x")
+    assert [b["rule"] for b in broken] == ["external-board-writes-check-scope-version-and-readback"]
+    assert broken[0]["reference"].endswith("test_nonexistent_dangling_node_x")
 
 
 def test_the_resolver_agrees_with_a_directory_run_over_tests_unit_on_the_real_register():

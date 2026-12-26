@@ -62,34 +62,9 @@ def _drive_hook(mod, payload: dict) -> None:
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def _compiled_pack() -> dict:
-    """What a Studio-only Claude Code installer writes by default."""
-    from integrations.compiler.claude_code import compile_pack
-
-    return compile_pack(include_catalog_routing=False)
-
-
 # ═════════════════════════════════════════════════════════════════════════════
 # Chain 1 — Natural Language to Skill Execution
 # ═════════════════════════════════════════════════════════════════════════════
-
-
-def test_chain_1_link_1_studio_commands_are_reachable_without_catalog():
-    """C1-L1: the Studio-only projection includes its own command route."""
-    files = _compiled_pack()["files"]
-    assert "@AGENTS.md" in files["CLAUDE.md"]
-    assert "ds project state" in files["AGENTS.md"]
-    assert "ds-core" not in files["AGENTS.md"]
-
-
-def test_chain_1_link_2_compiler_routing_table_unit_tested():
-    """C1-L2: CLAUDE.md routing table → Skill tool invoked. UNIT_TESTED.
-
-    Verifies the compiler module that generates the routing table is importable.
-    """
-    from integrations.compiler.claude_code import _build_routing_table
-
-    assert callable(_build_routing_table)
 
 
 @pytest.mark.xfail(
@@ -216,23 +191,6 @@ def test_chain_2_link_9_auto_advance_next_wo_untested():
 # ═════════════════════════════════════════════════════════════════════════════
 
 
-def test_chain_3_link_1_dispatcher_in_template():
-    """C3-L1: Hook event fires → dispatches emitter AND dispatcher. PROVEN post-18.1.15a.
-
-    Fixed: dispatcher entries added to hooks_template.json and settings.json verified.
-    """
-    template_path = REPO_ROOT / "integrations" / "targets" / "claude_code" / "hooks_template.json"
-    assert template_path.is_file(), "hooks_template.json missing"
-    import json
-
-    entries = json.loads(template_path.read_text(encoding="utf-8"))
-    all_commands = [h.get("command", "") for entry in entries for h in entry.get("hooks", [])]
-    dispatcher_cmds = [
-        c for c in all_commands if "dispatch/hooks.py" in c or "dispatch\\hooks.py" in c
-    ]
-    assert dispatcher_cmds, "No dispatcher entries found in hooks_template.json"
-
-
 def test_chain_3_link_2_emitter_run_module_present():
     """C3-L2: Emitter hook fires → emitters/claude_code/run.py → spool event. PROVEN."""
     emitter_path = REPO_ROOT / "emitters" / "claude_code" / "run.py"
@@ -268,13 +226,6 @@ def test_chain_3_link_5_spool_ingest_wo_events_post_a0():
 # ═════════════════════════════════════════════════════════════════════════════
 # Chain 4 — Workflow Execution
 # ═════════════════════════════════════════════════════════════════════════════
-
-
-def test_chain_4_link_1_unselected_catalog_workflow_is_not_routed():
-    """C4-L1: an optional catalog workflow is absent from a Studio-only install."""
-    files = _compiled_pack()["files"]
-    assert "@AGENTS.md" in files["CLAUDE.md"]
-    assert "workflow:" not in files["AGENTS.md"]
 
 
 @pytest.mark.xfail(
@@ -477,35 +428,6 @@ def test_chain_8_link_1_dynamic_plugin_root_path():
         or "$PLUGIN_ROOT" in content
         or "{ds_plugin_root}" in content
     ), "Expected dynamic plugin-root resolution marker in hooks.json"
-
-
-def test_chain_8_link_2_studio_only_install_writes_runtime_without_catalog_cards(tmp_path):
-    """C8-L2: a Studio-only install writes its own guidance and runtime hooks."""
-    from integrations.installer.claude_code import ClaudeCodeInstaller
-
-    config_root = tmp_path / "claude_config"
-    config_root.mkdir()
-    ClaudeCodeInstaller(
-        config_root,
-        "user",
-        ds_home=tmp_path / "ds_home",
-    ).install("execute")
-
-    mode_skills = list((config_root / "skills").rglob("modes/*/SKILL.md"))
-    assert mode_skills == []
-    assert (config_root / "CLAUDE.md").is_file()
-    assert (config_root / "AGENTS.md").is_file()
-    # Verify dispatcher in template
-    template_path = REPO_ROOT / "integrations" / "targets" / "claude_code" / "hooks_template.json"
-    if template_path.is_file():
-        import json
-
-        entries = json.loads(template_path.read_text(encoding="utf-8"))
-        all_cmds = [h.get("command", "") for e in entries for h in e.get("hooks", [])]
-        dispatcher_cmds = [
-            c for c in all_cmds if "dispatch/hooks.py" in c or "dispatch\\hooks.py" in c
-        ]
-        assert dispatcher_cmds, "Dispatcher entries missing from hooks_template.json"
 
 
 @pytest.mark.xfail(

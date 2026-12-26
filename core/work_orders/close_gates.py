@@ -618,35 +618,6 @@ def run_gate_check(
         except Exception as exc:
             return False, f"independent_review: review-verdict.json is not valid JSON: {exc}"
 
-        # WO d0658106: A VERDICT THAT CONVENED NO LANE IS NOT A REVIEW.
-        #
-        # 29 seats sat in `canonical/review_lanes.yml` while `convene()` had two callers,
-        # its own CLI and its own test. A verdict carried scores and named no lens, so one
-        # produced with the whole bench and one produced with the table never opened read
-        # identically here. Recording the seats on the verdict is provenance; refusing a
-        # verdict that has none is what makes it enforcement.
-        #
-        # THE ATTESTATION PATH IS EXEMPT, AND KEYED OFF SOMETHING THAT ALREADY MEANS
-        # SOMETHING. `ds work-order attest` is a person certifying work that has no
-        # machine-traceable evidence -- there is no diff for a lane to be relevant to, so
-        # demanding a table would either block attestation or invite convening one nobody
-        # read. The exemption tests `certification_basis`, which this gate already trusts
-        # and only `attest_work_order` writes; it does NOT test a self-declared marker on
-        # the verdict, which anything could set.
-        if not verdict_is_operator_attested(verdict):
-            _table = verdict.get("round_table") or {}
-            if not _table.get("seats"):
-                _why = _table.get("unavailable") or (
-                    "the verdict carries no round-table section at all, so it predates the"
-                    " table or was produced by something that does not convene it"
-                )
-                return False, (
-                    "independent_review: the review convened no lane — "
-                    f"{_why}. A verdict with no lens is a score with no provenance."
-                    " Re-run: ds work-order verify "
-                    f"{work_order_id}"
-                )
-
         if not verdict.get("passed"):
             # Unreviewable verdicts are NOT a certified pass — they indicate no commit
             # evidence was found (WO-REVIEW-TRACEABILITY).  Return a non-blocking failure

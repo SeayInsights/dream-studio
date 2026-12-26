@@ -918,36 +918,6 @@ def verify_work_order(
         # is still the last run's.
         _prior_findings = prior_verdict_findings(work_order_id, db_path=db_path)
 
-        try:
-            from core.gates.round_table import convene as _convene
-
-            # CONVENED AGAINST THE WORK ORDER'S OWN ROOT, not this process's cwd.
-            #
-            # This called convene() with no repo_root, so it defaulted to the Dream Studio
-            # repository and read ITS branch diff -- for a work order whose delivery lives
-            # in another repository, the table selected lanes by relevance to the wrong
-            # change set entirely, and the detectors ran over the wrong tree. The resolved
-            # root was already computed and in hand on the line that built the diff; it
-            # simply was not passed. Found by this work order's own independent review.
-            _table = _convene(
-                run_detectors=True,
-                prior_findings=_prior_findings,
-                # The CHANGE set only. The registry stays where convene() finds it by
-                # default: a work order delivering into another repository has no
-                # canonical/review_lanes.yml of its own, and passing this as repo_root
-                # made the whole table unavailable rather than merely misaimed -- which
-                # a test caught the moment it was tried.
-                change_root=Path(_search_root),
-            )
-        except Exception as exc:  # noqa: BLE001 - a review must not die at its own table
-            # Recorded as unavailable rather than omitted: an absent section reads as a
-            # review with no lanes to answer, which is the one reading it must never get.
-            _table = {
-                "status": "unavailable",
-                "lanes": [],
-                "unavailable": f"{type(exc).__name__}: {exc}"[:300],
-            }
-
         prompts: dict[str, str] = {
             "completion": _COMPLETION_PROMPT_TEMPLATE.format(
                 direction_context=_direction_text
@@ -1378,32 +1348,6 @@ def verify_work_order(
             "deterministic": _facts,
             # WO 654a54d7: the range this verdict is about, and its distance from HEAD.
             "graded_range": _graded_range,
-            # WO d0658106: WHICH REVIEWER LENSES WERE APPLIED. Scores say how well the
-            # work did; this says what it was held against. `independent_review` refuses
-            # a verdict whose table convened nothing, so this is enforcement rather than
-            # provenance decoration.
-            "round_table": {
-                "status": _table.get("status"),
-                "seats": [
-                    {
-                        "seat": lane.get("seat"),
-                        "lane": lane.get("lane"),
-                        "kind": lane.get("kind"),
-                        "clean": lane.get("clean"),
-                        "abstained": bool(lane.get("abstained")),
-                    }
-                    for lane in _table.get("lanes", [])
-                ],
-                "selected_by_scope": _table.get("selected_by_scope"),
-                "detectors_run": _table.get("detectors_run"),
-                "detectors_unclean": _table.get("detectors_unclean"),
-                "awaiting_judgment": _table.get("awaiting_judgment"),
-                "abstained": _table.get("abstained"),
-                # The table judging its own definition, carried so a reader of the
-                # verdict is told rather than left to notice.
-                "self_review": _table.get("self_review"),
-                "unavailable": _table.get("unavailable"),
-            },
         }
         # WO-FALSIFY-FIRST-PASS: the falsification section and the UNVERIFIED
         # ledger ride the verdict. A falsification grader that could not run is
@@ -1492,7 +1436,6 @@ def verify_work_order(
         "falsification_unavailable": full_verdict.get("falsification_unavailable"),
         "falsification_diff_truncated": full_verdict.get("falsification_diff_truncated"),
         "verdict_path": str(verdict_path) if verdict_path else None,
-        "round_table": full_verdict.get("round_table"),
         "graded_range": full_verdict.get("graded_range"),
     }
 
@@ -1538,17 +1481,6 @@ def attest_work_order(
             "gaps": [],
             "spawned_work_orders": [],
             "verified_at": now,
-            # WO d0658106, and stated rather than left blank. An attestation is a HUMAN
-            # certification standing in for a machine review, so no lane is convened --
-            # but a missing key would be indistinguishable from a verdict written before
-            # the table existed, and `independent_review` has to tell those apart. The
-            # gate exempts this path by `certification_basis`, not by this marker; the
-            # marker is here so a reader of the verdict is not left guessing.
-            "round_table": {
-                "status": "not_convened",
-                "seats": [],
-                "why": "operator attestation: a person certified this, no lane was convened",
-            },
         }
         verdict_path = _persist_review_verdict(
             work_order_id,

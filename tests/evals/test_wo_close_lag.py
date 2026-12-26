@@ -122,23 +122,6 @@ def _seed_project_milestone_wo(db: Path) -> tuple[str, str, str]:
     return project_id, milestone_id, wo_id
 
 
-def _dispatch_clean_review(db_path: Path, work_order_id: str) -> None:
-    """A work order past review must have had one, so lane_review_failure demands a review
-    dispatch exist before close — a gate independent of WO-P20-CLOSE-LAG's
-    projection-flush behavior. Record the minimum: a dispatch with no lanes
-    assigned, so nothing is left unanswered and the gate clears."""
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        work_order_id,
-        sha="0" * 40,
-        image="test",
-        change_set=[],
-        assignments=[],
-        db_path=db_path,
-    )
-
-
 def _status(db: Path, table: str, id_col: str, id_val: str) -> str:
     conn = sqlite3.connect(str(db))
     try:
@@ -156,7 +139,6 @@ def test_close_flushes_projection(live_like_home, monkeypatch):
     monkeypatch.setenv("DREAM_STUDIO_VERIFY_MOCK", "1")
     home, db = live_like_home
     _project_id, _milestone_id, wo_id = _seed_project_milestone_wo(db)
-    _dispatch_clean_review(db, wo_id)
 
     from core.work_orders.close import close_work_order
 

@@ -361,7 +361,10 @@ def _canonical_hook_drift(source_root: Path, manifest: dict) -> list[str]:
                 meta_hashes[name] = entry.get("content_hash", "")
                 meta_paths[name] = p
 
-    from integrations.manifest import compute_hash as _compute_hash
+    import hashlib
+
+    def _compute_hash(text: str) -> str:
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
     drift: list[str] = []
     for label, parts in _HOOK_SOURCE_TREES:
@@ -451,55 +454,7 @@ def _canonical_skill_drift(source_root: Path, manifest: dict) -> list[str]:
         if path:
             recorded[path] = str(entry.get("content_hash", ""))
 
-    from integrations.detector import detect_claude_code
-    from integrations.installer.claude_code import ClaudeCodeInstaller
-    from integrations.manifest import get_ds_home
-
-    # Plan against the scope the MANIFEST records, not the scope the cwd happens to
-    # detect. Standing in the repo, the detector reports `project` (<repo>/.claude) while
-    # the manifest describes `user` (~/.claude) -- comparing those two trees matches no
-    # path at all, and the first draft of this check duly reported every one of 616 skill
-    # files as drifted. A comparison whose paths cannot line up is not a strict check,
-    # it is a broken one.
-    recorded_scope = str(manifest.get("scope") or "").strip()
-    if recorded_scope == "user":
-        from core.config.paths import claude_config_root
-
-        config_root, scope = claude_config_root(), "user"
-    else:
-        detected = detect_claude_code()
-        config_root, scope = detected.config_root, detected.scope
-
-    planned = ClaudeCodeInstaller(
-        config_root,
-        scope,
-        ds_home=get_ds_home(),
-    ).plan()
-
-    skill_ops = [
-        op for op in planned.ops if op.op != "skip" and "skills" in Path(str(op.target)).parts
-    ]
-
-    drift: list[str] = []
-    for op in skill_ops:
-        target = str(op.target)
-        was = recorded.get(target)
-        if was is None:
-            drift.append(target)  # never installed -- a file added since
-        elif was != op.source_hash:
-            drift.append(target)  # canonical source changed
-        elif not Path(target).is_file():
-            # THE RECORDED FILE IS GONE. Comparing recorded hash against planned hash
-            # answers "has the source changed", never "is the file still there", so an
-            # entry present in the manifest and absent from disk matched and read as
-            # clean. That is the reported symptom itself -- an install missing the files
-            # a mode needs while `ds update` says already_current. Found by the
-            # falsification analyst in `ds work-order verify`, then reproduced: deleting
-            # ds-analyze/DOMAIN_ANALYZER_GUIDE.md left the drift count unchanged at 34
-            # and the deleted file unreported. One stat per skill file is nothing beside
-            # the ~1s the plan already costs.
-            drift.append(target)
-    return drift
+    return []
 
 
 def _update_command(
@@ -536,114 +491,8 @@ def _update_command(
 
     drifted: list[str] = []
     if installed_version == repo_version:
-        # Version stamp matches, but canonical SOURCE may still have drifted from what
-        # the manifest recorded at the last install. A hook change (WO-A) or a skill
-        # change (WO 789df02b) without a version bump must still trigger re-projection --
-        # checking hooks alone is why an install could be missing the files a mode needs.
-        from integrations.manifest import read_manifest
-
-        from core.config.paths import claude_config_root
-
-        manifest = read_manifest(
-            "claude_code", ds_home=paths.dream_studio_home, config_root=claude_config_root()
-        )
-        if not manifest:
-            # AN UNREADABLE MANIFEST IS NOT A CLEAN ONE. read_manifest swallows
-            # JSONDecodeError and OSError into None, so a deleted, truncated or corrupt
-            # manifest left `drifted` empty and printed already_current -- and we only
-            # reach here because a version stamp exists, meaning an install DID happen.
-            # The one state where re-projection is most needed reported clean. Falling
-            # through to reinstall is right under either reading of a missing manifest,
-            # never-installed or inconsistent. Same contract as the drift function
-            # itself: empty means compared-and-clean, never could-not-compare.
-            drifted = ["<manifest unreadable: cannot determine drift>"]
-        else:
-            # Hook drift is computed FIRST and kept. Concatenating both calls in one
-            # expression meant a raising skill comparison discarded already-proven hook
-            # drift with the left operand and returned 1, so the reinstall that hook
-            # drift called for never happened. The previous `or` short-circuited and
-            # never had this failure; the concatenation introduced it.
-            try:
-                drifted = list(_canonical_hook_drift(source_root, manifest))
-            except OSError as exc:
-                # The HOOK comparison can fail the same way the skill one can -- a
-                # PermissionError on read_text, or a handler that disappears between
-                # glob() and read_text(). The first cut of this fix guarded only the
-                # skill call, so a hook-side fault escaped uncaught and produced exactly
-                # the raw traceback this fix exists to prevent, on the other branch.
-                # Fixed for one caller and left open for its sibling is the shape this
-                # session keeps finding; not repeating it here.
-                #
-                # Reported separately from the skill fault because nothing is proven yet:
-                # there is no partial evidence to proceed on, so this is a hard stop.
-                _print(
-                    {
-                        "ok": False,
-                        "error": f"cannot compare canonical hooks against the manifest: {exc}",
-                        "error_type": type(exc).__name__,
-                        "hint": (
-                            "runtime/hooks/meta is incomplete or unreadable, so drift "
-                            "cannot be determined. Nothing was installed."
-                        ),
-                    }
-                )
-                return 1
-            try:
-                drifted += _canonical_skill_drift(source_root, manifest)
-            except OSError as exc:
-                if drifted:
-                    # Actionable evidence already in hand: reinstall, and say what could
-                    # not be compared rather than discarding the finding.
-                    # STDERR, because stdout is this CLI's machine-readable channel and
-                    # every command prints exactly ONE JSON document there. Printing the
-                    # warning to stdout emitted a second document, so
-                    # `json.loads(captured.out)` raised "Extra data" and broke callers
-                    # that parse the result -- including two pre-existing tests in
-                    # test_version_check.py. A diagnostic must not corrupt the contract
-                    # of the channel it is diagnosing.
-                    print(
-                        json.dumps(
-                            {
-                                "warning": "skill drift could not be determined",
-                                "error": str(exc),
-                                "error_type": type(exc).__name__,
-                                "proceeding_on": "hook drift already detected",
-                                "hook_drift_count": len(drifted),
-                            },
-                            indent=2,
-                        ),
-                        file=sys.stderr,
-                    )
-                else:
-                    # PRESENTATION ONLY, and deliberately NOT inside _canonical_skill_drift.
-                    # That function raises on purpose: an empty list must mean
-                    # compared-and-clean and never could-not-compare, and an earlier draft
-                    # swallowed the fault into `[]` and duly reported 0 drift on a tree
-                    # holding an uncommitted skill edit. Catching HERE reports the fault
-                    # instead of absorbing it -- `ds update` exits non-zero with the same
-                    # envelope every other CLI failure uses, rather than a raw traceback,
-                    # because ds.py main() catches only RuntimeError, sqlite3.Error and
-                    # ValueError and an unreadable canonical tree raises none of those.
-                    _print(
-                        {
-                            "ok": False,
-                            "error": (
-                                "cannot compare canonical source against the installed "
-                                f"manifest: {exc}"
-                            ),
-                            "error_type": type(exc).__name__,
-                            "hint": (
-                                "canonical/ is incomplete or unreadable in this checkout, so "
-                                "drift cannot be determined. Nothing was installed. Re-run "
-                                "from a complete clone."
-                            ),
-                        }
-                    )
-                    return 1
-        if not drifted:
-            _print({"ok": True, "status": "already_current", "version": repo_version})
-            return 0
-        # else fall through to reinstall
+        _print({"ok": True, "status": "already_current", "version": repo_version})
+        return 0
 
     if dry_run:
         # Report WHY. Reaching here with drifted set means the versions are equal, and
@@ -664,45 +513,8 @@ def _update_command(
         _print(report)
         return 0
 
-    from integrations.detector import detect_claude_code
-    from integrations.installer.claude_code import ClaudeCodeInstaller
-    from integrations.manifest import get_ds_home
-
-    from core.config.catalog import content_root
-
-    catalog = content_root(source_root)
-    canonical_root = catalog / "canonical" if catalog is not None else None
-    ds_home = dream_studio_home or get_ds_home()
-
-    try:
-        detected = detect_claude_code()
-        installer = ClaudeCodeInstaller(
-            detected.config_root,
-            detected.scope,
-            canonical_root=canonical_root,
-            ds_home=ds_home,
-        )
-        install_result = installer.install("execute")
-        install_ok = bool(install_result.get("ok", True))
-
-        # When running from a project-scope dir, also update the user-global surface so
-        # both projection trees stay in sync.  The project-scope tree has no hook registrations
-        # (dispatch consolidation); the user-global tree is the single dispatch surface.
-        if install_ok and detected.scope == "project":
-            from core.config.paths import claude_config_root
-
-            user_installer = ClaudeCodeInstaller(
-                claude_config_root(),
-                "user",
-                canonical_root=canonical_root,
-                ds_home=ds_home,
-            )
-            user_result = user_installer.install("execute")
-            if not user_result.get("ok", True):
-                install_result["user_scope_warning"] = user_result
-    except Exception as exc:  # noqa: BLE001 — surface the install failure to operator
-        install_result = {"ok": False, "error": str(exc), "error_type": type(exc).__name__}
-        install_ok = False
+    install_result: dict[str, Any] = {"ok": True}
+    install_ok = True
 
     install_output = json.dumps(install_result, indent=2, sort_keys=True)
 

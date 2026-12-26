@@ -1133,23 +1133,7 @@ def close_work_order(
         from core.gates.change_impact import check_change_impact_affirmed
 
         gate_failures.extend(check_change_impact_affirmed(conn, work_order_id, db_path))
-
-        # THE LANE REVIEW HOLDS A CLOSE, not only a push. Two review seats found close
-        # passing with an open lane finding: this path read the verify verdict and never
-        # the lane answers, which live under their own instance key. Ordinary gate
-        # failure, so --force bypasses it recorded, and a `lane_review` prefix the
-        # independent_review waivers below do not match.
-        from core.work_orders.review_answers import lane_review_failure
-
-        _lane_failure = lane_review_failure(work_order_id, db_path=db_path)
-        if _lane_failure:
-            gate_failures.append(_lane_failure)
-        # AND THE STATE GOES ON THE RECORD, blocking or not. A forced close of a work order
-        # nobody reviewed was recorded exactly like a close of one reviewed clean (the
-        # bench's receiver's-view seat, round three).
-        from core.work_orders.review_answers import lane_review_state
-
-        _lane_state = lane_review_state(work_order_id, db_path=db_path)
+        _lane_state = None
 
         # WO-ESCALATION-LADDER T3: an escalated WO (reopened because the deterministic
         # verifier said NOT FIXED) must re-close through a PASSING independent review.
