@@ -21,7 +21,6 @@ from core.installed_runtime import (
 )
 from core.module_profiles import module_profile_map, module_profiles, validate_module_profiles
 from core.shared_intelligence.adapter_alignment import register_default_adapter_authority_profiles
-from core.shared_intelligence.contract_atlas import build_contract_atlas
 from core.shared_intelligence.context_packets import generate_shared_context_packet
 from core.shared_intelligence.usage_accounting import register_default_adapter_accounting_profiles
 
@@ -64,7 +63,6 @@ def first_run_setup(
             source_root=paths.source_root,
             dream_studio_home=paths.dream_studio_home,
         )
-        atlas = build_contract_atlas(conn, repo_root=paths.source_root, project_id="dream-studio")
         packet = generate_shared_context_packet(
             conn,
             packet_id="first-run-codex-resume",
@@ -106,12 +104,6 @@ def first_run_setup(
             "unsupported_tools_fallback": "context_packet_only",
             "context_packet_preview": packet["packet_id"],
             "config_write_authorized": False,
-        },
-        "contract_atlas": {
-            "status": "available",
-            "schema": atlas["schema"],
-            "installed_profile_count": atlas["installed_module_profiles"]["profile_count"],
-            "execution_authorized": atlas["execution_authorized"],
         },
         "global_command_surface": {
             "status": "available",
