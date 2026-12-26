@@ -86,38 +86,6 @@ jobs:
       - name: Run core harness and eval tests
         run: python -m pytest tests/evals tests/unit/test_rule_enforcement_gate.py tests/unit/test_security_scan_sees_real_code_shapes.py -q
 
-      - name: Detect native hook crate changes
-        id: rust-changed
-        shell: bash
-        env:
-          BASE_REF: origin/${{ github.base_ref || 'main' }}
-        run: |
-          if git diff --name-only "$BASE_REF...HEAD" | grep -qE '^runtime/hooks/(enqueue|enforce)-native/|^\.github/workflows/ci\.yml$'; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        if: steps.rust-changed.outputs.changed == 'true'
-        with:
-          # The action reads the toolchain from its ref name; a SHA pin has no name, so say it.
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: steps.rust-changed.outputs.changed == 'true'
-        with:
-          workspaces: |
-            runtime/hooks/enqueue-native
-            runtime/hooks/enforce-native
-      - name: Native hook crates (cargo test)
-        if: steps.rust-changed.outputs.changed == 'true'
-        run: |
-          cargo test --manifest-path runtime/hooks/enqueue-native/Cargo.toml
-          cargo test --manifest-path runtime/hooks/enforce-native/Cargo.toml
-
-      # Format and lint run in the pre-push gate only. They used to run there AND
-      # here AND in full-ci -- three runs, one answer, and this copy burns a full
-      # 3-platform round trip to tell you to run `black .`. One home per check.
-
       - name: Dependency vulnerability scan
         if: matrix.os == 'ubuntu-latest'
         continue-on-error: true

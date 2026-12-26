@@ -98,11 +98,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_spool_subcommand(subcommands)
 
-    # learn subcommand group (Phase 19.3)
-    from interfaces.cli.ds_learn import add_learn_subcommand
-
-    add_learn_subcommand(subcommands)
-
     # files subcommand group (WO-TS5)
     from interfaces.cli.ds_files import add_files_subcommand
 
@@ -120,11 +115,6 @@ def build_parser() -> argparse.ArgumentParser:
     from interfaces.cli.ds_escalation import add_escalation_subcommand
 
     add_escalation_subcommand(subcommands)
-
-    # render subcommand group — findings normalised across every producer
-    from interfaces.cli.ds_render import add_render_subcommand
-
-    add_render_subcommand(subcommands)
 
     # projection subcommand group (Phase 18.1.5)
     from interfaces.cli.projection_cli import add_projection_subcommand
@@ -218,7 +208,6 @@ _AUTHORITY_COMMANDS = frozenset(
         "client",
         "design-brief",
         "escalation",
-        "learn",
         "migrate",
         "milestone",
         "prd",
@@ -294,16 +283,6 @@ def _run(parser, args, source_root: Path, home: Path | None) -> int:
             if hasattr(args, "func"):
                 return args.func(args)
             print("Usage: ds spool <subcommand>", file=sys.stderr)
-            return 1
-        if args.command == "learn":
-            if hasattr(args, "func"):
-                return args.func(args)
-            print("Usage: ds learn review [--limit N] [--batch]", file=sys.stderr)
-            return 1
-        if args.command == "render":
-            if hasattr(args, "func"):
-                return args.func(args)
-            print("Usage: ds render findings [--open] [--json]", file=sys.stderr)
             return 1
         if args.command == "files":
             if hasattr(args, "func"):
