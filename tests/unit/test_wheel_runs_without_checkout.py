@@ -400,11 +400,11 @@ print(json.dumps({"ok": r.get("ok"), "hook_mode": r.get("hook_mode")}))
 
 
 def test_a_retired_enforcement_hook_still_enforces_in_a_running_session(installed):
-    """A session that started under a files-mode install keeps calling the copied
-    on-edit-enforce.py after the move to module mode. Its stub must give the installed
+    """A session that started under an earlier install keeps calling the hook copy that install made,
+    on-edit-enforce.py, after the move to module mode. Its stub must give the installed
     module's answer, byte for byte, not exit 0 and switch enforcement off."""
     tmp = installed["tmp"]
-    root, home = tmp / "retire-root", tmp / "retire-home"
+    root, home = (tmp / "retire-root").resolve(), (tmp / "retire-home").resolve()
     root.mkdir(exist_ok=True)
     env = {**_isolated_env(tmp), "DREAM_STUDIO_HOME": str(home)}
     env["DREAM_STUDIO_DB_PATH"] = str(home / "state" / "studio.db")
@@ -453,30 +453,50 @@ def test_a_retired_enforcement_hook_still_enforces_in_a_running_session(installe
         timeout=600,
     )
     assert reg.returncode == 0, reg.stdout[-1500:] + reg.stderr[-1500:]
-    for py, mode, cwd in ((sys.executable, "files", REPO), (str(installed["py"]), "module", tmp)):
-        proc = subprocess.run(
-            [
-                py,
-                *(["-I"] if mode == "module" else []),
-                "-c",
-                INSTALL_PROBE,
-                str(root),
-                str(home),
-                mode,
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            cwd=cwd,
-            env=env,
-            timeout=600,
-        )
-        assert proc.returncode == 0, proc.stderr[-3000:]
-        assert json.loads(proc.stdout.strip().splitlines()[-1])["hook_mode"] == mode
+    # What an earlier Studio left in the root: the copied entry point and the manifest that records it. A
+    # files-mode install of today registers no hooks and copies none, so the state a running session
+    # still points at has to be put there, not produced by running the install that no longer makes it.
+    from integrations.manifest import build_manifest, compute_hash, write_manifest
 
     stub = root / "hooks" / "runtime" / "hooks" / "meta" / "on-edit-enforce.py"
-    assert stub.read_text(encoding="utf-8").startswith("# dream-studio retired hook stub")
+    legacy_copy = "# a copy an earlier install made\nraise SystemExit(0)\n"
+    stub.parent.mkdir(parents=True)
+    stub.write_text(legacy_copy, encoding="utf-8")
+    write_manifest(
+        "claude_code",
+        build_manifest(
+            tool="claude_code",
+            scope="user",
+            ds_version="earlier",
+            files=[
+                {
+                    "path": str(stub),
+                    "operation": "create",
+                    "content_hash": compute_hash(legacy_copy),
+                }
+            ],
+            config_root=root,
+        ),
+        home,
+        root,
+    )
+
+    proc = subprocess.run(
+        [str(installed["py"]), "-I", "-c", INSTALL_PROBE, str(root), str(home), "module"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=tmp,
+        env=env,
+        timeout=600,
+    )
+    assert proc.returncode == 0, proc.stderr[-3000:]
+    assert json.loads(proc.stdout.strip().splitlines()[-1])["hook_mode"] == "module"
+
+    text = stub.read_text(encoding="utf-8")
+    assert text.startswith("# dream-studio retired hook stub")
+    assert legacy_copy not in text, "the install left the copied hook in place"
     payload = json.dumps(
         {
             "session_id": "t",

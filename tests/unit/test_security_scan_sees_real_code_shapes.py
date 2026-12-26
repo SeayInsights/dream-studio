@@ -126,20 +126,18 @@ def test_the_vulnerable_file_that_was_reported_clean_is_now_found():
 
 
 def test_the_fixed_file_is_clean():
-    """The other direction. A checker that flags everything would pass the test above.
+    """A current subprocess gate provides the clean control for the historical fixture.
 
     CARRIES ITS OWN POSITIVE CONTROL. An independent audit made the parser return nothing
     and this test still passed -- "the file is clean" is satisfied by a scanner that finds
     nothing anywhere. So it now also plants a finding in the same content and requires it
     to be found. Clean has to mean looked-and-found-nothing, not never-looked.
     """
-    current = (REPO_ROOT / "control" / "execution" / "workflow" / "runner.py").read_text(
-        encoding="utf-8"
-    )
-    assert scan_for_patterns(current, "runner.py") == []
+    current = (REPO_ROOT / "core" / "gates" / "pre_push.py").read_text(encoding="utf-8")
+    assert scan_for_patterns(current, "pre_push.py") == []
 
     planted = current + "\n\nsubprocess.run(\n    cmd,\n    shell=True,\n)\n"
-    assert "shell=True" in scan_for_patterns(planted, "runner.py"), (
+    assert "shell=True" in scan_for_patterns(planted, "pre_push.py"), (
         "the scanner found nothing in a file with a planted finding, so the assertion"
         " above proves nothing"
     )

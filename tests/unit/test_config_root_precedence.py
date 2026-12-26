@@ -87,10 +87,8 @@ def test_an_explicit_claude_config_dir_wins_over_the_active_profile(tmp_path, mo
     assert root == profile_root and "profile" in reason
 
 
-def test_doctor_fix_from_an_unrelated_repo_writes_only_the_root_it_examined(tmp_path, monkeypatch):
-    """The whole path, run for real: a fresh authority whose active profile names root
-    P, the environment naming root E, the working directory an unrelated git
-    repository. Every write lands in E; P and the repository are untouched."""
+def test_doctor_fix_from_an_unrelated_repo_does_not_install_provider_hooks(tmp_path, monkeypatch):
+    """A fresh authority must not install provider hooks into either Claude root or cwd."""
     profile_root, env_root = tmp_path / "P", tmp_path / "E"
     home = _home_with_profile(tmp_path, profile_root, monkeypatch)
     repo = tmp_path / "unrelated-repo"
@@ -108,13 +106,12 @@ def test_doctor_fix_from_an_unrelated_repo_writes_only_the_root_it_examined(tmp_
         env={**_env(tmp_path, home, env_root), "PYTHONPATH": str(REPO)},
         timeout=900,
     )
-    assert "install: ran integrate install" in proc.stdout + proc.stderr, (
-        proc.stdout[-2000:] + proc.stderr[-2000:]
-    )
+    assert '"studio_hooks_absent": true' in proc.stdout
+    assert "install: ran integrate install" not in proc.stdout + proc.stderr
     assert (
         _files(profile_root) == []
     ), f"doctor --fix wrote into the profile's root: {_files(profile_root)}"
-    assert (env_root / "settings.json").is_file(), "nothing was installed into CLAUDE_CONFIG_DIR"
+    assert not (env_root / "settings.json").exists(), "doctor installed provider settings"
     assert (
         _files(repo / ".git" / "hooks") == hooks_before
     ), "a git hook was written into the cwd's repo"

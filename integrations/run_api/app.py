@@ -34,18 +34,25 @@ _HEAD = re.compile(r"^[a-f0-9]{64}$")
 
 
 def _reply(
-    data: Any = None, *, status: int = 200, code: str | None = None, message: str = ""
+    data: Any = None,
+    *,
+    status: int = 200,
+    code: str | None = None,
+    message: str = "",
+    meta: dict[str, Any] | None = None,
 ) -> JSONResponse:
     error = {"code": code, "message": message} if code else None
-    return JSONResponse(
-        status_code=status,
-        content={
-            "api_version": API_VERSION,
-            "ok": error is None,
-            "data": data if error is None else None,
-            "error": error,
-        },
-    )
+    content: dict[str, Any] = {
+        "api_version": API_VERSION,
+        "ok": error is None,
+        "data": data if error is None else None,
+        "error": error,
+    }
+    if meta is not None:
+        content["meta"] = (
+            meta  # added beside the version-1 fields, so a caller that ignores it is unaffected
+        )
+    return JSONResponse(status_code=status, content=content)
 
 
 def _identity(request: Request, scope: str, studio_home: Path | None):
@@ -100,6 +107,7 @@ def _start_input(body: Any) -> tuple[dict[str, Any] | None, str | None]:
         "attempt_timeout_s",
         "max_tool_calls_per_attempt",
         "check_image",
+        "branch",
         "provider_isolation",
         "check_isolation",
         "wsl_distro",
@@ -156,6 +164,9 @@ def _start_input(body: Any) -> tuple[dict[str, Any] | None, str | None]:
     image = body.get("check_image")
     if image is not None and (not isinstance(image, str) or not image.strip()):
         return None, "check_image must be a nonempty string"
+    branch = body.get("branch")
+    if branch is not None and (not isinstance(branch, str) or not branch.strip()):
+        return None, "branch must be a nonempty string"
     provider_isolation = body.get("provider_isolation", DEFAULT_ISOLATION_BACKEND)
     if not isinstance(provider_isolation, str) or provider_isolation not in {"docker", "wsl"}:
         return None, "provider_isolation must be docker or wsl"
@@ -217,12 +228,18 @@ def build_app(*, dream_studio_home: Path | None = None) -> FastAPI:
         return _reply({"api_version": API_VERSION, **capabilities()})
 
     @app.get("/api/v1/runs")
-    def list_runs(request: Request):
+    def list_runs(request: Request, cursor: int = 0, limit: int = 100):
         _who, denied = _identity(request, "verified_run:read", resolved_home)
         if denied is not None:
             return denied
+        records = sorted((run_home / "records").glob("*/evidence.jsonl"))
+        if cursor < 0 or not 1 <= limit <= 1000:
+            return _reply(
+                status=422, code="invalid_cursor", message="cursor or limit is out of range"
+            )
+        end = min(cursor + limit, len(records))
         rows = []
-        for path in sorted((run_home / "records").glob("*/evidence.jsonl"))[:100]:
+        for path in records[cursor:end]:
             record = read_record(path)
             view = build_view(record)
             verdict = view.sections.get("verdict")
@@ -234,7 +251,15 @@ def build_app(*, dream_studio_home: Path | None = None) -> FastAPI:
                     "request": view.request[:80],
                 }
             )
-        return _reply(rows)
+        # Where the next page starts, or none: a list that stops at the page size says so instead of looking complete.
+        return _reply(
+            rows,
+            meta={
+                "total": len(records),
+                "cursor": cursor,
+                "next_cursor": end if end < len(records) else None,
+            },
+        )
 
     @app.get("/api/v1/runs/{run_id}")
     def show_run(
@@ -252,10 +277,18 @@ def build_app(*, dream_studio_home: Path | None = None) -> FastAPI:
                 status=422, code="invalid_cursor", message="cursor or limit is out of range"
             )
         end = min(cursor + limit, len(record.entries))
+        view = build_view(record)
+        if view.run_status in ("tampered", "unreadable"):
+            # Nothing in such a record is evidence, so there is no run data to hand back with a success.
+            return _reply(
+                status=409,
+                code="evidence_tampered" if view.run_status == "tampered" else "record_unreadable",
+                message=view.chain,
+            )
         return _reply(
             {
                 "run_id": run_id,
-                "run": build_view(record).as_dict(),
+                "run": view.as_dict(),
                 "events": record.entries[cursor:end] if record.status != "tampered" else [],
                 "next_cursor": end if record.status != "tampered" else None,
             }
@@ -299,15 +332,13 @@ def build_app(*, dream_studio_home: Path | None = None) -> FastAPI:
         from core.verified_runs.duplicates import Registry
         from core.verified_runs.protected_checks import DEFAULT_IMAGE
         from core.verified_runs.providers.claude_code import ClaudeCodeAdapter
-        from core.verified_runs.session import CheckSpec, TaskSpec, run_verified_task
+        from core.verified_runs.session import TaskSpec, check_spec, run_verified_task
         from core.verified_runs.task_loop import TaskBudget
 
         spec = TaskSpec(
             request=fields["request"],
             criteria=fields["criteria"],
-            checks=[
-                CheckSpec(item["id"], tuple(item["argv"])) for item in fields.get("checks", [])
-            ],
+            checks=[check_spec(item["id"], item["argv"]) for item in fields.get("checks", [])],
             budget=TaskBudget(
                 max_attempts=fields.get("max_attempts", 3),
                 max_tokens=fields.get("max_tokens", 20000),
@@ -318,6 +349,7 @@ def build_app(*, dream_studio_home: Path | None = None) -> FastAPI:
             ),
             model=fields["model"],
             check_image=fields.get("check_image") or DEFAULT_IMAGE,
+            target_branch=fields.get("branch"),
             check_backend=fields.get("check_isolation", DEFAULT_ISOLATION_BACKEND),
             wsl_distro=fields.get("wsl_distro", "Ubuntu"),
         )
