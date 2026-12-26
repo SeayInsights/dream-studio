@@ -105,8 +105,7 @@ def test_module_mode_plan_copies_nothing_and_registers_no_hooks(tmp_path, canoni
     assert not [op for op in plan.ops if hooks_dir in op.target.parents]
     assert not [op for op in plan.ops if op.target.name == "installed-version"]
 
-    settings_op = next(op for op in plan.ops if op.target.name == "settings.json")
-    assert "hooks" not in json.loads(settings_op.source_content)
+    assert not [op for op in plan.ops if op.target.name == "settings.json"]
 
 
 def test_each_config_root_keeps_its_own_manifest(tmp_path, canonical_root, ds_home):
@@ -188,5 +187,5 @@ def test_cli_config_root_installs_each_root_and_never_a_git_hook(tmp_path):
     assert not (work / ".git" / "hooks" / "pre-push").exists()
     assert not (tmp_path / "default-claude" / "settings.json").exists()
     for r in roots:
-        assert (r / "settings.json").is_file()
+        assert not (r / "settings.json").exists()
         assert get_manifest_path("claude_code", home, r).is_file()
