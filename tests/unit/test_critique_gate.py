@@ -1,5 +1,5 @@
 """Slice 7c+7d: anti_slop_passed gate, pipe-separated gates, design_critique thresholds,
-skill invoke artifact writes, and migration 054 gate value update."""
+and migration 054 gate value update."""
 
 from __future__ import annotations
 
@@ -21,21 +21,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 # ── fixtures ──────────────────────────────────────────────────────────────────
-
-
-@pytest.fixture
-def minimal_skill_catalog(tmp_path, monkeypatch):
-    """Exercise Studio's artifact seeding with optional, separately owned skill cards."""
-    catalog = tmp_path / "catalog"
-    for pack, mode in (("website", "critique"), ("security", "scan")):
-        card = catalog / "canonical" / "skills" / pack / "modes" / mode / "SKILL.md"
-        card.parent.mkdir(parents=True, exist_ok=True)
-        card.write_text(f"# {pack}:{mode}\n", encoding="utf-8")
-    (catalog / "packs.yaml").write_text(
-        "packs:\n  website:\n    modes: [critique]\n  security:\n    modes: [scan]\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
 
 
 @pytest.fixture
@@ -250,64 +235,7 @@ def test_design_critique_gate_fails_when_score_pending(db_home, tmp_path, monkey
     assert any("design_critique" in f for f in out["failures"])
 
 
-# ── 11. skill invoke website:critique --work-order writes artifact template ───
-
-
-def test_skill_invoke_critique_writes_artifact_template(
-    tmp_path, monkeypatch, minimal_skill_catalog
-):
-    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "spool-root"))
-    planning_root = tmp_path / ".planning"
-    rc = main(
-        [
-            "skill",
-            "invoke",
-            "website:critique",
-            "--work-order",
-            WO_UI_ID,
-            "--planning-root",
-            str(planning_root),
-        ]
-    )
-    assert rc == 0
-    artifact = planning_root / "work-orders" / WO_UI_ID / "design-critique.md"
-    assert artifact.is_file(), "design-critique.md not written"
-    content = artifact.read_text(encoding="utf-8")
-    assert f"Work Order {WO_UI_ID}" in content
-    assert "Score: [PENDING]/4" in content
-    assert "Visual Hierarchy" in content
-    assert "[PASS/FAIL]" in content
-
-
-# ── 12. skill invoke security:scan --work-order writes artifact template ──────
-
-
-def test_skill_invoke_security_scan_writes_artifact_template(
-    tmp_path, monkeypatch, minimal_skill_catalog
-):
-    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "spool-root"))
-    planning_root = tmp_path / ".planning"
-    rc = main(
-        [
-            "skill",
-            "invoke",
-            "security:scan",
-            "--work-order",
-            WO_UI_ID,
-            "--planning-root",
-            str(planning_root),
-        ]
-    )
-    assert rc == 0
-    artifact = planning_root / "work-orders" / WO_UI_ID / "security-scan.md"
-    assert artifact.is_file(), "security-scan.md not written"
-    content = artifact.read_text(encoding="utf-8")
-    assert f"Work Order {WO_UI_ID}" in content
-    assert "Status: [PENDING]" in content
-    assert "[PASS/BLOCKED]" in content
-
-
-# ── 13. migration 054 updates gate values correctly ──────────────────────────
+# ── 11. migration 054 updates gate values correctly ──────────────────────────
 
 
 def test_migration_054_updates_gate_values(db_home):

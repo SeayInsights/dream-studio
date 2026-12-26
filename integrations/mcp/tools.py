@@ -589,14 +589,6 @@ def _work_order_board_change(
     )
 
 
-def _skill_list(ctx: CallContext, /, *, pack_filter: str | None = None) -> Any:
-    from core.skills.queries import list_skills
-
-    return list_skills(
-        pack_filter=pack_filter, source_root=REPO_ROOT, dream_studio_home=ctx.dream_studio_home
-    )
-
-
 def _doctor(ctx: CallContext, /) -> Any:
     from core.health.doctor_main import run_doctor_checks
 
@@ -1224,21 +1216,8 @@ TOOLS: list[Tool] = [
         required_capability="review:record",
     ),
     Tool(
-        name="ds_skill_list",
-        description="List available skill packs and modes, optionally filtered by pack. Read-only.",
-        input_schema={
-            "type": "object",
-            "additionalProperties": False,
-            "properties": {"pack_filter": {"type": "string"}},
-        },
-        handler=_skill_list,
-    ),
-    Tool(
         name="ds_doctor",
-        description=(
-            "Health check: skills, agents, hooks, and routing status for the Claude "
-            "Code integration plane. Read-only (never runs with --fix)."
-        ),
+        description="Read-only health check for the installed Studio harness.",
         input_schema={"type": "object", "additionalProperties": False, "properties": {}},
         handler=_doctor,
     ),
