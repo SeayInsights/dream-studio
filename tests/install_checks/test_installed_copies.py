@@ -84,17 +84,3 @@ def test_installed_review_skill_names_the_round_table():
         f"the installed review skill is behind canonical and lacks {missing}. "
         "Refresh the install with `ds update`."
     )
-
-
-def test_installed_hook_copies_match_canonical():
-    """Every hook-projection file deployed at the config root, and in this checkout's own
-    ``.claude/hooks`` when it has one, matches canonical byte for byte (line endings
-    aside). A stale copy runs outdated enforcement; both trees fire."""
-    from core.health.doctor_checks import _check_hook_freshness
-
-    trees = [claude_config_root(), REPO_ROOT / ".claude"]
-    present = [t for t in trees if (t / "hooks").is_dir()]
-    assert present, f"no hook projection at any of {[str(t) for t in trees]}"
-    for tree in present:
-        result = _check_hook_freshness(REPO_ROOT, tree)
-        assert result["ok"], f"the hook projection under {tree} is stale: {result['stale']}"

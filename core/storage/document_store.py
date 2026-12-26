@@ -30,8 +30,6 @@ from .document_store_schema import (
 from .document_store_crud import (
     DocumentStore,
     _NOW,
-    _SECURITY_ENABLED,
-    scan_llm_output,
 )
 
 __all__ = [
@@ -41,10 +39,8 @@ __all__ = [
     "_ARCHIVED",
     "_DOCUMENTS_DDL",
     "_NOW",
-    "_SECURITY_ENABLED",
     "_docs_connection",
     "_docs_transaction",
     "ensure_documents_schema",
     "logger",
-    "scan_llm_output",
 ]

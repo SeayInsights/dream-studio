@@ -97,17 +97,6 @@ def _files_under(paths: list[str]) -> list[Path]:
     return sorted(files)
 
 
-def test_required_product_readiness_artifacts_exist():
-    required_paths = [
-        *(REPO_ROOT / "docs" / "contracts" / name for name in CONTRACT_DOCS),
-        *(REPO_ROOT / "docs" / "operations" / name for name in OPERATION_DOCS),
-        *(REPO_ROOT / path for path in KEY_SCRIPTS),
-        *(REPO_ROOT / path for path in CRITICAL_TESTS),
-    ]
-    missing = [str(path) for path in required_paths if not path.is_file()]
-    assert missing == []
-
-
 def test_product_readiness_doc_documents_commands_warnings_and_risks():
     doc = _read(REPO_ROOT / "docs" / "operations" / "product-readiness.md").lower()
 
@@ -159,65 +148,6 @@ def test_studio_does_not_publish_agent_and_skill_plugin():
     assert not (REPO_ROOT / ".claude-plugin" / "marketplace.json").exists()
     assert not (REPO_ROOT / ".claude-plugin" / "plugin.json").exists()
     assert not (REPO_ROOT / "dist" / "plugin").exists()
-
-
-def test_authority_invariants_are_part_of_readiness_baseline():
-    assert not (REPO_ROOT / "hooks" / "lib").exists()
-    assert (REPO_ROOT / "runtime" / "hooks").is_dir()
-    # 034_execution_graph.sql was collapsed into 142_lean_baseline.sql by
-    # WO-SQUASH-BASELINE (5fd84891, 2026-07-04); check the current migration
-    # authority artifact instead.
-    assert (REPO_ROOT / "core" / "event_store" / "migrations" / "142_lean_baseline.sql").is_file()
-
-    checks = [
-        (
-            ["skills"],
-            re.compile(r"name:\s*" + re.escape("dream-" "studio:") + r"\s*", re.IGNORECASE),
-            "forbidden skill name prefix",
-        ),
-        (
-            [
-                "control",
-                "core",
-                "interfaces",
-                "projections",
-                "skills",
-                "docs/contracts",
-                "tests/unit",
-            ],
-            re.compile(re.escape("dream-" "studio:") + r"\s*"),
-            "forbidden legacy authority identifier",
-        ),
-        (
-            ["control", "tests", "projections", "core", "interfaces"],
-            re.compile(r'"' + re.escape("d" "s:")),
-            "forbidden ds colon fixture",
-        ),
-        (
-            ["skills"],
-            re.compile(r"name:\s*ds-", re.IGNORECASE),
-            "skill name must not replace skill_id semantics",
-        ),
-    ]
-
-    # The former plugin namespace still occurs in the legacy invocation compatibility
-    # path. It is distinct from a Dream Studio authority identifier.
-    _PHASE20_NAMESPACE_ALLOW = {
-        "core/skills/invocation.py",
-        # This file documents the sanctioned namespace in the comment above.
-        "tests/unit/test_product_readiness_baseline.py",
-    }
-
-    offenders: list[str] = []
-    for roots, pattern, label in checks:
-        for path in _files_under(roots):
-            rel = _rel(path).replace("\\", "/")
-            if label == "forbidden legacy authority identifier" and rel in _PHASE20_NAMESPACE_ALLOW:
-                continue
-            if pattern.search(_read(path)):
-                offenders.append(f"{label}: {rel}")
-
-    assert offenders == []
 
 
 def test_docker_and_enterprise_remain_non_authoritative_and_excluded():

@@ -130,15 +130,11 @@ def _resolve_work_order_id(project_id: str | None) -> str | None:
     if not project_id:
         return None
     try:
-        from runtime.lib.enforcement import in_progress_work_order
+        from core.work_orders.in_progress import in_progress_work_order_id
 
-        row = in_progress_work_order(project_id)
+        return in_progress_work_order_id(project_id)
     except Exception:
         return None
-    if not isinstance(row, dict):
-        return None
-    wo = row.get("work_order_id")
-    return str(wo) if wo else None
 
 
 def _resolve_task_id(work_order_id: str | None) -> str | None:
@@ -154,7 +150,7 @@ def _resolve_task_id(work_order_id: str | None) -> str | None:
     and is a guess; two tasks in progress means the honest answer to "which task did this
     turn cost" is "the work order, and no further".
 
-    THE READ LIVES IN runtime.lib.enforcement, not here. `emitters/` is pure
+    THE READ LIVES IN core.work_orders.in_progress, not here. `emitters/` is pure
     normalization and may not open a database -- the sibling resolver above already asks
     that layer for its answer, and this one briefly did not.
 
@@ -163,7 +159,7 @@ def _resolve_task_id(work_order_id: str | None) -> str | None:
     if not work_order_id:
         return None
     try:
-        from runtime.lib.enforcement import in_progress_task_ids
+        from core.work_orders.in_progress import in_progress_task_ids
 
         task_ids = in_progress_task_ids(work_order_id)
     except Exception:

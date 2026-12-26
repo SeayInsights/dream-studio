@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
-import subprocess
 import sys
 from pathlib import Path
 
@@ -50,16 +48,6 @@ def test_schema_migration_validation_does_not_import_default_connection():
     assert "from core.config.database import get_connection" not in source
     assert "get_connection(" not in source
     assert "tmp_path" in source
-
-
-def test_runtime_write_path_verification_is_explicit_opt_in():
-    source = (REPO_ROOT / "tests" / "runtime_verification" / "test_write_paths.py").read_text(
-        encoding="utf-8"
-    )
-
-    assert "DREAM_STUDIO_RUNTIME_WRITE_VERIFY" in source
-    assert "allow_module_level=True" in source
-    assert "touches the real Dream Studio DB" in source
 
 
 def test_preflight_module_avoids_runtime_bootstrap_apis():
@@ -146,41 +134,6 @@ def test_preflight_reports_missing_db_without_creating_runtime_dirs(tmp_path):
     assert not (fake_home / ".dream-studio").exists()
 
 
-def test_setup_and_dashboard_checks_do_not_create_fake_runtime_db(tmp_path):
-    fake_home = tmp_path / "home"
-    fake_home.mkdir()
-    env = os.environ.copy()
-    env["HOME"] = str(fake_home)
-    env["USERPROFILE"] = str(fake_home)
-
-    setup = subprocess.run(
-        [sys.executable, str(REPO_ROOT / "interfaces" / "cli" / "setup.py"), "--check"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
-        cwd=str(REPO_ROOT),
-        env=env,
-    )
-    dashboard = subprocess.run(
-        [sys.executable, str(REPO_ROOT / "interfaces" / "cli" / "ds_dashboard.py"), "--check"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=30,
-        cwd=str(REPO_ROOT),
-        env=env,
-    )
-
-    assert setup.returncode == 0
-    assert dashboard.returncode == 0
-    assert "Schema compatibility: missing" in setup.stdout
-    assert "Schema compatibility: missing" in dashboard.stdout
-    assert not (fake_home / ".dream-studio").exists()
-
-
 def test_fresh_migration_replay_uses_temp_db_not_runtime_db(tmp_path):
     fake_home = tmp_path / "home"
     fake_home.mkdir()
@@ -196,39 +149,4 @@ def test_fresh_migration_replay_uses_temp_db_not_runtime_db(tmp_path):
     assert replay["details"]["canonical_db_path"].endswith(".dream-studio\\state\\studio.db") or (
         replay["details"]["canonical_db_path"].endswith(".dream-studio/state/studio.db")
     )
-    assert not (fake_home / ".dream-studio").exists()
-
-
-def test_hook_dashboard_backup_and_cloud_checks_are_observational(tmp_path):
-    fake_home = tmp_path / "home"
-    fake_home.mkdir()
-
-    report = runtime_preflight.run_preflight(
-        runtime_preflight.PreflightConfig(
-            repo_root=REPO_ROOT,
-            home=fake_home,
-            replay_migrations=False,
-        )
-    )
-
-    hooks = _check(report, "hooks")
-    dashboard = _check(report, "dashboard_preflight")
-    backup = _check(report, "backup")
-    cloud = _check(report, "optional_cloud_backup")
-
-    assert hooks["status"] == "ok"
-    assert hooks["details"]["handler_count"] > 0
-    assert hooks["details"]["hooks_lib_exists"] is False
-
-    assert dashboard["status"] == "ok"
-    assert dashboard["details"]["mode"] == "static_observational"
-    assert dashboard["details"]["server_started"] is False
-
-    assert backup["status"] == "missing"
-    assert backup["details"]["exists"] is False
-    assert not Path(backup["details"]["backup_path"]).exists()
-
-    assert cloud["status"] == "not_configured"
-    assert cloud["details"]["optional"] is True
-    assert cloud["details"]["authoritative"] is False
     assert not (fake_home / ".dream-studio").exists()

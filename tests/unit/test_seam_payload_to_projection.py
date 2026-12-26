@@ -199,15 +199,9 @@ def test_the_stored_description_is_readable_by_the_real_boundary_parser(authorit
     """The full chain: emitter format -> projection row -> the parser attribution uses.
 
     Storing the description is only half the seam. The clause inside it has to come back
-    out in the form ``runtime/lib/enforcement.py`` parses, or attribution still guesses.
+    out in the form ``core.work_orders.boundary`` parses, or attribution still guesses.
     """
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location(
-        "enforcement_seam", REPO_ROOT / "runtime" / "lib" / "enforcement.py"
-    )
-    enforcement = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(enforcement)
+    from core.work_orders import boundary as enforcement
 
     from core.work_orders.mutations import compose_module_boundary
 

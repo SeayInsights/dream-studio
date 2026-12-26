@@ -49,7 +49,6 @@ packs:
           artifact_class: data
           description: A compliance extract the live dashboard must agree with
           ui_bearing: false
-          dashboard_truth_gated: true
           exempt_from_verification: true
 """
 
@@ -211,19 +210,6 @@ def _affirm_impact(db_path: Path, work_order_id: str) -> None:
     assert affirm_change_impact(work_order_id, touched=(), note="fixture", db_path=db_path)
 
 
-def _dispatch_clean_review(db_path: Path, work_order_id: str) -> None:
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        work_order_id,
-        sha="0" * 40,
-        image="test",
-        change_set=[],
-        assignments=[],
-        db_path=db_path,
-    )
-
-
 def test_the_type_is_not_a_built_in_and_has_no_row_so_the_test_proves_what_it_claims(
     packs_yaml, db_path
 ):
@@ -326,7 +312,6 @@ def test_a_pack_declared_type_is_created_started_reviewed_and_closed(
             conn.commit()
         finally:
             conn.close()
-        _dispatch_clean_review(db_path, wo_id)
         _affirm_impact(db_path, wo_id)
         closed = close_work_order(
             work_order_id=wo_id,
@@ -344,48 +329,6 @@ def test_a_pack_declared_type_is_created_started_reviewed_and_closed(
 
     # The registry is what it was: nothing leaked out of the scope.
     assert type_registry.get_work_order_type("contract_review") is None
-
-
-def test_a_type_the_manifest_flagged_for_dashboard_truth_is_held_to_it_at_close(
-    packs_yaml, patched_paths, db_path, home
-):
-    """The flag a pack sets in its manifest reaches the close gate, which used to name its
-    types in a literal set only core could edit."""
-    from core.work_orders.close import close_work_order
-
-    failing = {
-        "ok": False,
-        "results": [{"name": "token_model_null_fraction", "passed": False, "error": None}],
-    }
-    project_id, milestone_id = _seed_project_and_milestone(db_path)
-    _seed_sibling(db_path, project_id, milestone_id)
-
-    def close_failures(wo_type: str) -> list[str]:
-        created = _create(db_path, home, project_id, milestone_id, wo_type)
-        assert created["ok"] is True, created
-        wo_id = created["work_order_id"]
-        _add_tasks(db_path, project_id, wo_id, done=True)
-        conn = sqlite3.connect(str(db_path))
-        try:
-            conn.execute(
-                "UPDATE business_work_orders SET status = 'pushed' WHERE work_order_id = ?",
-                (wo_id,),
-            )
-            conn.commit()
-        finally:
-            conn.close()
-        with patch("core.gates.dashboard_truth.run_dashboard_truth", return_value=failing):
-            result = close_work_order(
-                work_order_id=wo_id,
-                source_root=REPO_ROOT,
-                dream_studio_home=home,
-                planning_root=home / ".planning",
-            )
-        return result.get("failures", [])
-
-    with scoped_pack_manifest(packs_yaml, trusted=TRUSTED):
-        assert any("dashboard_truth" in f for f in close_failures("compliance_report"))
-        assert not any("dashboard_truth" in f for f in close_failures("contract_review"))
 
 
 def test_removing_the_manifest_leaves_the_work_order_readable_closable_and_unstartable(
@@ -434,7 +377,6 @@ def test_removing_the_manifest_leaves_the_work_order_readable_closable_and_unsta
         conn.commit()
     finally:
         conn.close()
-    _dispatch_clean_review(db_path, wo_id)
     _affirm_impact(db_path, wo_id)
     closed = close_work_order(
         work_order_id=wo_id,

@@ -21,9 +21,7 @@ Slice 3: hooks/run.py deleted (superseded by emitters/claude_code/run.py).
 from __future__ import annotations
 
 import json
-import os
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -49,15 +47,6 @@ class TestHookInfrastructureExists:
     @pytest.mark.parametrize("relpath", REQUIRED_FILES)
     def test_infrastructure_file_exists(self, relpath):
         assert (REPO_ROOT / relpath).is_file(), f"Missing: {relpath}"
-
-    def test_dispatch_tracking_exists(self):
-        assert (REPO_ROOT / "control" / "execution" / "dispatch_tracking.py").is_file()
-
-    def test_dispatch_helpers_exists(self):
-        assert (REPO_ROOT / "control" / "execution" / "dispatch_helpers.py").is_file()
-
-    def test_runtime_dispatch_hooks_exists(self):
-        assert (REPO_ROOT / "runtime" / "dispatch" / "hooks.py").is_file()
 
 
 # ── 2. hooks/hooks.json is valid JSON with expected structure ──────────────
@@ -194,33 +183,6 @@ class TestLauncherCanonicalRoot:
     def test_run_cmd_searches_runtime_hooks(self):
         assert "runtime\\hooks" in self.run_cmd
 
-    @pytest.mark.skipif(os.name != "nt", reason="run.cmd is Windows-specific")
-    def test_run_cmd_resolves_plugin_root_from_launcher_path(self, tmp_path):
-        """Windows launcher must work when the adapter cwd is outside the repo."""
-
-        home = tmp_path / "home"
-        home.mkdir()
-        env = os.environ.copy()
-        env.pop("CLAUDE_PLUGIN_ROOT", None)
-        env["USERPROFILE"] = str(home)
-        env["HOME"] = str(home)
-        env["DREAM_STUDIO_DB_PATH"] = str(tmp_path / "studio.db")
-
-        result = subprocess.run(
-            [str(REPO_ROOT / "hooks" / "run.cmd"), "on-prompt-dispatch"],
-            input="{}",
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            capture_output=True,
-            cwd=tmp_path,
-            env=env,
-            timeout=45,
-        )
-
-        assert result.returncode == 0, result.stderr
-        assert "handler not found" not in result.stderr
-
 
 # ── 5. run.sh and run.cmd include PLUGIN_ROOT in PYTHONPATH ────────────────
 
@@ -249,35 +211,6 @@ class TestLauncherPythonPath:
             "CLAUDE_PLUGIN_ROOT=%PLUGIN_ROOT%" in self.run_cmd
             or "CLAUDE_PLUGIN_ROOT=!PLUGIN_ROOT!" in self.run_cmd
         )
-
-
-class TestWindowsPromptDispatcherLauncher:
-
-    @pytest.mark.skipif(os.name != "nt", reason="run.cmd is Windows-only")
-    def test_run_cmd_resolves_prompt_dispatcher_without_env_root(self, tmp_path):
-        """Windows launcher must resolve the repo root when Claude omits CLAUDE_PLUGIN_ROOT."""
-        home = tmp_path / "home"
-        home.mkdir()
-        env = os.environ.copy()
-        env.pop("CLAUDE_PLUGIN_ROOT", None)
-        env["USERPROFILE"] = str(home)
-        env["HOME"] = str(home)
-        env["DREAM_STUDIO_DB_PATH"] = str(tmp_path / "studio.db")
-
-        result = subprocess.run(
-            [str(REPO_ROOT / "hooks" / "run.cmd"), "on-prompt-dispatch"],
-            input="{}",
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            capture_output=True,
-            cwd=REPO_ROOT,
-            env=env,
-            timeout=30,
-        )
-
-        assert result.returncode == 0, result.stderr
-        assert "handler not found" not in result.stderr
 
 
 # ── 6. run.sh and run.cmd use version-aware Python fallback ────────────────
@@ -328,53 +261,6 @@ class TestLauncherPackParity:
 # ── 8. Dispatcher sub-handlers resolve to existing files ───────────────────
 
 
-class TestDispatcherSubHandlerPaths:
-
-    DISPATCHERS = [
-        "runtime/hooks/meta/on-prompt-dispatch.py",
-        "runtime/hooks/meta/on-stop-dispatch.py",
-        "runtime/hooks/meta/on-edit-dispatch.py",
-    ]
-
-    @pytest.mark.parametrize("dispatcher_path", DISPATCHERS)
-    def test_dispatcher_exists(self, dispatcher_path):
-        assert (REPO_ROOT / dispatcher_path).is_file()
-
-    def test_dispatchers_use_runtime_hooks_not_packs(self):
-        """No dispatcher should reference packs/*/hooks/ paths."""
-        for dp in self.DISPATCHERS:
-            source = (REPO_ROOT / dp).read_text(encoding="utf-8")
-            packs_refs = re.findall(r'"packs".*"hooks"', source)
-            assert not packs_refs, f"{dp} still references packs/*/hooks/"
-
-    def test_prompt_dispatch_sub_handlers_exist(self):
-        source = (REPO_ROOT / "runtime" / "hooks" / "meta" / "on-prompt-dispatch.py").read_text(
-            encoding="utf-8"
-        )
-        paths = re.findall(r'PLUGIN_ROOT / "runtime" / "hooks" / "(\w+)" / "([\w-]+)\.py"', source)
-        for pack, handler in paths:
-            target = REPO_ROOT / "runtime" / "hooks" / pack / f"{handler}.py"
-            assert target.is_file(), f"Missing sub-handler: runtime/hooks/{pack}/{handler}.py"
-
-    def test_stop_dispatch_sub_handlers_exist(self):
-        source = (REPO_ROOT / "runtime" / "hooks" / "meta" / "on-stop-dispatch.py").read_text(
-            encoding="utf-8"
-        )
-        paths = re.findall(r'PLUGIN_ROOT / "runtime" / "hooks" / "(\w+)" / "([\w-]+)\.py"', source)
-        for pack, handler in paths:
-            target = REPO_ROOT / "runtime" / "hooks" / pack / f"{handler}.py"
-            assert target.is_file(), f"Missing sub-handler: runtime/hooks/{pack}/{handler}.py"
-
-    def test_edit_dispatch_sub_handlers_exist(self):
-        source = (REPO_ROOT / "runtime" / "hooks" / "meta" / "on-edit-dispatch.py").read_text(
-            encoding="utf-8"
-        )
-        paths = re.findall(r'PLUGIN_ROOT / "runtime" / "hooks" / "(\w+)" / "([\w-]+)\.py"', source)
-        for pack, handler in paths:
-            target = REPO_ROOT / "runtime" / "hooks" / pack / f"{handler}.py"
-            assert target.is_file(), f"Missing sub-handler: runtime/hooks/{pack}/{handler}.py"
-
-
 # ── 9. Legacy handlers are classified ──────────────────────────────────────
 
 
@@ -418,50 +304,8 @@ class TestNoObsoleteLibReferences:
         source = (REPO_ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8")
         assert "hooks/lib" not in source
 
-    def test_dispatchers_no_hooks_lib_import(self):
-        """Dispatchers must not import from legacy hook library (legacy compat)."""
-        for dp in ["on-prompt-dispatch.py", "on-stop-dispatch.py", "on-edit-dispatch.py"]:
-            source = (REPO_ROOT / "runtime" / "hooks" / "meta" / dp).read_text(encoding="utf-8")
-            assert (
-                "from legacy hook library" not in source
-            ), f"{dp} imports from obsolete legacy hook library"
-
 
 # ── 12. Dispatch infrastructure has required functions ──────────────────────
-
-
-class TestDispatchInfrastructure:
-
-    def test_dispatch_tracking_has_run_handlers(self):
-        source = (REPO_ROOT / "control" / "execution" / "dispatch_tracking.py").read_text(
-            encoding="utf-8"
-        )
-        assert "def run_handlers" in source
-
-    def test_dispatch_tracking_has_execute_handlers(self):
-        source = (REPO_ROOT / "control" / "execution" / "dispatch_tracking.py").read_text(
-            encoding="utf-8"
-        )
-        assert "def execute_handlers" in source
-
-    def test_dispatch_helpers_has_load_module(self):
-        source = (REPO_ROOT / "control" / "execution" / "dispatch_helpers.py").read_text(
-            encoding="utf-8"
-        )
-        assert "def load_module" in source
-
-    def test_dispatch_helpers_has_write_timing(self):
-        source = (REPO_ROOT / "control" / "execution" / "dispatch_helpers.py").read_text(
-            encoding="utf-8"
-        )
-        assert "def write_timing" in source
-
-    def test_run_handlers_skips_missing_files(self):
-        """run_handlers checks path.is_file() before loading."""
-        source = (REPO_ROOT / "control" / "execution" / "dispatch_tracking.py").read_text(
-            encoding="utf-8"
-        )
-        assert "path.is_file()" in source
 
 
 # ── 13. External service check ─────────────────────────────────────────────

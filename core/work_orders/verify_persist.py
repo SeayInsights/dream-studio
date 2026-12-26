@@ -154,7 +154,7 @@ def _persist_unverified_ledger(
     An EMPTY ledger is written too: "the analyst found no untestable residual"
     and "no analysis ran" must not look identical downstream.
     """
-    from core.work_orders.artifacts import record_artifact_fallback, set_wo_artifact
+    from core.work_orders.artifacts import set_wo_artifact
 
     # PARTIAL ANALYSIS AND PAIRING (falsification analyst findings on the verify
     # flow): the truncation caveat used to live only in the verdict, so close and
@@ -205,12 +205,6 @@ def _persist_unverified_ledger(
             except OSError:
                 pass  # a stale copy that cannot be removed is still shadowed by the authority
         return None
-    record_artifact_fallback(
-        work_order_id,
-        "report",
-        reason="unverified_risks authority write no-op",
-        db_path=db_path,
-    )
     # Atomic (WO-VERDICT-PARTIAL-WRITE): a half-written residual-risk ledger
     # would read as a shorter list of risks, which is the silence this stage
     # exists to remove.
@@ -309,7 +303,7 @@ def _persist_review_verdict(
     can reject hand-written and stale verdicts.
     """
     from core.work_orders.artifact_envelope import git_head_sha, wrap
-    from core.work_orders.artifacts import record_artifact_fallback, set_wo_artifact
+    from core.work_orders.artifacts import set_wo_artifact
 
     payload = json.dumps(verdict, indent=2)
     wrapped = wrap(payload, generator=generator, head_commit_sha=git_head_sha(project_root))
@@ -319,12 +313,6 @@ def _persist_review_verdict(
     # answered with a disk file. 154 of August's verdicts went that way.
     if set_wo_artifact(work_order_id, "review_verdict", wrapped, db_path=db_path, conn=conn):
         return None
-    # COUNT THE FALLBACK. It is legitimate on an authority whose artifact migration is
-    # unreleased, but a verdict on disk is invisible to the independent_review gate and
-    # to `ds project state`, and that invisibility went unnoticed 154 times.
-    record_artifact_fallback(
-        work_order_id, "review_verdict", reason="authority write no-op", db_path=db_path
-    )
     verdict_path = planning_root / "work-orders" / work_order_id / "review-verdict.json"
     _atomic_write(verdict_path, wrapped)
     return verdict_path

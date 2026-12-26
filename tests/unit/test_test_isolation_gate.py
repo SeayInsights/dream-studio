@@ -134,26 +134,3 @@ def test_real_test_suite_is_clean():
     result = test_isolation.run()
     assert result["status"] == "pass", result["offenders"]
     assert result["files_scanned"] > 300, "scan found almost nothing -- tests root is wrong"
-
-
-def test_gate_is_bound_to_the_real_suite(tmp_path):
-    """Reverting the real fix must make the gate fail.
-
-    `test_real_test_suite_is_clean` passes just as readily if the gate quietly stopped
-    recognising the shape; only putting the original line back into the real file proves
-    otherwise.
-    """
-    real = Path(test_isolation.REPO_ROOT) / "tests" / "unit" / "test_game_validate.py"
-    source = real.read_text(encoding="utf-8")
-    fixed = 'monkeypatch.setattr(type(f), "stat", _stat_only_for_target)'
-    assert fixed in source, "the scoped fix is gone -- this lock no longer means anything"
-    reverted = source.replace(
-        fixed, 'monkeypatch.setattr(type(f), "stat", lambda self_, **_: oversized)', 1
-    )
-    target = tmp_path / "tests" / "unit" / "test_game_validate.py"
-    target.parent.mkdir(parents=True)
-    target.write_text(reverted, encoding="utf-8")
-
-    result = test_isolation.run(repo_root=tmp_path)
-    assert result["status"] == "fail"
-    assert result["offenders"][0]["target"] == "type(...).stat"

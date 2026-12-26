@@ -16,12 +16,10 @@ per-gate flag conventions this registry does not control.
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 
 from core.gates import registry
-from core.gates.pre_push import run_gate
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -95,82 +93,6 @@ def test_extra_argv_to_a_no_argv_main_falls_back_rather_than_dropping_it():
 
 
 # ── behavior preservation: same verdict, in-process vs subprocess ───────────
-
-
-def test_in_process_matches_subprocess_for_a_real_cheap_gate():
-    """The actual C12 claim: importing a real gate must not change its verdict.
-
-    review-lane-registry is deterministic and fast either way, which is what makes this a fair
-    comparison rather than a race against gate state changing between the two calls.
-    """
-    command = ["py", "-m", "core.gates.review_lane_registry"]
-
-    in_process = registry.run_in_process("review-lane-registry", command, repo_root=REPO_ROOT)
-    assert in_process is not None, "review-lane-registry should be registry-eligible"
-    in_process_exit, in_process_stdout, _ = in_process
-
-    subprocess_result = subprocess.run(
-        [sys.executable, "-m", "core.gates.review_lane_registry"],
-        cwd=str(REPO_ROOT),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-    )
-
-    assert in_process_exit == subprocess_result.returncode
-    assert in_process_stdout.strip() == (subprocess_result.stdout or "").strip()
-
-
-def test_run_gate_uses_the_registry_for_a_real_manifest_style_entry(monkeypatch):
-    """End to end through pre_push.run_gate(), the way the manifest actually calls it.
-
-    Round-1 review finding: the original version of this test only checked the gate's
-    OWN output, which the subprocess fallback reproduces identically for a currently-
-    passing gate -- it never proved the registry path was actually taken, so disabling
-    the registry entirely left this test green. Spies on registry.run_in_process itself
-    to confirm it was called and returned non-None, not just that the final verdict
-    happens to match what subprocess would also have produced.
-    """
-    import core.gates.pre_push as pre_push_module
-
-    calls: list[tuple[str, list[str]]] = []
-    real_run_in_process = registry.run_in_process
-
-    def _spy(gate_id, command, *, repo_root):
-        result = real_run_in_process(gate_id, command, repo_root=repo_root)
-        calls.append((gate_id, command, result is not None))
-        return result
-
-    monkeypatch.setattr(pre_push_module._registry, "run_in_process", _spy)
-
-    result = run_gate(
-        {"id": "review-lane-registry", "command": ["py", "-m", "core.gates.review_lane_registry"]},
-        repo_root=REPO_ROOT,
-    )
-
-    assert len(calls) == 1, "run_gate did not consult the registry at all"
-    gate_id, command, took_in_process_path = calls[0]
-    assert gate_id == "review-lane-registry"
-    assert took_in_process_path, "the registry was consulted but declined, so this ran subprocess"
-    assert result.passed is True
-    assert "lane(s)" in result.stdout_tail
-
-
-def test_a_gate_env_override_still_forces_subprocess():
-    """A gate declaring env: overrides a real behavior difference the in-process path
-    cannot honor without leaking that env into every gate run after it — so it must keep
-    using the subprocess path regardless of registry eligibility."""
-    result = run_gate(
-        {
-            "id": "review-lane-registry",
-            "command": [sys.executable, "-m", "core.gates.review_lane_registry"],
-            "env": {"SOME_VAR": "1"},
-        },
-        repo_root=REPO_ROOT,
-    )
-    assert result.passed is True
 
 
 # ── a crashing gate fails the push, not the runner ───────────────────────────

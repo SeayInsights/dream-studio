@@ -27,7 +27,6 @@ production.
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import pytest
@@ -35,19 +34,13 @@ import pytest
 from core.work_orders.mutations import compose_module_boundary
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-ENFORCEMENT_PATH = REPO_ROOT / "runtime" / "lib" / "enforcement.py"
 
 
 def _real_parser():
-    """The actual consumer, loaded by path.
+    """The actual consumer: the one boundary module the producers also import."""
+    from core.work_orders import boundary
 
-    Never a local copy of its regex: a duplicated rule drifts from the original, and this
-    whole file exists because a producer and a consumer disagreed about a format.
-    """
-    spec = importlib.util.spec_from_file_location("enforcement_under_test", ENFORCEMENT_PATH)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return boundary
 
 
 def test_a_composed_boundary_round_trips_through_the_real_parser() -> None:

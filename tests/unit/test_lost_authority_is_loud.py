@@ -9,7 +9,6 @@ status` advised `migrate activate`, which the guard then refuses.
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -60,24 +59,6 @@ def _run(tmp: Path, args: list[str], stdin: str = "") -> subprocess.CompletedPro
     )
 
 
-def test_a_prompt_in_a_home_that_lost_its_authority_carries_the_restore_guidance(lost):
-    payload = json.dumps(
-        {
-            "session_id": "s1",
-            "prompt": "hello",
-            "cwd": str(lost / "project"),
-            "hook_event_name": "UserPromptSubmit",
-        }
-    )
-    proc = _run(lost, ["-m", "runtime.dispatch.hooks", "UserPromptSubmit"], payload)
-    assert proc.returncode == 0, proc.stderr[-2000:]
-    out = proc.stdout
-    assert "restore" in out.lower() and "authority" in out.lower(), out[-2000:]
-    assert "HEALTHY" not in out, out[-2000:]
-    assert "studio-onboard" not in out, "the onboarding nag must not hide a lost authority"
-    assert not (lost / "home" / "state" / "studio.db").exists()
-
-
 @pytest.mark.parametrize(
     "command",
     [
@@ -85,7 +66,6 @@ def test_a_prompt_in_a_home_that_lost_its_authority_carries_the_restore_guidance
         ["pulse"],
         ["validate"],
         ["migrate", "status"],
-        ["enforce", "report"],
         ["analyze", "aggregate"],
         ["render", "findings"],
     ],

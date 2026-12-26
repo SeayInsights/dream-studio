@@ -320,12 +320,12 @@ def ready_work_orders(
     # refused would make fan-out unusable.
     #
     # There is NO module_boundary COLUMN — the boundary is declared in the description as
-    # "Module boundary: a, b, c." and parsed by runtime.lib.enforcement.boundary_globs,
-    # which the on-edit hook and verify already share. I assumed a column and the query
+    # "Module boundary: a, b, c." and parsed by core.work_orders.boundary.boundary_globs,
+    # which admission and verify already share. I assumed a column and the query
     # raised `no such column: wo.module_boundary`; reusing the one parser is both correct
     # and the reason those two consumers cannot drift apart.
     try:
-        from runtime.lib.enforcement import boundary_globs
+        from core.work_orders.boundary import boundary_globs
     except Exception:  # noqa: BLE001 - the advisory must never break project state
         return ready
 

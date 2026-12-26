@@ -16,41 +16,6 @@ import pytest
 # ── Issue 3: settings.json missing on clean install ──────────────────────────
 
 
-def test_merge_settings_handles_missing_settings_json(tmp_path):
-    """merge_settings() must handle a non-existent settings.json gracefully."""
-    from integrations.targets.claude_code.settings_merge import load_settings, merge_settings
-
-    missing = tmp_path / "nonexistent" / "settings.json"
-    existing = load_settings(missing)
-    # Should return empty dict, not raise
-    assert existing == {}
-
-    # And merge_settings must produce valid output from empty input
-    merged, _skip = merge_settings(existing, [])
-    assert isinstance(merged, dict)
-
-
-def test_install_does_not_create_settings_json_when_missing(tmp_path, canonical_root_minimal):
-    """A hook-free install leaves a root without settings.json without one."""
-    from integrations.installer.claude_code import ClaudeCodeInstaller
-
-    config_root = tmp_path / "claude_config"
-    config_root.mkdir()
-    ds_home = tmp_path / "ds_home"
-
-    installer = ClaudeCodeInstaller(
-        config_root, "user", canonical_root=canonical_root_minimal, ds_home=ds_home
-    )
-    with pytest.MonkeyPatch().context() as mp:
-        mp.setattr(
-            "integrations.installer.claude_code_launcher._write_path_to_profile",
-            lambda *a, **kw: {"action": "skipped", "profile": ""},
-        )
-        installer.install("execute")
-
-    assert not (config_root / "settings.json").exists()
-
-
 # ── Issue 4: ~/.dream-studio missing on clean install ─────────────────────────
 
 

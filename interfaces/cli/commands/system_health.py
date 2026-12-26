@@ -33,7 +33,6 @@ HEALTH_COMMANDS = frozenset(
         "modules",
         "adapters",
         "router",
-        "platform-hardening",
     }
 )
 
@@ -70,15 +69,6 @@ def register_health(subcommands: argparse._SubParsersAction) -> None:  # type: i
         action="store_true",
         help="With --record-counts: record counts that are lower than the last baseline",
     )
-    _doctor_cmd.add_argument(
-        "mode",
-        nargs="?",
-        default=None,
-        help=(
-            "Optional mode.  Supported values:\n"
-            "  dashboard-truth  Run live-authority invariant checks against the SQLite DB."
-        ),
-    )
 
     subcommands.add_parser("repair", help="Plan repair actions without mutating state")
 
@@ -104,7 +94,6 @@ def register_health(subcommands: argparse._SubParsersAction) -> None:  # type: i
     subcommands.add_parser("adapters", help="Show adapter status")
     subcommands.add_parser("modules", help="Show module profile status")
     subcommands.add_parser("router", help="Show adapter router status")
-    subcommands.add_parser("platform-hardening", help="Show platform hardening status")
 
     migrate_cmd = subcommands.add_parser(
         "migrate", help="Manage migration activation state on the live authority DB"
@@ -150,7 +139,6 @@ def dispatch_health(
     """Route a health/status/doctor/validate/migrate command to its implementation."""
     from core.installed_runtime import adapter_router_status
     from core.module_profiles import module_profiles
-    from core.shared_intelligence.platform_hardening import platform_hardening_summary
 
     if args.command == "status":
         from core.health.status import get_runtime_status
@@ -163,25 +151,6 @@ def dispatch_health(
         return _print(_version_status(source_root=source_root, dream_studio_home=dream_studio_home))
 
     if args.command == "doctor":
-        _doctor_mode = getattr(args, "mode", None)
-        if _doctor_mode == "dashboard-truth":
-            from core.gates.dashboard_truth import run_dashboard_truth
-            from interfaces.cli.ds import resolve_installed_runtime_paths
-
-            _dt_paths = resolve_installed_runtime_paths(
-                source_root=source_root,
-                dream_studio_home=dream_studio_home,
-            )
-            _dt_result = run_dashboard_truth(_dt_paths.sqlite_path)
-            for _inv in _dt_result["results"]:
-                _status = "PASS" if _inv["passed"] else "FAIL"
-                _err = f" — {_inv['error']}" if _inv["error"] else ""
-                print(f"[dashboard-truth] {_status}: {_inv['name']}{_err}")
-            if not _dt_result["ok"]:
-                print("[dashboard-truth] OVERALL: FAIL — one or more invariants failed")
-                return 1
-            print("[dashboard-truth] OVERALL: PASS")
-            return 0
         report = _doctor_status(
             source_root=source_root,
             dream_studio_home=dream_studio_home,
@@ -225,13 +194,6 @@ def dispatch_health(
                 source_root=source_root,
                 dream_studio_home=dream_studio_home,
             ),
-        )
-
-    if args.command == "platform-hardening":
-        return _with_conn(
-            source_root=source_root,
-            dream_studio_home=dream_studio_home,
-            callback=platform_hardening_summary,
         )
 
     return 1
@@ -388,8 +350,7 @@ def _canonical_hook_drift(source_root: Path, manifest: dict) -> list[str]:
             # `ds update --dry-run` reported the same drift forever. An operator who runs
             # the prescribed fix, succeeds, and is told again to run it learns to ignore the
             # signal -- the unachievable-remedy shape. The file cannot go stale about
-            # itself, so it is the better witness, and this is the same comparison
-            # `_check_hook_freshness` already makes.
+            # itself, so it is the better witness.
             installed = Path(meta_paths.get(handler.name, ""))
             if installed.is_file():
                 try:

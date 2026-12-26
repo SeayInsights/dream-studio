@@ -1,4 +1,4 @@
-.PHONY: test lint fmt security install-dev install-statusline docs validate-analysts setup setup-check ci-gate analytics dashboard dashboard-check adapters runtime-check docker-runtime-check
+.PHONY: test lint fmt security install-dev install-statusline docs setup setup-check ci-gate runtime-check docker-runtime-check
 
 ifeq ($(OS),Windows_NT)
 	PYTHON := py -3.12
@@ -30,9 +30,6 @@ install-statusline:
 docs:
 	$(PYTHON) interfaces/cli/sync_docs.py
 
-validate-analysts:
-	$(PYTHON) interfaces/cli/validate_analysts.py
-
 setup:
 	$(PYTHON) interfaces/cli/setup.py
 
@@ -42,21 +39,9 @@ setup-check:
 ci-gate:
 	$(PYTHON) interfaces/cli/ci_gate.py
 
-analytics:
-	$(PYTHON) interfaces/cli/ds_analytics/main.py $(if $(PROJECT),--project $(PROJECT),) $(if $(PROJECTS_DIR),--projects-dir $(PROJECTS_DIR),)
-
-dashboard:
-	$(PYTHON) interfaces/cli/ds_dashboard.py
-
-dashboard-check:
-	$(PYTHON) interfaces/cli/ds_dashboard.py --check
-
 runtime-check:
 	$(PYTHON) -m pytest -m runtime_reliability -q
 
 docker-runtime-check:
 	docker build -f Dockerfile.runtime-check -t dream-studio-runtime-check .
 	docker run --rm --network none -e HOME=/tmp/dream-studio-user -e DREAM_STUDIO_HOME=/tmp/dream-studio-home dream-studio-runtime-check
-
-adapters:
-	$(PYTHON) interfaces/cli/build_adapters.py $(if $(PLATFORM),--platform $(PLATFORM),)

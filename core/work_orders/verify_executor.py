@@ -1,4 +1,4 @@
-"""Executable check runner (SQL-CHECK / TEST-CHECK / API-CHECK) for work orders.
+"""Executable check runner (SQL-CHECK / TEST-CHECK) for work orders.
 
 WO-GF-WO-LIFECYCLE: split from ``core/work_orders/verify.py``. Holds the
 per-check-kind runners and the top-level ``run_executable_checks`` dispatcher,
@@ -324,88 +324,6 @@ def _run_one_test_check(expr: str, project_root: Path | None = None) -> dict[str
     return check
 
 
-def _run_one_api_check(expr: str) -> dict[str, Any]:
-    """Run an API-CHECK by booting the FastAPI app via TestClient and issuing the request.
-
-    Syntax: ``METHOD path -> expectation``  (expectation is optional)
-    Examples::
-
-        GET /api/health -> 200
-        GET /api/health
-
-    The check passes if:
-    - The import of ``projections.api.main.app`` succeeds (fail-closed otherwise).
-    - The HTTP status is 2xx, OR equals the explicitly stated expected status.
-    - The response body is non-empty.
-
-    Returns {kind, expr, passed, result, error}.
-    """
-    check: dict[str, Any] = {
-        "kind": "API-CHECK",
-        "expr": expr,
-        "passed": False,
-        "result": None,
-        "error": None,
-    }
-
-    # Parse the expression: "METHOD path [-> expected_status]"
-    import re as _re
-
-    m = _re.match(r"^(\w+)\s+(\S+)(?:\s*->\s*(\S+))?$", expr.strip())
-    if not m:
-        check["error"] = f"API-CHECK: unparseable expression: {expr!r}"
-        return check
-
-    method = m.group(1).upper()
-    path = m.group(2)
-    expectation = m.group(3)  # may be None
-
-    # Determine expected status code.
-    expected_status: int | None = None
-    if expectation is not None:
-        try:
-            expected_status = int(expectation)
-        except ValueError:
-            check["error"] = f"API-CHECK: non-integer expectation {expectation!r}"
-            return check
-
-    # Import the app — fail-closed if unavailable.
-    try:
-        from projections.api.main import app as _api_app  # type: ignore[import]
-        from fastapi.testclient import TestClient as _TC
-    except Exception as exc:
-        check["error"] = f"API-CHECK: could not import projections.api.main — {exc}"
-        return check
-
-    try:
-        client = _TC(_api_app, raise_server_exceptions=False)
-        method_fn = getattr(client, method.lower(), None)
-        if method_fn is None:
-            check["error"] = f"API-CHECK: unsupported HTTP method {method!r}"
-            return check
-        resp = method_fn(path)
-        body = resp.text or ""
-        check["result"] = {"status_code": resp.status_code, "body_preview": body[:500]}
-
-        if expected_status is not None:
-            status_ok = resp.status_code == expected_status
-        else:
-            status_ok = 200 <= resp.status_code < 300
-
-        body_ok = bool(body.strip())
-        check["passed"] = status_ok and body_ok
-        if not status_ok:
-            check["error"] = (
-                f"API-CHECK: expected status {expected_status or '2xx'}, got {resp.status_code}"
-            )
-        elif not body_ok:
-            check["error"] = "API-CHECK: response body was empty"
-    except Exception as exc:
-        check["error"] = f"API-CHECK: request failed — {exc}"
-
-    return check
-
-
 def _emit_validation_result_event(check: dict[str, Any]) -> None:
     """WO-VALIDATION-CAPTURE: emit one validation.result_recorded canonical event
     to the spool for an executable check outcome, so the validations dashboard
@@ -476,10 +394,9 @@ def resolve_project_root(work_order_id: str, db_path: Path) -> Path | None:
 # repositories -- a failing TEST-CHECK cannot be located without it: "1 failed" says
 # nothing about which repository to open.
 #
-# The value differs by kind, and stamping project_root on all three would be a
+# The value differs by kind, and stamping project_root on both would be a
 # convenient lie. A TEST-CHECK runs in a repo; a SQL-CHECK runs against the authority
-# database, which is not a root at all; an API-CHECK runs against a URL. Each says what
-# is true of itself.
+# database, which is not a root at all. Each says what is true of itself.
 def _execution_context(kind: str, project_root: Path | None, db_path: Path) -> str:
     """Return a human-readable statement of where a check of this kind executed."""
     if kind == "TEST-CHECK":
@@ -491,8 +408,6 @@ def _execution_context(kind: str, project_root: Path | None, db_path: Path) -> s
         return str(project_root)
     if kind == "SQL-CHECK":
         return f"the authority database at {db_path} (not a repository root)"
-    if kind == "API-CHECK":
-        return "a network endpoint named by the check itself (not a repository root)"
     return "unknown -- the check kind was not recognised, so nothing was executed"
 
 
@@ -539,7 +454,7 @@ def run_executable_checks(
     db_path: Path,
     project_root: Path | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Execute all executable checks (SQL-CHECK / TEST-CHECK / API-CHECK) across tasks.
+    """Execute all executable checks (SQL-CHECK / TEST-CHECK) across tasks.
 
     Iterates every task's ``acceptance_criteria`` field.  Lines that start with a
     recognised ``*-CHECK:`` prefix are dispatched to the appropriate runner.  Lines
@@ -566,8 +481,6 @@ def run_executable_checks(
                 check = _run_one_sql_check(expr, db_path)
             elif token == "TEST-CHECK":
                 check = _run_one_test_check(expr, project_root)
-            elif token == "API-CHECK":
-                check = _run_one_api_check(expr)
             else:
                 # Unknown *-CHECK token — fail-closed.
                 check = {
@@ -598,13 +511,12 @@ def run_executable_checks(
 
 
 #: The check kinds the non-executing preview does not run, and why. A TEST-CHECK starts a
-#: subprocess and an API-CHECK sends a request. A SQL-CHECK does neither, and is still not
+#: subprocess. A SQL-CHECK does not, and is still not
 #: run: its text is authored by whoever added the task (work_order:add_task), and the preview
 #: is open to every client, so evaluating it would hand a read-only caller one bit per call
 #: about any table in the authority, past the curated read tools.
 _NOT_RUN_KINDS = {
     "TEST-CHECK": "it runs a command as a subprocess in the project's repository",
-    "API-CHECK": "it sends a request to the projections API app",
     "SQL-CHECK": "its query is authored by whoever added the task, and the preview does not"
     " evaluate authored queries for a caller that may hold no capability",
 }
@@ -617,7 +529,7 @@ def preview_executable_checks(
 
     The same mapping, ``task_title -> [check, ...]``, built from the same parsed lines, but:
 
-    - SQL-CHECK, TEST-CHECK and API-CHECK are NOT run. Each comes back as ``{"passed": None,
+    - SQL-CHECK and TEST-CHECK are NOT run. Each comes back as ``{"passed": None,
       "executed": False, "not_run": True, "not_run_reason": ...}`` -- ``passed`` is None and
       not False because nothing was learned about the work, and not True because nothing
       was proved. A caller that reads only ``passed`` sees a falsy value, never a pass.

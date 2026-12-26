@@ -74,7 +74,8 @@ def amend_module_boundary(
     dream_studio_home: Path | None = None,
 ) -> dict[str, Any]:
     """Replace a work order's boundary, recording the prior clause and why it moved."""
-    from .mutations import _is_boundary_path, compose_module_boundary
+    from .boundary import boundary_globs, is_boundary_path
+    from .mutations import compose_module_boundary
     from .start_shared import _require_db
 
     text = (reason or "").strip()
@@ -107,8 +108,6 @@ def amend_module_boundary(
     if row is None:
         return {"ok": False, "error": f"Work order not found: {work_order_id}"}
 
-    from runtime.lib.enforcement import boundary_globs
-
     previous_description = row["description"] or ""
     previous = boundary_globs(previous_description)
 
@@ -135,7 +134,7 @@ def amend_module_boundary(
     # verified above that `docs` exists on disk and then threw it away -- an amendment that
     # reported success while storing less than the operator typed. The predicate now comes
     # from the one place that defines it.
-    usable = [p for p in parts if _is_boundary_path(p)]
+    usable = [p for p in parts if is_boundary_path(p)]
     if not usable:
         return {
             "ok": False,

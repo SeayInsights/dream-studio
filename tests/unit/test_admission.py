@@ -193,12 +193,6 @@ def test_a_duplicate_title_is_refused():
         existing_titles=["fix the   DRAIN "],
     )
     assert verdict["admitted"] is False
-    # The seat was renamed when the bench merged 29 seats into 22
-    # (feat/lane-determinism). Asserted against the live roster rather than a
-    # transcribed string, so the next merge cannot break this for a rename.
-    from core.gates.review_lane_registry import SEATS
-
-    assert verdict["refusals"][0]["seat"] in SEATS, verdict["refusals"][0]["seat"]
     assert verdict["refusals"][0]["seat"] != _WARDEN, "a duplicate title is not the Warden's lane"
 
 
@@ -382,8 +376,8 @@ def test_a_grader_finding_with_a_criterion_is_filed_with_it():
     assert '"acceptance_criteria": "<ONE line' in template
     assert '"why": "<omit unless acceptance_criteria is omitted' in template
 
-    # The three kinds, spelled as the executor detects them.
-    for kind in ("TEST-CHECK:", "SQL-CHECK:", "API-CHECK:"):
+    # The two kinds, spelled as the executor detects them.
+    for kind in ("TEST-CHECK:", "SQL-CHECK:"):
         assert kind in template, kind
 
     # THE WORKED EXAMPLE MUST OBEY THE RULE IT SITS UNDER. The built-in behavioural-AC gap

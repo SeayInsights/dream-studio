@@ -6,11 +6,9 @@
 
 ## What Dream Studio Is
 
-**Dream Studio records an AI agent's work against a local authority.** Source edits are
-observed even when no work order claims them; the source-edit hook does not deny the edit.
-Task completion, defect close checks, and independent review have separate gates. Adapter
-config drift is detected against authority. [`ds prove`](#prove-it) exercises four specific
-claims against a throwaway project; it does not prove that every source edit is blocked.
+**Dream Studio records an AI agent's work against a local authority.** Task completion, defect
+close checks, and independent review have separate gates. [`ds prove`](#prove-it) exercises two
+specific claims against a throwaway project; it does not prove that every source edit is blocked.
 
 That accountability is the point; the orchestration is how it is delivered. Underneath, Dream
 Studio is a **local-first AI orchestration** platform that runs three layers in concert:
@@ -28,18 +26,8 @@ and holds execution to them.
 
 ## What it refuses to do
 
-Four refusals, each enforced by code you can read and reproduced live by [`ds prove`](#prove-it):
+Two refusals, each enforced by code you can read and reproduced live by [`ds prove`](#prove-it):
 
-- **Writing `.planning/` state to disk.** Working notes, specs, plans and reports live in the
-  files.db docstore, never on disk; a disk write is **denied**, with the exact
-  `ds files write` remediation.
-  Enforced by [`runtime/hooks/meta/on-edit-enforce.py`](runtime/hooks/meta/on-edit-enforce.py).
-  (Editing product source without an `in_progress` work order is **recorded, not blocked** —
-  demanding permission for a thing whose purpose is a record produced eleven blocks on
-  directed work and taught the escape hatch, so it observes instead.)
-- **Ending a session with unrecorded work.** A session that edited product source but recorded
-  no authority write (a completed task or closed work order) is **blocked from stopping** until
-  it does. Enforced by [`runtime/hooks/meta/on-stop-enforce.py`](runtime/hooks/meta/on-stop-enforce.py).
 - **Closing a defect whose symptom still reproduces.** A work order with an `originating_symptom`
   cannot close while that SQL check still fails — and closes once it passes.
   Enforced by [`core/work_orders/close_gates.py`](core/work_orders/close_gates.py).
@@ -48,15 +36,9 @@ Four refusals, each enforced by code you can read and reproduced live by [`ds pr
   a grader cannot be steered by the agent's own account of what it did.
   Enforced by [`core/work_orders/verify_main.py`](core/work_orders/verify_main.py).
 
-Every refusal fails **open**, never closed: a broken authority DB disables enforcement rather
-than blocking edits, and `DS_ENFORCE=0` is a total escape hatch. Enforcement is also
-**graduated** — run `DS_ENFORCE_TIER=observe` to record what *would* have been blocked without
-blocking it, review it with `ds enforce report`, then escalate observe → warn → enforce (see
-[docs/HOOK_RUNTIME.md](docs/HOOK_RUNTIME.md)).
-
 ## Prove it
 
-`ds prove` stands up a disposable scratch project + authority DB, runs the four refusals
+`ds prove` stands up a disposable scratch project + authority DB, runs the two refusals
 against it, prints the **real** runtime output (not a rendering of one), tears the scratch
 down, and exits non-zero if any claim fails — so it doubles as a CI gate. It never touches
 your live `~/.dream-studio/state/studio.db`. A representative run:
@@ -66,29 +48,17 @@ ds prove — Dream Studio substrate enforcement demonstration
 Scratch project + authority DB: /tmp/ds-prove-XXXXXXXX (torn down)
 The operator's live ~/.dream-studio/state/studio.db is never touched.
 
-CLAIM 1 — a zero-disk .planning write is denied
-  {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-   "permissionDecisionReason": "[dream-studio] Zero-disk .planning: working notes, specs,
-   plans, and reports are authored in the files.db docstore, never on disk. Use:\n
-   py -m interfaces.cli.ds files write \"<name>\" --category planning ..."}}
-  → PASS
-
-CLAIM 2 — a defect cannot close while its symptom reproduces
+CLAIM 1 — a defect cannot close while its symptom reproduces
   with symptom reproducing → close BLOCKED: originating_symptom: SQL-CHECK still failing
     after satisfying the symptom → close ok=True
   → PASS
 
-CLAIM 3 — graders are blind to the claimed task list
+CLAIM 2 — graders are blind to the claimed task list
   task list in completion prompt: True; in correctness: False; in quality: False
     diff present in all three: True
   → PASS
 
-CLAIM 4 — adapter configs regenerate from authority and drift is detected
-  authority hash 5b83eee713eb… == fresh projection: True
-    after out-of-band edit, hash 505d21448244… != authority: True
-  → PASS
-
-RESULT: 4/4 claims passed
+RESULT: 2/2 claims passed
 ```
 
 `tests/integration/test_readme_prove_transcript.py` fails if this pasted transcript drifts
@@ -330,7 +300,7 @@ If you previously installed the retired Dream Studio plugin, also remove it in C
 ## CLI Reference
 
 The full `ds` command surface — project, work order, milestone, design brief, skill, spool,
-integrate, memory, verification/enforcement (`ds prove`, `ds grader`, `ds enforce`), and
+integrate, memory, verification/enforcement (`ds prove`, `ds grader`), and
 health checks — lives in **[docs/CLI.md](docs/CLI.md)**.
 
 ---

@@ -365,19 +365,6 @@ def test_the_scan_leaves_a_few_names_and_prose_alone(innocent):
     assert second_list_lines(innocent) == []
 
 
-def test_a_list_planted_in_the_generator_is_caught():
-    """integrations/compiler/agents_md.py used to be exempt wholesale, so a second list planted
-    anywhere in it passed. It is scanned like every other file: clean as it stands, and the
-    same file with a copy added beside the table generator fails."""
-    from pathlib import Path
-
-    repo = Path(__file__).resolve().parents[2]
-    source = (repo / "integrations/compiler/agents_md.py").read_text(encoding="utf-8")
-    assert second_list_lines(source) == []
-    assert second_list_lines(source + f"\n_SNEAKY = [{_SINGLE}]\n")
-    assert second_list_lines(source + "\n_SNEAKY = " + repr(" ".join(BUILTIN_TYPES)) + ".split()\n")
-
-
 def test_the_declared_types_are_what_the_help_text_promises():
     """`--type` help says "One of the declared work-order types". The parser's choices are
     now exactly those types, so the sentence is true rather than aspirational. Reads the

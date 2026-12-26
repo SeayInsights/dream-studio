@@ -162,7 +162,7 @@ def test_no_tool_exposes_an_authority_selecting_argument(tool):
 
 
 def test_the_registry_is_not_empty_and_names_are_unique():
-    assert len(TOOLS) >= 20
+    assert len(TOOLS) >= 15
     assert len({t.name for t in TOOLS}) == len(TOOLS)
 
 

@@ -2093,21 +2093,21 @@ def test_git_unavailable_reports_a_reason_rather_than_claiming_clean(db, tmp_pat
     assert reason == "git not installed", "an unreadable tree must not read as a clean one"
 
 
-def test_the_boundary_rule_is_the_enforcement_lib_s(db, tmp_path):
-    """One boundary rule, one implementation. Two would let the on-edit hook and
+def test_the_boundary_rule_is_the_one_boundary_module_s(db, tmp_path):
+    """One boundary rule, one implementation. Two would let admission and
     verify disagree about what a WO owns."""
     from core.work_orders import delivery_boundary as mod
 
     src = Path(mod.__file__).read_text(encoding="utf-8")
-    assert "from runtime.lib.enforcement import boundary_globs" in src
-    assert "from runtime.lib.enforcement import path_in_boundary" in src
+    assert "from .boundary import boundary_globs" in src
+    assert "from .boundary import path_in_boundary" in src
 
 
-def test_attribution_fails_closed_where_enforcement_fails_open(db, tmp_path):
+def test_attribution_fails_closed_where_path_in_boundary_fails_open(db, tmp_path):
     """The same predicate needs opposite defaults on either side of the boundary.
 
-    runtime.lib.enforcement.path_in_boundary returns True for a path it cannot
-    resolve — correct for the on-edit hook, whose job is to avoid BLOCKING an edit
+    core.work_orders.boundary.path_in_boundary returns True for a path it cannot
+    resolve — correct for an advisory check, whose job is to avoid BLOCKING what
     it cannot classify. For attribution that default is inverted: a path we cannot
     place must not be CLAIMED as this WO's delivery, or an unresolvable path
     silently certifies a WO with work it never did.
@@ -2115,7 +2115,7 @@ def test_attribution_fails_closed_where_enforcement_fails_open(db, tmp_path):
     Documented here because inheriting the wrong default is invisible: the reused
     helper would simply return more matches, and nothing would look broken.
     """
-    from runtime.lib.enforcement import boundary_globs, path_in_boundary
+    from core.work_orders.boundary import boundary_globs, path_in_boundary
 
     globs = boundary_globs("Module boundary: mine/.")
     assert globs == ["mine/"]

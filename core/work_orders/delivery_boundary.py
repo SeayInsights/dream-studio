@@ -426,7 +426,7 @@ def _module_boundary_globs(work_order_id: str, db_path: Path | None) -> list[str
     try:
         import sqlite3
 
-        from runtime.lib.enforcement import boundary_globs
+        from .boundary import boundary_globs
 
         conn = sqlite3.connect(str(db_path)) if db_path else None
         if conn is None:
@@ -509,16 +509,16 @@ def working_tree_changes(
         )
 
     # FAIL-OPEN vs FAIL-CLOSED: the same predicate needs opposite defaults here.
-    # runtime.lib.enforcement.path_in_boundary returns True for a path it cannot
-    # resolve relative to the project root — correct for the on-edit hook, whose
-    # job is to avoid BLOCKING an edit it cannot classify. For attribution the
+    # path_in_boundary returns True for a path it cannot
+    # resolve relative to the project root — correct for an advisory check, whose
+    # job is to avoid BLOCKING what it cannot classify. For attribution the
     # safe default is inverted: a path we cannot place must not be CLAIMED as this
     # WO's delivery, or an unresolvable path silently certifies a WO with work it
     # never did. So paths are resolved against repo_root first (git reports them
     # repo-relative), and anything still unplaceable is dropped and counted rather
     # than inherited as a match.
     try:
-        from runtime.lib.enforcement import path_in_boundary
+        from .boundary import path_in_boundary
 
         scoped: list[str] = []
         unplaceable = 0

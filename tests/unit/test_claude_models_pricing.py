@@ -194,11 +194,7 @@ def test_normalizer_leaves_undated_ids_alone():
 
 
 def test_no_consumer_defines_its_own_rate_table():
-    consumers = (
-        "projections/core/cost_analysis.py",
-        "projections/api/queries/token_attribution.py",
-        "interfaces/cli/efficiency_analytics.py",
-    )
+    consumers = ("projections/core/cost_analysis.py",)
     for rel in consumers:
         src = (REPO_ROOT / rel).read_text(encoding="utf-8")
         assert (
@@ -208,28 +204,6 @@ def test_no_consumer_defines_its_own_rate_table():
             f"{rel} must not define a private MODEL_PRICING table — a second "
             "table drifts from canon, which is how the opus-4-8 miss happened"
         )
-
-
-def test_a_consumer_prices_a_current_model_end_to_end():
-    """Exercise a real consumer, not just the table."""
-    from interfaces.cli.efficiency_analytics import compute_cost_analysis
-
-    result = compute_cost_analysis(
-        [
-            {
-                "session_id": "s-1",
-                "primary_model": "claude-opus-5",
-                "prompt_tokens": 1_000_000,
-                "completion_tokens": 1_000_000,
-                "date": "2026-09-17",
-            }
-        ],
-        total_tasks=0,
-    )
-    assert result["total_cost_usd"] == 30.0, (
-        f"efficiency_analytics must price opus-5 through the shared table, "
-        f"got {result['total_cost_usd']}"
-    )
 
 
 # Small helper so the ERROR-level assertion reads cleanly above.

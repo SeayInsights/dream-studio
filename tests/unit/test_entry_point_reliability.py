@@ -5,13 +5,10 @@ Covers:
 2. install.ps1 includes Python version and repo-root validation
 3. install.sh includes Python version and repo-root validation
 4. setup --help and --check are read-only
-5. dashboard --help and --check are read-only
-6. Dashboard check paths work via shims
-7. launch-dashboard and launch-dashboard.cmd remain aligned
 8. hooks/run.cmd includes %PLUGIN_ROOT% in PYTHONPATH
 9. hooks/run.sh includes PLUGIN_ROOT in PYTHONPATH (parity reference)
 10. statusline-command.sh no longer depends only on Windows py
-11. Makefile has setup-check and dashboard-check targets
+11. Makefile has a setup-check target
 """
 
 from __future__ import annotations
@@ -37,14 +34,10 @@ class TestEntryPointPathsExist:
         "install.ps1",
         "install.sh",
         "interfaces/cli/setup.py",
-        "interfaces/cli/ds_dashboard.py",
         "scripts/setup.py",
-        "scripts/ds_dashboard.py",
         "hooks/run.cmd",
         "hooks/run.sh",
         "interfaces/cli/statusline-command.sh",
-        "launch-dashboard",
-        "launch-dashboard.cmd",
         "Makefile",
     ]
 
@@ -163,95 +156,10 @@ class TestSetupReadOnly:
 # ── 5. dashboard --help and --check are read-only ──────────────────────────
 
 
-class TestDashboardReadOnly:
-
-    def test_canonical_dashboard_help(self):
-        result = subprocess.run(
-            [sys.executable, str(REPO_ROOT / "interfaces" / "cli" / "ds_dashboard.py"), "--help"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-            cwd=str(REPO_ROOT),
-        )
-        assert result.returncode == 0
-
-    def test_canonical_dashboard_check(self):
-        result = subprocess.run(
-            [sys.executable, str(REPO_ROOT / "interfaces" / "cli" / "ds_dashboard.py"), "--check"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-            cwd=str(REPO_ROOT),
-        )
-        assert "Preflight check" in result.stdout
-
-    def test_check_does_not_mutate(self):
-        """--check must not start a server or open a browser."""
-        result = subprocess.run(
-            [sys.executable, str(REPO_ROOT / "interfaces" / "cli" / "ds_dashboard.py"), "--check"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-            cwd=str(REPO_ROOT),
-        )
-        assert "Starting analytics server" not in result.stdout
-        assert "Opening" not in result.stdout
-
-
 # ── 6. Dashboard check paths via shims ─────────────────────────────────────
 
 
-class TestDashboardShimCheck:
-
-    def test_shim_dashboard_help(self):
-        result = subprocess.run(
-            [sys.executable, str(REPO_ROOT / "scripts" / "ds_dashboard.py"), "--help"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-            cwd=str(REPO_ROOT),
-        )
-        assert result.returncode == 0
-
-    def test_shim_dashboard_check(self):
-        result = subprocess.run(
-            [sys.executable, str(REPO_ROOT / "scripts" / "ds_dashboard.py"), "--check"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=30,
-            cwd=str(REPO_ROOT),
-        )
-        assert "Preflight check" in result.stdout
-
-
 # ── 7. launch-dashboard and launch-dashboard.cmd alignment ─────────────────
-
-
-class TestLaunchDashboardAlignment:
-
-    def test_both_use_canonical_bootstrap(self):
-        bash = (REPO_ROOT / "launch-dashboard").read_text(encoding="utf-8")
-        cmd = (REPO_ROOT / "launch-dashboard.cmd").read_text(encoding="utf-8")
-        assert "ds_dashboard" in bash
-        assert "ds_dashboard" in cmd
-
-    def test_bash_delegates_to_cli(self):
-        source = (REPO_ROOT / "launch-dashboard").read_text(encoding="utf-8")
-        assert "interfaces/cli/ds_dashboard.py" in source
-
-    def test_cmd_delegates_to_cli(self):
-        source = (REPO_ROOT / "launch-dashboard.cmd").read_text(encoding="utf-8")
-        assert "interfaces\\cli\\ds_dashboard.py" in source
 
 
 # ── 8. hooks/run.cmd includes PLUGIN_ROOT in PYTHONPATH ────────────────────
@@ -342,22 +250,12 @@ class TestMakefileTargets:
     def test_setup_check_target_exists(self):
         assert "setup-check:" in self.source
 
-    def test_dashboard_check_target_exists(self):
-        assert "dashboard-check:" in self.source
-
     def test_setup_check_calls_canonical(self):
         idx = self.source.index("setup-check:")
         block = self.source[idx : idx + 200]
         assert "--check" in block
         assert "setup.py" in block
 
-    def test_dashboard_check_calls_canonical(self):
-        idx = self.source.index("dashboard-check:")
-        block = self.source[idx : idx + 200]
-        assert "--check" in block
-        assert "ds_dashboard.py" in block
-
     def test_targets_in_phony(self):
         phony_line = [l for l in self.source.splitlines() if ".PHONY:" in l][0]
         assert "setup-check" in phony_line
-        assert "dashboard-check" in phony_line

@@ -1,4 +1,4 @@
-"""WO-PROVE-HARNESS: `ds prove` demonstrates the four substrate guarantees against a
+"""WO-PROVE-HARNESS: `ds prove` demonstrates the substrate guarantees against a
 disposable scratch project, and — the hard constraint — never touches the operator's live
 authority DB.
 """
@@ -12,16 +12,14 @@ import pathlib
 from interfaces.cli.commands.prove import prove_main
 
 
-def test_prove_all_four_claims_pass(capsys):
+def test_prove_all_claims_pass(capsys):
     rc = prove_main(as_json=True)
     data = json.loads(capsys.readouterr().out)
     assert data["ok"] is True, data
-    assert len(data["claims"]) == 4
+    assert len(data["claims"]) == 2
     titles = [c["title"] for c in data["claims"]]
-    assert any("denied" in t for t in titles)
     assert any("symptom" in t for t in titles)
     assert any("blind" in t for t in titles)
-    assert any("drift" in t for t in titles)
     for claim in data["claims"]:
         assert claim["passed"] is True, f"claim {claim['claim']} failed: {claim['evidence']}"
     assert rc == 0
