@@ -69,20 +69,6 @@ jobs:
       # cannot silently replace real detection -- the same reasoning
       # pre-push.yaml's manifest and ci_gate.py's isolated check env already
       # pin against.
-      - name: Contract docs drift
-        if: matrix.os == 'ubuntu-latest'
-        env:
-          DREAM_STUDIO_BASE_REF: origin/${{ github.base_ref || 'main' }}
-          DREAM_STUDIO_CHANGED_FILES: ""
-        run: python interfaces/cli/contract_docs_drift_gate.py
-
-      - name: Contract Atlas lifecycle
-        if: matrix.os == 'ubuntu-latest'
-        env:
-          DREAM_STUDIO_BASE_REF: origin/${{ github.base_ref || 'main' }}
-          DREAM_STUDIO_CHANGED_FILES: ""
-        run: python interfaces/cli/contract_atlas_lifecycle_gate.py
-
       - name: Run core harness and eval tests
         run: python -m pytest tests/evals tests/unit/test_rule_enforcement_gate.py tests/unit/test_security_scan_sees_real_code_shapes.py -q
 

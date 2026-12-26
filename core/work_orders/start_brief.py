@@ -109,9 +109,20 @@ def read_work_order_brief(
         # statement of it.
         wo_id, title, wo_status, wo_type, milestone_id, project_id, description = wo_row
 
-        from runtime.lib.enforcement import boundary_globs
+        import re
 
-        module_boundary = boundary_globs(description or "")
+        def _boundary_globs(desc: str) -> list[str]:
+            match = re.search(r"Module boundary:\s*([^.\n]+(?:\.[a-z]+[^.\n]*)*)", desc or "")
+            if not match:
+                return []
+            parts = [p.strip().rstrip(".").strip() for p in match.group(1).split(",")]
+            return [
+                p
+                for p in parts
+                if p and ("/" in p or "." in p or bool(re.match(r"^[a-zA-Z0-9_-]+$", p)))
+            ]
+
+        module_boundary = _boundary_globs(description or "")
 
         if not wo_type:
             return {"ok": False, "error": "Work order has no type assigned"}

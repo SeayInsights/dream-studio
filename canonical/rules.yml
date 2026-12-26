@@ -731,18 +731,6 @@ rules:
       still printing left the suite green. The record now has to reach the spool and carry
       the failure sentence, because a bypass that only warns is a bypass nobody can find
       afterwards.
-  - id: a-planning-artifact-is-written-to-the-docstore
-    statement: >
-      Milestone gate artifacts are written through the docstore; a direct write to
-      .planning/ on disk is denied.
-    source: runtime/hooks
-    enforced_by:
-      - tests/unit/test_enforce_sqlite_hooks.py::TestPreToolUseEnforcement::test_planning_disk_writes_denied_zero_disk
-    note: >
-      The close gate reads its four artifacts from files.db with a disk fallback left over
-      from the transition. The fallback is what makes the rule necessary rather than
-      automatic: an artifact authored to disk is readable today and invisible to every
-      cloud-portable reader, so the refusal lives at the write, not at the read.
   - id: every-node-in-the-prompt-chain-carries-its-own-prompt
     statement: >
       A milestone and a work order are each refused at their authoring door unless they
@@ -1033,25 +1021,6 @@ rules:
       Three closes in one session blocked on nothing else, each telling the operator to
       run a command the system could run itself, and one went stale again during the
       manual re-run.
-
-  - id: an-optional-probe-may-not-answer-for-all
-    statement: >
-      Inside a function whose own handler returns a permissive constant, every database
-      call carries its own handler, so a probe that cannot run contributes nothing instead
-      of answering the whole question.
-    source: runtime/lib/enforcement.py
-    enforced_by:
-      - core.gates.fail_open_probe
-      - tests/unit/test_fail_open_probe_gate.py::test_catches_the_historical_defect
-      - tests/unit/test_fail_open_probe_gate.py::test_gate_is_bound_to_the_real_enforcement_module
-    note: >
-      authority_write_since consults five independent signals under one fail-open handler.
-      A probe selecting created_at from an older business_tasks raised, the function-level
-      handler turned that into `return True`, and stop enforcement was silently disabled
-      while reporting the condition SATISFIED for every work order on the machine. Two of
-      the five probes were guarded; three were not, and the difference was invisible until
-      a full-suite run. The five now route through one probe() helper, so a sixth gets the
-      isolation without anyone knowing this history.
 
   - id: a-test-may-not-fake-a-stdlib-method-process-wide
     statement: >

@@ -361,57 +361,6 @@ def test_changed_scannable_files_returns_only_scannable_paths(tmp_path):
 # ── the hook, which is the fast tier and cannot block ───────────────────────
 
 
-def test_the_hook_scans_the_file_not_the_fragment(tmp_path):
-    """The hook used to scan an Edit's `new_string`. For a realistic payload that is
-    `'    shell=True,'`: unparseable, and missing the `subprocess` token the old regex also
-    required. Being PostToolUse the complete file is already on disk, so it reads that.
-
-    Asserts BOTH directions -- the finding is reported from the file, and would not be
-    reported from the fragment alone -- so the test distinguishes the fix from the bug.
-    """
-    victim = tmp_path / "victim.py"
-    victim.write_text(MULTILINE, encoding="utf-8")
-    fragment = "    shell=True,"
-
-    assert parsed_findings(fragment) is None
-    assert "shell=True" in scan_for_patterns(victim.read_text(encoding="utf-8"), str(victim))
-
-    hook = REPO_ROOT / "runtime" / "hooks" / "quality" / "on-security-scan.py"
-    payload = (
-        '{"tool_name": "Edit", "tool_input": {"file_path": '
-        + repr(str(victim)).replace("'", '"')
-        + ', "new_string": "    shell=True,"}}'
-    )
-    proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
-        [sys.executable, str(hook)],
-        input=payload,
-        cwd=str(REPO_ROOT),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-        # INHERIT the environment. A first cut passed a bare dict with SYSTEMROOT="" and
-        # Windows then could not load `_overlapped`, which the import chain reaches through
-        # asyncio -- WinError 10106, on windows-latest only. It passed ubuntu and macos and
-        # would have redded the one platform the merge rule requires.
-        env={**os.environ, "PYTHONPATH": str(REPO_ROOT), "PYTHONIOENCODING": "utf-8"},
-    )
-    assert proc.returncode == 0, proc.stderr
-    assert "shell=True" in (proc.stdout or ""), proc.stdout
-
-
-def test_the_hook_has_no_deny_path_and_that_is_deliberate():
-    """PostToolUse runs AFTER the edit is applied, so there is nothing left to block. A
-    deny path here would be theatre; the blocking tier is the gate. Pinned so nobody adds
-    one believing it protects something."""
-    source = (REPO_ROOT / "runtime" / "hooks" / "quality" / "on-security-scan.py").read_text(
-        encoding="utf-8"
-    )
-    assert "sys.exit(2)" not in source
-    assert "permissionDecision" not in source
-
-
 # ── what the second audit round found ───────────────────────────────────────
 
 

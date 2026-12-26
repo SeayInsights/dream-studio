@@ -21,26 +21,11 @@ from core.shared_intelligence.adapter_staleness import (
     adapter_staleness_report,
     validate_adapter_staleness_report,
 )
-from core.shared_intelligence.capability_routing import (
-    recommend_capability_route,
-)
-from core.shared_intelligence.capability_center import (
-    capability_center_summary,
-    validate_capability_center_summary,
-)
 from core.shared_intelligence.context_packets import (
     generate_shared_context_packet,
     shared_context_packet_policy,
 )
-from core.shared_intelligence.dashboard_views import (
-    learning_hardening_dashboard_view,
-    validate_learning_hardening_dashboard_view,
-)
 from core.shared_intelligence.feedback_loop import cross_model_learning_feedback
-from core.shared_intelligence.github_repo_intake import (
-    github_repo_intake_workflow,
-    validate_github_repo_intake_workflow,
-)
 from core.shared_intelligence.hardening_loop import (
     validate_hardening_loop_report,
 )
@@ -85,16 +70,9 @@ __all__ = [
     "build_adapter_context_packet",
     "record_adapter_authority_profile",
     "require_shared_intelligence_tables",
-    "recommend_capability_route",
-    "capability_center_summary",
-    "validate_capability_center_summary",
     "generate_shared_context_packet",
     "shared_context_packet_policy",
-    "learning_hardening_dashboard_view",
-    "validate_learning_hardening_dashboard_view",
     "cross_model_learning_feedback",
-    "github_repo_intake_workflow",
-    "validate_github_repo_intake_workflow",
     "adapter_alignment_summary",
     "adapter_projection_policy",
     "default_adapter_authority_profiles",
