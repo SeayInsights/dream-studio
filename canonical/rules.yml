@@ -1034,18 +1034,6 @@ rules:
       run a command the system could run itself, and one went stale again during the
       manual re-run.
 
-  - id: a-patch-target-is-a-real-dependency
-    statement: >
-      A mock.patch target names a real dependency even though it is written as a string,
-      so comment-and-string de-noising must not erase it.
-    source: core/gates/hanging_detectors.py
-    enforced_by:
-      - tests/integration/test_session_regressions.py::test_347_353_354_would_have_been_blocked
-    note: >
-      _code_only blanked string contents to stop prose raising false positives and
-      silently removed exactly the reference the changed-signature detector exists to
-      find. The comment above it still claimed patch targets were caught.
-
   - id: an-optional-probe-may-not-answer-for-all
     statement: >
       Inside a function whose own handler returns a permissive constant, every database
