@@ -20,7 +20,6 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from interfaces.cli import (
     check_migrations,
-    ds_dashboard,
     runtime_preflight,
 )  # noqa: E402
 
@@ -108,39 +107,6 @@ def test_setup_check_json_reports_readiness_without_mutating_db(tmp_path):
     assert _fingerprint(db_path) == before
 
 
-def test_dashboard_check_blocks_newer_than_code_with_recovery_guidance(tmp_path):
-    latest = runtime_preflight._latest_migration_version(REPO_ROOT)
-    fake_home = tmp_path / "home"
-    db_path = _schema_db(fake_home, latest + 2)
-    before = _fingerprint(db_path)
-
-    result = _run_cli("interfaces/cli/ds_dashboard.py", "--check", home=fake_home)
-
-    assert result.returncode == 1
-    assert "Schema compatibility: blocked_newer_than_code" in result.stdout
-    assert "[FAIL] Runtime DB readiness blocked: blocked_newer_than_code" in result.stdout
-    assert "python interfaces/cli/runtime_preflight.py --json" in result.stdout
-    assert "python interfaces/cli/runtime_recovery.py --dry-run --json" in result.stdout
-    assert "Starting analytics server" not in result.stdout
-    assert _fingerprint(db_path) == before
-
-
-def test_dashboard_bootstrap_blocks_before_connect_on_newer_than_code(tmp_path, monkeypatch):
-    latest = runtime_preflight._latest_migration_version(REPO_ROOT)
-    fake_home = tmp_path / "home"
-    _schema_db(fake_home, latest + 2)
-    monkeypatch.setenv("HOME", str(fake_home))
-    monkeypatch.setenv("USERPROFILE", str(fake_home))
-    for name in ("DREAM_STUDIO_HOME", "DS_DREAM_STUDIO_HOME", "DS_HOME"):
-        monkeypatch.delenv(name, raising=False)
-
-    with patch(
-        "core.event_store.studio_db._connect", side_effect=AssertionError("_connect called")
-    ):
-        with pytest.raises(RuntimeError, match="newer than this checkout"):
-            ds_dashboard.bootstrap_db()
-
-
 def test_check_migrations_blocks_before_connect_on_newer_than_code(tmp_path, monkeypatch, capsys):
     latest = runtime_preflight._latest_migration_version(REPO_ROOT)
     fake_home = tmp_path / "home"
@@ -168,7 +134,6 @@ def test_native_readiness_checks_do_not_mutate_newer_than_code_db(tmp_path):
 
     commands = [
         ("interfaces/cli/setup.py", ["--check"], 0),
-        ("interfaces/cli/ds_dashboard.py", ["--check"], 1),
         ("interfaces/cli/check_migrations.py", [], 1),
     ]
     for script, args, expected_code in commands:

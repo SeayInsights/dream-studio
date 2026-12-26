@@ -41,7 +41,7 @@ if str(PLUGIN_ROOT) not in sys.path:
     sys.path.insert(0, str(PLUGIN_ROOT))
 sys.path.insert(0, str(PLUGIN_ROOT / "hooks"))
 
-from control.execution.dispatch_tracking import run_handlers  # noqa: E402
+from runtime.dispatch.tracking import run_handlers  # noqa: E402
 from core.config import paths  # noqa: E402
 
 HANDLERS = [

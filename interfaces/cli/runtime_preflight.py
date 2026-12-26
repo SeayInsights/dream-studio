@@ -521,7 +521,6 @@ def run_preflight(config: PreflightConfig | None = None) -> dict[str, Any]:
         _check_db_health(config),
         _check_fresh_replay(config),
         _check_hooks(config),
-        _check_dashboard(config),
         _check_backup(config),
         _check_cloud_backup(config),
     ]

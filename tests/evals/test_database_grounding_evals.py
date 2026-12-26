@@ -249,7 +249,7 @@ def test_attribution_coverage_query_shape(tmp_path: Path, monkeypatch) -> None:
     attr_db = _migrated_db(tmp_path / "attr_test.db")
     _seed_token_events(attr_db)
 
-    import projections.api.queries.token_attribution as ta_module
+    import core.telemetry.token_attribution as ta_module
 
     def _fake_get_connection():
         conn = sqlite3.connect(str(attr_db))
@@ -278,7 +278,7 @@ def test_orphan_events_query_shape(tmp_path: Path, monkeypatch) -> None:
     attr_db = _migrated_db(tmp_path / "orphan_test.db")
     _seed_token_events(attr_db)
 
-    import projections.api.queries.token_attribution as ta_module
+    import core.telemetry.token_attribution as ta_module
 
     def _fake_get_connection():
         conn = sqlite3.connect(str(attr_db))

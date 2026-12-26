@@ -299,7 +299,7 @@ def log_hook_execution(
 
     on-edit-enforce (PreToolUse) and on-stop-enforce (Stop) are wired straight into
     hooks.json rather than through the dispatcher, so — unlike the dispatched hooks,
-    which control.execution.dispatch_tracking logs uniformly — their execution was
+    which runtime.dispatch.tracking logs uniformly — their execution was
     never recorded and the DuckDB hook_executions view under-counted the two
     safety-critical hooks (WO-HOOK-ENFORCE-EXEC-STATS).
 

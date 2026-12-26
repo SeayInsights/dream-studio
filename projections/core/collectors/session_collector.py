@@ -10,7 +10,7 @@ the window while SQLite does (events not yet harvested).
 import sqlite3
 from datetime import datetime, timedelta
 from typing import Any
-from projections.api.routes.sqlite_schema import (
+from projections.core.sqlite_schema import (
     has_columns,
     object_exists,
     source_status,

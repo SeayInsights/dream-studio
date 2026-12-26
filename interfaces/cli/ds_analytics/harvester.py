@@ -117,7 +117,7 @@ def harvest_unfinished_handlers(min_age_s: float = 120.0, now: float | None = No
     import json
     import time
 
-    from control.execution.dispatch_helpers import inflight_dir
+    from runtime.dispatch.tracking import inflight_dir
 
     now = time.time() if now is None else now
     found: list[dict] = []
