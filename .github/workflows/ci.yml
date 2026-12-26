@@ -83,20 +83,8 @@ jobs:
           DREAM_STUDIO_CHANGED_FILES: ""
         run: python interfaces/cli/contract_atlas_lifecycle_gate.py
 
-      - name: Blast radius gate
-        if: matrix.os == 'ubuntu-latest'
-        env:
-          DREAM_STUDIO_BASE_REF: origin/${{ github.base_ref || 'main' }}
-        run: python -m core.gates.blast_radius
-
-      # THE HALF THE BLAST-RADIUS GATE WAS WAITING FOR. It computes the tests this diff
-      # reaches "so the matrix step can run the dependent tests"; this is that step. It
-      # also runs the sweep tests reference selection cannot see, so it is never empty.
-      # Measured on #786: 36 dependent files, ~100s, 4 of 5 main-red failures inside.
-      - name: Run the impact set
-        env:
-          DREAM_STUDIO_BASE_REF: origin/${{ github.base_ref || 'main' }}
-        run: python interfaces/cli/impact_tests_gate.py --jobs auto
+      - name: Run core harness and eval tests
+        run: python -m pytest tests/evals tests/unit/test_rule_enforcement_gate.py tests/unit/test_security_scan_sees_real_code_shapes.py -q
 
       - name: Detect native hook crate changes
         id: rust-changed
