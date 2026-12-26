@@ -53,7 +53,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from control.analysis.security_patterns import findings_with_lines, should_scan
+from core.gates.security_patterns import findings_with_lines, should_scan
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

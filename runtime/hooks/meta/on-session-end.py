@@ -181,7 +181,7 @@ def _note(message: str) -> None:
 def _record_run(session_ids: list[str], pattern: bool, started: float, error: str | None) -> None:
     """The worker's cost, in the same timing log every other handler reports to, so it
     shows up in `ds analytics` instead of nowhere. A failure also goes to diagnostics."""
-    from control.execution.dispatch_helpers import write_timing
+    from runtime.dispatch.tracking import write_timing
 
     elapsed_ms = (time.monotonic() - started) * 1000
     write_timing(_state(), "SessionAnalysis", "run_session_end_analyzers", elapsed_ms)

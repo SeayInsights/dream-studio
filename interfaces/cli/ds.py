@@ -99,20 +99,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_spool_subcommand(subcommands)
 
-    # workflow subcommand group (Slice 9b)
-    from interfaces.cli.ds_workflow import add_workflow_subcommand
-
-    add_workflow_subcommand(subcommands)
-
     # learn subcommand group (Phase 19.3)
     from interfaces.cli.ds_learn import add_learn_subcommand
 
     add_learn_subcommand(subcommands)
-
-    # memory subcommand group (Slice 5d)
-    from interfaces.cli.ds_memory import add_memory_subcommand
-
-    add_memory_subcommand(subcommands)
 
     # files subcommand group (WO-TS5)
     from interfaces.cli.ds_files import add_files_subcommand
@@ -231,7 +221,6 @@ _AUTHORITY_COMMANDS = frozenset(
         "design-brief",
         "escalation",
         "learn",
-        "memory",
         "migrate",
         "milestone",
         "prd",
@@ -303,20 +292,10 @@ def _run(parser, args, source_root: Path, home: Path | None) -> int:
             return system.dispatch(args, source_root=source_root, dream_studio_home=home)
 
         # Commands delegated to the legacy add_*_subcommand modules
-        if args.command == "memory":
-            if hasattr(args, "func"):
-                return args.func(args)
-            print("Usage: ds memory <subcommand>", file=sys.stderr)
-            return 1
         if args.command == "spool":
             if hasattr(args, "func"):
                 return args.func(args)
             print("Usage: ds spool <subcommand>", file=sys.stderr)
-            return 1
-        if args.command == "workflow":
-            if hasattr(args, "func"):
-                return args.func(args)
-            print("Usage: ds workflow <subcommand>", file=sys.stderr)
             return 1
         if args.command == "learn":
             if hasattr(args, "func"):

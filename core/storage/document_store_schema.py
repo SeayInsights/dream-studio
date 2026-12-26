@@ -15,12 +15,11 @@ import sqlite3
 from contextlib import contextmanager
 
 from core.files.store import connect_files, ensure_files_schema
-from core.ontology.lifecycles import DocumentLifecycle, to_db_value
 
 logger = logging.getLogger("core.storage.document_store")
 
-_ACTIVE = to_db_value(DocumentLifecycle.ACTIVE)
-_ARCHIVED = to_db_value(DocumentLifecycle.ARCHIVED)
+_ACTIVE = "active"
+_ARCHIVED = "archived"
 
 # ---------------------------------------------------------------------------
 # DDL for ds_documents in files.db

@@ -101,7 +101,6 @@ source = [
     "projections",
     "emitters",
     "canonical",
-    "control",
 ]
 omit = [
     # omit: example/template files, not production logic

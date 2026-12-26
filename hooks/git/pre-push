@@ -23,5 +23,5 @@ else
 fi
 
 # Declare this launcher so a gate that records a bypass can say it ran from the hook.
-DREAM_STUDIO_GATE_INVOCATION=pre_push_hook "$PY" -m interfaces.cli.ds workflow run pre-push --non-interactive
+DREAM_STUDIO_GATE_INVOCATION=pre_push_hook "$PY" -m core.gates.pre_push
 exit $?

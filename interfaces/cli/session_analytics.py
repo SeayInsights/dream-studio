@@ -28,7 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hooks"))
 try:
-    from control.session.parser import scan_sessions, extract_blockers
+    from interfaces.cli.session_parser import scan_sessions, extract_blockers
 except ImportError as exc:
     print(f"[session_analytics] ERROR: cannot import session_parser: {exc}", file=sys.stderr)
     sys.exit(1)

@@ -20,7 +20,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from core.config import paths
 from core.config import state
-from control.research.memory import MemorySearch
+from interfaces.cli.pulse_memory_search import MemorySearch
 from core.utils.time import utcnow
 
 GITHUB_TOKEN = os.environ.get("GITHUB_PERSONAL_ACCESS_TOKEN", "")

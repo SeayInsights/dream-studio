@@ -18,11 +18,6 @@ from interfaces.cli.commands.system_analytics import (
     dispatch_analytics,
     register_analytics,
 )
-from interfaces.cli.commands.system_dashboard import (
-    DASHBOARD_COMMANDS,
-    dispatch_dashboard,
-    register_dashboard,
-)
 from interfaces.cli.commands.system_health import (
     HEALTH_COMMANDS,
     dispatch_health,
@@ -39,13 +34,12 @@ from interfaces.cli.commands.system_lifecycle import (
 # ---------------------------------------------------------------------------
 
 #: Commands handled by this module (union of the four group command sets).
-SYSTEM_COMMANDS = HEALTH_COMMANDS | DASHBOARD_COMMANDS | ANALYTICS_COMMANDS | LIFECYCLE_COMMANDS
+SYSTEM_COMMANDS = HEALTH_COMMANDS | ANALYTICS_COMMANDS | LIFECYCLE_COMMANDS
 
 
 def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     """Attach all flat/system subparsers to *subcommands*."""
     register_health(subcommands)
-    register_dashboard(subcommands)
     register_analytics(subcommands)
     register_lifecycle(subcommands)
 
@@ -64,11 +58,6 @@ def dispatch(
     """Route a system-level command to the correct group implementation."""
     if args.command in HEALTH_COMMANDS:
         return dispatch_health(args, source_root=source_root, dream_studio_home=dream_studio_home)
-
-    if args.command in DASHBOARD_COMMANDS:
-        return dispatch_dashboard(
-            args, source_root=source_root, dream_studio_home=dream_studio_home
-        )
 
     if args.command in ANALYTICS_COMMANDS:
         return dispatch_analytics(
