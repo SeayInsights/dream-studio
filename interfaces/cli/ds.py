@@ -99,11 +99,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_spool_subcommand(subcommands)
 
-    # workflow subcommand group (Slice 9b)
-    from interfaces.cli.ds_workflow import add_workflow_subcommand
-
-    add_workflow_subcommand(subcommands)
-
     # learn subcommand group (Phase 19.3)
     from interfaces.cli.ds_learn import add_learn_subcommand
 
@@ -312,11 +307,6 @@ def _run(parser, args, source_root: Path, home: Path | None) -> int:
             if hasattr(args, "func"):
                 return args.func(args)
             print("Usage: ds spool <subcommand>", file=sys.stderr)
-            return 1
-        if args.command == "workflow":
-            if hasattr(args, "func"):
-                return args.func(args)
-            print("Usage: ds workflow <subcommand>", file=sys.stderr)
             return 1
         if args.command == "learn":
             if hasattr(args, "func"):
