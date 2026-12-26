@@ -104,7 +104,8 @@ def test_setup_check_json_reports_readiness_without_mutating_db(tmp_path):
     assert report["ready_for_apply"] is False
     assert report["check_policy"]["blocked_newer_than_code"] == "advisory_exit_0_for_check"
     assert report["schema_compatibility"]["result"]["status"] == "blocked_newer_than_code"
-    assert any(item["label"] == "hooks.json" and item["exists"] for item in report["files"])
+    assert any(item["label"] == "requirements.txt" and item["exists"] for item in report["files"])
+    assert "hooks.json" not in {item["label"] for item in report["files"]}
     assert _fingerprint(db_path) == before
 
 
