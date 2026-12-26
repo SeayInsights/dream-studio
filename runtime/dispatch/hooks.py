@@ -145,7 +145,7 @@ def main() -> int:
             # copies, libraries are imported from the repo. The append made the copy win.
             sys.path.insert(0, str(source_root))
 
-        import control.execution.dispatch_tracking as _dt  # noqa: PLC0415
+        import runtime.dispatch.tracking as _dt  # noqa: PLC0415
         from core.config import paths as _paths  # noqa: PLC0415
 
         state_dir = _paths.state_dir()

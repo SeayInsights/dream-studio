@@ -8,7 +8,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from typing import Any
 from core.shared_intelligence.usage_accounting import REPORTABLE_COST_VISIBILITIES
-from projections.api.routes.sqlite_schema import source_status
+from projections.core.sqlite_schema import source_status
 from projections.core.collectors.authority_sources import resolve_collector_paths, token_usage_sql
 
 

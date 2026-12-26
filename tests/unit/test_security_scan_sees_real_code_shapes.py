@@ -32,7 +32,7 @@ from pathlib import Path
 
 import pytest
 
-from control.analysis.security_patterns import (
+from core.gates.security_patterns import (
     UNPARSEABLE_LABEL,
     findings_with_lines,
     parsed_findings,

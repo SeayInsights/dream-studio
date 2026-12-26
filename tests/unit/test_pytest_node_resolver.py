@@ -1345,13 +1345,13 @@ def test_the_wrong_spelling_of_a_decorator_alias_is_not_a_fixture(tmp_path):
                 "from pytest import fixture as fx\nfrom pytest import fixture\n"
                 "import pytest as pt\n\n\n@fx\ndef test_aliased():\n    pass\n\n\n"
                 "@fixture\ndef test_bare():\n    pass\n\n\n@pt.fixture(scope='module')\n"
-                "def test_attr():\n    pass\n\n\n@other\ndef test_other():\n    pass\n"
+                "def test_attr():\n    pass\n\n\n@other\ndef test_alt_case():\n    pass\n"
             ),
         },
     )
     for name in ("test_aliased", "test_bare", "test_attr"):
         assert "is a fixture" in (_why(root, f"test_a.py::{name}") or ""), name
-    assert _why(root, "test_a.py::test_other") is None
+    assert _why(root, "test_a.py::test_alt_case") is None
 
 
 @pytest.mark.parametrize(
@@ -1820,8 +1820,8 @@ def test_two_files_with_one_name_are_fine_when_either_directory_is_a_package(tmp
             "tests/a/test_dup.py": "def test_x():\n    pass\n",
             "tests/b/test_dup.py": "def test_x():\n    pass\n",
             "tests/c/__init__.py": "",
-            "tests/c/test_other.py": "def test_x():\n    pass\n",
-            "tests/d/test_other.py": "def test_x():\n    pass\n",
+            "tests/c/test_alt_case.py": "def test_x():\n    pass\n",
+            "tests/d/test_alt_case.py": "def test_x():\n    pass\n",
         },
     )
     # a/ is a package (module a.test_dup) and b/ is not (module test_dup): no clash. The same
@@ -1829,8 +1829,8 @@ def test_two_files_with_one_name_are_fine_when_either_directory_is_a_package(tmp
     for ref in (
         "tests/a/test_dup.py",
         "tests/b/test_dup.py",
-        "tests/c/test_other.py",
-        "tests/d/test_other.py",
+        "tests/c/test_alt_case.py",
+        "tests/d/test_alt_case.py",
     ):
         assert _why(root, f"{ref}::test_x") is None, ref
 

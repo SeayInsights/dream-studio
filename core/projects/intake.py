@@ -163,7 +163,7 @@ def detect_and_persist_stack(
     Reads the target repo's manifest files (package.json, pyproject.toml, go.mod,
     Cargo.toml, etc.) — this is read-only and does not modify the target.
     """
-    from control.analysis.stacks.detector import detect_stack
+    from core.projects.stacks.detector import detect_stack
 
     result = detect_stack(Path(target_path).resolve())
     stack_id = result.adapter or "unknown"

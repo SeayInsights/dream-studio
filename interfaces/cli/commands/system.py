@@ -26,21 +26,6 @@ from interfaces.cli.commands.system_analytics import (
     dispatch_analytics,
     register_analytics,
 )
-from interfaces.cli.commands.system_dashboard import (
-    DASHBOARD_COMMANDS,
-    _dashboard_check,
-    _dashboard_client_host,
-    _dashboard_env,
-    _dashboard_http_status,
-    _dashboard_open,
-    _dashboard_port_in_use,
-    _dashboard_serve,
-    _dashboard_status,
-    _refresh_derived_store,
-    _wait_for_dashboard,
-    dispatch_dashboard,
-    register_dashboard,
-)
 from interfaces.cli.commands.system_dispatch import SYSTEM_COMMANDS, dispatch, register
 from interfaces.cli.commands.system_health import (
     HEALTH_COMMANDS,
@@ -73,14 +58,11 @@ __all__ = [
     "dispatch",
     # Group command sets
     "HEALTH_COMMANDS",
-    "DASHBOARD_COMMANDS",
     "ANALYTICS_COMMANDS",
     "LIFECYCLE_COMMANDS",
     # Group register/dispatch functions
     "register_health",
     "dispatch_health",
-    "register_dashboard",
-    "dispatch_dashboard",
     "register_analytics",
     "dispatch_analytics",
     "register_lifecycle",
@@ -99,17 +81,6 @@ __all__ = [
     "_repair_plan",
     "_validate_status",
     "_migrate_command",
-    # system_dashboard private helpers
-    "_dashboard_status",
-    "_refresh_derived_store",
-    "_dashboard_serve",
-    "_dashboard_open",
-    "_dashboard_check",
-    "_dashboard_env",
-    "_dashboard_port_in_use",
-    "_dashboard_client_host",
-    "_wait_for_dashboard",
-    "_dashboard_http_status",
     # system_analytics private helpers
     "_analytics_ingest",
 ]

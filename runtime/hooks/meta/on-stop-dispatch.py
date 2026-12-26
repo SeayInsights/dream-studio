@@ -39,7 +39,7 @@ try:
 except ImportError:
     _spawn_new_session = None
 
-from control.execution.dispatch_helpers import inflight, load_module, write_timing  # noqa: E402
+from runtime.dispatch.tracking import inflight, load_module, write_timing  # noqa: E402
 from core.config import paths  # noqa: E402
 
 HANDLERS: list[tuple[str, Path]] = [

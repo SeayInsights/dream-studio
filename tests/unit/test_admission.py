@@ -490,7 +490,7 @@ def test_the_node_id_path_check_is_unchanged():
     assert _refusal("TEST-CHECK: cargo") is not None
     assert _refusal("TEST-CHECK:") is not None
     # `::name` with no path is legitimate -- the executor resolves it against the suite.
-    assert _refusal("TEST-CHECK: ::test_something") is None
+    assert _refusal("TEST-CHECK: ::test_sample_case") is None
 
 
 def test_admission_and_the_executor_use_ONE_parse():
