@@ -9,7 +9,7 @@ it as ``malformed_skill_id`` — and into ``execution_events.skill_id``, which h
 the CLI emitter's ``ds-<pack>`` values.
 
 The strictness on the consumer side is deliberate — pinned by
-``tests/unit/test_skill_invoke.py::test_ingestor_rejects_skill_id_without_ds_prefix``
+``tests/unit/test_legacy_skill_event_ingest.py::test_ingestor_rejects_skill_id_without_ds_prefix``
 — so the producer is the side that was wrong.
 
 The parity test below imports the ingestor's OWN regex rather than restating the
