@@ -51,23 +51,11 @@ def uninstall_runtime_check(
 def _deregister_claude_hooks(path: Path) -> dict[str, Any]:
     """Remove Dream-Studio hook wiring from one Claude settings.json copy.
 
-    Returns a per-copy report. Missing/foreign files are reported, not mutated.
+    Hook projection is retired; reports whether the file exists with 0 hooks removed.
     """
 
-    from integrations.targets.claude_code.settings_merge import (
-        deregister_ds_hooks,
-        load_settings,
-        settings_to_json,
-    )
-
     path = Path(path)
-    if not path.is_file():
-        return {"path": str(path), "exists": False, "hooks_removed": 0}
-    settings = load_settings(path)
-    updated, removed = deregister_ds_hooks(settings, hooks_dir=path.parent / "hooks")
-    if removed:
-        path.write_text(settings_to_json(updated) + "\n", encoding="utf-8")
-    return {"path": str(path), "exists": True, "hooks_removed": removed}
+    return {"path": str(path), "exists": path.is_file(), "hooks_removed": 0}
 
 
 def uninstall_runtime(

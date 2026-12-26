@@ -303,20 +303,6 @@ def merge_readiness(
     info = verdict_state(resolved, db_path=db_path, planning_root=planning_root)
     state = info["state"]
     ready = state == "passed"
-
-    # THE LANE REVIEW TOO. This report read only the verify verdict, so a work order held
-    # by an open lane finding read as ready to merge (the bench's receiver's-view seat,
-    # round three). A blocking lane review makes it not ready, whatever the verdict says.
-    from core.work_orders.review_answers import review_status
-
-    lanes = review_status(resolved, db_path=db_path)
-    # THE SAME PREDICATE AS PUSH AND PRE-PUSH: the review's own blocking signal, which
-    # counts "never dispatched" as blocking. Narrowing it to dispatched reviews reported
-    # a never-reviewed work order ready while the pre-push gate blocked it
-    # (gate-and-test-integrity, round four).
-    lane_block = lanes["blocking"]
-    if lane_block:
-        ready = False
     advice = {
         "passed": "Verify certified this work order. Merge on a green 3-platform matrix.",
         "failed": (

@@ -29,18 +29,6 @@ from .doctor_shared import (
     _ROUTING_BEGIN,
     _ROUTING_END,
 )
-from .doctor_skill_sync import (
-    _check_enforcement_block_no_cli,
-    _check_pack_mode_coverage,
-    _check_routing_trigger_coverage,
-    _check_skill_freshness,
-    _check_skills_installed,
-    _compute_directory_hash,
-    _get_expected_skill_ids,
-    _installed_modes_dir,
-    _resolve_canonical_skill_dir,
-    _synthesized_skill_transform,
-)
 
 __all__ = [
     "_CLI_REFERENCE_PATTERN",
@@ -49,14 +37,9 @@ __all__ = [
     "_ROUTING_END",
     "_check_agents_installed",
     "_check_dispatcher_hooks",
-    "_check_enforcement_block_no_cli",
     "_check_failed_events",
     "_check_handoff_spawner",
     "_check_hook_freshness",
-    "_check_pack_mode_coverage",
-    "_check_routing_trigger_coverage",
-    "_check_skill_freshness",
-    "_check_skills_installed",
     "_check_stale_dbs",
     "_check_version_current",
     "_compute_directory_hash",

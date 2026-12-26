@@ -46,7 +46,6 @@ from interfaces.cli.commands import config  # noqa: E402
 from interfaces.cli.commands import design_brief  # noqa: E402
 from interfaces.cli.commands import diagnostics  # noqa: E402
 from interfaces.cli.commands import eval as eval_cmd  # noqa: E402
-from interfaces.cli.commands import integrate  # noqa: E402
 from interfaces.cli.commands import mcp as mcp_cmd  # noqa: E402
 from interfaces.cli.commands import verified_run as verified_run_cmd  # noqa: E402
 from interfaces.cli.commands import milestone  # noqa: E402
@@ -57,7 +56,6 @@ from interfaces.cli.commands import project  # noqa: E402
 from interfaces.cli.commands import grader  # noqa: E402
 from interfaces.cli.commands import prove as prove_cmd  # noqa: E402
 from interfaces.cli.commands import enforce as enforce_cmd  # noqa: E402
-from interfaces.cli.commands import review as review_cmd  # noqa: E402
 from interfaces.cli.commands import self_install as self_install_cmd  # noqa: E402
 from interfaces.cli.commands import system  # noqa: E402
 from interfaces.cli.commands import task  # noqa: E402
@@ -125,7 +123,6 @@ def build_parser() -> argparse.ArgumentParser:
     project.register(subcommands)
     profile_cmd.register(subcommands)
     client_cmd.register(subcommands)
-    integrate.register(subcommands)
     work_order.register(subcommands)
     design_brief.register(subcommands)
     milestone.register(subcommands)
@@ -135,7 +132,6 @@ def build_parser() -> argparse.ArgumentParser:
     grader.register(subcommands)
     prove_cmd.register(subcommands)
     enforce_cmd.register(subcommands)
-    review_cmd.register(subcommands)
     ci_cmd.register(subcommands)
     analyze.register(subcommands)
     eval_cmd.register(subcommands)
@@ -214,7 +210,6 @@ _AUTHORITY_COMMANDS = frozenset(
         "profile",
         "project",
         "pulse",
-        "review",
         "status",
         "task",
         "validate",
@@ -316,8 +311,6 @@ def _run(parser, args, source_root: Path, home: Path | None) -> int:
             return profile_cmd.dispatch(args, source_root=source_root, dream_studio_home=home)
         if args.command == "client":
             return client_cmd.dispatch(args, source_root=source_root, dream_studio_home=home)
-        if args.command == "integrate":
-            return integrate.dispatch(args, source_root=source_root, dream_studio_home=home)
         if args.command == "work-order":
             return work_order.dispatch(args, source_root=source_root, dream_studio_home=home)
         if args.command == "design-brief":
@@ -346,8 +339,6 @@ def _run(parser, args, source_root: Path, home: Path | None) -> int:
             return prove_cmd.dispatch(args, source_root=source_root, dream_studio_home=home)
         if args.command == "enforce":
             return enforce_cmd.dispatch(args, source_root=source_root, dream_studio_home=home)
-        if args.command == "review":
-            return review_cmd.dispatch(args, source_root=source_root, dream_studio_home=home)
         if args.command == "ci":
             return ci_cmd.dispatch(args, source_root=source_root, dream_studio_home=home)
         if args.command == "analyze":

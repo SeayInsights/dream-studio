@@ -583,17 +583,10 @@ def _project_onboard(
     what each did -- including when the second fails after the first succeeded, because a
     half-onboarded project that reports success is worse than one that reports the truth.
     """
-    from integrations.detector import detect_claude_code
-    from integrations.installer.claude_code import ClaudeCodeInstaller
-    from integrations.manifest import get_ds_home
-
     from core.projects.mutations import register_project
 
     target = Path(path).expanduser().resolve()
     if not target.is_dir():
-        # REFUSED BEFORE ANYTHING IS WRITTEN. A typo here would otherwise register a
-        # project whose path points at nothing, and the CWD resolver would then attribute
-        # none of its work -- a failure that surfaces much later as missing telemetry.
         print(
             json.dumps(
                 {
@@ -606,28 +599,14 @@ def _project_onboard(
         )
         return 1
 
-    detected = detect_claude_code(working_dir=target, scope_override="project")
-    installer = ClaudeCodeInstaller(
-        detected.config_root,
-        "project",
-        ds_home=dream_studio_home or get_ds_home(),
-        git_repo_root=(target if git_hook else None),
-    )
-
     if plan_only:
-        # A PLAN CHANGES NOTHING, AND THAT INCLUDES THE AUTHORITY. Registering the project
-        # and only pretending about the files would be the worse half of a dry run: the
-        # part that is hard to undo done, the part you can see not done.
         print(
             json.dumps(
                 {
                     "ok": True,
                     "mode": "plan",
                     "project_path": str(target),
-                    "config_root": str(detected.config_root),
                     "would_register": {"name": name or target.name, "description": description},
-                    "git_hook": git_hook,
-                    "plan": installer.plan().summary(),
                 },
                 indent=2,
                 default=str,
@@ -635,9 +614,6 @@ def _project_onboard(
         )
         return 0
 
-    # Registration first, and it is idempotent by path -- re-onboarding a project already
-    # in the authority returns the existing row rather than a duplicate, which is what
-    # makes this usable on the projects that have the row and not the surface.
     registered = register_project(
         name=name or target.name,
         description=description,
@@ -650,29 +626,6 @@ def _project_onboard(
         print(json.dumps({"ok": False, "stage": "register", **registered}, indent=2))
         return 1
 
-    try:
-        installed = installer.install("execute")
-    except Exception as exc:  # noqa: BLE001 - the partial state is the thing to report
-        print(
-            json.dumps(
-                {
-                    "ok": False,
-                    "stage": "install",
-                    "error": str(exc),
-                    "project_id": registered["project_id"],
-                    "registered": True,
-                    "config_root": str(detected.config_root),
-                    "remedy": (
-                        "the project IS registered; re-run `ds project onboard` to retry the"
-                        " adapter surface, or `ds integrate install claude_code --scope"
-                        f" project` from {target}"
-                    ),
-                },
-                indent=2,
-            )
-        )
-        return 1
-
     print(
         json.dumps(
             {
@@ -681,9 +634,6 @@ def _project_onboard(
                 "name": registered["name"],
                 "project_path": str(target),
                 "marker_written": registered.get("marker_written"),
-                "config_root": str(detected.config_root),
-                "git_hook": git_hook,
-                "install": installed,
                 "hint": (
                     "To make this the active project, run:"
                     f" ds project set-active {registered['project_id']}"

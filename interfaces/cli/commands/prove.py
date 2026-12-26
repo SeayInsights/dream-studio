@@ -234,21 +234,6 @@ def _claim_defect_symptom_gate(s: _Scratch) -> tuple[bool, str]:
     # LIFTING, failed exactly the same way the first one did (main red, 2026-09-23).
     wo_id = s.add_work_order(status="pushed", title="Defect: symptom must not reproduce")
 
-    # A clean, empty-assignments dispatch, so lane_review has nothing to hold: this scratch
-    # authority never runs `ds review --dispatch`, and a pushed work order with no recorded
-    # review is refused for that reason too, which would mask the one gate this claim exists
-    # to demonstrate.
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        wo_id,
-        sha="prove-scratch",
-        image="prove-scratch",
-        change_set=[],
-        assignments=[],
-        db_path=s.db,
-    )
-
     conn = sqlite3.connect(str(s.db))
     try:
         # One task, marked complete; a passing executable AC so only the symptom can block.

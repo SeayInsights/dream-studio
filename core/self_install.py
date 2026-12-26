@@ -662,8 +662,6 @@ class SelfInstallPlan:
         # Retention: the install adds one backup (when there is an authority to back up),
         # then keeps the newest BACKUPS_KEPT.
         steps += _prune_steps(self.home, adding=db_exists)
-        for root in self.config_roots:
-            steps.append(self._integration_preview(root))
         return steps
 
     def _git_show(self, rel: str) -> str | None:
@@ -767,59 +765,6 @@ class SelfInstallPlan:
                 "in its own tree"
             ),
         }
-
-    def _integration_preview(self, root: Path) -> dict:
-        """What the new app's `integrate install --config-root <root>` will write.
-
-        Planned here with this ds's installer in module mode, so file lists come from
-        this code's canonical tree; the new app plans its own, from its tree, when it runs.
-        """
-        from collections import Counter
-
-        from integrations.installer.claude_code import ClaudeCodeInstaller
-        from integrations.installer.claude_code_fileops import _interpolate_hook_modules
-        from integrations.compiler.claude_code import _load_hooks_template
-        from integrations.manifest import get_manifest_path
-
-        from integrations.installer.claude_code_installer import will_change
-
-        installer = ClaudeCodeInstaller(root, "user", ds_home=self.home, hook_mode="module")
-        plan = installer.plan()
-        # Only what the install will change, by the executor's own comparison: counting
-        # every managed file planned 652 backups where an install over the same root
-        # wrote 5.
-        changes = [op for op in plan.ops if will_change(op)]
-        python = str(venv_python(self.app_root / CURRENT / "venv")).replace("\\", "/")
-        commands = [
-            h["command"]
-            for e in _interpolate_hook_modules(_load_hooks_template(), f'"{python}"')
-            for h in e.get("hooks", [])
-        ]
-        return {
-            "step": "integrate",
-            "path": str(root),
-            "detail": f"ds integrate install claude_code --config-root {root} --execute, run "
-            "by the new app (module-mode hooks)",
-            "operations": dict(Counter(op.op for op in changes)),
-            "unchanged": len(plan.ops) - len(changes),
-            "deletes": [str(op.target) for op in changes if op.op == "delete"],
-            "retires": [
-                str(op.target)
-                for op in changes
-                if op.op == "create" and "Retire" in (op.reason or "")
-            ],
-            "settings": str(root / "settings.json"),
-            # backup_before_write copies each file it overwrites or deletes, first.
-            "backups": [
-                str(installer.backup_root(self.home) / _relative_or_name(Path(op.target), root))
-                + ".<UTC timestamp>.bak"
-                for op in changes
-                if op.backup_required and Path(op.target).exists()
-            ],
-            "hook_commands": commands,
-            "manifest": str(get_manifest_path("claude_code", self.home, root)),
-        }
-
 
 def _relative_or_name(target: Path, root: Path) -> str:
     try:
