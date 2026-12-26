@@ -43,7 +43,6 @@ replacement because nothing in a managed run consults them.
 | Hook script | Role | What it does and what replaces it in a managed run |
 |---|---|---|
 | `runtime/hooks/meta/on-edit-enforce.py` | enforcement | Its one deny is writing planning state to .planning/** on disk (zero_disk_planning). The work-order requirement it also checks is observe-only in the code. A managed run confines every write to its own clone with WorkspacePolicy, which is a different boundary: it does not know the .planning convention, so that rule is not replaced. Replacement: `core.verified_runs.providers.base:WorkspacePolicy`. |
-| `hooks/git/pre-push` | advisory | Git pre-push hook; the same gates run in CI and with `py -m core.gates.pre_push`, so it is a convenience copy. |
 | `runtime/hooks/apps/on-game-validate.py` | advisory | Validates game project files after an edit; reports, never denies. |
 | `runtime/hooks/code-health/on-quality-score.py` | advisory | Advisory scoring after a milestone. |
 | `runtime/hooks/code-health/on-structure-check.py` | advisory | Nudge when a source file is created outside the standard directories. |

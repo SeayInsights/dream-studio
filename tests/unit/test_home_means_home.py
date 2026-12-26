@@ -284,10 +284,6 @@ _MAY_SPELL_THE_HOME = {
         'output = project_roots[0] / ".dream-studio" / "analytics" / "dashboard.html"',
     ): "project",
     (
-        "interfaces/cli/ds_workflow.py",
-        'PROJECT_GATE_MANIFEST = Path(".dream-studio") / "pre-push.yaml"',
-    ): "project",
-    (
         "interfaces/cli/migrate_files_to_sqlite.py",
         'team_gotchas = BASE_DIR / ".dream-studio" / "team" / "gotchas.yml"',
     ): "repository",

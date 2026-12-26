@@ -1,10 +1,6 @@
-"""Pre-push gate runner — reads canonical/policies/pre-push.yaml and executes
-each gate via subprocess. Used by the git pre-push hook (B.3) and exposed via
-``ds workflow run pre-push --non-interactive`` (B.3 wiring).
+"""Pre-push gate runner — reads a declared gate manifest and executes its gates.
 
-This is intentionally deterministic and shell-driven, not model-driven — the
-model-based workflow engine in control/execution/workflow/ is unsuitable for
-a hook that must run in <60s with no LLM round-trip.
+This is intentionally deterministic and shell-driven.
 
 B.4: each gate failure emits a ``gate.pre_push.failed`` event using
 ``CanonicalEventEnvelope`` (per the A0 pattern). The session harvester routes
@@ -506,10 +502,15 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=(
             "Run THAT project's own gates, declared in its tree"
-            " (.dream-studio/gates.yaml, or canonical/policies/pre-push.yaml)."
+            " (.dream-studio/pre-push.yaml, or canonical/policies/pre-push.yaml)."
             " A project declaring none is refused rather than gated on Dream Studio's"
             " rules, which would fail for reasons about Dream Studio."
         ),
+    )
+    parser.add_argument(
+        "--manifest",
+        default=None,
+        help="Explicit gate manifest for the selected repository.",
     )
     args = parser.parse_args(argv)
 
@@ -519,9 +520,18 @@ def main(argv: list[str] | None = None) -> int:
         from core.projects.standards import gate_manifest_for
 
         repo_root = Path(args.repo).resolve()
-        manifest_path, refusal = gate_manifest_for(repo_root)
-        if refusal:
-            print(f"pre-push: {refusal}", file=sys.stderr)
+        if not repo_root.is_dir():
+            print(f"pre-push: {repo_root} is not a directory", file=sys.stderr)
+            return 2
+        if args.manifest is None:
+            manifest_path, refusal = gate_manifest_for(repo_root)
+            if refusal:
+                print(f"pre-push: {refusal}", file=sys.stderr)
+                return 2
+    if args.manifest:
+        manifest_path = Path(args.manifest).resolve()
+        if not manifest_path.is_file():
+            print(f"pre-push: no gate manifest at {manifest_path}", file=sys.stderr)
             return 2
 
     report = run_pre_push_gates(manifest_path=manifest_path, repo_root=repo_root)

@@ -413,6 +413,7 @@ def test_the_repository_dispatches_only_agents_it_ships():
         ("ds frobnicate --flag", True, "ds frobnicate"),
         ("$ ds frobnicate", True, "ds frobnicate"),
         ("Run: ds frobnicate --now", False, "ds frobnicate"),
+        ("Run: ds workflow run pre-push", False, "ds workflow"),
     ],
 )
 def test_a_ds_subcommand_the_parser_does_not_have_is_reported(line, in_fence, expected):
@@ -430,7 +431,6 @@ def test_a_ds_subcommand_the_parser_does_not_have_is_reported(line, in_fence, ex
         ("`ds work-order tasks <id>` lists them", False),
         ("`py -m interfaces.cli.ds project state`", False),
         ('ds files write "audits/x.md" --category planning', True),
-        ("Run: ds workflow run pre-push", False),
         ("`ds --help`", False),
         ("`ds --home /x status`", False),
         ("`ds work-order <subcommand>`", False),
