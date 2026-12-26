@@ -838,10 +838,10 @@ def full_db_conn():
     pass  # placeholder for tests that don't need live DB
 
 
-# ── Dispatcher integration: existing tests still pass ─────────────────────
+# ── Compiler source integrity ──────────────────────────────────────────────
 
 
-class TestDispatcherAdditiveOnly:
+class TestCompilerSourceIntegrity:
     def test_canonicalfiles_unchanged_source_check(self):
         """compile_pack() source doesn't write to canonical/."""
         source = (REPO_ROOT / "integrations/compiler/claude_code.py").read_text(encoding="utf-8")

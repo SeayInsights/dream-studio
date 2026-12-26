@@ -647,15 +647,15 @@ def test_reintroducing_the_sibling_repository_read_fails_the_gate(tmp_path):
     assert _kinds(result) == ["sibling-read"], result["offenders"]
 
 
-def test_reintroducing_the_dreamysuite_read_fails_the_gate(tmp_path):
-    rel = "tests/unit/test_audit_dispatcher.py"
+def test_reintroducing_a_home_read_fails_the_gate(tmp_path):
+    rel = "tests/unit/test_product_readiness_baseline.py"
     source = _real(rel).replace(
         "REPO_ROOT = Path(__file__).resolve().parents[2]\n",
         "REPO_ROOT = Path(__file__).resolve().parents[2]\n"
-        'DREAMYSUITE_PATH = Path.home() / "builds" / "dreamysuite"\n',
+        'OPERATOR_PATH = Path.home() / "builds" / "example"\n',
         1,
     )
-    assert "DREAMYSUITE_PATH" in source
+    assert "OPERATOR_PATH" in source
     result = _gate_on_one_real_file(tmp_path, rel, source)
     assert result["status"] == "fail"
     assert _kinds(result) == ["home-read"]

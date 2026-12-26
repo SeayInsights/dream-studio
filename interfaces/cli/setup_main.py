@@ -13,12 +13,10 @@ import sys
 
 from interfaces.cli.setup_diagnostics import _check_only, _check_only_json
 from interfaces.cli.setup_hooks import (
-    step_settings_merge,
-    step_sync_hook_projection,
     step_uninstall,
     test_coexistence,
 )
-from interfaces.cli.setup_shared import HOOKS_JSON, StepResult
+from interfaces.cli.setup_shared import REQUIREMENTS, StepResult
 from interfaces.cli.setup_steps import (
     step_analytics_bootstrap,
     step_first_run_marker,
@@ -43,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument(
         "--apply",
         action="store_true",
-        help="Full setup: create venv, merge hooks, seed memory (default if no flag)",
+        help="Full setup: create venv and seed memory (default if no flag)",
     )
     group.add_argument(
         "--uninstall",
@@ -79,8 +77,8 @@ def main(argv: list[str] | None = None) -> int:
 
     # Default behavior (no flag or --apply): full setup
     # Validate repo root early — fail before any filesystem mutation
-    if not HOOKS_JSON.exists():
-        print(f"ERROR: hooks.json not found at {HOOKS_JSON}", file=sys.stderr)
+    if not REQUIREMENTS.exists():
+        print(f"ERROR: requirements.txt not found at {REQUIREMENTS}", file=sys.stderr)
         print("Run from the repo root directory.", file=sys.stderr)
         return 1
 
@@ -91,11 +89,9 @@ def main(argv: list[str] | None = None) -> int:
         step_python_version,
         step_local_adapter_excludes,
         step_venv_and_deps,
-        step_settings_merge,
         step_memory_init,
         step_analytics_bootstrap,
         step_first_run_marker,
-        step_sync_hook_projection,
     ]
 
     results: list[StepResult] = []
