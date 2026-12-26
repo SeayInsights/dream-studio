@@ -14,7 +14,6 @@ import sys
 from interfaces.cli.setup_diagnostics import _check_only, _check_only_json
 from interfaces.cli.setup_hooks import (
     step_uninstall,
-    test_coexistence,
 )
 from interfaces.cli.setup_shared import REQUIREMENTS, StepResult
 from interfaces.cli.setup_steps import (
@@ -48,12 +47,6 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Remove DS hook entries (dream_studio_managed=true) and projection files",
     )
-    group.add_argument(
-        "--test-coexistence",
-        action="store_true",
-        dest="test_coexistence",
-        help="Run install/uninstall coexistence test against a mock settings.json",
-    )
     parser.add_argument(
         "--json",
         action="store_true",
@@ -71,9 +64,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.uninstall:
         return step_uninstall()
-
-    if args.test_coexistence:
-        return test_coexistence()
 
     # Default behavior (no flag or --apply): full setup
     # Validate repo root early — fail before any filesystem mutation
