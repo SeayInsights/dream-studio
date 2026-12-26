@@ -57,15 +57,6 @@ def _default_claude_settings_paths() -> list[str]:
     return [str((claude_config_root() / "settings.json").resolve())]
 
 
-def _changed_files_from_args(args: Any) -> list[str]:
-    """Collect --changed-file / --changed-files args into a sorted deduped list."""
-    files = list(args.changed_file or [])
-    if args.changed_files:
-        normalized = str(args.changed_files).replace(";", "\n").replace(",", "\n")
-        files.extend(item.strip() for item in normalized.splitlines() if item.strip())
-    return sorted({item for item in files if item})
-
-
 def _table_exists_in_conn(conn: Any, table_name: str) -> bool:
     """Return True if *table_name* exists in the open SQLite connection."""
     row = conn.execute(

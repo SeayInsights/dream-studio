@@ -21,7 +21,7 @@ a verdict, closing a work order -- none of which exist in this registry yet) can
 reuse that same undifferentiated trust: an MCP client is a specific, distinct caller
 that should be nameable, revocable, and limited to exactly what it needs. `add_client`
 issues a second kind of credential for exactly that -- one name, one token, one
-explicit set of capabilities -- stored the same way `core.work_orders.review_answers`
+explicit set of capabilities -- stored the same way a reviewer's credential once was
 already stores a review lane's per-reviewer credential: the plaintext token is shown
 to the operator once, at issuance, and only its sha256 hash is ever persisted.
 """
@@ -54,26 +54,12 @@ KNOWN_CAPABILITIES = frozenset(
         "work_order:board_change",
         "milestone:create",
         "project:create",
-        "review:dispatch",
-        "review:run",
-        "review:record",
         "verified_run:read",
         "verified_run:start",
         "verified_run:approve",
         "verified_run:promote",
     }
 )
-
-#: A single client granted BOTH would be, in one identity, the round table's chair
-#: (record_dispatch() mints and returns every reviewer's plaintext credential to
-#: whoever calls dispatch) AND a reviewer able to spend one of those credentials
-#: (record_answers(), "the recording door") -- exactly the collapse
-#: review_answers.py's own credential scheme exists to prevent ("a local tool without
-#: an identity system cannot prove the chair did not answer as a seat"). This does not
-#: stop one human operator holding two separate client tokens from manually relaying a
-#: credential between them -- no local, identity-less tool can -- it stops one MCP
-#: session/identity from doing both itself.
-_MUTUALLY_EXCLUSIVE = ("review:dispatch", "review:record")
 
 
 @dataclass(frozen=True)
@@ -203,14 +189,6 @@ def _validate_capabilities(capabilities: Iterable[str]) -> frozenset[str]:
         raise ValueError(
             f"unknown capability(ies): {sorted(unknown)}. Known: {sorted(KNOWN_CAPABILITIES)}"
         )
-    if all(cap in caps for cap in _MUTUALLY_EXCLUSIVE):
-        raise ValueError(
-            f"a single client cannot hold both {_MUTUALLY_EXCLUSIVE[0]!r} and "
-            f"{_MUTUALLY_EXCLUSIVE[1]!r} -- that one identity would both mint every "
-            "reviewer's credential (dispatch) and be able to spend one (record), "
-            "collapsing the chair/reviewer separation the credential scheme exists "
-            "to hold. Split these across two clients."
-        )
     if "verified_run:start" in caps and ({"verified_run:approve", "verified_run:promote"} & caps):
         raise ValueError(
             "a single client cannot hold both verified_run:start and owner approval or promotion; "
@@ -223,9 +201,7 @@ def add_client(
     name: str, *, capabilities: Iterable[str], dream_studio_home: Path | None = None
 ) -> str:
     """Issue a new named client. Returns its plaintext token -- shown once, never
-    persisted, the same "generate, hash, hand back the plaintext exactly once" shape
-    `core.work_orders.review_answers.record_dispatch` already uses for reviewer
-    credentials."""
+    persisted: generate, hash, hand back the plaintext exactly once."""
     if not name or not name.strip():
         raise ValueError("client name must be non-empty")
     caps = _validate_capabilities(capabilities)

@@ -600,40 +600,6 @@ def test_the_real_suite_is_clean():
     assert result["files_scanned"] > 300, "the scan found almost nothing -- the tests root is wrong"
 
 
-def test_reverting_the_detector_fixture_fails_the_gate(tmp_path):
-    """tests/unit/integrations/test_detector.py compared against the machine's ~/.claude."""
-    rel = "tests/unit/integrations/test_detector.py"
-    source = _real(rel)
-    assert 'monkeypatch.setattr(Path, "home"' in source, "the fixture is gone"
-    reverted = source.replace(
-        'monkeypatch.setattr(Path, "home"', 'monkeypatch.setattr(Path, "xhome"'
-    )
-    reverted = reverted.replace('monkeypatch.setenv("HOME"', 'monkeypatch.setenv("XHOME"')
-    reverted = reverted.replace('monkeypatch.setenv("USERPROFILE"', 'monkeypatch.setenv("XPROFILE"')
-    reverted = reverted.replace(
-        'monkeypatch.delenv("CLAUDE_CONFIG_DIR"', 'monkeypatch.delenv("X_CFG"'
-    )
-    reverted += "\n\ndef test_reintroduced():\n    assert Path.home() / '.claude'\n"
-    result = _gate_on_one_real_file(tmp_path, rel, reverted)
-    assert result["status"] == "fail"
-    assert "home-read" in _kinds(result)
-
-
-def test_reintroducing_the_installed_hook_read_fails_the_gate(tmp_path):
-    """The line #911 names in test_hook_write_accounting, put back as it was."""
-    rel = "tests/unit/test_hook_write_accounting.py"
-    source = _real(rel) + (
-        "\n\ndef test_the_projected_hook_copies_carry_this_fix_reintroduced():\n"
-        "    for tree in (_REPO / '.claude' / 'hooks', Path.home() / '.claude' / 'hooks'):\n"
-        "        assert tree\n"
-    )
-    result = _gate_on_one_real_file(tmp_path, rel, source)
-    assert result["status"] == "fail"
-    assert [o["function"] for o in result["offenders"]] == [
-        "test_the_projected_hook_copies_carry_this_fix_reintroduced"
-    ]
-
-
 def test_reintroducing_the_sibling_repository_read_fails_the_gate(tmp_path):
     rel = "tests/unit/test_product_readiness_baseline.py"
     source = _real(rel).replace(

@@ -1,6 +1,6 @@
 """Tests for the executable acceptance-criteria runner (T1 — WO-AC-EXECUTABLE).
 
-Covers: SQL-CHECK, TEST-CHECK, API-CHECK — passing and failing cases,
+Covers: SQL-CHECK, TEST-CHECK — passing and failing cases, a retired API-CHECK,
 plus the fail-closed behaviour for unknown *-CHECK tokens.
 
 AC: tests/unit/test_ac_runner.py::test_sql_test_and_api_checks_all_execute_and_fail_closed
@@ -43,7 +43,7 @@ def _make_db(tmp_path: Path) -> Path:
 
 
 def test_sql_test_and_api_checks_all_execute_and_fail_closed(tmp_path: Path) -> None:
-    """All three check kinds execute; passing + failing case for each; unknown token fails closed."""
+    """SQL and TEST checks execute (pass and fail); a retired or unknown kind fails closed."""
     from core.work_orders.verify import run_executable_checks
 
     db_path = _make_db(tmp_path)
@@ -79,17 +79,11 @@ def test_sql_test_and_api_checks_all_execute_and_fail_closed(tmp_path: Path) -> 
             "description": "",
             "acceptance_criteria": f"TEST-CHECK: {_TRIVIAL_FAIL_NODE}",
         },
-        # ── API-CHECK passing ──
+        # ── API-CHECK was retired with the projections API — must fail closed ──
         {
-            "title": "api-pass",
+            "title": "api-retired",
             "description": "",
             "acceptance_criteria": "API-CHECK: GET /api/health",
-        },
-        # ── API-CHECK failing (path returns 404 or doesn't exist) ──
-        {
-            "title": "api-fail",
-            "description": "",
-            "acceptance_criteria": "API-CHECK: GET /api/nonexistent_endpoint_xyz_12345",
         },
         # ── Unknown *-CHECK token — must fail closed ──
         {
@@ -141,23 +135,12 @@ def test_sql_test_and_api_checks_all_execute_and_fail_closed(tmp_path: Path) -> 
         test_fail_checks[0]["passed"] is False
     ), f"TEST-CHECK non-existent node should fail; got {test_fail_checks[0]}"
 
-    # API-CHECK pass
-    assert "api-pass" in results
-    api_pass_checks = results["api-pass"]
-    assert len(api_pass_checks) == 1
-    assert api_pass_checks[0]["kind"] == "API-CHECK"
-    assert (
-        api_pass_checks[0]["passed"] is True
-    ), f"API-CHECK GET /api/health should pass; got {api_pass_checks[0]}"
-
-    # API-CHECK fail (non-existent endpoint → 404 or import error)
-    assert "api-fail" in results
-    api_fail_checks = results["api-fail"]
-    assert len(api_fail_checks) == 1
-    assert api_fail_checks[0]["kind"] == "API-CHECK"
-    assert (
-        api_fail_checks[0]["passed"] is False
-    ), f"API-CHECK non-existent path should fail; got {api_fail_checks[0]}"
+    # API-CHECK is retired — an unrunnable kind fails closed
+    assert "api-retired" in results
+    api_checks = results["api-retired"]
+    assert len(api_checks) == 1
+    assert api_checks[0]["kind"] == "API-CHECK"
+    assert api_checks[0]["passed"] is False, f"retired API-CHECK must fail closed; {api_checks[0]}"
 
     # Unknown *-CHECK token — fail closed
     assert "unknown-check" in results

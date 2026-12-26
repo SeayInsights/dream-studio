@@ -9,7 +9,6 @@ value the vocabulary does not recognise is stored as NULL, never as a certain on
 
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import sqlite3
@@ -357,29 +356,6 @@ def test_emit_security_finding_stores_the_fields(db: Path):
 # ---------------------------------------------------------------------------
 # `ds render findings --json`
 # ---------------------------------------------------------------------------
-
-
-def test_ds_render_findings_json_shows_what_was_recorded(db: Path, monkeypatch, capsys):
-    from interfaces.cli import ds_render
-
-    record_finding(
-        severity="high",
-        title="recorded",
-        coverage="partial",
-        limitations=["scanner timed out on 3 files"],
-        db_path=db,
-    )
-    record_finding(severity="high", title="bare", db_path=db)
-    monkeypatch.setenv("DREAM_STUDIO_HOME", str(db.parent.parent))
-    monkeypatch.delenv("DS_DREAM_STUDIO_HOME", raising=False)
-
-    assert ds_render._cmd_findings(argparse.Namespace(json=True, project_id=None)) == 0
-    rows = {f["title"]: f for f in json.loads(capsys.readouterr().out)["findings"]}
-    assert rows["recorded"]["coverage"] == "partial"
-    assert rows["recorded"]["limitations"] == ["scanner timed out on 3 files"]
-    assert rows["recorded"]["confidence"] == "unknown"
-    assert rows["bare"]["coverage"] == "unknown"
-    assert rows["bare"]["limitations"] is None
 
 
 # ---------------------------------------------------------------------------

@@ -101,21 +101,6 @@ def _seed_wo_with_pending_task(db_path: Path) -> tuple[str, str, str]:
         conn.commit()
     finally:
         conn.close()
-    # The WO sits at 'pushed', past review, so close's lane_review
-    # gate refuses it as "in review but no review was ever dispatched" unless a
-    # dispatch is on record. Zero assignments -> nothing unanswered, no findings -> the
-    # review reads clean, leaving only the tasks_done/sync_tick ordering under test.
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        work_order_id,
-        sha="0" * 40,
-        image="test-fixture",
-        change_set=[],
-        assignments=[],
-        db_path=db_path,
-        ownership={},
-    )
     return project_id, work_order_id, task_id
 
 

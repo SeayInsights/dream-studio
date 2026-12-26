@@ -109,8 +109,8 @@ def test_a_passing_test_check_passes(db):
 def test_an_unrecognised_check_kind_fails_closed(db, kind):
     """run_executable_checks already refuses an unknown *-CHECK token. This path passed it.
 
-    API-CHECK is real elsewhere and simply not runnable here, which is the case most likely
-    to be written by mistake -- so it must refuse rather than silently skip.
+    API-CHECK was retired with the projections API, which is the case most likely to be
+    written by mistake -- so it must refuse rather than silently skip.
     """
     reason = _check_originating_symptom(f"{kind}-CHECK: whatever", db)
     assert reason is not None

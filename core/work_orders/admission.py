@@ -321,7 +321,7 @@ def _surveyor(
     if not paths:
         return None, None
 
-    from runtime.lib.enforcement import boundary_globs
+    from .boundary import boundary_globs
 
     globs = boundary_globs(work_order_description or "")
     if not globs:
@@ -516,7 +516,7 @@ def attribution_reach(db_path: "Path | None" = None) -> dict[str, Any]:
     """
     import sqlite3
 
-    from runtime.lib.enforcement import boundary_globs
+    from .boundary import boundary_globs
 
     if db_path is None:
         from core.config.database import _default_db_path

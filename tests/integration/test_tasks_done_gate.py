@@ -126,23 +126,6 @@ def _add_task(
     return task_id
 
 
-def _dispatch_clean_review(db_path: Path, work_order_id: str) -> None:
-    """A work order past review must have had one, so lane_review_failure demands a review
-    dispatch exist before close — a gate independent of the tasks_done gate this
-    file exercises. Record the minimum: a dispatch with no lanes assigned, so
-    nothing is left unanswered and the gate clears."""
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        work_order_id,
-        sha="0" * 40,
-        image="test",
-        change_set=[],
-        assignments=[],
-        db_path=db_path,
-    )
-
-
 def _wo_status(db_path: Path, work_order_id: str) -> str:
     conn = sqlite3.connect(str(db_path))
     try:
@@ -334,7 +317,6 @@ def test_end_to_end(tmp_path: Path) -> None:
         conn.commit()
     finally:
         conn.close()
-    _dispatch_clean_review(db_path, work_order_id)
 
     # ── 3. All tasks done → close succeeds without force ──────────────────
     with _patch_close_runtime(db_path):

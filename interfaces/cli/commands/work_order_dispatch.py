@@ -177,7 +177,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="For a defect: the SQL/TEST check that reproduces it, re-run at close",
     )
     # REQUIRED, because edit attribution has no fallback that is not a guess. The
-    # boundary is read back by runtime.lib.enforcement.boundary_globs from a literal
+    # boundary is read back by core.work_orders.boundary.boundary_globs from a literal
     # "Module boundary:" clause in the description. Nothing required it and nothing
     # composed it, so on the live authority 0 of 25 in-progress work orders carried one
     # -- and with no boundary to match, every source edit in a project was attributed to
@@ -610,18 +610,6 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--storage-root", dest="storage_root", default=None, help="File-backed WO storage root"
     )
 
-    wo_process = work_order_sub.add_parser(
-        "process", help="Record and inspect the feature brief and bounded review process"
-    )
-    process_sub = wo_process.add_subparsers(dest="process_action", required=True)
-    for action in ("brief", "round", "real-run", "release", "outcome"):
-        item = process_sub.add_parser(action, help=f"Record {action} evidence in authority")
-        item.add_argument("work_order_id", help="Work order UUID")
-        item.add_argument("--file", required=True, type=Path, help="UTF-8 JSON evidence file")
-    process_status = process_sub.add_parser("status", help="Show brief, review, and outcome state")
-    process_status.add_argument("work_order_id", help="Work order UUID")
-    process_sub.add_parser("due", help="List 30-day outcome readbacks due now")
-
 
 # ---------------------------------------------------------------------------
 # Dispatch
@@ -634,14 +622,6 @@ def dispatch(
     source_root: Path,
     dream_studio_home: Path | None,
 ) -> int:
-    if args.work_order_command == "process":
-        from interfaces.cli.commands.work_order_process import run_process_command
-
-        return run_process_command(
-            args,
-            source_root=source_root,
-            dream_studio_home=dream_studio_home,
-        )
     if args.work_order_command == "start":
         planning_root = Path(args.planning_root).resolve() if args.planning_root else None
         return _work_order_start(

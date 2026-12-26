@@ -159,26 +159,6 @@ hold its capability:
 | `ds_work_order_advance` | `work_order:advance` |
 | `ds_work_order_close` | `work_order:close` |
 | `ds_work_order_board_mutate` | `work_order:board_change` |
-| `ds_review_dispatch` | `review:dispatch` |
-| `ds_review_run` | `review:run` |
-| `ds_review_record` | `review:record` |
-
-**`review:dispatch` and `review:record` can never be granted to the same client.**
-`record_dispatch()` mints every reviewer's credential in one call and returns all of
-them, in plaintext, to whoever calls dispatch — that is the round table's chair. A
-client that could also call `record` (spend a specific reviewer's credential) would
-be, in one identity, simultaneously the chair and every reviewer — exactly what
-`record_dispatch()`'s own credential scheme exists to make impossible ("a local tool
-without an identity system cannot prove the chair did not answer as a seat"). This is
-enforced in code (`auth.add_client` raises), not merely documented. It closes the
-single-identity case specifically; it cannot and does not stop one human operator
-holding two separate client tokens from manually relaying a credential between them —
-no local, identity-less tool can. `review:run` is not part of this rule: it consumes
-no reviewer credential (`ds review --run` only requires that a dispatch exists for
-the work order), and the recording door re-executes any claimed reproduction
-independently regardless of who submitted it — but it is still, on its own,
-an uncredentialed "run a command in a fresh container for any dispatched work order"
-capability, worth scoping deliberately on its own terms.
 
 `tools/list` is **not** filtered by capability — every authenticated caller, root or
 named, sees the full registry (names, descriptions, schemas), including any tool it
@@ -232,8 +212,7 @@ ds mcp client add <name> --capabilities <only what it calls>
 
 The token is printed once. Read-only tools need no capability: a client that only
 reads is added with `ds mcp client add <name> --read-only`. Otherwise grant the smallest
-capability set its calls require, and never `review:dispatch` together with
-`review:record` (`auth.add_client` refuses that pair). A refused `client add`, `revoke`
+capability set its calls require. A refused `client add`, `revoke`
 or `rotate` exits 1. `ds mcp client revoke <name>`
 ends one client's access without touching any other.
 
@@ -328,9 +307,7 @@ widening either is a reviewed change, not a drift.
 5. Tool handlers call the same `core.*` pure functions the CLI itself calls — no
    `subprocess.run(["ds", ...])` — so this server and the CLI never drift into two
    different ways of answering the same question.
-6. A single client is never granted both `review:dispatch` and `review:record` —
-   enforced in `auth.add_client`, not just documented.
-7. The server binds its Dream Studio home once, at start, and every tool call uses that home
+6. The server binds its Dream Studio home once, at start, and every tool call uses that home
    and no other. No tool argument selects a home, a root, a database, a directory to read or an
    identity: a handler takes `(ctx, /, **arguments)` with `ctx` built by the server, and its
    keyword parameters are exactly its advertised schema's properties. Enforced by

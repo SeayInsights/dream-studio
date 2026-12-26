@@ -209,17 +209,6 @@ def test_active_primitive_instructions_do_not_reference_retired_hook_helpers():
     assert offenders == []
 
 
-def test_hook_contract_and_filesystem_classify_active_and_retired_hook_paths():
-    hook_contract = _read(CONTRACTS["hook"])
-
-    assert "runtime/hooks" in hook_contract
-    assert "hooks/lib" in hook_contract
-    assert "retired" in hook_contract.lower()
-    assert "absent" in hook_contract.lower()
-    assert (REPO_ROOT / "runtime" / "hooks").is_dir()
-    assert not (REPO_ROOT / "hooks" / "lib").exists()
-
-
 def test_agent_contract_requires_tool_state_approval_output_and_audit_fields():
     agent_contract = _read(CONTRACTS["agent"]).lower()
 

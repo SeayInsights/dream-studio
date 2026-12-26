@@ -202,56 +202,6 @@ def _check_stale_dbs(dream_studio_home: Path) -> dict[str, Any]:
         return {"stale_dbs": [], "ok": True}
 
 
-def _check_hook_freshness(source_root: Path, claude_dir: Path) -> dict[str, Any]:
-    """Compare EVERY deployed hook-projection file against canonical runtime.
-
-    WO-HOOK-DRIFT-STOP: previously only the two entry hooks were compared —
-    runtime/lib/enforcement.py (imported by both enforce hooks) and the 30+
-    other copied files could silently drift, so a stale deployed copy ran
-    outdated enforcement undetected by doctor. The manifest now comes from
-    ``projected_hook_relpaths`` — the same set the projection sync copies.
-    Line endings are normalized so a CRLF install still compares equal.
-    """
-    from core.health.doctor_shared import projected_hook_relpaths
-    from integrations.installer.claude_code_fileops import is_retired_stub
-
-    stale: list[str] = []
-    retired: list[str] = []
-    checked = 0
-    for rel in projected_hook_relpaths(source_root):
-        canonical = source_root / rel
-        deployed = claude_dir / "hooks" / rel
-        # A module-mode install leaves stubs where copied entry points were; they are
-        # meant to differ from the source.
-        if deployed.is_file() and is_retired_stub(deployed):
-            retired.append(rel)
-            continue
-        if not canonical.is_file() or not deployed.is_file():
-            continue
-        checked += 1
-        try:
-            canon_bytes = canonical.read_bytes().replace(b"\r\n", b"\n")
-            deployed_bytes = deployed.read_bytes().replace(b"\r\n", b"\n")
-        except OSError:
-            continue
-        if canon_bytes != deployed_bytes:
-            stale.append(rel)
-    from integrations.targets.claude_code.settings_merge import DS_HOOK_FILES
-
-    for rel in sorted(DS_HOOK_FILES):
-        deployed = claude_dir / "hooks" / rel
-        if rel not in retired and deployed.is_file() and is_retired_stub(deployed):
-            retired.append(rel)
-    if retired:
-        # The copied tree beside a retired entry point is no longer run: hooks run from
-        # the installed app's modules.
-        stale = []
-    result: dict[str, Any] = {"checked": checked, "stale": stale, "ok": not stale}
-    if retired:
-        result["retired"] = retired
-    return result
-
-
 def _check_installed_app(dream_studio_home: Path) -> dict[str, Any]:
     """Which code this doctor runs from, against the app `ds self-install` installed.
 

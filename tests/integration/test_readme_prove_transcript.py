@@ -1,6 +1,6 @@
 """WO-README-SUBSTANTIATE: the `ds prove` transcript pasted in the README must not drift from
 what the command actually emits. Volatile parts (scratch paths, UUIDs, content hashes) are
-ignored; the STABLE structure — the four claim titles, the PASS verdicts, and the RESULT
+ignored; the STABLE structure — the claim titles, the PASS verdicts, and the RESULT
 line — is asserted against a live run, so a renamed claim, a PASS→FAIL, or a changed count
 fails this test and forces the README to be updated.
 """

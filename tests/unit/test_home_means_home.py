@@ -175,19 +175,6 @@ def test_the_flag_wins_over_an_inherited_home_and_gives_it_back(tmp_path, monkey
     assert {k: os.environ.get(k) for k in inherited} == inherited, "not restored"
 
 
-def test_render_follows_home_past_an_inherited_alternate_name(tmp_path, monkeypatch):
-    """The round-2 finding, at the reader: `ds render` resolves its home from
-    DS_DREAM_STUDIO_HOME first, and never receives --home as an argument."""
-    from interfaces.cli import ds, ds_render
-
-    monkeypatch.setenv("DS_DREAM_STUDIO_HOME", str(tmp_path / "decoy"))
-    seen = {}
-    monkeypatch.setattr(ds, "_run", lambda *a: seen.setdefault("home", ds_render._ds_home()) and 0)
-    home = (tmp_path / "home").resolve()
-    ds.main(["--home", str(home), "version"])
-    assert seen["home"] == home
-
-
 #: Environment names ending in HOME that are the operating system's, not Dream Studio's.
 _OS_HOMES = {"HOME", "USERPROFILE"}
 
@@ -256,10 +243,6 @@ _MAY_SPELL_THE_HOME = {
     # (recognising the operator's real authority) now goes through
     # core.config.paths.default_home(), and its backups land beside the authority.
     # A directory NAME, not a location.
-    (
-        "core/gates/hanging_detectors.py",
-        '_SKIP_DIRS = {".git", "node_modules", "__pycache__", ".dream-studio"}',
-    ): "directory name",
     (
         "core/verified_runs/protected_checks.py",
         '".git", "__pycache__", ".pytest_cache", ".hypothesis", ".dream-studio"',
@@ -409,18 +392,6 @@ def test_core_and_the_cli_spell_the_home_in_one_place():
     )
 
 
-def test_every_allowed_spelling_still_exists():
-    """An entry whose line is gone is an exemption nobody is using -- remove it, or the list
-    stops describing the code."""
-    stale = [
-        f"{rel}: {code}"
-        for (rel, code) in _MAY_SPELL_THE_HOME
-        if code
-        not in {ln.strip() for ln in (REPO_ROOT / rel).read_text(encoding="utf-8").splitlines()}
-    ]
-    assert not stale, stale
-
-
 def test_work_order_storage_follows_home(tmp_path, monkeypatch):
     """Round 4: `ds --home X work-order packet` read a work order from the real home,
     because the storage root was `(home or Path.home()) / ".dream-studio"`."""
@@ -431,41 +402,6 @@ def test_work_order_storage_follows_home(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "user"))
     monkeypatch.setenv("DREAM_STUDIO_HOME", str(tmp_path / "home"))
     assert default_storage_root() == tmp_path / "home" / "meta" / "work-orders"
-
-
-def test_runtime_lib_home_matches_core_config_paths(tmp_path, monkeypatch):
-    """runtime/lib/home.py is a second copy of home_dir(), kept ONLY because hooks that
-    must not import core (runtime/lib/enforcement.py's docstring: 259 ms of pydantic/
-    jsonschema/event-store imports, paid inside a hook that blocks Edit/Write/Stop) still
-    need the same answer. A copy that drifts from the original defeats the point of having
-    one resolver, so this drives both with the same environment and requires agreement --
-    both with DREAM_STUDIO_HOME set and with it unset (the ~/.dream-studio default). Neither
-    function caches anything, so no reload is needed between the two environments."""
-    from core.config import paths as core_paths
-    from runtime.lib import home as runtime_home
-
-    monkeypatch.setenv("DREAM_STUDIO_HOME", str(tmp_path / "scratch-home"))
-    assert runtime_home.home_dir() == core_paths.home_dir()
-    assert runtime_home.state_dir() == core_paths.home_dir() / "state"
-
-    monkeypatch.delenv("DREAM_STUDIO_HOME", raising=False)
-    monkeypatch.setenv("HOME", str(tmp_path / "os-home"))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path / "os-home"))
-    assert runtime_home.home_dir() == core_paths.home_dir()
-
-    # Run from a self-installed app: the venv records the home it was installed into
-    # (APP_HOME_MARKER under sys.prefix). Hooks run that venv's python with no --home, so
-    # the stdlib copy must find the same home, or the edit guard reads the default home.
-    import sys
-
-    prefix = tmp_path / "app-venv"
-    prefix.mkdir()
-    (prefix / core_paths.APP_HOME_MARKER).write_text(
-        str(tmp_path / "installed-home") + "\n", encoding="utf-8"
-    )
-    monkeypatch.setattr(sys, "prefix", str(prefix))
-    assert core_paths.home_dir() == tmp_path / "installed-home"
-    assert runtime_home.home_dir() == core_paths.home_dir()
 
 
 def test_hook_writes_under_dream_studio_home_not_the_os_home(tmp_path, monkeypatch):

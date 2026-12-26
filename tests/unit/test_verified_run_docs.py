@@ -149,3 +149,24 @@ def test_the_research_gate_plan_says_a_matching_quote_is_provenance_and_not_trut
     assert "does not\nestablish that the statement is true" in text
     assert "Nothing here is implemented" in text
     assert "never gives a pass" not in text and "none gives a pass" in text
+
+
+def test_every_flag_the_user_guide_shows_exists_on_the_command():
+    import argparse
+
+    from interfaces.cli.commands import verified_run
+
+    parser = argparse.ArgumentParser()
+    verified_run.register(parser.add_subparsers(dest="command"))
+    sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    verb = next(
+        a for a in sub.choices["verified-run"]._actions if isinstance(a, argparse._SubParsersAction)
+    )
+    known = {opt for p in verb.choices.values() for a in p._actions for opt in a.option_strings}
+    guide = (DOCS / "user-guide.md").read_text(encoding="utf-8")
+    examples = "\n".join(re.findall(r"```\n(.*?)```", guide, flags=re.S))
+    shown = set(re.findall(r"(?<![\w-])(--[a-z][a-z-]+)", examples))
+    assert shown and shown <= known, sorted(shown - known)
+    assert {"--check", "--max-attempts", "--request", "--repo"} <= shown
+    prose = set(re.findall(r"`(--[a-z][a-z-]+)`", guide)) - {"--setting-sources"}
+    assert prose <= known, sorted(prose - known)

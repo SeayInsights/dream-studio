@@ -230,23 +230,6 @@ def _set_status(db_path: Path, wo: str, status: str) -> None:
         conn.close()
 
 
-def _dispatch_clean_review(db_path: Path, work_order_id: str) -> None:
-    """A work order past review must have had one, so lane_review_failure demands a review
-    dispatch exist before close — a gate independent of the escalation ladder this
-    file exercises. Record the minimum: a dispatch with no lanes assigned, so
-    nothing is left unanswered and the gate clears."""
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        work_order_id,
-        sha="0" * 40,
-        image="test",
-        change_set=[],
-        assignments=[],
-        db_path=db_path,
-    )
-
-
 # ---------------------------------------------------------------------------
 # T2 — escalated WO routes its retry to Opus
 # ---------------------------------------------------------------------------
@@ -344,7 +327,6 @@ def test_escalated_reclose_requires_independent_review(tmp_path: Path, monkeypat
 
     # Provide a PASSING independent-review verdict → close now succeeds (no force).
     _write_passing_verdict(planning_root, wo, db)
-    _dispatch_clean_review(db, wo)
     with _patch_close_runtime(db):
         ok = close_work_order(
             work_order_id=wo,

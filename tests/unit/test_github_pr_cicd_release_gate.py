@@ -3,15 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from core.release.github_pr_cicd_gate import (
-    MERGE_POLICY_AUTO,
     build_dream_studio_cicd_profile,
     build_failure_work_orders,
     build_release_branch_name,
     build_release_gate_packet,
-    discover_workflow_files,
     evaluate_merge_decision,
-    load_cicd_profile,
-    validate_cicd_profile,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -23,30 +19,6 @@ def _success_checks(profile):
         {"name": name, "status": "COMPLETED", "conclusion": "SUCCESS"}
         for name in profile.required_checks
     ]
-
-
-def test_dream_studio_profile_records_release_gate_contract() -> None:
-    profile = load_cicd_profile(PROFILE_PATH)
-    discovered = discover_workflow_files(REPO_ROOT)
-
-    assert profile.project_id == "dream-studio"
-    assert profile.default_branch == "main"
-    assert profile.github_remote == "https://github.com/SeayInsights/dream-studio-clean.git"
-    assert profile.merge_policy == MERGE_POLICY_AUTO
-    assert profile.deployment_policy == "separate_approval_required"
-    assert ".github/workflows/ci.yml" in profile.workflow_files
-    assert ".github/workflows/full-ci.yml" in profile.workflow_files
-    assert ".github/workflows/release-validation.yml" in profile.workflow_files
-    assert profile.required_checks == ("pr-smoke",)
-    assert "full-ci" in profile.optional_checks
-    assert profile.manual_workflows == (".github/workflows/full-ci.yml",)
-    assert profile.release_workflows == (".github/workflows/release-validation.yml",)
-    assert profile.github_actions_role == "lightweight_remote_confidence_layer"
-    assert profile.heavy_validation_layer == "local_dream_studio_release_gate"
-    assert "avoid_full_matrix_on_push" in profile.github_actions_minutes_policy
-    assert "local_release_gate" in profile.github_actions_unavailable_policy
-    assert any("ci_gate.py" in command for command in profile.local_preflight_commands)
-    assert validate_cicd_profile(profile, discovered_workflows=discovered) == []
 
 
 def test_release_branch_builder_refuses_default_branch() -> None:
@@ -201,20 +173,3 @@ def test_release_gate_packet_is_dashboard_consumable_and_non_authoritative() -> 
     assert packet["github_actions_role"] == "lightweight_remote_confidence_layer"
     assert packet["heavy_validation_layer"] == "local_dream_studio_release_gate"
     assert packet["merge_decision"]["can_merge"] is True
-
-
-def test_github_workflows_are_lightweight_manual_or_release_scoped() -> None:
-    pr_smoke = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    full_ci = (REPO_ROOT / ".github" / "workflows" / "full-ci.yml").read_text(encoding="utf-8")
-    release = (REPO_ROOT / ".github" / "workflows" / "release-validation.yml").read_text(
-        encoding="utf-8"
-    )
-
-    assert "pull_request:" in pr_smoke
-    assert "python interfaces/cli/ci_gate.py" not in pr_smoke
-    assert "workflow_dispatch:" in full_ci
-    assert "pull_request:" not in full_ci
-    assert "python interfaces/cli/ci_gate.py" in full_ci
-    assert "workflow_dispatch:" in release
-    assert "tags:" in release
-    assert "Release validation is evidence only." in release

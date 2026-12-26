@@ -255,37 +255,3 @@ def workflow() -> dict:
 
 def _run_steps(job: dict) -> str:
     return "\n".join(str(step.get("run", "")) for step in job["steps"])
-
-
-def test_the_test_job_is_a_matrix_whose_size_is_read_back_not_repeated(workflow) -> None:
-    job = workflow["jobs"]["tests"]
-    shards = job["strategy"]["matrix"]["shard"]
-    assert shards == list(range(1, len(shards) + 1)), "shards must be 1..N with no gap"
-    assert job["strategy"]["fail-fast"] is False, "one red slice must not hide the others"
-
-    commands = re.findall(r"ci_gate\.py\s+(.*)", _run_steps(job))
-    assert commands == [
-        "--only test --shard ${{ matrix.shard }}/${{ strategy.job-total }}"
-    ], "the slice count must come from strategy.job-total, not a second hard-coded number"
-
-
-def test_the_gates_job_runs_every_check_the_slices_do_not(workflow) -> None:
-    commands = re.findall(r"ci_gate\.py\s*(.*)", _run_steps(workflow["jobs"]["gates"]))
-    assert commands == ["--skip test"]
-
-
-def test_full_ci_is_red_unless_every_slice_and_the_gates_job_passed(workflow) -> None:
-    job = workflow["jobs"]["full-ci"]
-    assert sorted(job["needs"]) == ["gates", "tests"]
-    # Without always() a failed dependency SKIPS this job, and a skipped job is not a red one.
-    assert "always()" in str(job["if"])
-    script = _run_steps(job)
-    assert re.search(r'test "\$\{\{ needs\.tests\.result \}\}" = "success"', script)
-    assert re.search(r'test "\$\{\{ needs\.gates\.result \}\}" = "success"', script)
-
-
-def test_the_workflow_keeps_the_names_its_readers_look_for(workflow) -> None:
-    # core/health/main_ci.py asks `gh run list --workflow "Full CI"`; github_pr_cicd_gate names
-    # the check `full-ci`.
-    assert workflow["name"] == "Full CI"
-    assert "full-ci" in workflow["jobs"]

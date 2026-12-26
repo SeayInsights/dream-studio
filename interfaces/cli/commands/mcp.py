@@ -45,7 +45,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     grant = client_add.add_mutually_exclusive_group(required=True)
     grant.add_argument(
         "--capabilities",
-        help="Comma-separated capabilities, e.g. work_order:task_mutate,review:dispatch",
+        help="Comma-separated capabilities, e.g. work_order:task_mutate,work_order:close",
     )
     grant.add_argument(
         "--read-only",

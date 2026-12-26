@@ -11,7 +11,6 @@ directory and wrote a git pre-push hook into whatever repository that was.
 
 from __future__ import annotations
 
-import json
 import os
 import sqlite3
 import subprocess
@@ -116,34 +115,3 @@ def test_doctor_fix_from_an_unrelated_repo_does_not_install_provider_hooks(tmp_p
         _files(repo / ".git" / "hooks") == hooks_before
     ), "a git hook was written into the cwd's repo"
     assert not (repo / ".claude").exists()
-
-
-def test_integrate_without_a_root_says_which_root_it_chose_and_why(tmp_path, monkeypatch):
-    profile_root, env_root = tmp_path / "P", tmp_path / "E"
-    home = _home_with_profile(tmp_path, profile_root, monkeypatch)
-    proc = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "interfaces.cli.ds",
-            "--home",
-            str(home),
-            "integrate",
-            "install",
-            "claude_code",
-            "--dry-run",
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        cwd=tmp_path,
-        env={**_env(tmp_path, home, env_root), "PYTHONPATH": str(REPO)},
-        timeout=600,
-    )
-    assert proc.returncode == 0, proc.stderr[-2000:]
-    assert f"{env_root}" in proc.stderr and "CLAUDE_CONFIG_DIR" in proc.stderr, proc.stderr[-2000:]
-    start = proc.stdout.index("{")
-    report = json.loads(proc.stdout[start:])
-    assert report["config_root"] == str(env_root)
-    assert "CLAUDE_CONFIG_DIR" in report["config_root_reason"]

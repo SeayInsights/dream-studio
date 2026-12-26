@@ -234,65 +234,6 @@ def test_reviewed_no_change_domains_still_reads_every_trailer(repo):
 # -- docs-drift payload -------------------------------------------------------------------
 
 
-def _run_docs_drift(repo: dict, monkeypatch, capsys, *argv: str) -> None:
-    from interfaces.cli import contract_docs_drift_gate as gate
-
-    monkeypatch.setattr(gate, "REPO_ROOT", repo["root"])
-    with pytest.raises(SystemExit):
-        gate.main(list(argv))
-    capsys.readouterr()
-
-
-def test_docs_drift_bypass_names_the_run(repo, written, monkeypatch, capsys):
-    _run_docs_drift(repo, monkeypatch, capsys, "--base-ref", "main")
-
-    assert len(written) == 1
-    ev = written[0]
-    assert ev["event_type"] == "gate.bypassed"
-    payload = ev["payload"]
-    assert payload["gate"] == "docs_drift_reviewed_no_change"
-    assert DOMAIN in payload["domains"]
-    assert payload["branch"] == "feature/attribution"
-    assert payload["head_sha"] == repo["head"]
-    assert payload["base_ref"] == "main"
-    assert payload["base_sha"] == repo["base"]
-    assert payload["trailer_commits"] == [repo["first"], repo["second"]]
-    assert payload["invocation"] == "direct"
-    assert payload["reason"].isascii()
-
-
-def test_docs_drift_bypass_reports_the_launcher_that_declared_itself(
-    repo, written, monkeypatch, capsys
-):
-    monkeypatch.setenv(INVOCATION_ENV, "pre_push_hook")
-    _run_docs_drift(repo, monkeypatch, capsys, "--base-ref", "main")
-    assert written[0]["payload"]["invocation"] == "pre_push_hook"
-
-
-def test_the_same_commit_run_twice_is_two_events_with_one_head(repo, written, monkeypatch, capsys):
-    """Duplicates are accepted at emission (a retry IS another execution); what makes them
-    countable is that both carry the same head_sha, which `bypass_audit` groups on."""
-    _run_docs_drift(repo, monkeypatch, capsys, "--base-ref", "main")
-    _run_docs_drift(repo, monkeypatch, capsys, "--base-ref", "main")
-    assert len(written) == 2
-    assert {e["payload"]["head_sha"] for e in written} == {repo["head"]}
-
-
-def test_a_domain_cleared_without_a_trailer_has_no_trailer_commit(
-    repo, written, monkeypatch, capsys
-):
-    """Cleared through the CLI flag: no commit accounts for it, and none is invented."""
-    _git(repo["root"], "checkout", "-q", "-b", "no-trailer", repo["base"])
-    _commit(repo["root"], "core/config/database.py", "no trailer here")
-    _run_docs_drift(
-        repo, monkeypatch, capsys, "--base-ref", "main", "--docs-reviewed-no-change", DOMAIN
-    )
-    payload = written[0]["payload"]
-    assert DOMAIN in payload["domains"]
-    assert payload["trailer_commits"] == []
-    assert payload["branch"] == "no-trailer"
-
-
 # -- migration-risk payload and acknowledgement -----------------------------------------
 
 

@@ -2,8 +2,7 @@
 
 This module handles all the flat/system-level commands that don't belong to a
 named entity group: status, version, doctor, repair, update, dashboard,
-validate, migrate, modules, adapters, router, platform-hardening, policy,
-contract-atlas, analytics-ingest, install, install-command, acceptance,
+validate, migrate, modules, adapters, router, analytics-ingest, install, install-command, acceptance,
 backup, restore, restore-check, update-check, uninstall, uninstall-check,
 migrate-legacy, repair-adapters, rollback-check, context-packet,
 rehearsal-install, and the delegated add_*_subcommand groups.
@@ -11,7 +10,7 @@ rehearsal-install, and the delegated add_*_subcommand groups.
 WO-GF-CLI-split: this module is now a thin facade. The command set is
 partitioned into four content siblings by cohesive group —
 ``system_health`` (status/doctor/validate/migrate/...), ``system_dashboard``
-(dashboard), ``system_analytics`` (contract-atlas/policy/analytics-ingest/
+(dashboard), ``system_analytics`` (analytics-ingest/
 context-packet), and ``system_lifecycle`` (install/backup/restore/uninstall/
 rehearsal) — composed by ``system_dispatch``. Every public and private name
 that used to live here is re-exported below so existing imports and test

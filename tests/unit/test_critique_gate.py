@@ -62,21 +62,6 @@ def db_home(tmp_path):
         conn.commit()
     finally:
         conn.close()
-    # `pushed` is past review, so close now also consults the lane review
-    # (test_close_consults_lane_review.py) -- an empty, ownership-less dispatch records
-    # "reviewed, nothing outstanding" without pulling in the seat/lane registry, which is
-    # not what this file's gates (anti_slop_passed, design_critique) are about.
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        WO_UI_ID,
-        sha="0" * 40,
-        image="none",
-        change_set=[],
-        assignments=[],
-        db_path=db_path,
-        ownership={},
-    )
     return tmp_path
 
 

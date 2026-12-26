@@ -19,7 +19,6 @@ from core.installed_productization import (
     first_run_setup,
     install_global_command_surface,
     migrate_legacy_install,
-    productization_acceptance_report,
     repair_adapter_surfaces,
     rollback_runtime_check,
     restore_runtime_check,
@@ -120,21 +119,6 @@ def test_backup_restore_update_uninstall_checks_are_non_destructive(tmp_path: Pa
     assert update["live_state_mutated"] is False
     assert uninstall["uninstall_executed"] is False
     assert uninstall["delete_authorized"] is False
-
-
-def test_productization_acceptance_report_covers_required_profiles(tmp_path: Path) -> None:
-    home = tmp_path / "acceptance-home"
-
-    report = productization_acceptance_report(
-        source_root=REPO_ROOT,
-        dream_studio_home=home,
-        profiles=["core", "analytics_only", "security_only", "full"],
-    )
-
-    assert report["status"] == "pass"
-    assert report["live_state_mutated"] is False
-    assert all(report["checks"].values())
-    assert report["setup"]["contract_atlas"]["status"] == "available"
 
 
 def test_productization_ds_commands_run_from_outside_repo(tmp_path: Path) -> None:

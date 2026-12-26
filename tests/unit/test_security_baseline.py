@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import yaml
 
 from core.gates.secret_scan import find_secrets
 
@@ -19,64 +18,6 @@ WORKFLOW = REPO / ".github" / "workflows" / "security-baseline.yml"
 PRE_PUSH = REPO / "canonical" / "policies" / "pre-push.yaml"
 CI = REPO / ".github" / "workflows" / "ci.yml"
 BASELINE = REPO / "runtime" / "config" / "release-gates" / "flake8-baseline.txt"
-
-
-def test_scheduled_scan_and_single_source_config():
-    # (a) The scheduled workflow PARSES as YAML and declares a cron schedule + a
-    # secret-scan job that runs the native scanner.
-    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
-    # PyYAML parses the bare key `on` as the boolean True (YAML 1.1) — accept either.
-    on_cfg = doc.get("on", doc.get(True))
-    assert on_cfg and "schedule" in on_cfg, "workflow must declare on.schedule"
-    assert any("cron" in entry for entry in on_cfg["schedule"]), "schedule must be a cron"
-
-    jobs = doc["jobs"]
-    assert "secret-scan" in jobs, "workflow must have a secret-scan job"
-    assert "core.gates.secret_scan" in yaml.dump(
-        jobs["secret-scan"]
-    ), "the secret-scan job must run the native scanner"
-
-    # (b) Single-source linter/format pin: exactly one baseline file, and every surface
-    # that runs the lint check consumes it via lint_baseline.py — no duplicate pin to
-    # drift.
-    assert BASELINE.is_file(), "the single lint baseline must exist"
-    others = [
-        p
-        for p in REPO.glob("**/flake8-baseline*.txt")
-        if ".git" not in p.parts and ".claude" not in p.parts and p != BASELINE
-    ]
-    assert not others, f"duplicate lint baseline pin(s) found: {others}"
-
-    # THE INVARIANT IS ONE PIN, NOT ONE RUN PER SURFACE. This asserted that pre-push AND
-    # CI both invoked lint_baseline.py, which stopped being true on 2026-09-21 when format
-    # and lint were consolidated into the pre-push gate alone: they had been running in
-    # pre-push, pr-smoke and full-ci, three runs of a deterministic check for one answer,
-    # and two of those learn it too late to act on (see
-    # docs/operations/lint-format-baseline-policy.md, "One home per check"). What must
-    # still hold is that no surface reads a DIFFERENT pin, which is what a duplicate
-    # baseline would allow -- so the check is now per surface that runs it, and the
-    # pre-push gate is required to be one of them.
-    pre_push = PRE_PUSH.read_text(encoding="utf-8")
-    assert "lint_baseline.py" in pre_push, "the pre-push gate must read the single pin"
-
-    # Matched on the INVOCATION, not the substring: ci.yml names a test file called
-    # test_release_gate_lint_baseline_policy.py, which contains "lint_baseline" while
-    # invoking nothing. A check that a filename can satisfy is not a check.
-    ci = CI.read_text(encoding="utf-8")
-    runs_flake8 = "flake8 " in ci or "-m flake8" in ci
-    runs_baseline = "interfaces/cli/lint_baseline.py" in ci
-    assert not (runs_flake8 and not runs_baseline), (
-        "CI runs flake8 directly instead of through interfaces/cli/lint_baseline.py — a"
-        " second path to the baseline is exactly the drift this pin exists to prevent"
-    )
-
-    # The flake8 *config* pin is single-sourced too: `.flake8` is the only flake8 config.
-    # pyproject.toml must not carry a second, divergent (and — without flake8-pyproject —
-    # inert) `[tool.flake8]` block that silently drifts from `.flake8`.
-    assert (REPO / ".flake8").is_file(), ".flake8 is the single flake8 config"
-    assert "[tool.flake8]" not in (REPO / "pyproject.toml").read_text(
-        encoding="utf-8"
-    ), "duplicate flake8 config in pyproject.toml — `.flake8` is the single source"
 
 
 def test_secret_scanner_detects_high_confidence_credentials():

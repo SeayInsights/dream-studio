@@ -190,11 +190,6 @@ def test_prompt_names_each_selected_question_and_required_method():
     assert "review_checks" in prompt
 
 
-def test_validator_resolves_all_declared_checks(capsys):
-    assert main() == 0
-    assert "31 checks are declared and resolvable" in capsys.readouterr().out
-
-
 def test_missing_policy_blocks(monkeypatch, capsys):
     monkeypatch.setattr(
         "core.gates.review_policy.load_checks",

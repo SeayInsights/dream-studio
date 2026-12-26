@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 import sqlite3
 import uuid
 from contextlib import nullcontext
@@ -11,6 +10,7 @@ from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
 from core.event_store.studio_db import _connect
+from core.work_orders.boundary import is_boundary_path
 from core.work_orders.models import (
     DEFAULT_WORK_ORDER_PRIORITY,
     WORK_ORDER_PRIORITIES,
@@ -1059,25 +1059,10 @@ def reopen_work_order(
     }
 
 
-#: A plain directory or file name with no separator -- ``docs``, ``schemas``, ``tests``.
-#: Kept deliberately narrow so a fragment of prose swept into the clause cannot pass as a
-#: path. Mirrored by ``runtime.lib.enforcement._is_boundary_path``; the two are held in step
-#: by tests/unit/test_boundary_keeps_bare_directories.py, because a producer that emits what
-#: the consumer discards is the exact failure this pair exists to prevent.
-_BARE_PATH_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
-
-
-def _is_boundary_path(part: str) -> bool:
-    """Whether a comma-separated boundary entry names a path rather than prose."""
-    if not part:
-        return False
-    return "/" in part or "." in part or bool(_BARE_PATH_NAME.match(part))
-
-
 def compose_module_boundary(description: str, module_boundary: str | list[str] | None) -> str:
     """Put the boundary into the description in the exact form the parser reads.
 
-    ``runtime.lib.enforcement.boundary_globs`` searches for a literal ``Module boundary:``
+    ``core.work_orders.boundary.boundary_globs`` searches for a literal ``Module boundary:``
     clause and keeps the comma-separated parts that look like paths. Composing the clause
     here means the producer emits precisely what the consumer parses, instead of an author
     recalling a literal documented nowhere -- which is why 0 of 25 in-progress work orders
@@ -1117,7 +1102,7 @@ def compose_module_boundary(description: str, module_boundary: str | list[str] |
         if isinstance(module_boundary, str)
         else [str(p).strip() for p in module_boundary]
     )
-    usable = [p for p in parts if _is_boundary_path(p)]
+    usable = [p for p in parts if is_boundary_path(p)]
     if not usable:
         # Nothing the parser would keep. Silently storing an unparseable boundary would
         # look declared and match nothing -- the failure this function exists to end.
@@ -1192,7 +1177,7 @@ def create_work_order(
 
     ``module_boundary`` is the paths this work order owns, and passing it is how edit
     attribution stops guessing. The boundary is read back by
-    ``runtime.lib.enforcement.boundary_globs``, which searches the DESCRIPTION for a
+    ``core.work_orders.boundary.boundary_globs``, which searches the DESCRIPTION for a
     literal ``Module boundary:`` clause -- there is no column for it. Nothing required
     that clause and nothing composed it, so on the live authority 0 of 25 in-progress
     work orders carried one. With no boundary to match, attribution falls back to the

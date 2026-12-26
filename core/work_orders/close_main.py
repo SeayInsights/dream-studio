@@ -12,7 +12,7 @@ extracted verbatim from the original module.
 
 from __future__ import annotations
 
-from core.work_orders.type_registry import is_dashboard_truth_gated, is_verification_exempt
+from core.work_orders.type_registry import is_verification_exempt
 
 import json
 from datetime import UTC, datetime
@@ -188,7 +188,7 @@ def _preview_without_running_checks(
     NOT A CLOSABILITY VERDICT, in either mode: ``close_work_order`` also enforces gates this
     preview does not evaluate (``tasks_done``, the originating-symptom re-run, the
     default-on ``independent_review`` for types whose post-gate does not name it,
-    ``lane_review``, ``dashboard_truth``, and a green ``main``). ``overall: "pass"`` here
+    and a green ``main``). ``overall: "pass"`` here
     means "nothing previewed objects", not "this will close".
     """
     from core.config.database import connect_existing
@@ -1069,29 +1069,6 @@ def close_work_order(
             except Exception:
                 _symptom_checks = []
 
-        # WO-LIVE-DATA-GATE T3: Dashboard truth gate — runs for the types the registry flags
-        # `dashboard_truth_gated` (data_pipeline and saas_feature among the built-ins, and any
-        # type a pack declares with the flag).  A fresh/empty authority always vacuously
-        # passes, so this gate does not affect unrelated PRs.  Every other type is not gated.
-        #
-        # This was a literal set that also named 'dashboard' and 'telemetry'. Neither was
-        # ever a declared type, a seeded business_work_order_types row, or a value any door
-        # accepts (create refuses an undeclared type), so those two names could not be
-        # reached; the flag is the opt-in the old comment promised for future types.
-        if is_dashboard_truth_gated(meta.get("type_id")):
-            from core.gates.dashboard_truth import run_dashboard_truth as _run_dt
-
-            _dt_result = _run_dt(db_path)
-            if not _dt_result["ok"]:
-                _dt_details = "; ".join(
-                    r["name"] + (f": {r['error']}" if r["error"] else "")
-                    for r in _dt_result["results"]
-                    if not r["passed"]
-                )
-                gate_failures.append(
-                    f"dashboard_truth: live-authority invariants failed — {_dt_details}"
-                )
-
         # T1: Task-completeness gate — NOTHING LEFT HANGING. See _check_tasks_done
         # for the full rationale (extracted verbatim; called here where the inline
         # block used to sit). This failure is NOT subject to the independent_review
@@ -1133,7 +1110,6 @@ def close_work_order(
         from core.gates.change_impact import check_change_impact_affirmed
 
         gate_failures.extend(check_change_impact_affirmed(conn, work_order_id, db_path))
-        _lane_state = None
 
         # WO-ESCALATION-LADDER T3: an escalated WO (reopened because the deterministic
         # verifier said NOT FIXED) must re-close through a PASSING independent review.
@@ -1327,7 +1303,6 @@ def close_work_order(
                 session_id=None,
                 payload={
                     "work_order_id": work_order_id,
-                    "lane_review": _lane_state,
                     "title": title,
                     "project_id": project_id,
                     "forced": force,
@@ -1382,7 +1357,6 @@ def close_work_order(
         "status": "closed",
         "forced": force,
         "bypassed_gates": gate_failures if force else [],
-        "lane_review": _lane_state,
     }
     # NOT EVALUATED REACHES THE OPERATOR, or it was not recorded at all. `1a212a8`
     # stopped a forced close paying for the acceptance-criteria run it overrides and

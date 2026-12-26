@@ -63,49 +63,6 @@ _PASSING = {
 }
 
 
-def test_a_verdict_that_convened_no_lane_is_refused(gate) -> None:
-    """The core refusal. No `round_table` key at all: a pre-table verdict."""
-    ok, reason = gate(dict(_PASSING))
-
-    assert not ok, "a verdict naming no reviewer lens must not satisfy independent_review"
-    assert "convened no lane" in reason
-    assert "ds work-order verify" in reason, "a refusal must name the command that fixes it"
-
-
-def test_a_round_table_section_with_no_seats_is_refused(gate) -> None:
-    """Present but empty is the same absence, and is the shape a bug would produce.
-
-    A convene() that raised and was swallowed, or a change set that narrowed to nothing,
-    both write a section with an empty seat list. Accepting the key's PRESENCE rather than
-    its CONTENT would make this gate satisfiable by writing `round_table: {}`.
-    """
-    ok, reason = gate({**_PASSING, "round_table": {"status": "pass", "seats": []}})
-
-    assert not ok
-    assert "convened no lane" in reason
-
-
-def test_an_unavailable_table_says_why_it_was_unavailable(gate) -> None:
-    """When convene() failed, the refusal must carry its reason, not a generic one.
-
-    An operator who reads "convened no lane" and cannot tell whether the table is broken
-    or the verdict is old will re-run verify forever.
-    """
-    ok, reason = gate(
-        {
-            **_PASSING,
-            "round_table": {
-                "status": "unavailable",
-                "seats": [],
-                "unavailable": "FileNotFoundError: registry missing",
-            },
-        }
-    )
-
-    assert not ok
-    assert "FileNotFoundError: registry missing" in reason
-
-
 def test_a_verdict_that_convened_lanes_passes_the_table_check(gate) -> None:
     """The positive case, so this gate is not a wall that refuses everything.
 

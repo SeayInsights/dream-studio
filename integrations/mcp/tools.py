@@ -175,8 +175,7 @@ def _project_create(
     )
     # register_project does a bare INSERT, no CanonicalEventEnvelope/trace to extend
     # the way create_work_order/close_work_order have -- attribution lives only in
-    # this response, the same "once, to the caller" shape ds_review_dispatch's
-    # dispatched_by already uses for a function with no persisted trace of its own.
+    # this response, the "once, to the caller" shape.
     result["registered_by"] = ctx.identity_name
     return result
 
@@ -612,7 +611,7 @@ TOOLS: list[Tool] = [
             "anything objects, else not_run if anything went unevaluated, else pass; "
             "gates_pass is true only for pass. This is NOT a closability verdict: closing "
             "also enforces tasks_done, the originating-symptom re-run, the default-on "
-            "independent_review, lane_review, dashboard_truth and a green main, which this "
+            "independent_review and a green main, which this "
             "preview does not evaluate. Running the checks is a CLI-only operation."
         ),
         input_schema={
@@ -821,9 +820,7 @@ TOOLS: list[Tool] = [
             "half of ds_work_order_close: close only accepts 'pushed' or 'ci_issues', "
             "and nothing else moves a work order into either one. Refuses out-of-order "
             "phase moves (phases run created -> in_progress -> in_review -> pushed -> "
-            "ci_issues -> closed) and refuses 'pushed' while the review still holds the "
-            "work order (no dispatch, an unanswered lane, or an open finding -- see "
-            "ds_review_status). Requires work_order:advance. The calling client's name "
+            "ci_issues -> closed). Requires work_order:advance. The calling client's name "
             "is recorded on the emitted event's trace."
         ),
         input_schema={

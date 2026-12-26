@@ -156,7 +156,7 @@ def test_an_explicit_order_places_a_type_among_the_built_ins(clean_registry):
         ({"order": -1}, "non-negative integer"),
         ({"order": True}, "non-negative integer"),
         ({"order": "1"}, "non-negative integer"),
-        ({"dashboard_truth_gated": "yes"}, "dashboard_truth_gated must be a bool"),
+        ({"exempt_from_verification": "yes"}, "exempt_from_verification must be a bool"),
     ],
 )
 def test_the_new_fields_are_validated_like_the_old_ones(clean_registry, kwargs, match):

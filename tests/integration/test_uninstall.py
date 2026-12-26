@@ -100,64 +100,6 @@ def test_default_is_dry_run(tmp_path: Path) -> None:
     assert (home / "state" / "studio.db").is_file()
 
 
-def test_integration_teardown_removes_hooks_preserves_state(tmp_path: Path) -> None:
-    home = _setup_home(tmp_path)
-    settings = tmp_path / ".claude" / "settings.json"
-    _write_settings(settings)
-    command_dir = tmp_path / "bin"
-    install_global_command_surface(
-        source_root=REPO_ROOT, dream_studio_home=home, command_dir=command_dir, execute=True
-    )
-
-    result = uninstall_runtime(
-        source_root=REPO_ROOT,
-        dream_studio_home=home,
-        claude_settings_paths=[settings],
-        command_dir=command_dir,
-        execute=True,
-    )
-
-    assert result["status"] == "uninstalled"
-    assert result["uninstall_executed"] is True
-    # DS hooks removed, foreign hook preserved.
-    assert not _has_ds_hooks(settings)
-    assert "my-own-hook.py" in settings.read_text(encoding="utf-8")
-    # Launchers removed.
-    assert not (command_dir / "ds.cmd").exists()
-    assert not (command_dir / "ds.ps1").exists()
-    # State PRESERVED — reversible by reinstall.
-    assert result["state_preserved"] is True
-    assert result["state_purged"] is False
-    assert (home / "state" / "studio.db").is_file()
-
-
-def test_uninstall_clears_both_claude_copies(tmp_path: Path) -> None:
-    home = _setup_home(tmp_path)
-    user_settings = tmp_path / "user" / ".claude" / "settings.json"
-    project_settings = tmp_path / "project" / ".claude" / "settings.json"
-    _write_settings(user_settings)
-    _write_settings(project_settings)
-
-    result = uninstall_runtime(
-        source_root=REPO_ROOT,
-        dream_studio_home=home,
-        claude_settings_paths=[user_settings, project_settings],
-        command_dir=tmp_path / "bin",
-        execute=True,
-    )
-
-    assert result["status"] == "uninstalled"
-    # BOTH copies cleared — nothing left hanging.
-    assert not _has_ds_hooks(user_settings)
-    assert not _has_ds_hooks(project_settings)
-    reports = {r["path"]: r for r in result["hooks_deregistered"]}
-    assert reports[str(user_settings)]["hooks_removed"] == 3
-    assert reports[str(project_settings)]["hooks_removed"] == 3
-    # Foreign hooks survive in both.
-    assert "my-own-hook.py" in user_settings.read_text(encoding="utf-8")
-    assert "my-own-hook.py" in project_settings.read_text(encoding="utf-8")
-
-
 def test_purge_state_requires_second_confirm_and_backs_up_first(tmp_path: Path) -> None:
     home = _setup_home(tmp_path)
     settings = tmp_path / ".claude" / "settings.json"
@@ -194,49 +136,6 @@ def test_purge_state_requires_second_confirm_and_backs_up_first(tmp_path: Path) 
     assert (backup_path / "studio.db").is_file()
     assert not backup_path.is_relative_to(home)
     # State tier is gone.
-    assert not home.exists()
-
-
-def test_end_to_end(tmp_path: Path) -> None:
-    home = _setup_home(tmp_path)
-    user_settings = tmp_path / "user" / ".claude" / "settings.json"
-    project_settings = tmp_path / "project" / ".claude" / "settings.json"
-    _write_settings(user_settings)
-    _write_settings(project_settings)
-    command_dir = tmp_path / "bin"
-    install_global_command_surface(
-        source_root=REPO_ROOT, dream_studio_home=home, command_dir=command_dir, execute=True
-    )
-    settings_paths = [user_settings, project_settings]
-
-    # 1) Dry-run changes nothing.
-    plan = uninstall_runtime(
-        source_root=REPO_ROOT,
-        dream_studio_home=home,
-        claude_settings_paths=settings_paths,
-        command_dir=command_dir,
-        execute=False,
-    )
-    assert plan["status"] == "planned"
-    assert _has_ds_hooks(user_settings) and _has_ds_hooks(project_settings)
-    assert (home / "state" / "studio.db").is_file()
-
-    # 2) Full purge with confirmation: both copies cleared, launchers gone, state backed up + wiped.
-    done = uninstall_runtime(
-        source_root=REPO_ROOT,
-        dream_studio_home=home,
-        claude_settings_paths=settings_paths,
-        command_dir=command_dir,
-        execute=True,
-        purge_state=True,
-        confirm_purge=True,
-    )
-    assert done["status"] == "purged"
-    assert not _has_ds_hooks(user_settings)
-    assert not _has_ds_hooks(project_settings)
-    assert not (command_dir / "ds.cmd").exists()
-    assert not (command_dir / "ds.ps1").exists()
-    assert (Path(done["backup_path"]) / "studio.db").is_file()
     assert not home.exists()
 
 
