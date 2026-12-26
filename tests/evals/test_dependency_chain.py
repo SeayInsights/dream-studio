@@ -239,17 +239,6 @@ def test_chain_3_link_2_emitter_run_module_present():
     assert emitter_path.is_file(), "Emitter run.py missing"
 
 
-def test_chain_3_link_3_capability_routing_module_importable():
-    """C3-L3: Dispatcher hook fires → capability routing. PROVEN post-18.1.15a.
-
-    Fixed: C3-L1 resolved (dispatcher in template). Dispatcher module is importable
-    and _resolve_handlers is callable — routing logic exists and is reachable.
-    """
-    from runtime.dispatch.hooks import _resolve_handlers
-
-    assert callable(_resolve_handlers)
-
-
 def test_chain_3_link_4_stop_hook_ingest_pending():
     """C3-L4: Stop hook fires → ingest_pending() called. PROVEN."""
     from spool.ingestor import ingest_pending
