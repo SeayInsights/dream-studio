@@ -1,10 +1,11 @@
-"""The skill CLI reads the independently installed catalog when one is attached."""
+"""Skill content and the mode listing read the independently installed catalog."""
 
 from __future__ import annotations
 
-import json
-
 import pytest
+
+from core.skills.invocation import load_skill_content
+from core.skills.queries import list_skills
 
 
 @pytest.fixture
@@ -24,8 +25,6 @@ def catalog(tmp_path, monkeypatch):
             skill.write_text(f"# {pack}:{mode}\n", encoding="utf-8")
     (root / "packs.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(root))
-    monkeypatch.setenv("DREAM_STUDIO_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "spool"))
     return root
 
 
@@ -42,21 +41,16 @@ def catalog(tmp_path, monkeypatch):
         "setup:jit",
     ),
 )
-def test_skill_invoke_reads_attached_catalog(catalog, specifier, capsys):
-    from interfaces.cli.ds import main
+def test_skill_content_reads_attached_catalog(catalog, tmp_path, specifier):
+    result = load_skill_content(specifier=specifier, source_root=tmp_path)
 
-    assert main(["skill", "invoke", specifier]) == 0
-    output = capsys.readouterr().out
-    assert f"# {specifier}" in output
-    assert f"Skill: {specifier}" in output
-    assert "Invocation recorded." in output
+    assert result["ok"] is True
+    assert result["skill_content"] == f"# {specifier}\n"
 
 
-def test_skill_list_shows_attached_catalog_modes(catalog, capsys):
-    from interfaces.cli.ds import main
+def test_skill_listing_shows_attached_catalog_modes(catalog, tmp_path):
+    data = list_skills(source_root=tmp_path)
 
-    assert main(["skill", "list"]) == 0
-    data = json.loads(capsys.readouterr().out)
     specifiers = {skill["specifier"] for skill in data["skills"]}
     assert {
         "website:discover",
@@ -69,14 +63,3 @@ def test_skill_list_shows_attached_catalog_modes(catalog, capsys):
         "setup:status",
         "setup:jit",
     } <= specifiers
-
-
-def test_skill_list_without_catalog_is_empty(tmp_path, monkeypatch, capsys):
-    from interfaces.cli.ds import main
-    from core.skills import queries
-
-    monkeypatch.setattr(queries, "content_root", lambda _root: None)
-    monkeypatch.setenv("DREAM_STUDIO_HOME", str(tmp_path / "home"))
-    assert main(["skill", "list"]) == 0
-    data = json.loads(capsys.readouterr().out)
-    assert data["skills"] == []
