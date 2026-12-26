@@ -25,12 +25,12 @@ import hashlib
 import json
 import os
 import subprocess
-import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
+from core.verified_runs.filelock import exclusive
 from core.verified_runs.isolation import Capture, RunWorkspace, _git_env
 
 GENESIS = "0" * 64
@@ -202,37 +202,16 @@ def verify_chain(
     return report, entries
 
 
-_LOCK_STALE_S = 60.0
-
-
 @contextmanager
 def _append_lock(path: Path, wait_s: float = 15.0) -> Iterator[None]:
     """One writer at a time for a record. Two owner commands must not append together."""
     lock = path.with_name(path.name + ".lock")
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    deadline = time.monotonic() + wait_s
-    while True:
-        try:
-            handle = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            break
-        except (FileExistsError, PermissionError):
-            try:
-                age = time.time() - lock.stat().st_mtime
-            except FileNotFoundError:
-                age = 0.0
-            if age > _LOCK_STALE_S:
-                lock.unlink(missing_ok=True)
-                continue
-            if time.monotonic() > deadline:
-                raise EvidenceWriteError(
-                    f"another writer holds {lock}; remove it if no command is using this record"
-                )
-            time.sleep(0.05)
-    try:
+    with exclusive(
+        lock,
+        wait_s,
+        lambda why: EvidenceWriteError(f"the record {path.name} cannot be appended to: {why}"),
+    ):
         yield
-    finally:
-        os.close(handle)
-        lock.unlink(missing_ok=True)
 
 
 class EvidenceStore:

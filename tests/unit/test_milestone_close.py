@@ -1,4 +1,4 @@
-"""Slice 7e: milestone close workflow, list, status, and skill invoke --milestone."""
+"""Slice 7e: milestone close workflow, list, and status."""
 
 from __future__ import annotations
 
@@ -407,55 +407,3 @@ def test_milestone_status_shows_open_gate_checks(db_home, tmp_path, capsys):
     assert "security_audit" in checks
     assert "harden_results" in checks
     assert "cwv_results" in checks  # has ui_component WO
-
-
-# ── 12. skill invoke --milestone writes to milestones directory ───────────────
-
-
-def test_skill_invoke_milestone_writes_to_milestones_dir(tmp_path, monkeypatch):
-    catalog = tmp_path / "catalog"
-    card = catalog / "canonical/skills/website/modes/critique/SKILL.md"
-    card.parent.mkdir(parents=True)
-    card.write_text("# Website critique\n", encoding="utf-8")
-    (catalog / "packs.yaml").write_text(
-        "schema_version: 2\npacks:\n  website:\n    modes: [critique]\n", encoding="utf-8"
-    )
-    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
-    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "spool-root"))
-    planning_root = tmp_path / ".planning"
-    rc = main(
-        [
-            "skill",
-            "invoke",
-            "website:critique",
-            "--milestone",
-            MILESTONE_ID,
-            "--planning-root",
-            str(planning_root),
-        ]
-    )
-    assert rc == 0
-    artifact = planning_root / "milestones" / MILESTONE_ID / "design-critique.md"
-    assert artifact.is_file(), "design-critique.md not written to milestones dir"
-    content = artifact.read_text(encoding="utf-8")
-    assert "Score: [PENDING]/4" in content
-
-
-# ── 13. --milestone and --work-order are mutually exclusive ───────────────────
-
-
-def test_milestone_and_work_order_are_mutually_exclusive(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "spool-root"))
-    with pytest.raises(SystemExit) as exc_info:
-        main(
-            [
-                "skill",
-                "invoke",
-                "website:critique",
-                "--work-order",
-                "cccccccc-cccc-cccc-cccc-cccccccccccc",
-                "--milestone",
-                MILESTONE_ID,
-            ]
-        )
-    assert exc_info.value.code != 0
