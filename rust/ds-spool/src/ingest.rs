@@ -6,9 +6,11 @@
 //! is recorded and the file stays in `processing/`; a raw-write failure puts the file back
 //! in the inbox first, so it is retried or filed properly.
 //!
-//! Not ported: the best-effort execution-event projection that follows the canonical write
-//! (it writes tables this crate does not own), and `assert_may_create_database`, the
-//! refusal to create an authority where an installed one was lost.
+//! After the canonical write the event is projected into `execution_events` on a connection of
+//! its own, and any failure there is ignored, as in Python.
+//!
+//! Not ported: `assert_may_create_database`, the refusal to create an authority where an
+//! installed one was lost.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -317,10 +319,23 @@ fn process_one(
         return Err(e);
     }
     write_dual_canonical(&data, db_path)?;
+    let _ = project_execution(&data, db_path);
 
     std::fs::rename(&processing_path, dirs.processed.join(file_name))?;
     result.processed += 1;
     Ok(())
+}
+
+/// The best-effort execution-event projection: a connection of its own, committed only when a
+/// row was written, and every error (including a failure to connect) left to the caller to drop.
+fn project_execution(envelope: &Value, db_path: &Path) -> std::result::Result<(), Raised> {
+    let conn = Connection::open(db_path)?;
+    conn.busy_timeout(Duration::from_secs(5))?;
+    conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()))?;
+    conn.execute_batch("PRAGMA foreign_keys = OFF")?;
+    ds_authority::execution::apply(&conn, envelope)
+        .map(|_| ())
+        .map_err(|e| Raised::Other(e.to_string()))
 }
 
 /// Every `*.json` in `dir`, in the order Python's `sorted(dir.glob("*.json"))` gives.

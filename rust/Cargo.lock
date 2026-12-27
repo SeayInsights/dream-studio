@@ -586,6 +586,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "uuid",
 ]
 
 [[package]]
@@ -642,6 +643,7 @@ dependencies = [
 name = "ds-spool"
 version = "0.1.0"
 dependencies = [
+ "ds-authority",
  "ds-events",
  "libc",
  "rusqlite",

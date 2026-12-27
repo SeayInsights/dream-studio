@@ -23,6 +23,7 @@ on:
       - "core/projections/project_projection.py"
       - "core/projections/client_projection.py"
       - "core/projections/design_brief_projection.py"
+      - "projections/core/execution_events_projection.py"
       - "core/projects/attribution.py"
       - "core/work_orders/task_status.py"
       - "core/work_orders/models.py"
