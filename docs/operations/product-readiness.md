@@ -78,37 +78,22 @@ missing evidence and blocking factors. Do not display fake precision.
 AI usage accounting contributes operational value signals but not fabricated
 cost. Readiness may use run count, validation result, rework, security/readiness
 findings, files touched, commands run, and duration. It may use cost only when
-the adapter accounting record marks it as exact, provider-reported, explicitly
+the usage accounting record marks it as exact, provider-reported, explicitly
 estimated, or allocated subscription cost with supporting source/evidence refs.
 Unknown cost should remain `unknown`, not zero.
 
-Module contract maturity is part of readiness evidence. `core.module_contracts`
-declares which modules own authority, which dependencies are optional, what
-disabled-module and empty-state behavior should look like, and which validation
-tests enforce each boundary. The read-only module-contracts API and Contract
-Atlas section can inform readiness, but they do not execute checks or authorize
-state mutation.
-
-Expert workflow maturity is part of readiness evidence when a change touches
-implementation process, code quality, debugging, performance, design,
-SEO/content, documentation, data modeling, API integration, or case studies.
-The expert workflow catalog can inform readiness,
-but it is read-only: it does not execute skills,
-mutate SQLite, or create a parallel skill authority.
-
 GitHub CI evidence is intentionally lightweight by default. The required remote
-check is PR smoke; full CI and release validation are operator-triggered remote
-confidence layers. Product readiness should prefer the local hash-guarded
+check is PR smoke; the release workflow is operator-triggered. Product
+readiness should prefer the local hash-guarded
 release gate for heavy evidence and should treat disabled, unavailable, or
 unaffordable GitHub Actions as a manual-review release gap rather than a reason
 to stop local development.
 
-## Project Portfolio Readiness Surface
+## Project Readiness
 
-All Projects and Project Details are the normal operator surfaces for project
-health, PRD status, security posture, production readiness, remediation, and
-release blockers. They are derived views over current project authority,
-current PRD authority, security/readiness records, validation records,
+Project health, PRD status, security posture, production readiness,
+remediation, and release blockers are derived views over current project
+authority, current PRD authority, security/readiness records, validation records,
 attention items, evidence refs, and source repos.
 
 Default project lists must include only current legitimate projects. Temp,
@@ -124,49 +109,10 @@ rollout. If evidence is insufficient, readiness output must show
 unavailable or partial status with missing evidence, blockers, and source refs.
 They must not show fake precision.
 
-Project Details is the operating view for production-readiness context. It
-shows safe stack evidence, confirmed dependency graph status, inferred or
-unverified dependencies hidden by default, module/runtime profile fit, security
-findings, 47-control status, readiness controls, validations, attention items,
-known gaps, evidence refs, and the current next action. It is a derived view and
-must not mutate external projects, inspect secrets, run Docker, or write SQLite.
-
-Project Details may also show recent attributed work. Those records link
-adapter, skill/workflow, file, command, validation, outcome, rework, and
-security/readiness impact evidence to the project when available. Unknown
-model/provider, unavailable file/command data, and manual-review outcomes
-remain partial evidence and must not be converted into fake readiness scores.
-
 PRD status is part of project authority. Existing safe PRD files can be read
 and summarized. Missing or stale PRD evidence becomes `draft_generated`,
 `needs_update`, `stale_superseded`, or `manual_review_required` status; no
 unsupported product claims should be invented.
-
-Analytics-only deployments may import product-readiness facts from normalized
-payloads. Imported readiness records can feed Project Details, release
-readiness summaries, and Contract Atlas maturity only when source/evidence refs
-are present. Missing imported sections remain honest empty states. The profile
-must not require hooks, agents, workflows, Claude, Codex, Docker, repo mutation,
-or full orchestration to display current analytics.
-
-## Private Capability Readiness
-
-Career remains a deny-by-default private data class: a release-ready state
-requires public exports to exclude career data by default.
-
-Capability Center readiness requires skills, workflows, agents, controls,
-evaluations, and hardening candidates to read from Dream Studio authority or
-repo-backed contracts.
-
-Scoped-agent readiness requires every agent to declare allowed tools, read and
-write scope, sensitivity scope, required/forbidden context, approval boundaries,
-validation requirements, risk level, max context budget, allowed data classes,
-and result schema. Agents are not authority.
-
-GitHub repo intake readiness requires license/security/dependency/maintenance
-and overlap review before adoption. Unclear license routes to legal review,
-unclear security routes to security review, and copying code/forking/vendoring
-requires explicit approval.
 
 ## Optional Adjacent Enterprise Spot-Check
 
@@ -241,9 +187,6 @@ Stop Phase 15 readiness validation if:
 - schema migrations are added without explicit scope;
 - cloud/org/global sync appears;
 - telemetry, adapters, research, or enterprise analytics become canonical authority.
-## Platform Hardening Refresh
-
-Product readiness now includes platform-hardening signals for measurable skills, explicit permission decisions, connector ingestion, privacy boundaries, scheduled validation readiness, team-safe rollups, installer health, and sanitized demos. Missing evidence should remain unavailable or partial; platform-hardening records are readiness inputs, not fake scores.
 
 ## PRD Lifecycle Readiness
 

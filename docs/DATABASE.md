@@ -59,7 +59,7 @@ Dream Studio's SQLite authority covers:
   `workflow_invocations`, `hook_invocations`, `tool_invocations`) were dropped; rows are covered by
   `execution_events` (filtered by component column).
 - read-model inputs;
-- shared intelligence records including adapters, context packets, normalized results, model/provider metadata, learning events, hardening candidates, and evaluation records (eval_registry, ds_eval_runs, skill_evaluation_runs, hook_eval_runs — all primary authority, not analytics; guardrail pass/fail records such as hook_eval_runs follow the same authority classification as guardrail_decisions);
+- learning events and evaluation records (`eval_registry`, `ds_eval_baselines` — primary authority, not analytics);
 - production readiness assessments, control applicability, findings, remediation Work Order links,
   project health/readiness scorecards, release readiness records, and compliance/legal review flags;
   **[DROPPED — migration 099]** `project_readiness_scorecards`, `project_health_scorecards` dropped.
@@ -72,77 +72,6 @@ Dream Studio's SQLite authority covers:
   to `ai_canonical_events` + `business_canonical_events`.
 <!-- 2026-07-04 — migration 139 (WO-AI-SPINE, AD-5): dropped decision_records, outcome_records, dashboard_attention_items (0/2/0 production rows). These were per-type telemetry fact tables whose writers in core/telemetry/emitters.py already dual-wrote execution_events; the per-type tables were pure duplication. Dashboard/read-model consumers now derive decisions/outcomes/attention from execution_events filtered by event_type ('decision.recorded', 'validation.result_recorded', 'workflow.invocation_recorded', 'security.finding_recorded'). -->
 - release/cutover evidence summaries where safe.
-
-Current Capability Center, scoped-agent, and GitHub repo intake
-authority lives in migration 044:
-
-- `agent_registry_records` and `agent_context_scope_policies` for scoped worker
-  declarations. (Wave 6 / migration 101 dropped the 0-row `capability_center_records`,
-  `workflow_agent_skill_mappings`, and `agent_result_records` tables 044 created;
-  Capability Center now reports an empty state and normalized agent results route
-  to `agent_invocations`/`decision_records`/`validation_results`.
-  (`artifact_records` was dropped in migration 130 — 0 rows, aspirational telemetry only.))
-- `github_repo_*` tables for evidence-backed repository evaluations, license,
-  security, dependency, integration, pattern, adoption, and attribution records.
-
-Career data is private by default and excluded from public exports unless
-explicitly redacted and approved. GitHub repo intake records do not authorize
-copying code, adding dependencies, forking, vendoring, or mutating external
-projects.
-
-Current AI usage accounting authority lives in:
-
-- `token_usage_records` for token telemetry with billing, token visibility,
-  cost visibility, usage source, cost source, and confidence metadata;
-- `ai_adapter_accounting_profiles` for operator-declared adapter billing modes
-  such as Claude Code subscription, Claude API token-metered, Codex ChatGPT
-  plan, Codex token-metered/flexible, local model, and unknown/custom;
-- `ai_usage_operational_records` for operational value telemetry such as run
-  count, project/milestone/task/Work Order context, files touched, commands
-  run, validation outcome, PR/result outcome, rework, duration, and evidence.
-- `task_attribution_records` for execution-unit attribution: which adapter,
-  model/provider where known, skills/workflows, tools/hooks, files, commands,
-  validations, outcome, rework state, commit/PR/result refs, and
-  security/readiness impact belong to a meaningful task or Work Order.
-
-Migration `081_cost_columns_numeric.sql` corrects the declared type of two
-financial columns from `REAL` (IEEE 754 float) to `NUMERIC(20,8)` (exact
-decimal): `token_usage_records.estimated_cost` and
-`ai_usage_operational_records.cost_amount`. The correction uses the standard
-table-reconstruction pattern; see `docs/architecture/aspirational-schema-debt.md`
-for a note on the `legacy_alter_table` PRAGMA choice and the pre-existing
-`vw_activity_timeline`/`canonical_events` debt surfaced during this migration.
-
-Tokens are usage telemetry. They are not dollars unless the adapter billing
-mode and source metadata explicitly make cost reportable. Plan/subscription
-usage preserves observed tokens where available and shows cost as unknown
-unless an explicit allocation profile exists. Reconciled legacy token rows must
-carry `source_refs_json` and `evidence_refs_json` so token analytics can use
-current authority without restoring legacy `canonical_events` as an active
-source.
-
-Task attribution links usage, adapter results, validation, security/readiness,
-and Work Order facts without becoming token/cost authority. Unknown
-model/provider values remain `unknown`; unavailable file or command data remains
-`unavailable`; imported or untracked work must be classified instead of
-overclaimed.
-
-Platform hardening authority lives in migration
-`046_platform_hardening_authority.sql` and covers:
-
-- `skill_evaluation_runs`
-- `policy_decision_records`
-- `connector_ingestion_runs`
-- `privacy_redaction_export_records`
-- `local_watch_schedule_records`
-- `team_rollup_records`
-- `installer_distribution_checks`
-- `demo_case_study_packets`
-
-These records make skill evaluation, permission decisions, connector imports,
-privacy/export checks, opt-in watchers, sanitized team rollups,
-installer/distribution checks, and demo/case-study packets queryable without
-promoting local files to authority.
 
 **[DROPPED — migrations 099 + 103]** PRD lifecycle authority lived in migration
 `047_prd_lifecycle_authority.sql` and covered the tables listed below. All have since been dropped:
@@ -184,8 +113,6 @@ exist in the current schema. Legacy-only tables, FTS/shadow tables,
 `canonical_events`, backup/import-map tables, and old file-sprawl remain in the
 backup/manual-review set unless a future additive migration gives them current
 authority semantics.
-installer/distribution checks, and demo/case-study packets measurable without
-replacing validation, Work Order, security, analytics, or adapter authority.
 
 ## Runtime Rules
 

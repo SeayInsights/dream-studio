@@ -28,14 +28,11 @@ the same deterministic gate runner.
 | `format-check` | blocking | `black --check .` — zero files would reformat | `py -m black --check .` |
 | `lint-check` | blocking | flake8 — no new findings beyond pinned baseline | `py interfaces/cli/lint_baseline.py check` |
 | `test-suite` | blocking | `tests/evals/` eval suite passes | `py -m pytest tests/evals -q` |
-| `docs-drift` | blocking | Changed contract domain's required docs refreshed in the same change set | `py interfaces/cli/contract_docs_drift_gate.py` |
 | `migration-risk` | blocking (escalation) | SQL/migration/schema-authority files changed — prints matrix-watch reminder | `py -m core.gates.migration_risk` |
-
-`atlas-leak` (Contract Atlas lifecycle, `contract_atlas_lifecycle_gate.py`) is **CI-only** — it runs blocking in `.github/workflows/ci.yml`'s pr-smoke job, not in pre-push. It was removed from `pre-push.yaml` in the same commit (#752 / db4c23f) that removed `docs-drift`, and is not restored here — see the docs-drift row above for why that gate specifically was worth restoring; the same case has not (yet) been made for atlas-leak.
 
 **Stop-on-first-failure:** First blocking gate failure stops the run. Advisory gates never stop the run.
 
-**Environment:** `DREAM_STUDIO_BASE_REF` defaults to `origin/main`. Override to compare against a different base. `DREAM_STUDIO_CHANGED_FILES` (newline/semicolon/comma-separated paths), if set, bypasses git-based diffing ENTIRELY for `docs-drift` — pre-push pins it empty in the manifest so an unrelated value exported in a developer's own shell cannot silently replace detection.
+**Environment:** `DREAM_STUDIO_BASE_REF` defaults to `origin/main`. Override to compare against a different base.
 
 ---
 
@@ -64,14 +61,13 @@ core/config/schema_coherence.py  ← aspirational-schema audit
 
 ### Bypass ledger (`gate.bypassed`)
 
-A gate escape hatch that fires leaves one `gate.bypassed` event, and each event is one **run** of the gate that took the hatch, not one bypass: a pre-push retry, a manual replay, or a stacked branch that inherits an earlier `Docs-Reviewed-No-Change` trailer is another run and another event. The `migration_risk` and `docs_drift_reviewed_no_change` events say which run, in addition to `gate`, `reason` and the gate's own fields (`risk_files`, `domains`):
+A gate escape hatch that fires leaves one `gate.bypassed` event, and each event is one **run** of the gate that took the hatch, not one bypass: a pre-push retry or a manual replay is another run and another event. The `migration_risk` event says which run, in addition to `gate`, `reason` and the gate's own fields (`risk_files`):
 
 | Field | Meaning |
 |-------|---------|
 | `branch` | Checked-out branch; `null` on a detached HEAD |
 | `head_sha` | `HEAD` when the gate ran |
 | `base_ref` / `base_sha` | The ref the diff was taken against, and the commit it pointed at; `null` when no base was named or it did not resolve |
-| `trailer_commits` | (`docs_drift_reviewed_no_change` only) shas of the commits in `base_ref..HEAD` whose `Docs-Reviewed-No-Change` trailer cleared a listed domain, oldest first; empty when the domain was cleared by flag or environment variable |
 | `invocation` | Who started the gate: `pre_push_runner` (`core.gates.pre_push`), `ci_gate` (`interfaces/cli/ci_gate.py`), `github_actions`, or `direct` (run on its own; nothing says by whom). Historical records may contain `pre_push_hook`. A launcher declares itself through `DREAM_STUDIO_GATE_INVOCATION`; the gate never guesses, and a value outside that list is ignored. |
 
 Events written before these fields existed have none of them. They are still counted, as unattributed.
@@ -100,7 +96,7 @@ Applied by `ds work-order close <wo_id>`. Gate checked automatically — failure
 
 ## Merge Authorization — Two-Tier Rule
 
-**Push authorization:** Pre-push gate green (all 7 gates pass or advisory-only failures).
+**Push authorization:** Pre-push gate green (all blocking gates pass or advisory-only failures).
 
 **Merge authorization:** ALL THREE matrix platforms green on `pr-smoke`:
 - `ubuntu-latest`
@@ -123,9 +119,9 @@ gh pr merge <N> --squash --delete-branch
 
 | Workflow | Trigger | Platforms | Scope |
 |----------|---------|-----------|-------|
-| `ci.yml` (`pr-smoke`) | pull_request, manual | ubuntu + macos + windows | Docs drift, Contract Atlas, format, lint, focused gate tests, `cargo test` for the native hook crates (`runtime/hooks/{enqueue,enforce}-native`) when a PR's diff touches them. `fail-fast: false` |
-| `full-ci.yml` | push to main, manual | ubuntu-only | Full test suite, sharded across runners, plus the remaining release gates and the four real-Docker review-lane sandbox tests (`pytest -m install_check tests/unit/test_lane_sandbox.py`, run in the `gates` job: an `install_check` is not collected by a default run, so they have their own step). Post-merge verification; the `full-ci` job is the one status. |
-| `release-validation.yml` | manual or `v*` tag | Release | Release-candidate evidence + release profile tests |
+| `ci.yml` (`pr-smoke`) | pull_request, manual | ubuntu + macos + windows | `tests/evals`, the rule-enforcement gate test and the security-scan test; `pip-audit` on ubuntu (advisory). `fail-fast: false` |
+| `rust.yml` | pull_request touching `rust/**` or migrations, manual | ubuntu | Builds and tests the Rust crates |
+| `release.yml` | manual | ubuntu | Generates release notes, bumps the semver version, opens a release PR |
 
 **Required branch-protection check:** `pr-smoke` (all 3 platforms)
 
@@ -136,8 +132,7 @@ gh pr merge <N> --squash --delete-branch
 | Context | Test scope | Authorization level |
 |---------|-----------|-------------------|
 | Pre-push gate (local) | `tests/evals/` only | Necessary but not sufficient |
-| `pr-smoke` (CI matrix) | Gate tests + format/lint | **Merge authorization** |
-| `full-ci.yml` (CI, post-merge) | Full `tests/` suite | Post-merge verification |
+| `pr-smoke` (CI matrix) | `tests/evals` + gate tests | **Merge authorization** |
 
 **Why the gap exists:** Full `tests/` takes ~79 minutes on Windows (subprocess spawn overhead: 3–12s per call, 52 calls across 20 test files). OOM-safe (peak ~283MB). Local gate runs the evals subset to stay within development iteration speed.
 

@@ -68,17 +68,6 @@ This is the same reasoning as the pre-push/CI split in
 surface runs where; this section governs format and lint, which are not tests and are fully
 decidable before a push.
 
-## Automated security baseline (R4)
-
-Credential scanning runs automatically, not only on demand: the `security-baseline`
-workflow (`.github/workflows/security-baseline.yml`) runs the native full-history secret
-scanner (`core/gates/secret_scan.py`) on a weekly cron and uploads the result. This is the
-headless baseline; the `security:review audit` / `ds-security` skills are for on-demand deep
-scans. The scanner is native (no external dependency) and matches only structurally
-self-verifying credential formats, so it is high-confidence without any provider round-trip.
-It does **not** overlap the `atlas-leak` gate, which is the Contract Atlas *lifecycle* gate
-(PRD/contract leakage into projection surfaces) — not a credential scanner.
-
 ## Blocking Rules
 
 The release gate blocks:
@@ -86,10 +75,6 @@ The release gate blocks:
 - new flake8 findings that are not in the committed baseline;
 - increased counts for a baseline finding identity;
 - Black formatting drift;
-- Contract Atlas documentation drift when meaningful source, schema, workflow, hook, adapter, or release-gate changes do not refresh the required impacted contracts/docs;
-- Contract Atlas lifecycle drift when private refresh, sanitized public export,
-  maturity ledger, docs/PRD/README impact detection, API freshness,
-  or public-export leakage checks fail;
 - failing tests;
 - dependency audit failures;
 - correctness, security, route, SQLite, live-state, or release-policy failures.
@@ -99,7 +84,6 @@ The release gate does not block:
 - unchanged flake8 findings already recorded in the baseline;
 - resolved baseline findings, which are reported as debt reduction;
 - historical lint debt that has not worsened.
-- unrelated docs that are not impacted by the current change set.
 - adapter scratch/worktree/session folders such as `.claude`, `.codex`,
   `.adapter-scratch`, and `.ai-scratch`, which are runtime artifacts and not
   product source.
@@ -114,133 +98,6 @@ The release gate does not block:
   dependencies. Each suppressed CVE is enumerated with its fix version and
   source, and the list is revisited when the pinning dev tool relaxes. A
   production-dependency CVE is never suppressed — it blocks.
-
-## Contract And Docs Drift Gate
-
-The Contract Atlas drift gate is:
-
-```text
-python interfaces/cli/contract_docs_drift_gate.py
-```
-
-The Contract Atlas lifecycle gate is:
-
-```text
-python interfaces/cli/contract_atlas_lifecycle_gate.py
-```
-
-The gate reads `core/shared_intelligence/contract_registry.py`, maps changed
-files to contract domains, and fails when required docs for an impacted domain
-are not refreshed in the same change set. A caller can provide changed files
-through `--changed-file` (repeatable) or `--changed-files`
-(newline/semicolon/comma-separated), or through the identically-shaped
-`DREAM_STUDIO_CHANGED_FILES` env var — prefer the flag: the env var is read
-before git or `DREAM_STUDIO_BASE_REF` are even consulted, so a value left
-exported in a shell for an unrelated reason silently replaces detection on
-every run made from it. The pre-push manifest pins it to `""` in the
-`docs-drift` gate's own `env` for exactly this reason (`env` there wins over
-whatever is ambient in the invoking shell — see `core.gates.pre_push.run_gate`).
-
-Without an explicit changed-files source, the gate diffs `DREAM_STUDIO_BASE_REF`
-(or `origin/<GITHUB_BASE_REF>`) triple-dot `HEAD` — the same merge-base diff
-`git diff A...B` always computes. If that base ref cannot be resolved at all
-(no `origin` remote, an unfetched clone, a base branch absent locally), the
-gate does not treat that the same as "zero changes": it enumerates every file
-git tracks at HEAD (`git ls-files`) instead, so a file already committed on
-this branch is not invisible just because there is nothing to diff it
-against. Only once a resolvable base ref genuinely reports zero files does
-the gate fall back further, to staged + working-tree-vs-HEAD + untracked —
-which is also what an ad hoc local run with no base ref configured at all
-sees. Local runs with no pending diff pass as an honest empty state.
-
-If a domain is reviewed and no docs need to change — for example a
-behavior-preserving refactor such as a facade-split that touches a
-contract-domain source file without changing its documented contract — the gate
-can record that explicitly. That path is for evidence-backed review decisions,
-not a shortcut around stale documentation: a behavior change still requires a
-real doc refresh, and the declaration is honored only for domains actually
-impacted by the change set (declaring a non-impacted or unknown domain never
-rescues a different impacted-but-undeclared domain).
-
-The blocking pre-push and CI lanes both invoke `contract_docs_drift_gate.py`
-with no flag, so the declaration must travel with the change set. Three
-equivalent signals feed it, in order of preference:
-
-- **`Docs-Reviewed-No-Change: <domain_id>` commit trailer** (primary). Placed in
-  a commit in the pushed range, it travels identically through push and CI and
-  is reviewable in the PR. Multiple domains: repeat the trailer or comma-separate
-  the ids.
-- **`DREAM_STUDIO_DOCS_REVIEWED_NO_CHANGE` env var** (local convenience) — a
-  comma/newline/semicolon-separated list of domain ids, for iterating on a push
-  without amending a commit.
-- **`--docs-reviewed-no-change <domain_id>` CLI flag** — for direct invocations
-  and tests.
-
-Contract Atlas behavior changes must refresh the atlas contract doc, this
-operations policy, and the docs index together so the release gate, human docs
-surface, lifecycle manifest, sanitized export boundary, and derived atlas view
-describe the same freshness boundary.
-
-Installed runtime and productization changes are release-gate relevant. If code
-changes affect `core/installed_runtime.py`, `core/installed_productization.py`,
-module profile selection, repo-owned launchers such as `ds.cmd` or `ds.ps1`,
-`ds install-command`, or the global `ds` command surface, the same change set
-must refresh installed runtime/productization docs,
-troubleshooting docs, adapter-boundary docs, and independent configuration docs
-required by the drift report.
-
-Analytics-only ingestion changes are release-gate relevant. If code changes
-affect `core.analytics_ingestion`, `ds analytics-ingest`, analytics-only module
-profile declarations, shared-intelligence analytics-only routes, or the
-API surfaces that consume imported analytics records, the same change
-set must refresh Contract Atlas, installed runtime,
-productization, troubleshooting, and independent configuration docs required by
-the drift report. Tests should prove dry-run behavior, explicit write
-authorization, idempotent current-authority imports, and honest empty states.
-
-Module contract changes are release-gate relevant. If code changes affect
-`core.module_contracts`, installed profile declarations, module/profile
-Contract Atlas sections, or module dependency boundaries, the same change set
-must refresh Contract Atlas, installed runtime/productization docs,
-troubleshooting, and independent configuration docs. Tests should prove
-required module contracts exist, optional dependencies remain optional,
-token-only cost honesty is preserved, and standalone modules do not import
-unrelated hook/agent/workflow/Docker surfaces.
-
-Security lifecycle changes are release-gate relevant. If code changes affect
-`core/security`, security review contracts, project health security hydration,
-shared-intelligence security routes, or release readiness security status, the
-same change set must refresh the lifecycle contract and product-readiness docs.
-
-Secure production readiness changes are release-gate relevant too. If code,
-SQLite migrations, shared-intelligence routes, project detail views, release
-readiness, workflow templates, or Contract Atlas sections affect production
-readiness controls or scorecards, the same change set must refresh the
-production readiness contract, product-readiness operations
-doc, and any schema/workflow docs required by the drift report.
-
-Expert workflow changes are release-gate relevant. If code changes affect
-`core.shared_intelligence.expert_workflows`, shared-intelligence expert
-workflow routes, skill/workflow overlap decisions, or scoring rubrics, the same
-change set must refresh the
-expert workflow operations doc, Contract Atlas doc, docs index, and any
-readiness docs required by the drift report. Tests should prove the
-overlap matrix exists, existing skills are mapped instead of duplicated, and
-scoring remains evidence-backed.
-
-Task attribution changes are release-gate relevant. If code changes affect
-`task_attribution_records`, `core.shared_intelligence.task_attribution`,
-adapter usage outcome rollups, Project Details recent work, Work Order
-attribution drilldowns, or Capability Center outcome counts, the same change
-set must refresh database/migration docs, Contract Atlas,
-and the task attribution operations doc. Tests should prove unknown
-model/provider values remain explicit, unavailable files/commands are not
-invented, outcomes and rework are visible, and no fake token or cost precision
-is introduced.
-
-This gate is deliberately targeted. It should update impacted docs, not rewrite
-every README, PRD, workflow doc, operator doc, or publication boundary by
-default. The PRD changes only when product authority changes.
 
 ## Runtime State Isolation
 
@@ -257,13 +114,9 @@ the proof that release-gate validation did not mutate the active installed DB.
 GitHub Actions should stay lightweight by default:
 
 - `.github/workflows/ci.yml` runs PR smoke only.
-- `.github/workflows/full-ci.yml` runs `ci_gate.py` on every push to `main` and
-  manually with `workflow_dispatch`. It spreads the test suite across parallel
-  runners (slices of the test files, plus one job for the other checks) rather than
-  running it as one sequence, so the work is divided, not reduced: each job pays its
-  own dependency install.
-- `.github/workflows/release-validation.yml` runs release evidence manually or
-  on explicit release tags.
+- `.github/workflows/rust.yml` runs only when a PR touches the Rust crates or the
+  migrations.
+- `.github/workflows/release.yml` runs manually to cut a release PR.
 - local `ci_gate.py` remains the heavy release gate.
 
 Do not add full matrix runs to every push unless a future operator-approved
@@ -281,16 +134,8 @@ Baseline updates should be reviewed like product changes. They must not hide rea
 
 Adapter scratch exclusions must stay narrow. They may keep local Claude/Codex
 worktrees, sessions, and temporary runtime files out of the lint gate, but they
-must not exclude active source directories, tests, public docs, templates, or
-generated adapter projections that are intentionally tracked.
-
-AI usage accounting changes are release-gate relevant. If code changes affect
-token/model cost display, adapter billing modes, or telemetry collectors,
-the same change set must keep formatter output clean,
-avoid new lint findings, and refresh the database, Contract Atlas,
-installed runtime, and readiness docs required by the drift report. Regression
-tests should block hard-coded token-to-dollar pricing from returning to live
-operator surfaces.
+must not exclude active source directories, tests, public docs, or templates
+that are intentionally tracked.
 
 Repo publication readiness changes are release-gate relevant. If code changes
 affect publication checks, privacy scans, sanitized export behavior, Git history
@@ -301,38 +146,15 @@ private operational history out of tracked source.
 
 <!-- Last reviewed 2026-06-07 — WO-H hygiene & gate bookkeeping: flake8-baseline regenerated (702 → 531 entries, 171 dead entries removed after WO-C/D/F deletions). No change to lint policy or publication boundary behavior. -->
 
-External-project, Docker-boundary, long-run validation, and final
-productization closeout changes are release-gate relevant. If code changes
-affect paused external target intake, target selection gates, Docker profile
-contracts, multisession dogfood evidence, live SQLite hash guards, or final
-installed-platform closeout routing, the same change set must refresh Contract
-Atlas, installed productization docs, Docker/external-project docs, and the
-docs index. Tests should prove that external projects remain paused unless
-selected, Docker stays optional, live SQLite guards stay intact, and closeout
-routes to an explicit operator decision before public release.
-
-Capability Center, scoped-agent, and GitHub repo intake changes are
-release-gate relevant. If code changes affect
-capability/evaluation read models, agent context scoping, or external GitHub
-repo adoption policy, the same change set must refresh database docs, Contract
-Atlas docs, publication boundary docs, and the docs index.
-Tests should prove private career data is excluded from public exports, agents
-do not receive forbidden context by default, and repo intake does not copy code
-or add dependencies without approval.
-
 ## Future Cleanup
 
 Remaining flake8 debt should be paid down in focused follow-up work. Removing or reducing baseline entries is encouraged when safe. Broad semantic lint cleanup remains a separate approval boundary.
-## Platform Hardening Refresh
-
-The platform-hardening sequence adds a skill/workflow evaluation harness and installer/distribution checks, but it does not relax the lint or format baseline. `ds platform-hardening` and the Contract Atlas freshness views are derived status surfaces; Black, lint baseline checks, docs drift, and the release gate remain the release-blocking authorities for source changes.
 
 ## PRD Lifecycle Refresh
 
 PRD lifecycle source or route changes are release-gate relevant when they add
-schema, routes, context-packet fields, or Contract Atlas sections.
-They must keep Black and lint-baseline checks clean, refresh the PRD lifecycle
-docs, and prove docs drift without weakening unrelated release-gate checks.
+schema or routes. They must keep Black and lint-baseline checks clean and refresh
+the PRD lifecycle docs without weakening unrelated release-gate checks.
 
 <!-- Last reviewed 2026-05-20 — public sanitized Contract Atlas export refresh hardened against POSIX absolute paths in core/shared_intelligence/contract_atlas.py; no policy change required here. -->
 
