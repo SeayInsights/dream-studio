@@ -130,7 +130,7 @@ def test_version_check_returns_install_notice_when_installed_file_absent(tmp_pat
 
     assert result is not None
     assert "Install not verified" in result
-    assert "integrate install" in result
+    assert "ds self-install" in result
 
 
 def test_version_check_returns_none_when_version_file_missing(tmp_path):

@@ -176,8 +176,8 @@ def claude_config_root_with_reason() -> tuple[Path, str]:
     interfaces/, integrations/, or control/.
 
     THE ENVIRONMENT WINS OVER THE PROFILE. The profile used to come first, so a shell
-    whose CLAUDE_CONFIG_DIR named one root had `ds doctor --fix` and `ds integrate
-    install` write into whatever root the authority's active profile named instead -- and
+    whose CLAUDE_CONFIG_DIR named one root had `ds doctor --fix`
+    write into whatever root the authority's active profile named instead -- and
     for an authority copied from somewhere else, that was another identity's real
     settings.json. An explicit environment is the operator's statement about THIS shell;
     the profile (migration 159, core/profiles/) is the default for shells that say

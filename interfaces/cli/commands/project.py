@@ -63,16 +63,6 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         default=False,
         help="Show what would be written and change nothing -- not the repo, not the authority",
     )
-    project_onboard.add_argument(
-        "--git-hook",
-        action="store_true",
-        default=False,
-        help=(
-            "Also install the pre-push gate into <DIR>/.git/hooks/pre-push. OFF by default:"
-            " a hook in somebody else's repository runs on every push they make, which is a"
-            " thing to opt into rather than to discover."
-        ),
-    )
 
     project_list = project_sub.add_parser("list", help="List registered projects")
     project_list.add_argument(
@@ -276,7 +266,6 @@ def dispatch(
             description=args.description,
             client_id=getattr(args, "client_id", None),
             plan_only=args.plan,
-            git_hook=args.git_hook,
             source_root=source_root,
             dream_studio_home=dream_studio_home,
         )
@@ -563,25 +552,13 @@ def _project_onboard(
     description: str,
     client_id: str | None,
     plan_only: bool,
-    git_hook: bool,
     source_root: Path,
     dream_studio_home: Path | None,
 ) -> int:
-    """Register an external project and give it an adapter surface, in one step.
+    """Register an external checkout: the authority row and the `.dream-studio-project` marker.
 
-    BOTH HALVES WERE ALREADY BUILT AND NEVER JOINED. `ds project register` writes the
-    authority row and the `.dream-studio-project` marker. `ds integrate install` writes
-    the adapter surface -- but only into the directory it is run from or the operator's
-    home, because `detect_claude_code` derives the config root from the working directory
-    and nothing let a caller name a different one.
-
-    So a project could be registered, carry work orders, and have nothing on disk telling
-    an agent working inside it that Dream Studio exists. Measured: Dream Command had 14
-    work orders in the authority and no adapter surface in its checkout.
-
-    Neither half is reimplemented here. This resolves the target, calls both, and reports
-    what each did -- including when the second fails after the first succeeded, because a
-    half-onboarded project that reports success is worse than one that reports the truth.
+    This resolves the target directory and calls `register_project`, the same door
+    `ds project register` uses. It writes nothing else into the checkout.
     """
     from core.projects.mutations import register_project
 
