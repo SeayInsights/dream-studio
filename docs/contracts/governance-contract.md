@@ -2,14 +2,14 @@
 
 Phase: 11C - Governance, Security, And Privacy Fixes
 
-Dream Studio governance signals are local operational evidence. They make security, audit, risk, and privacy posture visible without moving authority into dashboards, exports, scanners, cloud tooling, or company-specific deployments.
+Dream Studio governance signals are local operational evidence. They make security, audit, risk, and privacy posture visible without moving authority into exports, scanners, cloud tooling, or company-specific deployments.
 
 ## Authority Principles
 
 1. Local canonical runtime state remains authoritative.
 2. Governance and security records are local evidence unless an explicit event, state, or projection contract names a stronger owner.
 3. Scanner output is evidence. A SARIF, CVE, guardrail, or LLM safety scanner finding does not own workflow, orchestration, execution, decision, memory, or architecture truth.
-4. Dashboards and API routes may summarize governance/security state and may use named local governance write exceptions. They must not silently become canonical runtime writers.
+4. API routes may summarize governance/security state and may use named local governance write exceptions. They must not silently become canonical runtime writers.
 5. Exports are operator-selected snapshots. They must preserve privacy/export classification and cannot become upstream authority on re-import without a future import contract.
 6. Cloud, org, global, tenant, client, company, or compliance-pack layers may later aggregate selected redacted projections only. They do not own local canonical state.
 

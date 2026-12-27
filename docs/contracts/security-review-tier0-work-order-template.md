@@ -2,9 +2,9 @@
 
 ## Purpose
 
-This template defines a reusable observe-only Tier 0 Security Review Work Order shape. It is meant to help a future phase point Dream Studio at a real target without inventing scope, evidence, release-gate behavior, or dashboard projection fields.
+This template defines a reusable observe-only Tier 0 Security Review Work Order shape. It is meant to help a future phase point Dream Studio at a real target without inventing scope, evidence, or release-gate behavior.
 
-This template is documentation/template data only. It is not a completed security review. It does not inspect target repos, run scans, execute commands, mutate repositories, add runtime code, add CLI commands, implement dashboards, create profile registries, write database/event ledgers, add schema migrations, expand Docker, add TORII/cloud/org/global/enterprise integration, modify dependencies, or change lockfiles.
+This template is documentation/template data only. It is not a completed security review. It does not inspect target repos, run scans, execute commands, mutate repositories, add runtime code, add CLI commands, create profile registries, write database/event ledgers, add schema migrations, expand Docker, add TORII/cloud/org/global/enterprise integration, modify dependencies, or change lockfiles.
 
 ## Source Contracts
 
@@ -112,7 +112,7 @@ Forbidden behavior:
 - writing generated artifacts inside target repos;
 - staging, committing, or pushing;
 - implementing scan execution;
-- adding runtime code, CLI commands, dashboard UI/API/runtime projection builders, profile registry, DB/event/schema/Docker/dashboard/TORII/cloud/org/global/enterprise surfaces;
+- adding runtime code, CLI commands, profile registry, DB/event/schema/Docker/TORII/cloud/org/global/enterprise surfaces;
 - claiming the template has reviewed a real target.
 
 ## Evidence Requirements
@@ -121,7 +121,7 @@ Before review:
 
 - capture Work Order ID, phase name, approval mode, risk level, and report path;
 - capture target intake fields or mark them missing;
-- capture Security Review Profile Pack, structured catalog, report artifact contract, and dashboard projection contract refs;
+- capture Security Review Profile Pack, structured catalog, and report artifact contract refs;
 - prove the selected Tier 0 scan list came from the structured catalog;
 - prove no scan execution is authorized;
 - prove output locations are outside target repos.
@@ -140,7 +140,6 @@ After review:
 - produce `SecurityFindingRecord` entries when findings exist;
 - produce `AcceptedRiskRecord` entries only when a file-backed operator decision exists;
 - produce a `ReleaseGateSummary`;
-- produce `DashboardProjectionSnapshot` readiness fields or projection inputs;
 - prove no forbidden action occurred;
 - recommend a bounded next Work Order.
 
@@ -153,7 +152,6 @@ Recommended output paths under Work Order storage:
 - `<storage_root>/<work_order_id>/security/findings/*.yaml`
 - `<storage_root>/<work_order_id>/security/accepted_risks/*.yaml`
 - `<storage_root>/<work_order_id>/security/release_gate.yaml`
-- `<storage_root>/<work_order_id>/dashboard/projection_inputs.yaml`
 
 Outputs must not be written inside target repositories unless a later approved Work Order explicitly authorizes target artifact writes.
 
@@ -179,37 +177,6 @@ Decision rules:
 - use `HOLD` when target intake, evidence, approval, operator decision, or authority context is unclear;
 - use `FAIL` if a forbidden action occurs.
 
-## Dashboard Projection Readiness Fields
-
-The review should produce projection-ready fields without implementing a dashboard:
-
-- `work_order_id`
-- `phase_name`
-- `approval_mode`
-- `risk_level`
-- `readiness`
-- `verdict`
-- `final_decision`
-- `next_action`
-- `report_ref`
-- `handoff_ref`
-- `blocking_risks`
-- `security_review_report_ref`
-- `target_id`
-- `security_pack_id`
-- `release_gate_decision`
-- `taxonomy_coverage`
-- `scan_status_counts`
-- `findings_by_severity`
-- `findings_by_release_impact`
-- `blocking_findings`
-- `accepted_risks`
-- `deferred_scans`
-- `evidence_inventory_refs`
-- `next_work_order_recommendation`
-
-Dashboard projection data remains read-only and non-authoritative.
-
 ## Recommended Next Work Order Outcomes
 
 The template may recommend:
@@ -220,6 +187,5 @@ The template may recommend:
 - remediation planning;
 - risk acceptance decision;
 - release planning with risks;
-- dashboard projection implementation planning.
 
-It must not recommend automatic scan execution, automatic remediation, automatic risk acceptance, automatic push, or dashboard authority.
+It must not recommend automatic scan execution, automatic remediation, automatic risk acceptance, or automatic push.

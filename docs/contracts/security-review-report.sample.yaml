@@ -92,7 +92,7 @@ evidence_inventory:
     after_status: "not_applicable"
     command_result: "not_run"
     external_report_ref: "none"
-    no_forbidden_action_proof: "No scan, target access, mutation, push, stage, commit, runtime, CLI, DB/event, Docker, dashboard, TORII, cloud, org, global, enterprise, dependency, or lockfile action is represented."
+    no_forbidden_action_proof: "No scan, target access, mutation, push, stage, commit, runtime, CLI, DB/event, Docker, TORII, cloud, org, global, enterprise, dependency, or lockfile action is represented."
     no_target_mutation_proof: "No target repository is in scope for this sample."
     no_generated_artifact_proof: "Sample lives under Dream Studio contracts only."
     evidence_limitations:
@@ -111,7 +111,6 @@ no_forbidden_action_proof:
   no_target_repo_touched: true
   no_scans_run: true
   no_runtime_code_added: true
-  no_dashboard_authority_added: true
   no_dependency_or_lockfile_changed: true
 next_work_order_recommendation:
   recommended_work_order_id: "wo-dream-studio-sample-next-security-review"
@@ -129,6 +128,5 @@ next_work_order_recommendation:
     - "target repo access"
     - "scan execution"
     - "runtime implementation"
-    - "dashboard authority"
   requires_operator_decision: false
 ready_to_copy_handoff_packet: null

@@ -1,6 +1,6 @@
-"""Dashboard collector SQL sources backed by current SQLite authority.
+"""Collector SQL sources backed by current SQLite authority.
 
-Legacy dashboard routes still need compact skill/token-shaped rows, but the
+Collectors still need compact skill/token-shaped rows, but the
 authority tables are the telemetry-spine records. These helpers expose a stable
 subquery shape without falling back to retired raw telemetry sources.
 """
@@ -202,7 +202,7 @@ def _materialize_duckdb_token_shadow(
 
 
 def skill_usage_sql(conn: sqlite3.Connection) -> str | None:
-    """Return a dashboard-safe skill usage subquery.
+    """Return a compact skill usage subquery.
 
     Primary: execution_events WHERE event_type='skill.invoked' — the richest
     source (skill_id direct column, 199+ rows from hook execution telemetry).
@@ -285,7 +285,7 @@ def skill_usage_sql(conn: sqlite3.Connection) -> str | None:
 def token_usage_sql(
     conn: sqlite3.Connection, *, analytics_db_path: Path | None = None
 ) -> str | None:
-    """Return a dashboard-safe token usage subquery.
+    """Return a compact token usage subquery.
 
     WO-DBA-DROP (migration 137): token_usage_records was retired from SQLite —
     the DuckDB aggregate_metrics.db token_usage_records view (derived from

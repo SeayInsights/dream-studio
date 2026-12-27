@@ -70,7 +70,7 @@ def _subagent_type(tool_name: str, tool_input: Any) -> str | None:
 # (e.g. "ds-project"). Skill telemetry stopped 2026-07-02 when the old on-skill-telemetry
 # Stop hook path went unwired; the live emitter never captured native Skill-tool calls.
 # Emitting skill.invoked here stamps trace.skill_id, which the ingestor maps to the
-# skill_id column (spool/ingestor.py) so the dashboard Top Skills panel repopulates.
+# skill_id column (spool/ingestor.py) so skill usage rollups repopulate.
 # The ingestor validates skill_id against ^ds-[a-z][a-z0-9-]*$, so only DS skills
 # (the ds-* Skill names) are emitted; anything else is skipped rather than rejected.
 _SKILL_ID_RE = re.compile(r"^ds-[a-z][a-z0-9-]*$")

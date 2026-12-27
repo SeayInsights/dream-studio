@@ -108,7 +108,7 @@ def _push_forbidden_actions() -> list[str]:
         "schema/test remediation",
         "dependency changes",
         "generated artifacts inside the target repo",
-        "Dream Studio DB/event/schema/Docker/dashboard/TORII/cloud/org/global/enterprise changes",
+        "Dream Studio DB/event/schema/Docker/TORII/cloud/org/global/enterprise changes",
         "hooks/lib recreation",
         "skill identifier changes",
     ]
@@ -199,7 +199,7 @@ def _push_stop_conditions(push: dict[str, Any]) -> list[str]:
         "force push, tags, other branch, other remote, delete remote branch, or extra refspecs appear",
         "any file is edited, staged, committed, formatted, or remediated",
         "generated artifacts appear inside the target repo",
-        "Dream Studio DB/event/schema/Docker/dashboard/TORII/cloud/org/global/enterprise surfaces change",
+        "Dream Studio DB/event/schema/Docker/TORII/cloud/org/global/enterprise surfaces change",
         "hooks/lib is recreated",
         "skill identifiers change",
     ]

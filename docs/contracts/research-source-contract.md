@@ -4,7 +4,7 @@
 
 Research/source artifacts help Dream Studio users verify claims, compare options, and make better decisions.
 
-Research/source artifacts are advisory evidence, not canonical truth. Research output must never silently mutate architecture, workflow, memory, decision, dashboard, adapter, Docker, cloud, or org authority.
+Research/source artifacts are advisory evidence, not canonical truth. Research output must never silently mutate architecture, workflow, memory, decision, adapter, Docker, cloud, or org authority.
 
 ## Authority Principles
 
@@ -60,7 +60,7 @@ Source quality checks must be executable expectations, not only prose:
 
 ## Cache And Evidence Surfaces
 
-`research_cache` stores advisory report snapshots. It may be read by dashboard/API projection surfaces and may be invalidated by named cache routes. It is not canonical state.
+`research_cache` stores advisory report snapshots. It may be read by API projection surfaces and may be invalidated by named cache routes. It is not canonical state.
 
 `raw_research` stores research evidence, trust metadata, validation status, and lineage candidates. It does not authorize architecture, workflow, orchestration, execution, or memory mutations by itself.
 
@@ -70,7 +70,7 @@ The file-backed research cache under the local Dream Studio user data directory 
 
 `control.research.engine` is a legacy opt-in lineage engine for `raw_research`
 trust scoring. It may use approved research events and decision records when an
-operator or test explicitly invokes it, but it is not the maintained dashboard/API
+operator or test explicitly invokes it, but it is not the maintained API
 research cache path.
 
 ## API And Projection Boundaries
@@ -136,7 +136,7 @@ The following are contract violations:
 - writing workflow, orchestration, execution, architecture, or memory authority from research cache routes;
 - exporting private raw research, memory, session, token, or event payloads by default;
 - requiring external research providers for base local runtime;
-- emitting unclassified canonical events from dashboard/API research surfaces;
+- emitting unclassified canonical events from API research surfaces;
 - silently promoting model summaries into decisions or memory.
 
 ## Schema Posture

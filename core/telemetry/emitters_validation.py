@@ -46,7 +46,7 @@ def emit_validation_result(
 ) -> TelemetryEmitResult:
     """Dual-write validation/eval results into execution_events and validation_results.
 
-    WO-AI-SPINE (migration 139): the outcome_records and dashboard_attention_items
+    WO-AI-SPINE (migration 139): the outcome_records and attention_items
     writes below were removed — they were pure duplication of the
     execution_events row this function already writes (0/2/0 production rows
     across the three retired tables). Outcome/attention readers now derive

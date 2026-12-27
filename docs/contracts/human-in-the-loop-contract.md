@@ -36,7 +36,7 @@ Mutation-capable decisions are future scope and must not be introduced in Phase 
 
 ## Non-Delegable Actions
 
-These cannot be delegated to AI tools, dashboards, telemetry, adapters, research, enterprise analytics, Docker, cloud, org/global layers, or automatic policy:
+These cannot be delegated to AI tools, telemetry, adapters, research, enterprise analytics, Docker, cloud, org/global layers, or automatic policy:
 
 - approval to mutate a target repo;
 - approval to stage, commit, push, delete, move, or format target files;

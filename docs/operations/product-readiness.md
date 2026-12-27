@@ -4,7 +4,7 @@ This baseline is the repeatable Phase 15 evidence path for the stabilized Dream 
 
 ## Authority
 
-Product readiness validation is evidence only. It does not own canonical state, repair the native runtime DB, create schema migrations, promote enterprise code, expand Docker, or move authority into dashboards, telemetry, adapters, research, or enterprise analytics.
+Product readiness validation is evidence only. It does not own canonical state, repair the native runtime DB, create schema migrations, promote enterprise code, expand Docker, or move authority into telemetry, adapters, research, or enterprise analytics.
 
 Docker is optional validation/sandboxing infrastructure, not runtime authority.
 
@@ -92,8 +92,8 @@ state mutation.
 Expert workflow maturity is part of readiness evidence when a change touches
 implementation process, code quality, debugging, performance, design,
 SEO/content, documentation, data modeling, API integration, or case studies.
-The expert workflow catalog can inform readiness
-and dashboard attention, but it is read-only: it does not execute skills,
+The expert workflow catalog can inform readiness,
+but it is read-only: it does not execute skills,
 mutate SQLite, or create a parallel skill authority.
 
 GitHub CI evidence is intentionally lightweight by default. The required remote
@@ -120,7 +120,7 @@ be safely removed.
 Project health and project readiness remain separate. Health describes current
 condition and operational risk; readiness describes whether evidence supports
 real users, release, deployment, publication, enterprise use, or broader
-rollout. If evidence is insufficient, the dashboard and API must show
+rollout. If evidence is insufficient, readiness output must show
 unavailable or partial status with missing evidence, blockers, and source refs.
 They must not show fake precision.
 
@@ -156,7 +156,7 @@ requires public exports to exclude career data by default.
 
 Capability Center readiness requires skills, workflows, agents, controls,
 evaluations, and hardening candidates to read from Dream Studio authority or
-repo-backed contracts rather than dashboard-only state.
+repo-backed contracts.
 
 Scoped-agent readiness requires every agent to declare allowed tools, read and
 write scope, sensitivity scope, required/forbidden context, approval boundaries,
@@ -240,7 +240,7 @@ Stop Phase 15 readiness validation if:
 - Docker becomes canonical authority;
 - schema migrations are added without explicit scope;
 - cloud/org/global sync appears;
-- dashboards, telemetry, adapters, research, or enterprise analytics become canonical authority.
+- telemetry, adapters, research, or enterprise analytics become canonical authority.
 ## Platform Hardening Refresh
 
 Product readiness now includes platform-hardening signals for measurable skills, explicit permission decisions, connector ingestion, privacy boundaries, scheduled validation readiness, team-safe rollups, installer health, and sanitized demos. Missing evidence should remain unavailable or partial; platform-hardening records are readiness inputs, not fake scores.

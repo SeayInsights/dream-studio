@@ -2,7 +2,7 @@
 
 aggregate_metrics.db is a DuckDB file (NOT SQLite) that holds analytics
 rollup tables and DuckDB-side projection tables that mirror business_* from
-studio.db (read model for dashboard API routes and analytics queries).
+studio.db (read model for analytics queries).
 
 DECISION (WO-SCHEMA-TRUTH-DEBT): Keep DuckDB as the analytics store.
   - aggregate_metrics.db must be a DuckDB file. Delete any legacy SQLite file
@@ -200,7 +200,7 @@ _ANALYTICS_TABLES_DDL = """
 
 
 # Read-model VIEWS over events_fact — present the old SQLite read-model shapes so
-# dashboard/CLI readers only swap their connection (SQLite→DuckDB), no SQL rewrite.
+# CLI readers only swap their connection (SQLite→DuckDB), no SQL rewrite.
 # These are derived from canonical events (via events_fact), so they're complete
 # where the old SQLite projections were partial (e.g. token capture). Created after
 # events_fact in ensure_analytics_schema (they depend on it).
@@ -331,7 +331,7 @@ _FACT_DIMS = [
 def derive_events_fact(conn, studio_db_path, *, full_rebuild: bool = False) -> int:
     """Derive the wide events_fact in DuckDB from the SQLite dual canonical events.
 
-    The dashboard read surface — one wide fact serving token/hook/skill/workflow/
+    The analytics read surface — one wide fact serving token/hook/skill/workflow/
     agent/session/execution analytics via filter+group. Runner is the sole writer;
     fed read-only from SQLite (NEVER-AUTHORITY). Incremental by event_timestamp
     unless full_rebuild. Returns rows written.
@@ -394,7 +394,7 @@ def derive_events_fact(conn, studio_db_path, *, full_rebuild: bool = False) -> i
                     return f"e.{n}" if n in cols else "NULL"
                 # json_valid guard: json_extract_string RAISES on malformed input and
                 # takes the whole derive with it, so one unparsable trace would stop
-                # the dashboard refreshing at all. A row nobody can read is a row with
+                # the refresh at all. A row nobody can read is a row with
                 # no dimensions, not a reason to drop the other 400,000.
                 from_trace = (
                     f"CASE WHEN json_valid(e.trace) "
@@ -418,7 +418,7 @@ def derive_events_fact(conn, studio_db_path, *, full_rebuild: bool = False) -> i
         # _aggregate_meta.last_aggregated_at reflects the actual events_fact freshness. The
         # incremental runner path (the sole steady-state writer) previously never touched the
         # stamp, so it read a stale "last aggregated" time while events_fact was in fact current —
-        # a misleading dashboard-freshness signal. Best-effort: never fail the refresh on the stamp.
+        # a misleading freshness signal. Best-effort: never fail the refresh on the stamp.
         try:
             from datetime import UTC, datetime
 
@@ -498,7 +498,7 @@ def connect_analytics(
     API routes and CLI reads must use read_only=True (the default). A read-only
     connection to a store that does not exist raises AnalyticsStoreMissingError
     rather than fabricating an empty store — an empty store would serve zero-row
-    analytics as if they were real (the dashboard would show "no cost / no
+    analytics as if they were real (a reader would see "no cost / no
     findings" instead of "analytics not built yet"). Read callers degrade
     gracefully on that typed error; they never manufacture data.
 

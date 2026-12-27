@@ -2,7 +2,7 @@
 
 Status: public rendered view
 
-Dream Studio orchestrates goal-oriented work through product authority, route-first milestones, Work Orders, adapters, telemetry, evidence, and dashboard attention. Adapter-specific surfaces are projections; Dream Studio remains the control plane.
+Dream Studio orchestrates goal-oriented work through product authority, route-first milestones, Work Orders, adapters, telemetry, and evidence. Adapter-specific surfaces are projections; Dream Studio remains the control plane.
 
 ## Orchestration Loop
 
@@ -13,7 +13,7 @@ Dream Studio orchestrates goal-oriented work through product authority, route-fi
 5. Execute through approved hooks, skills, workflows, tools, and agents.
 6. Normalize results into Dream Studio records.
 7. Validate, record evidence, and emit telemetry.
-8. Update read models and dashboard attention.
+8. Update read models.
 9. Continue internally or stop at a real approval, blocker, release, rollback, or cleanup boundary.
 
 ## Adapter Model

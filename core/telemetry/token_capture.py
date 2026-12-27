@@ -439,7 +439,7 @@ def handle_post_tool_use(payload: dict[str, Any]) -> None:
         # WO-e2c30936: always stamp model — the recovered real id for LLM usage, else
         # the explicit MODEL_UNRESOLVED sentinel — so no token.consumed row is emitted
         # with an absent/NULL model_id. A post-epoch NULL-model row lands inside the
-        # dashboard_truth attribution window and breaks the null-fraction invariant;
+        # token-truth attribution window and breaks the null-fraction invariant;
         # the sentinel is honest ("unresolved"), never a fabricated real model.
         token_payload["model"] = _resolve_model(payload) or MODEL_UNRESOLVED
 

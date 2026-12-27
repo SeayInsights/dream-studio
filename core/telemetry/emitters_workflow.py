@@ -46,7 +46,7 @@ def emit_workflow_invocation(
 ) -> TelemetryEmitResult:
     """Dual-write workflow execution facts while preserving raw workflow tables.
 
-    WO-AI-SPINE (migration 139): the outcome_records and dashboard_attention_items
+    WO-AI-SPINE (migration 139): the outcome_records and attention_items
     writes below were removed — pure duplication of the execution_events row this
     function already writes. Readers derive outcome/attention state from
     execution_events filtered by event_type='workflow.invocation_recorded' and

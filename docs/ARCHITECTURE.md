@@ -9,11 +9,9 @@ Dream Studio is organized as a local-first control plane with adapter projection
 | `docs/product/` | PRD, stage gates, policies, definition of done | Product authority |
 | `core/work_orders/` | Work Order models, storage, evaluation, rendering, sequencing | Execution authority |
 | `core/event_store/` | SQLite migrations and bootstrap | Database authority |
-| `core/telemetry/` | Emitters, read models, dashboard intelligence helpers | Structured telemetry |
-| `core/shared_intelligence/` | Adapter alignment, context packets, result normalization, capability routing, learning views | Cross-adapter intelligence |
+| `core/telemetry/` | Emitters, read models | Structured telemetry |
 | `interfaces/cli/` | Operator commands and local tooling | Command surface |
 | `projections/api/` | FastAPI runtime and telemetry routes | Derived API surface |
-| `projections/frontend/` | Dashboard frontend | Derived dashboard surface |
 | `skills/`, `workflows/`, `hooks/` | Repeatable execution primitives and adapter-integrated automation | Runtime primitives |
 | `.claude-plugin/`, `.claude/` | Optional Claude Code adapter metadata | Projection only |
 
@@ -28,7 +26,6 @@ sequenceDiagram
     participant Adapter as AI/Tool Adapter
     participant DB as SQLite Authority
     participant API as Telemetry API
-    participant UI as Dashboard
 
     Operator->>Product: Goal or approval
     Product->>Router: Valid milestones and gates
@@ -36,13 +33,12 @@ sequenceDiagram
     WO->>Adapter: Context packet or command surface
     Adapter->>DB: Normalized results, evidence refs, telemetry
     DB->>API: Read models
-    API->>UI: Derived views
-    UI->>Operator: Attention, drilldowns, approvals
+    API->>Operator: Derived views, attention, approvals
 ```
 
 ## SQLite-First Direction
 
-Dream Studio is moving structured authority into SQLite where safe: Work Orders, route decisions, telemetry, evidence summaries, release gates, learning events, shared intelligence, adapter projections, and dashboard read models. Human-readable files remain public docs, templates, examples, rendered packets, or local evidence exports.
+Dream Studio is moving structured authority into SQLite where safe: Work Orders, route decisions, telemetry, evidence summaries, release gates, learning events, shared intelligence, adapter projections, and read models. Human-readable files remain public docs, templates, examples, rendered packets, or local evidence exports.
 
 ## Safety Model
 

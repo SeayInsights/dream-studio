@@ -34,7 +34,7 @@ Full applicable 47-control review is required at:
 
 Lightweight classification remains required for ordinary changes. Controls that
 do not apply must record a reason. Unknown or deferred controls route to manual
-review or dashboard attention; they do not silently pass.
+review; they do not silently pass.
 
 ## Finding Contract
 
@@ -50,7 +50,7 @@ Normalized findings must include:
 - remediation path
 
 Live operator views must not include synthetic or demo findings. Derived
-dashboard/API views may summarize findings, but the finding authority remains
+API views may summarize findings, but the finding authority remains
 SQLite evidence or file-backed review artifacts.
 
 ## Readiness Effect
@@ -110,7 +110,7 @@ status, control or rule where available, and remediation path where available.
 Project Details now exposes the 47-control applicability list, summary counts,
 manual-review count, unknown count, and source framework refs alongside project
 health, readiness, stack evidence, validation state, and attention items. This
-dashboard route is still non-executing: it does not run scans, inspect secrets,
+route is still non-executing: it does not run scans, inspect secrets,
 mutate external projects, draw inferred dependency edges as confirmed, or write
 SQLite.
 
@@ -123,7 +123,7 @@ of normal operator project cards until reviewed.
 
 The 47 enterprise controls must be visible or honestly unavailable at the
 project level. Not-applicable controls require reasons, unknown controls route
-to manual review or dashboard attention, and synthetic/demo/test findings must
+to manual review, and synthetic/demo/test findings must
 not appear in live operator views.
 
 Analytics-only ingestion may import normalized security findings from approved
@@ -136,7 +136,7 @@ producers, not required security dependencies.
 ## AI Usage Accounting Impact
 
 Changes to adapter billing mode, token visibility, cost visibility, provider
-usage source handling, telemetry collectors, or dashboard cost display receive
+usage source handling, or telemetry collectors receive
 lightweight security impact classification. They normally target privacy,
 secrets, logging, telemetry integrity, and release-readiness controls rather
 than running the full 47-control review on every edit.
@@ -168,7 +168,7 @@ full applicable review according to the lifecycle policy before authority is
 marked current.
 ## Platform Hardening Refresh
 
-The policy/permission engine is a supporting control-plane surface for the security-by-default lifecycle gate. High-risk actions such as secret access, destructive cleanup, external mutation, push/deploy, Docker execution, and package changes are denied or deferred by default and must record evidence, approval, rollback, and dashboard attention requirements.
+The policy/permission engine is a supporting control-plane surface for the security-by-default lifecycle gate. High-risk actions such as secret access, destructive cleanup, external mutation, push/deploy, Docker execution, and package changes are denied or deferred by default and must record evidence, approval, and rollback requirements.
 
 <!-- reviewed: 2026-05-30, migration 084 (project model unification A2). reg_projects deleted; business_projects is the sole project authority. Session hooks now use marker-based UUID resolution. No semantic changes to this document required. -->
 

@@ -15,8 +15,8 @@ shape (finding_id, project_id, work_order_id, severity, title, file_path,
 line_number, scanner_type, current_status, last_status_event_id, created_at,
 updated_at) as a plain SQL SELECT, computed fresh on every query — no table,
 no stored rows. This mirrors the precedent set by migration 139 for
-decision_records/outcome_records/dashboard_attention_items (see
-core/telemetry/read_models.py::_DECISION_EVENTS_VIEW_SQL and friends): a
+decision_records/outcome_records/attention_items (see
+that migration for the equivalent derivations): a
 derived-view SQL fragment that callers wrap as a subquery,
 `FROM ({FINDINGS_CURRENT_STATUS_SQL}) fcs`, in place of the dropped table name.
 """

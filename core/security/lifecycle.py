@@ -55,7 +55,7 @@ IMPACT_FILE_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("infrastructure_as_code", ("terraform", ".tf", "k8s", "kubernetes", "helm", "cloud")),
     ("database_change", ("migration", "sqlite", "database", "studio_db", ".sql")),
     ("security_change", ("security", "auth", "secret", "credential", "crypto", "token")),
-    ("dynamic_runtime_testing", ("api", "routes", "endpoint", "websocket", "dashboard")),
+    ("dynamic_runtime_testing", ("api", "routes", "endpoint", "websocket")),
     ("publication", ("publication", "readme", "license", "docs/publication")),
     ("compliance_governance_operational", ("ci", "release", "workflow", ".github")),
 )
@@ -96,12 +96,6 @@ SKILL_CONTROL_MAPPING = [
         "maps_to": ["compliance_governance_operational", "data_handling_privacy"],
         "source_item_range": "42-47 plus data/privacy-related catalog controls",
         "behavior": "Compliance evidence mapping without claiming certification.",
-    },
-    {
-        "skill_mode": "security:dashboard",
-        "maps_to": ["all_findings"],
-        "source_item_range": "all applicable controls with evidence",
-        "behavior": "Reporting/export surface; it is derived and not authority.",
     },
 ]
 
@@ -190,7 +184,6 @@ def build_security_lifecycle_gate(
         "full_review_triggers": sorted(FULL_REVIEW_EVENTS),
         "security_status": security_status,
         "release_readiness_effect": release_readiness_effect,
-        "dashboard_attention_required": security_status != "ready",
         "applicability_summary": {
             "applicable": status_counts["applicable"],
             "not_applicable": status_counts["not_applicable"],
@@ -217,7 +210,7 @@ def build_security_lifecycle_gate(
         ],
         "finding_normalization_policy": {
             "synthetic_demo_findings_in_live_operator_views": False,
-            "unknown_controls_route": "manual_review_or_dashboard_attention",
+            "unknown_controls_route": "manual_review",
             "not_applicable_requires_reason": True,
         },
         "project_security_status": {
@@ -340,7 +333,6 @@ def _applicability_rows(
                     **_control_base(control),
                     "status": "unknown",
                     "reason": "Control is missing from the 47-control crosswalk.",
-                    "dashboard_attention_required": True,
                     "manual_review_required": True,
                 }
             )
@@ -367,7 +359,6 @@ def _applicability_rows(
                 "reason": reason,
                 "coverage_status": coverage,
                 "catalog_scan_ids": _split_scan_ids(mapping["scan_ids"]),
-                "dashboard_attention_required": status in {"unknown", "manual_review_required"},
                 "manual_review_required": status in {"unknown", "manual_review_required"},
             }
         )

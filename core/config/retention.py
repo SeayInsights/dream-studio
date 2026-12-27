@@ -2,9 +2,7 @@
 
 Dream Studio writes to several local stores -- an event spool, session
 diagnostics, database backups -- and until this module none of them had a
-retention policy. `core.upgrade.retention_policy` describes what *should*
-happen to database tables, but it is explicitly design-only and has never had
-an executor; nothing at all governed the filesystem.
+retention policy, and nothing at all governed the filesystem.
 
 Measured on the operator's machine 2026-09-21, after roughly four months of
 use: 10.6 GB across the store, including 482,203 processed spool files,
@@ -142,11 +140,6 @@ BUDGETS: tuple[Budget, ...] = (
             "recovers them, so one surviving two days means draining is broken -- "
             "and a broken drain must not become the next unbounded store."
         ),
-    ),
-    Budget(
-        name="context_packets",
-        relpath="context-packets",
-        max_age_days=30,
     ),
     Budget(
         name="sessions",

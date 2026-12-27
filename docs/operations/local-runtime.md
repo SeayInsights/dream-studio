@@ -1,6 +1,6 @@
 # Local Runtime Operations
 
-Dream Studio is local-first. The runtime database under the user data directory is the local canonical state for runtime activity. Dashboards, preflight checks, telemetry, adapter metadata, backups, and exported files can describe or copy that state, but they do not become the authority.
+Dream Studio is local-first. The runtime database under the user data directory is the local canonical state for runtime activity. Preflight checks, telemetry, adapter metadata, backups, and exported files can describe or copy that state, but they do not become the authority.
 
 ## Runtime DB Authority
 
@@ -46,7 +46,7 @@ The recovery dry-run reports:
 - backup schema compatibility
 - recommended next operator action
 
-The dry-run does not call backup, restore, migration, dashboard launch, external provider, or cloud commands.
+The dry-run does not call backup, restore, migration, external provider, or cloud commands.
 
 Read-only DB access policy:
 
@@ -63,8 +63,6 @@ Dream Studio uses one policy for DB-newer-than-code readiness:
 - `runtime_preflight.py --json` is read-only and exits nonzero when the current runtime DB is `blocked_newer_than_code`.
 - `runtime_recovery.py --dry-run --json` is read-only and exits zero while reporting `action_required`; it is diagnostic, not a bootstrap gate.
 - `setup.py --check` is an advisory doctor check. It exits zero when its basic prerequisites pass, but it must print `blocked_newer_than_code` as a readiness blocker. Treat that output as a stop sign before running mutating setup.
-- `ds_dashboard.py --check` is a readiness gate. It exits nonzero when the runtime DB is newer than the checkout.
-- Dashboard bootstrap fails before opening a mutating DB connection when the runtime DB is newer than the checkout.
 - `check_migrations.py` exits nonzero before opening the normal migration connection when the runtime DB is newer than the checkout.
 - `verify_migrations.py` exits nonzero after read-only inspection and does not attempt migration when the runtime DB is newer than the checkout.
 
@@ -82,8 +80,7 @@ On Windows, use the PowerShell command surface for local verification:
 powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 verify
 powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 verify-guarded
 powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 setup-check
-powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 dashboard-check
-```
+powershell -ExecutionPolicy Bypass -File ```
 
 GNU make is not required on Windows. The guarded targets wrap normal validation in
 `scripts/runtime_state_hash_guard.py` and fail if `studio.db`, `studio.db.bak`, or
@@ -148,7 +145,7 @@ Full DB backups, backup exports, restores, and optional cloud backup transfers a
 4. If a compatible backup exists, inspect it with the dry-run and restore only after an explicit operator decision.
 5. If no compatible checkout or backup exists, stop and preserve the current DB and backups for manual analysis.
 
-Never treat dashboard output, preflight output, telemetry, adapter metadata, or backup metadata as canonical runtime state. They are diagnostic evidence about the local DB.
+Never treat preflight output, telemetry, adapter metadata, or backup metadata as canonical runtime state. They are diagnostic evidence about the local DB.
 
 ## Intentionally Not Automated
 
