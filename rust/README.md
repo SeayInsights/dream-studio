@@ -10,7 +10,7 @@ test exists and can fail.
 | Crate | Ports | Python reference | Parity test |
 |---|---|---|---|
 | `ds-store` | migration runner, schema inspection | `core/config/sqlite_bootstrap.py` | `ds-store/tests/parity.rs` builds one database with each runner from the shipped migrations and compares schema version and every `sqlite_master` row |
-| `ds-events` | dual-canonical event writer, correlation ids, routing registry, `canonical_events` reader | `spool/ingestor.py` (`_write_to_dual_canonical`), `core/correlation/composer.py`, `config/event_type_registry*.py`, `core/event_store/event_store.py` (`query_events`) | `ds-events/tests/parity.rs` writes the same envelopes with both into two databases and compares every row by column and storage class, then reads back through both; `routes.json` is regenerated from Python and compared |
+| `ds-events` | dual-canonical event writer, correlation ids, routing registry, `canonical_events` reader | `spool/ingestor.py` (`_write_to_dual_canonical`), `core/correlation/composer.py`, `config/event_type_registry*.py`, `core/event_store/event_store.py` (`query_events`) | `ds-events/tests/parity.rs` writes the same envelopes with both into two databases and compares every row by column and storage class, then reads back through both; `routes.json` is regenerated from Python and compared; `ds-events/tests/validator_parity.rs` runs events through both validators and compares verdict and error list, and compares about 44,900 timestamp spellings and 28 UUID spellings with the exact Python expressions |
 | `ds-authority` | work-order status vocabulary and transition table (with the refusal sentences), and the event-to-row replay of `business_work_orders` / `work_order_dependencies` | `core/work_orders/task_status.py`, `core/work_orders/models.py`, `core/projections/work_order_projection.py` | `ds-authority/tests/parity.rs` runs the same canonical events, on the same clock, through `WorkOrderProjection` and `apply_event_at` into two head-schema databases and compares every row by column and storage class plus each event's return value; every status pair is compared against `transition_refusal` |
 
 ## Use
@@ -35,9 +35,10 @@ predate the 142 baseline. The crate's module documentation lists the exact diffe
 
 ## What `ds-events` does not do yet
 
-It ports the dual-canonical writer and the `canonical_events` reader, not the validation gate
-in front of them (`EventStore.write_event` validates, logs the failure and emits
-`event.validation.failed`). `ds-events/README.md` lists the other deliberate differences.
+It ports the dual-canonical writer, the `canonical_events` reader and `EventValidator.validate`
+(`validator.rs`). It does not yet put the validator in front of the writer: `EventStore.write_event`
+validates, logs the failure and emits `event.validation.failed`, and that wrapper is still
+Python's. `ds-events/README.md` lists the deliberate differences.
 
 ## What `ds-authority` does not do yet
 
@@ -51,5 +52,5 @@ stored, and event timestamps are not validated.
 ## Next
 
 In order: the remaining projections (milestone, task, project) and the engine around them, the
-event validation gate (`core/validation/`) in front of `ds-events`, then the spool ingestor. Each gets its
-own crate (or module) and its own parity test before the Python module it replaces is removed.
+the `write_event` wrapper that puts the validator in front of the writer, then the spool ingestor. Each
+gets its own crate (or module) and its own parity test before the Python module it replaces is removed.

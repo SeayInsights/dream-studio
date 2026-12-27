@@ -27,9 +27,14 @@ regenerates it and fails when the checked-in copy is stale.
 
 ## Not ported
 
-- The `EventValidator` gate in `EventStore.write_event` (validate, log the failure, emit
-  `event.validation.failed`). This crate is the layer under it, the one the spool ingestor
-  calls.
+- The `EventStore.write_event` wrapper around the validator (log the failure, emit
+  `event.validation.failed`). `validator::Validator` ports `EventValidator.validate` itself,
+  but nothing in this crate calls it yet: the writer is the layer under the gate, the one the
+  spool ingestor calls.
+- Where the validator differs from Python (`validator.rs` lists them): the wording of a JSON
+  Schema failure; ISO week dates and a non-ASCII separator in `timestamp` (rejected here,
+  accepted by `datetime.fromisoformat`); non-ASCII digits in an `event_id`; and a non-string
+  `event_id`, `timestamp` or `event_type`, where Python raises and this returns an error.
 - Ids that are floats or containers: Python's `str()` of them has no byte-identical form
   here, so `extract_correlation_ids` returns an error instead of a different id.
 - Numbers with an exponent inside `trace`/`payload`: Python writes `1e+16`, serde writes

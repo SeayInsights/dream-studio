@@ -10,6 +10,7 @@ pub mod error;
 pub mod pyjson;
 pub mod reader;
 pub mod routes;
+pub mod validator;
 pub mod writer;
 
 pub use error::{EventsError, Result};
