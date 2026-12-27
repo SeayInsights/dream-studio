@@ -15,6 +15,10 @@ use duckdb::Connection;
 use rusqlite::types::ValueRef;
 use serde_json::Value;
 
+pub mod aggregate;
+
+pub use aggregate::run_aggregation;
+
 const DDL: &str = include_str!("../analytics_ddl.json");
 
 #[derive(Debug, thiserror::Error)]
@@ -32,7 +36,7 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
-fn ddl() -> Value {
+pub(crate) fn ddl() -> Value {
     serde_json::from_str(DDL).expect("analytics_ddl.json is valid JSON")
 }
 

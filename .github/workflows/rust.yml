@@ -18,6 +18,8 @@ on:
       - "core/projections/milestone_projection.py"
       - "core/projections/framework*.py"
       - "core/analytics/duckdb_store.py"
+      - "core/analytics/aggregate_metrics.py"
+      - "core/findings/current_status.py"
       - "core/pricing/claude_models.py"
       - "core/projections/task_projection.py"
       - "core/projections/project_projection.py"

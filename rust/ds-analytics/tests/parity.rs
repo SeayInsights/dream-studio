@@ -10,69 +10,12 @@
 //! The Rust DuckDB is v2.0.1 and the Python one is whatever `pip` gave; the comparison is of
 //! results, so the two engines have to agree on every function the DDL uses.
 
-use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use serde_json::{json, Value};
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("repo root")
-}
-
-fn python() -> Option<String> {
-    let candidates = std::env::var("DS_PYTHON")
-        .ok()
-        .into_iter()
-        .chain(["python3", "python", "py"].map(String::from));
-    candidates.into_iter().find(|exe| {
-        Command::new(exe)
-            .args([
-                "-c",
-                "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)",
-            ])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-    })
-}
-
-fn py(exe: &str, code: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(exe)
-        .current_dir(repo_root())
-        .env("PYTHONPATH", repo_root())
-        .env("DREAM_STUDIO_CREATE_AUTHORITY", "1")
-        .env("PYTHONIOENCODING", "utf-8")
-        .args(["-c", code])
-        .args(args)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-fn usable_python() -> Option<String> {
-    let Some(exe) = python() else {
-        eprintln!("skipped: no Python >= 3.11 on PATH (set DS_PYTHON)");
-        return None;
-    };
-    match py(&exe, "import duckdb, core.analytics.duckdb_store", &[]) {
-        Ok(_) => Some(exe),
-        Err(e) if e.contains("ModuleNotFoundError") => {
-            eprintln!("skipped: {exe} cannot import duckdb and the dream-studio packages: {e}");
-            None
-        }
-        Err(e) => panic!("python import failed: {e}"),
-    }
-}
-
-const BOOTSTRAP: &str = "import sys; from pathlib import Path; \
-    from core.config.sqlite_bootstrap import bootstrap_database; \
-    bootstrap_database(Path(sys.argv[1]))";
+mod common;
+use common::{py, repo_root, usable_python, BOOTSTRAP};
 
 /// What is compared after each derive: a query, and the order that makes it total.
 const DUMPS: &[(&str, &str)] = &[

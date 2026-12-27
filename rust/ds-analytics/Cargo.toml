@@ -13,6 +13,7 @@ path = "src/lib.rs"
 duckdb = { version = "1.20001", features = ["bundled"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+md5 = "0.7"
 thiserror = "1"
 
 [dev-dependencies]
