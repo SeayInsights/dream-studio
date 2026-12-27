@@ -11,6 +11,7 @@ on:
       - "core/event_store/event_store.py"
       - "core/correlation/**"
       - "core/validation/**"
+      - "spool/**"
       - "docs/canonical/event_taxonomy_v1.json"
       - "docs/canonical/canonical_event_v1_schema.json"
       - "core/projections/work_order_projection.py"

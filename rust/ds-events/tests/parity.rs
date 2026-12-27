@@ -143,6 +143,9 @@ fn envelopes() -> Vec<Value> {
                "project_id": "top", "payload": {"session_id": "ps", "agent_id": "pa"}}),
         json!({"event_id": "e10", "event_type": both, "timestamp": "2026-01-01T00:00:10Z",
                "project_id": "", "trace": {"project_id": "from-trace"}, "payload": {}}),
+        // A null event_type is NULL (and the NOT NULL column skips the row); a number is stored as text.
+        json!({"event_id": "e11", "event_type": null, "timestamp": "2026-01-01T00:00:11Z", "payload": {}}),
+        json!({"event_id": "e12", "event_type": 55, "timestamp": "2026-01-01T00:00:12Z", "payload": {}}),
         json!({"event_id": "e9", "event_type": both, "timestamp": "2026-01-01T00:00:09Z",
                "trace": "garbage", "payload": "{\"session_id\": \"from-text\"}"}),
     ]
