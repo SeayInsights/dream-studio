@@ -215,7 +215,7 @@ def emit_security_finding(
 
         announcements.append(lambda: spool_execution_event(**event_values))
         announcements.append(_announce_logged)
-        # WO-AI-SPINE (migration 139): the dashboard_attention_items write that used
+        # WO-AI-SPINE (migration 139): the attention_items write that used
         # to live here was removed — pure duplication of the execution_events row
         # above (0 production rows). Attention-worthy findings (critical/high
         # severity, or open/unresolved status) are still fully queryable via the

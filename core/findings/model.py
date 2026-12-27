@@ -10,7 +10,7 @@ Dream Studio currently records "a finding" in three incompatible formats:
                      nothing reads back
 
 So "what was found, and where?" cannot be answered from any single surface. The
-dashboard renders only (1); the close gates consume only (2); nothing consumes
+close gates consume only (2); nothing consumes
 (3). An operator has to know which of the three to look in before they can even
 start looking.
 

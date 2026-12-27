@@ -79,7 +79,6 @@ def validate_milestone_completion_criteria(milestone: Mapping[str, Any]) -> dict
             "release_blocker",
             "cutover_rehearsal_blocker",
             "post_cutover_backlog",
-            "dashboard_polish",
             "future_module_work",
             "external_validation_work",
             "non_blocking_empty_state",

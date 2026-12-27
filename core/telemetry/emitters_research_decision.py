@@ -91,7 +91,7 @@ def emit_research_evidence_record(
             operator_verification_required=operator_verification_required,
             evidence_refs=merged_evidence_refs,
         )
-        # WO-AI-SPINE (migration 139): the dashboard_attention_items write that
+        # WO-AI-SPINE (migration 139): the attention_items write that
         # used to live here was removed — pure duplication (0 production rows).
         # operator_verification_required and decision_class remain fully
         # queryable directly on research_evidence_records above.
@@ -132,7 +132,7 @@ def emit_decision_record(
     """Dual-write decision/operator-decision facts into the execution_events spine.
 
     WO-AI-SPINE (migration 139): decision_records, outcome_records, and
-    dashboard_attention_items were dropped (0/2/0 production rows) — this
+    attention_items were dropped (0/2/0 production rows) — this
     function's execution_events row was already a full dual-write of the
     decision, so the per-type tables were pure duplication. The stable
     decision_id is now used directly as the execution_events primary key

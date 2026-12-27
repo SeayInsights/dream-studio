@@ -133,7 +133,7 @@ class ProjectionRunner:
     def _refresh_events_fact(self) -> None:
         """Incrementally derive the DuckDB events_fact from SQLite canonical events.
 
-        Fail-open: the DuckDB dashboard read surface never blocks the SQLite
+        Fail-open: the DuckDB read surface never blocks the SQLite
         projection path. Runner is the sole writer of events_fact.
         """
         if self._analytics_conn is None:

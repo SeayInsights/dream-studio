@@ -20,8 +20,6 @@ def test_windows_dev_script_exists_with_core_targets() -> None:
         '"lint"',
         '"typecheck"',
         '"verify"',
-        '"run-api"',
-        '"run-ui"',
         '"clean"',
         '"docker-runtime-check"',
     ):
@@ -36,7 +34,6 @@ def test_windows_dev_script_keeps_native_readiness_targets_without_make() -> Non
         '"verify-guarded"',
         '"runtime-check"',
         '"setup-check"',
-        '"dashboard-check"',
         '"test"',
         '"test-guarded"',
     ):

@@ -2,8 +2,7 @@
 
 This module computes per-model API-equivalent USD costs using published
 Claude pricing rates.  It is intentionally separate from the four
-gate-scanned files (metrics.py, analytics.py, token_collector.py,
-dashboard.html) so the fake-cost CI gate cannot be triggered here.
+gate-scanned files (metrics.py, analytics.py, token_collector.py) so the fake-cost CI gate cannot be triggered here.
 
 Label convention: "API-equivalent cost" (never "Estimated cost").
 """

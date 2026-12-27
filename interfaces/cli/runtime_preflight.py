@@ -37,7 +37,7 @@ MIGRATION_AVAILABLE_GUIDANCE = [
 ]
 
 MISSING_DB_GUIDANCE = [
-    "Run setup/apply or dashboard launch when you are ready to initialize the local runtime DB.",
+    "Run `ds migrate init` when you are ready to initialize the local runtime DB.",
     "This check did not create the missing DB.",
 ]
 
@@ -431,26 +431,6 @@ def _check_hooks(config: PreflightConfig) -> dict[str, Any]:
         emitter_command_count=emitter_commands,
         missing_handlers=missing,
         hooks_lib_exists=(config.repo_root / "hooks" / "lib").exists(),
-    )
-
-
-def _check_dashboard(config: PreflightConfig) -> dict[str, Any]:
-    dashboard = config.repo_root / "interfaces" / "cli" / "ds_dashboard.py"
-    if not dashboard.is_file():
-        return _check("dashboard_preflight", "error", "error", path=str(dashboard), error="missing")
-
-    source = dashboard.read_text(encoding="utf-8")
-    has_check = "--check" in source and "def run_check" in source
-    localhost_default = 'default="127.0.0.1"' in source
-    return _check(
-        "dashboard_preflight",
-        "ok" if has_check and localhost_default else "warn",
-        "warning" if not (has_check and localhost_default) else "info",
-        path=str(dashboard),
-        mode="static_observational",
-        check_flag_present=has_check,
-        localhost_default=localhost_default,
-        server_started=False,
     )
 
 

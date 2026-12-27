@@ -1,4 +1,4 @@
-"""Small SQLite schema probes for dashboard route compatibility.
+"""Small SQLite schema probes for collector compatibility.
 
 These helpers intentionally inspect object metadata only. They do not create,
 migrate, or repair database objects.

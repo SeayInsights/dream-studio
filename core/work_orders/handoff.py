@@ -75,14 +75,6 @@ from .handoff_validate import (
     regenerate_handoff_prompt,
     self_validate_generated_handoff,
 )
-from .handoff_security import (
-    build_security_post_remediation_review_handoff_prompt,
-    build_security_remediation_mutation_handoff_prompt,
-    build_security_review_remediation_handoff_prompt,
-    evaluate_security_post_remediation_review_handoff_prompt,
-    evaluate_security_remediation_mutation_handoff_prompt,
-    evaluate_security_review_next_handoff_prompt,
-)
 
 __all__ = [
     "BLOCKING_FAILED_EVALS",
@@ -138,16 +130,10 @@ __all__ = [
     "UNDERSTANDING_REQUIRED_TERMS",
     "build_handoff_prompt",
     "build_handoff_sections",
-    "build_security_post_remediation_review_handoff_prompt",
-    "build_security_remediation_mutation_handoff_prompt",
-    "build_security_review_remediation_handoff_prompt",
     "determine_next_action_decision",
     "determine_sequential_readiness",
     "dry_run_handoff_prompt",
     "evaluate_handoff_prompt",
-    "evaluate_security_post_remediation_review_handoff_prompt",
-    "evaluate_security_remediation_mutation_handoff_prompt",
-    "evaluate_security_review_next_handoff_prompt",
     "parse_prompt_sections",
     "regenerate_handoff_prompt",
     "self_validate_generated_handoff",

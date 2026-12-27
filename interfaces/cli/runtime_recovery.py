@@ -147,8 +147,8 @@ def _action_for(current: dict[str, Any], backups: list[dict[str, Any]]) -> dict[
     elif current_status == "missing":
         action = "initialize_when_ready"
         detail = (
-            "The current DB is missing. This dry-run did not create it; run setup or dashboard "
-            "bootstrap only when initialization is intended."
+            "The current DB is missing. This dry-run did not create it; run `ds migrate init` "
+            "only when initialization is intended."
         )
     else:
         action = "inspect_manually_before_recovery"
@@ -162,7 +162,7 @@ def _action_for(current: dict[str, Any], backups: list[dict[str, Any]]) -> dict[
             "Do not edit _schema_version manually.",
             "Do not downgrade the current DB in place.",
             "Do not restore a backup without an explicit operator decision.",
-            "Do not treat dashboard, telemetry, adapter, or preflight output as canonical state.",
+            "Do not treat telemetry, adapter, or preflight output as canonical state.",
         ],
     }
 

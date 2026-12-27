@@ -23,7 +23,6 @@ ANALYTICS_ONLY_CAPABILITIES: tuple[str, ...] = (
     "token_usage_import",
     "operational_ai_usage_import",
     "readiness_scorecard_import",
-    "dashboard_api_read_models",
     "honest_empty_states",
 )
 
@@ -57,15 +56,6 @@ def analytics_only_ingestion_contract() -> dict[str, Any]:
             for section in INGESTION_SECTIONS
         ],
         "capabilities": list(ANALYTICS_ONLY_CAPABILITIES),
-        "dashboard_routes": [
-            "/api/v1/projects",
-            "/api/v1/projects/{project_id}/details",
-            "/api/v1/metrics/*",
-            "/api/v1/security/*",
-            "/api/shared-intelligence/analytics-only",
-            "/api/shared-intelligence/production-readiness",
-            "/api/shared-intelligence/ai-usage-accounting",
-        ],
     }
 
 
@@ -91,7 +81,6 @@ def analytics_only_profile_status(conn: sqlite3.Connection) -> dict[str, Any]:
         "source_tables": sorted(
             {table for tables_ in SECTION_TABLES.values() for table in tables_}
         ),
-        "dashboard_api_available": True,
         "ingestion_cli": "ds analytics-ingest --file <payload.json> --execute",
         "dry_run_cli": "ds analytics-ingest --file <payload.json>",
         "empty_state": (

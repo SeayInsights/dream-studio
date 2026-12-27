@@ -2,7 +2,7 @@
 
 The helpers in this module are deliberately local-first and SQLite-native. They
 write structured evidence/test records to the approved telemetry tables without
-depending on dashboard/API/runtime surfaces.
+depending on API/runtime surfaces.
 """
 
 from __future__ import annotations
@@ -11,7 +11,6 @@ import json
 import logging
 import sqlite3
 from collections.abc import Mapping
-from dataclasses import dataclass
 from typing import Any
 from datetime import UTC
 
@@ -21,157 +20,6 @@ try:
     from canonical.events.envelope import CanonicalEventEnvelope
 except ImportError:
     CanonicalEventEnvelope = None  # type: ignore[assignment,misc]
-
-DASHBOARD_MODULES: tuple[dict[str, Any], ...] = (
-    {
-        "module_id": "security_analytics",
-        "module_name": "Security Analytics",
-        "module_type": "dashboard_projection",
-        "docker_profile": "security-scanners",
-        "owns_tables": ["security_events"],
-        "source_tables": ["execution_events", "security_events"],
-        "dashboard_cards": ["findings_by_severity", "findings_by_file", "component_attribution"],
-        "drilldown_paths": ["project", "milestone", "task", "process_run", "file_line", "finding"],
-        "empty_state": "No security findings recorded for the selected scope.",
-    },
-    {
-        "module_id": "token_analytics",
-        "module_name": "Token Analytics",
-        "module_type": "dashboard_projection",
-        "docker_profile": None,
-        # token_usage_records: dropped migration 138 — token analytics derive
-        # from token.consumed canonical events via the spine/DuckDB view.
-        "owns_tables": ["execution_events"],
-        "source_tables": [
-            "execution_events",
-        ],
-        "dashboard_cards": [
-            "tokens_by_model",
-            "tokens_by_component",
-            "cost_visibility",
-            "operational_value",
-        ],
-        "drilldown_paths": [
-            "project",
-            "milestone",
-            "task",
-            "agent",
-            "skill",
-            "workflow",
-            "hook",
-            "model",
-        ],
-        "empty_state": "No token usage recorded for the selected scope.",
-    },
-    {
-        "module_id": "agent_analytics",
-        "module_name": "Agent Analytics",
-        "module_type": "dashboard_projection",
-        "docker_profile": "agent-workers",
-        "owns_tables": ["execution_events"],
-        "source_tables": ["execution_events"],
-        "dashboard_cards": ["agent_usage", "agent_outcomes"],
-        "drilldown_paths": ["project", "milestone", "task", "process_run", "agent"],
-        "empty_state": "No agent invocations recorded for the selected scope.",
-    },
-    {
-        "module_id": "skill_analytics",
-        "module_name": "Skill Analytics",
-        "module_type": "dashboard_projection",
-        "docker_profile": None,
-        "owns_tables": ["execution_events"],
-        "source_tables": ["execution_events"],
-        "dashboard_cards": ["skill_usage", "skill_outcomes"],
-        "drilldown_paths": ["project", "milestone", "task", "process_run", "skill"],
-        "empty_state": "No skill invocations recorded for the selected scope.",
-    },
-    {
-        "module_id": "workflow_analytics",
-        "module_name": "Workflow Analytics",
-        "module_type": "dashboard_projection",
-        "docker_profile": "workflow-workers",
-        "owns_tables": ["execution_events"],
-        # outcome_records: dropped migration 139 (WO-AI-SPINE, AD-5) — outcomes are
-        # derived from execution_events filtered by event_type + outcome_status.
-        "source_tables": ["execution_events"],
-        "dashboard_cards": ["workflow_usage", "workflow_success_failure"],
-        "drilldown_paths": ["project", "milestone", "task", "process_run", "workflow", "outcome"],
-        "empty_state": "No workflow invocations recorded for the selected scope.",
-    },
-    {
-        "module_id": "hook_analytics",
-        "module_name": "Hook Analytics",
-        "module_type": "dashboard_projection",
-        "docker_profile": None,
-        "owns_tables": ["execution_events"],
-        "source_tables": ["execution_events"],
-        "dashboard_cards": ["hook_firing_counts", "risk_prevention_counts"],
-        "drilldown_paths": ["project", "milestone", "task", "process_run", "hook"],
-        "empty_state": "No hook invocations recorded for the selected scope.",
-    },
-    {
-        "module_id": "research_decision_analytics",
-        "module_name": "Research And Decision Analytics",
-        "module_type": "dashboard_projection",
-        "docker_profile": None,
-        "owns_tables": [
-            "research_evidence_records",
-            # blocker_resolution_records: dropped migration 130
-            # decision_records: dropped migration 139 (WO-AI-SPINE, AD-5) — decisions
-            # are derived from execution_events (event_type='decision.recorded').
-        ],
-        "source_tables": [
-            "research_evidence_records",
-            "execution_events",
-            # blocker_resolution_records: dropped migration 130
-            # decision_records: dropped migration 139 (WO-AI-SPINE, AD-5)
-        ],
-        "dashboard_cards": ["research_confidence", "decision_status"],
-        "drilldown_paths": ["project", "milestone", "task", "research", "decision"],
-        "empty_state": "No research or decision records for the selected scope.",
-    },
-    {
-        "module_id": "validation_analytics",
-        "module_name": "Validation Analytics",
-        "module_type": "dashboard_projection",
-        "docker_profile": "validation-sandboxes",
-        "owns_tables": ["validation_results"],
-        "source_tables": ["execution_events", "validation_results"],
-        "dashboard_cards": ["validation_status", "validation_failures"],
-        "drilldown_paths": ["project", "milestone", "task", "process_run", "validation"],
-        "empty_state": "No validation results recorded for the selected scope.",
-    },
-    # artifact_analytics module removed: artifact_records + authority_projection_records
-    # dropped in migration 130 (aspirational telemetry, 0 rows, no live writers).
-    {
-        "module_id": "route_milestone_analytics",
-        "module_name": "Route And Milestone Analytics",
-        "module_type": "dashboard_projection",
-        "docker_profile": None,
-        # route_decision_records: dropped migration 131
-        # dashboard_attention_items: dropped migration 139 (WO-AI-SPINE, AD-5) —
-        # attention derives from execution_events; shared spine ownership per
-        # the sibling derive-from-spine modules.
-        "owns_tables": ["execution_events"],
-        "source_tables": [
-            "execution_events",
-            # route_decision_records: dropped migration 131
-            # dashboard_attention_items: dropped migration 139 (WO-AI-SPINE, AD-5)
-        ],
-        "dashboard_cards": ["dashboard_attention"],
-        "drilldown_paths": ["project", "milestone", "task", "attention_item"],
-        "empty_state": "No dashboard attention items for the selected scope.",
-    },
-)
-
-
-@dataclass(frozen=True)
-class BlockerRoute:
-    route_class: str
-    prompt_required: bool
-    dashboard_approval_required: bool
-    continue_allowed: bool
-    rationale: str
 
 
 def _json(value: Any, default: Any) -> str:
@@ -523,13 +371,6 @@ def resolve_security_finding_reason(
     return reason
 
 
-# record_dashboard_attention() removed: dashboard_attention_items dropped
-# migration 139 (WO-AI-SPINE, AD-5) — it was pure duplication of the
-# execution_events row each caller already wrote (0 production rows). Dashboard
-# attention state is now derived from execution_events in
-# core/telemetry/read_models.py, filtered by event_type + outcome_status.
-
-
 def record_research_evidence(conn: sqlite3.Connection, **values: Any) -> None:
     _execute(
         conn,
@@ -565,68 +406,6 @@ def record_research_evidence(conn: sqlite3.Connection, **values: Any) -> None:
     )
 
 
-def classify_research_blocker(
-    *,
-    confidence: str,
-    sources_sufficient: bool,
-    sensitive_or_security_risk: bool = False,
-    material_risk_change: bool = False,
-    ownership_split: bool = False,
-    route_can_pause_or_route_around: bool = True,
-) -> BlockerRoute:
-    confidence = confidence.lower()
-    high_confidence = confidence == "high"
-    if (
-        high_confidence
-        and sources_sufficient
-        and not sensitive_or_security_risk
-        and not material_risk_change
-    ):
-        return BlockerRoute(
-            "concrete_research_resolved_continue",
-            prompt_required=False,
-            dashboard_approval_required=False,
-            continue_allowed=True,
-            rationale="High-confidence local evidence resolves the blocker inside approved scope.",
-        )
-    if (
-        high_confidence
-        and sources_sufficient
-        and material_risk_change
-        and route_can_pause_or_route_around
-    ):
-        return BlockerRoute(
-            "concrete_research_requires_dashboard_approval",
-            prompt_required=False,
-            dashboard_approval_required=True,
-            continue_allowed=True,
-            rationale="Material-risk decision is captured as dashboard approval while safe work routes around it.",
-        )
-    if ownership_split:
-        return BlockerRoute(
-            "team_or_department_decision_prompt_required",
-            prompt_required=True,
-            dashboard_approval_required=False,
-            continue_allowed=False,
-            rationale="Ownership is split across people, teams, or departments.",
-        )
-    if sensitive_or_security_risk:
-        return BlockerRoute(
-            "unsafe_hard_stop",
-            prompt_required=True,
-            dashboard_approval_required=False,
-            continue_allowed=False,
-            rationale="Sensitive or security context requires a hard stop.",
-        )
-    return BlockerRoute(
-        "true_unknown_prompt_required",
-        prompt_required=True,
-        dashboard_approval_required=False,
-        continue_allowed=False,
-        rationale="Confidence or source attribution is insufficient for safe continuation.",
-    )
-
-
 def usage_by_component(
     conn: sqlite3.Connection, table: str, component_column: str
 ) -> list[sqlite3.Row]:
@@ -653,12 +432,6 @@ def findings_rollup(conn: sqlite3.Connection) -> list[sqlite3.Row]:
             """).fetchall()
     except Exception:
         return []
-
-
-def dashboard_module_declarations() -> tuple[dict[str, Any], ...]:
-    """Return immutable dashboard module declarations for tests and docs."""
-
-    return DASHBOARD_MODULES
 
 
 def _send_envelopes(envelopes: list[Any]) -> None:
