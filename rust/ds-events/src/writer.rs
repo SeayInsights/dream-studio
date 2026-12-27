@@ -103,7 +103,7 @@ fn truthy(v: &Value) -> bool {
 }
 
 /// Bind a JSON value the way Python's `sqlite3` binds the equivalent object.
-pub(crate) fn bind(v: &Value) -> Result<SqlValue> {
+pub fn bind(v: &Value) -> Result<SqlValue> {
     Ok(match v {
         Value::Null => SqlValue::Null,
         Value::Bool(b) => SqlValue::Integer(i64::from(*b)),
@@ -130,7 +130,7 @@ pub fn utc_isoformat_now() -> String {
     isoformat(now.as_secs() as i64, now.subsec_micros())
 }
 
-pub(crate) fn isoformat(secs: i64, micros: u32) -> String {
+pub fn isoformat(secs: i64, micros: u32) -> String {
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);
     // Civil-from-days (Howard Hinnant), proleptic Gregorian.
@@ -178,11 +178,17 @@ pub fn write_dual_canonical_at(
     db_path: &Path,
     received_at: &str,
 ) -> Result<WriteOutcome> {
-    let event_type = envelope
+    // `envelope.get("event_type", "")`: an absent key is "", a present null stays NULL (and the
+    // NOT NULL column makes the INSERT OR IGNORE skip the row, as in Python), and a number is
+    // stored as the text SQLite's affinity makes of it. Anything that is not a string is not in
+    // the registry, so it routes by the default.
+    let event_type_value = envelope
         .get("event_type")
-        .and_then(Value::as_str)
-        .unwrap_or("");
+        .cloned()
+        .unwrap_or_else(|| Value::String(String::new()));
+    let event_type = event_type_value.as_str().unwrap_or("");
     let routes = get_routes(event_type);
+    let event_type_sql = bind(&event_type_value)?;
 
     if !is_registered(event_type) {
         eprintln!(
@@ -241,7 +247,7 @@ pub fn write_dual_canonical_at(
         let params = vec![
             event_id.clone(),
             SqlValue::Text(received_at.to_string()),
-            SqlValue::Text(event_type.to_string()),
+            event_type_sql.clone(),
             timestamp.clone(),
             schema_version.clone(),
             SqlValue::Text(trace_text.clone()),
@@ -290,7 +296,7 @@ pub fn write_dual_canonical_at(
         let params = vec![
             event_id,
             SqlValue::Text(received_at.to_string()),
-            SqlValue::Text(event_type.to_string()),
+            event_type_sql.clone(),
             timestamp,
             schema_version,
             SqlValue::Text(trace_text),

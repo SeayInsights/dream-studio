@@ -1,0 +1,274 @@
+//! End to end through the command line: migrate a database, spool three events, ingest them,
+//! project them, read them back, submit an invalid one, rebuild.
+//!
+//! It needs no Python. `DS_CLI_BIN` points the test at another binary; CI sets it to the
+//! stripped release build so the artifact that would ship is the one exercised.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use rusqlite::Connection;
+use serde_json::{json, Value};
+
+fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+fn binary() -> PathBuf {
+    std::env::var_os("DS_CLI_BIN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ds-rs")))
+}
+
+fn run(args: &[&str]) -> Output {
+    Command::new(binary())
+        .current_dir(repo_root())
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn ok(args: &[&str]) -> Value {
+    let out = run(args);
+    assert!(
+        out.status.success(),
+        "ds-rs {args:?} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
+        panic!(
+            "ds-rs {args:?} printed no JSON ({e}): {}",
+            String::from_utf8_lossy(&out.stdout)
+        )
+    })
+}
+
+fn path(p: &Path) -> &str {
+    p.to_str().unwrap()
+}
+
+#[test]
+fn the_command_line_runs_the_whole_pipeline() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("studio.db");
+    let root = dir.path().join("spool");
+    let migrations = repo_root().join("core/event_store/migrations");
+
+    let migrated = ok(&[
+        "db",
+        "migrate",
+        "--db",
+        path(&db),
+        "--migrations",
+        path(&migrations),
+    ]);
+    let version = migrated["schema_version"].as_i64().unwrap();
+    assert!(version >= 160, "migrated to {version}");
+    assert_eq!(
+        ok(&["db", "schema-version", "--db", path(&db)])["schema_version"],
+        version
+    );
+    assert!(!ok(&["db", "schema-dump", "--db", path(&db)])["objects"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+
+    let envelopes = [
+        json!({"event_type": "client.created", "timestamp": "2026-03-01T10:00:01Z",
+               "payload": {"client_id": "c-9", "name": "Nine"}}),
+        json!({"event_type": "project.created", "timestamp": "2026-03-01T10:00:02Z",
+               "project_id": "p-9", "payload": {"name": "Pnine"}}),
+        json!({"event_type": "project.client_assigned", "timestamp": "2026-03-01T10:00:03Z",
+               "project_id": "p-9", "payload": {"project_id": "p-9", "client_id": "c-9"}}),
+    ];
+    for (i, e) in envelopes.iter().enumerate() {
+        let file = dir.path().join(format!("e{i}.json"));
+        std::fs::write(&file, e.to_string()).unwrap();
+        ok(&["spool", "write", "--root", path(&root), path(&file)]);
+    }
+    let ingested = ok(&["spool", "ingest", "--root", path(&root), "--db", path(&db)]);
+    assert_eq!(ingested["processed"], 3, "{ingested}");
+    assert_eq!(ingested["failed"], 0, "{ingested}");
+
+    // The project projection runs before the client projection, so the assignment's foreign key
+    // fails on this first pass and the event goes to the retry queue, as it does in Python.
+    let ran = ok(&["projections", "run", "--db", path(&db)]);
+    let count = |key: &str| -> i64 {
+        ran.as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r[key].as_i64().unwrap_or(0))
+            .sum()
+    };
+    assert_eq!(count("events_processed"), 2, "{ran}");
+    let errors: Vec<&Value> = ran
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|r| r["errors"].as_array().unwrap())
+        .collect();
+    assert_eq!(errors.len(), 1, "{ran}");
+    assert!(errors[0].as_str().unwrap().contains("FOREIGN KEY"), "{ran}");
+
+    // The retry is due after a second, and now the client exists.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    ok(&["projections", "run", "--db", path(&db)]);
+
+    let tables = || {
+        let conn = Connection::open(&db).unwrap();
+        let client: String = conn
+            .query_row(
+                "SELECT name FROM business_clients WHERE client_id = 'c-9'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let assigned: String = conn
+            .query_row(
+                "SELECT client_id FROM business_projects WHERE project_id = 'p-9'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        (client, assigned)
+    };
+    assert_eq!(tables(), ("Nine".to_string(), "c-9".to_string()));
+
+    let found = ok(&["events", "query", "--db", path(&db), "--type", "client.%"]);
+    assert_eq!(found.as_array().unwrap().len(), 1, "{found}");
+
+    // An envelope with no event id, type or timestamp is refused, and a failure event is
+    // written in its place.
+    let bad = dir.path().join("bad.json");
+    std::fs::write(&bad, json!({"payload": {}}).to_string()).unwrap();
+    let submitted = ok(&["events", "submit", "--db", path(&db), "--event", path(&bad)]);
+    assert_eq!(submitted["written"], false);
+    let failures = ok(&[
+        "events",
+        "query",
+        "--db",
+        path(&db),
+        "--type",
+        "event.validation.failed",
+    ]);
+    assert_eq!(failures.as_array().unwrap().len(), 1, "{failures}");
+
+    // A rebuild clears the tables and replays to the same state.
+    let rebuilt = ok(&["projections", "rebuild", "--db", path(&db), "--all"]);
+    assert_eq!(rebuilt.as_array().unwrap().len(), 6);
+    assert_eq!(tables(), ("Nine".to_string(), "c-9".to_string()));
+
+    // Errors go to stderr with a failing exit code and nothing on stdout.
+    let unknown = run(&[
+        "projections",
+        "rebuild",
+        "--db",
+        path(&db),
+        "--projection",
+        "nope",
+    ]);
+    assert!(!unknown.status.success());
+    assert!(unknown.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("not registered"));
+}
+
+#[test]
+fn the_command_line_analyses_source_files_and_maps_a_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let before = dir.path().join("before.py");
+    let after = dir.path().join("after.py");
+    std::fs::write(
+        &before,
+        "def keep(a):\n    return a + 1\n\ndef gone():\n    return 0\n\ndef old_name(x):\n    return x * 2\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &after,
+        "def keep(a):\n    return a + 2\n\ndef new_name(y):\n    return y * 2\n\ndef fresh():\n    return 7\n",
+    )
+    .unwrap();
+
+    let functions = ok(&["ast", "functions", path(&before)]);
+    let names: Vec<&str> = functions
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["qualname"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["keep", "gone", "old_name"]);
+    assert_eq!(functions[0]["params"], json!(["a"]));
+    assert_eq!(functions[0]["start_line"], 1);
+
+    let diff = ok(&["ast", "diff", path(&before), path(&after)]);
+    let q = |key: &str| -> Vec<String> {
+        diff[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["qualname"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(q("added"), ["fresh"]);
+    assert_eq!(q("removed"), ["gone"]);
+    assert_eq!(diff["changed"][0]["before"]["qualname"], "keep");
+    assert_eq!(diff["changed"][0]["docs_only"], false);
+    assert_eq!(diff["renamed"][0]["before"]["qualname"], "old_name");
+    assert_eq!(diff["renamed"][0]["after"]["qualname"], "new_name");
+
+    // A file the analyser does not read, and one it cannot parse, are errors, not empty results.
+    let text = dir.path().join("notes.txt");
+    std::fs::write(&text, "x").unwrap();
+    assert!(!run(&["ast", "functions", path(&text)]).status.success());
+    let bad = dir.path().join("bad.py");
+    std::fs::write(&bad, "def f(:\n").unwrap();
+    let out = run(&["ast", "functions", path(&bad)]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("syntax error at line 1"));
+
+    let root = dir.path().join("tree");
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::write(root.join("sub/m.py"), "def m():\n    pass\n").unwrap();
+    std::fs::write(root.join("lib.rs"), "pub fn l() {}\n").unwrap();
+    let cache = dir.path().join("cache.json");
+    let first = ok(&["repo-map", path(&root), "--cache", path(&cache)]);
+    assert_eq!(first["analysed"], 2);
+    assert_eq!(first["files"][0]["path"], "lib.rs");
+    assert_eq!(first["files"][1]["path"], "sub/m.py");
+    assert_eq!(first["files"][1]["functions"][0]["qualname"], "m");
+    let second = ok(&["repo-map", path(&root), "--cache", path(&cache)]);
+    assert_eq!(
+        (second["analysed"].as_u64(), second["cached"].as_u64()),
+        (Some(0), Some(2))
+    );
+}
+
+#[test]
+fn the_command_line_builds_a_context_packet() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("m.py"),
+        "def a():\n    b()\n    c()\n\ndef b():\n    pass\n\ndef d():\n    a()\n",
+    )
+    .unwrap();
+    let packet = ok(&[
+        "context",
+        path(dir.path()),
+        "m.py",
+        "a",
+        "--max-callees",
+        "1",
+    ]);
+    assert_eq!(packet["target"]["qualname"], "a");
+    assert_eq!(packet["source"], "def a():\n    b()\n    c()");
+    assert_eq!(packet["callees"][0]["name"], "b");
+    assert_eq!(packet["callees"][0]["definitions"][0]["start_line"], 5);
+    assert_eq!(packet["callees_omitted"], 1);
+    assert_eq!(packet["callers"][0]["qualname"], "d");
+
+    let out = run(&["context", path(dir.path()), "m.py", "zzz"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("m.py defines no function zzz"));
+}
