@@ -13,7 +13,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .analytics_ingestion_contract import analytics_only_ingestion_contract
 from .analytics_ingestion_rows import (
     _ai_usage_rows,
     _component_rows,
@@ -141,7 +140,6 @@ def ingest_analytics_payload(
         "skipped": skipped,
         "source_refs": source_refs,
         "evidence_refs": evidence_refs,
-        "dashboard_api_consumers": analytics_only_ingestion_contract()["dashboard_routes"],
         "empty_state_policy": "missing sections are skipped and exposed as honest empty states",
     }
 

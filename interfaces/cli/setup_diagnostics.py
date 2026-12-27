@@ -64,7 +64,7 @@ def _print_schema_compatibility() -> bool:
 
 
 def _check_only_json() -> int:
-    """Read-only doctor report for operator/dashboard automation."""
+    """Read-only doctor report for operator automation."""
     if not REQUIREMENTS.exists():
         print(
             json.dumps(
@@ -150,7 +150,7 @@ def _check_only() -> int:
     if schema_blocked:
         print(
             "    setup --check policy: advisory exit 0; treat blocked_newer_than_code "
-            "as a readiness blocker for setup --apply, dashboard bootstrap, and migration checks."
+            "as a readiness blocker for setup --apply and migration checks."
         )
 
     return 0

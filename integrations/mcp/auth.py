@@ -2,8 +2,7 @@
 
 WHY A TOKEN AT ALL. This server is meant to be reachable by a process that is not
 this machine's own terminal (Fulcrum, a gateway) -- the CORS-and-localhost "safety"
-the dashboard API relies on (projections/api/safety.py) assumes a browser on the same
-machine, which does not hold once the bind address leaves 127.0.0.1. Every read-only
+a browser-facing app relies on assumes a browser on the same machine, which does not hold once the bind address leaves 127.0.0.1. Every read-only
 tool here (still all of them, as of this file) carries private project detail (secrets/
 auth paths excepted per the adapter-projection boundary), so a network-facing listener
 needs real credential auth, not just a network-topology assumption.
