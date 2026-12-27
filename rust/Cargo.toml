@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["ds-store", "ds-events"]
+members = ["ds-store", "ds-events", "ds-authority"]
 
 [workspace.package]
 edition = "2021"

@@ -1,0 +1,20 @@
+[package]
+name = "ds-authority"
+version = "0.1.0"
+edition.workspace = true
+description = "Rust port of the Dream Studio work-order lifecycle: the status vocabulary, the transition table and the event-to-row projection of business_work_orders."
+publish = false
+
+[lib]
+name = "ds_authority"
+path = "src/lib.rs"
+
+[dependencies]
+ds-events = { path = "../ds-events" }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "1"
+
+[dev-dependencies]
+ds-store = { path = "../ds-store" }
+tempfile = "3"
