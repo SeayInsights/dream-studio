@@ -142,27 +142,6 @@ def test_event_store_logs_rejected_root_shape_without_persisting_invalid_event(t
         store.close()
 
 
-def test_projection_api_surfaces_do_not_write_or_emit_canonical_events():
-    api_paths = sorted((REPO_ROOT / "projections" / "api").rglob("*.py"))
-    assert api_paths
-
-    forbidden = [
-        "EventStore(",
-        "emit_event(",
-        "INSERT INTO canonical_events",
-        "UPDATE canonical_events",
-        "DELETE FROM canonical_events",
-    ]
-    offenders: list[str] = []
-    for path in api_paths:
-        source = path.read_text(encoding="utf-8")
-        for token in forbidden:
-            if token in source:
-                offenders.append(f"{path.relative_to(REPO_ROOT)} contains {token}")
-
-    assert offenders == []
-
-
 def test_adapter_interfaces_do_not_own_event_store_persistence():
     adapter_paths = sorted((REPO_ROOT / "interfaces" / "adapters").rglob("*.py"))
     assert not adapter_paths, "adapters/ was retired in Slice 4 — this directory must remain absent"

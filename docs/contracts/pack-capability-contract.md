@@ -61,17 +61,13 @@ to what the skill text and scripts actually call.
 | `work_order:task_mutate` | `ds_work_order_task_start`, `ds_work_order_task_done` |
 | `work_order:advance` | `ds_work_order_advance` |
 | `work_order:close` | `ds_work_order_close` |
-| `review:dispatch` / `review:run` / `review:record` | `ds_review_dispatch` / `ds_review_run` / `ds_review_record` |
 | `gate:check` | `ds_gate_check`: read-only, no MCP capability, and the non-executing preview only (see below) |
 | (read, no capability) | `ds_project_list`, `ds_project_state`, `ds_project_status`, `ds_work_order_list`, `ds_work_order_tasks`, `ds_review_status`, `ds_review_findings`, `ds_skill_list`, `ds_doctor`, `ds_memory_query`, `ds_gate_check` |
 
-`review:dispatch` and `review:record` can never be held by one client (enforced in
-`auth.add_client`).
-
 `gate:check` previews a work order's close gates without running them
 (`check_close_gates(run_checks=False)`). It evaluates every gate that can be read and
-reports each gate as `pass`, `fail`, or `not_run`. Every `SQL-CHECK`, `TEST-CHECK` and
-`API-CHECK` criterion, the stored-commit comparison behind the artifact gates, and every gate
+reports each gate as `pass`, `fail`, or `not_run`. Every `SQL-CHECK` and `TEST-CHECK`
+criterion, the stored-commit comparison behind the artifact gates, and every gate
 that reads `.planning` from disk (the server has no project directory) come back `not_run`
 with the reason, never `pass` and never `fail`. It starts no subprocess, makes no request, writes no event, opens the
 authority read-only and evaluates no authored query, which is what lets a client with no capability call it. The executing form (the default of

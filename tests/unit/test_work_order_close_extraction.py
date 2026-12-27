@@ -107,21 +107,6 @@ def db_path(tmp_path: Path) -> Path:
         conn.commit()
     finally:
         conn.close()
-    # WO_DOCS sits at 'pushed', past review, so close's lane_review
-    # gate now refuses it as "in review but no review was ever dispatched" unless a
-    # dispatch is on record. Zero assignments -> nothing unanswered, no findings -> the
-    # review reads clean, leaving the no-gates-configured close actually gate-free.
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        WO_DOCS,
-        sha="0" * 40,
-        image="test-fixture",
-        change_set=[],
-        assignments=[],
-        db_path=target,
-        ownership={},
-    )
     return target
 
 

@@ -414,55 +414,6 @@ def test_doctor_survives_a_raising_main_ci_read(tmp_path):
     assert main_ci.get("reason"), "a failed advisory read must say why, not vanish"
 
 
-def test_the_workflow_name_matches_the_ci_workflow_file():
-    """version_skew: this module finds runs by the workflow's DISPLAY NAME. Rename
-    `name:` in full-ci.yml and `gh run list --workflow "Full CI"` returns [] forever
-    — the reader reports "no Full CI runs found", which is indistinguishable from a
-    repo that has simply never run it, and post-merge red goes silently invisible
-    again. Two files, one string, no compiler to tie them together: so a test does.
-    """
-    from core.health.main_ci import _WORKFLOW
-
-    workflow = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "full-ci.yml"
-    assert workflow.is_file(), f"the workflow this module reads is missing: {workflow}"
-    declared = None
-    for line in workflow.read_text(encoding="utf-8").splitlines():
-        if line.startswith("name:"):
-            declared = line.split(":", 1)[1].strip().strip("\"'")
-            break
-    assert declared == _WORKFLOW, (
-        f"main_ci.py looks for workflow {_WORKFLOW!r} but full-ci.yml declares "
-        f"{declared!r} — post-merge red would become invisible. Update both together."
-    )
-
-
-def test_the_branch_matches_the_workflow_trigger():
-    """The OTHER unpinned string in the same `gh run list` call.
-
-    094f3c12's verify caught that pinning `--workflow` while leaving `--branch`
-    unpinned covers half of one invocation. `full-ci.yml` runs `on: push:
-    branches: [main]`, so if that trigger changes and `_BRANCH` does not, the
-    query asks for runs on a branch the workflow never runs on and gets `[]`
-    forever — reported as "no Full CI runs found", which is indistinguishable
-    from a repo that has simply never run it. Identical failure mode to the
-    workflow-name skew, identical invisibility.
-    """
-    import re
-
-    from core.health.main_ci import _BRANCH
-
-    workflow = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "full-ci.yml"
-    text = workflow.read_text(encoding="utf-8")
-    match = re.search(r"^\s*branches:\s*\[([^\]]*)\]", text, flags=re.MULTILINE)
-    assert match, "full-ci.yml no longer declares a push-branches list — re-pin this test"
-    declared = [b.strip().strip("\"'") for b in match.group(1).split(",") if b.strip()]
-    assert _BRANCH in declared, (
-        f"main_ci.py reads branch {_BRANCH!r} but full-ci.yml only runs on {declared!r} — "
-        "the query would return no runs forever and post-merge red would go invisible. "
-        "Update both together."
-    )
-
-
 # ── close-ceremony advisory ─────────────────────────────────────────────────────
 
 

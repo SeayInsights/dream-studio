@@ -106,56 +106,6 @@ def _is_locked(exc: sqlite3.OperationalError) -> bool:
     return "locked" in text or "busy" in text
 
 
-FALLBACK_RULE = "artifact_disk_fallback"
-
-
-def record_artifact_fallback(
-    work_order_id: str, kind: str, *, reason: str, db_path: Path | None = None
-) -> None:
-    """Count a disk fallback so somebody can ask how often it fires.
-
-    THIS IS THE PART THAT WAS MISSING, and it is why the lock bug survived a month. The
-    fallback itself is legitimate -- an authority whose artifact migration is unreleased
-    has nowhere else to put a verdict. What was not legitimate is that it fired 154 times
-    without leaving a single countable trace, so "are artifacts reaching the authority?"
-    had no answer short of comparing a directory listing against a table by hand.
-
-    Recorded through ``record_observation`` (HOOK_EXECUTION_LOGGED via trigger_context),
-    which ``observations_report`` already groups by rule -- so the count surface exists
-    for free and no new event type or migration is needed. Off-label in one respect: this
-    is a library write, not a hook, so ``hook_name``/``hook_type`` name the write site
-    rather than a hook. That is a smaller cost than a second event registry to keep in
-    sync, and the drift between those two registries has already broken this repo once.
-
-    Best-effort by construction. An artifact that reached disk is stored; failing the
-    write because its telemetry failed would trade a countable degradation for a real
-    loss.
-    """
-    try:
-        from runtime.lib.enforcement import record_observation
-
-        record_observation(
-            hook_name="artifact_write",
-            hook_type="library",
-            rule=FALLBACK_RULE,
-            reason=(
-                f"artifact {kind} for work order {work_order_id} was written to .planning "
-                f"instead of the authority: {reason}. Gates and `ds project state` read the "
-                f"authority, so this artifact is invisible to them. Recover with "
-                f"`ds work-order backfill-artifacts`."
-            ),
-            tier="warn",
-            # THE COUNT BELONGS TO THE AUTHORITY THAT LOST THE WRITE. Without this the
-            # observation lands in the DEFAULT authority no matter which database the
-            # fallback happened on -- so a count attributed to the operator's live DB
-            # could have come from anywhere, which is the same "invisible where it
-            # matters" failure one level up. Found by trying to test the round-trip.
-            db_path=db_path,
-        )
-    except Exception:  # noqa: BLE001 - telemetry must never cost a stored artifact
-        pass
-
-
 def set_wo_artifact(
     work_order_id: str,
     kind: str,

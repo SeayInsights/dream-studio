@@ -144,38 +144,6 @@ def test_export_is_the_commit_never_the_working_tree(si, repo, tmp_path):
     assert not (dest / "untracked.py").exists()
 
 
-def test_dry_run_prints_every_write_and_writes_nothing(si, repo, home):
-    _authority(home)
-    before = _snapshot(home)
-    plan = si.resolve_plan(home=home, repo=repo, ref="HEAD", config_roots=[home / "cfg"])
-
-    result = si.self_install(plan, dry_run=True)
-
-    assert _snapshot(home) == before
-    assert not (home / "app").exists()
-    steps = {w["step"]: w for w in result["writes"]}
-    for step in (
-        "export",
-        "build-wheel",
-        "create-venv",
-        "install",
-        "backup-authority",
-        "migrate-authority",
-        "switch-current",
-        "installed-version",
-        "launcher",
-        "integrate",
-    ):
-        assert step in steps, step
-    assert steps["installed-version"]["content"] == f"9.9.9 {plan.sha}"
-    # Built where it lives: a venv is not relocatable (console scripts embed its path).
-    assert steps["create-venv"]["path"] == str(plan.app_dir / "venv")
-    assert "finalize" not in steps
-    assert f'--home "{home.resolve()}"' in steps["launcher"]["content"]
-    assert str(home.resolve() / "app" / "current" / "venv") in steps["launcher"]["content"]
-    assert "pre-push" not in json.dumps(result)
-
-
 def test_a_failed_migration_switches_nothing(si, repo, home, fake_build, monkeypatch):
     _authority(home)
     (home / "state" / "installed-version").write_text("0.0.1 oldsha\n", encoding="utf-8")
@@ -526,38 +494,6 @@ def test_first_install_dry_run_has_no_previous_and_says_it_creates_the_authority
     assert "creates it" in steps["migrate-authority"]["detail"]
 
 
-def test_dry_run_lists_each_roots_integration_plan(si, repo, home, tmp_path):
-    root = tmp_path / "claude-root"
-    root.mkdir()
-    plan = si.resolve_plan(home=home, repo=repo, ref="HEAD", config_roots=[root])
-    integrate = [
-        w for w in si.self_install(plan, dry_run=True)["writes"] if w["step"] == "integrate"
-    ]
-    assert len(integrate) == 1
-    detail = integrate[0]
-    assert detail["settings"] == str(root / "settings.json")
-    assert detail["manifest"].endswith("manifest.json")
-    # A root with no settings.json gets none: the hook-free install does not create a provider settings file.
-    assert "create" in detail["operations"]
-    assert "merge_json" not in detail["operations"]
-    assert all(" -I -X utf8 -m " in c for c in detail["hook_commands"])
-
-
-def test_dry_run_still_plans_to_merge_an_existing_settings_file(si, repo, home, tmp_path):
-    """The other half of the hook-free rule: a settings.json that is already there is merged, so retired
-    Studio hook registrations are still removed from it. Without this, 'writes no settings file' would
-    pass for an install that never touches settings at all."""
-    root = tmp_path / "claude-root"
-    root.mkdir()
-    (root / "settings.json").write_text("{}\n", encoding="utf-8")
-    plan = si.resolve_plan(home=home, repo=repo, ref="HEAD", config_roots=[root])
-    integrate = [
-        w for w in si.self_install(plan, dry_run=True)["writes"] if w["step"] == "integrate"
-    ]
-    assert len(integrate) == 1
-    assert "merge_json" in integrate[0]["operations"]
-
-
 def test_dry_run_lists_the_pre_migration_backup(si, repo, home):
     mig = repo / "core" / "event_store" / "migrations"
     mig.mkdir(parents=True)
@@ -612,34 +548,6 @@ def test_dry_run_refuses_a_live_app_with_no_record_like_the_real_run(si, repo, h
     assert "live app" in dry["error"] and "live app" in real["error"]
     assert "--ref" in dry["error"], "the advice must not dead-end on a rollback"
     assert "--repo" in dry["error"]
-
-
-def test_dry_run_lists_activation_without_backing_up_unchanged_settings(si, repo, home, tmp_path):
-    mig = repo / "core" / "event_store" / "migrations"
-    mig.mkdir(parents=True)
-    for n in (1, 2, 3):
-        (mig / f"00{n}_m.sql").write_text(f"CREATE TABLE t{n} (x);\n", encoding="utf-8")
-    (mig / ".released_version").write_text("2", encoding="utf-8")
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-q", "-m", "migrations")
-    db = home / "state" / "studio.db"
-    conn = sqlite3.connect(db)
-    conn.execute("CREATE TABLE _schema_version (version INTEGER PRIMARY KEY, applied_at TEXT)")
-    conn.executemany("INSERT INTO _schema_version VALUES (?, 'x')", [(1,), (2,), (3,)])
-    conn.commit()
-    conn.close()
-    root = tmp_path / "claude-root"
-    root.mkdir()
-    (root / "settings.json").write_text("{}", encoding="utf-8")
-
-    plan = si.resolve_plan(home=home, repo=repo, ref="HEAD", config_roots=[root])
-    writes = si.self_install(plan, dry_run=True)["writes"]
-    carry = [w for w in writes if w["step"] == "carry-over-activation"]
-    assert carry and carry[0]["path"] == str(home / "state" / "migrations-activated-version")
-    assert carry[0]["content"] == "3"
-    integrate = [w for w in writes if w["step"] == "integrate"][0]
-    backups = integrate["backups"]
-    assert backups == [], "a hook-free dry run does not rewrite operator settings"
 
 
 def test_the_app_environment_keeps_a_scoped_create_authority(si, home, monkeypatch):
@@ -707,30 +615,6 @@ def test_a_first_install_that_creates_the_authority_records_it_silently(si, repo
     plan = si.resolve_plan(home=home, repo=repo, ref="HEAD")
     result = si.self_install(plan, dry_run=False)
     assert result["ok"], result
-
-
-def test_the_integration_preview_lists_only_what_will_change(si, repo, home, tmp_path):
-    """Over an installed root the dry run planned 652 backups and 650 writes; the real
-    install wrote 5 and 0. It now counts only the files whose content will change."""
-    from unittest.mock import patch
-
-    from integrations.installer.claude_code import ClaudeCodeInstaller
-
-    _authority(home)
-    root = tmp_path / "claude-root"
-    root.mkdir()
-    with patch("integrations.installer.claude_code_launcher._write_path_to_profile") as prof:
-        prof.return_value = {"profile": "x", "action": "skipped"}
-        ClaudeCodeInstaller(root, "user", ds_home=home, hook_mode="module").install("execute")
-    plan = si.resolve_plan(home=home, repo=repo, ref="HEAD", config_roots=[root])
-    result = si.self_install(plan, dry_run=True)
-    assert result["ok"], result
-    preview = [w for w in result["writes"] if w["step"] == "integrate"][0]
-    # The installed hook interpreter differs (the new app's), so settings.json may change.
-    assert sum(preview["operations"].values()) <= 3, preview["operations"]
-    assert len(preview["backups"]) <= 3, preview["backups"][:5]
-    # Three Studio files now, not four: a fresh root no longer gets a settings.json to compare.
-    assert preview["unchanged"] >= 3, "the installed Studio files should compare unchanged"
 
 
 def _backup_dir(root: Path, name: str, age: int) -> Path:

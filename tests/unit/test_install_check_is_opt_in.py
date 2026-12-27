@@ -56,7 +56,6 @@ def test_marking_expression_that_excludes_them_does_not_collect_them():
 def test_asking_for_them_by_marker_collects_them():
     out = _collect("-m", "install_check", "tests/install_checks")
     assert "<Function test_installed_claude_md_carries_the_routing_table>" in out, out
-    assert "<Function test_installed_hook_copies_match_canonical>" in out, out
 
 
 def test_every_install_check_carries_the_marker():

@@ -32,15 +32,12 @@ Agentic work becomes fragile when progress depends on prompt chaining, hidden ch
 - Keep SQLite and structured state as operational authority where safe.
 - Treat files, reports, handoffs, and dashboards as evidence or rendered views unless explicitly promoted.
 - Emit telemetry for decisions, hooks, tools, skills, tokens, validations, security findings, workflows, research, outcomes, and operator decisions.
-- Provide dashboard attention queues for approvals, warnings, blockers, prompt-required items, and release gates.
 - Track secure production readiness separately from project health so projects can move toward real users with evidence-backed security, API, database, caching, accessibility, observability, performance, dependency, privacy, code-quality, rollback, and release controls.
 - Generate shared context packets so Claude Code, Codex, Cursor, Copilot, ChatGPT, MCP tools, shell tools, local models, and future adapters can resume from Dream Studio authority.
 - Normalize adapter results into common records: decisions, changes, validation, evidence, risks, artifacts, and outcomes.
 - Learn from failed assumptions, repeated fixes, validation failures, operator corrections, successful hardening, and component performance.
-- Maintain a Contract Atlas that maps layers, modules, interfaces, runtime profiles, adapter projections, dependency evidence, maturity state, and source-change impact to the docs/contracts that must stay fresh.
-- Maintain a Contract Atlas lifecycle manifest that regenerates private/internal atlas views, sanitized public exports, maturity status, docs/PRD/README impact detection, dashboard/API freshness, and public-export leakage checks from authority rather than hand-maintained files.
 - Use GitHub Actions as a lightweight remote confidence layer: PR smoke by default, manual full CI for remote parity evidence, manual or tag-triggered release validation for release evidence, and local Dream Studio release gates as the heavy validation authority.
-- Validate repo publication readiness with source-owned checks for tracked files, ignored/local boundaries, Git history path privacy, Apache-2.0 references, README/PRD alignment, and sanitized Contract Atlas exports.
+- Validate repo publication readiness with source-owned checks for tracked files, ignored/local boundaries, Git history path privacy, Apache-2.0 references, and README/PRD alignment.
 - Formalize expert workflow contracts for intentional implementation, code
   quality, debugging, performance, frontend design, SEO/content,
   documentation, data modeling, API integration, demo/case-study creation, and
@@ -113,10 +110,6 @@ SQLite stores structured authority for telemetry, PRD versions, Work Orders, rou
 
 Dream Studio records events and facts for route decisions, hooks, tools, skills, token usage, validation results, security findings, workflows, research, decisions, attention items, and outcomes. Read models aggregate this into dashboard-consumable derived views.
 
-### Dashboard Attention
-
-The dashboard surfaces release blockers, approvals, warnings, prompt-required items, validation status, module availability, component usage, project health, project readiness, and drilldown entry points. It must show empty states safely and must not claim primary authority.
-
 ### Secure Production Readiness
 
 Dream Studio classifies readiness impact for goals, milestones, Work Orders,
@@ -134,7 +127,7 @@ Adapters are projections over Dream Studio authority. Dream Studio generates con
 
 Dream Studio installs as a local platform with selected module profiles and a
 global `ds` command surface. Core, analytics-only, security-only,
-telemetry-only, dashboard-only, adapter-router-only, shared-intelligence-only,
+telemetry-only, adapter-router-only, shared-intelligence-only,
 and full profiles must expose honest enabled/disabled behavior and empty states.
 Normal use should not require manually opening the source repo.
 
@@ -154,19 +147,6 @@ runtime isolation. It must not become canonical authority, create a competing
 SQLite database, mount host state by default, or block core local-first
 operation when unavailable.
 
-### Contract Atlas And Drift Gate
-
-Dream Studio maintains a private-by-default Contract Atlas so operators and
-adapters can understand the system's layers, module boundaries, interface
-contracts, runtime profiles, adapter projection state, maturity scorecard, and
-confirmed dependency graph. The release gate uses the atlas registry to block
-meaningful source changes when the impacted contracts or public docs have not
-been refreshed.
-
-The maturity ledger must distinguish hardened, runtime-validated, tested-only,
-designed-but-unproven, stale, blocked, not-started, and manual-review areas so
-public claims and operational use do not exceed evidence.
-
 ### Learning And Hardening
 
 Dream Studio captures learning events for skill gaps, workarounds, failed assumptions, validation failures, route mistakes, and successful hardening. Lessons can become rules, skill updates, workflow updates, adapter policies, dashboard attention items, or operator approval items through a promotion policy.
@@ -177,7 +157,7 @@ Dream Studio maps existing skills and workflows into reusable expert workflow
 contracts. The system strengthens existing owners instead of creating duplicate
 skills, records an overlap decision matrix, requires evidence-backed scoring,
 and routes structured outputs into Work Orders, dashboard attention, Project
-Details, Contract Atlas maturity, project health/readiness, release readiness,
+Details, project health/readiness, release readiness,
 and private portfolio/career surfaces where relevant.
 
 Career and application automation remain private by default. Dream Studio must

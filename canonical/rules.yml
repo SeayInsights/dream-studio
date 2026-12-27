@@ -193,7 +193,6 @@ rules:
       - tests/unit/test_work_order_type_registry.py::test_a_type_registered_after_import_is_advertised_by_tools_list
       - tests/unit/integrations/test_mcp_pack_declared_types.py::test_a_type_declared_after_the_first_call_is_accepted_and_then_gone_again
       - tests/unit/integrations/test_mcp_pack_declared_types.py::test_an_unknown_type_is_invalid_params_with_no_pack_at_all
-      - tests/unit/test_dashboard_truth_gate_is_a_registry_flag.py::test_a_type_a_pack_flags_is_gated_and_one_it_does_not_flag_is_not
     note: >
       Issue #897. The registry was a Python API no pack could reach. The manifest is read
       lazily by the registry's own accessors, once per process, rather than at import (an
@@ -252,7 +251,7 @@ rules:
     note: >
       "I think this is finished" and "this actually worked" were the same event: a work
       order went in_progress -> closed, so closure landed at the moment of least evidence,
-      before the review lanes had looked and before CI had run. The CI state was already
+      before review had looked and before CI had run. The CI state was already
       read here, and already read LIVE rather than from cache because declaring work done
       is the high-consequence moment -- it was simply attached to the result after the row
       had been written, as an advisory an operator might notice. Three times in one day a
@@ -360,10 +359,10 @@ rules:
       - tests/unit/test_work_order_priority.py::test_an_undeclared_priority_is_refused_where_it_can_be_reported
       - tests/unit/test_work_order_priority.py::test_an_unknown_priority_on_an_event_degrades_rather_than_losing_the_row
     note: >
-      Three agents write to this queue -- the review lanes before a push, the watcher after
+      Three agents write to this queue -- review before a push, the watcher after
       one, and the session doing the building -- so the order has to be a property of the
       data rather than a rule each of them remembers. It was FIFO by created_at, which put
-      a defect a lane had just found behind every older work order.
+      a defect review had just found behind every older work order.
 
       The refusal is at the door because the column cannot refuse out loud: the projection
       inserts OR IGNORE so a duplicate created event is a no-op, and SQLite's OR IGNORE
@@ -625,19 +624,6 @@ rules:
       work undone -- the escape hatch the sibling gate already refuses. An unreadable
       record exempts nothing: the gate fails toward running every criterion, since an
       exemption granted by an error is the shape it exists to refuse.
-  - id: dispatched-review-convenes-the-round-table
-    statement: >
-      A work-order review verdict must include round-table lane evidence; a verdict
-      that convened no lane is refused at close.
-    source: core/work_orders/close_gates.py
-    enforced_by:
-      - tests/unit/test_close_gates.py::test_a_verdict_that_convened_no_lane_is_refused
-    note: >
-      The operator's standing instruction, made a property of the substrate rather than of
-      anyone's memory: "i wanted the separate agent you spin up to use the roundtable".
-      The independent_review gate refuses a verdict whose round-table section convened
-      no lane. Skill dispatch instructions now belong to the separate catalog and are
-      checked there, not by Dream Studio's work-order gate.
   - id: work-order-declares-module-boundary
     statement: >
       Every work order must declare the paths it owns, so an edit is attributed by a
@@ -663,31 +649,6 @@ rules:
       and the projection never read it, so everything an author typed was accepted and
       dropped -- including the boundary clause the rule above depends on.
 
-  - id: enforcement-blocks-only-on-evidence
-    statement: >
-      The stop hook must demand an authority write only when a declared module boundary
-      proves the work order owns the edit. Attribution by recency, or with no recorded
-      basis, must record an observation and allow the stop.
-    source: runtime/hooks/meta/on-stop-enforce.py
-    enforced_by:
-      - tests/unit/test_stop_hook_remedy_is_achievable.py::test_the_emitted_violation_never_prescribes_an_impossible_command
-    note: >
-      Operator: "it continuously happens when i switch projects and i have to bypass it."
-      Blocking on absent evidence trains the operator to bypass, which costs enforcement
-      its authority on the cases that are real.
-
-  - id: enforcement-remedy-is-achievable
-    statement: >
-      A blocking message must never prescribe a command the operator cannot run.
-    source: runtime/hooks/meta/on-stop-enforce.py
-    enforced_by:
-      - tests/unit/test_stop_hook_remedy_is_achievable.py::test_remedy_is_achievable_when_no_task_remains
-      - tests/unit/test_stop_hook_remedy_is_achievable.py::test_the_multi_claimant_message_is_also_achievable
-      - tests/unit/test_stop_hook_remedy_is_achievable.py::test_the_docstore_remedy_is_not_prescribed_for_a_missing_file
-    note: >
-      Found four times in one session, each in a different branch of the same file. A gate
-      whose remedy cannot be performed drives the operator to the two outcomes it exists
-      to prevent: a false record, or a bypass.
   - id: no-fabricated-data
     statement: >
       Never present fabricated data, counts, or results as measured.
@@ -782,7 +743,6 @@ rules:
     enforced_by:
       - core.gates.test_isolation
       - tests/unit/test_test_isolation_gate.py::test_catches_the_patch_that_aborted_the_suite
-      - tests/unit/test_test_isolation_gate.py::test_gate_is_bound_to_the_real_suite
     note: >
       `monkeypatch.setattr(type(f), "stat", lambda self_, **_: mock_stat)` made every path
       in the process report 20 MB until fixture teardown -- where the autouse spool guard
@@ -804,7 +764,6 @@ rules:
       - core.gates.machine_reads
       - tests/unit/test_machine_reads_gate.py::test_a_machine_read_with_nothing_redirecting_it_fails
       - tests/unit/test_machine_reads_gate.py::test_a_redirected_or_self_contained_read_stays_allowed
-      - tests/unit/test_machine_reads_gate.py::test_reintroducing_the_installed_hook_read_fails_the_gate
       - tests/unit/test_machine_reads_gate.py::test_an_allowlist_entry_that_matches_nothing_fails
       - tests/unit/test_install_check_is_opt_in.py::test_a_default_run_does_not_collect_install_checks
     note: >
@@ -942,11 +901,9 @@ rules:
       second copy, a parity test holds the copies in agreement.
     source: core/work_orders/task_status.py
     enforced_by:
-      # `single_read_path` was culled in 3b2dc373. The three parity tests below are
-      # what actually held this rule up and are untouched.
-      - tests/unit/test_task_status_vocabulary.py::test_the_hook_copy_agrees_with_the_definition
+      # `single_read_path` was culled in 3b2dc373. The parity test below is
+      # what actually holds this rule up; the hook-copy parity tests went with the hooks.
       - tests/unit/test_task_status_vocabulary.py::test_completed_is_not_in_the_vocabulary
-      - tests/unit/test_task_status_vocabulary.py::test_the_hook_library_takes_no_module_level_repo_import
     note: >
       business_tasks.status holds 'complete' (2,229 rows) and 'done' (27). mark_task_done
       counted remaining work against a literal that omitted 'done', so a finished task
@@ -1223,7 +1180,7 @@ rules:
     note: >
       check_close_gates is documented as non-mutating, which meant only that it leaves the
       work order's status alone: called by default it runs each TEST-CHECK as a subprocess,
-      sends each API-CHECK through a TestClient, runs git log to compare a stored artifact's
+      runs git log to compare a stored artifact's
       commit, and writes a validation.result_recorded event per executed check, SQL-CHECK
       included (the issue that asked for this change assumed SQL-CHECK was side-effect free,
       and it is not: the event is written for every check). A tool with no capability is open

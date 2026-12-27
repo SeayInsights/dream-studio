@@ -8,7 +8,6 @@ import pytest
 READ_ONLY_COMMANDS = [
     [sys.executable, "-m", "interfaces.cli.ds", "version"],
     [sys.executable, "-m", "interfaces.cli.ds", "doctor"],
-    [sys.executable, "-m", "interfaces.cli.ds", "integrate", "status"],
     [sys.executable, "-m", "interfaces.cli.ds", "projection", "daemon", "status"],
 ]
 

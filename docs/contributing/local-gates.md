@@ -17,8 +17,6 @@ status 1. The ones you are most likely to meet:
 | `test-suite` | `py -m pytest tests/evals -q` | Eval regressions (runtime-scoped: full unit suite takes ~79 min on Windows, too slow for pre-push) |
 | `test-list-completeness` | `py -m core.gates.test_list_completeness` | Hardcoded pre-merge test lists naming files that no longer exist |
 | `locale-decode` | `py -m core.gates.locale_decode_gate` | `subprocess(..., text=True)` with no `encoding=` — output silently lost to the platform codec |
-| `atlas-leak` | `py interfaces/cli/contract_atlas_lifecycle_gate.py` | PRD/contract leakage into unauthorized surfaces |
-| `docs-drift` | `py interfaces/cli/contract_docs_drift_gate.py` | Docs/code reference drift |
 | `migration-risk` | `py -m core.gates.migration_risk` | Migration-class changes pushed without the matrix-watch acknowledgement |
 
 `canonical/policies/pre-push.yaml` is the authority for the full list — it also

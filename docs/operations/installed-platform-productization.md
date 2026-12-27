@@ -55,7 +55,6 @@ Supported installed profiles:
 - `security_only`
 - `token_only`
 - `telemetry_only`
-- `dashboard_only`
 - `adapter_router_only`
 - `shared_intelligence_only`
 - `full`
@@ -287,7 +286,7 @@ Docker is an optional runtime boundary, not core Dream Studio authority. The
 `docker_optional` module and Docker profile contracts describe scanner,
 validation sandbox, adapter worker, ingestion worker, and dashboard/API
 possibilities, but static validation does not start containers or build images.
-Analytics-only, security-only, dashboard-only, shared-intelligence-only,
+Analytics-only, security-only, shared-intelligence-only,
 adapter-router-only, and full local operation all continue to work without
 Docker.
 

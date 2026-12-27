@@ -17,8 +17,6 @@ This module holds, per type, exactly the facts those subsets encoded:
   API, so it stales a brief without owing a CWV result.
 - ``exempt_from_verification``: independent review is not run by default at close
   (``close_main``).
-- ``dashboard_truth_gated``: closing the type is held to the live-authority dashboard
-  invariants (``close_main``).
 - ``description`` and ``order``: the sentence on when to use the type and the position it
   takes in a presentation, which the generated operator AGENTS.md renders.
 
@@ -172,7 +170,6 @@ class WorkOrderType:
     ui_bearing: bool = False
     stales_design_brief: bool = False
     exempt_from_verification: bool = False
-    dashboard_truth_gated: bool = False
     description: str = ""
     #: Position in a presentation (the generated AGENTS.md table), ascending.
     order: int = 0
@@ -222,7 +219,6 @@ def _build(
     ui_bearing: object = False,
     stales_design_brief: object = None,
     exempt_from_verification: object = False,
-    dashboard_truth_gated: object = False,
     description: object = "",
     order: object = None,
     declared_by: str | None = None,
@@ -254,7 +250,6 @@ def _build(
         "ui_bearing": ui_bearing,
         "stales_design_brief": stales_design_brief,
         "exempt_from_verification": exempt_from_verification,
-        "dashboard_truth_gated": dashboard_truth_gated,
     }
     for flag, value in flags.items():
         # `type is bool`, not isinstance or truthiness: "no" is truthy and 1 is not a flag.
@@ -303,7 +298,6 @@ def _build(
         ui_bearing=bool(ui_bearing),
         stales_design_brief=bool(stales),
         exempt_from_verification=bool(exempt_from_verification),
-        dashboard_truth_gated=bool(dashboard_truth_gated),
         description=description,
         # Placeholder; _store assigns the next position when none was given.
         order=-1 if order is None else order,
@@ -329,7 +323,6 @@ def register_work_order_type(
     ui_bearing: bool = False,
     stales_design_brief: bool | None = None,
     exempt_from_verification: bool = False,
-    dashboard_truth_gated: bool = False,
     description: str = "",
     order: int | None = None,
     declared_by: str | None = None,
@@ -354,7 +347,6 @@ def register_work_order_type(
                 ui_bearing=ui_bearing,
                 stales_design_brief=stales_design_brief,
                 exempt_from_verification=exempt_from_verification,
-                dashboard_truth_gated=dashboard_truth_gated,
                 description=description,
                 order=order,
                 declared_by=declared_by,
@@ -645,12 +637,6 @@ def is_verification_exempt(name: str | None) -> bool:
     return bool(declared and declared.exempt_from_verification)
 
 
-def is_dashboard_truth_gated(name: str | None) -> bool:
-    """Closing ``name`` is held to the live-authority dashboard invariants."""
-    declared = get_work_order_type(name)
-    return bool(declared and declared.dashboard_truth_gated)
-
-
 def design_brief_staling_types() -> tuple[str, ...]:
     """The declared types whose closing means the design surface moved, sorted."""
     ensure_loaded()
@@ -683,7 +669,6 @@ _register_builtin(
     "data_pipeline",
     "ETL, ingestion, transformation, or batch processing work",
     artifact_class=DATA,
-    dashboard_truth_gated=True,
 )
 _register_builtin(
     80,
@@ -716,7 +701,6 @@ _register_builtin(
     "A user-facing product capability that spans UI + API (e.g., billing)",
     artifact_class=CODE,
     stales_design_brief=True,
-    dashboard_truth_gated=True,
 )
 _register_builtin(
     10,

@@ -247,65 +247,6 @@ def _store_verdict(db: Path, wo_id: str, verdict: dict) -> None:
     )
 
 
-def test_a_read_only_verdict_is_labelled_as_such(db):
-    """Merge consults the verdict; close executes the checks afterwards. So merge is
-    the last point at which "certified by reading" versus "certified by running" can
-    change a decision, and it has to be said there."""
-    wo_id = _wo_with_acs(db, [None])
-    _store_verdict(
-        db,
-        wo_id,
-        {
-            "passed": True,
-            "completion": {"summary": "the change is correct as read"},
-            "test_execution": {
-                "registered": 0,
-                "executed": 0,
-                "passed": 0,
-                "basis": "none_registered",
-            },
-        },
-    )
-    # A CLEAR LANE REVIEW, so the caveat is the only thing under test. Merge readiness
-    # reads the lane review too (d2d66b2): a work order never reviewed is not ready,
-    # whatever its verify verdict, and this test asserted ready on that basis.
-    from core.work_orders.review_answers import record_answers, record_dispatch
-
-    reviewer = "review-gate-and-test-integrity"
-    issued = record_dispatch(
-        wo_id,
-        sha="f" * 40,
-        image="ds-review:fake",
-        change_set=[],
-        db_path=db,
-        assignments=[{"reviewer": reviewer, "seat": "s", "lanes": ["lane-one"]}],
-        ownership={reviewer: {"lane-one"}},
-    )
-    recorded = record_answers(
-        wo_id,
-        reviewer,
-        [
-            {
-                "lane": "lane-one",
-                "verdict": "pass",
-                "reproduction": {"command": "true", "exit_code": 0},
-            }
-        ],
-        db_path=db,
-        available=lambda: (True, ""),
-        verify=lambda image, repro: (True, {"exit_code": repro["exit_code"]}, "ok"),
-        credential=issued["credentials"][reviewer],
-    )
-    assert recorded["complete"], recorded
-
-    out = merge_readiness(work_order_id=wo_id, db_path=db)
-    assert out["state"] == "passed", "the caveat must not be smuggled in as a failure"
-    assert out["ready"] is True
-    assert "CAVEAT" in out["advice"]
-    assert "not by running it" in out["advice"]
-    assert out["execution"]["basis"] == "none_registered"
-
-
 def test_a_registered_but_unrun_verdict_says_how_many_checks_were_skipped(db):
     wo_id = _wo_with_acs(db, [None])
     _store_verdict(

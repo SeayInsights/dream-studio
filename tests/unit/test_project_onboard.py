@@ -65,73 +65,9 @@ def _run(argv: list[str], home: Path, capsys) -> tuple[int, dict]:
 # --------------------------------------------------------------------------
 
 
-def test_a_plan_writes_nothing_at_all(home, checkout, capsys):
-    """Registering the project and only pretending about the files would be the worse
-    half of a dry run: the part that is hard to undo done, the part you can see not."""
-    code, result = _run(
-        ["project", "onboard", str(checkout), "--description", "A checkout to onboard.", "--plan"],
-        home,
-        capsys,
-    )
-    assert code == 0
-    assert result["mode"] == "plan"
-    assert result["plan"], "a plan that lists nothing has proved nothing"
-
-    assert not (checkout / ".claude").exists(), "the plan wrote an adapter surface"
-    assert not (checkout / ".dream-studio-project").exists(), "the plan wrote a marker"
-
-    conn = sqlite3.connect(str(home / "state" / "studio.db"))
-    try:
-        count = conn.execute("SELECT COUNT(*) FROM business_projects").fetchone()[0]
-    finally:
-        conn.close()
-    assert count == 0, "the plan registered the project in the authority"
-
-
-def test_the_plan_targets_the_named_directory_not_the_cwd(home, checkout, capsys):
-    """The whole point. `ds integrate install` could only ever write into the directory it
-    ran from, which is why a registered project could have no surface."""
-    _, result = _run(
-        ["project", "onboard", str(checkout), "--description", "A checkout to onboard.", "--plan"],
-        home,
-        capsys,
-    )
-    assert Path(result["config_root"]) == checkout / ".claude"
-    assert Path.cwd() not in Path(result["config_root"]).parents
-
-
 # --------------------------------------------------------------------------
 # Executing writes both halves
 # --------------------------------------------------------------------------
-
-
-def test_onboarding_writes_the_authority_row_and_the_adapter_surface(home, checkout, capsys):
-    code, result = _run(
-        ["project", "onboard", str(checkout), "--description", "A checkout to onboard."],
-        home,
-        capsys,
-    )
-    assert code == 0, result
-    assert result["ok"] is True
-
-    # Half one: the authority knows about it.
-    conn = sqlite3.connect(str(home / "state" / "studio.db"))
-    try:
-        row = conn.execute(
-            "SELECT name, project_path FROM business_projects WHERE project_id = ?",
-            (result["project_id"],),
-        ).fetchone()
-    finally:
-        conn.close()
-    assert row is not None, "onboarding reported ok and registered nothing"
-    assert row[0] == "some-external-project", "the name defaults to the directory's own"
-    assert Path(row[1]) == checkout
-
-    # Half two: the checkout knows about Dream Studio.
-    assert (checkout / ".claude").is_dir(), "no adapter surface was written"
-    assert (checkout / ".claude" / "CLAUDE.md").is_file(), "no adapter guidance was written"
-    assert not (checkout / ".claude" / "skills").exists(), "onboarding installed catalog skills"
-    assert (checkout / ".dream-studio-project").is_file(), "no attribution marker"
 
 
 def test_onboarding_twice_does_not_duplicate_the_project(home, checkout, capsys):
@@ -183,23 +119,6 @@ def test_a_path_that_is_not_a_directory_is_refused_before_anything_is_written(
     finally:
         conn.close()
     assert count == 0
-
-
-def test_no_git_hook_is_installed_unless_it_is_asked_for(home, checkout, capsys):
-    """A hook in somebody else's repository runs on every push they make. That is a thing
-    to opt into, not to discover -- so `--git-hook` is off by default and the installer is
-    handed no `git_repo_root` without it."""
-    (checkout / ".git" / "hooks").mkdir(parents=True)
-
-    _, result = _run(
-        ["project", "onboard", str(checkout), "--description", "A checkout to onboard."],
-        home,
-        capsys,
-    )
-    assert result["git_hook"] is False
-    assert not (
-        checkout / ".git" / "hooks" / "pre-push"
-    ).exists(), "onboarding installed a git hook nobody asked for"
 
 
 def test_the_description_is_required_at_this_door(home, checkout):

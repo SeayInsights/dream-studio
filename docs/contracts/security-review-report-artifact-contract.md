@@ -6,8 +6,6 @@ This contract defines file-backed Security Review report, finding, evidence, acc
 
 This contract is documentation/data only. It does not run scans, inspect target repositories, mutate target repositories, add runtime execution code, add CLI commands, create a profile registry, write database/event ledgers, add schema migrations, expand Docker, implement dashboards, add TORII/cloud/org/global/enterprise integration, modify dependencies, or change lockfiles.
 
-Dashboard projection rules for these artifacts are documented in `docs/contracts/dashboard-projection-model-contract.md`. The projection contract may read and display Security Review artifacts, but it must not replace this contract or become authority.
-
 ## Artifact Roles
 
 | Artifact | Role |

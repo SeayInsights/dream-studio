@@ -1,9 +1,7 @@
-"""Admission: the round table decides whether a proposed task may be filed at all.
+"""Admission: whether a proposed task may be filed at all.
 
 OPERATOR DIRECTIVE, 2026-09-10: "no stubs, only real registered work ... there needs to be
-an independent reviewer of whether or not something can be added. we can use the round
-table to review proposed tasks or work orders coming in and determine whether or not they
-can even be filed."
+an independent reviewer of whether or not something can be added."
 
 WHAT WAS MEASURED FIRST, because the numbers decided the design:
 
@@ -15,19 +13,17 @@ WHAT WAS MEASURED FIRST, because the numbers decided the design:
     20 of 175 open work orders carry a parseable `Module boundary:` clause       (11%)
 
 So the rules an author would reasonably assume existed did not. They lived in CLI help
-text ("Executable AC: TEST-CHECK / SQL-CHECK / API-CHECK") and in a nudge printed after
+text ("Executable AC: TEST-CHECK / SQL-CHECK") and in a nudge printed after
 create -- guidance, with no mechanism, which is where the operator has already said
 guidance goes to die. This module is the mechanism.
 
 THE ONE HARD CONSTRAINT: A REFUSED FINDING STILL SURVIVES. Dropping a real finding because
 nobody wrote it a criterion is strictly worse than the stub it replaces -- the stub is at
-least visible. So this returns refusals to its caller with the seat and the reason, for the
+least visible. So this returns refusals to its caller with the check and the reason, for the
 caller to surface. `admit_task` decides; it does not delete.
 
-WHY THE SEATS ARE REUSED RATHER THAN A NEW VOCABULARY INVENTED: the questions are the ones
-already registered in `canonical/review_lanes.yml`, asked at intake instead of at review.
-The Warden asks whether the predicate that admits is the predicate that delivers, and here
-the predicate is literally shared -- `check_token` is imported from the module that RUNS
+THE PREDICATE IS SHARED, NOT RESTATED: the question is whether the predicate that admits is
+the predicate that delivers, and here the predicate is literally shared -- `check_token` is imported from the module that RUNS
 acceptance criteria, because two sites deciding "is this executable" is the defect this
 milestone already paid for twice (WO eac7f657, 2 of 6 criteria disagreeing in both
 directions).
@@ -50,8 +46,8 @@ _MIN_WHY = 20
 #: `compose_module_boundary` carries the boundary clause. DEFINED ONCE HERE because two
 #: sites read it: the CLI that writes the declaration, and
 #: `core/gates/task_criteria_baseline.py`, which must not count a declared task as a
-#: stub. They agreed on a hardcoded phrase for about ten minutes, which is the Warden's
-#: lane, so the phrase lives here and both import it.
+#: stub. They agreed on a hardcoded phrase for about ten minutes, which is the same defect
+#: twice, so the phrase lives here and both import it.
 DECLARED_PREFIX = "Filed with no executable criterion, on a declared reason:"
 
 
@@ -66,7 +62,7 @@ def compose_declared_reason(description: str | None, why: str | None) -> str:
     the description is a reason nobody can audit and a row the blocking ceiling counts.
 
     One composer beside the marker, because the writer and the reader agreed on a
-    hardcoded phrase once already and the Warden's lane was asked of it.
+    hardcoded phrase once already and the two disagreed.
     """
     declared = " ".join((why or "").split())
     if not declared:
@@ -74,18 +70,6 @@ def compose_declared_reason(description: str | None, why: str | None) -> str:
     body = (description or "").rstrip()
     separator = chr(10) + chr(10) if body else ""
     return body + separator + DECLARED_PREFIX + " " + declared
-
-
-#: Seats, spelled as the registry spells them. Not imported from `core.gates`: a work-order
-#: mutation path must not depend on the gate package to file a task, and the registry gate
-#: already refuses a seat outside its closed set, so a typo here fails there.
-_WARDEN = "Gate-integrity engineer"
-_SURVEYOR = "Merge-order steward"
-# Renamed with the bench: the Herald became the Claim and closure auditor, and that
-# seat now answers under "Claim integrity" alongside the contract and canon lanes. The
-# value is a display label on a refusal record -- never matched or queried -- so this
-# keeps admission speaking the roster's vocabulary rather than a name it retired.
-_HERALD = "Claim integrity"
 
 
 #: A path-shaped token: at least one "/" and a file extension. Deliberately narrow.
@@ -163,8 +147,8 @@ def unrunnable_target(acceptance_criteria: str | None) -> str | None:
     not exist can never fail for the right reason.
 
     Returns the offending target (for the message) or None when every TEST-CHECK
-    resolves. Deliberately only TEST-CHECK: SQL-CHECK and API-CHECK name a query
-    and an endpoint, which are not paths and cannot be checked this cheaply.
+    resolves. Deliberately only TEST-CHECK: SQL-CHECK names a query, which is
+    not a path and cannot be checked this cheaply.
     """
     import re
     from pathlib import Path as _Path
@@ -231,23 +215,23 @@ def criterion_refusal(
     why: str | None = None,
     description: str | None = None,
 ) -> dict[str, Any] | None:
-    """The Warden's lane, asked of ANY door rather than only the one the CLI opens.
+    """The criterion check, asked of ANY door rather than only the one the CLI opens.
 
-    `admit_task` runs the whole round table and needs a work order's description, its
+    `admit_task` runs every admission check and needs a work order's description, its
     sibling titles and the repo to do it. That is the right check for an operator filing
     by hand and the wrong dependency for `create_task`, which is the door
     `core/work_orders/mutations.py` tells skills, workflows and hooks to import directly.
-    So the one lane that needs no context at all -- whether a criterion exists and can be
+    So the one check that needs no context at all -- whether a criterion exists and can be
     run, which is a property of the text -- is available on its own.
 
     `why` is the reason an author passes now; `description` is where a reason passed
     EARLIER was folded by `compose_declared_reason`, which is how a task already admitted
     on a declared reason stays admitted when its row is re-read.
     """
-    return _warden(acceptance_criteria, why or declared_reason(description))
+    return _criterion_check(acceptance_criteria, why or declared_reason(description))
 
 
-def _warden(acceptance_criteria: str | None, why: str | None) -> dict[str, Any] | None:
+def _criterion_check(acceptance_criteria: str | None, why: str | None) -> dict[str, Any] | None:
     """Enforce-or-declare, the contract `canonical/rules.yml` already runs on."""
     if has_executable_criterion(acceptance_criteria):
         # A TOKEN IS NOT A CHECK. The criterion carries TEST-CHECK, so the door used
@@ -265,14 +249,13 @@ def _warden(acceptance_criteria: str | None, why: str | None) -> dict[str, Any] 
         bad = unrunnable_target(acceptance_criteria)
         if bad:
             return {
-                "seat": _WARDEN,
-                "lane": "a-criterion-nobody-can-run",
+                "check": "a-criterion-nobody-can-run",
                 "reason": (
                     f"TEST-CHECK names {bad!r}, which is not a file that exists and not"
                     " a `::node_id`. A criterion nothing can run cannot fail for the"
                     " right reason, so a close that turns on it reports the paperwork"
                     " rather than the code. Point it at a test file that exists, or use"
-                    " SQL-CHECK / API-CHECK, or declare a reason with --why."
+                    " SQL-CHECK, or declare a reason with --why."
                 ),
             }
         return None
@@ -281,8 +264,7 @@ def _warden(acceptance_criteria: str | None, why: str | None) -> dict[str, Any] 
         return None
     if declared:
         return {
-            "seat": _WARDEN,
-            "lane": "a-criterion-nobody-can-run",
+            "check": "a-criterion-nobody-can-run",
             "reason": (
                 f"no executable criterion, and the declared reason is {len(declared)}"
                 f" characters -- {_MIN_WHY} are required, because a reason shorter than that"
@@ -290,18 +272,17 @@ def _warden(acceptance_criteria: str | None, why: str | None) -> dict[str, Any] 
             ),
         }
     return {
-        "seat": _WARDEN,
-        "lane": "a-criterion-nobody-can-run",
+        "check": "a-criterion-nobody-can-run",
         "reason": (
             "no executable criterion and no declared reason. A task nobody can check is a"
-            " claim that gets marked done by reading -- name a TEST-CHECK / SQL-CHECK /"
-            " API-CHECK, or declare in at least"
+            " claim that gets marked done by reading -- name a TEST-CHECK or"
+            " SQL-CHECK, or declare in at least"
             f" {_MIN_WHY} characters why this claim cannot be computed"
         ),
     }
 
 
-def _surveyor(
+def _boundary_check(
     target_paths: Iterable[str], work_order_description: str
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """Is this finding attributable to THIS work order? Returns ``(refusal, unknown)``.
@@ -321,13 +302,12 @@ def _surveyor(
     if not paths:
         return None, None
 
-    from runtime.lib.enforcement import boundary_globs
+    from .boundary import boundary_globs
 
     globs = boundary_globs(work_order_description or "")
     if not globs:
         return None, {
-            "seat": _SURVEYOR,
-            "lane": "a-finding-filed-on-the-wrong-work-order",
+            "check": "a-finding-filed-on-the-wrong-work-order",
             "reason": (
                 "this work order declares no `Module boundary:` clause, so whether"
                 f" {', '.join(paths[:3])} belongs to it cannot be judged. Attribution is"
@@ -340,8 +320,7 @@ def _surveyor(
     if inside:
         return None, None
     return {
-        "seat": _SURVEYOR,
-        "lane": "a-finding-filed-on-the-wrong-work-order",
+        "check": "a-finding-filed-on-the-wrong-work-order",
         "reason": (
             f"none of {', '.join(paths[:3])} falls inside this work order's boundary"
             f" ({', '.join(globs[:3])}). A finding about another module's code filed here"
@@ -351,7 +330,7 @@ def _surveyor(
     }, None
 
 
-def _herald(
+def _duplicate_check(
     title: str,
     existing_titles: Iterable[str],
     acceptance_criteria: str | None = None,
@@ -359,7 +338,7 @@ def _herald(
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """Is this finding already filed on this work order? Returns ``(refusal, unknown)``.
 
-    THE TITLE WAS THE WRONG FIELD TO ASK ALONE. This lane's question has always been
+    THE TITLE WAS THE WRONG FIELD TO ASK ALONE. This check's question has always been
     "already filed?"; it answered it from free text, which a grader rewords between verify
     rounds without meaning anything by it. Measured on the live authority: 4 groups
     covering 9 OPEN tasks share a work order and an acceptance criterion, and in every one
@@ -368,7 +347,7 @@ def _herald(
     as "Add the instrument assertion to the docstring test" and "Add the instrument
     assertion to the MIRROR-DECISION docstring test".
 
-    A SHARED CRITERION REPORTS UNKNOWN AND DOES NOT REFUSE, and the first cut of this lane
+    A SHARED CRITERION REPORTS UNKNOWN AND DOES NOT REFUSE, and the first cut of this check
     had it as a refusal. What changed it was a counter-example in the same measurement it
     was built from. WO 20796691 carries "Fold the producibility column into the
     measured-overlap table" and "Add the absence assertion the node was named for" under
@@ -377,9 +356,9 @@ def _herald(
     work one check legitimately covers, and a refusal would have called it a duplicate.
 
     So the two cases are indistinguishable from here. A restatement and a
-    one-node-two-changes pair look identical in the fields this lane can see, and the
+    one-node-two-changes pair look identical in the fields this check can see, and the
     difference is whether the check actually exercises both -- which nothing at admission
-    time knows. `_surveyor` already had this shape for the boundary it cannot resolve, and
+    time knows. `_boundary_check` already had this shape for the boundary it cannot resolve, and
     the module docstring already says why: a decision made on evidence the reviewer does
     not have is a guess wearing a verdict's clothes. Reported, and reported is not
     admitted-quietly -- the caller surfaces it, which is what creates the pressure to
@@ -398,8 +377,7 @@ def _herald(
     existing = {_normalised(t) for t in existing_titles}
     if _normalised(title) in existing:
         return {
-            "seat": _HERALD,
-            "lane": "a-finding-already-filed",
+            "check": "a-finding-already-filed",
             "reason": (
                 "a task with this title is already on this work order. Re-filing it adds a"
                 " second row for one finding, and the count of open work stops meaning"
@@ -415,7 +393,7 @@ def _herald(
         # operator told a duplicate exists with nowhere to look is told nothing actionable.
         # A mapping of criterion -> task title is accepted, and a plain iterable still
         # works: callers that have only the strings keep their current behaviour and get
-        # the observation without the name, rather than the lane going silent for them.
+        # the observation without the name, rather than the check going silent for them.
         if isinstance(existing_criteria, Mapping):
             already = {
                 _normalised(c or ""): str(t or "")
@@ -430,15 +408,14 @@ def _herald(
             holder = already.get(mine) or ""
             held_by = f' It is carried by the open task "{holder[:80]}".' if holder else ""
             return None, {
-                "seat": _HERALD,
-                "lane": "a-finding-already-filed",
+                "check": "a-finding-already-filed",
                 # TWO KINDS OF UNKNOWN, AND ONLY ONE IS WORTH INTERRUPTING SOMEONE WITH.
-                # The Surveyor's unknown means "I could not look" -- it fires wherever no
+                # The boundary check's unknown means "I could not look" -- it fires wherever no
                 # boundary is declared, which is 155 of 175 open work orders, so surfacing
                 # it on every filing would be noise an operator learns to scroll past.
                 # This one means "I looked, and here is the specific thing I found." A
                 # caller that wants to print unknowns can tell them apart by this flag
-                # instead of by matching a seat name, which would bind the surface to the
+                # instead of by matching a check name, which would bind the surface to the
                 # roster.
                 "observed": True,
                 "holder": holder or None,
@@ -469,15 +446,15 @@ def admit_task(
     """Decide whether one proposed task may be filed. Never files, never deletes.
 
     Returns ``{"admitted": bool, "refusals": [...], "unknowns": [...]}`` where each entry
-    names the seat that raised it and why, because "refused" with no attribution is the
+    names the check that raised it and why, because "refused" with no attribution is the
     unreadable signal that gets a gate switched off.
 
-    A lane that reports UNKNOWN does not refuse. That is not softness: an admission
+    A check that reports UNKNOWN does not refuse. That is not softness: an admission
     decision made on evidence the reviewer does not have is a guess wearing a verdict's
     clothes, and the unknown is returned so the caller can say so.
 
     `existing_criteria` carries the acceptance criteria of the work order's OPEN tasks.
-    The Herald was handed the candidate's criterion and the existing TITLES, so it could
+    The duplicate check was handed the candidate's criterion and the existing TITLES, so it could
     compare a new title against old titles and could not compare a new criterion against
     old criteria -- the comparison that spots a possible restatement. Defaults to empty so
     every existing caller keeps its current behaviour rather than silently gaining a
@@ -486,12 +463,12 @@ def admit_task(
     refusals: list[dict[str, Any]] = []
     unknowns: list[dict[str, Any]] = []
 
-    if warden := _warden(acceptance_criteria, why):
-        refusals.append(warden)
+    if criterion := _criterion_check(acceptance_criteria, why):
+        refusals.append(criterion)
 
     for refusal, unknown in (
-        _herald(title, existing_titles, acceptance_criteria, existing_criteria),
-        _surveyor(target_paths, work_order_description),
+        _duplicate_check(title, existing_titles, acceptance_criteria, existing_criteria),
+        _boundary_check(target_paths, work_order_description),
     ):
         if refusal:
             refusals.append(refusal)
@@ -502,12 +479,12 @@ def admit_task(
 
 
 def attribution_reach(db_path: "Path | None" = None) -> dict[str, Any]:
-    """How many open work orders the Surveyor lane can actually judge.
+    """How many open work orders the boundary check can actually judge.
 
-    THE LANE'S REACH IS A NUMBER, NOT AN IMPRESSION. Attribution needs a declared
+    THE CHECK'S REACH IS A NUMBER, NOT AN IMPRESSION. Attribution needs a declared
     `Module boundary:` clause, and measured on the live authority only 20 of 175 open work
-    orders carry a parseable one -- so the lane judges 11% of cases and reports UNKNOWN for
-    the rest. Stating that is the difference between a lane with known reach and one that
+    orders carry a parseable one -- so the check judges 11% of cases and reports UNKNOWN for
+    the rest. Stating that is the difference between a check with known reach and one that
     looks like enforcement.
 
     NOT BACKFILLED BY GUESSING. A boundary inferred from a description would make
@@ -516,7 +493,7 @@ def attribution_reach(db_path: "Path | None" = None) -> dict[str, Any]:
     """
     import sqlite3
 
-    from runtime.lib.enforcement import boundary_globs
+    from .boundary import boundary_globs
 
     if db_path is None:
         from core.config.database import _default_db_path

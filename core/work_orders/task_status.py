@@ -151,7 +151,7 @@ CANONICAL_WORK_ORDER_STATUSES: tuple[str, ...] = (
     # THE THREE BETWEEN WORKING AND DONE. Without them a work order went straight from
     # in_progress to closed, so "I think this is finished" and "this actually worked" were
     # the same event -- and closure landed at the moment of least evidence, before the
-    # review lanes had looked and before CI had run.
+    # review had looked and before CI had run.
     "in_review",
     "pushed",
     "ci_issues",
@@ -199,7 +199,7 @@ TERMINAL_WORK_ORDER_STATUSES: tuple[str, ...] = ("closed", "cancelled", "deleted
 #: The operator's order, 2026-09-23: created -> in_progress -> in_review -> pushed ->
 #: ci_issues -> closed, and ci_issues is the only phase that may be skipped, because a push
 #: may meet no CI issue at all. Nothing else is skipped and nothing steps back. The review
-#: loop lives INSIDE in_review (findings become tasks, the lanes re-review until they
+#: loop lives INSIDE in_review (findings become tasks, review repeats until it
 #: clear) and the fix loop lives inside ci_issues; tasks are worked in any status, so
 #: neither loop needs to leave its phase.
 #:

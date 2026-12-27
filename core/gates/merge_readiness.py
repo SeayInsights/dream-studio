@@ -331,12 +331,6 @@ def merge_readiness(
         if caveat:
             advice += f" CAVEAT: {caveat}"
 
-    if lane_block:
-        advice = (
-            f"The lane review still holds this work order -- {'; '.join(lanes['reasons'])}."
-            f" See `ds review --status --work-order {resolved}`. " + advice
-        )
-
     return {
         "ready": ready,
         "state": state,
@@ -344,11 +338,6 @@ def merge_readiness(
         "reason": info.get("reason"),
         "summary": info.get("summary"),
         "execution": execution,
-        "lane_review": {
-            "dispatched": lanes["dispatched"],
-            "blocking": lanes["blocking"],
-            "reasons": lanes["reasons"],
-        },
         "advice": advice,
     }
 

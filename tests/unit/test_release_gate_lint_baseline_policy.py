@@ -161,3 +161,17 @@ def test_code_history_and_lint_policy_docs_exist() -> None:
     assert "runtime/config/release-gates/flake8-baseline.txt" in lint_policy.read_text(
         encoding="utf-8"
     )
+
+
+def test_a_missing_baseline_is_an_empty_one(monkeypatch, capsys):
+    """With no baseline file the tree is held to zero findings: a clean run passes and a
+    single finding fails, rather than the missing file failing the gate on its own."""
+    missing = REPO_ROOT / "no-such-dir" / "no-baseline.txt"
+    finding = "core/x.py:1:1: F401 'os' imported but unused"
+
+    monkeypatch.setattr(lint_baseline, "run_flake8", lambda: [])
+    assert lint_baseline.main(["check", "--baseline", str(missing)]) == 0
+
+    monkeypatch.setattr(lint_baseline, "run_flake8", lambda: [finding])
+    assert lint_baseline.main(["check", "--baseline", str(missing)]) == 1
+    capsys.readouterr()

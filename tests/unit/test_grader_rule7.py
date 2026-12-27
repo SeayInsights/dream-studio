@@ -106,21 +106,6 @@ def _seed_wo(db_path: Path, *, wo_type: str = "cleanup") -> tuple[str, str, str]
     )
     conn.commit()
     conn.close()
-    # `pushed` is past review, so close now also consults the lane review
-    # (test_close_consults_lane_review.py) -- an empty, ownership-less dispatch records
-    # "reviewed, nothing outstanding" without pulling in the seat/lane registry, which is
-    # not what this file's gate (independent_review default-on) is about.
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        work_order_id,
-        sha="0" * 40,
-        image="none",
-        change_set=[],
-        assignments=[],
-        db_path=db_path,
-        ownership={},
-    )
     return project_id, milestone_id, work_order_id
 
 

@@ -140,31 +140,14 @@ def load_handler(name: str) -> types.ModuleType:
 
 
 def reviewed_verdict(verdict: dict | None = None, **fields) -> dict:
-    """A review verdict carrying the provenance `independent_review` requires.
+    """A synthetic review verdict: `verdict` overlaid with `fields`.
 
-    WO 175299fc. The close gate refuses a verdict whose `round_table.seats` is empty
-    BEFORE it looks at `passed`, `summary` or anything else -- a score with no lens is a
-    score with no provenance. Every synthetic verdict written before that gate landed is
-    therefore refused for the missing section and never reaches the behaviour its test was
-    written to pin, which is how eighteen tests went red across eight files and held main's
-    Full CI red for seven consecutive merges.
-
-    DEFINED ONCE, HERE, because the alternative is the failure this repo keeps paying for:
-    the same stub pasted into six files, drifting apart the next time the contract moves.
-    `from conftest import reviewed_verdict` is the pattern `load_handler` already
-    establishes. When the gate's requirement changes again, this is the single place.
-
-    NOT A BYPASS. It supplies the shape a real verdict carries, so a test asserting on
-    `passed` or on partial-write recovery exercises the path it names. The gate's OTHER
-    accepted shape -- an operator attestation, exempted because demanding a table would
-    block attestation or invite convening one nobody read -- is deliberately not produced
-    here: a test wanting that path should build it explicitly, since the exemption is the
-    thing under test in those cases.
+    Defined once, here, so a test asserting on `passed` or on partial-write recovery builds
+    its verdict the same way every other test does and the shape changes in one place when
+    the verdict contract moves. An operator attestation is deliberately built explicitly by
+    the test that wants it.
     """
-    seats = [
-        {"seat": "Claim and closure auditor", "lane": "a-finding-already-filed", "verdict": "pass"}
-    ]
-    out: dict = {"round_table": {"seats": seats}}
+    out: dict = {}
     out.update(verdict or {})
     out.update(fields)
     return out
@@ -639,41 +622,6 @@ def pytest_runtest_teardown(item, nextitem):
 
 
 @pytest.fixture(autouse=True)
-def installer_does_not_edit_the_real_shell_profile(monkeypatch):
-    """No test appends a PATH line to the operator's PowerShell, zsh or bash profile.
-
-    ``_write_global_launcher`` (run by every ``ClaudeCodeInstaller.install("execute")`` from a
-    source checkout) ends in ``_write_path_to_profile``, which on Windows asks ``powershell
-    -Command $PROFILE`` where the profile is. That answer comes from the registry's Documents
-    folder, NOT from HOME or USERPROFILE -- measured: with both pointed at an empty directory it
-    still names ``C:\\Users\\<operator>\\...\\WindowsPowerShell\\Microsoft.PowerShell_profile.ps1``
-    -- so redirecting the home protects nothing. 77 tests across 26 files reached it; the first
-    run on a machine without the marker appended to the operator's real profile, and every
-    later run read it.
-
-    The stub replaces the module-level name the launcher looks up at call time. A test that
-    exercises the real function imports it by name from the installer facade (bound at
-    collection, so unaffected), and a test that patches it itself replaces this stub for its
-    own duration.
-    """
-    try:
-        from integrations.installer import claude_code_launcher as launcher
-    except ImportError:
-        # A copy of this conftest run outside the repository (the guard tests do that) has no
-        # installer to protect the profile from.
-        return
-
-    def _no_profile_edit(bin_dir):
-        return {
-            "profile": str(bin_dir),
-            "action": "skipped",
-            "reason": "tests never edit the operator's shell profile",
-        }
-
-    monkeypatch.setattr(launcher, "_write_path_to_profile", _no_profile_edit)
-
-
-@pytest.fixture(autouse=True)
 def tests_run_from_the_repository_root(monkeypatch):
     """Every test starts in the repository root, whichever directory pytest was launched from.
 
@@ -1028,22 +976,3 @@ def guard_real_homedir(tmp_path, monkeypatch, request):
             _reporter.write_line(_notice)
         else:
             print(_notice, file=_sys.stderr)
-
-
-@pytest.fixture
-def reviewer_catalog(tmp_path, monkeypatch, request):
-    """Hermetic reviewer cards for Studio tests; production cards live in the catalog."""
-    from integrations.compiler import reviewers
-
-    agents = tmp_path / "canonical" / "agents"
-    agents.mkdir(parents=True)
-    (tmp_path / "canonical" / "skills").mkdir()
-    (tmp_path / "packs.yaml").write_text("schema_version: 2\npacks: {}\n", encoding="utf-8")
-    for seat, lanes in reviewers._load_seats().items():
-        card = agents / f"{reviewers._slug(seat)}.md"
-        card.write_text(reviewers.build_reviewer(seat, lanes), encoding="utf-8")
-    monkeypatch.setattr("core.config.catalog.content_root", lambda _root: tmp_path)
-    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(tmp_path))
-    monkeypatch.setattr(reviewers, "AGENTS_DIR", agents)
-    monkeypatch.setattr(request.module, "AGENTS_DIR", agents, raising=False)
-    return agents

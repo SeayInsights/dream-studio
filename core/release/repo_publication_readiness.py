@@ -172,8 +172,6 @@ def build_repo_publication_readiness(
                 "public documentation",
                 "schema migrations and tests",
                 "examples, templates, and synthetic fixtures",
-                "sanitized adapter projections",
-                "sanitized public Contract Atlas exports",
             ],
             "private_by_default": [
                 "Work Orders",
@@ -323,9 +321,6 @@ def _skip_secret_scan_path(path: str) -> bool:
 def _skip_private_content_scan_path(path: str) -> bool:
     return path in {
         "core/release/repo_publication_readiness.py",
-        "core/shared_intelligence/contract_atlas_lifecycle.py",
-        "core/shared_intelligence/contract_atlas.py",
-        "core/shared_intelligence/contract_atlas_validate.py",
         "tests/unit/test_repo_publication_readiness.py",
     }
 
@@ -353,10 +348,8 @@ def _apache_license_status(repo_root: Path) -> dict[str, Any]:
 def _readme_status(repo_root: Path) -> dict[str, Any]:
     text = (repo_root / "README.md").read_text(encoding="utf-8", errors="ignore")
     required = [
-        "local-first AI orchestration",
-        "adapter surfaces",
+        "local-first",
         "SQLite-backed authority",
-        "Contract Atlas",
         "Publication Boundary",
         "Apache-2.0",
     ]
@@ -373,7 +366,6 @@ def _prd_status(repo_root: Path) -> dict[str, Any]:
         "local-first AI orchestration",
         "Authority Model",
         "Secure Production Readiness",
-        "Contract Atlas",
         "Publication Boundary",
         "Human Approval Boundaries",
     ]
@@ -509,8 +501,8 @@ belongs in operator-local runtime state and is not source authority.
 ## Public/Private Boundary
 
 Public repository content is limited to product source, public documentation,
-schema migrations, tests, examples, templates, sanitized adapter projections,
-sanitized demos, sanitized release notes, and sanitized Contract Atlas exports.
+schema migrations, tests, examples, templates, sanitized demos, and sanitized
+release notes.
 
 Private-by-default material remains out of Git: Work Orders, handoffs, local
 evidence, operator decisions, raw telemetry, local SQLite databases, backups,

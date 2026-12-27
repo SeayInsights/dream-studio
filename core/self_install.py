@@ -498,7 +498,6 @@ class SelfInstallPlan:
     ref: str
     sha: str
     version: str
-    config_roots: list[Path] = field(default_factory=list)
     stamp: str = field(default_factory=lambda: _stamp())
 
     @property
@@ -766,6 +765,7 @@ class SelfInstallPlan:
             ),
         }
 
+
 def _relative_or_name(target: Path, root: Path) -> str:
     try:
         return target.resolve().relative_to(root.resolve()).as_posix()
@@ -773,9 +773,7 @@ def _relative_or_name(target: Path, root: Path) -> str:
         return target.name
 
 
-def resolve_plan(
-    *, home: Path, repo: Path, ref: str, config_roots: list[Path] | None = None
-) -> SelfInstallPlan:
+def resolve_plan(*, home: Path, repo: Path, ref: str) -> SelfInstallPlan:
     """Validate the source and resolve what would be installed. Writes nothing."""
     top = Path(_git(repo, "rev-parse", "--show-toplevel").strip())
     dirty = [
@@ -799,7 +797,6 @@ def resolve_plan(
         ref=ref,
         sha=sha,
         version=version,
-        config_roots=[Path(r).expanduser().resolve() for r in (config_roots or [])],
     )
 
 
@@ -1101,35 +1098,9 @@ def self_install(plan: SelfInstallPlan, *, dry_run: bool) -> dict[str, Any]:
     repointed = _repoint_launchers(plan.home, plan.launcher_backup_dir, plan.app_id, log)
     left = _path_launchers(plan.home)[1]
 
-    integrations = []
-    for root in plan.config_roots:
-        try:
-            out = _run(
-                [
-                    str(venv_python(plan.app_root / CURRENT / "venv")),
-                    "-I",
-                    "-m",
-                    "interfaces.cli.ds",
-                    "--home",
-                    str(plan.home),
-                    "integrate",
-                    "install",
-                    "claude_code",
-                    "--config-root",
-                    str(root),
-                    "--execute",
-                ],
-                env=_app_env(plan.home),
-                cwd=plan.app_root,
-            )
-            integrations.append(
-                {"config_root": str(root), "ok": True, "output_tail": out.strip()[-800:]}
-            )
-        except SelfInstallError as exc:
-            integrations.append({"config_root": str(root), "ok": False, "error": str(exc)})
     return {
         **base,
-        "ok": all(i["ok"] for i in integrations),
+        "ok": True,
         "dry_run": False,
         "switched": True,
         "current_after": plan.app_id,
@@ -1139,7 +1110,6 @@ def self_install(plan: SelfInstallPlan, *, dry_run: bool) -> dict[str, Any]:
         "repointed_launchers": repointed,
         "left_launchers": left,
         "pruned_backups": pruned,
-        "integrations": integrations,
         "log": log,
     }
 

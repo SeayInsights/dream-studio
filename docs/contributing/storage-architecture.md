@@ -53,7 +53,7 @@ Subdirectories:
 
 Tools that need project-local config write to their own dotfile directories. Each is gitignored unless the team explicitly agrees to share that config:
 
-- `.claude/` — Claude Code project config (gitignored; regenerated from `canonical/` by `ds integrate install claude_code`)
+- `.claude/` — Claude Code project config (gitignored; local to the operator)
 - `.git/` — git itself (neither tracked nor ignored)
 - `.pytest_cache/` — pytest cache (gitignored, pure tool output, sweepable)
 - `.vscode/` — VS Code settings. By default per-developer (gitignored), but Dream Studio commits `.vscode/extensions.json` and `.vscode/tasks.json` as shared infrastructure (recommended extensions and 23-task palette). Other `.vscode/` files (`settings.json`, `launch.json`) remain per-developer.

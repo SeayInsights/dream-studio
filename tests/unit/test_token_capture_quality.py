@@ -98,12 +98,14 @@ def test_an_unreadable_authority_costs_a_dimension_not_an_event(tmp_path):
     # Patched at the REAL boundary -- the authority read -- not at
     # `_resolve_work_order_id`, whose own try/except is the guard under test. Mocking the
     # guarded function would have tested the mock.
-    import runtime.lib.enforcement as enforcement
+    import core.work_orders.in_progress as in_progress
 
     with (
         mock.patch.object(tt, "_resolve_project_id", return_value="p"),
         mock.patch.object(
-            enforcement, "in_progress_work_order", side_effect=RuntimeError("authority unreadable")
+            in_progress,
+            "in_progress_work_order_id",
+            side_effect=RuntimeError("authority unreadable"),
         ),
     ):
         envelopes = tt.normalize_stop_token_usage({"transcript_path": str(_transcript(tmp_path))})

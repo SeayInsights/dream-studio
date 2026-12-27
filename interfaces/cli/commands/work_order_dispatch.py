@@ -177,7 +177,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="For a defect: the SQL/TEST check that reproduces it, re-run at close",
     )
     # REQUIRED, because edit attribution has no fallback that is not a guess. The
-    # boundary is read back by runtime.lib.enforcement.boundary_globs from a literal
+    # boundary is read back by core.work_orders.boundary.boundary_globs from a literal
     # "Module boundary:" clause in the description. Nothing required it and nothing
     # composed it, so on the live authority 0 of 25 in-progress work orders carried one
     # -- and with no boundary to match, every source edit in a project was attributed to
@@ -208,7 +208,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--acceptance",
         dest="acceptance_criteria",
         default=None,
-        help="Executable AC: TEST-CHECK / SQL-CHECK / API-CHECK plus what to run",
+        help="Executable AC: TEST-CHECK / SQL-CHECK plus what to run",
     )
     wo_add_task.add_argument(
         "--why",
@@ -284,7 +284,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     )
 
     # A BOUNDARY WAS THE ONE FIELD WITH NO CORRECTION PATH. It is composed into the
-    # description at create time, and the admission Surveyor lane judges attribution
+    # description at create time, and the admission boundary check judges attribution
     # against it -- so a boundary authored before the work order's shape was known refused
     # tasks that genuinely belonged to it, three times on 2026-09-10. The alternative to
     # this command is a vaguer task description, since attribution only judges paths a
@@ -375,7 +375,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
 
     wo_review = work_order_sub.add_parser(
         "review",
-        help="Hand the work order to the review lanes (status: in_review)",
+        help="Hand the work order to review (status: in_review)",
     )
     wo_review.add_argument("work_order_id", help="Work order UUID")
     wo_review.add_argument("--note", default=None, help="What is being handed over")
@@ -610,18 +610,6 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--storage-root", dest="storage_root", default=None, help="File-backed WO storage root"
     )
 
-    wo_process = work_order_sub.add_parser(
-        "process", help="Record and inspect the feature brief and bounded review process"
-    )
-    process_sub = wo_process.add_subparsers(dest="process_action", required=True)
-    for action in ("brief", "round", "real-run", "release", "outcome"):
-        item = process_sub.add_parser(action, help=f"Record {action} evidence in authority")
-        item.add_argument("work_order_id", help="Work order UUID")
-        item.add_argument("--file", required=True, type=Path, help="UTF-8 JSON evidence file")
-    process_status = process_sub.add_parser("status", help="Show brief, review, and outcome state")
-    process_status.add_argument("work_order_id", help="Work order UUID")
-    process_sub.add_parser("due", help="List 30-day outcome readbacks due now")
-
 
 # ---------------------------------------------------------------------------
 # Dispatch
@@ -634,14 +622,6 @@ def dispatch(
     source_root: Path,
     dream_studio_home: Path | None,
 ) -> int:
-    if args.work_order_command == "process":
-        from interfaces.cli.commands.work_order_process import run_process_command
-
-        return run_process_command(
-            args,
-            source_root=source_root,
-            dream_studio_home=dream_studio_home,
-        )
     if args.work_order_command == "start":
         planning_root = Path(args.planning_root).resolve() if args.planning_root else None
         return _work_order_start(

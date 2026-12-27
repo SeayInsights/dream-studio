@@ -224,8 +224,7 @@ def test_the_known_dangling_reference_fails_the_real_register_when_it_comes_back
     anchor = "      - tests/unit/test_board_changes.py::test_board_write_is_versioned_scoped_and_read_back\n"
     mutated = shipped.replace(
         anchor,
-        anchor
-        + "      - tests/unit/test_board_changes.py::test_nonexistent_dangling_node_x\n",
+        anchor + "      - tests/unit/test_board_changes.py::test_nonexistent_dangling_node_x\n",
         1,
     )
     assert mutated != shipped, "the mutation did not apply; the rule moved"

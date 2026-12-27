@@ -36,7 +36,6 @@ from .installed_productization_legacy_migrate import (
     repair_adapter_surfaces,
 )
 from .installed_productization_setup import (
-    dashboard_onboarding_status,
     first_run_setup,
     install_global_command_surface,
 )
@@ -60,7 +59,6 @@ __all__ = [
     "SQLITE_COPY_EXCLUDED_SUFFIXES",
     "SQLITE_COPY_EXCLUDED_TABLES",
     "backup_runtime",
-    "dashboard_onboarding_status",
     "detect_legacy_install",
     "final_installed_modular_platform_closeout",
     "first_run_setup",

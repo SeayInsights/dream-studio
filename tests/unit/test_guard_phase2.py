@@ -119,35 +119,6 @@ class TestMemoryTaintPair:
 # emit_memory_skip_event() is now a no-op; guard_delta_pairs() no longer writes to guard_events.
 
 
-class TestContextInjectFilter:
-    """Context-inject PAIR: clean entry surfaces | tainted entry skipped + guard_event."""
-
-    def test_tainted_path_detected(self, tmp_path):
-        """get_tainted_paths returns sources where tainted=1."""
-        db_path = _make_test_db(tmp_path)
-        conn = sqlite3.connect(str(db_path))
-        mem_id = str(uuid.uuid4())
-        conn.execute(
-            """INSERT INTO memory_entries
-               (memory_id, source, category, content, importance, created_at, tainted)
-               VALUES (?, 'memory/tainted-lesson.md', 'lesson', 'content', 0.5, datetime('now'), 1)""",
-            (mem_id,),
-        )
-        conn.execute(
-            """INSERT INTO memory_entries
-               (memory_id, source, category, content, importance, created_at, tainted)
-               VALUES (?, 'memory/clean-lesson.md', 'general', 'other', 0.5, datetime('now'), 0)""",
-            (str(uuid.uuid4()),),
-        )
-        conn.commit()
-        conn.close()
-
-        from guardrails.memory_taint import get_tainted_paths  # noqa: E402
-
-        tainted = get_tainted_paths(db_path)
-        assert "memory/tainted-lesson.md" in tainted
-        assert "memory/clean-lesson.md" not in tainted
-
-    # test_memory_skip_event_emitted removed — guard_events dropped migration 133;
-    # emit_memory_skip_event() is now a no-op (the skip detection logic is preserved
-    # via get_tainted_paths() — callers still avoid injecting tainted memory).
+# test_memory_skip_event_emitted removed — guard_events dropped migration 133;
+# emit_memory_skip_event() is now a no-op (the skip detection logic is preserved
+# via get_tainted_paths() — callers still avoid injecting tainted memory).

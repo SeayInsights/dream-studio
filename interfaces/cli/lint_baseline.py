@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Compare flake8 output against the committed Dream Studio lint baseline."""
+"""Compare flake8 output against the committed Dream Studio lint baseline.
+
+The tree currently has no findings, so there is no baseline file: a missing baseline is an
+empty one, and any finding is new.
+"""
 
 from __future__ import annotations
 
@@ -172,12 +176,6 @@ def main(argv: list[str] | None = None) -> int:
     baseline = load_baseline(args.baseline)
     result = compare_to_baseline(current, baseline)
     result["baseline_path"] = args.baseline.relative_to(REPO_ROOT).as_posix()
-    if not args.baseline.is_file():
-        result["status"] = "fail"
-        result["missing_baseline"] = True
-        result["new_findings"] = current
-        result["new_finding_count"] = len(current)
-
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if result["status"] == "pass" else 1
 

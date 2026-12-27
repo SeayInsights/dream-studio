@@ -18,10 +18,10 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from core.config import paths
-from core.config import state
-from interfaces.cli.pulse_memory_search import MemorySearch
-from core.utils.time import utcnow
+from core.config import paths  # noqa: E402
+from core.config import state  # noqa: E402
+from interfaces.cli.pulse_memory_search import MemorySearch  # noqa: E402
+from core.utils.time import utcnow  # noqa: E402
 
 GITHUB_TOKEN = os.environ.get("GITHUB_PERSONAL_ACCESS_TOKEN", "")
 STALE_BRANCH_DAYS = 7

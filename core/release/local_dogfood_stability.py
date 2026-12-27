@@ -10,7 +10,6 @@ REQUIRED_MULTISESSION_CYCLES = (
     "local_dogfood_route",
     "release_gate",
     "installed_command_surface",
-    "contract_atlas_docs_drift",
     "security_readiness_classification",
     "adapter_router_status",
     "analytics_only_profile",

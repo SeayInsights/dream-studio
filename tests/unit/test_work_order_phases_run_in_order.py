@@ -126,7 +126,7 @@ def test_a_skip_or_a_step_back_is_refused_and_says_what_is_next(current, target)
 
 
 def test_advance_refuses_to_skip_review(home):
-    """in_progress -> pushed would skip the review lanes entirely."""
+    """in_progress -> pushed would skip review entirely."""
     from core.work_orders.mutations import advance_work_order
 
     _set_status(home, "in_progress")

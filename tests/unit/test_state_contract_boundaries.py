@@ -136,15 +136,6 @@ def test_projection_writers_only_touch_projection_owned_tables():
     assert offenders == []
 
 
-def test_projection_api_route_write_exceptions_stay_explicit():
-    writes = _sql_writes_under(REPO_ROOT / "projections" / "api" / "routes")
-
-    assert sorted(writes) == [
-        # audits.py removed migration 149 (WO-SCHEMALEAN) — audit_runs dropped.
-        ("projections/api/routes/extensions_api.py", "UPDATE", "ds_user_extensions"),
-    ]
-
-
 def test_adapters_do_not_open_or_mutate_operational_state():
     adapter_root = REPO_ROOT / "interfaces" / "adapters"
     writes = _sql_writes_under(adapter_root)
@@ -164,49 +155,3 @@ def test_adapters_do_not_open_or_mutate_operational_state():
 
     assert writes == []
     assert offenders == []
-
-
-def test_telemetry_modules_do_not_mutate_authoritative_state_tables_directly():
-    telemetry_paths = list((REPO_ROOT / "core" / "telemetry").rglob("*.py")) + [
-        REPO_ROOT / "runtime" / "hooks" / "meta" / "on-skill-telemetry.py",
-        REPO_ROOT / "runtime" / "hooks" / "meta" / "on-token-log.py",
-        REPO_ROOT / "runtime" / "hooks" / "meta" / "on-tool-activity.py",
-    ]
-    forbidden_tables = [
-        "canonical_events",
-        "business_canonical_events",
-        "activity_log",
-        "execution_nodes",
-        "execution_dependencies",
-        "execution_outputs",
-        # decision_log / decision_event_link dropped migration 136 (WO-DBA-EVAL-DECISION
-        # T4): decisions are decision.recorded events in business_canonical_events.
-        "memory_entries",
-        "guardrail_decisions",
-    ]
-    offenders: list[str] = []
-
-    for path in telemetry_paths:
-        source = _read(path)
-        for table in forbidden_tables:
-            if table in source:
-                offenders.append(f"{path.relative_to(REPO_ROOT)} references {table}")
-
-    assert offenders == []
-
-
-def test_memory_retrieval_remains_rebuildable_projection_of_memory_entries():
-    """WO-SQUASH-BASELINE (5fd84891, 2026-07-04): migration 033 (the original
-    memory_fts CREATE) was collapsed into 142_lean_baseline.sql; the memory_fts
-    PROJECTION doc-comment now lives directly above its CREATE VIRTUAL TABLE
-    statement in the baseline file."""
-    store_source = _read(REPO_ROOT / "core" / "memory" / "store.py")
-    retrieval_source = _read(REPO_ROOT / "core" / "memory" / "retrieval.py")
-    migration_source = _read(
-        REPO_ROOT / "core" / "event_store" / "migrations" / "142_lean_baseline.sql"
-    )
-
-    assert "memory_entries is the canonical semantic memory authority" in store_source
-    assert "The retrieval layer is a PROJECTION of memory_entries" in retrieval_source
-    assert "FTS5 indexes are disposable acceleration structures" in retrieval_source
-    assert "This is a PROJECTION (rebuildable) index" in migration_source

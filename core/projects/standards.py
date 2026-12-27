@@ -13,7 +13,7 @@ useless -- measured on a scratch JS project carrying a real `src/foo.test.js`:
 that Dream Studio ran a tool the project does not use. A reviewer reading that verdict
 learns something false about the work.
 
-WHERE THE DECLARATION LIVES, AND WHY NOT THE DATABASE. `round_table.registry_for` already
+WHERE THE DECLARATION LIVES, AND WHY NOT THE DATABASE. the per-project gate registry already
 set the precedent for this exact question and stated the reason: "another project
 reviewing itself should be asked ITS questions, not this repo's, so the registry travels
 with the tree rather than with the convener." A standards profile is the same kind of
@@ -110,7 +110,7 @@ def declared_test_profile(repo_root: Path | None) -> dict[str, str]:
 #:
 #: The second entry is the Dream-Studio-shaped layout this repo itself uses, so a project
 #: laid out like DS needs no extra file to say the same thing -- the two-layout idea
-#: mirrors `round_table.registry_for`, which states the reason.
+#: mirrors the per-project gate registry, which states the reason.
 GATE_MANIFEST_PATHS = (
     (".dream-studio", "pre-push.yaml"),
     ("canonical", "policies", "pre-push.yaml"),

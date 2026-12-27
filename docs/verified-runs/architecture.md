@@ -32,11 +32,11 @@ is not needed by any component below.
 
 | Component | Implemented today | Planned here | Work order |
 |---|---|---|---|
-| Isolated workspace | Review lanes run in a Docker container built from a commit with `git archive`, with no network and nothing mounted (`core/gates/lane_sandbox.py`). Not used for provider runs. | A per-run repository the provider cannot use to move the target ref. | ee9f8328 |
+| Isolated workspace | None for provider runs. | A per-run repository the provider cannot use to move the target ref. | ee9f8328 |
 | Provider adapters | None. Dream Studio does not start a provider as a supervised run. | One adapter contract, a Claude Code adapter, a Codex adapter. | 77a27fa9, d80625e7 |
 | Evidence record | `core/gates/deterministic_evidence.py` computes facts about work-order acceptance criteria. It is not a run record. | One record per run bound to the resulting tree. | 29998cbc |
 | Claim and diff analysis | None found for provider runs. | Function-level diff, claims versus diff, duplicates, behavior contract. | d0a24eaf, f4b0cb94, 31e0eacd |
-| Check runner | `core/work_orders/verify_executor.py` runs `SQL-CHECK`, `TEST-CHECK` and `API-CHECK` criteria of a work order in the target repository, including a stack-agnostic `cmd:` form. | Run a run's declared checks in the isolated workspace and record command, exit status and output hash. | 0db2a9e5 |
+| Check runner | `core/work_orders/verify_executor.py` runs `SQL-CHECK` and `TEST-CHECK` criteria of a work order in the target repository, including a stack-agnostic `cmd:` form. | Run a run's declared checks in the isolated workspace and record command, exit status and output hash. | 0db2a9e5 |
 | Verdict | Review verdicts and close gates for work orders (`independent_review`, `all_tests_pass` in the gate table of the global instructions). | PASS, FAIL, UNVERIFIED for a run, bound to a tree. | 0db2a9e5 |
 | Promotion control | Work orders close through gates; no component promotes a provider's result. | The only writer of the target ref. | ee9f8328 |
 | Admission | One provider hook can deny today: `runtime/hooks/meta/on-edit-enforce.py` returns `permissionDecision: "deny"` for writes to `.planning` on disk (`zero_disk_planning`), with a Rust port under `runtime/hooks/enforce-native`. It is switched off by `DS_ENFORCE=0` or a lower `DS_ENFORCE_TIER`, a setting in the environment of the process being governed. The Stop hook and the other edit checks record observations and do not block. Studio's former `dist/plugin` marketplace artifact has been retired. | Admission that does not depend on a provider hook. | e92de3c6 |
@@ -62,7 +62,6 @@ admission is work order e92de3c6.
 | One managed task | `session.py` | `test_verified_run_end_to_end.py` |
 | Interface | `interfaces/cli/commands/verified_run.py` | `test_verified_run_cli.py` |
 | Owner commands (approve, promote, marker) | `owner.py`, `marker.py` | `test_verified_run_owner.py` |
-| Hook and plugin map | `migration_map.py` | `test_verified_run_migration_map.py` |
 
 Not built: the Codex adapter, a command for the owner's duplicate override (Python API only), research-claim
 citations, any language but Python, controlled provider egress, and Studio-owned review and real-run evidence

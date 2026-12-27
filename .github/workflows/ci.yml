@@ -20,7 +20,7 @@ jobs:
     # ubuntu, 4m22s macos, 12m05s Windows (~2.8x the other platforms) -- and Windows got
     # through it and was cancelled in the next step. 45 corrected fix/home-means-home's
     # stale 286-test claim to the real 697 once #805's import-graph closure landed, but
-    # that correction was measured INSIDE THE REVIEW LANE'S DOCKER CONTAINER on this
+    # that correction was measured INSIDE A DOCKER CONTAINER on this
     # machine -- a Linux container, despite the host OS being Windows -- so it never
     # actually exercised a Windows Python process. Real GH CI for that same 697-test
     # selection at commits 3528b2e and f1a81bf: "Run the impact set" on windows-latest

@@ -216,7 +216,3 @@ ds verified-run marker PATH                       # managed | not_managed | unre
 * `marker` reads the file Studio leaves beside each run workspace. A directory that claims to be a Studio run (its
   branch is `studio/run/...`, or a marker file sits beside it) but whose marker is missing, unparsable, another run's
   or inconsistent is `unreadable` (exit 1), never `not_managed`.
-
-## Migration
-
-See `migration.md`: what every hook and plugin function becomes, and the order in which anything may be removed.

@@ -18,20 +18,19 @@ wants.
 
 from __future__ import annotations
 
-from core.work_orders.admission import _WARDEN, _MIN_WHY, admit_task, has_executable_criterion
+from core.work_orders.admission import _MIN_WHY, admit_task, has_executable_criterion
 
 BOUNDARY = "Do the thing. Module boundary: core/work_orders, tests/unit/test_admission.py."
 
 
-# ── The Warden: enforce or declare ──────────────────────────────────────────
+# ── The criterion check: enforce or declare ──────────────────────────────────────────
 
 
 def test_a_task_with_no_criterion_is_refused():
     verdict = admit_task(title="Fix the thing", acceptance_criteria=None)
 
     assert verdict["admitted"] is False
-    assert [r["seat"] for r in verdict["refusals"]] == ["Gate-integrity engineer"]
-    assert verdict["refusals"][0]["lane"] == "a-criterion-nobody-can-run"
+    assert [r["check"] for r in verdict["refusals"]] == ["a-criterion-nobody-can-run"]
     assert "TEST-CHECK" in verdict["refusals"][0]["reason"], "the refusal must say what to do"
 
 
@@ -104,7 +103,7 @@ def test_a_refused_finding_is_reported_not_dropped():
 
     A stub is a visible claim nobody can check. A finding silently discarded because it
     lacked a criterion is an invisible one. So `admit_task` returns what it refused, with
-    the seat and the reason, and it is the caller's job to surface that -- this module has
+    the check and the reason, and it is the caller's job to surface that -- this module has
     no way to delete anything, which is the property under test.
     """
     verdict = admit_task(
@@ -114,14 +113,14 @@ def test_a_refused_finding_is_reported_not_dropped():
     assert verdict["admitted"] is False
     assert len(verdict["refusals"]) == 1, "the finding must survive its own refusal"
     refusal = verdict["refusals"][0]
-    assert refusal["seat"] and refusal["lane"] and refusal["reason"]
+    assert refusal["check"] and refusal["reason"]
 
     # And the verdict carries no instruction to discard: the caller decides what to do with
     # a refusal, and cannot mistake this for a deletion.
     assert set(verdict) == {"admitted", "refusals", "unknowns"}, verdict.keys()
 
 
-# ── The Surveyor: three states, because 89% have no boundary ────────────────
+# ── The boundary check: three states, because 89% have no boundary ────────────────
 
 
 def test_a_finding_outside_the_boundary_is_refused():
@@ -141,7 +140,7 @@ def test_a_finding_outside_the_boundary_is_refused():
         target_paths=["projections/api/lib/stack_helpers.py"],
     )
     assert verdict["admitted"] is False, verdict
-    assert verdict["refusals"][0]["seat"] == "Merge-order steward"
+    assert verdict["refusals"][0]["check"] == "a-finding-filed-on-the-wrong-work-order"
     assert "boundary" in verdict["refusals"][0]["reason"]
 
 
@@ -163,7 +162,7 @@ def test_no_declared_boundary_reports_unknown_and_does_not_refuse():
     assert verdict["admitted"] is True, "unknown must not refuse"
     assert verdict["refusals"] == []
     assert len(verdict["unknowns"]) == 1
-    assert verdict["unknowns"][0]["seat"] == "Merge-order steward"
+    assert verdict["unknowns"][0]["check"] == "a-finding-filed-on-the-wrong-work-order"
     assert "UNKNOWN" in verdict["unknowns"][0]["reason"]
     assert (
         "--module-boundary" in verdict["unknowns"][0]["reason"]
@@ -183,7 +182,7 @@ def test_a_finding_naming_no_path_is_not_judged_on_attribution():
     assert verdict["unknowns"] == []
 
 
-# ── The Herald: one finding, one row ────────────────────────────────────────
+# ── The duplicate check: one finding, one row ────────────────────────────────────────
 
 
 def test_a_duplicate_title_is_refused():
@@ -193,13 +192,9 @@ def test_a_duplicate_title_is_refused():
         existing_titles=["fix the   DRAIN "],
     )
     assert verdict["admitted"] is False
-    # The seat was renamed when the bench merged 29 seats into 22
-    # (feat/lane-determinism). Asserted against the live roster rather than a
-    # transcribed string, so the next merge cannot break this for a rename.
-    from core.gates.review_lane_registry import SEATS
-
-    assert verdict["refusals"][0]["seat"] in SEATS, verdict["refusals"][0]["seat"]
-    assert verdict["refusals"][0]["seat"] != _WARDEN, "a duplicate title is not the Warden's lane"
+    assert (
+        verdict["refusals"][0]["check"] != "a-criterion-nobody-can-run"
+    ), "a duplicate title is not a missing criterion"
 
 
 def test_a_new_title_is_not_mistaken_for_a_duplicate():
@@ -213,8 +208,8 @@ def test_a_new_title_is_not_mistaken_for_a_duplicate():
 
 def test_every_refusal_names_a_seat_and_a_lane():
     """A refusal a reviewer cannot attribute is the unreadable signal that gets a gate
-    switched off. Asserted across every refusal this module can produce, so a lane added
-    later without a seat fails here."""
+    switched off. Asserted across every refusal this module can produce, so a check added
+    later without a name fails here."""
     verdict = admit_task(
         title="Fix the dashboard",
         acceptance_criteria=None,
@@ -223,12 +218,9 @@ def test_every_refusal_names_a_seat_and_a_lane():
         existing_titles=["Fix the dashboard"],
     )
     assert verdict["admitted"] is False
-    assert len(verdict["refusals"]) == 3, "all three lanes should have fired"
+    assert len(verdict["refusals"]) == 3, "all three checks should have fired"
     for refusal in verdict["refusals"]:
-        # Seats are functional names now, not handles; the property is that a refusal
-        # names a seat that exists on the bench, not that it follows a prefix.
-        assert refusal["seat"] and " " in refusal["seat"], refusal
-        assert refusal["lane"] and " " not in refusal["lane"], refusal
+        assert refusal["check"] and " " not in refusal["check"], refusal
         assert len(refusal["reason"]) >= 40, refusal
 
 
@@ -279,7 +271,7 @@ def test_the_cli_refuses_a_criterion_less_task_without_a_declared_reason(tmp_pat
     )
     assert code == 1, f"a refusal must fail the command; got {code}\n{out}"
     assert "refused to file this task" in out, out
-    assert "Gate-integrity engineer" in out, "the refusal must name the seat that raised it"
+    assert "a-criterion-nobody-can-run" in out, "the refusal must name the check that raised it"
     assert "--why" in out, "the refusal must name the escape it will accept"
 
 
@@ -302,7 +294,7 @@ def test_the_cli_admits_a_task_that_carries_a_criterion(tmp_path):
     del code  # whether creation then succeeds is not this test's claim
 
 
-# ── the Surveyor's reach is a number, not an impression ─────────────────────
+# ── the boundary check's reach is a number, not an impression ─────────────────────
 
 
 def test_the_attribution_lane_reports_its_reach(tmp_path):
@@ -310,7 +302,7 @@ def test_the_attribution_lane_reports_its_reach(tmp_path):
 
     Attribution needs a declared `Module boundary:` clause, and on the live authority only
     24 of 180 open work orders carry a parseable one -- so the lane judges 13% of cases and
-    reports UNKNOWN for the rest. That number has to be reportable, or "the Surveyor passed"
+    reports UNKNOWN for the rest. That number has to be reportable, or "the boundary check passed"
     reads as "attribution was checked" when it usually means "attribution was skipped".
 
     Driven against a throwaway authority with both populations present, so the counts are
@@ -382,8 +374,8 @@ def test_a_grader_finding_with_a_criterion_is_filed_with_it():
     assert '"acceptance_criteria": "<ONE line' in template
     assert '"why": "<omit unless acceptance_criteria is omitted' in template
 
-    # The three kinds, spelled as the executor detects them.
-    for kind in ("TEST-CHECK:", "SQL-CHECK:", "API-CHECK:"):
+    # The two kinds, spelled as the executor detects them.
+    for kind in ("TEST-CHECK:", "SQL-CHECK:"):
         assert kind in template, kind
 
     # THE WORKED EXAMPLE MUST OBEY THE RULE IT SITS UNDER. The built-in behavioural-AC gap
@@ -431,7 +423,7 @@ def test_a_grader_task_carrying_a_criterion_is_admitted_and_one_without_is_not()
 
     neither = admit_task(title="Fix the thing")
     assert neither["admitted"] is False
-    assert neither["refusals"][0]["seat"] == "Gate-integrity engineer"
+    assert neither["refusals"][0]["check"] == "a-criterion-nobody-can-run"
 
 
 # ---------------------------------------------------------------------------
