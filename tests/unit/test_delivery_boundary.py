@@ -456,7 +456,7 @@ def test_migration_backfills_existing_checkout_bindings(tmp_path):
         reason="The work was already bound before migration 162",
         db_path=legacy_db,
     )
-    assert bootstrap_database(legacy_db) == 162
+    assert bootstrap_database(legacy_db) >= 162
     with sqlite3.connect(legacy_db) as conn:
         assert (
             conn.execute(
@@ -498,7 +498,7 @@ def test_migration_162_replay_preserves_both_binding_artifacts(tmp_path):
     import sqlite3
 
     database = tmp_path / "replay.db"
-    assert bootstrap_database(database) == 162
+    assert bootstrap_database(database) >= 162
     conn = sqlite3.connect(database)
     try:
         conn.execute(
@@ -522,7 +522,7 @@ def test_migration_162_replay_preserves_both_binding_artifacts(tmp_path):
     finally:
         conn.close()
 
-    assert bootstrap_database(database) == 162
+    assert bootstrap_database(database) >= 162
     conn = sqlite3.connect(database)
     try:
         keys = {
