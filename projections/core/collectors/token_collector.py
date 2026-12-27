@@ -7,6 +7,7 @@ an explicit cost visibility/source that makes the amount reportable.
 import sqlite3
 from datetime import datetime, timedelta
 from typing import Any
+from projections.core.collectors.authority_sources import resolve_collector_paths, token_usage_sql
 from projections.core.sqlite_schema import source_status
 
 REPORTABLE_COST_VISIBILITIES = {
@@ -15,7 +16,6 @@ REPORTABLE_COST_VISIBILITIES = {
     "estimated",
     "allocated_subscription_cost",
 }
-from projections.core.collectors.authority_sources import resolve_collector_paths, token_usage_sql
 
 
 class TokenCollector:
