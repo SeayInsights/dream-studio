@@ -231,7 +231,7 @@ fn text_of(field: &'static str, v: &Value) -> Result<String> {
 }
 
 /// `repr()` of an ASCII-printable string, which is all a taxonomy holds.
-fn py_repr(s: &str) -> String {
+pub fn py_repr(s: &str) -> String {
     let quote = if s.contains('\'') && !s.contains('"') {
         '"'
     } else {
