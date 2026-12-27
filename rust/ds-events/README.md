@@ -16,8 +16,8 @@ back through both and compares the events.
 
 ```
 cargo test -p ds-events                          # from rust/
-ds-events write --db studio.db --event e.json
-ds-events query --db studio.db --type 'work_order.%' --limit 20
+ds-rs events write --db studio.db --event e.json
+ds-rs events query --db studio.db --type 'work_order.%' --limit 20
 ```
 
 ## routes.json is generated

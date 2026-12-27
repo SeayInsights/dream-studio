@@ -1,7 +1,14 @@
 [workspace]
 resolver = "2"
-members = ["ds-store", "ds-events", "ds-authority", "ds-spool", "ds-projections"]
+members = ["ds-store", "ds-events", "ds-authority", "ds-spool", "ds-projections", "ds-cli"]
 
 [workspace.package]
 edition = "2021"
 license = "MIT"
+
+# The shipped binary: whole-program optimisation and no symbols. CI builds it and runs the same
+# smoke test the debug build gets (`DS_CLI_BIN`).
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

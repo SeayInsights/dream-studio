@@ -9,9 +9,6 @@ publish = false
 name = "ds_events"
 path = "src/lib.rs"
 
-[[bin]]
-name = "ds-events"
-path = "src/main.rs"
 
 [dependencies]
 ds-store = { path = "../ds-store" }

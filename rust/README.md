@@ -14,14 +14,20 @@ test exists and can fail.
 | `ds-spool` | spool writer (atomic write, defaults, required payload keys), the claim/ingest state machine with its failure filing, stale-session cleanup | `spool/writer.py`, `spool/ingestor.py` (`ingest`, `_process_one`, `_write_to_raw_sqlite`, `_move_to_failed`, `_cleanup_stale_sessions`) | `ds-spool/tests/parity.rs` runs the same inbox through both into two databases (migrated and empty) and compares every file under the spool root, every failure reason, and the raw and dual-canonical rows; also a locked database, an unusable database, session cleanup, and the writer byte for byte |
 | `ds-authority` | work-order status vocabulary and transition table (with the refusal sentences), and the event-to-row replay of `business_work_orders` / `work_order_dependencies`, `business_milestones`, `business_tasks` (with project-key resolution), `business_projects`, `business_clients` and `business_design_briefs` | `core/work_orders/task_status.py`, `core/work_orders/models.py`, `core/projections/{work_order,milestone,task,project,client,design_brief}_projection.py`, `core/projects/attribution.py` | `ds-authority/tests/parity.rs` runs the same canonical events, on the same clock, through `WorkOrderProjection` and `apply_event_at` into two head-schema databases and compares every row by column and storage class plus each event's return value; every status pair is compared against `transition_refusal` |
 | `ds-projections` | the projection engine: cursor-based dispatch of canonical events to the six projections `ds-authority` implements (in `sync_tick` order), the retry queue with exponential backoff, the dead letter, and full rebuild | `core/projections/framework*.py` | `ds-projections/tests/parity.rs` runs a 15-step plan of event inserts, engine cycles and rebuilds through the Python `ProjectionEngine` and the port on a fixed clock per step, and compares each step's results plus every engine and projection table; the six declarations (types, tables, retry policy) are compared too |
+| `ds-cli` | one clap command line over the crates above: `db`, `events`, `spool`, `projections` (it replaces the three hand-parsed binaries the crates used to carry) | `ds` CLI surface, in part | `ds-cli/tests/smoke.rs` migrates a database, spools three events, ingests, projects (including a retry), queries, submits an invalid event, rebuilds and checks an error exit, with no Python; CI runs it against the stripped release build too |
 
 ## Use
 
 ```text
 cd rust
 cargo test                       # unit tests, plus parity when a Python >= 3.11 can import `core`
-cargo run -p ds-store -- migrate --db /tmp/studio.db --migrations ../core/event_store/migrations
-cargo run -p ds-store -- schema-dump --db /tmp/studio.db
+cargo run -p ds-cli -- db migrate --db /tmp/studio.db --migrations ../core/event_store/migrations
+cargo run -p ds-cli -- db schema-dump --db /tmp/studio.db
+cargo run -p ds-cli -- spool write --root /tmp/spool event.json
+cargo run -p ds-cli -- spool ingest --root /tmp/spool --db /tmp/studio.db
+cargo run -p ds-cli -- projections run --db /tmp/studio.db
+cargo run -p ds-cli -- events query --db /tmp/studio.db --type 'client.%'
+cargo build --release -p ds-cli  # lto, stripped: target/release/ds-rs
 ```
 
 `DS_PYTHON` selects the interpreter the parity test uses. Without one, the parity test
@@ -75,5 +81,5 @@ tested on the six built-in projections only, all of which read `business_canonic
 
 In order: the execution
 projection the ingestor runs, the DuckDB mirror and the token/cost aggregations, the session
-harvester, then the CLI surface. Each gets its own crate (or module) and its own parity test
+harvester, then the rest of the CLI surface (`work-order`, `project`, the close gates) and the PyO3 bindings. Each gets its own crate (or module) and its own parity test
 before the Python module it replaces is removed.

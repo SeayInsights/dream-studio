@@ -1,0 +1,22 @@
+[package]
+name = "ds-cli"
+version = "0.1.0"
+edition.workspace = true
+description = "One command-line front end for the Rust port: migrate a database, write and read events, run the spool, run the projections."
+publish = false
+
+[[bin]]
+name = "ds-rs"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive", "env"] }
+ds-events = { path = "../ds-events" }
+ds-projections = { path = "../ds-projections" }
+ds-spool = { path = "../ds-spool" }
+ds-store = { path = "../ds-store" }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+tempfile = "3"
