@@ -124,6 +124,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ds-projections"
+version = "0.1.0"
+dependencies = [
+ "ds-authority",
+ "ds-events",
+ "ds-store",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "ds-spool"
 version = "0.1.0"
 dependencies = [

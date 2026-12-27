@@ -130,7 +130,7 @@ pub fn utc_isoformat_now() -> String {
     isoformat(now.as_secs() as i64, now.subsec_micros())
 }
 
-pub(crate) fn isoformat(secs: i64, micros: u32) -> String {
+pub fn isoformat(secs: i64, micros: u32) -> String {
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);
     // Civil-from-days (Howard Hinnant), proleptic Gregorian.
