@@ -1,7 +1,7 @@
 # Verified Legacy Purge Policy
 
 Dream Studio may remove duplicate legacy rows only after migration proof,
-reference checks, backup verification, and dashboard/API validation.
+reference checks, backup verification, and API validation.
 
 ## Classifications
 
@@ -19,7 +19,7 @@ Before purging rows:
 
 1. create and verify a fresh backup;
 2. prove the target current-authority table contains the migrated data;
-3. prove active dashboard/API/read models read the current table;
+3. prove active API/read models read the current table;
 4. run reference checks for the old table/path;
 5. validate summaries and detail rows after purge;
 6. record exact criteria and row counts.

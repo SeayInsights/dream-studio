@@ -2,7 +2,7 @@
 
 Phase: 7D - Adapter Contract
 
-Dream Studio is a local-first, AI-agnostic, federated operational intelligence platform for AI-assisted work. The adapter contract lets Claude, ChatGPT, Codex, Cursor, MCP tools, local models, GitHub operations, and future tools participate without making any vendor, tool runtime, dashboard, telemetry stream, or cloud surface canonical.
+Dream Studio is a local-first, AI-agnostic, federated operational intelligence platform for AI-assisted work. The adapter contract lets Claude, ChatGPT, Codex, Cursor, MCP tools, local models, GitHub operations, and future tools participate without making any vendor, tool runtime, telemetry stream, or cloud surface canonical.
 
 ## Authority Principles
 
@@ -37,11 +37,11 @@ Adapters must:
 
 Adapters must not:
 
-- Own canonical event, operational state, projection authority, or dashboard truth.
+- Own canonical event, operational state, or projection authority.
 - Insert, update, or delete canonical runtime tables directly.
 - Open the Dream Studio state database from `interfaces/adapters`.
 - Require a vendor SDK in core import paths.
-- Make a dashboard, telemetry stream, cloud service, MCP server, model, or company deployment authoritative.
+- Make a telemetry stream, cloud service, MCP server, model, or company deployment authoritative.
 - Rewrite canonical event root fields without a versioned event contract.
 - Promote telemetry, provider billing data, tool output, or model confidence into execution, decision, governance, or memory state without the owning core module making the transition.
 - Recreate `hooks/lib`.
@@ -111,7 +111,7 @@ The persisted canonical event contract remains stricter than adapter DTOs. Adapt
 
 Operational state transitions remain owned by the state contract. An adapter may recommend, normalize, or report evidence, but workflow, execution, decision, governance, telemetry, and memory ownership stays with the modules listed in `docs/contracts/state-contract.md`.
 
-Projection and dashboard surfaces consume adapter metadata as derived or diagnostic data. They must not use adapter health, model status, or provider telemetry as canonical state.
+Projection surfaces consume adapter metadata as derived or diagnostic data. They must not use adapter health, model status, or provider telemetry as canonical state.
 
 ## Existing Exceptions And Risks
 
@@ -123,7 +123,7 @@ Projection and dashboard surfaces consume adapter metadata as derived or diagnos
 
 ## Replay, Export, And Health Expectations
 
-- Replay must not require a provider, model, SDK, dashboard, or adapter process.
+- Replay must not require a provider, model, SDK, or adapter process.
 - Exported adapter metadata must be labeled as evidence or diagnostic context.
 - Adapter health reports may explain degraded capability, missing local tools, or unavailable provider credentials. Health reports do not block canonical replay unless a caller explicitly chooses that adapter for execution.
 - Imports of exported adapter metadata must not promote provider state to canonical state without a future import contract.

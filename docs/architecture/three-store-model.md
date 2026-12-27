@@ -29,7 +29,7 @@ Dream Studio's data architecture is organized into three distinct stores with ex
 │                                                                              │
 │  Role: single source of truth for all events                                 │
 │  Written by: ingestor (dual-canonical write path, primary since WO-M)       │
-│  Read by: projections, queries, CLI, dashboard API                           │
+│  Read by: projections, queries, CLI                                         │
 │  Retention: permanent (no TTL; rows are not deleted)                         │
 └────────────────────────────────┬────────────────────────────────────────────┘
                                  │ projections read + compute
@@ -42,7 +42,7 @@ Dream Studio's data architecture is organized into three distinct stores with ex
 │                                                                              │
 │  Role: operational state, project tracking, computed metrics                 │
 │  Written by: DS CLI commands, work order lifecycle, event projections        │
-│  Read by: dashboard API, projections, skills, hooks                          │
+│  Read by: projections, skills, hooks                                         │
 │  Retention: permanent operational record                                     │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -58,7 +58,6 @@ Dream Studio's data architecture is organized into three distinct stores with ex
 | Ingestor | Spool (read) | ✓ | Reads and consumes spool files |
 | Ingestor | Store 2 (write) | ✓ | Only the ingestor writes authority tables |
 | Ingestor | Store 3 (write) | ✗ | No direct writes from ingestor |
-| Dashboard API | Store 2/3 (read) | ✓ | Read-only via projection queries |
 | CLI commands | Store 3 (write) | ✓ | DS CLI is the designated writer for business state |
 | CLI commands | Store 2 (read) | ✓ | Read for token attribution, event queries |
 | Hooks | Store 2/3 (read) | ✓ | Read-only intelligence |
@@ -88,9 +87,6 @@ business_canonical_events row inserted
     │
     ▼
 canonical_events compat view reflects row immediately
-    │
-    ▼
-Dashboard API reads /api/v1/skills/activity → queries canonical_events
 ```
 
 ---

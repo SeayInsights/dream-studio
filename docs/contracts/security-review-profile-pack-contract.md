@@ -4,7 +4,7 @@
 
 The Security Review Profile Pack is a documentation and profile-data contract for planning security review work. It defines taxonomy, scan-definition shape, evidence requirements, severity, finding records, remediation handoff placement, report shape, and release-gate decisions.
 
-The pack is not generic Work Order core. It is not a scan runner, profile registry, dashboard, database integration, event ledger, cloud service, enterprise system, or plugin ecosystem.
+The pack is not generic Work Order core. It is not a scan runner, profile registry, database integration, event ledger, cloud service, enterprise system, or plugin ecosystem.
 
 ## Authority Boundary
 
@@ -304,7 +304,6 @@ This contract does not authorize:
 - database storage or event ledger writes;
 - schema migrations;
 - Docker expansion;
-- dashboard projection integration;
 - TORII, cloud, org, global, or enterprise integration;
 - dependency changes;
 - security remediation.

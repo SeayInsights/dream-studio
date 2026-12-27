@@ -11,9 +11,9 @@ Dream Studio enterprise, organization, and ML capabilities are optional derived 
 3. Enterprise code must not read `~/.dream-studio/state/studio.db` or backup files by default.
 4. Enterprise code may consume only explicit operator-selected inputs or redacted/aggregate projection packages.
 5. Enterprise model artifacts are derived enterprise-local artifacts.
-6. Organization graphs, reports, dashboards, and recommendations are derived aggregate projections.
+6. Organization graphs, reports, and recommendations are derived aggregate projections.
 7. Enterprise tests are not normal main validation until imports, state isolation, and identifiers are contracted.
-8. Enterprise, Docker, dashboards, telemetry, adapters, and org analytics are not canonical authority.
+8. Enterprise, Docker, telemetry, adapters, and org analytics are not canonical authority.
 
 ## Allowed Enterprise Inputs
 

@@ -8,7 +8,7 @@ A Work Result records what happened after a Work Order was observed, rendered, m
 
 1. Work Results are evidence, not canonical runtime state.
 2. Work Results do not write the native runtime DB by default.
-3. Work Results do not become workflow, orchestration, decision, memory, dashboard, adapter, telemetry, research, enterprise, Docker, cloud, or org/global authority.
+3. Work Results do not become workflow, orchestration, decision, memory, adapter, telemetry, research, enterprise, Docker, cloud, or org/global authority.
 4. Raw outputs are local/private by default unless explicitly classified.
 
 ## Required Fields

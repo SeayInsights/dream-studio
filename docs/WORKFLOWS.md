@@ -9,7 +9,6 @@ Dream Studio workflows coordinate local AI operations through route decisions, W
 | Goal to milestone | Interpret a goal, choose the next stage-gate-valid milestone, and produce bounded Work Orders |
 | Work Order execution | Execute approved source, validation, research, or evidence steps with file scope and rollback guidance |
 | Release gate | Verify CI/CD profile, local heavy parity validation, branch/PR state, lightweight GitHub PR smoke, blockers, and merge policy |
-| Dashboard attention | Surface approvals, warnings, blockers, prompt-required items, and route state |
 | Shared intelligence | Generate context packets, normalize adapter results, capture learning events, and harden components |
 | Backup/cutover | Rehearse and perform local installed-state changes only under explicit approval |
 

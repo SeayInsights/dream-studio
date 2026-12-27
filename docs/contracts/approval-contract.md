@@ -10,7 +10,7 @@ Approvals are human/operator decisions that control whether a Work Order may mov
 2. Phase 16 approval records are file-backed only.
 3. Approval event names are future-compatible local record names, not real-runtime-DB event writes.
 4. No mutation is allowed without explicit approval.
-5. Approval records do not grant dashboards, telemetry, adapters, research, enterprise analytics, Docker, cloud, or org/global layers canonical authority.
+5. Approval records do not grant telemetry, adapters, research, enterprise analytics, Docker, cloud, or org/global layers canonical authority.
 
 ## Approval Modes
 
@@ -92,7 +92,7 @@ Approved mutation compliance may pass only when explicit changed-file evidence s
 
 ## Non-Delegable Decisions
 
-The following cannot be delegated to an AI tool, dashboard, adapter, telemetry stream, Docker container, enterprise process, or research recommendation:
+The following cannot be delegated to an AI tool, adapter, telemetry stream, Docker container, enterprise process, or research recommendation:
 
 - approval to mutate a target repository;
 - approval to run migrations;

@@ -86,13 +86,13 @@ The release gate blocks:
 - new flake8 findings that are not in the committed baseline;
 - increased counts for a baseline finding identity;
 - Black formatting drift;
-- Contract Atlas documentation drift when meaningful source, schema, dashboard, workflow, hook, adapter, or release-gate changes do not refresh the required impacted contracts/docs;
+- Contract Atlas documentation drift when meaningful source, schema, workflow, hook, adapter, or release-gate changes do not refresh the required impacted contracts/docs;
 - Contract Atlas lifecycle drift when private refresh, sanitized public export,
-  maturity ledger, docs/PRD/README impact detection, dashboard/API freshness,
+  maturity ledger, docs/PRD/README impact detection, API freshness,
   or public-export leakage checks fail;
 - failing tests;
 - dependency audit failures;
-- correctness, security, route, dashboard, SQLite, live-state, or release-policy failures.
+- correctness, security, route, SQLite, live-state, or release-policy failures.
 
 The release gate does not block:
 
@@ -181,11 +181,6 @@ operations policy, and the docs index together so the release gate, human docs
 surface, lifecycle manifest, sanitized export boundary, and derived atlas view
 describe the same freshness boundary.
 
-Installed dashboard command changes are part of this drift boundary when they
-change public command behavior. The release gate expects the command help,
-Contract Atlas surface, installed runtime docs, troubleshooting guidance, and
-dashboard validation evidence to move together.
-
 Installed runtime and productization changes are release-gate relevant. If code
 changes affect `core/installed_runtime.py`, `core/installed_productization.py`,
 module profile selection, repo-owned launchers such as `ds.cmd` or `ds.ps1`,
@@ -197,8 +192,8 @@ required by the drift report.
 Analytics-only ingestion changes are release-gate relevant. If code changes
 affect `core.analytics_ingestion`, `ds analytics-ingest`, analytics-only module
 profile declarations, shared-intelligence analytics-only routes, or the
-dashboard/API surfaces that consume imported analytics records, the same change
-set must refresh Contract Atlas, dashboard mapping, installed runtime,
+API surfaces that consume imported analytics records, the same change
+set must refresh Contract Atlas, installed runtime,
 productization, troubleshooting, and independent configuration docs required by
 the drift report. Tests should prove dry-run behavior, explicit write
 authorization, idempotent current-authority imports, and honest empty states.
@@ -221,7 +216,7 @@ Secure production readiness changes are release-gate relevant too. If code,
 SQLite migrations, shared-intelligence routes, project detail views, release
 readiness, workflow templates, or Contract Atlas sections affect production
 readiness controls or scorecards, the same change set must refresh the
-production readiness contract, dashboard mapping, product-readiness operations
+production readiness contract, product-readiness operations
 doc, and any schema/workflow docs required by the drift report.
 
 Expert workflow changes are release-gate relevant. If code changes affect
@@ -229,7 +224,7 @@ Expert workflow changes are release-gate relevant. If code changes affect
 workflow routes, skill/workflow overlap decisions, or scoring rubrics, the same
 change set must refresh the
 expert workflow operations doc, Contract Atlas doc, docs index, and any
-dashboard/readiness docs required by the drift report. Tests should prove the
+readiness docs required by the drift report. Tests should prove the
 overlap matrix exists, existing skills are mapped instead of duplicated, and
 scoring remains evidence-backed.
 
@@ -237,7 +232,7 @@ Task attribution changes are release-gate relevant. If code changes affect
 `task_attribution_records`, `core.shared_intelligence.task_attribution`,
 adapter usage outcome rollups, Project Details recent work, Work Order
 attribution drilldowns, or Capability Center outcome counts, the same change
-set must refresh database/migration docs, Contract Atlas, dashboard mapping,
+set must refresh database/migration docs, Contract Atlas,
 and the task attribution operations doc. Tests should prove unknown
 model/provider values remain explicit, unavailable files/commands are not
 invented, outcomes and rework are visible, and no fake token or cost precision
@@ -290,9 +285,9 @@ must not exclude active source directories, tests, public docs, templates, or
 generated adapter projections that are intentionally tracked.
 
 AI usage accounting changes are release-gate relevant. If code changes affect
-token/model cost display, adapter billing modes, telemetry collectors, or
-dashboard token analytics, the same change set must keep formatter output clean,
-avoid new lint findings, and refresh the database, dashboard, Contract Atlas,
+token/model cost display, adapter billing modes, or telemetry collectors,
+the same change set must keep formatter output clean,
+avoid new lint findings, and refresh the database, Contract Atlas,
 installed runtime, and readiness docs required by the drift report. Regression
 tests should block hard-coded token-to-dollar pricing from returning to live
 operator surfaces.
@@ -320,7 +315,7 @@ Capability Center, scoped-agent, and GitHub repo intake changes are
 release-gate relevant. If code changes affect
 capability/evaluation read models, agent context scoping, or external GitHub
 repo adoption policy, the same change set must refresh database docs, Contract
-Atlas docs, dashboard mapping, publication boundary docs, and the docs index.
+Atlas docs, publication boundary docs, and the docs index.
 Tests should prove private career data is excluded from public exports, agents
 do not receive forbidden context by default, and repo intake does not copy code
 or add dependencies without approval.
@@ -335,7 +330,7 @@ The platform-hardening sequence adds a skill/workflow evaluation harness and ins
 ## PRD Lifecycle Refresh
 
 PRD lifecycle source or route changes are release-gate relevant when they add
-schema, dashboard routes, context-packet fields, or Contract Atlas sections.
+schema, routes, context-packet fields, or Contract Atlas sections.
 They must keep Black and lint-baseline checks clean, refresh the PRD lifecycle
 docs, and prove docs drift without weakening unrelated release-gate checks.
 

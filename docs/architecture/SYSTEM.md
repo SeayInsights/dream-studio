@@ -38,7 +38,6 @@ Dream Studio is an **event-sourced system** with clear separation of concerns:
 ┌─────────────────────────────────────────────────────────────┐
 │ PROJECTIONS (Read Models)                                   │
 │ - PRD (event-sourced PRD reconstruction)                    │
-│ - Dashboards (SQL views, aggregations)                      │
 │ - Analytics (metrics, insights)                             │
 │ - Timeline (chronological event views)                      │
 └─────────────────────────────────────────────────────────────┘
@@ -49,7 +48,6 @@ Dream Studio is an **event-sourced system** with clear separation of concerns:
 │ INTERFACES (External Interaction)                           │
 │ - CLI (command-line interface)                              │
 │ - API (FastAPI REST endpoints)                              │
-│ - Web (future dashboard UI)                                 │
 │ - Webhooks (event subscriptions)                            │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -102,14 +100,12 @@ dream-studio/
 │
 ├── projections/                # Read models (event consumers)
 │   ├── prd/                    # Event-sourced PRD reconstruction
-│   ├── dashboards/             # SQL views, aggregations
 │   ├── analytics/              # Metrics, insights
 │   └── timeline/               # Chronological event views
 │
 ├── interfaces/                 # External interaction layer
 │   ├── cli/                    # Command-line interface
 │   ├── api/                    # FastAPI REST endpoints
-│   ├── web/                    # Dashboard UI (future)
 │   └── webhooks/               # Event subscriptions
 │
 ├── runtime/                    # Environment-specific configs
@@ -186,10 +182,6 @@ dream-studio/
 - Technical vs Business projections
 - Snapshot caching (non-authoritative)
 
-### **projections/dashboards/**
-- SQL views (aggregations, summaries)
-- Pre-computed metrics
-
 ### **projections/analytics/**
 - Token usage rollups
 - Execution analytics
@@ -209,11 +201,7 @@ dream-studio/
 ### **interfaces/api/**
 - FastAPI REST endpoints
 - Event query API
-- Projection API (PRD, dashboards)
-
-### **interfaces/web/**
-- Dashboard UI (future)
-- Visualization layer
+- Projection API (PRD)
 
 ### **interfaces/webhooks/**
 - Event subscriptions

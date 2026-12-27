@@ -5,7 +5,7 @@
 Dream Studio persists operator-local state in **three physically separate stores**,
 each with a single, non-overlapping responsibility. The split exists so that the
 *authority* (what is true) is never conflated with *derived analytics* (what is
-computed) or *documentation artifacts* (what is written). Dashboards and reports are
+computed) or *documentation artifacts* (what is written). Reports are
 projections of the authority; they are never the source of truth.
 
 ```
@@ -71,7 +71,7 @@ that wrote docs without registering them.
    events and updates the read models: the `business_*` entity tables (via `sync_tick()`)
    and, separately, the DuckDB derived views. `projection_state` tracks progress;
    failures land in `projection_retry_queue` / `projection_dead_letter`.
-4. **Read** — dashboards, the CLI, and reports read projections. They are **derived
+4. **Read** — the CLI and reports read projections. They are **derived
    surfaces**, never authority.
 
 ## Store-placement (table-vetting) rubric
@@ -96,6 +96,6 @@ existing family) belongs in **none** of them — it is dropped and tombstoned
 
 - The ingestor is the only writer of canonical events.
 - `business_*` authority never lives in DuckDB; DuckDB is derived and rebuildable.
-- Read models and dashboards are projections; correcting data means correcting the
+- Read models are projections; correcting data means correcting the
   authority + re-projecting, never editing a read model in place.
 - Token cost is derived from `ai_canonical_events` payloads, not stored as ground truth.
