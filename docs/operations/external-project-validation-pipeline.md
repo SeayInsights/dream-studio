@@ -8,7 +8,7 @@ Lifecycle status: runtime_validated
 
 Dream Studio can track external projects, but external targets are paused by
 default. The pipeline is reusable and target-scoped: it plans intake,
-validation, evidence, dashboard visibility, and commit boundaries without
+validation, evidence, and commit boundaries without
 opening, scanning, mutating, staging, committing, pushing, or deploying a target
 repo.
 
@@ -65,13 +65,6 @@ Dream Studio runtime state and sanitized summaries. It must not include raw
 target paths, local runtime paths, private route decisions, or target-specific
 evidence unless the current operator decision approves that exact disclosure.
 
-## Dashboard Behavior
-
-All Projects and Project Details may show a derived external target card with
-paused status, dirty-state evidence, validation profile, risks, approval
-requirements, and next action. The dashboard remains derived. It does not become
-authority for resume, mutation, commit, push, or deploy approval.
-
 ## Validation
 
 Static validation checks that:
@@ -81,7 +74,6 @@ Static validation checks that:
 - mutation, cleanup, push, and deploy are forbidden in the plan
 - private target artifacts are excluded from target Git tracking
 - Work Order evidence includes a target repo mutation evaluation
-- dashboard cards are derived and non-authoritative
 
 <!-- Last reviewed 2026-05-20 — public sanitized Contract Atlas export refresh hardened against POSIX absolute paths in core/shared_intelligence/contract_atlas.py; no policy change required here. -->
 

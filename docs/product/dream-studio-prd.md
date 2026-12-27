@@ -7,7 +7,7 @@ Last updated: 2026-05-15
 
 Dream Studio is a local-first AI orchestration and operational intelligence platform for high-trust, goal-oriented agentic work.
 
-It is not primarily an adapter, prompt library, handoff generator, dashboard, task tracker, or single-project automation script. Claude Code is one adapter surface. Dream Studio's source of truth is its own local authority model: PRD, stage gates, Work Orders, SQLite state, evidence refs, validation results, route decisions, and operator approvals.
+It is not primarily an adapter, prompt library, handoff generator, task tracker, or single-project automation script. Claude Code is one adapter surface. Dream Studio's source of truth is its own local authority model: PRD, stage gates, Work Orders, SQLite state, evidence refs, validation results, route decisions, and operator approvals.
 
 ## Primary User
 
@@ -30,7 +30,7 @@ Agentic work becomes fragile when progress depends on prompt chaining, hidden ch
 
 - Route work through PRD-defined milestones and Work Orders.
 - Keep SQLite and structured state as operational authority where safe.
-- Treat files, reports, handoffs, and dashboards as evidence or rendered views unless explicitly promoted.
+- Treat files, reports, and handoffs as evidence or rendered views unless explicitly promoted.
 - Emit telemetry for decisions, hooks, tools, skills, tokens, validations, security findings, workflows, research, outcomes, and operator decisions.
 - Track secure production readiness separately from project health so projects can move toward real users with evidence-backed security, API, database, caching, accessibility, observability, performance, dependency, privacy, code-quality, rollback, and release controls.
 - Generate shared context packets so Claude Code, Codex, Cursor, Copilot, ChatGPT, MCP tools, shell tools, local models, and future adapters can resume from Dream Studio authority.
@@ -51,11 +51,11 @@ Agentic work becomes fragile when progress depends on prompt chaining, hidden ch
   read-only intake, scoped approval for mutation, validation and commit policy
   before commit, and separate approval before push or deploy.
 - Keep Docker optional and non-authoritative through profile contracts for
-  scanner, sandbox, worker, ingestion, and dashboard/API use without making
+  scanner, sandbox, worker, and ingestion use without making
   containers required for local-first operation.
 - Run long-run multisession validation before closeout decisions so route-first
-  behavior, docs drift, security/readiness gates, adapter honesty, dashboard
-  derived views, profile independence, and live SQLite hash guards do not
+  behavior, docs drift, security/readiness gates, adapter honesty,
+  profile independence, and live SQLite hash guards do not
   regress.
 - Keep private operator state, raw telemetry, local backups, Work Orders, handoffs, cutover records, and audit evidence out of the public repo by default.
 
@@ -63,7 +63,6 @@ Agentic work becomes fragile when progress depends on prompt chaining, hidden ch
 
 - No fully autonomous black-box worker with no human approval gates.
 - No cloud-first or SaaS-first authority model.
-- No dashboard-as-primary-truth.
 - No model-provider lock-in.
 - No prompt-chain engine.
 - No secret or sensitive-data harvesting.
@@ -78,7 +77,7 @@ Agentic work becomes fragile when progress depends on prompt chaining, hidden ch
 4. Work Orders execute bounded slices inside a milestone.
 5. SQLite records operational state, route decisions, telemetry, learning events, adapters, evidence summaries, release gates, PRD versions, project intake, change orders, milestone/Work Order authority, route reconciliation, and shared-intelligence records where safe.
 6. Files remain public source, docs, examples, templates, rendered reports, or local evidence exports depending on their classification.
-7. Dashboards and APIs are derived views, never routing authority.
+7. APIs are derived views, never routing authority.
 
 ## Core Capabilities
 
@@ -104,11 +103,11 @@ vs actual progress and accepted or unresolved deviations.
 
 ### SQLite Authority
 
-SQLite stores structured authority for telemetry, PRD versions, Work Orders, route decisions, artifacts, release gates, adapter outputs, learning records, shared context packets, and dashboard read models. Schema changes must be additive and migration-backed unless a separate approval explicitly allows otherwise.
+SQLite stores structured authority for telemetry, PRD versions, Work Orders, route decisions, artifacts, release gates, adapter outputs, learning records, shared context packets, and read models. Schema changes must be additive and migration-backed unless a separate approval explicitly allows otherwise.
 
 ### Telemetry Spine
 
-Dream Studio records events and facts for route decisions, hooks, tools, skills, token usage, validation results, security findings, workflows, research, decisions, attention items, and outcomes. Read models aggregate this into dashboard-consumable derived views.
+Dream Studio records events and facts for route decisions, hooks, tools, skills, token usage, validation results, security findings, workflows, research, decisions, attention items, and outcomes. Read models aggregate this into derived views.
 
 ### Secure Production Readiness
 
@@ -136,27 +135,27 @@ Normal use should not require manually opening the source repo.
 External targets are reusable but paused by default. The pipeline can plan
 read-only intake, PRD/status detection, stack/dependency discovery,
 security/readiness classification, validation profile selection, Work Order
-generation, commit policy, and dashboard visibility without inspecting or
+generation, and commit policy without inspecting or
 mutating target repos. Any real external access requires current target
 selection and scope.
 
 ### Optional Docker Boundary
 
-Docker can provide optional scanner, sandbox, worker, ingestion, or dashboard/API
+Docker can provide optional scanner, sandbox, worker, or ingestion
 runtime isolation. It must not become canonical authority, create a competing
 SQLite database, mount host state by default, or block core local-first
 operation when unavailable.
 
 ### Learning And Hardening
 
-Dream Studio captures learning events for skill gaps, workarounds, failed assumptions, validation failures, route mistakes, and successful hardening. Lessons can become rules, skill updates, workflow updates, adapter policies, dashboard attention items, or operator approval items through a promotion policy.
+Dream Studio captures learning events for skill gaps, workarounds, failed assumptions, validation failures, route mistakes, and successful hardening. Lessons can become rules, skill updates, workflow updates, adapter policies, or operator approval items through a promotion policy.
 
 ### Expert Workflow System
 
 Dream Studio maps existing skills and workflows into reusable expert workflow
 contracts. The system strengthens existing owners instead of creating duplicate
 skills, records an overlap decision matrix, requires evidence-backed scoring,
-and routes structured outputs into Work Orders, dashboard attention, Project
+and routes structured outputs into Work Orders, Project
 Details, project health/readiness, release readiness,
 and private portfolio/career surfaces where relevant.
 
@@ -177,7 +176,7 @@ unless the operator explicitly approves a redacted artifact.
 
 Capability Center makes skills, workflows, scoped agents, controls,
 evaluations, and hardening candidates visible and measurable through derived
-dashboard/API read models. Agents are scoped workers, not authority, and must
+API read models. Agents are scoped workers, not authority, and must
 receive only task-required context.
 
 ### GitHub Repo Intake
@@ -216,7 +215,6 @@ Dream Studio is operating correctly when an operator can provide a goal and Drea
 - perform bounded source changes;
 - validate with temp or injected runtime state where writes are needed;
 - record structured evidence and telemetry;
-- update dashboard-derived views;
 - explain route decisions;
 - stop at human approval boundaries;
 - resume through another adapter using Dream Studio state rather than prior chat memory;

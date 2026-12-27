@@ -13,7 +13,6 @@ flowchart LR
     SQLite["SQLite authority"]
     Evidence["Evidence exports"]
     API["Telemetry API"]
-    Dashboard["Dashboard attention"]
 
     Operator --> Product
     Product --> Router
@@ -24,8 +23,7 @@ flowchart LR
     Runtime --> SQLite
     SQLite --> API
     SQLite --> Evidence
-    API --> Dashboard
-    Dashboard --> Operator
+    API --> Operator
 ```
 
 ## Authority Layers
@@ -36,7 +34,7 @@ flowchart LR
 | Work Orders | Bounded execution scope, validation, evidence, rollback, route behavior |
 | SQLite | Structured operational authority and telemetry where safe |
 | Files | Public source/docs/templates or local evidence exports depending on classification |
-| Dashboard/API | Derived views for review and attention, not primary authority |
+| API | Derived views for review and attention, not primary authority |
 | Adapters | Claude Code, Codex, Cursor, Copilot, ChatGPT, MCP, shell, local model, and future surfaces |
 
 ## Source And Runtime Boundary
@@ -64,9 +62,9 @@ The public repo must not commit local SQLite DB files, backups, Work Orders, raw
 
 Dream Studio can project instructions into adapter-specific surfaces, including Claude Code configuration. These projections are thin interfaces over Dream Studio authority. They do not replace the PRD, Work Orders, SQLite state, evidence refs, or route model.
 
-## Telemetry And Dashboard
+## Telemetry
 
-Telemetry flows from controlled events into SQLite, read models, FastAPI routes, and dashboard sections. Dashboard responses must identify themselves as derived views and avoid routing authority:
+Telemetry flows from controlled events into SQLite, read models, and FastAPI routes. Read-model responses must identify themselves as derived views and avoid routing authority:
 
 - `derived_view: true`
 - `primary_authority: false`

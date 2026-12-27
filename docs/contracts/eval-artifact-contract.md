@@ -10,7 +10,7 @@ Eval artifacts are file-backed evidence records that judge whether a Work Order,
 2. Phase 16 eval artifacts are file-backed only.
 3. Eval artifacts do not write real-runtime-DB events by default.
 4. Eval artifacts do not create schema migrations or DB tables.
-5. Eval artifacts do not grant dashboards, telemetry, adapters, research, enterprise analytics, Docker, cloud, or org/global authority.
+5. Eval artifacts do not grant telemetry, adapters, research, enterprise analytics, Docker, cloud, or org/global authority.
 
 ## Required Fields
 

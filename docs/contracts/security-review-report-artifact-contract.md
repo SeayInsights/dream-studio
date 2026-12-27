@@ -2,9 +2,9 @@
 
 ## Purpose
 
-This contract defines file-backed Security Review report, finding, evidence, accepted-risk, release-gate, and next Work Order recommendation artifact shapes. The shapes are intended for future Work Orders, reports, and dashboard projections without making a dashboard or scan catalog authoritative.
+This contract defines file-backed Security Review report, finding, evidence, accepted-risk, release-gate, and next Work Order recommendation artifact shapes. The shapes are intended for future Work Orders and reports without making a scan catalog authoritative.
 
-This contract is documentation/data only. It does not run scans, inspect target repositories, mutate target repositories, add runtime execution code, add CLI commands, create a profile registry, write database/event ledgers, add schema migrations, expand Docker, implement dashboards, add TORII/cloud/org/global/enterprise integration, modify dependencies, or change lockfiles.
+This contract is documentation/data only. It does not run scans, inspect target repositories, mutate target repositories, add runtime execution code, add CLI commands, create a profile registry, write database/event ledgers, add schema migrations, expand Docker, add TORII/cloud/org/global/enterprise integration, modify dependencies, or change lockfiles.
 
 ## Artifact Roles
 
@@ -165,12 +165,6 @@ Required fields:
 | `requires_operator_decision` | yes | Boolean. |
 | `handoff_packet_ref` | optional | Ready-to-copy Handoff Packet path only if generated and valid. |
 
-## Dashboard Boundary
-
-Future dashboards may project these artifacts but must not become authority. Dashboards may show security posture, taxonomy coverage, scan summary, findings, evidence, release-gate decisions, accepted risks, and next Work Orders.
-
-Dashboards must not run scans, approve risk, mutate repositories, stage files, commit files, push, write target artifacts, bypass Work Order reports, bypass operator decisions, or replace Handoff Packets.
-
 ## Non-Execution Rules
 
 - Report artifacts are evidence and planning data, not execution commands.
@@ -183,7 +177,7 @@ Dashboards must not run scans, approve risk, mutate repositories, stage files, c
 
 Security Review reports that recommend remediation planning must not rely on abbreviated ready-to-copy prompts. When a report has `release_gate_decision: REMEDIATE_BEFORE_RELEASE`, finding records, evidence records, and a remediation-planning `next_work_order_recommendation`, the generated Handoff Packet must include all Handoff Packet Contract fields plus security preservation context:
 
-- SecurityReviewReport, ReleaseGateSummary, finding, evidence, dashboard projection, and source report artifact refs;
+- SecurityReviewReport, ReleaseGateSummary, finding, evidence, and source report artifact refs;
 - release-gate decision and release-gate decision rules;
 - all finding IDs or short finding references;
 - target path, target branch, target HEAD, and known dirty/untracked constraints from file-backed evidence;
@@ -203,5 +197,4 @@ Static checks for this contract should verify:
 - required report/finding/evidence/accepted-risk/release-gate fields are present;
 - release-gate decision values are explicit;
 - sample artifacts remain non-executing and not target-specific;
-- dashboard projection language is non-authoritative;
-- no target repo, scan execution, runtime, CLI, profile registry, DB/event/schema/Docker/dashboard/TORII/cloud/org/global/enterprise, dependency, or lockfile authority is introduced.
+- no target repo, scan execution, runtime, CLI, profile registry, DB/event/schema/Docker/TORII/cloud/org/global/enterprise, dependency, or lockfile authority is introduced.

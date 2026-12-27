@@ -2,7 +2,7 @@
 
 Phase: 7A - Canonical Event Contract
 
-Dream Studio is a local-first, AI-agnostic, federated operational intelligence platform for AI-assisted work. The canonical event contract protects that identity by keeping local runtime events authoritative and by treating dashboards, telemetry, adapters, and future cloud layers as consumers or emitters through explicit contracts only.
+Dream Studio is a local-first, AI-agnostic, federated operational intelligence platform for AI-assisted work. The canonical event contract protects that identity by keeping local runtime events authoritative and by treating telemetry, adapters, and future cloud layers as consumers or emitters through explicit contracts only.
 
 ## Authority
 
@@ -25,7 +25,7 @@ Current reader path:
 - `EventStore.query_events(...)`
 - projection consumers that read local canonical or legacy state and produce derived views.
 
-Dashboards, API routes, telemetry views, memory indexes, adapter outputs, and future cloud or org/global layers do not own event truth.
+API routes, telemetry views, memory indexes, adapter outputs, and future cloud or org/global layers do not own event truth.
 
 ## Event Envelope
 
@@ -41,7 +41,7 @@ The Phase 7A logical event envelope contains these semantic slots:
 | subject/resource | Payload fields and trace identifiers | Names the resource acted on. Future root promotion requires a versioned schema change. |
 | `timestamp` | Root field | ISO-8601 UTC timestamp. The serialized UTC form may use `Z`. |
 | correlation/session/workflow IDs | `trace` object | At least one trace ID is required. Trace is for correlation, not authorization. |
-| `payload` | Root field | Event-specific JSON body. Payload content must be replayable without requiring dashboard, adapter, or telemetry ownership. |
+| `payload` | Root field | Event-specific JSON body. Payload content must be replayable without requiring adapter or telemetry ownership. |
 | privacy/export classification | Payload or export metadata in v1 | Default classification is local runtime detail unless an export path explicitly classifies it. Root promotion requires a versioned schema change. |
 
 The persisted v1 root fields are intentionally stricter than the logical envelope:
@@ -62,7 +62,7 @@ The persisted v1 root fields are intentionally stricter than the logical envelop
 
 ## Replay Expectations
 
-Replay must read immutable canonical events in timestamp order with a deterministic tie-breaker on `event_id` when needed. Replay may rebuild projections, workflow views, memory indexes, graph links, or audit summaries. Replay must not require dashboards, API routes, telemetry streams, adapters, model providers, or cloud services to act as source of truth.
+Replay must read immutable canonical events in timestamp order with a deterministic tie-breaker on `event_id` when needed. Replay may rebuild projections, workflow views, memory indexes, graph links, or audit summaries. Replay must not require API routes, telemetry streams, adapters, model providers, or cloud services to act as source of truth.
 
 Validation failures are diagnostic evidence. They may be audited and counted, but the rejected attempted event is not a canonical event.
 
@@ -85,7 +85,7 @@ Exported projections are snapshots derived from local canonical state. They must
 
 These are not canonical events by themselves:
 
-- Dashboard cards, charts, counters, and API response rows.
+- Counters and API response rows.
 - Raw telemetry counters, spans, logs, or metrics that have not passed the event validator.
 - Adapter return objects before normalization and validation.
 - Memory search index rows.
@@ -98,7 +98,7 @@ These are not canonical events by themselves:
 
 1. Core owns validation and persistence for canonical events.
 2. Adapters may normalize and emit through explicit interfaces; they must not directly own the event store.
-3. Projections and dashboards read local state and may derive views; they must not mutate canonical event truth.
+3. Projections read local state and may derive views; they must not mutate canonical event truth.
 4. Telemetry may observe runtime behavior; it must not replace orchestration or event authority.
 5. Future cloud/org/global layers may aggregate selected projections only. They must not become canonical architecture authority.
 6. Phase 7A does not require schema churn. Any schema change discovered during contract testing must stop Phase 7A and become a targeted follow-up.

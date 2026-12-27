@@ -83,9 +83,9 @@ File-backed artifacts remain critical for audit, recovery, import/export, and
 operator review. They must reference structured authority and evidence refs
 instead of replacing them.
 
-## Projection And Dashboard Subsystem
+## Projection Subsystem
 
-Dashboard and projection surfaces consume structured state, artifact indexes,
+Projection surfaces consume structured state, artifact indexes,
 and evidence summaries. They are derived views, not primary truth. Runtime/API
 implementation is a separate approved milestone boundary.
 

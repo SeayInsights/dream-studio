@@ -65,7 +65,7 @@ Portable rendering must not:
 - mutate the real local runtime DB during validation;
 - restore, downgrade, repair, or migrate local state without explicit operator intent;
 - mount native runtime state into Docker by default;
-- move authority into dashboards, projections, telemetry, adapters, hooks, skills, workflows, agents, Docker, MCP servers, local models, providers, cloud services, or org/global layers;
+- move authority into projections, telemetry, adapters, hooks, skills, workflows, agents, Docker, MCP servers, local models, providers, cloud services, or org/global layers;
 - change canonical skill identifiers;
 - recreate the retired hook library path.
 

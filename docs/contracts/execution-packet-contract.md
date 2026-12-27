@@ -10,7 +10,7 @@ An execution packet is a target-specific rendering of a Work Order for a human o
 2. Execution packets are target-specific renderings.
 3. Renderers must not execute packets.
 4. Rendering must not mutate target repos or the native runtime DB.
-5. Target tools are not authority. Codex, Claude, ChatGPT, Cursor, manual execution, Docker sandboxing, adapters, dashboards, telemetry, research, and enterprise analytics remain non-authoritative.
+5. Target tools are not authority. Codex, Claude, ChatGPT, Cursor, manual execution, Docker sandboxing, adapters, telemetry, research, and enterprise analytics remain non-authoritative.
 
 ## Targets
 

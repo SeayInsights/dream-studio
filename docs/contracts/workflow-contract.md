@@ -23,7 +23,7 @@ Each workflow definition must provide or derive:
 
 ## Authority
 
-Workflows may order work and require evidence. They do not own canonical runtime state, canonical events, execution graph state, decisions, governance records, projections, dashboards, adapters, Docker state, or cloud/org state.
+Workflows may order work and require evidence. They do not own canonical runtime state, canonical events, execution graph state, decisions, governance records, projections, adapters, Docker state, or cloud/org state.
 
 Workflow state must be persisted only by the owner named in the state contract or by an explicitly contracted workflow runner. Workflow templates remain stateless.
 
@@ -31,7 +31,7 @@ Workflow state must be persisted only by the owner named in the state contract o
 
 - Events: workflow lifecycle events must be emitted through approved event interfaces.
 - State: active and archived workflow state belongs to the state contract owners.
-- Projections: workflow metrics and dashboards are derived.
+- Projections: workflow metrics are derived.
 - Adapters: tool-specific workflow runners translate nodes and gates but do not own workflow truth.
 - Governance: approval gates, stop conditions, and evidence requirements are governance signals.
 

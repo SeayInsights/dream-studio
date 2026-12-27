@@ -30,7 +30,7 @@ change, security decision, deployment decision, or operator request.
 | Product planning | PRD fields in authority profile | Product goal, non-goal, or success criteria drive implementation |
 | SOW/client work | decision refs and assumptions | External commitment, price, deadline, deliverable, or acceptance gate exists |
 | Architecture | architecture notes | System boundary, source of truth, data model, or integration changes |
-| ERD/data model | relationship refs | Database/schema/projection/migration/dashboard data work is in scope |
+| ERD/data model | relationship refs | Database/schema/projection/migration data work is in scope |
 | UI/UX | brief and references | User-facing surface, Figma handoff, accessibility, or design system decision |
 | Stack | stack labels | New runtime, dependency, tool, provider, or deployment surface is proposed |
 | Security | finding refs and gate | Release, secrets, auth, permissions, compliance, or vulnerability work exists |
