@@ -12,6 +12,7 @@ pub mod client;
 pub mod common;
 pub mod design_brief;
 pub mod error;
+pub mod execution;
 pub mod lifecycle;
 pub mod milestone;
 pub mod project;

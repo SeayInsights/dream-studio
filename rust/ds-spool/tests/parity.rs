@@ -220,6 +220,77 @@ fn inbox() -> Vec<(String, Vec<u8>)> {
         ),
         ("23-not-an-event.txt".into(), b"ignored".to_vec()),
         ("24-partial.json.tmp".into(), b"{\"event_id\":".to_vec()),
+        // Execution events: projected into `execution_events` after the canonical write.
+        ("25-exec-started.json".into(), {
+            let mut e = envelope("x-started", "execution.started", 25);
+            e["trace"] = json!({"session_id": "s1", "project_id": "p1", "milestone_id": "m1",
+                "task_id": "t1", "process_run_id": "r1", "actor_type": "agent",
+                "actor_id": "a1", "agent_id": "ag1", "skill_id": "ds-scan",
+                "workflow_id": "w1", "hook_id": "h1", "tool_id": "tl1",
+                "model_id": "mo1", "adapter_id": "ad1"});
+            e["payload"] = json!({"event_name": "build.started", "source_refs": ["a", "b\u{e9}"],
+                "evidence_refs": [{"k": 1}], "outcome_status": "ok",
+                "note": "caf\u{e9} \u{1F600}", "nested": {"z": [1, 2.5, null, true]}});
+            j(e)
+        }),
+        (
+            "26-exec-completed.json".into(),
+            j(envelope("x-completed", "execution.completed", 26)),
+        ),
+        ("27-exec-falsy.json".into(), {
+            let mut e = envelope("x-falsy", "execution.failed", 27);
+            e["trace"] = json!({"project_id": 5, "task_id": 2.5, "agent_id": false});
+            e["payload"] = json!({"event_name": "", "source_refs": "", "evidence_refs": {"a": 1},
+                "outcome_status": 0, "extra": 0});
+            j(e)
+        }),
+        // The same event id again: the raw insert is ignored and the projection is a no-op.
+        (
+            "28-exec-dup.json".into(),
+            j(envelope("x-started", "execution.started", 28)),
+        ),
+        ("30-exec-payload-list.json".into(), {
+            let mut e = envelope("x-payload-list", "execution.started", 30);
+            e["payload"] = json!([1, 2]);
+            j(e)
+        }),
+        ("31-exec-null-payload.json".into(), {
+            let mut e = envelope("x-null-payload", "execution.completed", 31);
+            e["payload"] = json!(null);
+            e["trace"] = json!(null);
+            j(e)
+        }),
+        ("32-exec-int-id.json".into(), {
+            let mut e = envelope("x", "execution.started", 32);
+            e["event_id"] = json!(6);
+            j(e)
+        }),
+        ("33-exec-scalars.json".into(), {
+            let mut e = envelope("x-scalars", "execution.completed", 33);
+            e["payload"] = json!({"event_name": 7, "outcome_status": 1.5, "source_refs": "ref",
+                "evidence_refs": 3});
+            j(e)
+        }),
+        ("34-exec-outcome-container.json".into(), {
+            let mut e = envelope("x-outcome-list", "execution.failed", 34);
+            e["payload"] = json!({"outcome_status": ["bad"]});
+            j(e)
+        }),
+        ("36-exec-empty-id.json".into(), {
+            let mut e = envelope("x", "execution.started", 36);
+            e["event_id"] = json!("");
+            j(e)
+        }),
+        ("37-exec-null-id.json".into(), {
+            let mut e = envelope("x", "execution.started", 37);
+            e["event_id"] = json!(null);
+            j(e)
+        }),
+        // Not an execution event type: nothing is projected.
+        (
+            "35-exec-other.json".into(),
+            j(envelope("x-other", "execution.queued", 35)),
+        ),
     ]
 }
 
@@ -286,7 +357,22 @@ fn dump(db: &Path, table: &str, order: &str) -> Vec<Vec<String>> {
                 ValueRef::Text(t) => format!("text:{}", String::from_utf8_lossy(t)),
                 ValueRef::Blob(_) => "blob".to_string(),
             };
-            if n == "received_at" {
+            if table == "execution_events" && n == "event_id" {
+                let t = cell.trim_start_matches("text:");
+                assert!(
+                    t.len() == 36 && t.as_bytes()[14] == b'4',
+                    "event_id is not a uuid4: {t}"
+                );
+                cells.push("event_id=<uuid>".to_string());
+            } else if table == "execution_events" && n == "created_at" {
+                let t = cell.trim_start_matches("text:");
+                let b = t.as_bytes();
+                assert!(
+                    t.len() == 19 && b[4] == b'-' && b[10] == b' ' && b[13] == b':',
+                    "created_at is not a datetime('now') stamp: {t}"
+                );
+                cells.push("created_at=<now>".to_string());
+            } else if n == "received_at" {
                 let t = cell.trim_start_matches("text:");
                 let b = t.as_bytes();
                 assert!(
@@ -330,6 +416,25 @@ fn compare_dbs(a: &Path, b: &Path) {
         );
     }
     assert_eq!(schema(a), schema(b), "raw table schema differs");
+    // Only a migrated database has the table; an empty one has none, in both.
+    let has = |db: &Path| {
+        Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap()
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name = 'execution_events'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(has(a), has(b), "execution_events exists in only one");
+    if has(a) == 1 {
+        let (x, y) = (
+            dump(a, "execution_events", "_built_from_event_id"),
+            dump(b, "execution_events", "_built_from_event_id"),
+        );
+        assert_eq!(x, y, "execution_events differs");
+    }
 }
 
 fn run_both(exe: &str, files: &[(String, Vec<u8>)], migrated: bool) -> (Value, Value) {
