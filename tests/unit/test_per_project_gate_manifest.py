@@ -42,7 +42,7 @@ def _declaring(tmp_path: pathlib.Path, parts: tuple[str, ...]) -> pathlib.Path:
 
 
 def test_both_layouts_resolve(tmp_path):
-    """Mirrors `round_table.registry_for`: a project laid out like Dream Studio needs no
+    """A project laid out like Dream Studio needs no
     second file to say the same thing."""
     for index, parts in enumerate(GATE_MANIFEST_PATHS):
         root = _declaring(tmp_path / f"p{index}", parts)

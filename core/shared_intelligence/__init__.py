@@ -8,18 +8,8 @@ from core.shared_intelligence.authority import (
 )
 from core.shared_intelligence.adapter_alignment import (
     adapter_alignment_summary,
-    adapter_projection_policy,
     default_adapter_authority_profiles,
     register_default_adapter_authority_profiles,
-)
-from core.shared_intelligence.adapter_config_projection import (
-    adapter_config_projection,
-    adapter_config_projection_report,
-    validate_adapter_config_projection_report,
-)
-from core.shared_intelligence.adapter_staleness import (
-    adapter_staleness_report,
-    validate_adapter_staleness_report,
 )
 from core.shared_intelligence.context_packets import (
     generate_shared_context_packet,
@@ -74,14 +64,8 @@ __all__ = [
     "shared_context_packet_policy",
     "cross_model_learning_feedback",
     "adapter_alignment_summary",
-    "adapter_projection_policy",
     "default_adapter_authority_profiles",
     "register_default_adapter_authority_profiles",
-    "adapter_config_projection",
-    "adapter_config_projection_report",
-    "validate_adapter_config_projection_report",
-    "adapter_staleness_report",
-    "validate_adapter_staleness_report",
     "validate_hardening_loop_report",
     "model_provider_capability_matrix",
     "model_provider_registry_policy",

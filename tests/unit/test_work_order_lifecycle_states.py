@@ -2,7 +2,7 @@
 
 WHAT THIS CHANGES. A work order went `created -> in_progress -> closed`, so "I think this
 is finished" and "this actually worked" were the same event, and closure landed at the
-moment of least evidence: before the review lanes had looked and before CI had run. Three
+moment of least evidence: before review had looked and before CI had run. Three
 times in one day a work order's own merge put main red and the work was declared done
 anyway, because the only thing between the two was an operator noticing a line of output.
 
@@ -104,7 +104,7 @@ def test_a_replay_lands_on_each_new_status(conn, status):
 
 
 def test_the_round_trip_through_review_returns_to_in_progress(conn):
-    """The loop the review lanes drive: findings come back as tasks on this same work
+    """The loop review drives: findings come back as tasks on this same work
     order, so the work order returns to in_progress rather than being closed and a new one
     opened. `work_order.started` carries it, because a fourth spelling of "work is
     happening" is what the event map exists to prevent."""

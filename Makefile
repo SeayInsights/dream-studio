@@ -1,4 +1,4 @@
-.PHONY: test lint fmt security install-dev install-statusline docs setup setup-check ci-gate runtime-check docker-runtime-check
+.PHONY: test lint fmt security install-dev install-statusline setup setup-check ci-gate runtime-check docker-runtime-check
 
 ifeq ($(OS),Windows_NT)
 	PYTHON := py -3.12
@@ -26,9 +26,6 @@ install-statusline:
 	@echo "Copied statusline-command.sh to ~/.claude/"
 	@echo "Add to ~/.claude/settings.json:"
 	@echo '  "statusLine": { "type": "command", "command": "bash \"~/.claude/statusline-command.sh\"" }'
-
-docs:
-	$(PYTHON) interfaces/cli/sync_docs.py
 
 setup:
 	$(PYTHON) interfaces/cli/setup.py

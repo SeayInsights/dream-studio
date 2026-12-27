@@ -28,7 +28,7 @@ RISK_LEVELS = frozenset({"low", "medium", "high", "critical"})
 #: What to pick up first. ORDERED, most urgent to least -- the tuple order IS the queue
 #: order, which is why this is a tuple and not a set.
 #:
-#: Three agents write to this queue: the review lanes before a push, the watcher after
+#: Three agents write to this queue: review before a push, the watcher after
 #: one, and the session doing the building. A level each of them can choose freely would
 #: be `blocker` within a week, so the level is DERIVED where it can be -- the watcher
 #: always writes `blocker` because a red main is a fact rather than a judgment, and a lane

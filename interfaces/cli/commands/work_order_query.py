@@ -519,7 +519,7 @@ def _work_order_add_task(
     """Add a task through the authority. Tasks live in SQLite, never in a document.
 
     Delegates to `core.work_orders.mutations.add_task` -- the full admission-then-create
-    orchestration (Warden + Surveyor + Herald, then the row write) used to live only
+    orchestration (criterion + boundary + duplicate checks, then the row write) used to live only
     here; it is now the one door both this CLI and `ds_work_order_add_task` (MCP) reach,
     so an MCP-created task is held to the identical gate an operator's own `ds
     work-order add-task` is. This wrapper's own job shrinks to translating that door's
@@ -542,12 +542,12 @@ def _work_order_add_task(
     )
 
     if not result.get("ok") and "refusals" in result:
-        # THE ROUND TABLE DECIDED THIS MAY NOT BE FILED. Flag-spelled for the terminal
+        # ADMISSION DECIDED THIS MAY NOT BE FILED. Flag-spelled for the terminal
         # that reads it -- `add_task`'s own remedy is kwarg-spelled for a programmatic
         # caller. Measured: 1766 of 3278 tasks in the authority carried no criterion
         # before this became a refusal rather than a warning after the fact.
         result["remedy"] = (
-            "add --acceptance with a TEST-CHECK / SQL-CHECK / API-CHECK, or --why"
+            "add --acceptance with a TEST-CHECK / SQL-CHECK, or --why"
             " '<20+ characters saying why this claim cannot be computed>'"
         )
         print(json.dumps(result, indent=2))
@@ -574,14 +574,14 @@ def _work_order_add_task(
     # on a path nobody reads, and the operator filing this task is the one person who
     # can say whether the shared check actually covers both pieces of work.
     #
-    # Only unknowns that OBSERVED something are printed. The Surveyor's boundary
+    # Only unknowns that OBSERVED something are printed. The boundary check's
     # unknown means "I could not look" and fires on 155 of 175 open work orders;
     # printing it on every filing would be noise, and noise is how a signal gets
-    # switched off. Keyed on the flag rather than on a seat name, so the surface does
+    # switched off. Keyed on the flag rather than on a check name, so the surface does
     # not have to be edited when the roster is.
     for _unknown in result.pop("unknowns", []) or []:
         if _unknown.get("observed"):
-            print(f"NOTED ({_unknown['lane']}): {_unknown['reason']}")
+            print(f"NOTED ({_unknown['check']}): {_unknown['reason']}")
 
     print(json.dumps(result, indent=2))
     if result.get("unverified_claims"):

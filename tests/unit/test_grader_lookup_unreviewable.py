@@ -206,18 +206,6 @@ def test_gate_does_not_pass_on_unreviewable_verdict(tmp_path):
                 "passed": False,
                 "unreviewable": True,
                 "unreviewable_reason": "no commits",
-                "round_table": {
-                    "status": "pass",
-                    "seats": [
-                        {
-                            "seat": "Event-substrate custodian",
-                            "lane": "a-write-no-event-can-reconstruct",
-                            "kind": "detector",
-                            "clean": True,
-                            "abstained": False,
-                        }
-                    ],
-                },
             }
         ),
         generator="ds work-order verify",
@@ -298,18 +286,6 @@ def test_gate_still_fails_on_reviewable_failed_verdict(tmp_path):
             {
                 "passed": False,
                 "summary": "real failure",
-                "round_table": {
-                    "status": "pass",
-                    "seats": [
-                        {
-                            "seat": "Event-substrate custodian",
-                            "lane": "a-write-no-event-can-reconstruct",
-                            "kind": "detector",
-                            "clean": True,
-                            "abstained": False,
-                        }
-                    ],
-                },
             }
         ),
         generator="ds work-order verify",

@@ -1,8 +1,8 @@
 """First-run setup and global command-surface install.
 
 WO-GF-INSTALLED-PROD: split from ``core/installed_productization.py``. Holds the
-first-run install flow, the user-local ``ds`` launcher install, dashboard
-onboarding status, and their private helpers. No logic changes — extracted
+first-run install flow, the user-local ``ds`` launcher install,
+and their private helpers. No logic changes — extracted
 verbatim from the original module.
 """
 
@@ -16,7 +16,6 @@ from core.config.sqlite_bootstrap import bootstrap_database, latest_migration_ve
 from core.event_store.studio_db import _connect
 from core.installed_runtime import (
     CONFIG_RELATIVE_PATH,
-    adapter_router_status,
     resolve_installed_runtime_paths,
 )
 from core.module_profiles import module_profile_map, module_profiles, validate_module_profiles
@@ -58,11 +57,6 @@ def first_run_setup(
         register_default_adapter_authority_profiles(conn)
         register_default_adapter_accounting_profiles(conn)
         conn.commit()
-        router = adapter_router_status(
-            conn,
-            source_root=paths.source_root,
-            dream_studio_home=paths.dream_studio_home,
-        )
         packet = generate_shared_context_packet(
             conn,
             packet_id="first-run-codex-resume",
@@ -93,14 +87,8 @@ def first_run_setup(
         "latest_migration_version": latest_migration_version(),
         "selected_profiles": selected,
         "profile_status": profile_status,
-        "dashboard_onboarding": dashboard_onboarding_status(
-            source_root=paths.source_root,
-            dream_studio_home=paths.dream_studio_home,
-            profiles=selected,
-        ),
         "adapter_setup": {
             "status": "available",
-            "adapter_router_health": router["adapter_health"],
             "unsupported_tools_fallback": "context_packet_only",
             "context_packet_preview": packet["packet_id"],
             "config_write_authorized": False,
@@ -167,45 +155,6 @@ def install_global_command_surface(
         "sqlite_mutation": False,
         "global_command": "ds",
         "path_requirement": "command_dir must be on PATH",
-    }
-
-
-def dashboard_onboarding_status(
-    *,
-    source_root: str | Path,
-    dream_studio_home: str | Path,
-    profiles: list[str] | tuple[str, ...],
-) -> dict[str, Any]:
-    """Return dashboard onboarding behavior for selected profiles."""
-
-    selected = set(_normalize_profiles(profiles))
-    dashboard_enabled = bool(selected.intersection({"dashboard_only", "full", "analytics_only"}))
-    return {
-        "dashboard_enabled": dashboard_enabled,
-        "dashboard_command": "ds dashboard",
-        "dashboard_modes": {
-            "status": "ds dashboard --status",
-            "serve": "ds dashboard --serve",
-            "open": "ds dashboard --open",
-            "check": "ds dashboard --check",
-        },
-        "starts_server": False,
-        "default_behavior": "status_only_no_server_started",
-        "source_root": str(Path(source_root).resolve()),
-        "dream_studio_home": str(Path(dream_studio_home).resolve()),
-        "api_routes": (
-            ["/api/shared-intelligence/*", "/api/telemetry/*"] if dashboard_enabled else []
-        ),
-        "empty_state": (
-            "Dashboard routes show derived empty states until runtime facts exist."
-            if dashboard_enabled
-            else "Dashboard module is disabled by selected profiles."
-        ),
-        "start_guidance": (
-            "Run ds dashboard --serve to start the local server, ds dashboard --open to "
-            "start/reuse it and open a browser, and ds dashboard --check to validate "
-            "route health."
-        ),
     }
 
 

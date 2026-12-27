@@ -36,8 +36,7 @@ The close-gate preview (`core.work_orders.close_main.check_close_gates`) is deli
 **not** a read tool, although it is documented as non-mutating. "Does not mutate" there
 means it does not change the work order's status; the preview still executes the work
 order's `TEST-CHECK` commands as subprocesses in the project's repository (it also runs
-`git rev-parse HEAD`), sends an in-process request, with any HTTP method, to the
-projections API app for each `API-CHECK`, and emits a `validation.result_recorded` event
+`git rev-parse HEAD`), and emits a `validation.result_recorded` event
 to the spool for each check it ran. A tool with no `required_capability` is open to a
 read-only client, so exposing it would let that client run commands and write events.
 It becomes a read tool only once it has a mode that evaluates the gates without running
@@ -60,8 +59,7 @@ the list in the test), however it is imported, aliased or looked up by string.
 The executing form is not exposed, and not behind a capability either: it stays CLI-only.
 `check_close_gates` is documented as non-mutating, which means only that it leaves the work
 order's status alone. Called with its default (`run_checks=True`) it executes. It runs each
-`TEST-CHECK` as a subprocess in the project's repository, sends an in-process request, with
-any HTTP method, to the projections API app for each `API-CHECK`, runs `git log` in the
+`TEST-CHECK` as a subprocess in the project's repository, runs `git log` in the
 project's repository to compare a stored artifact's commit for the four artifact-backed
 gates (`api_contract_exists`, `design_critique`, `security_scan`, `independent_review`), and
 writes a `validation.result_recorded` event to the spool for every check it executed,
@@ -91,8 +89,8 @@ the phase. Each gate comes back as one of three states:
 
 What is `not_run`, and why:
 
-- Every acceptance criterion that is a check: `TEST-CHECK` (a subprocess), `API-CHECK` (a
-  request), and also `SQL-CHECK`. A `SQL-CHECK` starts nothing, but its query is written by
+- Every acceptance criterion that is a check: `TEST-CHECK` (a subprocess) and also
+  `SQL-CHECK`. A `SQL-CHECK` starts nothing, but its query is written by
   whoever held `work_order:add_task`, and this tool is open to clients holding no
   capability. Evaluating it, even `mode=ro`, would let any client learn one bit per call
   about any table in the authority, past the curated read tools, using a query it did not

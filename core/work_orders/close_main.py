@@ -65,8 +65,7 @@ def check_close_gates(
 
     "Does not mutate" means the work order's status is untouched. With the default
     ``run_checks=True`` the preview still EXECUTES: each TEST-CHECK runs as a subprocess in the
-    project's repository, each API-CHECK sends an in-process request to the projections API
-    app, provenance staleness runs ``git log``, and every executed check emits a
+    project's repository, provenance staleness runs ``git log``, and every executed check emits a
     ``validation.result_recorded`` event to the spool.
 
     ``run_checks=False`` is the non-executing preview (see ``_preview_without_running_checks``):
@@ -174,7 +173,6 @@ def _preview_without_running_checks(
     ``fail`` or ``not_run``, and:
 
     - no subprocess is started (TEST-CHECKs, ``git log`` for provenance staleness),
-    - no request is made (API-CHECKs),
     - no event is written (``validation.result_recorded``),
     - every authority connection is ``mode=ro``: the one it holds, and, through
       ``read_only_authority()``, the readers it calls (they open ``mode=rw`` by default),
@@ -684,7 +682,7 @@ def close_work_order(
     # CLOSED COMES AFTER PUSHED, AND --force DOES NOT CHANGE THAT. A work order closes from
     # `pushed` (its CI met no issue) or `ci_issues` (the issues were fixed), and from
     # nowhere else. This used to close from any status, so `in_progress -> closed` was one
-    # command and the review lanes and CI were steps a work order could simply not take.
+    # command and review and CI were steps a work order could simply not take.
     # Force waives GATES -- a judgment about criteria, recorded as gate.bypassed -- and the
     # phase is not a gate: it is a fact about where the work is. Checked before anything
     # below writes, so a refused close leaves no boundary stamp or ownership claim behind.

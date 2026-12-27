@@ -57,7 +57,7 @@ def test_micro_capture_appends_to_today(isolated_home):
     content = today_file.read_text(encoding="utf-8")
     # The line must match HH:MM | skill:build | outcome:pass | note:test note
     lines = content.splitlines()
-    capture_lines = [l for l in lines if "skill:build" in l]
+    capture_lines = [line for line in lines if "skill:build" in line]
     assert capture_lines, "Expected at least one capture line with skill:build"
 
     capture_line = capture_lines[0]

@@ -18,7 +18,7 @@ pytestmark = pytest.mark.runtime_reliability
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from interfaces.cli import (
+from interfaces.cli import (  # noqa: E402
     check_migrations,
     runtime_preflight,
 )  # noqa: E402

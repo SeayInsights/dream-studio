@@ -115,7 +115,7 @@ _BUSINESS_ENTRIES: tuple[RegistryEntry, ...] = (
         "work_order.review_requested",
         _BUSINESS,
         "meaningful-unit",
-        "Work order handed to the review lanes (in_review)",
+        "Work order handed to review (in_review)",
         payload_required_keys=frozenset({"work_order_id", "title", "project_id"}),
     ),
     RegistryEntry(

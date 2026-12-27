@@ -19,7 +19,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
-from core.research.store import (
+from core.research.store import (  # noqa: E402
     delete_research,
     get_research,
     is_stale,
@@ -27,7 +27,7 @@ from core.research.store import (
     save_research,
     search_research,
 )
-from interfaces.cli.source_ranker import rank_sources
+from interfaces.cli.source_ranker import rank_sources  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Fixtures

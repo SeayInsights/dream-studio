@@ -1,7 +1,7 @@
 name: pre-push
 description: >
   Pre-push gates that block `git push` on regressions in formatting, lint
-  baseline, source-skill integrity, evals, and contract atlas leakage.
+  baseline, source-skill integrity, and evals.
   Advisory gates surface hygiene signals without blocking push.
   Invoked directly by the local gate runner and CI.
 version: 2
@@ -72,7 +72,6 @@ gates:
     command: [py, -m, pytest,
       tests/unit/test_duckdb_business_schema.py,
       tests/unit/test_schema_debt_doc.py,
-      tests/unit/test_hook_runtime_reliability.py,
       tests/unit/test_schema_tombstones.py,
       tests/unit/test_module_registry_contract.py,
       tests/unit/test_state_contract_boundaries.py,

@@ -18,7 +18,7 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from .document_store_schema import (
+from .document_store_schema import (  # noqa: E402
     _ACTIVE,
     _ARCHIVED,
     _DOCUMENTS_DDL,
@@ -27,7 +27,7 @@ from .document_store_schema import (
     ensure_documents_schema,
     logger,
 )
-from .document_store_crud import (
+from .document_store_crud import (  # noqa: E402
     DocumentStore,
     _NOW,
 )

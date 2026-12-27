@@ -7,8 +7,8 @@ Three times in one day a manifest pointed at a file an earlier cull had deleted:
                                       failed before running anything
   .github/workflows/ci.yml            test_gate_fixture_resurrection.py in the
                                       focused smoke list, deleted in 3b2dc373
-  canonical/review_lanes.yml          four lanes naming detector modules that
-                                      had been removed on purpose
+  canonical/policies/review_checks.yaml  six checks naming evals that had been
+                                      removed on purpose
 
 The shape is always the same: a cull removes the thing and leaves the reference,
 and nothing reads the reference until a push is already blocked by it. The cost

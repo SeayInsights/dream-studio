@@ -239,7 +239,7 @@ def test_an_untitled_task_still_appears_in_the_report():
     assert report["prose_only"] == ["(untitled task)"]
 
 
-# ── the Warden's lane: one predicate, applied in one place ───────────────────
+# ── the criterion check: one predicate, applied in one place ───────────────────
 
 #: Inputs an acceptance criterion is actually written with, including the ones that
 #: separated the two predicates. Driven against both sites rather than tabulated: the

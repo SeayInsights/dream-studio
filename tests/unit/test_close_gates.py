@@ -1,14 +1,5 @@
-"""WO d0658106: a verdict that convened no lane is not a review.
-
-THE DEFECT THIS EXISTS FOR. `canonical/review_lanes.yml` declared 29 seats and 30 lanes,
-the `review-lane-registry` gate kept every one of them honest, and `convene()` had exactly
-two callers -- its own CLI and its own test. Nothing in the close path convened the table,
-and the verdict that gates close recorded scores, roots, rules and evidence layer while
-naming no lens at all. A verdict produced with the whole bench and one produced with the
-table never opened were byte-indistinguishable to `independent_review`.
-
-Recording the seats on the verdict is provenance. Refusing a verdict that has none is what
-makes it enforcement, and that refusal is what these tests hold.
+"""The `independent_review` close gate: operator attestation, the envelope requirement and
+the acceptance-criteria gate, each exercised through the real gate.
 """
 
 from __future__ import annotations
@@ -41,7 +32,7 @@ def gate(monkeypatch, tmp_path):
             ),
         )
         # Staleness is a separate concern with its own tests; neutralised so a failure
-        # here is unambiguously about the table.
+        # here is unambiguously about the attestation.
         monkeypatch.setattr(close_gates, "_provenance_staleness", lambda *a, **k: None)
         return close_gates.run_gate_check(
             "independent_review",
@@ -63,38 +54,11 @@ _PASSING = {
 }
 
 
-def test_a_verdict_that_convened_lanes_passes_the_table_check(gate) -> None:
-    """The positive case, so this gate is not a wall that refuses everything.
-
-    Without this a `return False` in the new branch would satisfy every other test here.
-    """
-    ok, reason = gate(
-        {
-            **_PASSING,
-            "round_table": {
-                "status": "pass",
-                "seats": [
-                    {
-                        "seat": "Event-substrate custodian",
-                        "lane": "a-write-no-event-can-reconstruct",
-                        "kind": "detector",
-                        "clean": True,
-                        "abstained": False,
-                    }
-                ],
-            },
-        }
-    )
-
-    assert ok, f"a verdict that convened a lane must clear the table check: {reason}"
-
-
 def test_an_operator_attestation_is_exempt_and_still_closes(gate) -> None:
-    """A person certifying work with no machine-traceable evidence convenes no table.
+    """A person certifying work with no machine-traceable evidence needs no machine review.
 
-    There is no diff for a lane to be relevant to. Demanding the table here would either
-    block `ds work-order attest` outright or invite convening a table nobody read -- so
-    the exemption is deliberate, and this test is what stops the gate from silently
+    There is no diff for a review to be relevant to. Demanding one here would block
+    `ds work-order attest` outright -- so the exemption is deliberate, and this test is what stops the gate from silently
     breaking attestation the next time it is tightened.
     """
     ok, reason = gate(
@@ -114,7 +78,7 @@ def test_a_FAILED_attestation_is_not_exempt(gate) -> None:
 
     The first cut of this gate tested `certification_basis` alone while the sibling gate
     beside it tested basis AND `passed`. Two sites deciding one question, one consulting a
-    subset of the other's predicates -- the exact lane. `verdict_is_operator_attested` is
+    subset of the other's predicates -- the exact defect. `verdict_is_operator_attested` is
     now the single definition, and this test fails if anyone re-splits it.
     """
     ok, reason = gate(

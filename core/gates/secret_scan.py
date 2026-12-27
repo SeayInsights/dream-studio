@@ -10,12 +10,6 @@ prefixes/lengths/charsets are near-zero false-positive without any network call 
 is a real credential shape, not a guess — so the scanner blocks with high confidence and
 no provider round-trip.
 
-Scope vs the atlas-leak gate: **no overlap.** ``atlas-leak``
-(interfaces/cli/contract_atlas_lifecycle_gate.py) is the Contract Atlas *lifecycle* gate —
-it detects PRD/contract text leaking into unauthorized projection surfaces, an
-authority-integrity check. It does not scan for credentials or read git history. Secret
-scanning was genuinely missing; this adds it.
-
 ``find_secrets`` is pure (text in, findings out) and unit-tested. ``main`` scans the
 tracked working tree by default (fast — a secret currently in the repo); ``--history``
 scans every added line across ``git log --all`` so a secret that was committed and later

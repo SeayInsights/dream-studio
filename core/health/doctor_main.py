@@ -2,7 +2,7 @@
 
 The pure read-only path is `run_doctor_checks(fix=False)`. The `--fix` path
 remains driven from the CLI wrapper in `interfaces/cli/ds.py` because it
-shells out to `ds integrate install`, `ds spool ingest`, and `ds update`
+shells out to `ds spool ingest` and `ds update`
 which are themselves CLI-bound; A2 will decompose those subprocess
 re-invocations into direct calls.
 
@@ -25,6 +25,7 @@ from core.installed_runtime import resolve_installed_runtime_paths
 
 from .doctor_checks import (
     _check_dispatcher_hooks,
+    retire_studio_hooks,
     _check_failed_events,
     _check_handoff_spawner,
     _check_installed_app,
@@ -223,27 +224,11 @@ def run_doctor_checks(
     if fix:
         if studio_hook_present:
             try:
-                # The root this doctor examined, named explicitly: integrate would
-                # otherwise resolve one itself, and from a working directory inside some
-                # repository it would also write that repository's git pre-push hook.
-                subprocess.run(
-                    _ds_command(
-                        paths.dream_studio_home,
-                        "integrate",
-                        "install",
-                        "claude_code",
-                        "--config-root",
-                        str(claude_dir),
-                    )
-                    + ["--execute"],
-                    check=False,
-                )
-                fix_actions.append(
-                    f"install: ran integrate install claude_code --config-root {claude_dir} "
-                    "--execute"
-                )
+                # The root this doctor examined, named explicitly: no other root is touched.
+                retired = retire_studio_hooks(claude_dir)
+                fix_actions.append(f"hooks: retired {retired} Studio hook group(s) in {claude_dir}")
             except Exception as exc:
-                fix_actions.append(f"install: failed — {exc}")
+                fix_actions.append(f"hooks: failed — {exc}")
         if failed_info["count"] > 0:
             try:
                 spool_events_root = paths.dream_studio_home / "events"

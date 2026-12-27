@@ -156,5 +156,4 @@ Jinja2 template for the analytics dashboard UI. Served by `ds dashboard --serve`
 
 - Work order types and gate contracts: [`docs/reference/schema.md`](schema.md) — `business_work_order_types`
 - Workflow execution: [`docs/reference/workflows.md`](workflows.md)
-- Security scan: [`docs/reference/guardrails.md`](guardrails.md)
 - Gates for work order closure: [`docs/reference/gates.md`](gates.md)

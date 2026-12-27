@@ -1,14 +1,14 @@
 """A work order carries what to pick up first, and the queue reads it.
 
 WHY THIS EXISTS. `ds work-order next` ordered by `created_at ASC`, so the queue was FIFO.
-A defect a review lane registered today queued behind every older work order, which is the
+A defect a review registered today queued behind every older work order, which is the
 opposite of what a lane finding means -- and a red `main` found by the post-merge watcher
 would have queued behind a year of backlog.
 
 The policy was already written down: "defect work orders execute before normal milestone
 work orders" has been an operator rule carried in an agent's notes, which is to say it
 held exactly as long as an agent remembered it. Three agents write to this queue now --
-the review lanes before a push, the watcher after one, and the session doing the building
+review before a push, the watcher after one, and the session doing the building
 -- and a rule that depends on recall is not a handoff protocol.
 
 THE PATH IS THE POINT. `description` was accepted by the same door, left out of the

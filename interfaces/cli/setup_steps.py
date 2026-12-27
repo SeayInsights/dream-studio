@@ -201,18 +201,3 @@ def step_memory_init() -> StepResult:
         return StepResult(name, True, f"Already exists: {memory_file}")
     except Exception as exc:  # noqa: BLE001
         return StepResult(name, False, str(exc))
-
-
-def step_local_adapter_excludes() -> StepResult:
-    """Configure checkout-local adapter scratch/worktree excludes."""
-    name = "Adapter workspace local excludes"
-    try:
-        from core.release.adapter_workspace_hygiene import ensure_local_git_excludes
-
-        result = ensure_local_git_excludes(REPO_ROOT)
-        added = result["added"]
-        if added:
-            return StepResult(name, True, f"added {', '.join(added)}")
-        return StepResult(name, True, "already configured")
-    except Exception as exc:  # noqa: BLE001
-        return StepResult(name, False, str(exc))

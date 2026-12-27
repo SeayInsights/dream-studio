@@ -251,7 +251,7 @@ rules:
     note: >
       "I think this is finished" and "this actually worked" were the same event: a work
       order went in_progress -> closed, so closure landed at the moment of least evidence,
-      before the review lanes had looked and before CI had run. The CI state was already
+      before review had looked and before CI had run. The CI state was already
       read here, and already read LIVE rather than from cache because declaring work done
       is the high-consequence moment -- it was simply attached to the result after the row
       had been written, as an advisory an operator might notice. Three times in one day a
@@ -359,10 +359,10 @@ rules:
       - tests/unit/test_work_order_priority.py::test_an_undeclared_priority_is_refused_where_it_can_be_reported
       - tests/unit/test_work_order_priority.py::test_an_unknown_priority_on_an_event_degrades_rather_than_losing_the_row
     note: >
-      Three agents write to this queue -- the review lanes before a push, the watcher after
+      Three agents write to this queue -- review before a push, the watcher after
       one, and the session doing the building -- so the order has to be a property of the
       data rather than a rule each of them remembers. It was FIFO by created_at, which put
-      a defect a lane had just found behind every older work order.
+      a defect review had just found behind every older work order.
 
       The refusal is at the door because the column cannot refuse out loud: the projection
       inserts OR IGNORE so a duplicate created event is a no-op, and SQLite's OR IGNORE
@@ -1180,7 +1180,7 @@ rules:
     note: >
       check_close_gates is documented as non-mutating, which meant only that it leaves the
       work order's status alone: called by default it runs each TEST-CHECK as a subprocess,
-      sends each API-CHECK through a TestClient, runs git log to compare a stored artifact's
+      runs git log to compare a stored artifact's
       commit, and writes a validation.result_recorded event per executed check, SQL-CHECK
       included (the issue that asked for this change assumed SQL-CHECK was side-effect free,
       and it is not: the event is written for every check). A tool with no capability is open

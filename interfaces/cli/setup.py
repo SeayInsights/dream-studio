@@ -32,7 +32,6 @@ if str(_REPO_ROOT_BOOTSTRAP) not in sys.path:
 from interfaces.cli.setup_diagnostics import (  # noqa: E402
     _check_only,
     _check_only_json,
-    _local_adapter_exclude_report,
     _print_schema_compatibility,
     _schema_compatibility_report,
 )
@@ -50,7 +49,6 @@ from interfaces.cli.setup_steps import (  # noqa: E402
     _venv_pip,
     step_analytics_bootstrap,
     step_first_run_marker,
-    step_local_adapter_excludes,
     step_memory_init,
     step_python_version,
     step_venv_and_deps,
@@ -71,12 +69,10 @@ __all__ = [
     "step_first_run_marker",
     "step_analytics_bootstrap",
     "step_memory_init",
-    "step_local_adapter_excludes",
     # legacy hook retirement
     "SETTINGS_JSON",
     "step_uninstall",
     # setup_diagnostics
-    "_local_adapter_exclude_report",
     "_schema_compatibility_report",
     "_print_schema_compatibility",
     "_check_only_json",

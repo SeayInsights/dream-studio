@@ -208,7 +208,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--acceptance",
         dest="acceptance_criteria",
         default=None,
-        help="Executable AC: TEST-CHECK / SQL-CHECK / API-CHECK plus what to run",
+        help="Executable AC: TEST-CHECK / SQL-CHECK plus what to run",
     )
     wo_add_task.add_argument(
         "--why",
@@ -284,7 +284,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     )
 
     # A BOUNDARY WAS THE ONE FIELD WITH NO CORRECTION PATH. It is composed into the
-    # description at create time, and the admission Surveyor lane judges attribution
+    # description at create time, and the admission boundary check judges attribution
     # against it -- so a boundary authored before the work order's shape was known refused
     # tasks that genuinely belonged to it, three times on 2026-09-10. The alternative to
     # this command is a vaguer task description, since attribution only judges paths a
@@ -375,7 +375,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
 
     wo_review = work_order_sub.add_parser(
         "review",
-        help="Hand the work order to the review lanes (status: in_review)",
+        help="Hand the work order to review (status: in_review)",
     )
     wo_review.add_argument("work_order_id", help="Work order UUID")
     wo_review.add_argument("--note", default=None, help="What is being handed over")

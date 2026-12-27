@@ -174,7 +174,7 @@ class TraceLogger:
             return
 
         print(f"\n{'='*60}")
-        print(f"TRACE ANALYSIS")
+        print("TRACE ANALYSIS")
         print(f"{'='*60}")
         print(f"Total entries: {len(traces)}")
 
@@ -184,7 +184,7 @@ class TraceLogger:
             stage = trace["stage"]
             stage_counts[stage] = stage_counts.get(stage, 0) + 1
 
-        print(f"\nStage counts:")
+        print("\nStage counts:")
         for stage, count in sorted(stage_counts.items()):
             print(f"  {stage}: {count}")
 
@@ -195,7 +195,7 @@ class TraceLogger:
         errors = stage_counts.get(Stage.ERROR, 0)
 
         print(f"\n{'='*60}")
-        print(f"FLOW ANALYSIS")
+        print("FLOW ANALYSIS")
         print(f"{'='*60}")
 
         if executes > commits:
@@ -206,7 +206,7 @@ class TraceLogger:
 
         if errors > 0:
             print(f"[ERROR] {errors} errors occurred")
-            print(f"\nError details:")
+            print("\nError details:")
             for trace in traces:
                 if trace["stage"] == Stage.ERROR:
                     print(

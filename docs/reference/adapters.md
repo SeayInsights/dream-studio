@@ -2,7 +2,7 @@
 
 Adapter surfaces and event normalization layer.
 
-**Source:** `core/adapters/`, `interfaces/cli/adapter_templates/`  
+**Source:** `core/adapters/`  
 **Authority:** SQLite `adapter_authority_profiles` (migration 038)  
 **Generated projection:** `.claude/CLAUDE.md`
 
@@ -61,27 +61,6 @@ class CanonicalEvent:
     trace: TraceContext
     metadata: dict   # adapter version, model, API version
 ```
-
----
-
-## Multi-AI Platform Adapters
-
-Generated for IDE integrations from `interfaces/cli/adapter_templates/*.j2`.  
-Built via `interfaces/cli/build_adapters.py`.
-
-| Platform | Template | Output path | Domain knowledge included |
-|----------|----------|-------------|--------------------------|
-| Cursor | `cursor.j2` | `.marketplace/adapters/cursor-rules/.cursorrules` | No |
-| GitHub Copilot | `copilot.j2` | `.marketplace/adapters/copilot-instructions/instructions.md` | Yes |
-| Windsurf | `windsurf.j2` | `.marketplace/adapters/windsurf/.windsurfrules` | Yes |
-| System Prompt (generic) | `system-prompt.j2` | `.marketplace/adapters/system-prompt/system-prompt.md` | Yes (truncated to 8k tokens) |
-
-**Build process:**
-1. Discovers skills from `canonical/skills/*/modes/*/SKILL.md`
-2. Parses YAML frontmatter, trigger keywords, workflow steps, gotchas
-3. Loads domain knowledge from `skills/domains/`
-4. Renders templates with skill + domain data
-5. Enforces token budget: system-prompt max 8,000 tokens
 
 ---
 

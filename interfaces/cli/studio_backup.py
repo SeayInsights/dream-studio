@@ -31,7 +31,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from core.config import paths
+from core.config import paths  # noqa: E402
 
 BACKUP_PRIVACY_WARNING = (
     "WARNING: Full DB backups are not redacted exports. This operation can copy "

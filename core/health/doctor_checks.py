@@ -9,17 +9,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+_DISPATCHER_MARKERS = (
+    "hooks\\dispatch\\hooks.py",
+    "hooks/dispatch/hooks.py",
+    "runtime/dispatch/hooks",
+    "-m runtime.dispatch.hooks",  # module mode (an installed app)
+    "'dispatch'/'hooks.py'",
+)
+
 
 def _check_dispatcher_hooks(claude_dir: Path) -> bool:
     import json
 
-    _DISPATCHER_MARKERS = (
-        "hooks\\dispatch\\hooks.py",
-        "hooks/dispatch/hooks.py",
-        "runtime/dispatch/hooks",
-        "-m runtime.dispatch.hooks",  # module mode (an installed app)
-        "'dispatch'/'hooks.py'",
-    )
     try:
         settings_path = claude_dir / "settings.json"
         if not settings_path.is_file():
@@ -35,6 +36,40 @@ def _check_dispatcher_hooks(claude_dir: Path) -> bool:
         return False
     except Exception:
         return False
+
+
+def retire_studio_hooks(claude_dir: Path) -> int:
+    """Remove Dream Studio's hook groups from ``<claude_dir>/settings.json``; return how many.
+
+    A group is Studio's when it carries ``dream_studio_managed`` or one of its hooks runs the
+    retired dispatcher. Other providers' groups, and every other key, are left as they were.
+    The file is rewritten only when something was removed.
+    """
+    import json
+
+    settings_path = claude_dir / "settings.json"
+    if not settings_path.is_file():
+        return 0
+    data = json.loads(settings_path.read_text(encoding="utf-8"))
+    hooks_section = data.get("hooks")
+    if not isinstance(hooks_section, dict):
+        return 0
+    removed = 0
+    for event, groups in list(hooks_section.items()):
+        kept = []
+        for group in groups:
+            commands = [str(h.get("command", "")) for h in group.get("hooks", [])]
+            ours = group.get("dream_studio_managed") or any(
+                m in c for c in commands for m in _DISPATCHER_MARKERS
+            )
+            if ours:
+                removed += 1
+            else:
+                kept.append(group)
+        hooks_section[event] = kept
+    if removed:
+        settings_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return removed
 
 
 def _check_agents_installed(claude_dir: Path, source_root: Path) -> dict[str, Any]:

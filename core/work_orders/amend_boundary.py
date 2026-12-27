@@ -4,7 +4,7 @@ WO 9476516d. A boundary is composed into the description at CREATE time by
 `compose_module_boundary`, and there was no way to change it afterwards -- the work-order
 subcommands offer `set-order`, `add-dep` and `repoint-ac`, and nothing for the boundary. So
 a work order whose scope legitimately grew could not have its boundary corrected, and the
-admission Surveyor lane then refused tasks that genuinely belonged to it.
+admission boundary check then refused tasks that genuinely belonged to it.
 
 FOUND BY THE SUBSTRATE REFUSING ITS OWN AUTHOR, THREE TIMES on 2026-09-10: a task to retier
 a gate against WO 17466550, a task to ship the registry against WO 09118a8e, and a third

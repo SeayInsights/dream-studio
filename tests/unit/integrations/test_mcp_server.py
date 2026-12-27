@@ -786,7 +786,7 @@ def test_work_order_add_task_succeeds_and_attributes_the_emitted_event(
 
 def test_work_order_add_task_refuses_a_task_nobody_can_check(bootstrapped_home):
     """The same admission the CLI's own `ds work-order add-task` runs -- not a thinner
-    MCP-only gate. Without acceptance_criteria or why, the Warden refuses it."""
+    MCP-only gate. Without acceptance_criteria or why, the criterion check refuses it."""
     resp = handle_message(
         {
             "jsonrpc": "2.0",

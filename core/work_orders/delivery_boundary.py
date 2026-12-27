@@ -768,7 +768,7 @@ def _work_order_is_reopened(work_order_id: str, *, db_path: Path | None = None) 
     # DELETED work order read as reopened and had its pinned range widened to HEAD --
     # handing the grader every later commit for work that had been abandoned. Found by the
     # review of this work order's own fix, inside the letter of the task and reported
-    # anyway, which is the seat doing its job.
+    # anyway, which is the check doing its job.
     from core.work_orders.task_status import TERMINAL_WORK_ORDER_STATUSES
 
     return str(row[0]) not in TERMINAL_WORK_ORDER_STATUSES

@@ -416,20 +416,6 @@ def test_chain_7_link_5_raw_approaches_model_routing_untested():
 # ═════════════════════════════════════════════════════════════════════════════
 
 
-def test_chain_8_link_1_dynamic_plugin_root_path():
-    """C8-L1: Clone → repo at correct path. PROVEN."""
-    hooks_json = REPO_ROOT / "hooks" / "hooks.json"
-    assert hooks_json.is_file(), "hooks/hooks.json missing"
-    content = hooks_json.read_text(encoding="utf-8")
-    # Dynamic resolution evidence: env var OR parent-search marker present
-    assert (
-        "CLAUDE_PLUGIN_ROOT" in content
-        or "{{PLUGIN_ROOT}}" in content
-        or "$PLUGIN_ROOT" in content
-        or "{ds_plugin_root}" in content
-    ), "Expected dynamic plugin-root resolution marker in hooks.json"
-
-
 @pytest.mark.xfail(
     strict=False,
     reason="C8-L3 UNTESTED per chain map; no automated PATH configuration",

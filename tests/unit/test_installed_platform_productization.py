@@ -60,7 +60,6 @@ def test_first_run_setup_bootstraps_fresh_analytics_only_home(tmp_path: Path) ->
     assert analytics["claude_required"] is False
     assert analytics["codex_required"] is False
     assert analytics["docker_required"] is False
-    assert result["dashboard_onboarding"]["dashboard_enabled"] is True
     assert result["adapter_setup"]["unsupported_tools_fallback"] == "context_packet_only"
 
 
@@ -86,9 +85,7 @@ def test_security_only_and_full_profiles_install_independently(tmp_path: Path) -
     assert module_profile_map()["security_only"]["docker_required"] is False
     assert module_profile_map()["security_only"]["claude_required"] is False
     assert module_profile_map()["security_only"]["codex_required"] is False
-    assert security["dashboard_onboarding"]["dashboard_enabled"] is False
     assert full["selected_profiles"] == ["full"]
-    assert full["dashboard_onboarding"]["dashboard_enabled"] is True
     assert full["adapter_setup"]["status"] == "available"
 
 
@@ -528,7 +525,6 @@ def test_final_installed_modular_platform_closeout_routes_to_operator_decision(
         "publication_boundary_clean": True,
         "readme_current": True,
         "prd_current": True,
-        "contract_atlas_current": True,
         "sanitized_public_export_current": True,
         "apache_2_license_consistent": True,
     }

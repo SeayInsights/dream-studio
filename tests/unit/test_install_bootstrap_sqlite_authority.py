@@ -469,11 +469,8 @@ def _users_named_in(text: str) -> set[str]:
 
 def test_tests_do_not_target_live_local_db_for_validation_writes() -> None:
     test_root = REPO_ROOT / "tests"
-    # test_contract_atlas.py intentionally uses live-style paths as sanitizer
-    # test data (to verify the public export scrubber strips them). Exclude it, and this
-    # file, which spells the paths it looks for.
+    # This file spells the paths it looks for, so it is exempt from its own scan.
     exempt = {
-        "tests/unit/test_contract_atlas.py",
         "tests/unit/test_install_bootstrap_sqlite_authority.py",
     }
     offenders: list[str] = []

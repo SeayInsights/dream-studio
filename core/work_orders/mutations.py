@@ -1399,13 +1399,13 @@ def create_task(
     """
 
     # A TASK IS A PROMPT, and its acceptance criterion is how the prompt says it is done.
-    # The round table has refused a criterion-less task at the CLI door since #706, and
+    # Admission has refused a criterion-less task at the CLI door since #706, and
     # 43% of the tasks created in the month after still arrived with none -- because this
     # is the OTHER door, the one this module's own docstring tells skills, workflows and
     # hooks to import directly. A check wired to one of two writers holds for whichever
     # writer the author happened to use.
     #
-    # Only the Warden's lane runs here, not the whole round table: whether a criterion
+    # Only the criterion check runs here, not every admission check: whether a criterion
     # exists and can be run is a property of the text and needs no database, no sibling
     # titles and no repo. The richer verdict stays at the CLI, where that context exists.
     # The PREDICATE is imported rather than restated -- one definition, and the door that
@@ -1425,7 +1425,7 @@ def create_task(
                 "error": "a task nobody can check cannot be filed",
                 "refusals": [_refusal],
                 "remedy": (
-                    "pass acceptance_criteria with a TEST-CHECK / SQL-CHECK / API-CHECK"
+                    "pass acceptance_criteria with a TEST-CHECK / SQL-CHECK"
                     " naming something that exists, or why='<20+ characters saying why"
                     " this claim cannot be computed>'"
                 ),
@@ -1516,17 +1516,16 @@ def add_task(
     dream_studio_home: Path | None = None,
     actor: str | None = None,
 ) -> dict[str, Any]:
-    """Admit and create a task under `work_order_id` -- the FULL round-table admission
-    (Warden + Surveyor + Herald), not just `create_task()`'s own Warden-only floor.
+    """Admit and create a task under `work_order_id` -- the FULL admission
+    (criterion + boundary + duplicate checks), not just `create_task()`'s own criterion-only floor.
 
     PULLED OUT OF THE CLI DOOR, not written fresh. `interfaces/cli/commands/
     work_order_query.py`'s `_work_order_add_task`/`_admit_or_report` already did this --
     read the work order's description and open sibling tasks, run `admit_task()` with
     that context, then call `create_task()` -- but only the CLI reached it.
     `ds_work_order_add_task` (MCP) calling `create_task()` directly would give an
-    MCP-created task a THINNER gate than the CLI's own door: the Warden floor
-    (criterion-or-declared-reason) `create_task()` already runs, but not the Surveyor's
-    boundary check or the Herald's duplicate-title/shared-criterion check, both of which
+    MCP-created task a THINNER gate than the CLI's own door: the criterion floor
+    (criterion-or-declared-reason) `create_task()` already runs, but not the boundary check or the duplicate-title/shared-criterion check, both of which
     need the context only this function gathers. One admission door, reached from both.
 
     `project_id`, when omitted, is read from the work order row -- tolerating a work
@@ -1536,10 +1535,10 @@ def add_task(
     nothing to do with the task -- the same tolerance the CLI door already extends.
 
     Returns `create_task()`'s own shape on success, with an added `"unknowns"` key when
-    admission observed something worth surfacing (e.g. the Surveyor could not determine
+    admission observed something worth surfacing (e.g. the boundary check could not determine
     a boundary) -- the CLI prints these as `NOTED (<lane>): <reason>` lines; a caller
     with no terminal to print to gets them in the response instead. On refusal:
-    `{"ok": False, "error": "the round table refused to file this task", "refusals":
+    `{"ok": False, "error": "admission refused to file this task", "refusals":
     [...], "unknowns": [...], "remedy": "..."}`. On an unresolvable project id:
     `{"ok": False, "error": "Work order <id> is not projected yet..."}`.
 
@@ -1548,7 +1547,7 @@ def add_task(
     """
     from core.work_orders.admission import admit_task, paths_named
 
-    # ADMISSION RUNS FIRST, before requiring the authority to even exist. The Warden's
+    # ADMISSION RUNS FIRST, before requiring the authority to even exist. The criterion check's
     # lane needs no database -- whether a criterion is executable is a property of the
     # text -- so a criterion-less task is refused the same way with no authority at all
     # as it is against a real one. _require_db() would raise before admission got a
@@ -1605,11 +1604,11 @@ def add_task(
     if not verdict["admitted"]:
         return {
             "ok": False,
-            "error": "the round table refused to file this task",
+            "error": "admission refused to file this task",
             "refusals": verdict["refusals"],
             "unknowns": verdict["unknowns"],
             "remedy": (
-                "pass acceptance_criteria with a TEST-CHECK / SQL-CHECK / API-CHECK"
+                "pass acceptance_criteria with a TEST-CHECK / SQL-CHECK"
                 " naming something that exists, or why='<20+ characters saying why this"
                 " claim cannot be computed>'"
             ),

@@ -65,7 +65,7 @@ _TEST_CHECK_LINE = re.compile(r"^\s*TEST-CHECK:\s*(.+)$", re.IGNORECASE)
 _NOT_FOUND = re.compile(r"ERROR:\s+(?:file or directory )?not found:\s*(.+?)\s*$", re.M)
 # WHAT COUNTS AS EXECUTABLE IS NOT DECIDED HERE.
 #
-# The Warden's lane, asked of this module before it was pushed: two sites decided
+# The criterion check, asked of this module before it was pushed: two sites decided
 # "is this acceptance criterion executable", and this report is worthless if it
 # disagrees with the thing that actually runs them. A first cut named three kinds and
 # allowed a space before the colon; measured against the executor it disagreed in BOTH

@@ -241,7 +241,6 @@ Installed profiles are declared in `core.module_profiles`:
 - `security_only`
 - `token_only`
 - `telemetry_only`
-- `dashboard_only`
 - `adapter_router_only`
 - `shared_intelligence_only`
 - `full`
