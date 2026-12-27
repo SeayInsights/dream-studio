@@ -153,6 +153,94 @@ def test_a_task_stopped_by_the_retry_cap_runs_exactly_that_many_attempts_and_fai
     assert gate_provider(record).waivable is False
 
 
+def _run_with(workspace, adapter, budget, details, store=None):
+    """run_task with a verdict whose failure text for attempt N is ``details[N - 1]``; an attempt past the list passes."""
+
+    def judge(number, outcome, cap):
+        if number > len(details):
+            return decide(
+                [Gate("provider_run", "pass"), Gate("checks", "pass")], cap.tree_hash, "r1"
+            )
+        gates = [Gate("provider_run", "pass"), Gate("checks", "fail", details[number - 1])]
+        return decide(gates, cap.tree_hash, "r1")
+
+    return run_task(
+        adapter,
+        WorkspacePolicy(workspace.path),
+        workspace,
+        "make add add",
+        budget,
+        judge,
+        store=store,
+    )
+
+
+def test_an_attempt_that_fails_exactly_as_the_one_before_ends_the_task_without_spending_the_rest(
+    workspace, tmp_path
+):
+    store = EvidenceStore(tmp_path / "ev" / "evidence.jsonl")
+    adapter = ScriptedAdapter([BAD])
+    same = "the add test fails: expected 3, got -1"
+    result = _run_with(workspace, adapter, TaskBudget(max_attempts=5), [same, same, same], store)
+    assert result.stop == "retry_limit" and len(adapter.prompts) == 2
+    assert "attempt 2 failed exactly as attempt 1 did" in result.reason and same in result.reason
+    final = read_record(store.path).payloads("provider")[-1]
+    assert final["stop_reason"] == "retry_limit" and "attempt 2 failed exactly" in final["detail"]
+
+
+def test_the_breaker_stops_a_three_attempt_task_one_attempt_early(workspace):
+    adapter = ScriptedAdapter([BAD])
+    result = _run_with(workspace, adapter, TaskBudget(max_attempts=3), ["same", "same", "same"])
+    assert result.stop == "retry_limit" and len(adapter.prompts) == 2
+    assert "attempt 2 failed exactly as attempt 1 did" in result.reason
+
+
+def test_a_failure_that_changes_between_attempts_keeps_the_task_going(workspace):
+    adapter = ScriptedAdapter([BAD])
+    result = _run_with(
+        workspace, adapter, TaskBudget(max_attempts=5), ["fails at 1", "fails at 2", "fails at 3"]
+    )
+    assert result.stop == "passed" and len(adapter.prompts) == 4
+
+
+def test_only_consecutive_attempts_are_compared(workspace):
+    adapter = ScriptedAdapter([BAD])
+    result = _run_with(
+        workspace, adapter, TaskBudget(max_attempts=5), ["alpha", "beta", "alpha", "beta"]
+    )
+    assert result.stop == "passed" and len(adapter.prompts) == 5
+
+
+def test_the_last_attempt_failing_the_same_way_is_the_ordinary_retry_limit(workspace):
+    adapter = ScriptedAdapter([BAD])
+    result = _run_with(workspace, adapter, TaskBudget(max_attempts=2), ["same", "same"])
+    assert result.stop == "retry_limit" and len(adapter.prompts) == 2
+    assert result.reason == "2 attempt(s) made and none passed"
+
+
+def test_a_waived_gate_that_changes_does_not_hide_a_failure_that_does_not(workspace):
+    def judge(number, outcome, cap):
+        gates = [
+            Gate("provider_run", "pass"),
+            Gate("checks", "fail", "same"),
+            Gate("claims", "unverified", f"differs at {number}", True),
+        ]
+        verdict = decide(gates, cap.tree_hash, "r1")
+        verdict.waived = ["claims"]
+        return verdict
+
+    adapter = ScriptedAdapter([BAD])
+    result = run_task(
+        adapter,
+        WorkspacePolicy(workspace.path),
+        workspace,
+        "make add add",
+        TaskBudget(max_attempts=5),
+        judge,
+    )
+    assert result.stop == "retry_limit" and len(adapter.prompts) == 2
+
+
 def test_a_token_cap_stops_the_task_between_attempts(workspace):
     usage = Usage(input_tokens=400, output_tokens=200)
     adapter = ScriptedAdapter([BAD], usage=usage)

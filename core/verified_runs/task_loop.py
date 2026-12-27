@@ -9,6 +9,9 @@ WHAT A CAP CAN AND CANNOT STOP.
   tokens, estimated spend - the provider reports usage when its turn ends, so these are checked after each attempt and
                       before the next. One attempt can overshoot them. If a token or spend cap is set and the provider
                       reported nothing to measure it against, the loop stops rather than carry on unmetered.
+  repeated failure - an attempt that fails with exactly what the one before it failed with ends the task early as a
+                      ``retry_limit``, unless a cap above stops it first: the retry prompt is built from what is outstanding,
+                      so another attempt would be asked the same thing again.
 A task stopped by a cap ends with a ``provider`` evidence entry whose stop reason is ``retry_limit`` or
 ``budget_exceeded``; the verdict reads FAIL from it, and a cap stop cannot be waived by an owner exception.
 
@@ -111,6 +114,15 @@ def retry_prompt(request: str, verdict: Verdict, attempt: int, max_chars: int = 
         f"Attempt {attempt - 1} did not pass verification. Only these items are outstanding:\n"
         f"{verdict.failure_context(max_chars)}\n"
         "Fix them in the existing files, then stop."
+    )
+
+
+def _outstanding(verdict: Verdict) -> tuple[tuple[str, str, str], ...]:
+    """What is still wrong, as a value two attempts can be compared by: each gate that is not passing and not waived."""
+    return tuple(
+        (g.name, g.state, g.detail)
+        for g in verdict.gates
+        if g.state != "pass" and g.name not in verdict.waived
     )
 
 
@@ -221,6 +233,8 @@ def run_task(
             result.over_budget = over
             note("note", {"attempt": number, "over_budget": over})
 
+    previous: tuple[tuple[str, str, str], ...] | None = None
+    repeated: str | None = None
     for number in range(1, budget.max_attempts + 1):
         totals_so_far = ledger.for_task(task_id)
         reason = _over(budget, totals_so_far)
@@ -236,6 +250,8 @@ def run_task(
             if remaining is None
             else min(budget.attempt_timeout_s, remaining)
         )
+        if repeated:
+            return finish("retry_limit", repeated)
         prompt = (
             request if number == 1 else retry_prompt(request, result.attempts[-1].verdict, number)
         )
@@ -335,6 +351,16 @@ def run_task(
                 "not_retriable",
                 "nothing the agent can change is outstanding: " + verdict.failure_context(300),
             )
+        # The retry prompt is built from what is outstanding. An attempt that fails with exactly what the one before it
+        # failed with was told that and changed nothing that matters, and another attempt would be told the same again.
+        # It is acted on at the top of the next attempt, after the caps, so a cap that is reached is still what stops it.
+        outstanding = _outstanding(verdict)
+        if outstanding == previous:
+            repeated = (
+                f"attempt {number} failed exactly as attempt {number - 1} did, so another would be asked the same thing: "
+                + verdict.failure_context(300)
+            )
+        previous = outstanding
     totals_now = ledger.for_task(task_id)
     reason = _over(budget, totals_now)
     return finish("budget_exceeded", reason) if reason else finish("retry_limit", result.reason)
