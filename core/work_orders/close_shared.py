@@ -27,7 +27,7 @@ def _require_db(source_root: Path, dream_studio_home: Path | None) -> Path:
         raise RuntimeError(
             missing_authority_message(
                 paths.sqlite_path,
-                "Dream Studio SQLite authority is missing. Run rehearsal-install first.",
+                "Dream Studio SQLite authority is missing. Run `ds migrate init` first.",
             )
         )
     return paths.sqlite_path

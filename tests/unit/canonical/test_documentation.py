@@ -116,15 +116,6 @@ def test_schema_doc_mentions_ds_design_briefs():
 # ── docs/authoring/skills.md ──────────────────────────────────────────────────
 
 
-def test_skills_guide_exists():
-    assert SKILLS_GUIDE.is_file(), f"docs/authoring/skills.md not found at {SKILLS_GUIDE}"
-
-
-def test_skills_guide_contains_gate_artifact_section():
-    content = SKILLS_GUIDE.read_text(encoding="utf-8")
-    assert "gate artifact" in content.lower() or "Gate Artifact" in content
-
-
 # ── None of the three docs contain quality:secure ────────────────────────────
 
 
@@ -135,9 +126,4 @@ def test_readme_does_not_contain_quality_secure():
 
 def test_schema_doc_does_not_contain_quality_secure():
     content = SCHEMA_DOC.read_text(encoding="utf-8")
-    assert "quality:secure" not in content
-
-
-def test_skills_guide_does_not_contain_quality_secure():
-    content = SKILLS_GUIDE.read_text(encoding="utf-8")
     assert "quality:secure" not in content

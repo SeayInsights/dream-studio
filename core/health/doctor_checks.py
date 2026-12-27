@@ -72,22 +72,6 @@ def retire_studio_hooks(claude_dir: Path) -> int:
     return removed
 
 
-def _check_agents_installed(claude_dir: Path, source_root: Path) -> dict[str, Any]:
-    try:
-        agents_src = source_root / "canonical" / "agents"
-        expected = (
-            [p.stem for p in agents_src.glob("*.md") if p.name != "README.md"]
-            if agents_src.is_dir()
-            else []
-        )
-        agents_dir = claude_dir / "agents"
-        installed = [name for name in expected if (agents_dir / f"{name}.md").is_file()]
-        missing = [name for name in expected if name not in installed]
-        return {"total_expected": len(expected), "installed": len(installed), "missing": missing}
-    except Exception:
-        return {"total_expected": 0, "installed": 0, "missing": []}
-
-
 def _check_failed_events(dream_studio_home: Path) -> dict[str, int]:
     try:
         failed_dir = dream_studio_home / "events" / "failed"

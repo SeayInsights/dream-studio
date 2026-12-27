@@ -32,11 +32,6 @@ from core.shared_intelligence.result_normalization import (
     normalize_adapter_result_payload,
     record_normalized_adapter_result,
 )
-from core.shared_intelligence.skill_versioning import (
-    skill_version_evaluation_policy,
-    skill_version_evaluation_report,
-    validate_skill_version_evaluation_report,
-)
 from core.shared_intelligence.scoped_agents import (
     scoped_agent_registry,
     scoped_context_packet,
@@ -62,9 +57,6 @@ __all__ = [
     "adapter_result_summary",
     "normalize_adapter_result_payload",
     "record_normalized_adapter_result",
-    "skill_version_evaluation_policy",
-    "skill_version_evaluation_report",
-    "validate_skill_version_evaluation_report",
     "scoped_agent_registry",
     "scoped_context_packet",
     "validate_scoped_agent_registry",
