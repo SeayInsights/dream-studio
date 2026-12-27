@@ -12,6 +12,9 @@ use rusqlite::types::Value as Sql;
 use rusqlite::{params_from_iter, Connection, OptionalExtension};
 use serde_json::Value;
 
+use crate::common::{
+    already_processed, bind, id_text, opt_text, py_or, required_text, text, truthy,
+};
 use crate::error::{AuthorityError, Result};
 use crate::lifecycle::{
     is_blockable, status_for_event, DEFAULT_WORK_ORDER_PRIORITY, WORK_ORDER_PRIORITIES,
@@ -19,72 +22,6 @@ use crate::lifecycle::{
 
 const TABLE: &str = "business_work_orders";
 const CREATED: &str = "created";
-
-/// Python truthiness of a JSON value.
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().map(|f| f != 0.0).unwrap_or(true),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(o) => !o.is_empty(),
-    }
-}
-
-/// `a or b` over optional JSON members; an absent `b` is `None` (Python's `get` default).
-fn py_or<'a>(a: Option<&'a Value>, b: Option<&'a Value>) -> Value {
-    match a {
-        Some(v) if truthy(v) => v.clone(),
-        _ => b.cloned().unwrap_or(Value::Null),
-    }
-}
-
-/// An id that must be text. Python would bind any scalar; the port refuses the rest rather
-/// than store a differently-typed value.
-fn id_text(field: &str, v: &Value) -> Result<Option<String>> {
-    match v {
-        Value::Null => Ok(None),
-        Value::String(s) => Ok(Some(s.clone())),
-        _ => Err(AuthorityError::Unbindable {
-            field: field.to_string(),
-            why: "an id must be a string",
-        }),
-    }
-}
-
-/// What `sqlite3` would bind for a JSON value.
-fn bind(field: &str, v: &Value) -> Result<Sql> {
-    Ok(match v {
-        Value::Null => Sql::Null,
-        Value::Bool(b) => Sql::Integer(i64::from(*b)),
-        Value::String(s) => Sql::Text(s.clone()),
-        Value::Number(n) => match (n.as_i64(), n.as_f64()) {
-            (Some(i), _) => Sql::Integer(i),
-            (None, Some(f)) if !n.is_u64() => Sql::Real(f),
-            _ => {
-                return Err(AuthorityError::Unbindable {
-                    field: field.to_string(),
-                    why: "integer out of SQLite's range",
-                })
-            }
-        },
-        Value::Array(_) | Value::Object(_) => {
-            return Err(AuthorityError::Unbindable {
-                field: field.to_string(),
-                why: "a container cannot be a column value",
-            })
-        }
-    })
-}
-
-fn text(s: &str) -> Sql {
-    Sql::Text(s.to_string())
-}
-
-fn opt_text(s: Option<&str>) -> Sql {
-    s.map(text).unwrap_or(Sql::Null)
-}
 
 /// A phase a work order can be blocked from, or `None`; never a value the column refuses.
 fn open_phase(v: Option<&Value>) -> Option<String> {
@@ -155,26 +92,6 @@ fn ensure_skeleton(
     Ok(())
 }
 
-fn already_processed(conn: &Connection, event_id: &str) -> Result<bool> {
-    Ok(conn
-        .query_row(
-            &format!(
-                "SELECT 1 FROM {TABLE} WHERE source_event_id = ?1 OR last_event_id = ?1 LIMIT 1"
-            ),
-            [event_id],
-            |_| Ok(()),
-        )
-        .optional()?
-        .is_some())
-}
-
-fn required_text<'a>(event: &'a Value, key: &'static str) -> Result<&'a str> {
-    event
-        .get(key)
-        .and_then(Value::as_str)
-        .ok_or(AuthorityError::MissingField(key))
-}
-
 /// Apply one canonical event, stamping `now` as the wall clock.
 pub fn apply_event(conn: &Connection, event: &Value) -> Result<usize> {
     apply_event_at(conn, event, &ds_events::writer::utc_isoformat_now())
@@ -192,7 +109,7 @@ pub fn replay(conn: &Connection, events: &[Value]) -> Result<usize> {
 /// Apply one canonical event with an explicit clock (`WorkOrderProjection.handle`).
 pub fn apply_event_at(conn: &Connection, event: &Value, now: &str) -> Result<usize> {
     let event_id = required_text(event, "event_id")?;
-    if already_processed(conn, event_id)? {
+    if already_processed(conn, TABLE, event_id)? {
         return Ok(0);
     }
     let event_type = required_text(event, "event_type")?;
