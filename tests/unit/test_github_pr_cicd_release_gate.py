@@ -11,7 +11,6 @@ from core.release.github_pr_cicd_gate import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PROFILE_PATH = REPO_ROOT / "runtime" / "config" / "release-gates" / "dream-studio.json"
 
 
 def _success_checks(profile):
