@@ -65,7 +65,7 @@ The Work Ledger must not:
 - write real-runtime-DB events by default;
 - write `canonical_events`, `execution_nodes`, `execution_dependencies`, `execution_outputs`, `decision_log`, `memory_entries`, or other canonical authority tables;
 - repair, restore, downgrade, overwrite, or mutate native DB/backups;
-- become dashboard, telemetry, adapter, research, enterprise, Docker, cloud, or org/global authority.
+- become telemetry, adapter, research, enterprise, Docker, cloud, or org/global authority.
 
 ## Validation Expectations
 

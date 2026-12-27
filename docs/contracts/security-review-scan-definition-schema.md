@@ -4,7 +4,7 @@
 
 This document drafts the structured data shape for Security Review scan definitions. It is intended to make the expanded Security Review Scan Catalog consumable by future Work Orders, reports, and projections without parsing freeform markdown.
 
-This schema is documentation/data only. It does not implement scan execution, authorize target repository access, add runtime code, add CLI commands, create a profile registry, write database/event ledgers, add schema migrations, expand Docker, or create dashboard/TORII/cloud/org/global/enterprise integration.
+This schema is documentation/data only. It does not implement scan execution, authorize target repository access, add runtime code, add CLI commands, create a profile registry, write database/event ledgers, add schema migrations, expand Docker, or create TORII/cloud/org/global/enterprise integration.
 
 ## Relationship To Existing Security Documents
 
@@ -123,6 +123,5 @@ Do not implement these in this schema draft:
 - CLI commands;
 - profile registry;
 - database or event ledger storage;
-- dashboard projections;
 - target repository access;
 - dependency or lockfile changes.

@@ -7,11 +7,11 @@ Authority role: structured authority projection contract
 ## Purpose
 
 This model defines how Dream Studio projects authority state into file-backed
-records that can later feed reports, continuation packets, dashboards, and
+records that can later feed reports, continuation packets, and
 runtime surfaces without treating those surfaces as primary truth.
 
 The projection layer is a derived view. It does not mutate runtime SQLite, run
-migrations, execute DDL/DML, implement dashboard/API/runtime behavior, or resume
+migrations, execute DDL/DML, implement API/runtime behavior, or resume
 external projects.
 
 ## Source Authority
@@ -27,7 +27,7 @@ Primary authority comes from:
 - Git metadata for committed work.
 - Strategic constraints for paused external validation targets.
 
-Reports, handoffs, continuation packets, and dashboard projections render from
+Reports, handoffs, and continuation packets render from
 that authority. They are not workflow authority.
 
 ## Projection Record Shape
@@ -45,7 +45,6 @@ Every projection record must include:
 - `stale_superseded_detection`
 - `stop_gate_implications`
 - `validation_requirements`
-- `dashboard_readiness`
 
 The required machine-readable contract lives in
 `docs/architecture/dream-studio-structured-authority-projection-contract.yaml`.
@@ -100,16 +99,6 @@ Examples:
 - Artifact compaction, deletion, or archive requires separate approval.
 - Handoffs without valid stop/approval/transfer/export reasons fail validation.
 
-## Dashboard Readiness
-
-Dashboard readiness fields must say whether the record can be displayed, what
-freshness label to show, whether action is required, and that the dashboard is
-not primary truth.
-
-Dashboard projections are derived views. They consume structured state and
-evidence summaries; they do not own product, routing, database, or workflow
-authority.
-
 ## Handoff Policy
 
 Handoffs are rendered views from route decisions, evidence refs, validation
@@ -122,6 +111,6 @@ not valid handoff reasons.
 ## Validation
 
 This milestone validates that required authority artifacts exist, projection
-contracts contain source refs, dashboard projections are marked derived, handoffs
+contracts contain source refs, handoffs
 are not treated as workflow authority, and no forbidden runtime/database/source
 control boundary was crossed.

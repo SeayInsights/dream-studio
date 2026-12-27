@@ -117,7 +117,7 @@ the disk gates evaluated runs the CLI from the project.
 It is not a closability verdict, in either form. `close_work_order` also enforces gates the
 preview does not evaluate: `tasks_done`, the originating-symptom re-run, the default-on
 `independent_review` for work-order types whose post-gate does not name it, `lane_review`,
-`dashboard_truth`, and a green `main`. `overall: "pass"` means nothing previewed objects.
+and a green `main`. `overall: "pass"` means nothing previewed objects.
 
 ## Root token vs. named clients
 
@@ -169,8 +169,7 @@ question into "unknown tool."
 Streamable HTTP (one endpoint, `POST /mcp`), matching the current MCP spec's
 recommended transport for a network-reachable server. No SSE server-push stream is
 implemented — every tool here is a single request/response read, so there is nothing
-for the server to push. `GET /health` is unauthenticated, matching the dashboard
-API's own `/api/health`; every other request on this server requires auth.
+for the server to push. `GET /health` is unauthenticated; every other request on this server requires auth.
 
 ## Auth
 

@@ -227,7 +227,6 @@ Canonical reference list of requirements a Dream Studio user should address befo
 - 🟠 Performance monitoring (APM)
 - 🟠 Uptime monitoring
 - 🟠 Real user monitoring
-- 🟠 Business metrics dashboard
 
 ## 12. Pre-launch testing
 

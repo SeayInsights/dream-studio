@@ -60,7 +60,7 @@ rather than loudly surfaced. This is acceptable at current Dream Studio scale
 **What this decision does NOT have:**
 
 - No metric tracking the malformed-payload rate. Suppressed exceptions are
-  not counted, logged at WARN/ERROR level, or surfaced in any dashboard.
+  not counted or logged at WARN/ERROR level.
 - No alerting on elevated malformed-payload rates.
 - No periodic audit of `canonical_events` for malformed payloads.
 
@@ -81,7 +81,6 @@ context, this decision should be revisited:
 
 - Add a counter for malformed-payload occurrences (increment on each catch)
 - Log at `WARN` level with payload ID for forensic analysis
-- Surface malformed-payload count in the Dream Studio dashboard
 - Alert on rate exceeding a configurable baseline threshold
 
 ## Suppression Pattern

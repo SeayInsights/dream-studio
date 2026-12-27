@@ -1,6 +1,6 @@
 # Docker Clean-Room Runtime Validation
 
-Phase 8F introduces Docker only as an optional validation harness. It is not a runtime authority, deployment target, packaging decision, dashboard feature, cloud sync layer, adapter profile, or replacement for native local checks.
+Phase 8F introduces Docker only as an optional validation harness. It is not a runtime authority, deployment target, packaging decision, cloud sync layer, adapter profile, or replacement for native local checks.
 
 ## What It Proves
 
@@ -77,7 +77,7 @@ The harness must not:
 - mount, copy, inspect, migrate, restore, or delete the host `studio.db`
 - mount, copy, inspect, migrate, restore, or delete host backup files
 - add Docker Compose
-- add Postgres, Redis, workers, cloud sync, or dashboard product features
+- add Postgres, Redis, workers, or cloud sync
 - make Docker required for normal local use
 
 `.dockerignore` excludes local runtime state patterns such as `.dream-studio/`, `studio.db`, and local backup names.
@@ -86,7 +86,6 @@ The harness must not:
 
 Future Docker work should remain phase-scoped:
 
-- Phase 9: dashboard/API/projection boundary harness
 - Phase 10: adapter/tool isolation
 - Phase 14: packaging candidate
 - Phase 15: distribution decision

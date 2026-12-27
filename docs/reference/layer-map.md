@@ -37,7 +37,7 @@
                                  ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │  PROJECTION LAYER                                                            │
-│  Dashboard API: projections/api/ (FastAPI routes + Pydantic models)          │
+│  API: projections/api/ (FastAPI routes + Pydantic models)                    │
 │  Collectors: projections/core/collectors/ (TokenCollector, etc.)             │
 │  Queries: projections/api/queries/ (token_attribution, etc.)                 │
 │  Read models: computed from canonical events, no raw DB writes               │
@@ -91,7 +91,7 @@
 
 | Module | Purpose |
 |--------|---------|
-| `projections/api/routes/metrics.py` | Dashboard token metrics endpoint |
+| `projections/api/routes/metrics.py` | Token metrics endpoint |
 | `projections/api/routes/intelligence.py` | Token intelligence endpoint |
 | `projections/api/queries/token_attribution.py` | Canonical token metric queries |
 | `projections/core/collectors/token_collector.py` | Token metrics from the DuckDB aggregate_metrics.db token_usage_records view (migration 137 dropped the SQLite table) |

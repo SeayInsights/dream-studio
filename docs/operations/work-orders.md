@@ -22,7 +22,6 @@ Work Orders are not:
 - DB tables;
 - schema migrations;
 - real-runtime-DB event writes by default;
-- dashboard features;
 - cloud/org/global sync;
 - enterprise integration;
 - Docker authority;
@@ -64,7 +63,7 @@ Paused Work state must be file-backed when a Work Order is paused and expected t
 
 The PausedWork contract is documented in `docs/contracts/work-order-paused-work-contract.md`. A report may include a human-readable `Paused Work To Resume` section, but fresh sessions must recover pause/resume status from `paused_work.yaml` and referenced artifacts, not chat memory or report prose alone.
 
-Reports or Handoff Packets that resume paused work should reference the PausedWork artifact path, the `resume_handoff_ref`, the `resume_condition`, and the still-forbidden actions. `resume_allowed: true` does not grant mutation, stage, commit, push, scan, validation, dashboard, DB/event, schema, Docker, TORII, cloud, org, global, or enterprise authority by itself; the receiving Work Order and Handoff Packet still control authority.
+Reports or Handoff Packets that resume paused work should reference the PausedWork artifact path, the `resume_handoff_ref`, the `resume_condition`, and the still-forbidden actions. `resume_allowed: true` does not grant mutation, stage, commit, push, scan, validation, DB/event, schema, Docker, TORII, cloud, org, global, or enterprise authority by itself; the receiving Work Order and Handoff Packet still control authority.
 
 ## Eval Artifacts
 
@@ -137,9 +136,9 @@ Stale standalone Handoff Packet artifacts can be regenerated through the current
 
 The command rebuilds an existing Handoff Packet from its embedded context and writes only under Work Order storage or the sibling Dream Studio `meta/audit` path. It must not inspect, mutate, validate, or execute against a target repository.
 
-Security Review reports with remediation-oriented next Work Order recommendations can generate a complete next Handoff Packet from file-backed `SecurityReviewReport`, `ReleaseGateSummary`, finding, evidence, and dashboard projection artifacts:
+Security Review reports with remediation-oriented next Work Order recommendations can generate a complete next Handoff Packet from file-backed `SecurityReviewReport`, `ReleaseGateSummary`, finding, and evidence artifacts:
 
-`python interfaces/cli/ds_work_order.py generate-security-next-handoff --source-report <phase-report.md> --security-report <review_report.yaml> --release-gate <release_gate.yaml> --findings-dir <findings-dir> --evidence-dir <evidence-dir> --dashboard-projection <projection_inputs.yaml> --to-file <audit-output.md> --output-report-path <next-report.md>`
+`python interfaces/cli/ds_work_order.py generate-security-next-handoff --source-report <phase-report.md> --security-report <review_report.yaml> --release-gate <release_gate.yaml> --findings-dir <findings-dir> --evidence-dir <evidence-dir> --to-file <audit-output.md> --output-report-path <next-report.md>`
 
 The command evaluates the generated packet before writing it. It must preserve release-gate decisions, finding references, target branch/HEAD constraints, untracked-entry constraints, no-scan/no-validation/no-target-mutation boundaries, and the requirement that actual remediation occurs only in a later approved mutation Work Order.
 

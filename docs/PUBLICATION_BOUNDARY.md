@@ -26,7 +26,7 @@ Keep these out of Git unless separately sanitized and approved:
 - `.dream-studio/` runtime state;
 - SQLite DB files, WAL/SHM files, dumps, and backups;
 - local Work Orders, handoffs, continuation packets, approval artifacts, and operator decisions;
-- raw telemetry, raw logs, hook traces, dashboard runtime logs, and token traces;
+- raw telemetry, raw logs, hook traces, and token traces;
 - unsanitized task attribution evidence, including private file paths,
   commands, Work Order context, validation output, adapter traces, or
   security/readiness impact details that expose private operational history;
