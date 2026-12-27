@@ -5,4 +5,6 @@
 //! that kills the whole tree when the job closes, on Unix it leads its own session and the group
 //! is killed.
 
+pub mod ast;
 pub mod contain;
+pub mod repo_map;
