@@ -48,9 +48,6 @@ _PYTHON_OWNED_TABLES: dict[str, str] = {
     "guard_calibration": "core/analytics/aggregate_metrics.py:86",
     "pattern_catalog": "core/analytics/aggregate_metrics.py:97",
     "recommendation_outcomes": "core/analytics/aggregate_metrics.py:107",
-    # duckdb_execution_events — DuckDB execution log created by DuckDBStore in a
-    # separate analytics SQLite file (not studio.db). No migration file.
-    "duckdb_execution_events": "core/analytics/duckdb_store.py:108",
     # events_fact — DuckDB wide read-model fact table derived from canonical events
     # by the projection runner. Separate analytics store (aggregate_metrics.db),
     # not studio.db; no migration file.

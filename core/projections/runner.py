@@ -53,7 +53,7 @@ class ProjectionRunner:
 
     def __init__(self) -> None:
         analytics_conn = self._open_analytics_conn()
-        self._engine = ProjectionEngine(analytics_conn=analytics_conn)
+        self._engine = ProjectionEngine()
         self._analytics_conn = analytics_conn
         self._poll_interval = float(
             os.environ.get("PROJECTION_POLL_INTERVAL", str(self.POLL_INTERVAL_SECONDS))
