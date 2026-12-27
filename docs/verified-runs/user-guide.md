@@ -63,6 +63,9 @@ ds verified-run start --repo path/to/repo --branch main \
   --max-attempts 3 --max-usd 0.50 --max-tokens 200000
 ```
 
+* `--max-attempts` is an upper bound. A task also ends early, as a retry limit, when an attempt fails with exactly what
+  the one before it failed with: the retry prompt is built from what is outstanding, so another attempt would be asked
+  the same thing. A change in what fails, even one gate, keeps it going.
 * `--provider`, `--model`, `--request` and at least one `--criterion` are required. `--branch` must name a local branch
   of the repository: a passing run moves that branch, and a tag, `origin/main` or `HEAD` is refused before anything
   starts.
