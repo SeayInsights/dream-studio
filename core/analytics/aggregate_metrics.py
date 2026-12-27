@@ -24,6 +24,13 @@ def aggregate_metrics_db_path() -> Path:
     return analytics_db_path()
 
 
+def _write_rows(agg, sql: str, rows: list) -> None:
+    """Run *sql* once per row. DuckDB's executemany refuses an empty list, and a rollup
+    with no source rows is not an error, so there is nothing to execute for it."""
+    if rows:
+        agg.executemany(sql, rows)
+
+
 def _connect_source() -> sqlite3.Connection:
     """Connect to the live studio.db (read-only)."""
     from core.config.database import _default_db_path
@@ -85,7 +92,8 @@ def run_aggregation(db_path: Path | None = None) -> dict:
                 WHERE project_id IS NOT NULL
                 GROUP BY project_id, severity, day
             """).fetchall()
-            agg.executemany(
+            _write_rows(
+                agg,
                 """INSERT OR REPLACE INTO finding_rollups
                    (project_id, skill_id, severity, day, finding_count,
                     new_count, fixed_count, persisting_count, updated_at)
@@ -127,7 +135,8 @@ def run_aggregation(db_path: Path | None = None) -> dict:
                 GROUP BY vuln_class
             """).fetchall()
 
-            agg.executemany(
+            _write_rows(
+                agg,
                 """INSERT OR REPLACE INTO rule_fire_rates
                    (rule_id, skill_id, fire_count, dismiss_count, fp_rate,
                     last_fired_at, updated_at)
@@ -164,7 +173,8 @@ def run_aggregation(db_path: Path | None = None) -> dict:
                 WHERE sr.project_id IS NOT NULL AND sr.status = 'completed'
                 GROUP BY sr.project_id, sr.skill_id
             """).fetchall()
-            agg.executemany(
+            _write_rows(
+                agg,
                 """INSERT OR REPLACE INTO baseline_trends
                    (project_id, skill_id, baseline_count, current_count, delta,
                     trend_direction, scan_count, last_scan_at, updated_at)
@@ -221,7 +231,8 @@ def run_aggregation(db_path: Path | None = None) -> dict:
             """).fetchall()
             import hashlib
 
-            agg.executemany(
+            _write_rows(
+                agg,
                 """INSERT OR REPLACE INTO pattern_catalog
                    (pattern_id, project_id, skill_sequence, occurrence_count,
                     avg_findings_per_run, last_seen_at, updated_at)
