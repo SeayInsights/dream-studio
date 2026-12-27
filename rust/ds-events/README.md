@@ -27,10 +27,10 @@ regenerates it and fails when the checked-in copy is stale.
 
 ## Not ported
 
-- The `EventStore.write_event` wrapper around the validator (log the failure, emit
-  `event.validation.failed`). `validator::Validator` ports `EventValidator.validate` itself,
-  but nothing in this crate calls it yet: the writer is the layer under the gate, the one the
-  spool ingestor calls.
+- The Python `_log_validation_failure` call, which is a no-op there. `store::EventStore` is
+  `write_event`: validate, refuse an invalid event and emit `event.validation.failed` for it
+  (not for a failure event itself). The emitted event's `errors` list uses the Rust validator's
+  wording for schema failures, and its id and timestamp are random and clock-bound on both sides.
 - Where the validator differs from Python (`validator.rs` lists them): the wording of a JSON
   Schema failure; ISO week dates and a non-ASCII separator in `timestamp` (rejected here,
   accepted by `datetime.fromisoformat`); non-ASCII digits in an `event_id`; and a non-string

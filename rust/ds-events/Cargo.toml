@@ -20,6 +20,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 serde = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "1"
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 tempfile = "3"
