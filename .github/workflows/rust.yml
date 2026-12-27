@@ -29,6 +29,7 @@ on:
       - "core/projects/attribution.py"
       - "core/work_orders/task_status.py"
       - "core/work_orders/models.py"
+      - "core/verified_runs/pyfunctions.py"
       - ".github/workflows/rust.yml"
   workflow_dispatch:
 

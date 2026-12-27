@@ -174,3 +174,73 @@ fn the_command_line_runs_the_whole_pipeline() {
     assert!(unknown.stdout.is_empty());
     assert!(String::from_utf8_lossy(&unknown.stderr).contains("not registered"));
 }
+
+#[test]
+fn the_command_line_analyses_source_files_and_maps_a_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let before = dir.path().join("before.py");
+    let after = dir.path().join("after.py");
+    std::fs::write(
+        &before,
+        "def keep(a):\n    return a + 1\n\ndef gone():\n    return 0\n\ndef old_name(x):\n    return x * 2\n",
+    )
+    .unwrap();
+    std::fs::write(
+        &after,
+        "def keep(a):\n    return a + 2\n\ndef new_name(y):\n    return y * 2\n\ndef fresh():\n    return 7\n",
+    )
+    .unwrap();
+
+    let functions = ok(&["ast", "functions", path(&before)]);
+    let names: Vec<&str> = functions
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["qualname"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["keep", "gone", "old_name"]);
+    assert_eq!(functions[0]["params"], json!(["a"]));
+    assert_eq!(functions[0]["start_line"], 1);
+
+    let diff = ok(&["ast", "diff", path(&before), path(&after)]);
+    let q = |key: &str| -> Vec<String> {
+        diff[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["qualname"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(q("added"), ["fresh"]);
+    assert_eq!(q("removed"), ["gone"]);
+    assert_eq!(diff["changed"][0]["before"]["qualname"], "keep");
+    assert_eq!(diff["changed"][0]["docs_only"], false);
+    assert_eq!(diff["renamed"][0]["before"]["qualname"], "old_name");
+    assert_eq!(diff["renamed"][0]["after"]["qualname"], "new_name");
+
+    // A file the analyser does not read, and one it cannot parse, are errors, not empty results.
+    let text = dir.path().join("notes.txt");
+    std::fs::write(&text, "x").unwrap();
+    assert!(!run(&["ast", "functions", path(&text)]).status.success());
+    let bad = dir.path().join("bad.py");
+    std::fs::write(&bad, "def f(:\n").unwrap();
+    let out = run(&["ast", "functions", path(&bad)]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("syntax error at line 1"));
+
+    let root = dir.path().join("tree");
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::write(root.join("sub/m.py"), "def m():\n    pass\n").unwrap();
+    std::fs::write(root.join("lib.rs"), "pub fn l() {}\n").unwrap();
+    let cache = dir.path().join("cache.json");
+    let first = ok(&["repo-map", path(&root), "--cache", path(&cache)]);
+    assert_eq!(first["analysed"], 2);
+    assert_eq!(first["files"][0]["path"], "lib.rs");
+    assert_eq!(first["files"][1]["path"], "sub/m.py");
+    assert_eq!(first["files"][1]["functions"][0]["qualname"], "m");
+    let second = ok(&["repo-map", path(&root), "--cache", path(&cache)]);
+    assert_eq!(
+        (second["analysed"].as_u64(), second["cached"].as_u64()),
+        (Some(0), Some(2))
+    );
+}

@@ -5,6 +5,8 @@
 //! ds-rs events write|submit|query --db FILE
 //! ds-rs spool write|ingest --root DIR
 //! ds-rs projections list|run|rebuild --db FILE
+//! ds-rs ast functions FILE | ast diff BEFORE AFTER
+//! ds-rs repo-map ROOT [--cache FILE]
 //! ```
 //!
 //! Every command prints one JSON document on stdout; an error goes to stderr with exit code 1.
@@ -38,6 +40,24 @@ enum Command {
     /// The projection engine.
     #[command(subcommand)]
     Projections(Projections),
+    /// Function-level analysis of source files (Python, JavaScript, TypeScript, Rust).
+    #[command(subcommand)]
+    Ast(Ast),
+    /// Every function of every source file under a directory, honouring .gitignore.
+    RepoMap {
+        root: PathBuf,
+        /// Keep per-file results here and analyse only the files that changed since.
+        #[arg(long)]
+        cache: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum Ast {
+    /// The functions a file defines, with their hashes and fingerprints.
+    Functions { file: PathBuf },
+    /// What changed between two versions of a file.
+    Diff { before: PathBuf, after: PathBuf },
 }
 
 #[derive(Args)]
@@ -345,12 +365,75 @@ fn projections(cmd: Projections) -> Out {
     }
 }
 
+fn functions_of(file: &Path, label: &str) -> Result<Vec<ds_native::ast::Function>, String> {
+    let lang = ds_native::ast::Lang::from_path(file)
+        .ok_or_else(|| format!("{}: not a supported source file", file.display()))?;
+    let source = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    ds_native::ast::extract_functions(lang, &source, label)
+        .map_err(|e| format!("{}: {e}", file.display()))
+}
+
+fn function_json(f: &ds_native::ast::Function) -> Value {
+    json!({
+        "path": f.path, "qualname": f.qualname,
+        "start_line": f.start_line, "end_line": f.end_line, "params": f.params,
+        "full_hash": f.full_hash, "body_hash": f.body_hash, "fingerprint": f.fingerprint,
+        "nodes": f.nodes,
+    })
+}
+
+fn ast(cmd: Ast) -> Out {
+    use std::collections::BTreeMap;
+    match cmd {
+        Ast::Functions { file } => {
+            let label = file.display().to_string();
+            let found = functions_of(&file, &label)?;
+            Ok(Value::Array(found.iter().map(function_json).collect()))
+        }
+        Ast::Diff { before, after } => {
+            // Both versions are the same file at two times: they share the name that is reported.
+            let label = after.display().to_string();
+            let key = |fs: Vec<ds_native::ast::Function>| {
+                BTreeMap::from([(
+                    label.clone(),
+                    fs.into_iter()
+                        .map(|f| (f.qualname.clone(), f))
+                        .collect::<BTreeMap<_, _>>(),
+                )])
+            };
+            let old = key(functions_of(&before, &label)?);
+            let new = key(functions_of(&after, &label)?);
+            let set = ds_native::ast::diff_functions(&old, &new);
+            let list = |v: &[ds_native::ast::Function]| {
+                Value::Array(v.iter().map(function_json).collect())
+            };
+            Ok(json!({
+                "added": list(&set.added),
+                "removed": list(&set.removed),
+                "changed": set.changed.iter().map(|c| json!({
+                    "before": function_json(&c.before),
+                    "after": function_json(&c.after),
+                    "docs_only": c.docs_only,
+                })).collect::<Vec<_>>(),
+                "renamed": set.renamed.iter().map(|r| json!({
+                    "before": function_json(&r.before),
+                    "after": function_json(&r.after),
+                })).collect::<Vec<_>>(),
+            }))
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let out = match Cli::parse().command {
         Command::Db(c) => db(c),
         Command::Events(c) => events(c),
         Command::Spool(c) => spool(c),
         Command::Projections(c) => projections(c),
+        Command::Ast(c) => ast(c),
+        Command::RepoMap { root, cache } => ds_native::repo_map::repo_map(&root, cache.as_deref())
+            .map(|m| m.to_value())
+            .map_err(|e| format!("{}: {e}", root.display())),
     };
     match out {
         Ok(value) => {
