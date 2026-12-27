@@ -14,7 +14,6 @@ A pack declares them under its entry, beside ``modes`` and ``skill``::
               ui_bearing: false                # declared, never defaulted (see below)
               exempt_from_verification: false  # declared, never defaulted; true needs the operator
               stales_design_brief: false       # optional; defaults to ui_bearing
-              dashboard_truth_gated: false     # optional; only adds a close gate
 
 ``name``, ``artifact_class``, ``description``, ``ui_bearing`` and ``exempt_from_verification``
 are required. Every refusal is a ``PackManifestError`` that names the file, the pack and the
@@ -84,7 +83,7 @@ _CONTRIBUTES_KEYS = frozenset({"work_order_types"})
 
 #: Declared, never defaulted: each one switches governance off or on.
 _REQUIRED = ("name", "artifact_class", "description", "ui_bearing", "exempt_from_verification")
-_OPTIONAL = ("stales_design_brief", "dashboard_truth_gated")
+_OPTIONAL = ("stales_design_brief",)
 _TYPE_KEYS = frozenset(_REQUIRED) | frozenset(_OPTIONAL)
 
 #: The manifest schema version that introduced ``contributes``.
@@ -448,7 +447,6 @@ def load_pack_work_order_types(
                         ui_bearing=declared.ui_bearing,
                         stales_design_brief=declared.stales_design_brief,
                         exempt_from_verification=declared.exempt_from_verification,
-                        dashboard_truth_gated=declared.dashboard_truth_gated,
                         description=declared.description,
                         declared_by=declared.declared_by,
                     )
@@ -490,5 +488,4 @@ def governance_profile(declared: WorkOrderType) -> dict[str, object]:
         "independent_review_at_close": not declared.exempt_from_verification,
         "ui_bearing": declared.ui_bearing,
         "stales_design_brief": declared.stales_design_brief,
-        "dashboard_truth_gated": declared.dashboard_truth_gated,
     }

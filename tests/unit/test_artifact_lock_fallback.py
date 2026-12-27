@@ -260,30 +260,10 @@ def test_locked_db_write_lands_in_authority(tmp_path):
     assert get_wo_artifact("wo-verify", "review_verdict", db_path=db) == _PASSED
 
 
-def test_a_disk_fallback_is_counted_rather_than_silent(tmp_path, monkeypatch):
-    """The other half of task f282ad9c: a fallback that fires must be countable.
-
-    The fallback is legitimate on an authority whose artifact migration is unreleased.
-    What was not legitimate is that it fired 154 times leaving no trace, so nobody could
-    answer "are verdicts reaching the authority?" without comparing a directory listing
-    to a table by hand. ``observations_report`` groups these by rule, which is the count
-    that question needs.
-
-    THIS TEST ONLY PROVES THE CALL, and that is not the same as proving the count. It is
-    deliberately paired with
-    ``tests/integration/test_enforcement_tiers.py::test_an_artifact_disk_fallback_reaches_the_observations_report``,
-    which runs the real spool -> sync_tick -> report path. Do not read this one as
-    coverage of the landing: written alone it passed while the observation was going to
-    the WRONG authority, because db_path was not being threaded.
-    """
-    from core.work_orders.artifacts import FALLBACK_RULE
+def test_a_review_verdict_falls_back_to_disk_when_the_artifact_table_is_absent(tmp_path):
+    """On an authority whose artifact migration is unreleased the verdict is still stored."""
     from core.work_orders.verify_persist import _persist_review_verdict
 
-    seen: list[dict] = []
-    monkeypatch.setattr(
-        "runtime.lib.enforcement.record_observation",
-        lambda **kw: seen.append(kw),
-    )
     db = tmp_path / "studio.db"
     sqlite3.connect(str(db)).close()  # no artifact table -> the fallback fires
     planning = tmp_path / "planning"
@@ -292,28 +272,6 @@ def test_a_disk_fallback_is_counted_rather_than_silent(tmp_path, monkeypatch):
         "wo-fell-back", {"passed": True}, planning_root=planning, db_path=db
     )
     assert path is not None and path.is_file(), "the verdict must still be stored somewhere"
-    assert len(seen) == 1, f"the fallback was not counted: {seen}"
-    assert seen[0]["rule"] == FALLBACK_RULE
-    # The record must name the consequence and the recovery, not just the event.
-    assert "invisible" in seen[0]["reason"]
-    assert "backfill-artifacts" in seen[0]["reason"]
-
-
-def test_counting_a_fallback_never_costs_the_stored_artifact(tmp_path, monkeypatch):
-    """Telemetry is best-effort. An artifact that reached disk is stored, and failing the
-    write because its counter failed would trade a countable degradation for a real loss."""
-    from core.work_orders.verify_persist import _persist_review_verdict
-
-    def _explode(**_kw):
-        raise RuntimeError("telemetry is down")
-
-    monkeypatch.setattr("runtime.lib.enforcement.record_observation", _explode)
-    db = tmp_path / "studio.db"
-    sqlite3.connect(str(db)).close()
-    path = _persist_review_verdict(
-        "wo-telemetry-down", {"passed": True}, planning_root=tmp_path / "planning", db_path=db
-    )
-    assert path is not None and path.is_file()
 
 
 def test_a_borrowed_ledger_write_does_not_delete_its_disk_copy_before_commit(tmp_path):

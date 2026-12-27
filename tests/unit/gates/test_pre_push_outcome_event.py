@@ -71,9 +71,7 @@ def test_a_passing_gate_is_recorded(captured):
 
 def test_an_advisory_failure_is_recorded(captured):
     """Previously emitted nothing whatsoever."""
-    pre_push.emit_gate_outcome_event(
-        _result(gate_id="review-lanes-drift", passed=False, advisory=True)
-    )
+    pre_push.emit_gate_outcome_event(_result(gate_id="example-drift", passed=False, advisory=True))
     assert captured[0].payload["outcome"] == "advisory_failed"
     assert captured[0].payload["advisory"] is True
 

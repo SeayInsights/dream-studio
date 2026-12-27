@@ -426,7 +426,7 @@ def _module_boundary_globs(work_order_id: str, db_path: Path | None) -> list[str
     try:
         import sqlite3
 
-        from runtime.lib.enforcement import boundary_globs
+        from .boundary import boundary_globs
 
         conn = sqlite3.connect(str(db_path)) if db_path else None
         if conn is None:
@@ -509,16 +509,16 @@ def working_tree_changes(
         )
 
     # FAIL-OPEN vs FAIL-CLOSED: the same predicate needs opposite defaults here.
-    # runtime.lib.enforcement.path_in_boundary returns True for a path it cannot
-    # resolve relative to the project root — correct for the on-edit hook, whose
-    # job is to avoid BLOCKING an edit it cannot classify. For attribution the
+    # path_in_boundary returns True for a path it cannot
+    # resolve relative to the project root — correct for an advisory check, whose
+    # job is to avoid BLOCKING what it cannot classify. For attribution the
     # safe default is inverted: a path we cannot place must not be CLAIMED as this
     # WO's delivery, or an unresolvable path silently certifies a WO with work it
     # never did. So paths are resolved against repo_root first (git reports them
     # repo-relative), and anything still unplaceable is dropped and counted rather
     # than inherited as a match.
     try:
-        from runtime.lib.enforcement import path_in_boundary
+        from .boundary import path_in_boundary
 
         scoped: list[str] = []
         unplaceable = 0
@@ -768,7 +768,7 @@ def _work_order_is_reopened(work_order_id: str, *, db_path: Path | None = None) 
     # DELETED work order read as reopened and had its pinned range widened to HEAD --
     # handing the grader every later commit for work that had been abandoned. Found by the
     # review of this work order's own fix, inside the letter of the task and reported
-    # anyway, which is the seat doing its job.
+    # anyway, which is the check doing its job.
     from core.work_orders.task_status import TERMINAL_WORK_ORDER_STATUSES
 
     return str(row[0]) not in TERMINAL_WORK_ORDER_STATUSES

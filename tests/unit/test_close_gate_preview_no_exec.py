@@ -82,12 +82,8 @@ DISK_GATES = {
     "independent_review_passed",
 }
 
-#: One of each kind of criterion: a read, a subprocess, a request.
-CRITERIA = (
-    "SQL-CHECK: SELECT 1 WHERE 1\n"
-    "TEST-CHECK: tests/unit/test_nothing_at_all.py::test_x\n"
-    "API-CHECK: GET /api/health -> 200\n"
-)
+#: One of each kind of criterion: a read and a subprocess.
+CRITERIA = "SQL-CHECK: SELECT 1 WHERE 1\n" "TEST-CHECK: tests/unit/test_nothing_at_all.py::test_x\n"
 
 
 class Forbidden(BaseException):
@@ -336,7 +332,7 @@ def test_a_blocked_scan_is_a_failure_not_not_run(home):
 def test_every_check_kind_is_listed_as_not_run_and_none_is_evaluated(home):
     ac = _by_gate(_preview(home, "wo-clean", run_checks=False))["executable_ac"]
     note = ac["not_run"][0]
-    assert "1 SQL-CHECK" in note and "1 API-CHECK" in note and "1 TEST-CHECK" in note
+    assert "1 SQL-CHECK" in note and "1 TEST-CHECK" in note
 
 
 def test_a_sql_check_is_never_evaluated_so_it_cannot_be_a_read_oracle(home, monkeypatch):
@@ -463,7 +459,6 @@ def _spy_everything(monkeypatch) -> list[str]:
         for fn in (
             "run_executable_checks",
             "_run_one_test_check",
-            "_run_one_api_check",
             "_run_one_sql_check",
             "_emit_validation_result_event",
         ):
@@ -531,15 +526,13 @@ def _spy_primitives_only(monkeypatch) -> list[str]:
     "criteria,expected",
     [
         ("TEST-CHECK: tests/unit/test_x.py::t", "subprocess."),
-        ("API-CHECK: GET /api/health", "TestClient"),
         ("SQL-CHECK: SELECT 1 WHERE 1", "write_envelopes"),
     ],
 )
 def test_each_kind_of_check_trips_its_own_detector_when_executed(
     home, monkeypatch, criteria, expected
 ):
-    """The executing preview, one criterion at a time: a TEST-CHECK starts a subprocess, an
-    API-CHECK builds a TestClient, and even a SQL-CHECK emits an event. That last one matters:
+    """The executing preview, one criterion at a time: a TEST-CHECK starts a subprocess, and even a SQL-CHECK emits an event. That last one matters:
     the event is written for EVERY executed check, including the read-only ones, so reading
     the issue's "SQL-CHECK is read-only" as "SQL-CHECK has no side effect" would be wrong."""
     conn = sqlite3.connect(str(_db(home)))

@@ -105,7 +105,7 @@ DOCKER_MODULE_PROFILES: tuple[dict[str, Any], ...] = (
     {
         "profile": "dashboard-api",
         "role": "dashboard_api_runtime",
-        "enabled_modules": ["dashboard_only", "analytics_only", "full"],
+        "enabled_modules": ["analytics_only", "full"],
         "required_mounts": ["explicit_runtime_config"],
         "sqlite_authority_path": "explicit_host_path_required",
         "secrets_config_handling": "read_only_config_only_no_secret_printing",

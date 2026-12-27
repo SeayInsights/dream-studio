@@ -175,8 +175,7 @@ def _project_create(
     )
     # register_project does a bare INSERT, no CanonicalEventEnvelope/trace to extend
     # the way create_work_order/close_work_order have -- attribution lives only in
-    # this response, the same "once, to the caller" shape ds_review_dispatch's
-    # dispatched_by already uses for a function with no persisted trace of its own.
+    # this response, the "once, to the caller" shape.
     result["registered_by"] = ctx.identity_name
     return result
 
@@ -232,7 +231,7 @@ def _gate_check(ctx: CallContext, /, *, work_order_id: str) -> Any:
     """The close-gate preview, in its NON-EXECUTING form only.
 
     Calls ``check_close_gates(run_checks=False)`` and nothing else. The executing form runs a
-    work order's TEST-CHECKs as subprocesses, sends its API-CHECKs to the projections app and
+    work order's TEST-CHECKs as subprocesses and
     writes events, so it is never reachable from a tool with no capability -- and there is no
     tool here that runs it. A gate part that needed execution comes back as ``not_run``,
     distinct from ``pass`` and ``fail``.
@@ -375,7 +374,7 @@ def _work_order_add_task(
     tasks, task_start is what moves created -> in_progress, and nothing else can seed
     one -- so without this, an MCP-created work order can be dispatched for review but
     can never leave 'created', and so can never close. Runs the SAME admission
-    (Warden + Surveyor + Herald) the CLI's own `ds work-order add-task` does -- see
+    (criterion, boundary and duplicate checks) the CLI's own `ds work-order add-task` does -- see
     core.work_orders.mutations.add_task, the one door both reach."""
     from core.work_orders.mutations import add_task
 
@@ -602,7 +601,7 @@ TOOLS: list[Tool] = [
             "no subprocess, sends no request, writes no event, opens the authority read-only "
             "and evaluates no authored query. Each gate comes back as pass, fail or not_run. "
             "not_run, with the reason, is a gate part that was not evaluated: any "
-            "SQL-CHECK, TEST-CHECK or API-CHECK acceptance criterion, the git comparison "
+            "SQL-CHECK or TEST-CHECK acceptance criterion, the git comparison "
             "behind a stale-artifact check, and every gate that reads a .planning file from "
             "disk (spec_approved, design_critique, game_validate, anti_slop_passed, "
             "independent_review_passed, or an artifact absent from the authority) because "
@@ -612,7 +611,7 @@ TOOLS: list[Tool] = [
             "anything objects, else not_run if anything went unevaluated, else pass; "
             "gates_pass is true only for pass. This is NOT a closability verdict: closing "
             "also enforces tasks_done, the originating-symptom re-run, the default-on "
-            "independent_review, lane_review, dashboard_truth and a green main, which this "
+            "independent_review and a green main, which this "
             "preview does not evaluate. Running the checks is a CLI-only operation."
         ),
         input_schema={
@@ -756,12 +755,12 @@ TOOLS: list[Tool] = [
     Tool(
         name="ds_work_order_add_task",
         description=(
-            "Add a task to a work order -- the round table's SAME full admission "
-            "(Warden + Surveyor + Herald) the CLI's own `ds work-order add-task` runs, "
+            "Add a task to a work order -- the SAME full admission "
+            "(criterion, boundary and duplicate checks) the CLI's own `ds work-order add-task` runs, "
             "not a thinner MCP-only gate. A task needs an executable acceptance_criteria "
-            "(TEST-CHECK/SQL-CHECK/API-CHECK naming something that exists) or a "
+            "(TEST-CHECK/SQL-CHECK naming something that exists) or a "
             "why declaring (20+ characters) why no check could ever decide it -- "
-            "refused otherwise, naming which seat raised it. task_start is what moves "
+            "refused otherwise, naming which check raised it. task_start is what moves "
             "a work order created -> in_progress, and task_start needs a task to exist: "
             "a work order with no tasks can be dispatched for review but can never "
             "leave 'created'. project_id is only needed when the work order has not "
@@ -778,7 +777,7 @@ TOOLS: list[Tool] = [
                 "description": {"type": "string"},
                 "acceptance_criteria": {
                     "type": "string",
-                    "description": "TEST-CHECK: <path>::<node> / SQL-CHECK / API-CHECK.",
+                    "description": "TEST-CHECK: <path>::<node> / SQL-CHECK.",
                 },
                 "why": {
                     "type": "string",
@@ -821,9 +820,7 @@ TOOLS: list[Tool] = [
             "half of ds_work_order_close: close only accepts 'pushed' or 'ci_issues', "
             "and nothing else moves a work order into either one. Refuses out-of-order "
             "phase moves (phases run created -> in_progress -> in_review -> pushed -> "
-            "ci_issues -> closed) and refuses 'pushed' while the review still holds the "
-            "work order (no dispatch, an unanswered lane, or an open finding -- see "
-            "ds_review_status). Requires work_order:advance. The calling client's name "
+            "ci_issues -> closed). Requires work_order:advance. The calling client's name "
             "is recorded on the emitted event's trace."
         ),
         input_schema={

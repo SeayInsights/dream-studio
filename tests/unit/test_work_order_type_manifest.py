@@ -80,7 +80,6 @@ packs:
           artifact_class: data
           ui_bearing: false
           exempt_from_verification: false
-          dashboard_truth_gated: true
           description: Closing the books for a month
 """
 
@@ -117,7 +116,7 @@ def test_a_manifest_registers_every_declared_type_with_its_facts(tmp_path):
         review, poster, close = (get_work_order_type(n) for n in [t.name for t in loaded])
         assert review.artifact_class == DOCUMENT and review.exempt_from_verification is True
         assert poster.ui_bearing is True and poster.stales_design_brief is True
-        assert close.dashboard_truth_gated is True and close.artifact_class == "data"
+        assert close.artifact_class == "data"
         assert review.declared_by == "legal" and close.declared_by == "finance"
         assert review.description.startswith("Reviewing a contract")
         # Pack types follow the built-ins, in manifest order.
@@ -699,7 +698,6 @@ def _reader_names():
         "artifact_class_for",
         "is_ui_bearing",
         "is_verification_exempt",
-        "is_dashboard_truth_gated",
         "design_brief_staling_types",
         "work_order_types_in_presentation_order",
         "register_work_order_type",
@@ -723,7 +721,7 @@ def test_each_public_reader_loads_the_manifest_before_it_answers(
             assert "contract_review" in type_registry._REGISTRY
     elif reader in ("get_work_order_type", "artifact_class_for", "is_ui_bearing"):
         getattr(type_registry, reader)("ui_page")
-    elif reader in ("is_verification_exempt", "is_dashboard_truth_gated"):
+    elif reader == "is_verification_exempt":
         getattr(type_registry, reader)("documentation")
     else:
         getattr(type_registry, reader)()

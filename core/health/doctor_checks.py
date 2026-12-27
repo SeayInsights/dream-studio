@@ -9,17 +9,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+_DISPATCHER_MARKERS = (
+    "hooks\\dispatch\\hooks.py",
+    "hooks/dispatch/hooks.py",
+    "runtime/dispatch/hooks",
+    "-m runtime.dispatch.hooks",  # module mode (an installed app)
+    "'dispatch'/'hooks.py'",
+)
+
 
 def _check_dispatcher_hooks(claude_dir: Path) -> bool:
     import json
 
-    _DISPATCHER_MARKERS = (
-        "hooks\\dispatch\\hooks.py",
-        "hooks/dispatch/hooks.py",
-        "runtime/dispatch/hooks",
-        "-m runtime.dispatch.hooks",  # module mode (an installed app)
-        "'dispatch'/'hooks.py'",
-    )
     try:
         settings_path = claude_dir / "settings.json"
         if not settings_path.is_file():
@@ -35,6 +36,40 @@ def _check_dispatcher_hooks(claude_dir: Path) -> bool:
         return False
     except Exception:
         return False
+
+
+def retire_studio_hooks(claude_dir: Path) -> int:
+    """Remove Dream Studio's hook groups from ``<claude_dir>/settings.json``; return how many.
+
+    A group is Studio's when it carries ``dream_studio_managed`` or one of its hooks runs the
+    retired dispatcher. Other providers' groups, and every other key, are left as they were.
+    The file is rewritten only when something was removed.
+    """
+    import json
+
+    settings_path = claude_dir / "settings.json"
+    if not settings_path.is_file():
+        return 0
+    data = json.loads(settings_path.read_text(encoding="utf-8"))
+    hooks_section = data.get("hooks")
+    if not isinstance(hooks_section, dict):
+        return 0
+    removed = 0
+    for event, groups in list(hooks_section.items()):
+        kept = []
+        for group in groups:
+            commands = [str(h.get("command", "")) for h in group.get("hooks", [])]
+            ours = group.get("dream_studio_managed") or any(
+                m in c for c in commands for m in _DISPATCHER_MARKERS
+            )
+            if ours:
+                removed += 1
+            else:
+                kept.append(group)
+        hooks_section[event] = kept
+    if removed:
+        settings_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return removed
 
 
 def _check_agents_installed(claude_dir: Path, source_root: Path) -> dict[str, Any]:
@@ -200,56 +235,6 @@ def _check_stale_dbs(dream_studio_home: Path) -> dict[str, Any]:
         return {"stale_dbs": stale, "ok": len(stale) == 0}
     except Exception:
         return {"stale_dbs": [], "ok": True}
-
-
-def _check_hook_freshness(source_root: Path, claude_dir: Path) -> dict[str, Any]:
-    """Compare EVERY deployed hook-projection file against canonical runtime.
-
-    WO-HOOK-DRIFT-STOP: previously only the two entry hooks were compared —
-    runtime/lib/enforcement.py (imported by both enforce hooks) and the 30+
-    other copied files could silently drift, so a stale deployed copy ran
-    outdated enforcement undetected by doctor. The manifest now comes from
-    ``projected_hook_relpaths`` — the same set the projection sync copies.
-    Line endings are normalized so a CRLF install still compares equal.
-    """
-    from core.health.doctor_shared import projected_hook_relpaths
-    from integrations.installer.claude_code_fileops import is_retired_stub
-
-    stale: list[str] = []
-    retired: list[str] = []
-    checked = 0
-    for rel in projected_hook_relpaths(source_root):
-        canonical = source_root / rel
-        deployed = claude_dir / "hooks" / rel
-        # A module-mode install leaves stubs where copied entry points were; they are
-        # meant to differ from the source.
-        if deployed.is_file() and is_retired_stub(deployed):
-            retired.append(rel)
-            continue
-        if not canonical.is_file() or not deployed.is_file():
-            continue
-        checked += 1
-        try:
-            canon_bytes = canonical.read_bytes().replace(b"\r\n", b"\n")
-            deployed_bytes = deployed.read_bytes().replace(b"\r\n", b"\n")
-        except OSError:
-            continue
-        if canon_bytes != deployed_bytes:
-            stale.append(rel)
-    from integrations.targets.claude_code.settings_merge import DS_HOOK_FILES
-
-    for rel in sorted(DS_HOOK_FILES):
-        deployed = claude_dir / "hooks" / rel
-        if rel not in retired and deployed.is_file() and is_retired_stub(deployed):
-            retired.append(rel)
-    if retired:
-        # The copied tree beside a retired entry point is no longer run: hooks run from
-        # the installed app's modules.
-        stale = []
-    result: dict[str, Any] = {"checked": checked, "stale": stale, "ok": not stale}
-    if retired:
-        result["retired"] = retired
-    return result
 
 
 def _check_installed_app(dream_studio_home: Path) -> dict[str, Any]:

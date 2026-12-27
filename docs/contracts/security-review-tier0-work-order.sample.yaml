@@ -14,7 +14,6 @@ source_contract_refs:
   structured_catalog: "docs/contracts/security-review-scan-catalog.yaml"
   catalog_governance: "docs/contracts/security-review-catalog-governance.md"
   report_artifact_contract: "docs/contracts/security-review-report-artifact-contract.md"
-  dashboard_projection_contract: "docs/contracts/dashboard-projection-model-contract.md"
 target_intake_required:
   target_id: "required_at_instantiation"
   display_name: "required_at_instantiation"

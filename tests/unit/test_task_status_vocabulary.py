@@ -40,54 +40,6 @@ def _hook_lib():
     return module
 
 
-def test_the_hook_copy_agrees_with_the_definition():
-    """The one assertion this file exists for."""
-    hook = _hook_lib()
-    assert set(hook.TASK_DONE_STATUSES) == set(TASK_DONE_STATUSES), (
-        "runtime/lib/enforcement.py and core/work_orders/task_status.py disagree about what"
-        " a finished task looks like. The hook library cannot import core (it is loaded by"
-        " path with only stdlib available), so the copies are held together HERE. Update"
-        " both."
-    )
-
-
-def test_the_hook_library_takes_no_module_level_repo_import():
-    """The reason the duplication is allowed, stated accurately.
-
-    An earlier version of this test asserted the hook library imports ONLY the standard
-    library. That was wrong: it already imports ``core.event_store.event_writer`` lazily
-    inside a ``try``, as an established best-effort pattern. The real constraint is
-    narrower and is what actually forces the second copy -- the module must IMPORT CLEANLY
-    where the repo is not importable at all (an installed adapter, a hook fired from
-    another project's working directory), so it can carry no module-level repo import. A
-    module-level constant cannot be populated from a lazy import without a hardcoded
-    fallback, and that fallback would be the same second copy with less supervision.
-
-    An exemption survives only as long as its justification does, so the justification is
-    asserted rather than described.
-    """
-    import ast
-
-    source = (REPO_ROOT / "runtime" / "lib" / "enforcement.py").read_text(encoding="utf-8")
-    tree = ast.parse(source)
-    repo_roots = ("core", "interfaces", "integrations", "projections", "canonical", "spool")
-    offenders: list[str] = []
-    for node in tree.body:  # module level only -- lazy in-function imports are the pattern
-        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] in repo_roots:
-            offenders.append(f"line {node.lineno}: from {node.module} import ...")
-        elif isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.name.split(".")[0] in repo_roots:
-                    offenders.append(f"line {node.lineno}: import {alias.name}")
-    assert not offenders, (
-        "the hook library gained a module-level repo import: "
-        + "; ".join(offenders)
-        + ". If it can now depend on the repo at import time, it should import"
-        " core.work_orders.task_status instead of keeping its own copy of the vocabulary,"
-        " and this parity test should be deleted along with the copy."
-    )
-
-
 def test_completed_is_not_in_the_vocabulary():
     """`completed` reads correctly, appears in OTHER tables, and is wrong here.
 

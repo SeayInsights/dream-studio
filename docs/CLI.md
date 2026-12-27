@@ -64,46 +64,22 @@ checkout, Studio archives that list and records the commits in the corrected ran
 | `ds design-brief lock <brief_id>` | Lock a design brief (human approval gate) |
 | `ds design-brief update <id> --field X --value Y` | Update a field |
 
-## Skill
-| Command | Description |
-|---------|-------------|
-| `ds skill invoke ds-project:scope` | Invoke a skill |
-| `ds skill list` | List available skills |
-
 ## Spool
 | Command | Description |
 |---------|-------------|
 | `ds spool ingest` | Ingest pending spool events into SQLite |
 | `ds spool archive` | Archive processed spool events |
 
-## Integrate
+## Verification
 | Command | Description |
 |---------|-------------|
-| `ds integrate detect` | Detect installed AI tools |
-| `ds integrate status` | Integration health summary |
-| `ds integrate install claude_code --execute` | Install Claude Code integration without optional agents; `--agents` is refused |
-| `ds integrate install claude_code --dry-run` | Simulate install |
-| `ds integrate install <tool> --agents <names>` | Refused for every provider; install optional agents with `dream-catalog` |
-| `ds integrate doctor` | Full health report |
-
-## Memory
-| Command | Description |
-|---------|-------------|
-| `ds memory ingest-sessions` | Harvest intelligence from Claude Code session history |
-| `ds memory ingest-sessions --dry-run` | Preview harvest counts without writing |
-
-## Verification & enforcement
-| Command | Description |
-|---------|-------------|
-| `ds prove` | Run the four-claim substrate demonstration against a disposable scratch project (CI-usable; non-zero exit on any failure). `--json` for machine output. |
+| `ds prove` | Run the two-claim substrate demonstration against a disposable scratch project (CI-usable; non-zero exit on any failure). `--json` for machine output. |
 | `ds grader profiles` | Print which provider will grade each verify role (role → provider) |
-| `ds enforce tier` | Print the currently resolved enforcement tier (off/observe/warn/enforce) |
-| `ds enforce report [--since <iso>]` | What would have been blocked at the observe/warn tier, grouped by rule |
 
 ## Health checks
 | Command | Plane | Description |
 |---------|-------|-------------|
 | `ds validate` | DB authority | Schema version, migrations, module profiles |
-| `ds doctor` | Claude Code integration | Skills, agents, hooks, routing, version |
+| `ds doctor` | Installed runtime | Installed app, authority, retired Studio hooks, version; `--fix` retires leftover Studio hooks, requeues failed spool events and updates the version marker |
 | `ds version` | — | Show Dream Studio version |
 | `ds status` | — | Show installed runtime status |

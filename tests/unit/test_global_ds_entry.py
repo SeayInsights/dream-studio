@@ -2,13 +2,8 @@
 
 from __future__ import annotations
 
-import json
-import sqlite3
-import stat
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-
-import pytest
 
 # ── ds_entry.py existence and structure ───────────────────────────────────────
 
@@ -40,124 +35,6 @@ def test_ds_entry_adds_repo_root_to_sys_path():
 
 
 # ── Launcher writing ───────────────────────────────────────────────────────────
-
-
-def _get_write_global_launcher():
-    import sys
-
-    if str(REPO_ROOT) not in sys.path:
-        sys.path.insert(0, str(REPO_ROOT))
-    from integrations.installer.claude_code import _write_global_launcher
-
-    return _write_global_launcher
-
-
-def test_installer_writes_ds_cmd_on_windows(tmp_path):
-    ds_home = tmp_path / ".dream-studio"
-    write_global_launcher = _get_write_global_launcher()
-
-    with patch("integrations.installer.claude_code.platform.system", return_value="Windows"):
-        result = write_global_launcher(ds_home=ds_home)
-
-    launcher_path = Path(result["launcher_path"])
-    assert launcher_path.name == "ds.cmd"
-    assert launcher_path.exists()
-
-
-def test_installer_writes_shell_script_on_non_windows(tmp_path):
-    import sys as _sys
-
-    ds_home = tmp_path / ".dream-studio"
-    write_global_launcher = _get_write_global_launcher()
-
-    with patch("integrations.installer.claude_code.platform.system", return_value="Linux"):
-        result = write_global_launcher(ds_home=ds_home)
-
-    launcher_path = Path(result["launcher_path"])
-    assert launcher_path.name == "ds"
-    assert launcher_path.exists()
-    # Executable bit is meaningful on Unix only
-    if _sys.platform != "win32":
-        file_stat = launcher_path.stat()
-        assert file_stat.st_mode & stat.S_IEXEC
-
-
-def test_ds_cmd_content_contains_repo_root(tmp_path):
-    ds_home = tmp_path / ".dream-studio"
-    write_global_launcher = _get_write_global_launcher()
-
-    with patch("integrations.installer.claude_code.platform.system", return_value="Windows"):
-        result = write_global_launcher(ds_home=ds_home)
-
-    launcher_path = Path(result["launcher_path"])
-    content = launcher_path.read_text(encoding="utf-8")
-    assert "ds_entry.py" in content or "interfaces" in content
-
-
-def test_install_output_contains_path_instruction(tmp_path):
-    ds_home = tmp_path / ".dream-studio"
-    write_global_launcher = _get_write_global_launcher()
-
-    with patch("integrations.installer.claude_code.platform.system", return_value="Windows"):
-        result = write_global_launcher(ds_home=ds_home)
-
-    assert "PATH" in result["path_instructions"]
-
-
-def test_install_output_contains_first_run_guide_when_no_active_project(tmp_path):
-    ds_home = tmp_path / ".dream-studio"
-    from integrations.installer.claude_code import _first_run_guide
-
-    guide = _first_run_guide(ds_home=ds_home)
-    assert guide is not None
-    assert "Register your project" in guide or "register" in guide.lower()
-
-
-def test_install_output_skips_first_run_guide_when_active_project_exists(tmp_path):
-    ds_home = tmp_path / ".dream-studio"
-    state_dir = ds_home / "state"
-    state_dir.mkdir(parents=True)
-    sqlite_path = state_dir / "studio.db"
-
-    with sqlite3.connect(str(sqlite_path)) as conn:
-        conn.execute(
-            "CREATE TABLE business_projects "
-            "(project_id TEXT PRIMARY KEY, name TEXT, status TEXT)"
-        )
-        conn.execute(
-            "INSERT INTO business_projects (project_id, name, status) VALUES ('test-id', 'TestProject', 'active')"
-        )
-
-    from integrations.installer.claude_code import _first_run_guide
-
-    guide = _first_run_guide(ds_home=ds_home)
-    assert guide is None
-
-
-def test_dream_studio_bin_dir_created_by_installer(tmp_path):
-    ds_home = tmp_path / ".dream-studio"
-    assert not (ds_home / "bin").exists()
-    write_global_launcher = _get_write_global_launcher()
-
-    with patch("integrations.installer.claude_code.platform.system", return_value="Windows"):
-        write_global_launcher(ds_home=ds_home)
-
-    assert (ds_home / "bin").is_dir()
-
-
-def test_install_output_contains_ingest_sessions_pointer(tmp_path):
-    """Install output should mention ds memory ingest-sessions."""
-    from integrations.installer.claude_code import _write_global_launcher
-
-    # The pointer text should be in the installer's execute path
-    # (ClaudeCodeInstaller.install(), which lives in claude_code_installer.py
-    # post-split — see WO-GF-CONTROL-INSTALL-split). We verify it exists in
-    # that module's source since the execute path prints it directly.
-    import inspect
-    import integrations.installer.claude_code_installer as mod
-
-    source = inspect.getsource(mod)
-    assert "ingest-sessions" in source
 
 
 # ── Doctor expanded checks (Slice 9c) ─────────────────────────────────────────

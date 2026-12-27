@@ -20,8 +20,6 @@ REQUIRED_README_SECTIONS = [
     "## CLI Reference",
     "## How a Build Works",
     "## Directory Structure",
-    "## Skill Packs",
-    "## Adding a New AI Tool Target",
     "## Development and Testing",
     "## ",  # at least 9 sections total — any 9th ##
 ]
@@ -32,8 +30,6 @@ REQUIRED_README_HEADERS = [
     "## CLI Reference",
     "## How a Build Works",
     "## Directory Structure",
-    "## Skill Packs",
-    "## Adding a New AI Tool Target",
     "## Development and Testing",
 ]
 
@@ -50,7 +46,7 @@ def test_readme_contains_all_required_sections():
 
 def test_readme_has_at_least_nine_level2_sections():
     content = README.read_text(encoding="utf-8")
-    sections = [l for l in content.splitlines() if l.startswith("## ")]
+    sections = [line for line in content.splitlines() if line.startswith("## ")]
     assert len(sections) >= 9, f"README.md has only {len(sections)} ## sections (need ≥9)"
 
 
@@ -58,21 +54,21 @@ def test_readme_does_not_contain_skills_path_without_canonical():
     content = README.read_text(encoding="utf-8")
     lines = content.splitlines()
     bad_lines = [
-        l
-        for l in lines
-        if "skills/" in l
-        and "canonical/skills/" not in l
-        and "ds-bootstrap/SKILL" not in l
-        and not l.strip().startswith("#")
+        line
+        for line in lines
+        if "skills/" in line
+        and "canonical/skills/" not in line
+        and "ds-bootstrap/SKILL" not in line
+        and not line.strip().startswith("#")
     ]
     # Allow references that clearly are user-facing (like ~/.claude/skills/)
     truly_bad = [
-        l
-        for l in bad_lines
-        if "skills/" in l
-        and "canonical/" not in l
-        and ".claude" not in l
-        and "canonical/skills" not in l
+        line
+        for line in bad_lines
+        if "skills/" in line
+        and "canonical/" not in line
+        and ".claude" not in line
+        and "canonical/skills" not in line
     ]
     assert truly_bad == [], f"README.md has bare skills/ references: {truly_bad}"
 

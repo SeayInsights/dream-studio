@@ -144,7 +144,6 @@ Check `ds modules` for the supported profile ids:
 - `security_only`
 - `token_only`
 - `telemetry_only`
-- `dashboard_only`
 - `adapter_router_only`
 - `shared_intelligence_only`
 - `full`
@@ -228,7 +227,7 @@ Order evidence before any target access.
 ## Docker Profile Is Unavailable
 
 This is expected on local-first installs. Docker is optional and does not block
-core, analytics-only, security-only, dashboard-only, shared-intelligence-only,
+core, analytics-only, security-only, shared-intelligence-only,
 adapter-router-only, or full local operation. Do not start or build containers
 while troubleshooting unless a current operator decision approves Docker
 runtime validation.

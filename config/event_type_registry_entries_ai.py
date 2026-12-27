@@ -91,7 +91,7 @@ _AI_ENTRIES: tuple[RegistryEntry, ...] = (
     ),
     RegistryEntry("agent.execution.started", _AI, "meaningful-unit", "Subagent invocation started"),
     RegistryEntry("agent.execution.failed", _AI, "meaningful-unit", "Subagent invocation failed"),
-    # WO-VALIDATION-CAPTURE: validation/eval check outcomes (SQL/TEST/API-CHECK)
+    # WO-VALIDATION-CAPTURE: validation/eval check outcomes (SQL/TEST-CHECK)
     # emitted by core/work_orders/verify.py::run_executable_checks. Routed to
     # ai_canonical_events so the validations dashboard component (WO-1 read repoint
     # over events_fact validation.result_recorded) finally has a source. Distinct

@@ -4,7 +4,7 @@ WO 9476516d. A boundary is composed into the description at CREATE time by
 `compose_module_boundary`, and there was no way to change it afterwards -- the work-order
 subcommands offer `set-order`, `add-dep` and `repoint-ac`, and nothing for the boundary. So
 a work order whose scope legitimately grew could not have its boundary corrected, and the
-admission Surveyor lane then refused tasks that genuinely belonged to it.
+admission boundary check then refused tasks that genuinely belonged to it.
 
 FOUND BY THE SUBSTRATE REFUSING ITS OWN AUTHOR, THREE TIMES on 2026-09-10: a task to retier
 a gate against WO 17466550, a task to ship the registry against WO 09118a8e, and a third
@@ -74,7 +74,8 @@ def amend_module_boundary(
     dream_studio_home: Path | None = None,
 ) -> dict[str, Any]:
     """Replace a work order's boundary, recording the prior clause and why it moved."""
-    from .mutations import _is_boundary_path, compose_module_boundary
+    from .boundary import boundary_globs, is_boundary_path
+    from .mutations import compose_module_boundary
     from .start_shared import _require_db
 
     text = (reason or "").strip()
@@ -107,8 +108,6 @@ def amend_module_boundary(
     if row is None:
         return {"ok": False, "error": f"Work order not found: {work_order_id}"}
 
-    from runtime.lib.enforcement import boundary_globs
-
     previous_description = row["description"] or ""
     previous = boundary_globs(previous_description)
 
@@ -135,7 +134,7 @@ def amend_module_boundary(
     # verified above that `docs` exists on disk and then threw it away -- an amendment that
     # reported success while storing less than the operator typed. The predicate now comes
     # from the one place that defines it.
-    usable = [p for p in parts if _is_boundary_path(p)]
+    usable = [p for p in parts if is_boundary_path(p)]
     if not usable:
         return {
             "ok": False,

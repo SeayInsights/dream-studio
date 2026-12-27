@@ -20,7 +20,7 @@ from .detector_release import (
     _detect_ops_context,
     _detect_release_context,
 )
-from .detector_shared import DetectedStack, StackSignal
+from .detector_shared import DetectedStack
 from .detector_signals import _combine_signals, _detect_by_files
 
 
@@ -36,26 +36,7 @@ def detect_stack(path: Path) -> DetectedStack:
     """
     signals = []
 
-    # Signal 1: Try repo_context detection
-    try:
-        from control.context.repo import _detect_stack
-
-        detected = _detect_stack(path)
-        if detected and isinstance(detected, dict):
-            stack_name = detected.get("stack") or detected.get("framework")
-            if stack_name and isinstance(stack_name, str):
-                signals.append(
-                    StackSignal(
-                        name=stack_name.lower(),
-                        confidence=0.7,
-                        source="repo_context",
-                        evidence=[f"Detected via repo_context: {stack_name}"],
-                    )
-                )
-    except Exception:
-        pass  # repo_context not available or failed
-
-    # Signal 2: File-based detection
+    # Signal 1: File-based detection
     signals.extend(_detect_by_files(path))
 
     # Combine signals into stack result

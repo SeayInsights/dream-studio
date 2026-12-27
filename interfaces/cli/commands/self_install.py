@@ -30,15 +30,6 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="Git checkout to build from (default: the checkout this ds runs from)",
     )
     cmd.add_argument("--ref", default="HEAD", help="Commit to build (default HEAD)")
-    cmd.add_argument(
-        "--config-root",
-        action="append",
-        default=None,
-        help=(
-            "After switching, run the new app's `integrate install claude_code` for this "
-            "Claude Code config root (repeatable). No git pre-push hook is ever written."
-        ),
-    )
     mode = cmd.add_mutually_exclusive_group()
     mode.add_argument(
         "--dry-run", action="store_true", help="Print every write it would make; write nothing"
@@ -65,7 +56,7 @@ def dispatch(args: argparse.Namespace, *, dream_studio_home: Path | None) -> int
 
     home = (dream_studio_home or home_dir()).resolve()
     if not (args.dry_run or args.execute):
-        # The same rule as `ds integrate install`: nothing runs without saying which.
+        # Nothing runs without saying which.
         _print({"ok": False, "error": "self-install requires --dry-run or --execute"})
         return 1
     if args.rollback:
@@ -87,7 +78,6 @@ def dispatch(args: argparse.Namespace, *, dream_studio_home: Path | None) -> int
             home=home,
             repo=repo,
             ref=args.ref,
-            config_roots=[Path(r) for r in (args.config_root or [])],
         )
     except SelfInstallError as exc:
         _print({"ok": False, "error": str(exc)})

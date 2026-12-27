@@ -22,7 +22,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from core.events.event_type_advisory import (
+from core.events.event_type_advisory import (  # noqa: E402
     AdvisoryResult,
     reset_cache,
     validate_event_type_advisory,

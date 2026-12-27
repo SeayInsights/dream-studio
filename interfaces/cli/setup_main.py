@@ -19,7 +19,6 @@ from interfaces.cli.setup_shared import REQUIREMENTS, StepResult
 from interfaces.cli.setup_steps import (
     step_analytics_bootstrap,
     step_first_run_marker,
-    step_local_adapter_excludes,
     step_memory_init,
     step_python_version,
     step_venv_and_deps,
@@ -77,7 +76,6 @@ def main(argv: list[str] | None = None) -> int:
 
     steps = [
         step_python_version,
-        step_local_adapter_excludes,
         step_venv_and_deps,
         step_memory_init,
         step_analytics_bootstrap,

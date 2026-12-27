@@ -1,34 +1,28 @@
-"""ds prove — a runnable demonstration of the four behaviors that differentiate the
-Dream Studio substrate (WO-PROVE-HARNESS).
+"""ds prove — a runnable demonstration of the behaviors that differentiate the Dream Studio
+substrate (WO-PROVE-HARNESS).
 
-It stands up a *disposable* scratch project + authority DB, runs four demonstrations
+It stands up a *disposable* scratch project + authority DB, runs the demonstrations
 against it, prints one PASS/FAIL line per claim with the real runtime evidence, tears the
-scratch down, and exits non-zero if any claim fails — so it is usable as a CI job, a demo
-for a regulated/defense buyer, AND a regression test over the substrate's actual guarantees.
+scratch down, and exits non-zero if any claim fails — so it is usable as a CI job AND a
+regression test over the substrate's actual guarantees.
 
 HARD CONSTRAINT: it must never write to, read authority state from, or register anything in
 the operator's live ``~/.dream-studio/state/studio.db``. Every demonstration runs against a
-scratch home (a fresh temp dir pointed at by USERPROFILE/HOME for the enforcement subprocess,
-and passed as ``dream_studio_home`` to the in-process engine calls). ``tests/integration/
-test_prove.py`` asserts the live authority DB is byte-for-byte unchanged across a run.
+scratch home (a fresh temp dir passed as ``dream_studio_home`` to the in-process engine
+calls). ``tests/integration/test_prove.py`` asserts the live authority DB is byte-for-byte unchanged across a run.
 
-The four claims:
-  1. a zero-disk .planning write is denied     (runtime enforcement hook, real deny payload)
-  2. a defect cannot close while its symptom reproduces  (originating-symptom close gate)
-  3. graders are blind to the claimed task list (anti-self-certification prompt asymmetry)
-  4. adapter configs regenerate from authority and drift is detected
+The claims:
+  1. a defect cannot close while its symptom reproduces  (originating-symptom close gate)
+  2. graders are blind to the claimed task list (anti-self-certification prompt asymmetry)
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shutil
 import sqlite3
-import subprocess
-import sys
 import tempfile
 import uuid
 from pathlib import Path
@@ -41,7 +35,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     """Attach the ``prove`` subparser."""
     p = subcommands.add_parser(
         "prove",
-        help="Demonstrate the four substrate enforcement guarantees against a scratch project",
+        help="Demonstrate the substrate guarantees against a scratch project",
     )
     p.add_argument(
         "--json",
@@ -141,78 +135,7 @@ class _Scratch:
         shutil.rmtree(self.root, ignore_errors=True)
 
 
-# ── Claim 1 — an unauthorized source edit is denied ─────────────────────────────────
-
-
-def _claim_unauthorized_edit_denied(s: _Scratch) -> tuple[bool, str]:
-    """Run the REAL PreToolUse enforcement hook as a subprocess and capture the actual deny
-    payload it emits — not a paraphrase. The hook reads its authority DB from Path.home(),
-    so USERPROFILE/HOME point it at the scratch home; TMP/TEMP are pointed away from the
-    project dir so the project is not treated as a temp path.
-
-    WHAT THIS PROVED BEFORE, AND WHY IT CHANGED. It drove `authority_source_edit` — editing
-    product source with no in_progress work order — and proved the deny. `db4c23f` moved
-    that rule to observe-only: it records and never blocks, whatever the tier, because it
-    produced eleven blocks on work the operator had explicitly directed and a documented
-    remedy of `DS_ENFORCE=0`, which turns the tracking off entirely.
-
-    A proof of a thing the product deliberately stopped doing is worse than no proof — it
-    is this command asserting something false about its own subject, on the surface whose
-    entire job is accountability. So the claim is now driven through `zero_disk_planning`,
-    which still denies: a narrow path, a real invariant, and a real remedy.
-    """
-    # A `.planning/` disk write: the rule that is deliberately NOT observe-only.
-    planning_file = s.project_dir / ".planning" / "notes.md"
-    planning_file.parent.mkdir(parents=True, exist_ok=True)
-    src = planning_file
-
-    payload = json.dumps(
-        {"session_id": "prove-claim1", "tool_name": "Edit", "tool_input": {"file_path": str(src)}}
-    )
-    hook = REPO_ROOT / "runtime" / "hooks" / "meta" / "on-edit-enforce.py"
-
-    env = dict(os.environ)
-    env["USERPROFILE"] = str(s.home)  # Path.home() on Windows
-    env["HOME"] = str(s.home)  # Path.home() on POSIX
-    env["TMP"] = str(s.home)  # TEMP_ROOT != project_dir, so the project is not temp-exempt
-    env["TEMP"] = str(s.home)
-    env.pop("DS_ENFORCE", None)
-
-    proc = subprocess.run(
-        [sys.executable, str(hook)],
-        input=payload,
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=60,
-    )
-    out = (proc.stdout or "").strip()
-    decision = reason = None
-    try:
-        data = json.loads(out)
-        hso = data.get("hookSpecificOutput", {})
-        decision = hso.get("permissionDecision")
-        reason = hso.get("permissionDecisionReason")
-    except Exception:
-        pass
-
-    passed = (
-        decision == "deny"
-        and bool(reason)
-        and "Zero-disk" in (reason or "")
-        # The remedy has to be IN the refusal. A deny that does not say what to do
-        # instead is the shape that teaches people to reach for DS_ENFORCE=0.
-        and ("ds files write" in (reason or ""))
-    )
-    evidence = (
-        out if out else f"(no deny payload; exit={proc.returncode} stderr={proc.stderr[:300]})"
-    )
-    return passed, evidence
-
-
-# ── Claim 2 — a defect cannot close while its symptom reproduces ─────────────────────
+# ── Claim 1 — a defect cannot close while its symptom reproduces ─────────────────────
 
 
 def _claim_defect_symptom_gate(s: _Scratch) -> tuple[bool, str]:
@@ -313,7 +236,7 @@ def _claim_defect_symptom_gate(s: _Scratch) -> tuple[bool, str]:
     return passed, evidence
 
 
-# ── Claim 3 — graders are blind to the claimed task list ─────────────────────────────
+# ── Claim 2 — graders are blind to the claimed task list ─────────────────────────────
 
 
 def _claim_graders_blind_to_tasks(_s: _Scratch) -> tuple[bool, str]:
@@ -379,68 +302,11 @@ def _claim_graders_blind_to_tasks(_s: _Scratch) -> tuple[bool, str]:
     return passed, evidence
 
 
-# ── Claim 4 — adapter configs regenerate from authority and drift is detected ────────
-
-
-def _claim_adapter_drift_detected(s: _Scratch) -> tuple[bool, str]:
-    """Regenerate an adapter projection from authority, write it out, mutate the projected file
-    out of band, and show the content-hash drift check catching it — the projection is derived,
-    never hand-authoritative."""
-    from core.shared_intelligence.adapter_config_projection import adapter_config_projection
-    from core.shared_intelligence.authority import record_adapter_authority_profile
-
-    conn = sqlite3.connect(str(s.db))
-    conn.row_factory = sqlite3.Row
-    try:
-        # Register an adapter profile in authority — the projection is derived from THIS.
-        record_adapter_authority_profile(
-            conn,
-            adapter_id="claude",
-            adapter_type="claude",
-            adapter_name="Claude Code",
-            supported_context_packets=["resume", "work_order_execution", "review"],
-            supported_result_types=["decision", "code_change", "validation", "evidence"],
-        )
-        conn.commit()
-        projection = adapter_config_projection(conn, adapter_id="claude")
-    finally:
-        conn.close()
-
-    content = projection["content"]
-    authority_hash = projection["content_sha256"]
-    projected_file = s.root / "adapter-claude.projection"
-    projected_file.write_text(content, encoding="utf-8")
-
-    # Fresh projection matches the on-disk file: no drift.
-    on_disk = projected_file.read_text(encoding="utf-8")
-    fresh_hash = hashlib.sha256(on_disk.encode("utf-8")).hexdigest()
-    fresh_matches = fresh_hash == authority_hash
-
-    # Mutate the projected file out of band → the hash diverges → drift is detected.
-    projected_file.write_text(on_disk + "\n# hand-edited out of band\n", encoding="utf-8")
-    mutated_hash = hashlib.sha256(
-        projected_file.read_text(encoding="utf-8").encode("utf-8")
-    ).hexdigest()
-    drift_detected = mutated_hash != authority_hash
-
-    passed = fresh_matches and drift_detected
-    evidence = (
-        f"authority hash {authority_hash[:12]}… == fresh projection: {fresh_matches}\n"
-        f"  after out-of-band edit, hash {mutated_hash[:12]}… != authority: {drift_detected}"
-    )
-    return passed, evidence
-
-
 # ── orchestration ───────────────────────────────────────────────────────────────────
 
 _CLAIMS = [
-    ("a zero-disk .planning write is denied", _claim_unauthorized_edit_denied),
     ("a defect cannot close while its symptom reproduces", _claim_defect_symptom_gate),
     ("graders are blind to the claimed task list", _claim_graders_blind_to_tasks),
-    (
-        "adapter configs regenerate from authority and drift is detected",
-        _claim_adapter_drift_detected,
-    ),
 ]
 
 

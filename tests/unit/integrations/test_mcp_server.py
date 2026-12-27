@@ -14,7 +14,7 @@ import pytest
 from integrations.mcp import auth
 from integrations.mcp.app import build_app
 from integrations.mcp.server import handle_message
-from integrations.mcp.tools import TOOLS, TOOLS_BY_NAME, CallContext
+from integrations.mcp.tools import TOOLS, TOOLS_BY_NAME
 
 # ── protocol handler (no HTTP) ──────────────────────────────────────────────
 
@@ -138,7 +138,7 @@ def test_every_tool_handler_reports_an_exception_as_isError_not_a_raise():
             assert "result" in resp, f"{tool.name} raised out of handle_message: {resp}"
 
 
-# ── review tools distinguish "no such work order" from "not yet reviewed" ──
+# ── a real authority with one work order ──
 
 
 @pytest.fixture
@@ -175,56 +175,6 @@ def bootstrapped_home(tmp_path):
     return home
 
 
-def test_review_status_rejects_a_work_order_id_that_names_nothing(bootstrapped_home):
-    """Round 2 finding: review_status()/open_findings() return the SAME shape for a
-    typo'd id as for a real, not-yet-dispatched one -- a caller can't tell "this id is
-    wrong" from "this id is real but unreviewed". `ds review --status` already makes
-    this distinction (interfaces/cli/commands/review.py); the MCP tool must too."""
-    with pytest.raises(ValueError, match="no work order"):
-        TOOLS_BY_NAME["ds_review_status"].handler(
-            CallContext(dream_studio_home=bootstrapped_home), work_order_id="wo-does-not-exist"
-        )
-
-
-def test_review_status_succeeds_for_a_real_undispatched_work_order(bootstrapped_home):
-    result = TOOLS_BY_NAME["ds_review_status"].handler(
-        CallContext(dream_studio_home=bootstrapped_home), work_order_id="wo-real"
-    )
-    assert result["blocking"] is True
-    assert "no review has been dispatched" in " ".join(result["reasons"])
-
-
-def test_review_findings_rejects_a_work_order_id_that_names_nothing(bootstrapped_home):
-    with pytest.raises(ValueError, match="no work order"):
-        TOOLS_BY_NAME["ds_review_findings"].handler(
-            CallContext(dream_studio_home=bootstrapped_home), work_order_id="wo-does-not-exist"
-        )
-
-
-def test_review_findings_succeeds_for_a_real_work_order(bootstrapped_home):
-    result = TOOLS_BY_NAME["ds_review_findings"].handler(
-        CallContext(dream_studio_home=bootstrapped_home), work_order_id="wo-real"
-    )
-    assert result == {"open_findings": []}
-
-
-def test_tools_call_surfaces_the_unknown_work_order_as_isError(bootstrapped_home):
-    resp = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_review_status",
-                "arguments": {"work_order_id": "wo-does-not-exist"},
-            },
-        },
-        dream_studio_home=bootstrapped_home,
-    )
-    assert resp["result"]["isError"] is True
-    assert "no work order" in resp["result"]["content"][0]["text"]
-
-
 # ── work-order task mutations (capability-gated) ────────────────────────────
 
 
@@ -252,45 +202,6 @@ def _mcp_client_identity(name="fulcrum", capabilities=("work_order:task_mutate",
     return auth.Identity(name=name, capabilities=frozenset(capabilities))
 
 
-@pytest.fixture
-def dispatched(bootstrapped_home, tmp_path, monkeypatch):
-    """A real round with the reviewer card supplied by an attached catalog."""
-    from core.installed_runtime import resolve_installed_runtime_paths
-    from core.work_orders.review_answers import record_dispatch
-
-    catalog = tmp_path / "catalog"
-    (catalog / "canonical" / "skills").mkdir(parents=True)
-    agents = catalog / "canonical" / "agents"
-    agents.mkdir()
-    (agents / "review-finding-integrity.md").write_text(
-        "---\nname: review-finding-integrity\nmodel: sonnet\n---\n# Finding integrity\n",
-        encoding="utf-8",
-    )
-    (catalog / "packs.yaml").write_text("schema_version: 2\npacks: {}\n", encoding="utf-8")
-    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
-
-    db_path = resolve_installed_runtime_paths(dream_studio_home=bootstrapped_home).sqlite_path
-    doc = record_dispatch(
-        "wo-real",
-        sha="a" * 40,
-        image="ds-review:fake",
-        change_set=["x.py"],
-        assignments=[
-            {
-                "reviewer": "review-finding-integrity",
-                "seat": "Finding integrity",
-                "lanes": ["evidence-referee"],
-            }
-        ],
-        db_path=db_path,
-    )
-    return (
-        bootstrapped_home,
-        "review-finding-integrity",
-        doc["credentials"]["review-finding-integrity"],
-    )
-
-
 def test_task_start_denies_an_identity_without_the_capability(bootstrapped_home_with_task):
     resp = handle_message(
         {
@@ -303,7 +214,7 @@ def test_task_start_denies_an_identity_without_the_capability(bootstrapped_home_
             },
         },
         dream_studio_home=bootstrapped_home_with_task,
-        identity=auth.Identity(name="reader-only", capabilities=frozenset({"review:run"})),
+        identity=auth.Identity(name="reader-only", capabilities=frozenset({"verified_run:read"})),
     )
     assert resp["error"]["code"] == -32001
 
@@ -384,7 +295,7 @@ def test_task_done_denies_an_identity_without_the_capability(bootstrapped_home_w
             },
         },
         dream_studio_home=bootstrapped_home_with_task,
-        identity=auth.Identity(name="reader-only", capabilities=frozenset({"review:run"})),
+        identity=auth.Identity(name="reader-only", capabilities=frozenset({"verified_run:read"})),
     )
     assert resp["error"]["code"] == -32001
 
@@ -406,302 +317,6 @@ def test_task_mutations_work_for_the_root_identity_too(bootstrapped_home_with_ta
     assert resp["result"]["isError"] is False
 
 
-# ── ds_review_dispatch (capability-gated) ───────────────────────────────────
-#
-# dispatch_review_round itself (convene + build the lane image + record) is exercised
-# for real, Docker faked, in tests/unit/test_review_answers.py -- these tests are
-# about the MCP wiring around it: the capability gate, and the response carrying
-# dispatched_by, which is mocked here rather than re-proving the orchestration.
-
-
-def test_review_dispatch_denies_an_identity_without_the_capability(bootstrapped_home, monkeypatch):
-    resp = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_review_dispatch",
-                "arguments": {"work_order_id": "wo-real"},
-            },
-        },
-        dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="reader-only", capabilities=frozenset({"review:run"})),
-    )
-    assert resp["error"]["code"] == -32001
-
-
-def test_review_dispatch_succeeds_and_carries_dispatched_by(bootstrapped_home, monkeypatch):
-    import core.work_orders.review_answers as ra_mod
-
-    fake_doc = {"stored": True, "round": 1, "credentials": {"review-finding-integrity": "abc123"}}
-    monkeypatch.setattr(ra_mod, "dispatch_review_round", lambda *a, **k: dict(fake_doc))
-
-    resp = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_review_dispatch",
-                "arguments": {"work_order_id": "wo-real"},
-            },
-        },
-        dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="fulcrum", capabilities=frozenset({"review:dispatch"})),
-    )
-    assert resp["result"]["isError"] is False
-    payload = json.loads(resp["result"]["content"][0]["text"])
-    assert payload["dispatched_by"] == "fulcrum"
-    assert payload["credentials"] == fake_doc["credentials"]
-
-
-def test_review_dispatch_threads_force_new_round_through(bootstrapped_home, monkeypatch):
-    """A kwarg-spy, not an outcome check -- the idempotency/force_new_round behavior
-    itself is proven in test_review_answers.py; this proves the MCP tool actually
-    passes the argument through rather than silently dropping it."""
-    import core.work_orders.review_answers as ra_mod
-
-    captured_kwargs = {}
-
-    def _fake_dispatch(*args, **kwargs):
-        captured_kwargs.update(kwargs)
-        return {"stored": True, "round": 2}
-
-    monkeypatch.setattr(ra_mod, "dispatch_review_round", _fake_dispatch)
-
-    handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_review_dispatch",
-                "arguments": {"work_order_id": "wo-real", "force_new_round": True},
-            },
-        },
-        dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="fulcrum", capabilities=frozenset({"review:dispatch"})),
-    )
-    assert captured_kwargs["force_new_round"] is True
-
-
-def test_review_dispatch_force_new_round_defaults_false(bootstrapped_home, monkeypatch):
-    import core.work_orders.review_answers as ra_mod
-
-    captured_kwargs = {}
-
-    def _fake_dispatch(*args, **kwargs):
-        captured_kwargs.update(kwargs)
-        return {"stored": True, "round": 1}
-
-    monkeypatch.setattr(ra_mod, "dispatch_review_round", _fake_dispatch)
-
-    handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {"name": "ds_review_dispatch", "arguments": {"work_order_id": "wo-real"}},
-        },
-        dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="fulcrum", capabilities=frozenset({"review:dispatch"})),
-    )
-    assert captured_kwargs["force_new_round"] is False
-
-
-def test_review_dispatch_works_for_the_root_identity_too(bootstrapped_home, monkeypatch):
-    import core.work_orders.review_answers as ra_mod
-
-    monkeypatch.setattr(
-        ra_mod, "dispatch_review_round", lambda *a, **k: {"stored": True, "round": 1}
-    )
-    resp = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_review_dispatch",
-                "arguments": {"work_order_id": "wo-real"},
-            },
-        },
-        dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="operator", capabilities=None),
-    )
-    assert resp["result"]["isError"] is False
-    payload = json.loads(resp["result"]["content"][0]["text"])
-    assert payload["dispatched_by"] == "operator"
-
-
-# ── ds_review_run (capability-gated) ────────────────────────────────────────
-#
-# run_review_command itself is exercised for real (Docker faked) in
-# test_review_answers.py -- these are about the MCP wiring: the capability gate
-# (review:run, deliberately separate from review:dispatch/review:record) and the
-# response carrying run_by.
-
-
-def test_review_run_denies_an_identity_without_the_capability(bootstrapped_home):
-    resp = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_review_run",
-                "arguments": {"work_order_id": "wo-real", "command": "echo hi"},
-            },
-        },
-        dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="dispatcher-only", capabilities=frozenset({"review:dispatch"})),
-    )
-    assert resp["error"]["code"] == -32001
-
-
-def test_review_run_succeeds_and_carries_run_by(bootstrapped_home, monkeypatch):
-    import core.work_orders.review_answers as ra_mod
-
-    fake_result = {"command": "echo hi", "exit_code": 0, "timed_out": False, "output_tail": "hi\n"}
-    monkeypatch.setattr(ra_mod, "run_review_command", lambda *a, **k: dict(fake_result))
-
-    resp = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_review_run",
-                "arguments": {"work_order_id": "wo-real", "command": "echo hi"},
-            },
-        },
-        dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="fulcrum", capabilities=frozenset({"review:run"})),
-    )
-    assert resp["result"]["isError"] is False
-    payload = json.loads(resp["result"]["content"][0]["text"])
-    assert payload["run_by"] == "fulcrum"
-    assert payload["exit_code"] == 0
-
-
-def test_review_run_reports_an_infrastructure_failure_as_a_tool_error(
-    bootstrapped_home, monkeypatch
-):
-    import core.work_orders.review_answers as ra_mod
-
-    def failed_run(*args, **kwargs):
-        raise RuntimeError("Docker could not run the review command")
-
-    monkeypatch.setattr(ra_mod, "run_review_command", failed_run)
-    resp = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_review_run",
-                "arguments": {"work_order_id": "wo-real", "command": "echo hi"},
-            },
-        },
-        dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="fulcrum", capabilities=frozenset({"review:run"})),
-    )
-    assert resp["result"]["isError"] is True
-
-
-# ── ds_review_record (capability-gated) ─────────────────────────────────────
-#
-# record_answers is Dream Studio's own long-established recording door, fully
-# exercised for real in test_review_answers.py -- these are about the MCP wiring:
-# the capability gate (review:record) and the response carrying recorded_by. The
-# credential check itself is record_answers' own -- proven here by one negative
-# case (wrong credential refused) and one degenerate positive case (an empty
-# answers list, so no Docker reproduction is needed to prove the door was reached).
-
-
-def test_review_record_denies_an_identity_without_the_capability(dispatched):
-    home, reviewer, credential = dispatched
-    resp = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_review_record",
-                "arguments": {
-                    "work_order_id": "wo-real",
-                    "reviewer": reviewer,
-                    "credential": credential,
-                    "answers": [],
-                },
-            },
-        },
-        dream_studio_home=home,
-        identity=auth.Identity(name="runner-only", capabilities=frozenset({"review:run"})),
-    )
-    assert resp["error"]["code"] == -32001
-
-
-def test_review_record_refuses_the_wrong_credential(dispatched):
-    home, reviewer, _credential = dispatched
-    resp = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_review_record",
-                "arguments": {
-                    "work_order_id": "wo-real",
-                    "reviewer": reviewer,
-                    "credential": "not-the-real-one",
-                    "answers": [],
-                },
-            },
-        },
-        dream_studio_home=home,
-        identity=auth.Identity(name="fulcrum", capabilities=frozenset({"review:record"})),
-    )
-    assert resp["result"]["isError"] is False
-    payload = json.loads(resp["result"]["content"][0]["text"])
-    assert "does not carry the credential" in payload["refused_submission"]
-
-
-def test_review_record_reaches_the_door_and_carries_recorded_by(dispatched, monkeypatch):
-    """Docker's availability is faked here -- record_answers checks it unconditionally,
-    even for an empty answers list with nothing to verify, and this test's point is
-    proving the credential passed, not this machine's own Docker state."""
-    from core.gates import lane_sandbox
-
-    monkeypatch.setattr(lane_sandbox, "docker_available", lambda: (True, "ok"))
-
-    home, reviewer, credential = dispatched
-    resp = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_review_record",
-                "arguments": {
-                    "work_order_id": "wo-real",
-                    "reviewer": reviewer,
-                    "credential": credential,
-                    "answers": [],
-                },
-            },
-        },
-        dream_studio_home=home,
-        identity=auth.Identity(name="fulcrum", capabilities=frozenset({"review:record"})),
-    )
-    assert resp["result"]["isError"] is False
-    payload = json.loads(resp["result"]["content"][0]["text"])
-    # The credential passed -- an empty answers list reaches the door and completes
-    # (nothing to verify), rather than being refused for the credential.
-    assert "refused_submission" not in payload
-    assert payload["recorded_by"] == "fulcrum"
-
-
 # ── ds_project_create (capability-gated) ────────────────────────────────────
 
 
@@ -714,7 +329,7 @@ def test_project_create_denies_an_identity_without_the_capability(bootstrapped_h
             "params": {"name": "ds_project_create", "arguments": {"name": "New Project"}},
         },
         dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="reader-only", capabilities=frozenset({"review:run"})),
+        identity=auth.Identity(name="reader-only", capabilities=frozenset({"verified_run:read"})),
     )
     assert resp["error"]["code"] == -32001
 
@@ -752,7 +367,7 @@ def test_milestone_create_denies_an_identity_without_the_capability(bootstrapped
             },
         },
         dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="reader-only", capabilities=frozenset({"review:run"})),
+        identity=auth.Identity(name="reader-only", capabilities=frozenset({"verified_run:read"})),
     )
     assert resp["error"]["code"] == -32001
 
@@ -862,7 +477,7 @@ def test_work_order_start_denies_an_identity_without_the_capability(bootstrapped
             "params": {"name": "ds_work_order_start", "arguments": {"work_order_id": "wo-real"}},
         },
         dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="reader-only", capabilities=frozenset({"review:run"})),
+        identity=auth.Identity(name="reader-only", capabilities=frozenset({"verified_run:read"})),
     )
     assert resp["error"]["code"] == -32001
 
@@ -1042,7 +657,7 @@ def test_work_order_create_denies_an_identity_without_the_capability(
             },
         },
         dream_studio_home=bootstrapped_home_with_milestone,
-        identity=auth.Identity(name="reader-only", capabilities=frozenset({"review:run"})),
+        identity=auth.Identity(name="reader-only", capabilities=frozenset({"verified_run:read"})),
     )
     assert resp["error"]["code"] == -32001
 
@@ -1127,7 +742,7 @@ def test_work_order_add_task_denies_an_identity_without_the_capability(bootstrap
             },
         },
         dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="reader-only", capabilities=frozenset({"review:run"})),
+        identity=auth.Identity(name="reader-only", capabilities=frozenset({"verified_run:read"})),
     )
     assert resp["error"]["code"] == -32001
 
@@ -1171,7 +786,7 @@ def test_work_order_add_task_succeeds_and_attributes_the_emitted_event(
 
 def test_work_order_add_task_refuses_a_task_nobody_can_check(bootstrapped_home):
     """The same admission the CLI's own `ds work-order add-task` runs -- not a thinner
-    MCP-only gate. Without acceptance_criteria or why, the Warden refuses it."""
+    MCP-only gate. Without acceptance_criteria or why, the criterion check refuses it."""
     resp = handle_message(
         {
             "jsonrpc": "2.0",
@@ -1266,14 +881,14 @@ def test_gate_check_is_open_to_a_read_only_client(bootstrapped_home_with_task):
 def test_gate_check_reports_what_it_did_not_run_and_never_as_passed(bootstrapped_home_with_task):
     _set_task_criteria(
         bootstrapped_home_with_task,
-        "TEST-CHECK: tests/unit/test_x.py::test_y\nAPI-CHECK: GET /api/health\n",
+        "TEST-CHECK: tests/unit/test_x.py::test_y\nSQL-CHECK: SELECT 1 WHERE 1\n",
     )
     payload = json.loads(
         _call_gate_check(bootstrapped_home_with_task)["result"]["content"][0]["text"]
     )
     ac = next(g for g in payload["gates"] if g["gate"] == "executable_ac")
     assert ac["status"] == "not_run" and ac["failures"] == []
-    assert "TEST-CHECK" in ac["not_run"][0] and "API-CHECK" in ac["not_run"][0]
+    assert "TEST-CHECK" in ac["not_run"][0] and "SQL-CHECK" in ac["not_run"][0]
     assert "executable_ac" in payload["gates_not_run"]
     # Not-run is not a pass: a caller reading only the boolean is not told it passed.
     assert payload["gates_pass"] is False and payload["overall"] != "pass"
@@ -1308,9 +923,7 @@ def test_gate_check_starts_no_subprocess_makes_no_request_and_writes_no_event(
 
     _set_task_criteria(
         bootstrapped_home_with_task,
-        "SQL-CHECK: SELECT 1 WHERE 1\n"
-        "TEST-CHECK: tests/unit/test_x.py::test_y\n"
-        "API-CHECK: GET /api/health\n",
+        "SQL-CHECK: SELECT 1 WHERE 1\n" "TEST-CHECK: tests/unit/test_x.py::test_y\n",
     )
     resp = _call_gate_check(bootstrapped_home_with_task)
     assert resp["result"]["isError"] is False, resp
@@ -1496,7 +1109,6 @@ _EXECUTING_NAMES = frozenset(
         "_evaluate_gates",
         "run_executable_checks",
         "_run_one_test_check",
-        "_run_one_api_check",
         "_run_one_sql_check",
         "_emit_validation_result_event",
         "_check_originating_symptom",
@@ -1605,7 +1217,7 @@ def test_the_guard_accepts_the_one_call_it_allows():
         "import m as x\nx._run_ac_gate()\n",
         "import m\nm.run_executable_checks([], None)\n",
         "import m\ngetattr(m, '_run_one_test_check')\n",
-        "import importlib\nimportlib.import_module('m')._run_one_api_check\n",
+        "import importlib\nimportlib.import_module('m')._run_one_sql_check\n",
         "from m import closability\nclosability()\n",
         "import m\nm.symptom_check_detail('s', None)\n",
     ],
@@ -1627,7 +1239,7 @@ def test_work_order_close_denies_an_identity_without_the_capability(bootstrapped
             "params": {"name": "ds_work_order_close", "arguments": {"work_order_id": "wo-real"}},
         },
         dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="reader-only", capabilities=frozenset({"review:run"})),
+        identity=auth.Identity(name="reader-only", capabilities=frozenset({"verified_run:read"})),
     )
     assert resp["error"]["code"] == -32001
 
@@ -1698,7 +1310,7 @@ def test_work_order_advance_denies_an_identity_without_the_capability(bootstrapp
             },
         },
         dream_studio_home=bootstrapped_home,
-        identity=auth.Identity(name="reader-only", capabilities=frozenset({"review:run"})),
+        identity=auth.Identity(name="reader-only", capabilities=frozenset({"verified_run:read"})),
     )
     assert resp["error"]["code"] == -32001
 
@@ -1754,45 +1366,6 @@ def test_work_order_advance_refuses_an_out_of_order_move(bootstrapped_home):
     payload = json.loads(resp["result"]["content"][0]["text"])
     assert payload["ok"] is False
     assert "cannot move to pushed" in payload["error"]
-
-
-def test_work_order_advance_refuses_pushed_while_the_review_still_holds_it(bootstrapped_home):
-    """The other half of ds_work_order_close being reachable at all: this is the ONE
-    place advance_work_order consults the review (core.work_orders.mutations), so a
-    work order cannot reach "pushed" -- and therefore cannot reach ds_work_order_close
-    -- with an undispatched review."""
-    identity = auth.Identity(name="fulcrum", capabilities=frozenset({"work_order:advance"}))
-    to_review = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_work_order_advance",
-                "arguments": {"work_order_id": "wo-real", "to": "in_review"},
-            },
-        },
-        dream_studio_home=bootstrapped_home,
-        identity=identity,
-    )
-    assert json.loads(to_review["result"]["content"][0]["text"])["ok"] is True
-
-    to_pushed = handle_message(
-        {
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": "tools/call",
-            "params": {
-                "name": "ds_work_order_advance",
-                "arguments": {"work_order_id": "wo-real", "to": "pushed"},
-            },
-        },
-        dream_studio_home=bootstrapped_home,
-        identity=identity,
-    )
-    payload = json.loads(to_pushed["result"]["content"][0]["text"])
-    assert payload["ok"] is False
-    assert "review still holds it" in payload["error"]
 
 
 # ── auth ─────────────────────────────────────────────────────────────────────
@@ -1872,42 +1445,21 @@ def test_add_client_with_no_capabilities_is_a_read_only_client(mcp_home):
     assert identity is not None and identity.capabilities == frozenset()
 
 
-def test_add_client_rejects_dispatch_and_record_together(mcp_home):
-    """The chair/reviewer collapse: one identity must never be able to both mint
-    every reviewer's credential (dispatch) and spend one (record)."""
-    with pytest.raises(ValueError, match="cannot hold both"):
-        auth.add_client(
-            "chair-and-reviewer",
-            capabilities=["review:dispatch", "review:record"],
-            dream_studio_home=mcp_home,
-        )
-
-
-def test_add_client_allows_dispatch_and_run_together(mcp_home):
-    """run consumes no reviewer credential -- only dispatch+record is refused."""
-    token = auth.add_client(
-        "dispatcher-and-runner",
-        capabilities=["review:dispatch", "review:run"],
-        dream_studio_home=mcp_home,
-    )
-    assert token
-
-
 def test_add_client_refuses_a_duplicate_name(mcp_home):
-    auth.add_client("x", capabilities=["review:run"], dream_studio_home=mcp_home)
+    auth.add_client("x", capabilities=["verified_run:read"], dream_studio_home=mcp_home)
     with pytest.raises(ValueError, match="already exists"):
-        auth.add_client("x", capabilities=["review:run"], dream_studio_home=mcp_home)
+        auth.add_client("x", capabilities=["verified_run:read"], dream_studio_home=mcp_home)
 
 
 def test_list_clients_never_exposes_the_token_hash(mcp_home):
-    auth.add_client("x", capabilities=["review:run"], dream_studio_home=mcp_home)
+    auth.add_client("x", capabilities=["verified_run:read"], dream_studio_home=mcp_home)
     clients = auth.list_clients(dream_studio_home=mcp_home)
-    assert clients["x"]["capabilities"] == ["review:run"]
+    assert clients["x"]["capabilities"] == ["verified_run:read"]
     assert "token_hash" not in clients["x"]
 
 
 def test_revoke_client_removes_access(mcp_home):
-    token = auth.add_client("x", capabilities=["review:run"], dream_studio_home=mcp_home)
+    token = auth.add_client("x", capabilities=["verified_run:read"], dream_studio_home=mcp_home)
     auth.revoke_client("x", dream_studio_home=mcp_home)
     assert auth.authenticate(f"Bearer {token}", dream_studio_home=mcp_home) is None
     assert "x" not in auth.list_clients(dream_studio_home=mcp_home)
@@ -1919,12 +1471,12 @@ def test_revoke_client_raises_on_an_unknown_name(mcp_home):
 
 
 def test_rotate_client_issues_a_new_token_same_capabilities(mcp_home):
-    old_token = auth.add_client("x", capabilities=["review:run"], dream_studio_home=mcp_home)
+    old_token = auth.add_client("x", capabilities=["verified_run:read"], dream_studio_home=mcp_home)
     new_token = auth.rotate_client("x", dream_studio_home=mcp_home)
     assert new_token != old_token
     assert auth.authenticate(f"Bearer {old_token}", dream_studio_home=mcp_home) is None
     identity = auth.authenticate(f"Bearer {new_token}", dream_studio_home=mcp_home)
-    assert identity == auth.Identity(name="x", capabilities=frozenset({"review:run"}))
+    assert identity == auth.Identity(name="x", capabilities=frozenset({"verified_run:read"}))
 
 
 def test_rotate_client_raises_on_an_unknown_name(mcp_home):
@@ -1936,14 +1488,16 @@ def test_rotate_token_does_not_wipe_provisioned_clients(mcp_home):
     """The bug the pressure-test caught: rotate_token used to overwrite the whole
     file with a fresh two-key dict, silently deleting every client. Guards the fix,
     not just the current behavior -- see rotate_token's own docstring."""
-    client_token = auth.add_client("x", capabilities=["review:run"], dream_studio_home=mcp_home)
+    client_token = auth.add_client(
+        "x", capabilities=["verified_run:read"], dream_studio_home=mcp_home
+    )
     auth.rotate_token(dream_studio_home=mcp_home)
     identity = auth.authenticate(f"Bearer {client_token}", dream_studio_home=mcp_home)
-    assert identity == auth.Identity(name="x", capabilities=frozenset({"review:run"}))
+    assert identity == auth.Identity(name="x", capabilities=frozenset({"verified_run:read"}))
 
 
 def test_ensure_token_does_not_wipe_provisioned_clients(mcp_home):
-    auth.add_client("x", capabilities=["review:run"], dream_studio_home=mcp_home)
+    auth.add_client("x", capabilities=["verified_run:read"], dream_studio_home=mcp_home)
     auth.ensure_token(dream_studio_home=mcp_home)  # a no-op write path (token exists)
     assert "x" in auth.list_clients(dream_studio_home=mcp_home)
 
@@ -1964,7 +1518,7 @@ def test_a_v1_token_file_with_no_clients_key_loads_cleanly(mcp_home):
 # ── capability enforcement in the JSON-RPC layer ────────────────────────────
 
 
-def _fake_capability_gated_tool(name="ds_fake_mutation", capability="review:dispatch"):
+def _fake_capability_gated_tool(name="ds_fake_mutation", capability="project:create"):
     from integrations.mcp.tools import Tool
 
     return Tool(
@@ -1981,13 +1535,13 @@ def test_capability_gated_tool_denies_an_identity_without_it(monkeypatch):
 
     tool = _fake_capability_gated_tool()
     monkeypatch.setitem(server_mod.TOOLS_BY_NAME, tool.name, tool)
-    identity = auth.Identity(name="x", capabilities=frozenset({"review:run"}))
+    identity = auth.Identity(name="x", capabilities=frozenset({"verified_run:read"}))
     resp = handle_message(
         {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool.name}},
         identity=identity,
     )
     assert resp["error"]["code"] == -32001
-    assert "review:dispatch" in resp["error"]["message"]
+    assert "project:create" in resp["error"]["message"]
 
 
 def test_capability_gated_tool_allows_an_identity_with_it(monkeypatch):
@@ -1995,7 +1549,7 @@ def test_capability_gated_tool_allows_an_identity_with_it(monkeypatch):
 
     tool = _fake_capability_gated_tool()
     monkeypatch.setitem(server_mod.TOOLS_BY_NAME, tool.name, tool)
-    identity = auth.Identity(name="x", capabilities=frozenset({"review:dispatch"}))
+    identity = auth.Identity(name="x", capabilities=frozenset({"project:create"}))
     resp = handle_message(
         {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool.name}},
         identity=identity,
@@ -2224,11 +1778,11 @@ def _client_dispatch(mcp_home, subcommand, **kwargs):
 
 
 def test_cli_client_add_issues_a_token_that_authenticates(mcp_home, capsys):
-    _client_dispatch(mcp_home, "add", name="fulcrum", capabilities="review:run")
+    _client_dispatch(mcp_home, "add", name="fulcrum", capabilities="verified_run:read")
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is True
     identity = auth.authenticate(f"Bearer {payload['token']}", dream_studio_home=mcp_home)
-    assert identity == auth.Identity(name="fulcrum", capabilities=frozenset({"review:run"}))
+    assert identity == auth.Identity(name="fulcrum", capabilities=frozenset({"verified_run:read"}))
 
 
 def test_cli_client_add_reports_a_validation_error_without_raising(mcp_home, capsys):
@@ -2239,16 +1793,16 @@ def test_cli_client_add_reports_a_validation_error_without_raising(mcp_home, cap
 
 
 def test_cli_client_list_reports_every_client(mcp_home, capsys):
-    _client_dispatch(mcp_home, "add", name="a", capabilities="review:run")
+    _client_dispatch(mcp_home, "add", name="a", capabilities="verified_run:read")
     capsys.readouterr()
     _client_dispatch(mcp_home, "list")
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is True
-    assert payload["clients"]["a"]["capabilities"] == ["review:run"]
+    assert payload["clients"]["a"]["capabilities"] == ["verified_run:read"]
 
 
 def test_cli_client_revoke_removes_access(mcp_home, capsys):
-    _client_dispatch(mcp_home, "add", name="a", capabilities="review:run")
+    _client_dispatch(mcp_home, "add", name="a", capabilities="verified_run:read")
     token = json.loads(capsys.readouterr().out)["token"]
     _client_dispatch(mcp_home, "revoke", name="a")
     payload = json.loads(capsys.readouterr().out)
@@ -2257,7 +1811,7 @@ def test_cli_client_revoke_removes_access(mcp_home, capsys):
 
 
 def test_cli_client_rotate_replaces_the_token(mcp_home, capsys):
-    _client_dispatch(mcp_home, "add", name="a", capabilities="review:run")
+    _client_dispatch(mcp_home, "add", name="a", capabilities="verified_run:read")
     old_token = json.loads(capsys.readouterr().out)["token"]
     _client_dispatch(mcp_home, "rotate", name="a")
     new_token = json.loads(capsys.readouterr().out)["token"]

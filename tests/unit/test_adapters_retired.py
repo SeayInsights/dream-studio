@@ -102,11 +102,3 @@ def test_studio_db_does_not_import_interfaces_adapters():
     assert (
         "import interfaces.adapters" not in source
     ), "core/event_store/studio_db.py still imports from interfaces.adapters"
-
-
-def test_engine_does_not_import_interfaces_adapters():
-    engine = REPO_ROOT / "control" / "analysis" / "engine.py"
-    source = engine.read_text(encoding="utf-8")
-    assert (
-        "from interfaces.adapters" not in source
-    ), "control/analysis/engine.py still imports from interfaces.adapters"

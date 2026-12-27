@@ -10,8 +10,8 @@ from typing import Any
 
 _SKILL_ID_RE = re.compile(r"^ds-[a-z][a-z0-9-]*$")
 
-from spool.config import get_spool_root
-from spool.states import SpoolState, ensure_dirs, state_dir
+from spool.config import get_spool_root  # noqa: E402
+from spool.states import SpoolState, ensure_dirs, state_dir  # noqa: E402
 
 # NOTE: This ingestor is called inline from the emitter after a spool write.
 # This coupling is explicitly temporary — proof-of-pipeline only for Slice 1.

@@ -1,4 +1,4 @@
-"""ds system command group — contract-atlas/policy/analytics-ingest/context-packet.
+"""ds system command group — analytics-ingest/context-packet.
 
 Split from interfaces/cli/commands/system.py (WO-GF-CLI-split). The facade at
 interfaces/cli/commands/system.py re-exports this module's public+private
@@ -12,7 +12,7 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from interfaces.cli.cli_utils import _changed_files_from_args, _print, _with_conn
+from interfaces.cli.cli_utils import _print, _with_conn
 
 # ---------------------------------------------------------------------------
 # Parser registration
@@ -21,9 +21,6 @@ from interfaces.cli.cli_utils import _changed_files_from_args, _print, _with_con
 #: Commands handled by this group.
 ANALYTICS_COMMANDS = frozenset(
     {
-        "contract-atlas",
-        "contract-atlas-refresh",
-        "policy",
         "analytics-ingest",
         "context-packet",
     }
@@ -31,26 +28,7 @@ ANALYTICS_COMMANDS = frozenset(
 
 
 def register_analytics(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    """Attach contract-atlas/policy/analytics-ingest/context-packet subparsers."""
-
-    subcommands.add_parser("contract-atlas", help="Show Contract Atlas summary")
-    atlas_refresh = subcommands.add_parser(
-        "contract-atlas-refresh",
-        help="Plan or refresh Contract Atlas lifecycle exports",
-    )
-    atlas_refresh.add_argument("--output-dir", default=None)
-    atlas_refresh.add_argument("--execute", action="store_true", default=False)
-    atlas_refresh.add_argument("--include-private", action="store_true", default=False)
-    atlas_refresh.add_argument("--changed-file", action="append", default=[])
-    atlas_refresh.add_argument("--changed-files", default=None)
-    atlas_refresh.add_argument("--docs-reviewed-no-change", action="append", default=[])
-
-    policy = subcommands.add_parser("policy", help="Preview a policy decision")
-    policy.add_argument("--actor", default="operator")
-    policy.add_argument("--action", default="read_only_action")
-    policy.add_argument("--target", default=None)
-    policy.add_argument("--approved", action="store_true", default=False)
-
+    """Attach analytics-ingest/context-packet subparsers."""
     analytics_ingest = subcommands.add_parser(
         "analytics-ingest", help="Import normalized analytics facts into SQLite authority"
     )
@@ -80,57 +58,9 @@ def dispatch_analytics(
     source_root: Path,
     dream_studio_home: Path | None,
 ) -> int:
-    """Route a contract-atlas/policy/analytics-ingest/context-packet command."""
+    """Route an analytics-ingest/context-packet command."""
     from core.analytics_ingestion import load_analytics_payload
-    from core.shared_intelligence.contract_atlas import build_contract_atlas
-    from core.shared_intelligence.contract_atlas_lifecycle import refresh_contract_atlas_exports
     from core.shared_intelligence.context_packets import generate_shared_context_packet
-    from core.shared_intelligence.platform_hardening import evaluate_policy_decision
-
-    if args.command == "policy":
-        return _print(
-            {
-                "model_name": "dream_studio_policy_decision_preview",
-                "derived_view": True,
-                "primary_authority": False,
-                "execution_authorized": False,
-                **evaluate_policy_decision(
-                    actor=args.actor,
-                    action=args.action,
-                    target=args.target,
-                    scope={},
-                    approved=bool(args.approved),
-                ),
-            }
-        )
-
-    if args.command == "contract-atlas":
-        return _with_conn(
-            source_root=source_root,
-            dream_studio_home=dream_studio_home,
-            callback=lambda conn: build_contract_atlas(
-                conn,
-                repo_root=source_root,
-                project_id="dream-studio",
-            ),
-        )
-
-    if args.command == "contract-atlas-refresh":
-        changed_files = _changed_files_from_args(args)
-        return _with_conn(
-            source_root=source_root,
-            dream_studio_home=dream_studio_home,
-            callback=lambda conn: refresh_contract_atlas_exports(
-                conn,
-                repo_root=source_root,
-                output_dir=Path(args.output_dir).resolve() if args.output_dir else None,
-                project_id="dream-studio",
-                changed_files=changed_files,
-                reviewed_no_change_domains=args.docs_reviewed_no_change,
-                include_private=bool(args.include_private),
-                execute=bool(args.execute),
-            ),
-        )
 
     if args.command == "context-packet":
         return _with_conn(

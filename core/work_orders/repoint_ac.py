@@ -57,7 +57,7 @@ def _resolves(
     if not checks:
         return False, (
             "no executable check found in that text — a criterion must contain a "
-            "TEST-CHECK, SQL-CHECK or API-CHECK line"
+            "TEST-CHECK or SQL-CHECK line"
         )
     for check in checks:
         error = str(check.get("error") or "")

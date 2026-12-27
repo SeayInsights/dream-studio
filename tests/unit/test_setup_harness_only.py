@@ -19,7 +19,6 @@ def test_apply_keeps_existing_provider_settings_untouched(tmp_path, monkeypatch)
 
     for name in (
         "step_python_version",
-        "step_local_adapter_excludes",
         "step_venv_and_deps",
         "step_memory_init",
         "step_analytics_bootstrap",
@@ -41,11 +40,6 @@ def test_check_json_does_not_require_a_hook_template(tmp_path, monkeypatch, caps
     )
     monkeypatch.setattr(
         setup_diagnostics, "_schema_compatibility_report", lambda: {"blocked": False}
-    )
-    monkeypatch.setattr(
-        setup_diagnostics,
-        "_local_adapter_exclude_report",
-        lambda: {"available": True, "missing_patterns": []},
     )
 
     assert setup_diagnostics._check_only_json() == 0

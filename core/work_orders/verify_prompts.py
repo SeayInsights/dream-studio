@@ -76,7 +76,6 @@ So each task you emit carries EXACTLY ONE of:
 
   "acceptance_criteria": "TEST-CHECK: <pytest node id>"      runs that node; passes iff exit 0
   "acceptance_criteria": "SQL-CHECK: SELECT 1 WHERE <cond>"   passes on a truthy first column
-  "acceptance_criteria": "API-CHECK: <METHOD path -> [status]>" boots the API; passes on the status
   "why": "<20+ characters saying why this claim cannot be computed>"
 
 A task carrying neither is REFUSED at intake and reported unfiled — the finding is not lost,

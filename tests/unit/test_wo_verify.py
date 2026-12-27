@@ -261,25 +261,6 @@ def _mark_pushed(db_path: Path, work_order_id: str) -> None:
     conn.close()
 
 
-def _dispatch_clean_review(db_path: Path, work_order_id: str) -> None:
-    """Record an empty lane-review dispatch so close's lane_review gate doesn't refuse
-    a work order sitting at 'pushed' (past review) that never went through a
-    real `ds review --dispatch`. Zero assignments -> nothing unanswered, no findings ->
-    the review reads clean.
-    """
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        work_order_id,
-        sha="0" * 40,
-        image="test-fixture",
-        change_set=[],
-        assignments=[],
-        db_path=db_path,
-        ownership={},
-    )
-
-
 def _add_task(
     db_path: Path,
     *,
@@ -505,7 +486,7 @@ def test_close_gate_failed_verdict_blocks(tmp_path: pytest.TempPathFactory) -> N
     wo_dir.mkdir(parents=True)
     spawned_id = str(uuid.uuid4())
     # WO-VERIFY-PROVENANCE: model a genuine (enveloped) verify-produced verdict so
-    # WO 175299fc: and a SECOND provenance layer landed later -- the round table --
+    # WO 175299fc: and a SECOND provenance layer landed later --
     # which broke this test again in the same way. `reviewed_verdict` is where that
     # shape lives now, so the third layer is one edit rather than six.
     # the gate reaches the "review failed" check instead of the provenance check.
@@ -554,7 +535,7 @@ def test_close_gate_passed_verdict_allows(tmp_path: pytest.TempPathFactory) -> N
     wo_dir = planning_root / "work-orders" / work_order_id
     wo_dir.mkdir(parents=True)
     # WO-VERIFY-PROVENANCE: model a genuine (enveloped) verify-produced verdict so
-    # WO 175299fc: and a SECOND provenance layer landed later -- the round table --
+    # WO 175299fc: and a SECOND provenance layer landed later --
     # which broke this test again in the same way. `reviewed_verdict` is where that
     # shape lives now, so the third layer is one edit rather than six.
     # the gate reaches the passed-verdict check instead of the provenance check.
@@ -825,7 +806,6 @@ def test_unreviewable_with_passing_ac_proceeds(
     # 'pushed' is also past review, so close's lane_review gate refuses a WO
     # with no dispatch on record; a clean (empty) dispatch keeps this test about the
     # unreviewable-verdict-plus-passing-AC contract, not about lane review.
-    _dispatch_clean_review(db_path, work_order_id)
 
     planning_root = tmp_path / "planning"
     mock_no_summary = {"unreviewable": True, "reason": "grader_no_summary"}

@@ -12,10 +12,7 @@ from typing import Any
 from core.config.sqlite_bootstrap import bootstrap_database, latest_migration_version
 from core.event_store.studio_db import _connect
 from core.module_profiles import module_profiles
-from core.release.adapter_workspace_hygiene import adapter_workspace_policy
 from core.shared_intelligence.adapter_alignment import register_default_adapter_authority_profiles
-from core.shared_intelligence.adapter_config_projection import adapter_config_projection_report
-from core.shared_intelligence.adapter_staleness import adapter_staleness_report
 from core.shared_intelligence.context_packets import generate_shared_context_packet
 from core.shared_intelligence.usage_accounting import (
     adapter_usage_accounting_summary,
@@ -111,14 +108,7 @@ def installed_runtime_model(
             "ds status",
             "ds install",
             "ds install-command",
-            "ds dashboard",
-            "ds dashboard --status",
-            "ds dashboard --serve",
-            "ds dashboard --open",
-            "ds dashboard --check",
             "ds validate",
-            "ds contract-atlas",
-            "ds contract-atlas-refresh",
             "ds adapters",
             "ds context-packet",
             "ds modules",
@@ -152,13 +142,6 @@ def installed_runtime_model(
             "uninstall_check": "ds uninstall-check",
             "uninstall": "ds uninstall --execute",
             "uninstall_purge_state": "ds uninstall --execute --purge-state --force",
-            "dashboard": {
-                "status": "ds dashboard --status",
-                "serve": "ds dashboard --serve",
-                "open": "ds dashboard --open",
-                "check": "ds dashboard --check",
-                "default": "status_only_no_server_started",
-            },
             "live_update_requires_guardrail_approval": True,
         },
         "context_packet_fallback": {
@@ -251,8 +234,6 @@ def adapter_router_status(
         source_root=source_root,
         dream_studio_home=dream_studio_home,
     )
-    projection_report = adapter_config_projection_report(conn, project_id=project_id)
-    staleness = adapter_staleness_report(conn, config_root=paths.source_root, project_id=project_id)
     usage_accounting = adapter_usage_accounting_summary(conn, project_id=project_id)
     return {
         "model_name": "dream_studio_installed_adapter_router",
@@ -267,17 +248,6 @@ def adapter_router_status(
             dream_studio_home=paths.dream_studio_home,
         ),
         "adapter_access_modes": adapter_access_mode_summary(),
-        "adapter_projection_summary": {
-            "adapter_count": projection_report["adapter_count"],
-            "config_write_authorized": projection_report["config_write_authorized"],
-        },
-        "adapter_health": {
-            "adapter_count": staleness["adapter_count"],
-            "aligned_count": staleness["aligned_count"],
-            "stale_count": staleness["stale_count"],
-            "repair_candidate_count": len(staleness["repair_work_order_candidates"]),
-            "live_execution_proven": staleness["live_execution_proven"],
-        },
         # capability_routes section removed migration 147 (WO-SCHEMALEAN) — the
         # capability_route_records summary it read was a dead persist=False surface.
         "usage_accounting": {
@@ -296,11 +266,8 @@ def adapter_router_status(
             "evidence_capture",
             "context_packet_generation",
             "adapter_result_normalization",
-            "contract_atlas_queries",
-            "dashboard_attention",
             "module_profile_status",
         ],
-        "workspace_hygiene": adapter_workspace_policy(),
         "empty_state": "Adapter router is available; unsupported adapters remain context-packet-only.",
     }
 

@@ -153,18 +153,6 @@ def test_stale_verdict_blocks_close(db, repo, tmp_path):
             "work_order_id": WO_ID,
             "passed": True,
             "graded_commits": [],
-            "round_table": {
-                "status": "pass",
-                "seats": [
-                    {
-                        "seat": "Event-substrate custodian",
-                        "lane": "a-write-no-event-can-reconstruct",
-                        "kind": "detector",
-                        "clean": True,
-                        "abstained": False,
-                    }
-                ],
-            },
         },
         planning_root=tmp_path / ".planning",
         db_path=db,
@@ -188,18 +176,6 @@ def test_unrelated_commit_does_not_stale_verdict(db, repo, tmp_path):
         {
             "work_order_id": WO_ID,
             "passed": True,
-            "round_table": {
-                "status": "pass",
-                "seats": [
-                    {
-                        "seat": "Event-substrate custodian",
-                        "lane": "a-write-no-event-can-reconstruct",
-                        "kind": "detector",
-                        "clean": True,
-                        "abstained": False,
-                    }
-                ],
-            },
         },
         planning_root=tmp_path / ".planning",
         db_path=db,

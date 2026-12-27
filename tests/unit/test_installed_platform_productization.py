@@ -19,7 +19,6 @@ from core.installed_productization import (
     first_run_setup,
     install_global_command_surface,
     migrate_legacy_install,
-    productization_acceptance_report,
     repair_adapter_surfaces,
     rollback_runtime_check,
     restore_runtime_check,
@@ -61,7 +60,6 @@ def test_first_run_setup_bootstraps_fresh_analytics_only_home(tmp_path: Path) ->
     assert analytics["claude_required"] is False
     assert analytics["codex_required"] is False
     assert analytics["docker_required"] is False
-    assert result["dashboard_onboarding"]["dashboard_enabled"] is True
     assert result["adapter_setup"]["unsupported_tools_fallback"] == "context_packet_only"
 
 
@@ -87,9 +85,7 @@ def test_security_only_and_full_profiles_install_independently(tmp_path: Path) -
     assert module_profile_map()["security_only"]["docker_required"] is False
     assert module_profile_map()["security_only"]["claude_required"] is False
     assert module_profile_map()["security_only"]["codex_required"] is False
-    assert security["dashboard_onboarding"]["dashboard_enabled"] is False
     assert full["selected_profiles"] == ["full"]
-    assert full["dashboard_onboarding"]["dashboard_enabled"] is True
     assert full["adapter_setup"]["status"] == "available"
 
 
@@ -120,21 +116,6 @@ def test_backup_restore_update_uninstall_checks_are_non_destructive(tmp_path: Pa
     assert update["live_state_mutated"] is False
     assert uninstall["uninstall_executed"] is False
     assert uninstall["delete_authorized"] is False
-
-
-def test_productization_acceptance_report_covers_required_profiles(tmp_path: Path) -> None:
-    home = tmp_path / "acceptance-home"
-
-    report = productization_acceptance_report(
-        source_root=REPO_ROOT,
-        dream_studio_home=home,
-        profiles=["core", "analytics_only", "security_only", "full"],
-    )
-
-    assert report["status"] == "pass"
-    assert report["live_state_mutated"] is False
-    assert all(report["checks"].values())
-    assert report["setup"]["contract_atlas"]["status"] == "available"
 
 
 def test_productization_ds_commands_run_from_outside_repo(tmp_path: Path) -> None:
@@ -544,7 +525,6 @@ def test_final_installed_modular_platform_closeout_routes_to_operator_decision(
         "publication_boundary_clean": True,
         "readme_current": True,
         "prd_current": True,
-        "contract_atlas_current": True,
         "sanitized_public_export_current": True,
         "apache_2_license_consistent": True,
     }

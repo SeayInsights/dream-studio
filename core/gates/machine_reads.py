@@ -5,7 +5,7 @@ supposed to answer one question -- does the code do what it says -- and the answ
 the same on every machine. These did not:
 
 * ``test_hook_write_accounting`` compared the hook trees under ``~/.claude`` with canonical;
-* ``test_round_table`` asserted markers in the installed ``~/.claude/skills`` review skill;
+* an install-check asserted markers in the installed ``~/.claude/skills`` review skill;
 * ``test_dependency_chain`` read ``~/.claude/CLAUDE.md``, ``AGENTS.md`` and ``skills``;
 * ``test_audit_dispatcher`` and ``test_launch_orchestration`` audited ``~/builds/dreamysuite``
   when it existed and skipped when it did not;

@@ -62,39 +62,3 @@ def test_installed_mode_skills_are_complete():
     assert (
         len(mode_skills) >= 3
     ), f"expected at least 3 mode-level SKILL.md files under {skills_dir}, found {len(mode_skills)}"
-
-
-def test_installed_review_skill_names_the_round_table():
-    """The review skill the operator's own sessions read must mention the round table.
-
-    The dispatch rule lives in three places: canonical, the shipped ``dist/plugin``
-    projection (both tested against fixtures), and this local install. A subagent
-    dispatched through an install that lacks these markers invents a checklist instead of
-    convening the table.
-    """
-    text = _installed("skills", "ds-core", "modes", "review", "SKILL.md").read_text(
-        encoding="utf-8", errors="replace"
-    )
-    missing = [
-        marker
-        for marker in ("core.gates.round_table", "ASKED OF YOU", "not examined")
-        if marker not in text
-    ]
-    assert not missing, (
-        f"the installed review skill is behind canonical and lacks {missing}. "
-        "Refresh the install with `ds update`."
-    )
-
-
-def test_installed_hook_copies_match_canonical():
-    """Every hook-projection file deployed at the config root, and in this checkout's own
-    ``.claude/hooks`` when it has one, matches canonical byte for byte (line endings
-    aside). A stale copy runs outdated enforcement; both trees fire."""
-    from core.health.doctor_checks import _check_hook_freshness
-
-    trees = [claude_config_root(), REPO_ROOT / ".claude"]
-    present = [t for t in trees if (t / "hooks").is_dir()]
-    assert present, f"no hook projection at any of {[str(t) for t in trees]}"
-    for tree in present:
-        result = _check_hook_freshness(REPO_ROOT, tree)
-        assert result["ok"], f"the hook projection under {tree} is stale: {result['stale']}"

@@ -106,19 +106,6 @@ paths, raw telemetry, local evidence, cutover/rollback details, private project
 details, career/application data, compensation strategy, secrets/auth/config
 values, and unsanitized security findings.
 
-## Contract Atlas Export Rule
-
-The Contract Atlas is private/local by default. Public atlas exports are allowed
-only when sanitized: local paths, live runtime state, local adapter config
-contents, private evidence paths, backups, raw telemetry, and operator-specific
-metadata must be removed or replaced with non-sensitive placeholders.
-
-`ds contract-atlas-refresh --output-dir <dir> --execute` is the supported export
-refresh surface. It writes the public sanitized atlas and freshness manifest to
-an explicit directory, and writes a private/internal atlas only when
-`--include-private` is supplied. Private/internal exports are not repo-safe and
-must remain in operator-local runtime or review locations.
-
 ## Release-Gate Runtime Boundary
 
 Release-gate validation evidence may be summarized publicly only after the gate

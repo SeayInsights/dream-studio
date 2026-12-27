@@ -151,8 +151,6 @@ READ_CALLS_AGAINST_B = [
     ("ds_work_order_list", {}),
     ("ds_work_order_tasks", {"work_order_id": "wo-B"}),
     ("ds_gate_check", {"work_order_id": "wo-B"}),
-    ("ds_review_status", {"work_order_id": "wo-B"}),
-    ("ds_review_findings", {"work_order_id": "wo-B"}),
 ]
 
 
@@ -308,84 +306,33 @@ REJECTED = [
     ),
     ("ctx_smuggle", "ds_project_state", {"ctx": 1}, "ctx"),
     ("wrong_type_string", "ds_project_status", {"project_id": 5}, "project_id"),
-    ("wrong_type_integer_string", "ds_milestone_create", {"project_id": "proj-A", "title": "t", "description": "d", "order_index": "10"}, "order_index"),
-    ("wrong_type_integer_bool", "ds_milestone_create", {"project_id": "proj-A", "title": "t", "description": "d", "order_index": True}, "order_index"),
-    ("wrong_type_integer_float", "ds_milestone_create", {"project_id": "proj-A", "title": "t", "description": "d", "order_index": 1.5}, "order_index"),
+    (
+        "wrong_type_integer_string",
+        "ds_milestone_create",
+        {"project_id": "proj-A", "title": "t", "description": "d", "order_index": "10"},
+        "order_index",
+    ),
+    (
+        "wrong_type_integer_bool",
+        "ds_milestone_create",
+        {"project_id": "proj-A", "title": "t", "description": "d", "order_index": True},
+        "order_index",
+    ),
+    (
+        "wrong_type_integer_float",
+        "ds_milestone_create",
+        {"project_id": "proj-A", "title": "t", "description": "d", "order_index": 1.5},
+        "order_index",
+    ),
     (
         "wrong_type_integer_whole_float",
         "ds_milestone_create",
         {"project_id": "proj-A", "title": "t", "description": "d", "order_index": 1.0},
         "order_index",
     ),
-    ("wrong_type_array", "ds_review_record", {"work_order_id": "wo-A", "lane_id": "l", "verdict": "pass", "answers": "a"}, "answers"),
-    ("wrong_type_array_item", "ds_review_record", {"work_order_id": "wo-A", "lane_id": "l", "verdict": "pass", "answers": [1]}, "answers"),
-    (
-        "wrong_type_boolean",
-        "ds_review_dispatch",
-        {"work_order_id": "wo-A", "force_new_round": "yes"},
-        "force_new_round",
-    ),
     ("missing_required", "ds_project_status", {}, "project_id"),
     ("missing_required_mutating", "ds_work_order_task_done", {"work_order_id": "wo-A"}, "task_id"),
     ("not_in_enum", "ds_work_order_advance", {"work_order_id": "wo-A", "to": "closed"}, "to"),
-    (
-        "nested_extra_property",
-        "ds_review_record",
-        {
-            "work_order_id": "wo-A",
-            "reviewer": "r",
-            "credential": "c",
-            "answers": [{"lane": "l", "verdict": "pass", "dream_studio_home": "x"}],
-        },
-        "dream_studio_home",
-    ),
-    (
-        "nested_extra_property_two_levels_down",
-        "ds_review_record",
-        {
-            "work_order_id": "wo-A",
-            "reviewer": "r",
-            "credential": "c",
-            "answers": [
-                {
-                    "lane": "l",
-                    "verdict": "pass",
-                    "reproduction": {"command": "c", "exit_code": 0, "cwd": "/"},
-                }
-            ],
-        },
-        "cwd",
-    ),
-    (
-        "nested_wrong_type",
-        "ds_review_record",
-        {
-            "work_order_id": "wo-A",
-            "reviewer": "r",
-            "credential": "c",
-            "answers": [
-                {"lane": "l", "verdict": "pass", "reproduction": {"command": "c", "exit_code": "0"}}
-            ],
-        },
-        "exit_code",
-    ),
-    (
-        "nested_missing_required",
-        "ds_review_record",
-        {"work_order_id": "wo-A", "reviewer": "r", "credential": "c", "answers": [{"lane": "l"}]},
-        "verdict",
-    ),
-    (
-        "nested_bad_enum",
-        "ds_review_record",
-        {
-            "work_order_id": "wo-A",
-            "reviewer": "r",
-            "credential": "c",
-            "answers": [{"lane": "l", "verdict": "maybe"}],
-        },
-        "verdict",
-    ),
     ("arguments_is_a_list", "ds_project_state", [], "arguments"),
     ("arguments_is_a_list_with_items", "ds_project_state", ["dream_studio_home"], "arguments"),
     ("arguments_is_a_string", "ds_project_state", "dream_studio_home", "arguments"),
@@ -424,12 +371,11 @@ def test_null_or_absent_arguments_mean_no_arguments(homes):
 def test_the_error_names_every_problem_it_found_and_never_echoes_a_secret(homes):
     home_a, _ = homes
     resp = _call(
-        "ds_review_record",
+        "ds_work_order_task_done",
         {
             "work_order_id": 1,
-            "reviewer": "r",
-            "credential": "TOP-SECRET-CREDENTIAL-VALUE",
-            "answers": [],
+            "task_id": "t",
+            "actor": "TOP-SECRET-CREDENTIAL-VALUE",
             "dream_studio_home": "x",
         },
         home=home_a,

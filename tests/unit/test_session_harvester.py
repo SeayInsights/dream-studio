@@ -125,7 +125,7 @@ def _tool_use_skill(skill: str, args: str = "") -> dict:
 
 # ── import harvester ──────────────────────────────────────────────────────────
 
-from spool.session_harvester import (
+from spool.session_harvester import (  # noqa: E402
     SessionHarvester,
     HarvestResult,
     _sanitize,

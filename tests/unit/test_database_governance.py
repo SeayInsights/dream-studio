@@ -226,19 +226,3 @@ class TestProjectResolverCanonical:
 
 
 # ── 10. analytics.py uses canonical ─────────────────────────────────────────
-
-
-class TestAnalyticsCanonical:
-
-    def test_analytics_uses_canonical(self):
-        source = (ROUTES_DIR / "analytics.py").read_text(encoding="utf-8")
-        assert "from core.config.database import get_connection" in source
-
-    def test_analytics_no_hardcoded_path(self):
-        source = (ROUTES_DIR / "analytics.py").read_text(encoding="utf-8")
-        assert "~/.dream-studio" not in source
-        assert "expanduser" not in source
-
-    def test_analytics_no_sqlite3_import(self):
-        source = (ROUTES_DIR / "analytics.py").read_text(encoding="utf-8")
-        assert "import sqlite3" not in source

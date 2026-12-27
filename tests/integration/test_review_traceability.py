@@ -120,23 +120,6 @@ def _add_task(
     return task_id
 
 
-def _dispatch_clean_review(db_path: Path, work_order_id: str) -> None:
-    """A work order past review must have had one, so lane_review_failure demands a review
-    dispatch exist before close — a gate independent of the grader-traceability
-    behavior this file exercises. Record the minimum: a dispatch with no lanes
-    assigned, so nothing is left unanswered and the gate clears."""
-    from core.work_orders.review_answers import record_dispatch
-
-    record_dispatch(
-        work_order_id,
-        sha="0" * 40,
-        image="test",
-        change_set=[],
-        assignments=[],
-        db_path=db_path,
-    )
-
-
 # ---------------------------------------------------------------------------
 # T1 — Grader identity comes from the DB, not from commit/artifact parsing
 # ---------------------------------------------------------------------------
@@ -591,7 +574,6 @@ def test_end_to_end(tmp_path: Path) -> None:
         "spawned_work_orders": [],
         "verdict_path": str(planning_root / "work-orders" / work_order_id / "review-verdict.json"),
     }
-    _dispatch_clean_review(db_path, work_order_id)
 
     with _patch_db(db_path):
         # Patch verify at its definition site; close.py does a deferred
