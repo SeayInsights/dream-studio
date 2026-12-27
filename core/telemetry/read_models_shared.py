@@ -35,11 +35,6 @@ FACT_TABLES: tuple[str, ...] = (
     # input. _token_rollup/_token_cost_intelligence read the DuckDB
     # aggregate_metrics.db token_usage_records view instead (with a legacy
     # SQLite-table branch kept for any not-yet-migrated authority).
-    "ai_adapter_accounting_profiles",
-    "ai_usage_operational_records",  # KEPT: live writer analytics_ingestion.ingest_analytics_payload()
-    # findings_current_status: dropped migration 140 (WO dff23cb0) — findings
-    # are derived from security_events at read time (see
-    # core/findings/current_status.py); security_events is the required table.
     "security_events",
     "validation_results",
     "research_evidence_records",

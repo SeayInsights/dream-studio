@@ -12,12 +12,7 @@ from typing import Any
 from core.config.sqlite_bootstrap import bootstrap_database, latest_migration_version
 from core.event_store.studio_db import _connect
 from core.module_profiles import module_profiles
-from core.shared_intelligence.adapter_alignment import register_default_adapter_authority_profiles
 from core.shared_intelligence.context_packets import generate_shared_context_packet
-from core.shared_intelligence.usage_accounting import (
-    adapter_usage_accounting_summary,
-    register_default_adapter_accounting_profiles,
-)
 
 CONFIG_ENV = "DREAM_STUDIO_CONFIG"
 SOURCE_ENV = "DREAM_STUDIO_SOURCE_ROOT"
@@ -234,7 +229,6 @@ def adapter_router_status(
         source_root=source_root,
         dream_studio_home=dream_studio_home,
     )
-    usage_accounting = adapter_usage_accounting_summary(conn, project_id=project_id)
     return {
         "model_name": "dream_studio_installed_adapter_router",
         "derived_view": True,
@@ -248,20 +242,8 @@ def adapter_router_status(
             dream_studio_home=paths.dream_studio_home,
         ),
         "adapter_access_modes": adapter_access_mode_summary(),
-        # capability_routes section removed migration 147 (WO-SCHEMALEAN) — the
-        # capability_route_records summary it read was a dead persist=False surface.
-        "usage_accounting": {
-            "profile_count": usage_accounting["profile_count"],
-            "token_record_count": usage_accounting["token_record_count"],
-            "operational_record_count": usage_accounting["operational_record_count"],
-            "by_adapter": usage_accounting["by_adapter"],
-            "policy": usage_accounting["policy"],
-        },
         "capabilities": [
             "current_route_state",
-            "skills",
-            "workflows",
-            "hooks",
             "telemetry_capture",
             "evidence_capture",
             "context_packet_generation",
@@ -311,9 +293,6 @@ def bootstrap_rehearsal_runtime(
     ensure_platform_recorded()
     reached = bootstrap_database(paths.sqlite_path)
     with _connect(paths.sqlite_path) as conn:
-        register_default_adapter_authority_profiles(conn)
-        register_default_adapter_accounting_profiles(conn)
-        conn.commit()
         packet = generate_shared_context_packet(
             conn,
             packet_id="rehearsal-codex-resume",

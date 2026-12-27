@@ -99,40 +99,6 @@ def _check_failed_events(dream_studio_home: Path) -> dict[str, int]:
         return {"count": 0}
 
 
-def _check_handoff_spawner(source_root: Path) -> dict[str, Any]:
-    """Verify the handoff-continuation spawner can load session_config.spawn_new_session."""
-    import importlib.util
-
-    session_config_path = source_root / "runtime" / "session_config.py"
-    if not session_config_path.is_file():
-        return {
-            "status": "fail",
-            "reason": "session_config.py not found",
-            "spawn_importable": False,
-        }
-    try:
-        spec = importlib.util.spec_from_file_location(
-            "_ds_session_config_check", session_config_path
-        )
-        if spec is None or spec.loader is None:
-            return {
-                "status": "fail",
-                "reason": "module spec unresolvable",
-                "spawn_importable": False,
-            }
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)  # type: ignore[union-attr]
-        if not hasattr(mod, "spawn_new_session"):
-            return {
-                "status": "fail",
-                "reason": "spawn_new_session missing from session_config",
-                "spawn_importable": False,
-            }
-        return {"status": "pass", "spawn_importable": True}
-    except Exception as exc:
-        return {"status": "fail", "reason": str(exc), "spawn_importable": False}
-
-
 def _code_sha(source_root: Path) -> str | None:
     """The commit the code at *source_root* was built from, when that can be known.
 

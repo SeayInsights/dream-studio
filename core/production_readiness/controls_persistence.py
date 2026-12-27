@@ -152,8 +152,8 @@ def record_production_readiness_assessment(
                 mapping_id, control_id, control_family, existing_skill_or_check,
                 proposed_canonical_owner, overlap_reason, decision, evidence_json,
                 validation_requirement, rollback_or_supersession_plan,
-                dashboard_project_health_impact, contract_atlas_impact, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                dashboard_project_health_impact, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 mapping_id,
@@ -167,7 +167,6 @@ def record_production_readiness_assessment(
                 mapping["validation_requirement"],
                 mapping["rollback_supersession_plan"],
                 mapping["dashboard_project_health_impact"],
-                mapping["contract_atlas_impact"],
                 created_at,
             ),
         )

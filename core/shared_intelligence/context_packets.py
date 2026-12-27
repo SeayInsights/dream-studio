@@ -5,7 +5,6 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from core.shared_intelligence.adapter_alignment import adapter_alignment_summary
 from core.shared_intelligence.authority import (
     build_adapter_context_packet,
     require_shared_intelligence_tables,
@@ -60,7 +59,6 @@ def generate_shared_context_packet(
             "adapters_are_projections": True,
             "dashboard_is_derived_view": True,
         },
-        "adapter_alignment": adapter_alignment_summary(conn),
         "model_provider_registry": model_provider_registry_summary(conn),
         "authority_context": authority_context,
         # learning_event_summary, component_learning_health, learning_promotion_queue removed —
