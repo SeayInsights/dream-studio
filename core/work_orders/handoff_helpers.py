@@ -278,9 +278,7 @@ def _transition_recommendation(
     if (
         changed_files
         and not commit_performed
-        and any(
-            term in recommendation for term in ("projection", "unrelated planning")
-        )
+        and any(term in recommendation for term in ("projection", "unrelated planning"))
     ):
         next_id = _next_work_order_id_from_context(
             work_order, result_metadata, "wo-worktree-triage-or-commit-preparation"

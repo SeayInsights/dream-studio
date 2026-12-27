@@ -1,12 +1,12 @@
 """ds system-level command group — flat/system commands.
 
 Handles the flat commands that do not belong to a named entity group: status,
-version, doctor, repair, update, validate, migrate, analytics-ingest,
-context-packet, backup, restore and restore-check.
+version, doctor, repair, update, validate, migrate, backup, restore and
+restore-check.
 
-WO-GF-CLI-split: this module is a thin facade over three content siblings —
-``system_health`` (status/doctor/validate/migrate/...), ``system_analytics``
-(analytics-ingest/context-packet) and ``system_lifecycle`` (backup/restore) —
+WO-GF-CLI-split: this module is a thin facade over two content siblings —
+``system_health`` (status/doctor/validate/migrate/...) and ``system_lifecycle``
+(backup/restore) —
 composed by ``system_dispatch``. The names that used to live here are re-exported
 below so existing imports and test patches
 (``interfaces.cli.commands.system.<name>``) keep working unchanged.
@@ -14,12 +14,6 @@ below so existing imports and test patches
 
 from __future__ import annotations
 
-from interfaces.cli.commands.system_analytics import (
-    ANALYTICS_COMMANDS,
-    _analytics_ingest,
-    dispatch_analytics,
-    register_analytics,
-)
 from interfaces.cli.commands.system_dispatch import SYSTEM_COMMANDS, dispatch, register
 from interfaces.cli.commands.system_health import (
     HEALTH_COMMANDS,
@@ -48,13 +42,10 @@ __all__ = [
     "dispatch",
     # Group command sets
     "HEALTH_COMMANDS",
-    "ANALYTICS_COMMANDS",
     "LIFECYCLE_COMMANDS",
     # Group register/dispatch functions
     "register_health",
     "dispatch_health",
-    "register_analytics",
-    "dispatch_analytics",
     "register_lifecycle",
     "dispatch_lifecycle",
     # system_health private helpers
@@ -67,6 +58,4 @@ __all__ = [
     "_repair_plan",
     "_validate_status",
     "_migrate_command",
-    # system_analytics private helpers
-    "_analytics_ingest",
 ]
