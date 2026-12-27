@@ -94,7 +94,7 @@ def _forbidden_recovery_actions() -> list[str]:
         "do not continue commits before the operator selects a recovery path",
         "do not push",
         "do not stage or commit forbidden files",
-        "do not run migrations, installs, broad formatters, Docker, dashboard, TORII, cloud, org, global, enterprise, DB/event, hooks/lib, or skill identifier changes",
+        "do not run migrations, installs, broad formatters, Docker, TORII, cloud, org, global, enterprise, DB/event, hooks/lib, or skill identifier changes",
     ]
 
 

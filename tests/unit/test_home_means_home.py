@@ -323,9 +323,8 @@ _MAY_SPELL_THE_HOME = {
     ): "explicit OS home",
 }
 
-#: Trees the rule does not reach: the resolver itself, and cutover planning, which
-#: describes the live install on this machine.
-_EXEMPT_TREES = ("core/config/paths.py", "core/upgrade/", "runtime/lib/home.py")
+#: Trees the rule does not reach: the resolver itself.
+_EXEMPT_TREES = ("core/config/paths.py", "runtime/lib/home.py")
 
 
 #: Every tracked tree the rule reaches. core/ and interfaces/ were PR #802's own scope;

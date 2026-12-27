@@ -1,6 +1,6 @@
 """Real token attribution queries against canonical_events.
 
-Added in TA5 (dashboard truth-up). All queries read directly from
+Added in TA5 (token attribution truth-up). All queries read directly from
 canonical_events; zero synthetic data.
 """
 

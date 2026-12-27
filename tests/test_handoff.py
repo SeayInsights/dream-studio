@@ -1,6 +1,6 @@
 """WO-SPLIT-HANDOFF: core/work_orders/handoff.py was split into focused modules
 (handoff_constants / handoff_helpers / handoff_decision / handoff_build /
-handoff_validate / handoff_security) behind a facade that re-exports the public
+handoff_validate) behind a facade that re-exports the public
 API. These tests pin the facade contract and module independence so existing
 `from core.work_orders.handoff import X` callers keep working.
 """
@@ -21,10 +21,6 @@ _PUBLIC_API = [
     "dry_run_handoff_prompt",
     "evaluate_handoff_prompt",
     "regenerate_handoff_prompt",
-    "build_security_review_remediation_handoff_prompt",
-    "build_security_remediation_mutation_handoff_prompt",
-    "build_security_post_remediation_review_handoff_prompt",
-    "evaluate_security_review_next_handoff_prompt",
     "HANDOFF_PROMPT_COMPLETENESS",
     "HANDOFF_EXECUTION_READINESS",
     "HANDOFF_PUSH_TARGET_CONSTRAINTS",
@@ -38,7 +34,6 @@ _SUBMODULES = [
     "core.work_orders.handoff_decision",
     "core.work_orders.handoff_build",
     "core.work_orders.handoff_validate",
-    "core.work_orders.handoff_security",
 ]
 
 

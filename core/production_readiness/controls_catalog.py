@@ -48,7 +48,7 @@ PRODUCTION_CONTROL_SEEDS: tuple[
         "accessibility_review",
         "Accessibility Review",
         "Check keyboard, focus, contrast, labels, forms, screen reader semantics, and responsive states.",
-        ("dashboard_runtime", "frontend_change"),
+        ("frontend_change",),
         ("project_intake", "release_merge", "publication"),
     ),
     (
@@ -80,7 +80,7 @@ PRODUCTION_CONTROL_SEEDS: tuple[
         "code_quality_architecture",
         "Code Quality And Architecture",
         "Check dead code, duplication, boundaries, lint/type/test gates, and maintainability risk.",
-        ("code_change", "architecture_change", "dashboard_runtime"),
+        ("code_change", "architecture_change"),
         ("project_intake", "release_merge", "major_architecture_change"),
     ),
     (
@@ -110,100 +110,6 @@ PRODUCTION_CONTROL_SEEDS: tuple[
 )
 
 
-OVERLAP_DECISIONS: tuple[dict[str, Any], ...] = (
-    {
-        "existing_skill_control_name": "skills/security:modes/review",
-        "proposed_canonical_owner": "security_review",
-        "overlap_reason": "Existing review mode already covers high-confidence static security review.",
-        "decision": "map_existing_skill_to_control",
-        "evidence": ["skills/security/modes/review/SKILL.md", "core/security/lifecycle.py"],
-        "validation_requirement": "47-control catalog and lifecycle gate tests must pass.",
-        "rollback_supersession_plan": "Keep security lifecycle gate data-only; revert mapping without deleting skill metadata.",
-        "dashboard_project_health_impact": "Security findings and manual review controls affect health/readiness.",
-    },
-    {
-        "existing_skill_control_name": "skills/quality:modes/secure",
-        "proposed_canonical_owner": "security_review",
-        "overlap_reason": "Quality secure provides OWASP/STRIDE process guidance; security catalog remains canonical.",
-        "decision": "keep_existing",
-        "evidence": ["skills/quality/modes/secure/SKILL.md"],
-        "validation_requirement": "No duplicate security skill family is introduced.",
-        "rollback_supersession_plan": "No supersession; mapping can be removed from production readiness catalog.",
-        "dashboard_project_health_impact": "Used as evidence for security review owner mapping.",
-    },
-    {
-        "existing_skill_control_name": "skills/quality:modes/harden",
-        "proposed_canonical_owner": "code_quality_architecture",
-        "overlap_reason": "Hardening mode covers maintainability, robustness, and release-quality concerns.",
-        "decision": "map_existing_skill_to_control",
-        "evidence": ["skills/quality/modes/harden/SKILL.md"],
-        "validation_requirement": "Production readiness targeted checks include code/architecture changes.",
-        "rollback_supersession_plan": "Retain original harden mode and remove only the readiness mapping.",
-        "dashboard_project_health_impact": "Architecture/code blockers can reduce readiness confidence.",
-    },
-    {
-        "existing_skill_control_name": "skills/quality:modes/structure-audit",
-        "proposed_canonical_owner": "code_quality_architecture",
-        "overlap_reason": "Structure audit covers unowned files and architecture boundary risk.",
-        "decision": "map_existing_skill_to_control",
-        "evidence": ["skills/code-health/modes/structure-audit/SKILL.md"],
-        "validation_requirement": "Architecture controls expose evidence requirements and manual review states.",
-        "rollback_supersession_plan": "Mapping can be reverted without changing structure-audit behavior.",
-        "dashboard_project_health_impact": "Boundary violations become readiness blockers only with evidence.",
-    },
-    {
-        "existing_skill_control_name": "interfaces/cli/ci_gate.py",
-        "proposed_canonical_owner": "release_readiness",
-        "overlap_reason": "Existing release gate already runs tests, format, lint baseline, docs drift, and pip-audit.",
-        "decision": "strengthen_existing_skill",
-        "evidence": ["interfaces/cli/ci_gate.py", "core/release/versioning.py"],
-        "validation_requirement": "Guarded release gate must pass with live SQLite unchanged.",
-        "rollback_supersession_plan": "Revert release-readiness integration while keeping CI gate intact.",
-        "dashboard_project_health_impact": "Release blockers affect readiness, not synthetic health.",
-    },
-    {
-        "existing_skill_control_name": "projections/api/routes/project_intelligence.py",
-        "proposed_canonical_owner": "project_health_and_readiness",
-        "overlap_reason": "Project health already derives current condition from SQLite evidence.",
-        "decision": "strengthen_existing_skill",
-        "evidence": ["tests/unit/test_project_portfolio_authority_security_hydration.py"],
-        "validation_requirement": "Project detail view must separate health and readiness.",
-        "rollback_supersession_plan": "Remove readiness detail wiring without changing existing health route.",
-        "dashboard_project_health_impact": "Health remains current condition; readiness becomes deployment posture.",
-    },
-    {
-        "existing_skill_control_name": "new:database_readiness",
-        "proposed_canonical_owner": "database_readiness",
-        "overlap_reason": "No existing specialized skill fully owns schema, migration, rollback, data, and query readiness.",
-        "decision": "create_new_skill",
-        "evidence": ["docs/DATABASE.md", "docs/MIGRATION_AUTHORITY.md"],
-        "validation_requirement": "Database change classification must target database readiness controls.",
-        "rollback_supersession_plan": "Keep control definitions data-only until specialized skill docs are expanded.",
-        "dashboard_project_health_impact": "Database evidence gaps lower readiness confidence, not fake scores.",
-    },
-    {
-        "existing_skill_control_name": "new:api_resilience",
-        "proposed_canonical_owner": "api_resilience",
-        "overlap_reason": "API abuse/resilience spans security and production behavior; separate owner is clearer.",
-        "decision": "create_new_skill",
-        "evidence": ["projections/api/routes"],
-        "validation_requirement": "API route changes must target API resilience controls.",
-        "rollback_supersession_plan": "Remove control owner mapping; leave security controls intact.",
-        "dashboard_project_health_impact": "API readiness affects readiness and release blockers.",
-    },
-    {
-        "existing_skill_control_name": "new:privacy_compliance_applicability",
-        "proposed_canonical_owner": "privacy_compliance_applicability",
-        "overlap_reason": "Compliance applicability requires classification and legal review flags, not compliance claims.",
-        "decision": "create_new_skill",
-        "evidence": ["docs/contracts/security-review-profile-pack-contract.md"],
-        "validation_requirement": "Insufficient evidence must produce legal_review_required.",
-        "rollback_supersession_plan": "Remove readiness mapping; do not delete historical compliance flags.",
-        "dashboard_project_health_impact": "Legal review flags affect readiness and dashboard attention.",
-    },
-)
-
-
 def production_readiness_control_catalog(*, repo_root: Path | None = None) -> dict[str, Any]:
     """Return reusable control definitions and skill/control overlap decisions."""
 
@@ -220,9 +126,7 @@ def production_readiness_control_catalog(*, repo_root: Path | None = None) -> di
         "control_count": len(controls),
         "control_families": sorted({control["category"] for control in controls}),
         "controls": controls,
-        "overlap_matrix": list(OVERLAP_DECISIONS),
         "allowed_states": list(CONTROL_STATES),
-        "no_duplicate_skill_policy": True,
     }
 
 
@@ -243,7 +147,6 @@ def _security_control_definition(row: dict[str, Any]) -> dict[str, Any]:
         "states": list(CONTROL_STATES),
         "blocking_policy": "fail_or_unknown_blocks_release; deferred controls require manual review",
         "remediation_path": "security remediation Work Order or accepted-risk decision",
-        "dashboard_visibility": "project_detail_and_security_dashboard",
         "project_health_impact": "open findings and unknown controls degrade health",
         "project_readiness_impact": "manual review/open findings hold readiness",
         "release_readiness_impact": "blocks or holds release until resolved",
@@ -275,7 +178,6 @@ def _production_control_definitions() -> list[dict[str, Any]]:
                 "states": list(CONTROL_STATES),
                 "blocking_policy": _blocking_policy_for_family(family),
                 "remediation_path": f"{family} remediation Work Order",
-                "dashboard_visibility": "project_detail_and_production_readiness_dashboard",
                 "project_health_impact": "current blockers affect health only when evidence-backed",
                 "project_readiness_impact": "missing or failed applicable evidence holds readiness",
                 "release_readiness_impact": "release held when applicable evidence is missing or failed",

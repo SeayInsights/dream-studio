@@ -103,7 +103,6 @@ def _infer_skills(phase: str, topic: str) -> list[str]:
         "game": ["ds-domains"],
         "saas": ["ds-domains"],
         "mcp": ["ds-domains"],
-        "dashboard": ["ds-domains"],
         "powerbi": ["ds-domains"],
         "analyze": ["ds-analyze"],
         "workflow": ["ds-workflow"],

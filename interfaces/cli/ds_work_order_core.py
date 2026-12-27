@@ -3,8 +3,7 @@
 Split from interfaces/cli/ds_work_order.py (WO-GF-CLI-split). Owns the
 non-security-handoff commands (create/validate/status/render/record-result/
 report/regenerate-handoff/decision-request/request-decision/decide) and the
-safe-output-path helpers shared with ds_work_order_security.py
-(``_assert_safe_handoff_output``).
+safe-output-path helper (``_assert_safe_handoff_output``).
 
 Commands in this file read/write only Work Order files. They do not inspect
 target repos, open the native runtime DB, or emit runtime events.

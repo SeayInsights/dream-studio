@@ -15,14 +15,12 @@ from typing import Any
 from core.security.lifecycle import build_security_lifecycle_gate
 
 from .controls_catalog import production_readiness_control_catalog
-from .controls_persistence import record_production_readiness_assessment
 from .controls_shared import FULL_REVIEW_EVENTS, _stable_id
 
 FILE_CATEGORY_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("database_change", ("migration", ".sql", "database", "sqlite", "schema", "db")),
     ("api_surface", ("projections/api", "routes", "api", "webhook", "endpoint")),
     ("cache_change", ("cache", "ttl", "redis", "memo", "cached")),
-    ("dashboard_runtime", ("dashboard", "frontend", "templates", ".html", ".css", ".tsx")),
     ("frontend_change", ("frontend", ".html", ".css", ".tsx", ".jsx")),
     ("observability_change", ("logging", "telemetry", "observability", "alert", "audit")),
     ("performance_change", ("performance", "scalability", "load", "concurrency", "timeout")),
@@ -43,10 +41,9 @@ def build_secure_production_readiness_gate(
     changed_files: list[str] | None = None,
     repo_root: Path | None = None,
     conn: sqlite3.Connection | None = None,
-    persist: bool = False,
     assessment_id: str | None = None,
 ) -> dict[str, Any]:
-    """Build and optionally persist a secure production readiness gate result."""
+    """Build a secure production readiness gate result."""
 
     now = datetime.now(UTC).isoformat()
     changed = changed_files or []
@@ -111,8 +108,6 @@ def build_secure_production_readiness_gate(
         "derived_view": True,
         "primary_authority": False,
         "execution_authorized": False,
-        "db_write_authorized": bool(persist),
-        "persisted": False,
         "impact_classification": impact,
         "full_review_required": full_review_required,
         "run_policy": {
@@ -152,13 +147,8 @@ def build_secure_production_readiness_gate(
             "manual_review_count": len(manual_review),
             "evidence_refs": [],
         },
-        "overlap_matrix": catalog["overlap_matrix"],
         "created_at": now,
     }
-    if persist:
-        if conn is None:
-            raise ValueError("conn is required when persist=True")
-        gate["persisted"] = record_production_readiness_assessment(conn, gate)
     return gate
 
 
