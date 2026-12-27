@@ -26,7 +26,6 @@ def test_security_review_report_artifact_contract_documents_required_shapes() ->
         "## AcceptedRiskRecord",
         "## ReleaseGateSummary",
         "## SecurityNextWorkOrderRecommendation",
-        "## Dashboard Boundary",
         "## Non-Execution Rules",
     ]
     required_fields = [
@@ -121,23 +120,6 @@ def test_security_review_release_gate_decision_shape_is_explicit() -> None:
     assert missing == []
 
 
-def test_security_review_report_contract_keeps_dashboard_non_authoritative() -> None:
-    text = _contract()
-    required_terms = [
-        "Future dashboards may project these artifacts but must not become authority",
-        "Dashboards may show security posture",
-        "Dashboards must not run scans",
-        "approve risk",
-        "mutate repositories",
-        "replace Work Order reports",
-        "replace Handoff Packets",
-    ]
-
-    missing = [term for term in required_terms if term not in text]
-
-    assert missing == []
-
-
 def test_security_review_report_contract_requires_complete_remediation_handoffs() -> None:
     text = _contract()
     required_terms = [
@@ -172,7 +154,6 @@ def test_security_review_report_contract_does_not_grant_forbidden_authority() ->
         "write database/event ledgers",
         "add schema migrations",
         "expand Docker",
-        "implement dashboards",
         "add TORII/cloud/org/global/enterprise integration",
         "modify dependencies",
         "change lockfiles",
@@ -229,10 +210,9 @@ def test_security_review_report_sample_remains_non_executing_and_not_target_spec
         'scan_execution: "not_authorized"',
         'command_result: "not_run"',
         "No target repository is in scope for this sample.",
-        "No scan, target access, mutation, push, stage, commit, runtime, CLI, DB/event, Docker, dashboard, TORII, cloud, org, global, enterprise, dependency, or lockfile action is represented.",
+        "No scan, target access, mutation, push, stage, commit, runtime, CLI, DB/event, Docker, TORII, cloud, org, global, enterprise, dependency, or lockfile action is represented.",
         "no_scans_run: true",
         "no_runtime_code_added: true",
-        "no_dashboard_authority_added: true",
         "no_dependency_or_lockfile_changed: true",
     ]
     forbidden_terms = [

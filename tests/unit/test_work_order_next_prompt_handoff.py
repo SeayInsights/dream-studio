@@ -306,8 +306,8 @@ def _transition_sections(tmp_path: Path, metadata: dict) -> dict:
         result_metadata={
             "raw_output_ref": "result.md",
             "next_work_order_recommendation": (
-                "Phase 99 - Dashboard Projection Planning; Next Work Order: wo-dashboard-001; "
-                "Objective: dashboard/projection planning; Risk: medium; Approval: approval_required."
+                "Phase 99 - Projection Planning; Next Work Order: wo-projection-001; "
+                "Objective: projection planning; Risk: medium; Approval: approval_required."
             ),
             **metadata,
         },
@@ -317,7 +317,7 @@ def _transition_sections(tmp_path: Path, metadata: dict) -> dict:
     )
 
 
-def test_completed_uncommitted_mutation_routes_to_commit_preparation_before_dashboard(
+def test_completed_uncommitted_mutation_routes_to_commit_preparation_before_projection_planning(
     tmp_path,
 ) -> None:
     sections = _transition_sections(
@@ -340,7 +340,7 @@ def test_completed_uncommitted_mutation_routes_to_commit_preparation_before_dash
         "Because the prior phase completed a bounded mutation and left scoped source changes uncommitted"
         in prompt
     )
-    assert "before dashboard/projection planning" in prompt
+    assert "before projection planning" in prompt
 
 
 def test_commit_planning_ready_routes_to_commit_execution(tmp_path) -> None:

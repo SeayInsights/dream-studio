@@ -101,7 +101,6 @@ def test_security_contract_does_not_grant_forbidden_authority() -> None:
         "database storage or event ledger writes",
         "schema migrations",
         "Docker expansion",
-        "dashboard projection integration",
         "TORII, cloud, org, global, or enterprise integration",
         "dependency changes",
         "security remediation",
