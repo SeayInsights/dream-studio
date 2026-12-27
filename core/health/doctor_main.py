@@ -27,7 +27,6 @@ from .doctor_checks import (
     _check_dispatcher_hooks,
     retire_studio_hooks,
     _check_failed_events,
-    _check_handoff_spawner,
     _check_installed_app,
     _check_pack_work_order_types,
     _check_stale_dbs,
@@ -115,7 +114,6 @@ def run_doctor_checks(
     studio_hook_present = _check_dispatcher_hooks(claude_dir)
     failed_info = _check_failed_events(paths.dream_studio_home)
     version_info = _check_version_current(source_root, paths.dream_studio_home)
-    handoff_spawner_info = _check_handoff_spawner(source_root)
     stale_dbs_info = _check_stale_dbs(paths.dream_studio_home)
     installed_app_info = _check_installed_app(paths.dream_studio_home)
     pack_types_info = _check_pack_work_order_types()
@@ -279,7 +277,6 @@ def run_doctor_checks(
             "version_current": version_info,
             "schema_coherence": schema_coherence_info,
             "overhead": overhead_info,
-            "handoff_spawner": handoff_spawner_info,
             "stale_dbs": stale_dbs_info,
             "bypass_audit": bypass_audit_info,
             "installed_app": installed_app_info,

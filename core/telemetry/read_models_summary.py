@@ -12,8 +12,6 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from core.shared_intelligence.usage_accounting import adapter_usage_accounting_summary
-
 from .read_models_components import _component_usage_rows, _drilldown_entry_points
 from .read_models_outcomes import (
     _attention_rollup,
@@ -60,7 +58,6 @@ def global_telemetry_summary(db_path: Path | str | None = None) -> dict[str, Any
                 },
                 "token_usage": _token_rollup(conn),
                 "token_cost_intelligence": _token_cost_intelligence(conn),
-                "ai_usage_accounting": adapter_usage_accounting_summary(conn),
                 "findings": _security_rollup(conn),
                 "security_remediation_intelligence": _security_remediation_intelligence(conn),
                 "validation_outcomes": _validation_rollup(conn),
@@ -128,9 +125,6 @@ def _scoped_summary(
             },
             "tokens": _token_rollup(conn, scope=scope),
             "token_cost_intelligence": _token_cost_intelligence(conn, scope),
-            "ai_usage_accounting": adapter_usage_accounting_summary(
-                conn, project_id=scope.project_id
-            ),
             "findings": _security_rollup(conn, scope),
             "security_remediation_intelligence": _security_remediation_intelligence(conn, scope),
             "validations": _validation_rollup(conn, scope),

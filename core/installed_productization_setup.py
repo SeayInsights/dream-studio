@@ -19,9 +19,7 @@ from core.installed_runtime import (
     resolve_installed_runtime_paths,
 )
 from core.module_profiles import module_profile_map, module_profiles, validate_module_profiles
-from core.shared_intelligence.adapter_alignment import register_default_adapter_authority_profiles
 from core.shared_intelligence.context_packets import generate_shared_context_packet
-from core.shared_intelligence.usage_accounting import register_default_adapter_accounting_profiles
 
 from .installed_productization_shared import (
     DEFAULT_GLOBAL_COMMAND_DIR,
@@ -54,9 +52,6 @@ def first_run_setup(
     schema_version = bootstrap_database(paths.sqlite_path)
     conn = _connect(paths.sqlite_path)
     try:
-        register_default_adapter_authority_profiles(conn)
-        register_default_adapter_accounting_profiles(conn)
-        conn.commit()
         packet = generate_shared_context_packet(
             conn,
             packet_id="first-run-codex-resume",

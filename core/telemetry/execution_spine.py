@@ -44,8 +44,6 @@ DASHBOARD_MODULES: tuple[dict[str, Any], ...] = (
         "owns_tables": ["execution_events"],
         "source_tables": [
             "execution_events",
-            "ai_adapter_accounting_profiles",
-            # ai_usage_operational_records: dropped migration 131
         ],
         "dashboard_cards": [
             "tokens_by_model",

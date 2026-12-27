@@ -20,12 +20,12 @@ RUNTIME_TABLES = {
 
 CLASSIFICATION: dict[str, str] = {
     "_schema_version": "KEEP",
-    "adapter_authority_profiles": "KEEP",
+    "adapter_authority_profiles": "DROP",  # Dropped migration 163: legacy adapter authority table
     "adapter_executions": "DROP",
     "adapter_result_records": "DROP",  # Dropped migration 131: dead writer record_adapter_result(), never called from production
-    "ai_adapter_accounting_profiles": "KEEP",
+    "ai_adapter_accounting_profiles": "DROP",  # Dropped migration 163: legacy adapter accounting table
     "ai_canonical_events": "KEEP",
-    "ai_usage_operational_records": "KEEP",  # LIVE writer: analytics_ingestion.ingest_analytics_payload() via `ds system analytics-ingest`; indexes managed by migrations 081/117
+    "ai_usage_operational_records": "DROP",  # Dropped migration 163: legacy adapter usage table
     "alert_history": "DROP",  # Dropped migration 131: dead writer trigger_alert(), AlertEvaluator never instantiated in production
     "alert_rules": "KEEP",
     "artifact_authority_records": "DROP",  # Dropped migration 131: dead writer record_artifact_authority(), test-only callers
@@ -86,7 +86,7 @@ CLASSIFICATION: dict[str, str] = {
     "github_repo_pattern_references": "DROP",
     "github_repo_security_findings": "DROP",
     "guard_events": "DROP",  # Dropped migration 133: all writers (delta_guard.py, memory_taint.py) are test-only reachable; no hook/CLI/projection calls them
-    "guardrail_decisions": "KEEP",
+    "guardrail_decisions": "DROP",  # Dropped migration 163: guardrails retired in PR #1000
     "hardening_candidate_records": "DROP",  # Dropped migration 131: dead writer record_hardening_candidate(), test-only callers
     "hook_eval_runs": "DROP",  # Dropped migration 136: writer guardrails/evaluator.py::_write_hook_eval_run() repointed to eval.run.completed canonical events
     "hook_executions": "DROP",  # Dropped mig 129: DuckDB hook_executions VIEW (over

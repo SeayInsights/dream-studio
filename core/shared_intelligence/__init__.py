@@ -3,13 +3,7 @@
 from core.shared_intelligence.authority import (
     REQUIRED_SHARED_INTELLIGENCE_TABLES,
     build_adapter_context_packet,
-    record_adapter_authority_profile,
     require_shared_intelligence_tables,
-)
-from core.shared_intelligence.adapter_alignment import (
-    adapter_alignment_summary,
-    default_adapter_authority_profiles,
-    register_default_adapter_authority_profiles,
 )
 from core.shared_intelligence.context_packets import (
     generate_shared_context_packet,
@@ -48,24 +42,14 @@ from core.shared_intelligence.scoped_agents import (
     scoped_context_packet,
     validate_scoped_agent_registry,
 )
-from core.shared_intelligence.usage_accounting import (
-    adapter_usage_accounting_summary,
-    record_adapter_accounting_profile,
-    record_ai_usage_operational_record,
-    register_default_adapter_accounting_profiles,
-)
 
 __all__ = [
     "REQUIRED_SHARED_INTELLIGENCE_TABLES",
     "build_adapter_context_packet",
-    "record_adapter_authority_profile",
     "require_shared_intelligence_tables",
     "generate_shared_context_packet",
     "shared_context_packet_policy",
     "cross_model_learning_feedback",
-    "adapter_alignment_summary",
-    "default_adapter_authority_profiles",
-    "register_default_adapter_authority_profiles",
     "validate_hardening_loop_report",
     "model_provider_capability_matrix",
     "model_provider_registry_policy",
@@ -84,8 +68,4 @@ __all__ = [
     "scoped_agent_registry",
     "scoped_context_packet",
     "validate_scoped_agent_registry",
-    "adapter_usage_accounting_summary",
-    "record_adapter_accounting_profile",
-    "record_ai_usage_operational_record",
-    "register_default_adapter_accounting_profiles",
 ]
