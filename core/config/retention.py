@@ -142,11 +142,6 @@ BUDGETS: tuple[Budget, ...] = (
         ),
     ),
     Budget(
-        name="context_packets",
-        relpath="context-packets",
-        max_age_days=30,
-    ),
-    Budget(
         name="sessions",
         relpath="sessions",
         max_age_days=30,
