@@ -7,7 +7,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from interfaces.cli.runtime_preflight import (
+from interfaces.cli.runtime_preflight import (  # noqa: E402
     format_schema_compatibility,
     inspect_schema_compatibility,
     schema_compatibility_is_blocking,

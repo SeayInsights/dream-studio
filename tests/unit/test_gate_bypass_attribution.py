@@ -198,39 +198,6 @@ def test_run_context_survives_a_missing_git_binary(repo, monkeypatch):
 # -- the trailer commits ------------------------------------------------------------------
 
 
-def test_trailer_commits_names_exactly_the_commits_that_cleared_the_domain(repo):
-    from interfaces.cli._gate_review_context import trailer_commits
-
-    shas = trailer_commits(repo_root=repo["root"], base_ref="main", domains=[DOMAIN])
-    assert shas == [repo["first"], repo["second"]]  # oldest first; not `other`, not `plain`
-
-    assert trailer_commits(
-        repo_root=repo["root"], base_ref="main", domains=["some_other_domain"]
-    ) == [repo["other"]]
-    assert trailer_commits(repo_root=repo["root"], base_ref="main", domains=["nobody"]) == []
-
-
-def test_a_commit_naming_the_domain_twice_is_listed_once(repo):
-    from interfaces.cli._gate_review_context import trailer_commits
-
-    twice = _commit(
-        repo["root"],
-        "e.txt",
-        f"twice\n\nDocs-Reviewed-No-Change: {DOMAIN}\nDocs-Reviewed-No-Change: {DOMAIN}, x\n",
-    )
-    shas = trailer_commits(repo_root=repo["root"], base_ref="main", domains=[DOMAIN])
-    assert shas == [repo["first"], repo["second"], twice]
-
-
-def test_reviewed_no_change_domains_still_reads_every_trailer(repo):
-    """The shared parser feeds both gates; its domain answer must not move."""
-    from interfaces.cli._gate_review_context import reviewed_no_change_domains
-
-    assert reviewed_no_change_domains(
-        cli_domains=[], repo_root=repo["root"], base_ref="main"
-    ) == sorted({DOMAIN, "some_other_domain"})
-
-
 # -- docs-drift payload -------------------------------------------------------------------
 
 

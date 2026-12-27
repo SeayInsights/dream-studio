@@ -179,7 +179,7 @@ def _applies_mark_through_helper(
     expr: ast.AST, mark: str, helpers: dict[str, ast.FunctionDef | ast.AsyncFunctionDef]
 ) -> bool:
     """A decorator that is, or calls, a function defined in this module whose body applies the
-    mark: `real_engine` in tests/unit/test_lane_sandbox.py."""
+    mark: a `real_engine(fn)` helper that returns `pytest.mark.install_check(fn)`."""
     root = expr.func if isinstance(expr, ast.Call) else expr
     while isinstance(root, (ast.Call, ast.Attribute)):
         root = root.func if isinstance(root, ast.Call) else root.value

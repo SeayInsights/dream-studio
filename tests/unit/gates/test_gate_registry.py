@@ -29,8 +29,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 def test_module_form_resolves_to_its_dotted_name():
     assert (
-        registry.module_name_from_command(["py", "-m", "core.gates.review_lane_registry"])
-        == "core.gates.review_lane_registry"
+        registry.module_name_from_command(["py", "-m", "core.gates.example_gate"])
+        == "core.gates.example_gate"
     )
 
 
@@ -74,19 +74,19 @@ def test_black_and_pytest_gates_are_never_imported():
 def test_a_foreign_repo_root_falls_back_to_subprocess(tmp_path):
     """The one case this registry refuses to guess at (see module docstring)."""
     result = registry.run_in_process(
-        "review-lane-registry",
-        ["py", "-m", "core.gates.review_lane_registry"],
+        "example-gate",
+        ["py", "-m", "core.gates.example_gate"],
         repo_root=tmp_path,
     )
     assert result is None
 
 
 def test_extra_argv_to_a_no_argv_main_falls_back_rather_than_dropping_it():
-    """review_lane_registry's main() takes no argv at all; a manifest that somehow passed one
+    """example_gate's main() takes no argv at all; a manifest that somehow passed one
     must not have it silently discarded."""
     result = registry.run_in_process(
-        "review-lane-registry",
-        ["py", "-m", "core.gates.review_lane_registry", "--unexpected"],
+        "example-gate",
+        ["py", "-m", "core.gates.example_gate", "--unexpected"],
         repo_root=REPO_ROOT,
     )
     assert result is None

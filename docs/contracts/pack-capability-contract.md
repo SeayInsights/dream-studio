@@ -66,8 +66,8 @@ to what the skill text and scripts actually call.
 
 `gate:check` previews a work order's close gates without running them
 (`check_close_gates(run_checks=False)`). It evaluates every gate that can be read and
-reports each gate as `pass`, `fail`, or `not_run`. Every `SQL-CHECK`, `TEST-CHECK` and
-`API-CHECK` criterion, the stored-commit comparison behind the artifact gates, and every gate
+reports each gate as `pass`, `fail`, or `not_run`. Every `SQL-CHECK` and `TEST-CHECK`
+criterion, the stored-commit comparison behind the artifact gates, and every gate
 that reads `.planning` from disk (the server has no project directory) come back `not_run`
 with the reason, never `pass` and never `fail`. It starts no subprocess, makes no request, writes no event, opens the
 authority read-only and evaluates no authored query, which is what lets a client with no capability call it. The executing form (the default of

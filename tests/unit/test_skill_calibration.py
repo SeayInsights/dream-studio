@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from core.event_store.studio_db import get_skill_summaries, import_buffer
+from core.event_store.studio_db import get_skill_summaries, import_buffer  # noqa: E402
 
 
 def _buf(path: Path, rows: list[dict]) -> None:

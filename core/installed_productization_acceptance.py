@@ -76,8 +76,7 @@ def productization_acceptance_report(
         "unselected_modules_disabled": all(
             item["status"] == "disabled" for item in setup["profile_status"]["unselected"]
         ),
-        "dashboard_status_available": "dashboard_onboarding" in setup,
-        "adapter_status_available": router["adapter_health"]["adapter_count"] >= 1,
+        "adapter_status_available": bool(router["adapter_access_modes"]["adapters"]),
         "analytics_only_independent": _profile_independent("analytics_only"),
         "security_only_independent": _profile_independent("security_only"),
         "full_profile_available": "full" in module_profile_map(),
@@ -127,13 +126,7 @@ def final_installed_modular_platform_closeout(
         "ds modules",
         "ds router",
         "ds adapters",
-        "ds contract-atlas",
         "ds context-packet",
-        "ds dashboard",
-        "ds dashboard --status",
-        "ds dashboard --serve",
-        "ds dashboard --open",
-        "ds dashboard --check",
         "ds analytics-ingest",
         "ds install",
         "ds acceptance",
@@ -147,7 +140,6 @@ def final_installed_modular_platform_closeout(
         "analytics_only",
         "security_only",
         "telemetry_only",
-        "dashboard_only",
         "adapter_router_only",
         "shared_intelligence_only",
         "full",
@@ -159,7 +151,7 @@ def final_installed_modular_platform_closeout(
             "claude_required": profiles.get(profile_id, {}).get("claude_required"),
             "codex_required": profiles.get(profile_id, {}).get("codex_required"),
             "empty_state_behavior": profiles.get(profile_id, {}).get("honest_empty_state_behavior")
-            or profiles.get(profile_id, {}).get("expected_dashboard_api_behavior"),
+            or profiles.get(profile_id, {}).get("expected_api_behavior"),
         }
         for profile_id in required_profiles
     }
@@ -222,7 +214,6 @@ def final_installed_modular_platform_closeout(
         "docs_product_readiness": {
             "readme_current": _truthy(validation_evidence.get("readme_current")),
             "prd_current": _truthy(validation_evidence.get("prd_current")),
-            "contract_atlas_current": _truthy(validation_evidence.get("contract_atlas_current")),
             "sanitized_public_export_current": _truthy(
                 validation_evidence.get("sanitized_public_export_current")
             ),

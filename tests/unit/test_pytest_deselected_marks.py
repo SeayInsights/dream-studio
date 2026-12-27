@@ -280,13 +280,3 @@ def test_the_repository_leaves_install_checks_out_through_addopts_and_not_a_hook
         "a collection hook in tests/conftest.py makes every rule-enforcement claim "
         "unresolvable; say it in addopts"
     )
-
-
-def test_a_real_engine_test_of_the_repository_resolves_as_deselected_and_its_neighbour_as_collected():
-    resolver = NodeResolver(REPO_ROOT)
-    marked = resolver.resolve("tests/unit/test_lane_sandbox.py::test_real_container_has_no_network")
-    assert marked and "install_check" in marked, marked
-    plain = resolver.resolve(
-        "tests/unit/test_lane_sandbox.py::test_docker_unavailable_says_so_rather_than_raising"
-    )
-    assert plain is None, plain

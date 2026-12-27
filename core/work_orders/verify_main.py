@@ -338,7 +338,7 @@ def _describe_graded_range(
         # range to compare" are different answers, and an ABSENT key collapsed the last
         # two into the first for any reader doing `if not described.get(...)`. Recorded
         # as None with the reason, the same distinction `unchecked` draws against `pass`
-        # at the round table.
+        # elsewhere in the verdict.
         out["stops_short_of_head"] = None
         _undetermined(why or "no commit range available for this work order")
         return out
@@ -398,43 +398,6 @@ def _describe_graded_range(
                 " A finding here may already be fixed in a commit the grader never saw"
             )
     return out
-
-
-def prior_verdict_findings(
-    work_order_id: str, *, db_path: Path | None = None
-) -> list[dict[str, Any]]:
-    """Findings from this work order's PREVIOUS review verdict, for the seat that re-checks.
-
-    A finding is anything the last review claimed: `gaps` (filed as tasks or sibling work
-    orders) and `unfiled_findings` (raised and refused by admission). Both are claims that
-    may have been fixed, may never have held, and are what the Reviewer's-reviewer seat is
-    seated to re-examine at HEAD.
-
-    RETURNS EMPTY RATHER THAN RAISING when there is no prior verdict, which is the real
-    first-pass case -- and an empty list is what makes that seat abstain rather than report
-    a lane with no objections. The distinction between "re-checked and found nothing" and
-    "had nothing to re-check" is the whole point of the seat, so it must survive the read.
-    """
-    import json as _json
-
-    from core.work_orders.artifacts import get_wo_artifact
-
-    try:
-        raw = get_wo_artifact(work_order_id, "review_verdict", db_path=db_path)
-    except Exception:  # noqa: BLE001 - a missing artifact is a first pass, not a failure
-        return []
-    if not raw:
-        return []
-    try:
-        verdict = _json.loads(raw)
-    except Exception:  # noqa: BLE001 - a corrupt verdict is not a set of findings
-        return []
-    findings: list[dict[str, Any]] = []
-    for key in ("gaps", "unfiled_findings"):
-        for item in verdict.get(key) or []:
-            if isinstance(item, dict):
-                findings.append({**item, "_source": key})
-    return findings
 
 
 def verify_work_order(
@@ -741,7 +704,7 @@ def verify_work_order(
         # WO-FIX-VERIFY-GATE: commit-grep by WO id/title fails for every
         # squash-merged WO (the id never survives the squash), forcing force=True
         # or a wo-<shortid> branch-pointer hack. When _collect_git_commits finds
-        # nothing, fall back to the WO's executable AC results (SQL/TEST/API-CHECK)
+        # nothing, fall back to the WO's executable AC results (SQL/TEST-CHECK)
         # as objective, authority-recorded proof — the certification basis that
         # does not depend on commit messages. This is WO-scoped (the WO's own
         # tasks' checks), unlike a whole-repo working diff which would pick up
@@ -896,27 +859,6 @@ def verify_work_order(
             db_path=db_path,
         )
         _facts_block = facts_prompt_block(_facts)
-
-        # WO d0658106: CONVENE THE ROUND TABLE, rather than leaving 29 seats registered
-        # and called by nothing. `convene()` had exactly two callers before this -- its
-        # own CLI and its own test -- so a verdict produced with the table never convened
-        # was indistinguishable from one produced with the whole bench, and the registry
-        # was a document rather than a review.
-        #
-        # SELECTED BY RELEVANCE TO THE CHANGE SET, which the table computes itself. A
-        # second change-set computation here would be two sites deciding one question,
-        # which is the Gate-integrity seat's own signature.
-        # THE PRIOR VERDICT'S FINDINGS, so the Reviewer's-reviewer seat has something to
-        # audit. Its own close refused the first version of this: `prior_findings` existed
-        # on convene() and was supplied by a unit test only, so the seat abstained on every
-        # production run -- a conditional whose condition nothing supplied, which is the
-        # mechanism-with-no-caller shape this work order exists to end, committed inside
-        # the fix for it.
-        #
-        # READ BEFORE THE NEW VERDICT IS PERSISTED, which is what makes it the PREVIOUS
-        # one. `_persist_review_verdict` runs far below; at this point the stored artifact
-        # is still the last run's.
-        _prior_findings = prior_verdict_findings(work_order_id, db_path=db_path)
 
         prompts: dict[str, str] = {
             "completion": _COMPLETION_PROMPT_TEMPLATE.format(
@@ -1220,7 +1162,7 @@ def verify_work_order(
         _pressure = [s["attachment_pressure"] for s in spawned if s.get("attachment_pressure")]
         attachment_pressure = _pressure[0] if _pressure else None
 
-        # WHAT THE ROUND TABLE REFUSED TO FILE, lifted the same way and for the same
+        # WHAT ADMISSION REFUSED TO FILE, lifted the same way and for the same
         # reason. `admit_task` refuses a finding nobody can check -- no executable
         # criterion and no declared reason -- and returns it instead of filing it. Carried
         # only inside `spawned`, that refusal reached no reader, which makes a refused

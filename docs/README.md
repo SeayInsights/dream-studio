@@ -15,14 +15,7 @@ Dream Studio documentation is split between public product guidance and private 
 ## Architecture And Contracts
 
 - [AI Orchestration Architecture](architecture/dream-studio-ai-orchestration-architecture.md)
-- [Contract Atlas and Maturity Ledger](architecture/contract-atlas.md) - local
-  Dream Studio scope by default, with explicit project scoping available for
-  future project-specific atlas inspection. The atlas lifecycle manifest also
-  validates private refresh, sanitized public export refresh, docs/PRD/README
-  impact detection, and public-export leakage checks.
-- [Shared Authority And Adapter Projections](architecture/shared-authority-and-adapter-projections.md)
 - [Execution Telemetry Spine](architecture/dream-studio-execution-telemetry-spine.md)
-- [Dashboard Projection Mapping](architecture/dream-studio-dashboard-projection-mapping.md)
 - [Contracts](contracts/)
 - [Security-By-Default Lifecycle Gate](contracts/security-by-default-development-lifecycle-gate.md)
 - [Secure Production Readiness Gate](contracts/secure-production-readiness-gate.md)
@@ -135,7 +128,6 @@ manifest, and synthetic screenshots for Observe, Assist, and Operate modes.
 
 - [Local Runtime](operations/local-runtime.md)
 - [Work Orders](operations/work-orders.md)
-- [Adapter Workspace Hygiene](operations/adapter-workspace-hygiene.md)
 - [Installed Adapter Runtime](operations/installed-adapter-runtime.md)
 - [Installed Platform Productization](operations/installed-platform-productization.md) -
   includes the Windows `ds.cmd` and `ds.ps1` launcher surfaces plus

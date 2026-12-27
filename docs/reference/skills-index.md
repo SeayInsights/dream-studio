@@ -7,8 +7,6 @@ owns their source, domain and role manifests, provider projections, and generate
 
 Install the catalog separately and choose a domain, role, agents, skills, or both.
 Run `dream-catalog list domains` and `dream-catalog list roles` to see available
-choices. Dream Studio can run without the catalog; if the catalog package is
-installed or `DREAM_STUDIO_CATALOG_ROOT` points to an authorized checkout,
-`ds skill list` reports the modes Studio can use.
+choices. Dream Studio runs without the catalog.
 
 The private catalog may require GitHub authentication before these links work.

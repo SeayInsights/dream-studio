@@ -158,7 +158,7 @@ def _authority_evidence(
     """Summarize the WO's authority-side evidence for grading without a git diff.
 
     Returns (evidence_text, has_passing_executable_check). The executable AC
-    results (SQL-CHECK/TEST-CHECK/API-CHECK) are objective, authority-recorded
+    results (SQL-CHECK/TEST-CHECK) are objective, authority-recorded
     proof the work is done — the certification basis when git evidence is absent
     (WO-FIX-VERIFY-GATE). has_passing_executable_check gates certification: with
     NO executable check at all there is nothing objective to certify, so the

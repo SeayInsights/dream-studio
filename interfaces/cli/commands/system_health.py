@@ -9,8 +9,6 @@ dispatch_health() together with the other three group siblings.
 from __future__ import annotations
 
 import argparse
-import json
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -423,14 +421,8 @@ def _update_command(
 ) -> int:
     """Implement ``ds update [--dry-run]``.
 
-    A2.8: replaced the legacy ``subprocess.run(['ds', 'integrate', 'install',
-    'claude_code', '--execute'])`` self-shell-out with a direct in-process
-    call to ``ClaudeCodeInstaller.install('execute')`` — same pattern as
-    the ``ds integrate install`` command path uses today. The shell-out
-    spawned a fresh Python interpreter that re-imported the whole CLI
-    just to run code that lives in the same process; the direct call
-    skips the interpreter overhead, keeps tracebacks intact, and lets
-    callers patch the installer with ``unittest.mock``.
+    Stamps the installed-version marker when the source checkout's VERSION differs from it.
+    Nothing is copied or installed: the app itself is built and switched by ``ds self-install``.
     """
     from interfaces.cli.ds import resolve_installed_runtime_paths
 
@@ -465,7 +457,7 @@ def _update_command(
             "from": installed_version,
             "to": repo_version,
             "dry_run": True,
-            "would_run": "ds integrate install claude_code --execute",
+            "would_run": "write the installed-version marker",
         }
         if drifted:
             report["reason"] = "canonical source drifted from the installed manifest"
@@ -474,28 +466,22 @@ def _update_command(
         _print(report)
         return 0
 
-    install_result: dict[str, Any] = {"ok": True}
-    install_ok = True
-
-    install_output = json.dumps(install_result, indent=2, sort_keys=True)
-
     from core.config.paths import is_source_checkout
 
     # Run from an installed app, the marker ("<version> <sha>") belongs to `ds self-install`.
-    if install_ok and is_source_checkout():
+    if is_source_checkout():
         installed_file.parent.mkdir(parents=True, exist_ok=True)
         installed_file.write_text(repo_version + "\n", encoding="utf-8")
 
     _print(
         {
-            "ok": install_ok,
-            "status": "updated" if install_ok else "install_failed",
+            "ok": True,
+            "status": "updated",
             "from": installed_version,
             "to": repo_version,
-            "changes": install_output,
         }
     )
-    return 0 if install_ok else 1
+    return 0
 
 
 def _repair_plan(*, source_root: Path, dream_studio_home: Path | None) -> dict[str, Any]:

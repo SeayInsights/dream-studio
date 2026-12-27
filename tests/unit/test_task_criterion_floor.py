@@ -64,7 +64,7 @@ def _create(**kw):
 def test_a_task_nobody_can_check_is_refused(criteria, why, what):
     result = _create(acceptance_criteria=criteria, why=why)
     assert result["ok"] is False, what
-    assert result["refusals"], "a refusal must say which lane refused"
+    assert result["refusals"], "a refusal must say which check refused"
     assert "remedy" in result
 
 
@@ -151,8 +151,8 @@ def test_the_exemption_needs_a_task_to_carry_from():
 # --------------------------------------------------------------------------
 
 
-def test_the_floor_and_the_round_table_share_one_predicate():
-    """`admit_task`'s Warden lane and the mutation's floor must agree by
+def test_the_floor_and_admission_share_one_predicate():
+    """`admit_task`'s criterion check and the mutation's floor must agree by
     construction, not by both happening to be right today. That is the defect
     this milestone already paid for twice (WO eac7f657, 2 of 6 criteria
     disagreeing in BOTH directions)."""
@@ -161,7 +161,7 @@ def test_the_floor_and_the_round_table_share_one_predicate():
     from core.work_orders import admission
 
     source = inspect.getsource(admission.criterion_refusal)
-    assert "_warden(" in source, "the floor must call the Warden, not restate it"
+    assert "_criterion_check(" in source, "the floor must call the check, not restate it"
 
 
 def test_the_cli_hands_its_reason_to_the_mutation():

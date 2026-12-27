@@ -38,10 +38,5 @@ __all__ = [
     "_check_handoff_spawner",
     "_check_stale_dbs",
     "_check_version_current",
-    "_compute_directory_hash",
-    "_get_expected_skill_ids",
-    "_installed_modes_dir",
-    "_resolve_canonical_skill_dir",
-    "_synthesized_skill_transform",
     "run_doctor_checks",
 ]

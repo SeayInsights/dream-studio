@@ -114,9 +114,6 @@ packs:
     modes: [existing-mode, new-mode]   # add your new mode here
 ```
 
-The compiler reads `packs.yaml` and regenerates the routing table in `CLAUDE.md` on every `integrate install` run. No manual routing table edits are required.
-
-If you are adding an entirely new pack (not a mode to an existing pack), also add display name to `_PACK_DISPLAY_NAMES` in `integrations/compiler/claude_code.py`.
 
 ---
 

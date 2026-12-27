@@ -486,7 +486,7 @@ def test_close_gate_failed_verdict_blocks(tmp_path: pytest.TempPathFactory) -> N
     wo_dir.mkdir(parents=True)
     spawned_id = str(uuid.uuid4())
     # WO-VERIFY-PROVENANCE: model a genuine (enveloped) verify-produced verdict so
-    # WO 175299fc: and a SECOND provenance layer landed later -- the round table --
+    # WO 175299fc: and a SECOND provenance layer landed later --
     # which broke this test again in the same way. `reviewed_verdict` is where that
     # shape lives now, so the third layer is one edit rather than six.
     # the gate reaches the "review failed" check instead of the provenance check.
@@ -535,7 +535,7 @@ def test_close_gate_passed_verdict_allows(tmp_path: pytest.TempPathFactory) -> N
     wo_dir = planning_root / "work-orders" / work_order_id
     wo_dir.mkdir(parents=True)
     # WO-VERIFY-PROVENANCE: model a genuine (enveloped) verify-produced verdict so
-    # WO 175299fc: and a SECOND provenance layer landed later -- the round table --
+    # WO 175299fc: and a SECOND provenance layer landed later --
     # which broke this test again in the same way. `reviewed_verdict` is where that
     # shape lives now, so the third layer is one edit rather than six.
     # the gate reaches the passed-verdict check instead of the provenance check.

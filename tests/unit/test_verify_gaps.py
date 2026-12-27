@@ -426,7 +426,7 @@ def test_the_spawn_path_admits_its_tasks_like_the_attach_path(authority):
 
     Twice on event emission, once on the acceptance-criteria column, and once on
     admission itself -- `_attach_gap_tasks` has been gated by `admit_task` since the stub
-    factory was closed, while `_insert_gap_work_orders` called no seat at all. A review
+    factory was closed, while `_insert_gap_work_orders` called no admission check at all. A review
     could therefore file an uncheckable claim by the spawn route and push the blocking
     task-criteria-baseline ceiling upward, which is how a push came to be refused at 1776
     against 1767.
@@ -907,13 +907,13 @@ def test_a_shared_criterion_is_reported_rather_than_dropped(authority):
 def test_the_criterion_comparison_is_what_raises_the_question(authority):
     """Which field did the observing -- asserted, not assumed.
 
-    The Herald acts on title OR criterion, so a test that only shows "something was said
+    The duplicate check acts on title OR criterion, so a test that only shows "something was said
     about the second task" is satisfied by the title check that was already there. This
     separates them: both candidates below carry titles that appear nowhere on the work
     order, so the title lane cannot fire, and the ONLY difference between the quiet one and
     the observed one is whether its criterion is already open.
 
-    That is what makes this falsifiable: drop `existing_criteria` from the Herald and the
+    That is what makes this falsifiable: drop `existing_criteria` from the duplicate check and the
     observed case goes quiet, turning this red while a title-only test stays green.
     """
     from core.work_orders.verify_gaps import _attach_gap_tasks
@@ -993,7 +993,7 @@ def test_the_criterion_comparison_is_what_raises_the_question(authority):
 def test_no_open_task_shares_a_criterion_with_a_sibling(authority):
     """The count of how much of this is already filed.
 
-    The Herald reports on NEW tasks. This is the standing count of what is already in the
+    The duplicate check reports on NEW tasks. This is the standing count of what is already in the
     authority, and it belongs beside the other uncheckable count because it is the same
     failure with the opposite cause: a task with no criterion is uncheckable because
     nothing names a check; a task whose criterion is also a sibling's is uncheckable
@@ -1069,7 +1069,7 @@ def test_the_merge_path_carries_the_observation_too(authority):
 
     `_attach_gap_tasks` returns `noted`. The attach-onto-the-reviewed-work-order call site
     folds it into the record as `admission_unknowns`; the merge-into-an-existing-work-order
-    call site read only `unfiled`, so on that branch a Herald observation was computed and
+    call site read only `unfiled`, so on that branch a duplicate check observation was computed and
     silently dropped. Found by the independent review of cc54ab90 -- in the change that
     added the key, directly beneath a comment recording the same lesson from last time.
 
@@ -1155,7 +1155,7 @@ def test_both_call_sites_report_the_same_keys(authority):
     db_path = authority
 
     # ATTACH BRANCH: the reviewed work order is open and incomplete, so the gap is its own
-    # unfinished work and lands as a task on it. Seed the criterion first so the Herald has
+    # unfinished work and lands as a task on it. Seed the criterion first so the duplicate check has
     # something to observe.
     p_a, m_a, wo_a = _seed_project(db_path)
     _open_task(db_path, wo_a, p_a, "already on the reviewed work order", _DUP_CRITERION)
@@ -1222,7 +1222,7 @@ def test_both_call_sites_report_the_same_keys(authority):
 def test_the_observation_names_the_sibling_that_holds_the_criterion(authority):
     """ "A duplicate exists" with nowhere to look is not actionable.
 
-    The first cut plumbed bare criterion strings, so the Herald could quote the shared
+    The first cut plumbed bare criterion strings, so the duplicate check could quote the shared
     check and could not say WHICH open task already carried it. A second review round
     named the gap: an operator is told a sibling exists and given no way to find it, so
     the observation costs attention and buys nothing.

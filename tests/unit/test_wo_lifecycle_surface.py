@@ -610,7 +610,7 @@ def test_a_task_with_no_executable_criterion_is_told_so(db, tmp_path):
     code, bare = _run(["work-order", "add-task", wid, "--title", "T"], tmp_path)
     assert code == 1, "a refusal that exits 0 is a suggestion"
     assert "refused to file this task" in bare
-    assert "Gate-integrity engineer" in bare, "the refusal must name the seat that raised it"
+    assert "a-criterion-nobody-can-run" in bare, "the refusal must name the check that raised it"
     assert "TEST-CHECK" in bare, "the message must name what would satisfy it"
     assert "--why" in bare, "and the escape it will accept"
 
@@ -659,7 +659,7 @@ def test_add_task_asks_for_the_project_rather_than_refusing_an_unprojected_work_
 
     # CARRIES A CRITERION ON PURPOSE. Admission runs BEFORE the project lookup -- whether a
     # criterion is executable is a property of the text and needs no database -- so a
-    # criterion-less fixture is refused by the Warden and never reaches the path this test
+    # criterion-less fixture is refused by the criterion check and never reaches the path this test
     # is about. The cost of that ordering, recorded rather than hidden: an author with an
     # unprojected work order AND no criterion gets the criterion refusal first and this
     # guidance only on the next attempt.

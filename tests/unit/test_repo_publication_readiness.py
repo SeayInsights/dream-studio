@@ -26,7 +26,7 @@ def test_publication_readiness_blocks_legacy_runtime_artifact_paths(tmp_path: Pa
     (repo / "LICENSE").write_text("Apache License\nVersion 2.0\n", encoding="utf-8")
     (repo / "README.md").write_text(
         "Apache-2.0 local-first AI orchestration adapter surfaces "
-        "SQLite-backed authority Contract Atlas Publication Boundary",
+        "SQLite-backed authority Publication Boundary",
         encoding="utf-8",
     )
     prd = repo / "docs" / "product" / "dream-studio-prd.md"
@@ -36,7 +36,6 @@ def test_publication_readiness_blocks_legacy_runtime_artifact_paths(tmp_path: Pa
         "local-first AI orchestration\n"
         "Authority Model\n"
         "Secure Production Readiness\n"
-        "Contract Atlas\n"
         "Publication Boundary\n"
         "Human Approval Boundaries\n",
         encoding="utf-8",
@@ -69,7 +68,7 @@ def test_publication_readiness_reports_secret_rule_without_value(tmp_path: Path)
     (repo / "LICENSE").write_text("Apache License\nVersion 2.0\n", encoding="utf-8")
     (repo / "README.md").write_text(
         "Apache-2.0 local-first AI orchestration adapter surfaces "
-        "SQLite-backed authority Contract Atlas Publication Boundary",
+        "SQLite-backed authority Publication Boundary",
         encoding="utf-8",
     )
     prd = repo / "docs" / "product" / "dream-studio-prd.md"
@@ -79,7 +78,6 @@ def test_publication_readiness_reports_secret_rule_without_value(tmp_path: Path)
         "local-first AI orchestration\n"
         "Authority Model\n"
         "Secure Production Readiness\n"
-        "Contract Atlas\n"
         "Publication Boundary\n"
         "Human Approval Boundaries\n",
         encoding="utf-8",

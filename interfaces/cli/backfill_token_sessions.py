@@ -23,8 +23,8 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from core.config import paths
-from core.event_store import studio_db
+from core.config import paths  # noqa: E402
+from core.event_store import studio_db  # noqa: E402
 
 
 def parse_token_log(log_path: Path | None = None) -> list[dict]:

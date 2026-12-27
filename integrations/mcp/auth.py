@@ -16,14 +16,13 @@ and only on the operator's own terminal.
 WHY A SECOND, NAMED LAYER ON TOP OF THE ROOT TOKEN. The root token is the operator's
 own machine-local secret -- unrestricted, equivalent to "operator at a terminal", the
 same trust this server has always assumed for every tool it exposes. A tool that
-MUTATES authority state (dispatching a review, running a command in its lane, recording
+MUTATES authority state (dispatching a review, running a command, recording
 a verdict, closing a work order -- none of which exist in this registry yet) cannot
 reuse that same undifferentiated trust: an MCP client is a specific, distinct caller
 that should be nameable, revocable, and limited to exactly what it needs. `add_client`
 issues a second kind of credential for exactly that -- one name, one token, one
-explicit set of capabilities -- stored the same way a reviewer's credential once was
-already stores a review lane's per-reviewer credential: the plaintext token is shown
-to the operator once, at issuance, and only its sha256 hash is ever persisted.
+explicit set of capabilities -- stored so the plaintext token is shown to the
+operator once, at issuance, and only its sha256 hash is ever persisted.
 """
 
 from __future__ import annotations

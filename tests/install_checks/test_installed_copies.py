@@ -62,25 +62,3 @@ def test_installed_mode_skills_are_complete():
     assert (
         len(mode_skills) >= 3
     ), f"expected at least 3 mode-level SKILL.md files under {skills_dir}, found {len(mode_skills)}"
-
-
-def test_installed_review_skill_names_the_round_table():
-    """The review skill the operator's own sessions read must mention the round table.
-
-    The dispatch rule lives in three places: canonical, the shipped ``dist/plugin``
-    projection (both tested against fixtures), and this local install. A subagent
-    dispatched through an install that lacks these markers invents a checklist instead of
-    convening the table.
-    """
-    text = _installed("skills", "ds-core", "modes", "review", "SKILL.md").read_text(
-        encoding="utf-8", errors="replace"
-    )
-    missing = [
-        marker
-        for marker in ("core.gates.round_table", "ASKED OF YOU", "not examined")
-        if marker not in text
-    ]
-    assert not missing, (
-        f"the installed review skill is behind canonical and lacks {missing}. "
-        "Refresh the install with `ds update`."
-    )

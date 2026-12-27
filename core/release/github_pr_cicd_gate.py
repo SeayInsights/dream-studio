@@ -214,8 +214,6 @@ def build_dream_studio_cicd_profile(repo_path: str) -> CICDProfile:
         ),
         project_validation_commands=(
             "python interfaces/cli/ci_gate.py",
-            "python interfaces/cli/contract_docs_drift_gate.py",
-            "python interfaces/cli/contract_atlas_lifecycle_gate.py",
             "python scripts/runtime_state_hash_guard.py --help",
         ),
     )

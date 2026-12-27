@@ -1185,7 +1185,7 @@ def test_a_criterion_less_finding_is_refused_and_returned(db):
 
     BOTH HALVES ARE ASSERTED, and the second is the one that matters. Refusing the task is
     easy; refusing it and dropping the finding would be worse than filing the stub, because
-    a stub is at least visible as work. So the refusal must come back naming the seat and
+    a stub is at least visible as work. So the refusal must come back naming the check and
     the reason.
     """
     conn = sqlite3.connect(str(db))
@@ -1207,7 +1207,7 @@ def test_a_criterion_less_finding_is_refused_and_returned(db):
     unfiled = [f for s in spawned for f in (s.get("unfiled_findings") or [])]
     assert len(unfiled) == 1, f"the finding must survive its refusal; got {spawned}"
     assert unfiled[0]["title"] == "Do the thing"
-    assert unfiled[0]["refusals"][0]["seat"] == "Gate-integrity engineer"
+    assert unfiled[0]["refusals"][0]["check"] == "a-criterion-nobody-can-run"
     assert (
         "TEST-CHECK" in unfiled[0]["refusals"][0]["reason"]
     ), "a refusal that does not say what would have been admitted is a wall, not a review"
@@ -1377,9 +1377,9 @@ def test_a_gap_run_leaves_the_uncheckable_count_unmoved(db):
     and `admit_task` directly and never ran a gap path or measured a count -- a recorded
     acceptance criterion that exits 0 without exercising the thing its own name claims,
     which is false-green in the same direction this work order was opened against. Its own
-    docstring said it was "driven through the composer and the seat rather than asserted
-    about admit_task in isolation", and calling the seat in isolation is exactly what it
-    did. Found by the round table on a later round, not by the suite.
+    docstring said it was "driven through the composer and the check rather than asserted
+    about admit_task in isolation", and calling the check in isolation is exactly what it
+    did. Found on a later review round, not by the suite.
 
     Now both gap paths run against a real temp authority with every task shape a reviewer
     can supply -- a criterion, a declared reason, and neither -- and
@@ -1478,7 +1478,7 @@ def test_a_spawn_whose_tasks_were_all_refused_says_so(db):
 
     WO 175299fc, and this is production rather than test hygiene. #713 seated admission on
     the spawn path; the falsification gap builder produced tasks carrying neither a
-    criterion nor a declared reason, so the Warden refused every one and the spawned work
+    criterion nor a declared reason, so the criterion check refused every one and the spawned work
     order landed with ZERO tasks. It read as filed: the refusals went out on
     `unfiled_findings` while the work-order record said nothing, and the only thing that
     noticed was an integration test outside both the pre-push subset and the PR-smoke
@@ -1496,7 +1496,7 @@ def test_a_spawn_whose_tasks_were_all_refused_says_so(db):
         reviewed = _reviewed_wo(conn, project_id, status="closed")
         conn.commit()
 
-        # Every task uncheckable AND undeclared -- exactly the shape the Warden refuses.
+        # Every task uncheckable AND undeclared -- exactly the shape the criterion check refuses.
         spawned = _insert_gap_work_orders(
             conn,
             gaps=[

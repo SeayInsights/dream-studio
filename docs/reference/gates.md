@@ -158,4 +158,3 @@ Each failed pre-push gate emits a `gate.pre_push.failed` event via `CanonicalEve
 - Pre-push runner: `core/gates/pre_push.py`
 - CI strategy rationale: `docs/operations/lightweight-github-ci-strategy.md`
 - Events: [`docs/reference/events.md`](events.md) — `gate.pre_push.failed`, `gate.bypassed`
-- Guardrails (separate from gates): [`docs/reference/guardrails.md`](guardrails.md)

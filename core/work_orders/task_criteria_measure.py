@@ -29,7 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 #: outside the population this gate counts.
 #:
 #: IMPORTED, NOT RETYPED. The writer and this reader agreed on a hardcoded phrase until
-#: the Warden's lane was asked of it; the marker now has one definition, beside the
+#: the criterion check was asked of it; the marker now has one definition, beside the
 #: admission check that grants the declaration.
 from core.work_orders.admission import DECLARED_PREFIX as DECLARED_MARKER  # noqa: E402
 
@@ -105,7 +105,7 @@ def measure(db_path: Path | None = None) -> dict[str, object]:
         "uncheckable": len(rows) - declared,
         # REPORTED, NOT ADDED TO THE CEILING. Folding this into `uncheckable` would move a
         # blocking baseline under everyone mid-stream and refuse pushes for a number that
-        # just changed meaning. Enforcement for new tasks is the Herald refusing them at
+        # just changed meaning. Enforcement for new tasks is the duplicate check refusing them at
         # admission; this is the standing count of what is already filed.
         "shared_criterion": shared,
     }

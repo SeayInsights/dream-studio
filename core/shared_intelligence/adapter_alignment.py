@@ -1,10 +1,7 @@
-# DEPRECATED: Superseded by integrations/integration_alignment.py.
-# Retained for backward compatibility during Slice 1-2 transition.
-# Scheduled for deletion in Slice 2 after test suite green.
 """Adapter authority alignment helpers.
 
-Adapters are projections over Dream Studio authority. This module registers and
-checks adapter profiles in SQLite without editing adapter config files.
+Adapters are consumers of Dream Studio authority. This module registers and
+checks adapter profiles in SQLite; it writes no adapter config files.
 """
 
 from __future__ import annotations
@@ -38,7 +35,6 @@ def default_adapter_authority_profiles() -> list[dict[str, Any]]:
             "claude",
             "claude",
             "Claude Code",
-            "adapter-projections/claude/CLAUDE.md",
             ["resume", "work_order_execution", "review"],
             ["decision", "code_change", "validation", "evidence"],
         ),
@@ -46,7 +42,6 @@ def default_adapter_authority_profiles() -> list[dict[str, Any]]:
             "codex",
             "codex",
             "Codex",
-            "adapter-projections/codex/AGENTS.md",
             ["resume", "work_order_execution", "review", "release_gate"],
             ["decision", "code_change", "validation", "evidence", "risk"],
         ),
@@ -54,7 +49,6 @@ def default_adapter_authority_profiles() -> list[dict[str, Any]]:
             "cursor",
             "cursor",
             "Cursor",
-            "adapter-projections/cursor/rules",
             ["editor_context", "resume"],
             ["code_change", "review", "evidence"],
         ),
@@ -62,7 +56,6 @@ def default_adapter_authority_profiles() -> list[dict[str, Any]]:
             "copilot",
             "copilot",
             "GitHub Copilot",
-            "adapter-projections/copilot/instructions.md",
             ["repo_instructions", "review"],
             ["code_suggestion", "review", "evidence"],
         ),
@@ -70,7 +63,6 @@ def default_adapter_authority_profiles() -> list[dict[str, Any]]:
             "chatgpt",
             "chatgpt",
             "ChatGPT",
-            "adapter-projections/chatgpt/context_packet.md",
             ["resume", "research", "review"],
             ["decision", "research", "review", "risk"],
         ),
@@ -78,7 +70,6 @@ def default_adapter_authority_profiles() -> list[dict[str, Any]]:
             "mcp",
             "mcp",
             "MCP Tools",
-            "adapter-projections/mcp/server-policy.json",
             ["tool_context", "authority_query"],
             ["tool_result", "evidence", "artifact"],
         ),
@@ -86,7 +77,6 @@ def default_adapter_authority_profiles() -> list[dict[str, Any]]:
             "local-model",
             "local_model",
             "Local Model",
-            "adapter-projections/local-model/context_packet.md",
             ["resume", "offline_analysis"],
             ["analysis", "validation", "risk"],
         ),
@@ -94,7 +84,6 @@ def default_adapter_authority_profiles() -> list[dict[str, Any]]:
             "shell",
             "shell",
             "Local Shell",
-            "adapter-projections/shell/command-policy.json",
             ["command_context", "validation"],
             ["command_result", "validation", "evidence"],
         ),
@@ -139,11 +128,6 @@ def adapter_alignment_summary(conn: sqlite3.Connection) -> dict[str, Any]:
         for profile in profiles
         if profile["owns_source_of_truth"] != 0 or profile["authority_role"] != "projection"
     ]
-    unsupported_projection_paths = [
-        profile["adapter_id"]
-        for profile in profiles
-        if not str(profile.get("config_projection_path") or "").startswith("adapter-projections/")
-    ]
 
     return {
         "model_name": "shared_intelligence_adapter_alignment_summary",
@@ -155,7 +139,6 @@ def adapter_alignment_summary(conn: sqlite3.Connection) -> dict[str, Any]:
         "registered_adapter_ids": sorted(by_id),
         "missing_adapter_ids": missing,
         "authority_violations": authority_violations,
-        "unsupported_projection_paths": unsupported_projection_paths,
         "all_adapters_are_projections": not authority_violations,
         "adapter_configs_mutated": False,
         "profiles": profiles,
@@ -163,25 +146,10 @@ def adapter_alignment_summary(conn: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
-def adapter_projection_policy() -> dict[str, Any]:
-    """Return the non-mutating policy for adapter config generation."""
-
-    return {
-        "policy_id": "adapter_projection_policy",
-        "source_authority": "sqlite",
-        "adapter_owns_source_of_truth": False,
-        "configs_are_generated_projections": True,
-        "config_mutation_authorized": False,
-        "requires_future_explicit_approval_for_config_writes": True,
-        "covered_adapters": list(EXPECTED_ADAPTER_IDS),
-    }
-
-
 def _profile(
     adapter_id: str,
     adapter_type: str,
     adapter_name: str,
-    config_projection_path: str,
     supported_context_packets: list[str],
     supported_result_types: list[str],
 ) -> dict[str, Any]:
@@ -190,7 +158,6 @@ def _profile(
         "adapter_type": adapter_type,
         "adapter_name": adapter_name,
         "authority_role": "projection",
-        "config_projection_path": config_projection_path,
         "supported_context_packets": supported_context_packets,
         "supported_result_types": supported_result_types,
         "stale_detection_policy": {

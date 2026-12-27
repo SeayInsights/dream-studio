@@ -807,7 +807,7 @@ def verdict_is_operator_attested(verdict: dict[str, Any]) -> bool:
     round-table requirement added by WO d0658106. With `passed` dropped, a FAILED
     attestation would have been exempted from the second while still blocked by the
     first — two sites deciding one question, one consulting a subset of the predicates
-    the other requires, which is the Gate-integrity seat's own signature. So the
+    the other requires, which is the same defect. So the
     predicate lives here once and both read it.
     """
     return bool(verdict.get("passed")) and verdict.get("certification_basis") == "operator_attested"
@@ -920,7 +920,7 @@ def _run_ac_gate(
         if _is_operator_attested(work_order_id, db_path):
             return []
         return [
-            "executable_ac: no executable checks (SQL-CHECK / TEST-CHECK / API-CHECK) found "
+            "executable_ac: no executable checks (SQL-CHECK / TEST-CHECK) found "
             "across all tasks — at least one is required to close without force=True "
             "(or attest the WO if its deliverable is operator-local and has no code to check)"
         ]
@@ -983,7 +983,7 @@ def _check_originating_symptom(
     AN UNRECOGNISED CHECK KIND FAILS CLOSED, matching ``run_executable_checks``, which
     already refuses an unknown ``*-CHECK:`` token. This path did the opposite and passed.
     "Unrecognised" means a well-formed ``<KIND>-CHECK:`` line whose kind this path cannot
-    run -- ``API-CHECK:`` (real elsewhere, not runnable here) or ``FOO-CHECK:``. A
+    run -- ``FOO-CHECK:``. A
     MALFORMED token such as ``SQLCHECK:`` or ``SQL_CHECK:`` does not match the line pattern
     at all and is still read as prose, so it passes: verified by calling the pattern rather
     than assumed, after an earlier draft of this docstring claimed those two failed closed.

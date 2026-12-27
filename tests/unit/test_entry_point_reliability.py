@@ -5,10 +5,8 @@ Covers:
 2. install.ps1 includes Python version and repo-root validation
 3. install.sh includes Python version and repo-root validation
 4. setup --help and --check are read-only
-8. hooks/run.cmd includes %PLUGIN_ROOT% in PYTHONPATH
-9. hooks/run.sh includes PLUGIN_ROOT in PYTHONPATH (parity reference)
-10. statusline-command.sh no longer depends only on Windows py
-11. Makefile has a setup-check target
+5. statusline-command.sh no longer depends only on Windows py
+6. Makefile has a setup-check target
 """
 
 from __future__ import annotations
@@ -35,8 +33,6 @@ class TestEntryPointPathsExist:
         "install.sh",
         "interfaces/cli/setup.py",
         "scripts/setup.py",
-        "hooks/run.cmd",
-        "hooks/run.sh",
         "interfaces/cli/statusline-command.sh",
         "Makefile",
     ]
@@ -153,61 +149,7 @@ class TestSetupReadOnly:
         assert result.returncode == 0
 
 
-# ── 5. dashboard --help and --check are read-only ──────────────────────────
-
-
-# ── 6. Dashboard check paths via shims ─────────────────────────────────────
-
-
-# ── 7. launch-dashboard and launch-dashboard.cmd alignment ─────────────────
-
-
-# ── 8. hooks/run.cmd includes PLUGIN_ROOT in PYTHONPATH ────────────────────
-
-
-class TestRunCmdPythonPath:
-
-    @pytest.fixture(autouse=True)
-    def _load(self):
-        self.source = (REPO_ROOT / "hooks" / "run.cmd").read_text(encoding="utf-8")
-
-    def test_plugin_root_in_pythonpath(self):
-        """PYTHONPATH must include %PLUGIN_ROOT% (not just hooks subdirectory)."""
-        assert (
-            "%PLUGIN_ROOT%;%PLUGIN_ROOT%\\hooks" in self.source
-            or "%PLUGIN_ROOT%;%PLUGIN_ROOT%\\hooks;" in self.source
-            or "!PLUGIN_ROOT!;!PLUGIN_ROOT!\\hooks" in self.source
-            or "!PLUGIN_ROOT!;!PLUGIN_ROOT!\\hooks;" in self.source
-        )
-
-    def test_exports_claude_plugin_root(self):
-        assert (
-            "CLAUDE_PLUGIN_ROOT=%PLUGIN_ROOT%" in self.source
-            or "CLAUDE_PLUGIN_ROOT=!PLUGIN_ROOT!" in self.source
-        )
-
-    def test_version_pinned_python_preferred(self):
-        """run.cmd should try py -3.12 before bare py."""
-        assert "py -3.12" in self.source
-
-
-# ── 9. hooks/run.sh PYTHONPATH parity reference ────────────────────────────
-
-
-class TestRunShPythonPath:
-
-    @pytest.fixture(autouse=True)
-    def _load(self):
-        self.source = (REPO_ROOT / "hooks" / "run.sh").read_text(encoding="utf-8")
-
-    def test_plugin_root_in_pythonpath(self):
-        assert "${PLUGIN_ROOT}:${PLUGIN_ROOT}/hooks" in self.source
-
-    def test_exports_claude_plugin_root(self):
-        assert 'CLAUDE_PLUGIN_ROOT="${PLUGIN_ROOT}"' in self.source
-
-
-# ── 10. statusline-command.sh cross-platform Python ────────────────────────
+# ── 5. statusline-command.sh cross-platform Python ────────────────────────
 
 
 class TestStatuslineCrossPlatform:
@@ -238,7 +180,7 @@ class TestStatuslineCrossPlatform:
         assert "py -3.12" in self.source
 
 
-# ── 11. Makefile targets ───────────────────────────────────────────────────
+# ── 6. Makefile targets ───────────────────────────────────────────────────
 
 
 class TestMakefileTargets:
@@ -257,5 +199,5 @@ class TestMakefileTargets:
         assert "setup.py" in block
 
     def test_targets_in_phony(self):
-        phony_line = [l for l in self.source.splitlines() if ".PHONY:" in l][0]
+        phony_line = [line for line in self.source.splitlines() if ".PHONY:" in line][0]
         assert "setup-check" in phony_line

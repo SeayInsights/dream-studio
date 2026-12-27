@@ -79,7 +79,7 @@ def _falsification_to_gaps(scenarios: list[dict[str, Any]]) -> list[dict[str, An
             ),
             # THE DECLARED REASON THIS TASK IS ADMITTED ON (WO 175299fc). Admission was
             # seated on the spawn path in #713, and these tasks carried neither a criterion
-            # nor a reason -- so the Warden refused every one and the spawned work order
+            # nor a reason -- so the criterion check refused every one and the spawned work order
             # landed with ZERO tasks: a tracker with no work, and silently, because the
             # refusals went to `unfiled_findings` while the work order itself looked filed.
             # Caught only by tests/integration/test_falsification_pass.py, which sits
@@ -621,10 +621,10 @@ def _attach_gap_tasks(
     now: str,
     gap_key: str = "",
 ) -> dict[str, Any]:
-    """Add a gap's tasks to a work order, if the round table admits them.
+    """Add a gap's tasks to a work order, if admission admits them.
 
     Returns ``{"added": int, "unfiled": [...]}``. Each unfiled entry names the task, the
-    seat that refused it and why, so the caller can surface it.
+    check that refused it and why, so the caller can surface it.
 
     THIS WAS THE STUB FACTORY. Every task attached here was written with
     ``acceptance_criteria: None`` -- a claim nobody can check, which is then marked done by
@@ -646,7 +646,7 @@ def _attach_gap_tasks(
     AND THE CRITERIA ALONGSIDE THE TITLES (WO f769de79). A grader that rewords a finding
     between rounds produces a new title carrying the same TEST-CHECK, which title dedup
     cannot see: measured, all 35 same-gap-key duplicate groups on the live authority differ
-    by title. The Herald is now given both fields, so "already filed?" is asked of the
+    by title. The duplicate check is now given both fields, so "already filed?" is asked of the
     criterion — the identity — as well as the label.
 
     OPEN TASKS ONLY. A criterion carried by a COMPLETE task is not outstanding work, and
@@ -694,7 +694,7 @@ def _attach_gap_tasks(
         if title.strip().lower() in existing:
             continue
 
-        # THE ROUND TABLE DECIDES WHETHER THIS MAY BE FILED AT ALL.
+        # ADMISSION DECIDES WHETHER THIS MAY BE FILED AT ALL.
         _criteria = task.get("acceptance_criteria")
         _verdict = admit_task(
             title=title,
@@ -1168,7 +1168,7 @@ def _insert_gap_work_orders(
                 gap_key=gap_key,
             )
             added = _attach["added"]
-            # WHAT THE ROUND TABLE REFUSED TO FILE rides on the record, so a finding that
+            # WHAT ADMISSION REFUSED TO FILE rides on the record, so a finding that
             # could not be admitted is visible and unfiled rather than invisible and
             # dropped. Omitted when empty so a clean attach reads clean.
             _unfiled = _attach["unfiled"]
@@ -1273,7 +1273,7 @@ def _insert_gap_work_orders(
                     #
                     # AND IT HAPPENED AGAIN, ONE KEY LATER. `noted` was added to the
                     # return and wired into the sibling call site above and not into this
-                    # one, so a Herald observation on the merge branch was computed and
+                    # one, so a duplicate check observation on the merge branch was computed and
                     # dropped -- the fourth divergence between these two paths, committed
                     # inside the change that added the key, directly beneath a comment
                     # recording the lesson. Found by the independent review of cc54ab90,
@@ -1353,7 +1353,7 @@ def _insert_gap_work_orders(
                 #
                 # `_attach_gap_tasks` has been gated by `admit_task` since the stub
                 # factory was closed; this path -- its sibling, spawning tasks onto a NEW
-                # work order -- called no seat at all, so a review could file an
+                # work order -- called no admission check at all, so a review could file an
                 # uncheckable claim by the other route and push the blocking
                 # task-criteria-baseline ceiling upward. These two functions have now
                 # diverged four times: twice on event emission, once on the criterion
