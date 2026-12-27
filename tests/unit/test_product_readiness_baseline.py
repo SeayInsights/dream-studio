@@ -7,92 +7,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-CONTRACT_DOCS = [
-    "event-contract.md",
-    "state-contract.md",
-    "projection-contract.md",
-    "adapter-contract.md",
-    "governance-contract.md",
-    "skill-contract.md",
-    "workflow-contract.md",
-    "portable-execution-contract.md",
-    "research-source-contract.md",
-    "enterprise-aggregation-contract.md",
-]
-
-OPERATION_DOCS = [
-    "local-runtime.md",
-    "windows-dev-commands.md",
-    "docker-clean-room.md",
-    "product-readiness.md",
-    "code-history-impact-guardrail.md",
-    "lint-format-baseline-policy.md",
-]
-
-KEY_SCRIPTS = [
-    "scripts/dev.ps1",
-    "scripts/runtime_state_hash_guard.py",
-]
-
-CRITICAL_TESTS = [
-    "tests/unit/test_dashboard_projection_boundaries.py",
-    "tests/unit/test_governance_privacy_boundaries.py",
-    "tests/unit/test_portable_primitive_contracts.py",
-    "tests/unit/test_research_source_contract.py",
-    "tests/unit/test_enterprise_aggregation_boundaries.py",
-]
-
-PRIOR_REPORTS = [
-    "2026-05-10-phase8j-closeout-report.md",
-    "2026-05-10-phase9d-closeout-report.md",
-    "2026-05-10-phase10d-closeout-report.md",
-    "2026-05-10-phase11y-portable-primitive-contracts-report.md",
-    "2026-05-10-phase12d-research-source-closeout-report.md",
-    "2026-05-11-phase13d-enterprise-boundary-closeout-report.md",
-    "2026-05-11-phase14a-validation-readiness-inventory.md",
-]
-
 
 def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
-
-
-def _rel(path: Path) -> str:
-    try:
-        return path.relative_to(REPO_ROOT).as_posix()
-    except ValueError:
-        return str(path)
-
-
-def _files_under(paths: list[str]) -> list[Path]:
-    files: list[Path] = []
-    text_suffixes = {
-        ".cfg",
-        ".ini",
-        ".json",
-        ".md",
-        ".ps1",
-        ".py",
-        ".sql",
-        ".toml",
-        ".txt",
-        ".yaml",
-        ".yml",
-    }
-    for raw in paths:
-        root = REPO_ROOT / raw
-        if root.is_file():
-            files.append(root)
-        elif root.is_dir():
-            files.extend(
-                path
-                for path in root.rglob("*")
-                if path.is_file()
-                and path.suffix.lower() in text_suffixes
-                and "__pycache__" not in path.parts
-                and ".pytest_cache" not in path.parts
-            )
-    return sorted(files)
 
 
 def test_product_readiness_doc_documents_commands_warnings_and_risks():

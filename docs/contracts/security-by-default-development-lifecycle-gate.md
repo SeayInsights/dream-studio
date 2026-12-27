@@ -72,66 +72,24 @@ caching, accessibility, observability, performance, dependency, code-quality,
 privacy, rollback, and release controls, but enterprise security control
 authority remains here.
 
-Module boundary contracts provide the dependency context for lightweight
-security classification. A change to `security_only`, `analytics_only`,
-`adapter_router`, `external_project`, or `docker_optional` can alter which
-controls are applicable, but the module contract route remains read-only and
-does not execute scans, mutate repositories, run Docker, or write SQLite.
+## Project Findings
 
-Contract Atlas lifecycle freshness is a release-gate signal, not a security
-scan. The `/api/shared-intelligence/contract-atlas/freshness` route may appear
-beside the security lifecycle route in the shared-intelligence router; it does
-not inspect secrets, create findings, mutate SQLite, or change 47-control
-applicability. Security docs still drift with router changes to confirm the
-non-execution boundary.
-
-The expert workflow route is also non-executing. Security reviewers may use
-`/api/shared-intelligence/expert-workflows` to see whether implementation,
-debugging, design, documentation, API, or data modeling
-workflows require security/readiness evidence, but the route does not run
-scans, inspect secrets, mutate
-SQLite, or change 47-control applicability.
-
-Capability Center, scoped-agent, and GitHub repo intake routes are
-also non-executing security-relevant surfaces. Scoped agents add
-context-minimization and permission-boundary checks, including treating career
-data as a deny-by-default private data class. GitHub repo intake adds license,
-security, supply-chain, dependency, attribution, and overlap review before
-third-party adoption. These routes do not inspect secrets, execute agents,
-mutate external projects, copy code, or add dependencies.
-
-## Project Portfolio Hydration
-
-All Projects and Project Details consume normalized security findings as a
+Normalized security findings are a
 derived view over current security authority. Findings must remain traceable to
 their source rows or evidence refs and include project, file, line, severity,
 status, control or rule where available, and remediation path where available.
-
-Project Details now exposes the 47-control applicability list, summary counts,
-manual-review count, unknown count, and source framework refs alongside project
-health, readiness, stack evidence, validation state, and attention items. This
-route is still non-executing: it does not run scans, inspect secrets,
-mutate external projects, draw inferred dependency edges as confirmed, or write
-SQLite.
 
 Migrated findings may be assigned to current projects only through
 high-confidence mapping, such as an exact project id or the legacy
 `project_<project_id_with_underscores>` alias. Findings that cannot be assigned
 without ambiguity must be classified as `manual_review_required`,
 `unassigned_legacy_finding`, `retention_only`, or `not_applicable` and kept out
-of normal operator project cards until reviewed.
+of normal operator project views until reviewed.
 
-The 47 enterprise controls must be visible or honestly unavailable at the
+The 47 enterprise controls must be reported, or honestly unavailable, at the
 project level. Not-applicable controls require reasons, unknown controls route
 to manual review, and synthetic/demo/test findings must
 not appear in live operator views.
-
-Analytics-only ingestion may import normalized security findings from approved
-external producers into `security_findings`. This is an authority ingestion
-path, not a scanner. It must preserve source/evidence refs, project mapping,
-severity, status, rule/control where available, and remediation path where
-available. Hooks, agents, workflows, Claude, Codex, and Docker are optional
-producers, not required security dependencies.
 
 ## AI Usage Accounting Impact
 
@@ -146,18 +104,6 @@ provider credentials, billing APIs, deployment, live cutover, external project
 onboarding, database schema, or release/merge readiness. Findings must avoid
 printing secrets or provider billing credentials.
 
-## Task Attribution Impact
-
-Task attribution changes receive lightweight security classification because
-they link AI/adapter work to files, commands, validation, outcomes, and
-security/readiness impact. Applicable checks include telemetry integrity,
-evidence refs, logging redaction, source classification, and prevention of fake
-model/provider, token, cost, file, command, or outcome precision.
-
-The task attribution routes are non-executing derived views. They do not run
-security scans, inspect secrets, mutate SQLite, authorize adapter execution, or
-change 47-control applicability by themselves.
-
 ## PRD Lifecycle Impact
 
 Project intake, in-flight PRD formalization, Project Change Orders, and route
@@ -166,10 +112,6 @@ classification. Material changes to security, privacy, data model,
 integrations, release targets, or public/private boundaries require targeted or
 full applicable review according to the lifecycle policy before authority is
 marked current.
-## Platform Hardening Refresh
-
-The policy/permission engine is a supporting control-plane surface for the security-by-default lifecycle gate. High-risk actions such as secret access, destructive cleanup, external mutation, push/deploy, Docker execution, and package changes are denied or deferred by default and must record evidence, approval, and rollback requirements.
-
 <!-- reviewed: 2026-05-30, migration 084 (project model unification A2). reg_projects deleted; business_projects is the sole project authority. Session hooks now use marker-based UUID resolution. No semantic changes to this document required. -->
 
 <!-- reviewed: 2026-05-30, brownfield vertical slice migration 085. Stack profile + security_scan_runs. No semantic changes required to this document. -->

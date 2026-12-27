@@ -8,9 +8,7 @@ Dream Studio is a local-first verification harness with operator-owned evidence.
 ---
 
 <!-- BEGIN DIRECTORY-TREE: hand-maintained, not generated. A top-level
-     directory change requires updating this section in the same changeset --
-     enforced by the repo_structure_navigation docs-drift domain
-     (core/shared_intelligence/contract_registry_domains_ops.py), not by a script.
+     directory change requires updating this section in the same changeset.
      Record the review below with a dated HTML comment, the way prior edits have. -->
 ## Top-Level Layout
 
@@ -18,14 +16,20 @@ Dream Studio is a local-first verification harness with operator-owned evidence.
 dream-studio/
   canonical/                         Harness policies and rules
     policies/                        Pre-push gate policy and review criteria
-  core/                              authority, telemetry, release, work-order, shared-intelligence
-  control/                           session, research, provider model selection
-  projections/                       API projection surfaces
-  interfaces/                        CLI and adapter command surfaces
+  core/                              authority, telemetry, release, work-order, gates, event store
+  config/                            event type registry and grader profiles
+  projections/                       read-model graph, scoring, and parsers
+  interfaces/                        CLI command surfaces
+  integrations/                      MCP server and local run API
+  emitters/                          event emitters
   spool/                             event ingestion and session harvesting
-  runtime/                           hooks, config, release gates
+  schemas/                           JSON schemas for evals and grader verdicts
+  evals/                             behavioral eval cases
+  templates/                         security templates and traceability registry
+  scripts/, tools/                   operator maintenance scripts
+  rust/                              native crates
   docs/                              public product and architecture documentation
-  tests/                             unit, integration, runtime, and validation tests
+  tests/                             unit, integration, and eval tests
   core/config/catalog.py             optional external catalog resolver
 ```
 <!-- END DIRECTORY-TREE -->
@@ -47,9 +51,9 @@ Operator-local runtime state is never committed:
   backups/            — DB backups before migration runs
 ```
 
-## Adapter Boundary
+## Client Boundary
 
-`.claude/` describes the Claude Code adapter projection. Dream Studio supports adapter projections for other tools (Codex, Cursor, Copilot, MCP systems, shell tools). No adapter is the source of truth — `~/.dream-studio/state/studio.db` is.
+AI tools and MCP clients reach Dream Studio through the `ds` CLI and `ds mcp serve`. No client is the source of truth — `~/.dream-studio/state/studio.db` is.
 
 <!-- Reviewed 2026-12-20: canonical skill and agent source, packs.yaml, and the Claude
 marketplace plugin moved to the independent private catalog repository. Studio
