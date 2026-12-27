@@ -16,6 +16,8 @@ pub enum EventsError {
     UnsupportedId(String),
     #[error("trace filter key {0:?}: only letters, digits and underscore are allowed")]
     BadTraceKey(String),
+    #[error("the validator cannot give Python's answer: {0}")]
+    Unvalidatable(&'static str),
     #[error("{0}")]
     Store(#[from] ds_store::StoreError),
 }
