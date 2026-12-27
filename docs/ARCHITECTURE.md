@@ -10,7 +10,6 @@ Dream Studio is organized as a local-first control plane with adapter projection
 | `core/work_orders/` | Work Order models, storage, evaluation, rendering, sequencing | Execution authority |
 | `core/event_store/` | SQLite migrations and bootstrap | Database authority |
 | `core/telemetry/` | Emitters, read models | Structured telemetry |
-| `core/shared_intelligence/` | Adapter alignment, context packets, result normalization, capability routing, learning views | Cross-adapter intelligence |
 | `interfaces/cli/` | Operator commands and local tooling | Command surface |
 | `projections/api/` | FastAPI runtime and telemetry routes | Derived API surface |
 | `skills/`, `workflows/`, `hooks/` | Repeatable execution primitives and adapter-integrated automation | Runtime primitives |
