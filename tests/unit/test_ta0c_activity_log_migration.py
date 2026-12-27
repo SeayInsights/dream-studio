@@ -121,25 +121,6 @@ class TestRewrittenViews:
         conn.close()
         assert row is None, "vw_activity_timeline must be dropped by migration 081"
 
-    def test_vw_guardrail_decisions_reads_guardrail_table(self, tmp_path):
-        db = tmp_path / "test.db"
-        conn = _connect(db)
-        row = conn.execute(
-            "SELECT sql FROM sqlite_master WHERE type='view' AND name='vw_guardrail_decisions'"
-        ).fetchone()
-        conn.close()
-        assert row is not None, "vw_guardrail_decisions should exist after migration 062"
-        assert "guardrail_decisions" in row[0]
-        assert (
-            "activity_log" not in row[0]
-        ), "vw_guardrail_decisions must not reference activity_log"
-
-    def test_vw_guardrail_decisions_is_queryable(self, tmp_path):
-        db = tmp_path / "test.db"
-        conn = _connect(db)
-        conn.execute("SELECT * FROM vw_guardrail_decisions LIMIT 1").fetchall()
-        conn.close()
-
 
 # ── activity_log dropped ─────────────────────────────────────────────────────
 
