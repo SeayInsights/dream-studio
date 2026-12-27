@@ -387,27 +387,6 @@ def test_rollback_with_no_previous_says_why_and_what_to_do(si, home):
     assert "--repo" in result["error"], "the installed ds needs --repo to name a checkout"
 
 
-def test_checkout_install_command_into_an_app_home_writes_delegating_launchers(tmp_path):
-    """From a checkout, `ds install-command --execute` against a home with an installed
-    app rewrote ~/.local/bin back to the checkout."""
-    from core import installed_productization_setup as setup
-    from core.config import paths
-
-    home = tmp_path / "home"
-    (home / "app" / "current").mkdir(parents=True)
-    result = setup.install_global_command_surface(
-        source_root=paths.code_root(),
-        dream_studio_home=home,
-        command_dir=tmp_path / "bin",
-        execute=True,
-    )
-    assert result["written"]
-    for name in result["launchers"]:
-        text = (tmp_path / "bin" / name).read_text(encoding="utf-8")
-        assert str(home / "bin") in text, name
-        assert "DREAM_STUDIO_SOURCE_ROOT" not in text and "interfaces" not in text, name
-
-
 def test_self_install_repoints_a_checkout_launcher_on_path(
     si, repo, home, fake_build, tmp_path, monkeypatch
 ):
@@ -426,26 +405,6 @@ def test_self_install_repoints_a_checkout_launcher_on_path(
     text = stale.read_text(encoding="utf-8")
     assert str(si.launcher_path(plan.home)) in text
     assert "DREAM_STUDIO_SOURCE_ROOT" not in text
-
-
-def test_install_command_from_an_app_delegates_to_the_home_launcher(tmp_path, monkeypatch):
-    """Run from an installed app, `ds install-command` pinned one concrete venv; it must
-    go through <home>/bin, which `current` keeps pointing at the live app."""
-    from core import installed_productization_setup as setup
-    from core.config import paths
-
-    monkeypatch.setattr(paths, "is_source_checkout", lambda root=None: False)
-    home = tmp_path / "home"
-    result = setup.install_global_command_surface(
-        source_root=paths.code_root(),
-        dream_studio_home=home,
-        command_dir=tmp_path / "bin",
-        execute=True,
-    )
-    for name in result["launchers"]:
-        text = (tmp_path / "bin" / name).read_text(encoding="utf-8")
-        assert str(home / "bin") in text, name
-        assert "interfaces" not in text and "venv" not in text, name
 
 
 # --- activation carried over --------------------------------------------------------

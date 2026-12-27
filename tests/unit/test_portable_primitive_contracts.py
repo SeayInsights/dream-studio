@@ -10,7 +10,6 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 CONTRACTS = {
-    "skill": REPO_ROOT / "docs" / "contracts" / "skill-contract.md",
     "workflow": REPO_ROOT / "docs" / "contracts" / "workflow-contract.md",
     "hook": REPO_ROOT / "docs" / "contracts" / "hook-contract.md",
     "agent": REPO_ROOT / "docs" / "contracts" / "agent-contract.md",
@@ -68,20 +67,6 @@ def test_required_portable_primitive_contract_docs_exist():
 
 def test_contract_docs_define_required_fields_and_authority_boundaries():
     required_by_contract = {
-        "skill": [
-            "skill_id",
-            "purpose",
-            "inputs",
-            "required context",
-            "allowed tools",
-            "forbidden actions",
-            "output contract",
-            "validation expectations",
-            "event/telemetry obligations",
-            "security/governance constraints",
-            "adapter/rendering expectations",
-            "ds-<slug>",
-        ],
         "workflow": [
             "workflow_id",
             "states",

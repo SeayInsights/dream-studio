@@ -256,21 +256,3 @@ def test_update_dry_run_shows_what_would_change(tmp_path, capsys):
     assert output["dry_run"] is True
     assert output["from"] == "2026-01-01"
     assert output["to"] == "2026-05-17"
-
-
-# ── A2.8: in-process ClaudeCodeInstaller call (no subprocess.run) ────────────
-
-
-# ── Version-gate drift detection (WO-U) ───────────────────────────────────────
-
-
-def _make_manifest(files: list[dict]) -> dict:
-    return {"schema_version": "ds.integration.manifest.v1", "files": files}
-
-
-def test_canonical_hook_drift_returns_empty_when_no_meta_dir(tmp_path):
-    """_canonical_hook_drift returns [] when source_root has no runtime/hooks/meta dir."""
-    from interfaces.cli.commands.system import _canonical_hook_drift
-
-    manifest = _make_manifest([])
-    assert _canonical_hook_drift(tmp_path, manifest) == []

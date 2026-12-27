@@ -13,7 +13,6 @@ status 1. The ones you are most likely to meet:
 |------|---------|-----------------|
 | `format-check` | `py -m black --check .` | Unformatted Python files |
 | `lint-check` | `py interfaces/cli/lint_baseline.py check` | New lint findings beyond pinned baseline |
-| `skill-sync` | `py -m core.gates.skill_sync_source` | CLI references in the enforcement block (A4/A5 invariant) |
 | `test-suite` | `py -m pytest tests/evals -q` | Eval regressions (runtime-scoped: full unit suite takes ~79 min on Windows, too slow for pre-push) |
 | `test-list-completeness` | `py -m core.gates.test_list_completeness` | Hardcoded pre-merge test lists naming files that no longer exist |
 | `locale-decode` | `py -m core.gates.locale_decode_gate` | `subprocess(..., text=True)` with no `encoding=` — output silently lost to the platform codec |
@@ -33,9 +32,6 @@ gate you do not recognise fails a run.
 **lint-check:** Run `py interfaces/cli/lint_baseline.py check` to see findings.
 Fix them, or update the baseline with `py interfaces/cli/lint_baseline.py update`
 if they are intentional.
-
-**skill-sync:** The `_ENFORCEMENT_BLOCK` constant in the compiler has regressed
-back to CLI references. Restore the function-call form per the A4/A5 invariant.
 
 **test-suite:** Fix the failing eval in `tests/evals/` before rerunning the gates.
 

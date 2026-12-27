@@ -37,7 +37,6 @@ import shutil
 import sqlite3
 import subprocess
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -273,17 +272,7 @@ class OnboardingCompiler:
         )
 
     def _load_skill_description(self, skill_id: str) -> str:
-        """Optionally read the skill's SKILL.md for additional context."""
-        # The optional catalog may be absent; onboarding can still compile from the signal.
-        try:
-            from core.skills.invocation import load_skill_content
-
-            result = load_skill_content(specifier=skill_id, source_root=Path(__file__).parents[2])
-            if result.get("ok"):
-                text = result["skill_content"][:1000]
-                return f"SKILL DOCUMENTATION (first 1000 chars):\n{text}"
-        except Exception:
-            pass
+        """Skills are not built into Dream Studio; there is no skill text to add."""
         return ""
 
     # ── LLM call ──────────────────────────────────────────────────────────

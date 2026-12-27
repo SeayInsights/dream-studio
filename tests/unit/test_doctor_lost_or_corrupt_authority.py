@@ -99,7 +99,7 @@ def test_a_corrupt_authority_routes_every_surface_to_restore(tmp_path):
         subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
     for args in (
         ("project", "state"),
-        ("acceptance",),
+        ("validate",),
         ("self-install", "--dry-run", "--repo", str(repo)),
     ):
         proc = _ds(tmp_path, *args)

@@ -24,7 +24,6 @@ Defined in `canonical/policies/pre-push.yaml`. Each gate declares its `tier`.
 |------|------|---------------|
 | `format-check` | blocking | `black --check` — zero would-reformat files |
 | `lint-check` | blocking | flake8 baseline — no new findings vs pinned baseline |
-| `skill-sync` | blocking | A4/A5 enforcement block has no CLI subprocess regression |
 | `test-suite` | blocking | `tests/evals/` must pass |
 | `docs-drift` | blocking | Doc/code reference drift — a changed contract domain's required docs must be refreshed in the same change set, or carry a `Docs-Reviewed-No-Change` trailer. `DREAM_STUDIO_CHANGED_FILES` is pinned empty in the manifest's `env` so an ambient value in a developer's shell cannot bypass git-based diffing |
 | `migration-risk` | blocking | SQL/migration changes require explicit matrix-watch confirmation |

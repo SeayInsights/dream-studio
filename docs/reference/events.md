@@ -310,5 +310,4 @@ All canonical events share this envelope:
 ## Cross-references
 
 - Schema tables that consume these events: [`docs/reference/schema.md`](schema.md) — `business_canonical_events`, `ai_canonical_events`, `raw_claude_code_events`
-- Hooks that emit events: [`docs/reference/hooks.md`](hooks.md)
 - Projection engine: `core/projections/runner.py` — consumes business events → read-model tables

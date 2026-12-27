@@ -428,24 +428,6 @@ def test_get_milestone_status_unknown_returns_error(
 # ── core.skills.queries ───────────────────────────────────────────────────────
 
 
-def test_list_skills_returns_attached_packs(tmp_path: Path, monkeypatch) -> None:
-    from core.skills.queries import list_skills
-
-    catalog = tmp_path / "catalog"
-    mode = catalog / "canonical" / "skills" / "sample" / "modes" / "check"
-    mode.mkdir(parents=True)
-    (mode / "SKILL.md").write_text("# Check\n", encoding="utf-8")
-    (catalog / "packs.yaml").write_text(
-        "packs:\n  sample:\n    skill: sample\n    modes: [check]\n", encoding="utf-8"
-    )
-    monkeypatch.setenv("DREAM_STUDIO_CATALOG_ROOT", str(catalog))
-    result = list_skills(source_root=REPO_ROOT, dream_studio_home=tmp_path)
-    assert result["ok"] is True
-    assert isinstance(result["skills"], list)
-    specifiers = {s["specifier"] for s in result["skills"]}
-    assert specifiers == {"sample:check"}
-
-
 # ── core.health.* ─────────────────────────────────────────────────────────────
 
 

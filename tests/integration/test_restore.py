@@ -15,10 +15,11 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+from core.config.sqlite_bootstrap import bootstrap_database
 from core.installed_productization import (
     backup_runtime,
-    first_run_setup,
     restore_runtime,
+    restore_runtime_check,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -26,12 +27,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 def _setup_home(tmp_path: Path) -> Path:
     home = tmp_path / "runtime-home"
-    first_run_setup(
-        source_root=REPO_ROOT,
-        dream_studio_home=home,
-        profiles=["core", "analytics_only"],
-        rehearsal=True,
-    )
+    (home / "state").mkdir(parents=True)
+    bootstrap_database(home / "state" / "studio.db")
     return home
 
 
@@ -183,3 +180,20 @@ def test_not_ready_backup_is_refused_without_force(tmp_path: Path) -> None:
 
     assert result["status"] == "refused"
     assert result["restore_executed"] is False
+
+
+def test_backup_then_restore_check_is_non_destructive(tmp_path: Path) -> None:
+    home = _setup_home(tmp_path)
+
+    backup = backup_runtime(source_root=REPO_ROOT, dream_studio_home=home, execute=True)
+    check = restore_runtime_check(
+        source_root=REPO_ROOT,
+        dream_studio_home=home,
+        backup_path=backup["backup_path"],
+    )
+
+    assert backup["status"] == "created"
+    assert backup["destructive"] is False
+    assert backup["live_state_mutation"] is False
+    assert check["restore_ready"] is True
+    assert check["restore_executed"] is False

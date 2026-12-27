@@ -210,58 +210,6 @@ def test_ds_active_task_path_env_override_is_honored(db_home, tmp_path, monkeypa
     assert data["task_id"] == TASK_A
 
 
-def test_skill_invoked_emitter_populates_sdlc_trace_when_active_task_set(
-    db_home, tmp_path, monkeypatch
-):
-    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db_home / "state" / "studio.db"))
-    monkeypatch.setenv("DS_ACTIVE_TASK_PATH", str(db_home / "state" / "active_task.json"))
-    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "spool-root"))
-    from core.sdlc.active_task import set_active_task
-    from core.skills.invocation import record_skill_invocation
-
-    set_active_task(TASK_A)
-    record_skill_invocation(
-        specifier="ds-core:build",
-        target=None,
-        work_order_id=None,
-        project_id=None,
-        source_root=tmp_path,
-        dream_studio_home=db_home,
-    )
-
-    events = _events_of_type(tmp_path / "spool-root", "skill.invoked")
-    assert len(events) == 1
-    trace = events[0]["trace"]
-    assert trace["task_id"] == TASK_A
-    assert trace["work_order_id"] == WO_ID
-    assert trace["milestone_id"] == MILESTONE_ID
-    assert trace["attribution_status"] == "fully_attributed"
-
-
-def test_skill_invoked_emitter_emits_orphan_when_no_active_task(db_home, tmp_path, monkeypatch):
-    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db_home / "state" / "studio.db"))
-    monkeypatch.setenv("DS_ACTIVE_TASK_PATH", str(tmp_path / "no_active_task.json"))
-    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "spool-root"))
-    from core.skills.invocation import record_skill_invocation
-
-    record_skill_invocation(
-        specifier="ds-core:build",
-        target=None,
-        work_order_id=None,
-        project_id=None,
-        source_root=tmp_path,
-        dream_studio_home=db_home,
-    )
-
-    events = _events_of_type(tmp_path / "spool-root", "skill.invoked")
-    assert len(events) == 1
-    trace = events[0]["trace"]
-    assert trace["task_id"] is None
-    assert trace["work_order_id"] is None
-    assert trace["milestone_id"] is None
-    assert trace["attribution_status"] == "orphan"
-
-
 def test_task_completed_clears_active_task_if_completed_task_matches(
     db_home, tmp_path, monkeypatch
 ):
@@ -308,39 +256,6 @@ def test_task_completed_does_not_clear_active_task_if_different_task(
     assert task_file.exists()
     data = json.loads(task_file.read_text(encoding="utf-8"))
     assert data["task_id"] == TASK_A
-
-
-def test_integration_set_active_then_invoke_skill_has_full_trace(db_home, tmp_path, monkeypatch):
-    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db_home / "state" / "studio.db"))
-    monkeypatch.setenv("DS_ACTIVE_TASK_PATH", str(db_home / "state" / "active_task.json"))
-    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "spool-root"))
-    from core.sdlc.active_task import get_active_task, set_active_task
-    from core.skills.invocation import record_skill_invocation
-
-    ctx = set_active_task(TASK_B)
-    assert ctx.task_id == TASK_B
-
-    roundtrip = get_active_task()
-    assert roundtrip is not None
-    assert roundtrip.task_id == TASK_B
-
-    record_skill_invocation(
-        specifier="ds-quality:debug",
-        target=None,
-        work_order_id=None,
-        project_id=None,
-        source_root=tmp_path,
-        dream_studio_home=db_home,
-    )
-
-    events = _events_of_type(tmp_path / "spool-root", "skill.invoked")
-    assert len(events) == 1
-    trace = events[0]["trace"]
-    assert trace["task_id"] == TASK_B
-    assert trace["work_order_id"] == WO_ID
-    assert trace["project_id"] == PROJECT_ID
-    assert trace["milestone_id"] == MILESTONE_ID
-    assert trace["attribution_status"] == "fully_attributed"
 
 
 def test_integration_complete_active_task_removes_active_task_json(db_home, tmp_path, monkeypatch):

@@ -1,8 +1,8 @@
 """ds system command group — composed register()/dispatch() shell.
 
 Split from interfaces/cli/commands/system.py (WO-GF-CLI-split). Unions the
-command sets of the four content siblings (system_health, system_dashboard,
-system_analytics, system_lifecycle) and routes to their register_*/dispatch_*
+command sets of the three content siblings (system_health, system_analytics,
+system_lifecycle) and routes to their register_*/dispatch_*
 functions. The facade at interfaces/cli/commands/system.py re-exports
 ``register``/``dispatch``/``SYSTEM_COMMANDS`` from here.
 """
@@ -33,7 +33,7 @@ from interfaces.cli.commands.system_lifecycle import (
 # Parser registration
 # ---------------------------------------------------------------------------
 
-#: Commands handled by this module (union of the four group command sets).
+#: Commands handled by this module (union of the three group command sets).
 SYSTEM_COMMANDS = HEALTH_COMMANDS | ANALYTICS_COMMANDS | LIFECYCLE_COMMANDS
 
 

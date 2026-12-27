@@ -235,11 +235,6 @@ tokens into API-dollar costs. Cost is reportable only when visibility/source
 metadata says it is exact, provider-reported, explicitly estimated, or an
 operator-configured subscription allocation.
 
-Dashboard launch command changes are runtime-surface changes, not migration
-authority changes. `ds dashboard --serve`, `--open`, and `--check` must use the
-existing resolved SQLite path and must not create schema, run migrations,
-backfill records, or treat dashboard output as authority.
-
 Migration `116_task_acceptance_criteria.sql` is additive. It adds a nullable
 `acceptance_criteria TEXT` column to `business_tasks` with no default value.
 Existing task rows are unaffected. New tasks registered after migration 116 may
@@ -268,13 +263,6 @@ commit/PR/result refs, and security/readiness impact. It does not create a
 second telemetry system, infer model/provider precision, infer token or cost
 values, authorize adapter execution, or mutate live SQLite outside the normal
 approved migration boundary.
-
-Legacy install migration is a rehydration flow, not a schema-authority change.
-`ds migrate-legacy` applies the current repo-backed migrations to a fresh active
-database and then copies only compatible rows into current tables. It must not
-recreate old legacy tables as active authority, bulk-copy `canonical_events`,
-copy file-sprawl into active state, or run destructive migrations. Unknown or
-non-mappable legacy data remains in the backup/manual-review retention set.
 
 Migration `046_platform_hardening_authority.sql` is additive. It creates
 records for skill/workflow evaluations, policy decisions, connector ingestion
