@@ -244,3 +244,31 @@ fn the_command_line_analyses_source_files_and_maps_a_tree() {
         (Some(0), Some(2))
     );
 }
+
+#[test]
+fn the_command_line_builds_a_context_packet() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("m.py"),
+        "def a():\n    b()\n    c()\n\ndef b():\n    pass\n\ndef d():\n    a()\n",
+    )
+    .unwrap();
+    let packet = ok(&[
+        "context",
+        path(dir.path()),
+        "m.py",
+        "a",
+        "--max-callees",
+        "1",
+    ]);
+    assert_eq!(packet["target"]["qualname"], "a");
+    assert_eq!(packet["source"], "def a():\n    b()\n    c()");
+    assert_eq!(packet["callees"][0]["name"], "b");
+    assert_eq!(packet["callees"][0]["definitions"][0]["start_line"], 5);
+    assert_eq!(packet["callees_omitted"], 1);
+    assert_eq!(packet["callers"][0]["qualname"], "d");
+
+    let out = run(&["context", path(dir.path()), "m.py", "zzz"]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("m.py defines no function zzz"));
+}

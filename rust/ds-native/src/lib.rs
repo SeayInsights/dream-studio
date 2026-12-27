@@ -7,4 +7,5 @@
 
 pub mod ast;
 pub mod contain;
+pub mod context;
 pub mod repo_map;
