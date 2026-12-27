@@ -1,23 +1,10 @@
-"""R4 — automated security baseline: scheduled secret scan + single-source lint pin.
-
-The scheduled workflow (.github/workflows/security-baseline.yml) runs the native
-full-history secret scanner on a cron; the linter/format pin has exactly one source
-(runtime/config/release-gates/flake8-baseline.txt) read by BOTH pre-push and CI. See
-core/gates/secret_scan.py and docs/operations/lint-format-baseline-policy.md.
+"""The native secret scanner (core/gates/secret_scan.py): what it finds, what it waives, and
+that it fails closed when git cannot be read.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
-
-
 from core.gates.secret_scan import find_secrets
-
-REPO = Path(__file__).resolve().parents[2]
-WORKFLOW = REPO / ".github" / "workflows" / "security-baseline.yml"
-PRE_PUSH = REPO / "canonical" / "policies" / "pre-push.yaml"
-CI = REPO / ".github" / "workflows" / "ci.yml"
-BASELINE = REPO / "runtime" / "config" / "release-gates" / "flake8-baseline.txt"
 
 
 def test_secret_scanner_detects_high_confidence_credentials():
