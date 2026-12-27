@@ -14,7 +14,6 @@ from core.config.sqlite_bootstrap import (
 )
 from core.event_store.studio_db import _connect, _migrations_dir
 from core.release.repo_publication_readiness import PRIVATE_CONTENT_RULES
-from core.telemetry.read_models import global_telemetry_summary
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -330,36 +329,6 @@ def test_temp_version_38_db_repairs_dashboard_authority_objects(tmp_path) -> Non
         assert {"source_type", "finding_id", "tool", "created_at"}.issubset(security_view_columns)
     finally:
         conn.close()
-
-
-def test_studio_db_connect_and_read_models_use_injected_temp_db(tmp_path) -> None:
-    db_path = tmp_path / "injected" / "studio.db"
-    conn = _connect(db_path)
-    try:
-        conn.execute(
-            """
-            INSERT INTO execution_events (
-                event_id, event_type, event_name, project_id, outcome_status
-            ) VALUES (?, ?, ?, ?, ?)
-            """,
-            (
-                "event-temp-bootstrap-test",
-                "bootstrap.validation",
-                "Temp bootstrap validation",
-                "dream-studio",
-                "passed",
-            ),
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-    summary = global_telemetry_summary(db_path)
-    assert summary["entity_counts"]["events"] == 1
-    assert summary["entity_counts"]["projects"] == 1
-    assert summary["derived_view"] is True
-    assert summary["primary_authority"] is False
-    assert db_path.is_relative_to(tmp_path)
 
 
 def test_migration_baseline_exists_in_repo_and_runtime_state_is_gitignored() -> None:

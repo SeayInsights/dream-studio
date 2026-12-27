@@ -281,7 +281,6 @@ CONSTRAINT_TERMS = (
     "Do not add DB/event ledger integration",
     "Do not add schema migrations",
     "Do not expand Docker",
-    "Do not add dashboard projection integration",
     "Do not add TORII integration",
     "Do not add cloud/org/global sync",
     "Do not add enterprise integration",

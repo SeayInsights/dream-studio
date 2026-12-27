@@ -233,7 +233,7 @@ def _check_pack_work_order_types() -> dict[str, Any]:
     start, close, project state), so `ds doctor` is where an operator learns why: this reports
     the error the loader raised, naming the file and the pack, instead of letting the doctor
     crash. For a manifest that loads it lists the governance profile of every type a pack
-    declared (review standards, independent review at close, UI and dashboard gates), which is
+    declared (review standards, independent review at close, UI gates), which is
     the operator's chance to see what they are trusting.
     """
     from core.work_orders import type_manifest

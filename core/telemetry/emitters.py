@@ -1,12 +1,12 @@
 """Best-effort dual-write emitters for the execution telemetry spine — facade over the split modules.
 
 WO-AI-SPINE (migration 139, AD-5): decision_records, outcome_records, and
-dashboard_attention_items were dropped — their writers already dual-wrote
+attention_items were dropped — their writers already dual-wrote
 execution_events, so the per-type tables were pure duplication (0/2/0
-production rows). record_dashboard_attention() and the outcome_records INSERT
-helper were removed from execution_spine.py alongside them; readers now
-derive decision/outcome/attention state from execution_events filtered by
-event_type + outcome_status (see core/telemetry/read_models.py).
+production rows). The attention-item and outcome_records INSERT helpers
+were removed from execution_spine.py alongside them; readers derive
+decision/outcome/attention state from execution_events filtered by
+event_type + outcome_status.
 
 WO-GF-TELEMETRY-SPLIT: implementation moved to emitters_{shared,activity,
 validation,security,workflow,research_decision}.py; this module re-exports

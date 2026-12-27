@@ -71,9 +71,8 @@ observe_only_boundary:
     - "push"
     - "runtime implementation"
     - "CLI command implementation"
-    - "dashboard UI/API/runtime projection builder implementation"
     - "profile registry implementation"
-    - "DB/event/schema/Docker/dashboard/TORII/cloud/org/global/enterprise expansion"
+    - "DB/event/schema/Docker/TORII/cloud/org/global/enterprise expansion"
 evidence_requirements:
   before_review:
     - "target intake fields or missing-field list"
@@ -92,14 +91,12 @@ evidence_requirements:
     - "SecurityFindingRecord when findings exist"
     - "AcceptedRiskRecord only with file-backed operator decision"
     - "ReleaseGateSummary"
-    - "DashboardProjectionSnapshot inputs"
 output_artifacts:
   review_report: "<storage_root>/<work_order_id>/security/review_report.yaml"
   evidence_records: "<storage_root>/<work_order_id>/security/evidence/*.yaml"
   finding_records: "<storage_root>/<work_order_id>/security/findings/*.yaml"
   accepted_risk_records: "<storage_root>/<work_order_id>/security/accepted_risks/*.yaml"
   release_gate: "<storage_root>/<work_order_id>/security/release_gate.yaml"
-  dashboard_projection_inputs: "<storage_root>/<work_order_id>/dashboard/projection_inputs.yaml"
 release_gate_decision_policy:
   allowed_decisions:
     - "SECURITY_CLEAR"
@@ -112,30 +109,6 @@ release_gate_decision_policy:
   missing_evidence_default: "RUN_ADDITIONAL_SECURITY_REVIEW"
   unclear_authority_default: "HOLD"
   forbidden_action_default: "FAIL"
-dashboard_projection_readiness:
-  required_fields:
-    - "work_order_id"
-    - "phase_name"
-    - "approval_mode"
-    - "risk_level"
-    - "readiness"
-    - "verdict"
-    - "final_decision"
-    - "next_action"
-    - "report_ref"
-    - "handoff_ref"
-    - "blocking_risks"
-    - "security_review_report_ref"
-    - "release_gate_decision"
-    - "taxonomy_coverage"
-    - "scan_status_counts"
-    - "findings_by_severity"
-    - "findings_by_release_impact"
-    - "blocking_findings"
-    - "accepted_risks"
-    - "deferred_scans"
-    - "evidence_inventory_refs"
-    - "next_work_order_recommendation"
 next_work_order_recommendation:
   allowed_recommendations:
     - "target intake completion"
@@ -144,10 +117,8 @@ next_work_order_recommendation:
     - "remediation planning"
     - "risk acceptance decision"
     - "release planning with risks"
-    - "dashboard projection implementation planning"
   forbidden_recommendations:
     - "automatic scan execution"
     - "automatic remediation"
     - "automatic risk acceptance"
     - "automatic push"
-    - "dashboard authority"

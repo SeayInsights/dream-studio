@@ -11,7 +11,7 @@ Dream Studio should not broadly replace Markdown with HTML. HTML is a rendered p
 Artifact authority is determined by role, not by file extension alone.
 
 - Canonical source artifacts are the human- or machine-edited records that future Work Orders, contracts, reports, generators, validators, or projections must read as authority.
-- Generated or rendered projection artifacts are outputs derived from canonical source artifacts. They may be useful for display, review, export, or dashboards, but they must not replace the source artifacts unless a later contract explicitly promotes them.
+- Generated or rendered projection artifacts are outputs derived from canonical source artifacts. They may be useful for display, review, or export, but they must not replace the source artifacts unless a later contract explicitly promotes them.
 - A rendered projection can include enough metadata to trace back to its sources, but traceability metadata does not make the rendered artifact canonical.
 
 ## Authoritative Source Formats
@@ -36,13 +36,13 @@ Use these formats for derived artifacts unless a specific contract documents and
 
 | Format | Default role | Use when |
 | --- | --- | --- |
-| HTML | Rendered projection/export | A dashboard, report, preview, static page, or external review surface renders from Markdown, YAML, JSON, SQLite, or projection data. |
+| HTML | Rendered projection/export | A report, preview, static page, or external review surface renders from Markdown, YAML, JSON, SQLite, or projection data. |
 | PDF | Rendered export | A fixed-layout shareable document is needed for human consumption. |
 | SVG | Rendered visual output | A rendered diagram, icon, or visual asset is generated from source data or source design instructions. |
 | PNG | Rendered visual output | A screenshot, raster export, image preview, or generated bitmap is needed. |
 | Parquet | Deferred analytics export | Event or analytics volume justifies columnar storage. Until then, prefer JSONL/NDJSON, SQLite, CSV, or JSON depending on role. |
 
-HTML, PDF, SVG, and PNG are generated/rendered outputs by default. They must link or reference canonical sources when used for reports, dashboards, or exports.
+HTML, PDF, SVG, and PNG are generated/rendered outputs by default. They must link or reference canonical sources when used for reports or exports.
 
 ## Format Selection Rules
 
@@ -59,11 +59,11 @@ HTML, PDF, SVG, and PNG are generated/rendered outputs by default. They must lin
 - Use HTML only as a rendered display/export unless a contract explicitly documents why an HTML file is canonical.
 - Use PDF, SVG, and PNG as generated outputs unless a specific exception is documented and justified.
 
-## Generated Reports And Dashboards
+## Generated Reports
 
-Generated reports and dashboards may render HTML or other visual formats, but they must render from canonical Markdown, YAML, JSON, SQLite, or projection data.
+Generated reports may render HTML or other visual formats, but they must render from canonical Markdown, YAML, JSON, SQLite, or projection data.
 
-Dashboards and rendered reports must:
+Rendered reports must:
 
 - declare their source artifact refs;
 - preserve source IDs and version fields where available;
@@ -71,7 +71,7 @@ Dashboards and rendered reports must:
 - avoid direct target repo mutation or scan execution unless a later approved Work Order grants that authority;
 - avoid replacing Work Order reports, Handoff Packets, operator decisions, release gates, or Security Review artifacts as authority.
 
-Dashboards and rendered reports must not:
+Rendered reports must not:
 
 - treat HTML as canonical operational truth by default;
 - rewrite canonical artifacts through a display surface without an explicit mutation Work Order;
@@ -84,11 +84,11 @@ Dashboards and rendered reports must not:
 | --- | --- | --- | --- |
 | Handoff packets | Markdown, optionally Markdown with YAML frontmatter | HTML/PDF only as rendered copies | The Markdown packet is the ready-to-copy source. Rendered copies must not weaken constraints. |
 | Audit reports | Markdown, optionally Markdown with YAML frontmatter | HTML/PDF for review packets | The audit report remains source evidence unless a later contract moves the report into YAML/JSON. |
-| Security review reports | YAML for structured review reports; Markdown for narrative phase reports | HTML/PDF dashboard/report views | YAML review reports and release gates are authoritative for structured security state. |
-| Release gates | YAML | Dashboard cards, HTML/PDF summaries | YAML release-gate artifacts own the decision state until superseded by a later artifact. |
-| Paused-work artifacts | YAML | Handoff/report references and dashboard projections | `paused_work.yaml` is the pause/resume continuity source. Narrative prose is not enough. |
+| Security review reports | YAML for structured review reports; Markdown for narrative phase reports | HTML/PDF report views | YAML review reports and release gates are authoritative for structured security state. |
+| Release gates | YAML | HTML/PDF summaries | YAML release-gate artifacts own the decision state until superseded by a later artifact. |
+| Paused-work artifacts | YAML | Handoff/report references | `paused_work.yaml` is the pause/resume continuity source. Narrative prose is not enough. |
 | Event exports | JSONL/NDJSON; SQLite for local operational store | CSV/Parquet when justified | Replayability and source classification must be preserved. |
-| Projection outputs | JSON for strict projection records; YAML for operator-facing projection inputs | HTML dashboards, PDF summaries, CSV exports | Projections are read-only views over source artifacts unless a later import contract says otherwise. |
+| Projection outputs | JSON for strict projection records; YAML for operator-facing projection inputs | HTML reports, PDF summaries, CSV exports | Projections are read-only views over source artifacts unless a later import contract says otherwise. |
 | Adapter payloads | JSON plus JSON Schema/Pydantic validation | Logs or rendered diagnostics | Adapter payloads must remain strict machine contracts and must not become canonical runtime state by accident. |
 
 ## Decision Table
@@ -100,11 +100,11 @@ Dashboards and rendered reports must not:
 | Is this human-edited structured config or review state? | YAML | HTML, PDF, PNG |
 | Is this a strict machine exchange contract? | JSON with JSON Schema or Pydantic | Freeform Markdown parsing |
 | Is this an append-only replay/export stream? | JSONL/NDJSON | CSV if nested/replay semantics matter |
-| Is this local indexed operational state? | SQLite | Dashboard-only state |
+| Is this local indexed operational state? | SQLite | Render-only state |
 | Is this a diagram that should be reviewed in diffs? | Mermaid | Generated SVG as the only source |
 | Is this a simple flat export? | CSV | Parquet before volume justifies it |
 | Is this an analytics/event-volume export? | Parquet, after explicit approval | Premature Parquet for small data |
-| Is this a dashboard or shareable visual report? | HTML/PDF generated from canonical data | HTML/PDF as the only authority |
+| Is this a shareable visual report? | HTML/PDF generated from canonical data | HTML/PDF as the only authority |
 | Is this an image or screenshot? | SVG/PNG generated from source | Image file as decision authority without source refs |
 
 ## Canonical HTML Exceptions
@@ -117,7 +117,7 @@ An HTML artifact may be canonical only when a future Work Order documents all of
 - which system treats the HTML file as source;
 - which validation or diff strategy protects the HTML source;
 - how generated HTML copies are distinguished from canonical HTML source;
-- how dashboard/report consumers avoid confusing rendered HTML with authority.
+- how report consumers avoid confusing rendered HTML with authority.
 
 Without that documented exception, HTML is rendered output.
 

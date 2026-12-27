@@ -13,7 +13,7 @@ This document covers the authority contract.
 
 | Store | File | Authority | Consumes | Outputs | Never |
 |---|---|---|---|---|---|
-| **SQLite authority** | `~/.dream-studio/state/studio.db` | Execution + operational state: canonical events, all `business_*` entities, execution events, token records, hook/skill/validation/security telemetry, gate decisions, shared intelligence | Spool events (via ingestor), CLI mutations | Dashboard reads, source rows to DuckDB projections, gate verdicts | Write to DuckDB or files.db; emit canonical events from a read |
+| **SQLite authority** | `~/.dream-studio/state/studio.db` | Execution + operational state: canonical events, all `business_*` entities, execution events, token records, hook/skill/validation/security telemetry, gate decisions, shared intelligence | Spool events (via ingestor), CLI mutations | Source rows to DuckDB projections, gate verdicts | Write to DuckDB or files.db; emit canonical events from a read |
 | **DuckDB analytics** | `~/.dream-studio/state/aggregate_metrics.db` | **NEVER-AUTHORITY** — analytical rollups only | studio.db (read-only, via `core/analytics/aggregate_metrics.py`) | Rollup tables: `finding_rollups`, `rule_fire_rates`, `baseline_trends`; analytics API reads | Emit canonical events; make gate decisions; own business entity state; be opened with `sqlite3.connect()` |
 | **Files store** | `~/.dream-studio/state/files.db` | Artifact content: handoff docs, evidence bundles, release notes, rollback state, exports — versioned by `(project_id, name)` | Producer writes (CLI, skills, release commands) | Content blobs, version history | Emit canonical events; own business entity state; be the authority for any gate decision |
 
@@ -36,14 +36,12 @@ This document covers the authority contract.
 - CLI mutations (`ds work-order`, `ds project`, `ds task` commands)
 
 **What it outputs:**
-- Read-model rows for dashboard API routes (`/api/v1/`, `/api/v2/`, `/api/telemetry/`)
 - Source rows projected to DuckDB analytics store
 - Gate verdicts consumed by CI/pre-push gate checks
 
 **Invariants:**
 - Only `spool/ingestor.py` writes canonical events (rule 4)
 - DuckDB reads never trigger canonical event emission
-- Dashboard/API routes never bootstrap, migrate, or mutate studio.db
 - Schema changes require numbered migration files under `core/event_store/migrations/`
 
 ---

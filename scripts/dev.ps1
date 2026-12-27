@@ -34,13 +34,11 @@ function Write-Usage {
     Write-Host "  product-readiness    Run narrow product-readiness baseline guardrails"
     Write-Host "  runtime-check         Run runtime reliability pytest marker"
     Write-Host "  docker-runtime-check  Run the Docker clean-room validation harness"
-    Write-Host "  run-api              Run projections API with uvicorn"
-    Write-Host "  run-ui               Launch dashboard UI through the canonical CLI"
     Write-Host "  clean                Remove local Python/test cache artifacts"
     Write-Host ""
     Write-Host "Makefile parity targets:"
     Write-Host "  install-dev, security, setup, setup-check, ci-gate, docs,"
-    Write-Host "  validate-analysts, analytics, dashboard, dashboard-check,"
+    Write-Host "  validate-analysts, analytics,"
     Write-Host "  adapters, install-statusline"
     Write-Host ""
     Write-Host "Examples:"
@@ -48,7 +46,6 @@ function Write-Usage {
     Write-Host "  powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 verify-guarded"
     Write-Host "  powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 product-readiness"
     Write-Host "  powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 docker-runtime-check"
-    Write-Host "  powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 run-api -Port 8001"
 }
 
 function Resolve-Python {
@@ -212,22 +209,6 @@ switch ($Target) {
             "-e", "DREAM_STUDIO_HOME=/tmp/dream-studio-home",
             "dream-studio-runtime-check"
         )
-    }
-
-    "run-api" {
-        Invoke-Python @("-m", "uvicorn", "projections.api.main:app", "--host", $HostName, "--port", "$Port")
-    }
-
-    "run-ui" {
-        Invoke-Python @("interfaces/cli/ds_dashboard.py", "--host", $HostName, "--port", "$Port")
-    }
-
-    "dashboard" {
-        Invoke-Python @("interfaces/cli/ds_dashboard.py")
-    }
-
-    "dashboard-check" {
-        Invoke-Python @("interfaces/cli/ds_dashboard.py", "--check")
     }
 
     "setup" {

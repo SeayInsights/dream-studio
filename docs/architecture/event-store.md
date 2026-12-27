@@ -63,16 +63,6 @@ row to `execution_events`. The projection is idempotent — replaying the same e
 - `execution.completed`
 - `execution.failed`
 
-## Dashboard Status (TA5 — Restored)
-
-The dashboard's token-attribution data now comes directly from `canonical_events`.
-Fabricators `_build_skill_costs` and `_build_exec_time_ranges` were deleted in TA5.
-
-- `/api/metrics/tokens` — `attribution_coverage` field added; `by_skill` is `{}` (honest empty)
-  when no skill cost data exists in `token_usage_records`. Zero fabrication.
-- `/api/metrics/skills` — execution time ranges read from `canonical_events.skill.executed`
-  instead of legacy `skill_invocations`. Empty if no `skill.executed` events.
-
 ### Model Pricing Source
 
 Token cost calculations use `core/pricing/claude_models.py`.

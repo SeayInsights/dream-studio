@@ -129,4 +129,4 @@ you explicitly send.
 
 | Variable | Removed in | Reason |
 |---|---|---|
-| `SENTRY_DSN` | Phase 18.1.12 | Dream Studio does not phone home. Crashes surface to the local dashboard (18.8.10.1), never to external services. |
+| `SENTRY_DSN` | Phase 18.1.12 | Dream Studio does not phone home. Crashes are never sent to external services. |

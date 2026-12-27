@@ -16,9 +16,6 @@ process run, agent, skill, workflow, hook, tool, model/provider, token usage,
 security finding, file/line, decision, research evidence, validation, artifact,
 and outcome.
 
-The dashboard should support drilldown from global views to project, milestone,
-task, process run, and exact event/fact records.
-
 ## Core Spine
 
 The core tables are:
@@ -28,8 +25,7 @@ The core tables are:
 
 (`telemetry_module_registry` and `telemetry_entity_registry` were declared in
 the original spine but never carried live data; both were dropped 0-row in Wave 6
-/ migration 101. Module declarations are now served in-memory by
-`dashboard_module_declarations()`.)
+/ migration 101.)
 
 Each module fact table links back to project, milestone, task, process run, and
 event where applicable. This keeps the system modular without losing global
@@ -55,12 +51,11 @@ The first additive telemetry spine defines:
 - `artifact_records`
 - `outcome_records` (dropped migration 139, WO-AI-SPINE — pure duplication of execution_events dual-write)
 - `route_decision_records`
-- `dashboard_attention_items` (dropped migration 139, WO-AI-SPINE — pure duplication of execution_events dual-write)
 - `authority_projection_records`
 
-## Dashboard Modules
+## Analytics Modules
 
-Dashboard modules can be enabled independently:
+Analytics modules can be enabled independently:
 
 - security analytics
 - token analytics
@@ -74,7 +69,7 @@ Dashboard modules can be enabled independently:
 - route/milestone analytics
 
 Each module declares source tables, required core tables, optional tables,
-dashboard cards, drilldown paths, validation requirements, and empty-state
+drilldown paths, validation requirements, and empty-state
 behavior when disabled or empty.
 
 Token analytics report usage and operational value, not fake billing. Plan
@@ -83,12 +78,10 @@ observed tokens or run outcomes while showing cost as unknown. Token-metered or
 API-metered adapters may report exact/provider-reported cost only when the
 source metadata, export, or billing API evidence exists.
 
-Dashboard projections remain derived views and not primary truth.
-
 ## Docker Boundary
 
 Docker is a pluggable runtime and repeatability layer. It can isolate scanners,
-workers, adapters, dashboard/API profiles, and validation sandboxes when
+workers, adapters, and validation sandboxes when
 explicitly enabled. Dream Studio core must work without Docker, and Docker must
 not replace local-first SQLite authority.
 
@@ -99,13 +92,12 @@ Research/blocker routing classes:
 - `no_blocker_continue`
 - `local_evidence_resolved_continue`
 - `concrete_research_resolved_continue`
-- `concrete_research_requires_dashboard_approval`
 - `true_unknown_prompt_required`
 - `unsafe_hard_stop`
 - `team_or_department_decision_prompt_required`
 
 High-confidence, sufficient, low-risk research can be recorded and continued.
-Material-risk research can create dashboard approval items when safe work can
+Material-risk research can create approval items when safe work can
 pause or route around the issue. Low-confidence, conflicting, sensitive, or
 split-ownership blockers require prompt-required state.
 

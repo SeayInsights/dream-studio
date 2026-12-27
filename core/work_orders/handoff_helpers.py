@@ -186,8 +186,8 @@ def _transition_recommendation(
         return (
             f"Phase - Commit Planning; Next Work Order: {next_id}; "
             "Objective: Because the prior phase completed a bounded mutation and left scoped source changes uncommitted, "
-            "the next phase is commit preparation before dashboard/projection planning or other unrelated work; "
-            "Risk: medium; Approval: approval_required; Non-goals: dashboard/projection planning; "
+            "the next phase is commit preparation before projection planning or other unrelated work; "
+            "Risk: medium; Approval: approval_required; Non-goals: projection planning; "
             "Validation: focused tests, git diff --check, and staged diff checks."
         )
 
@@ -278,17 +278,15 @@ def _transition_recommendation(
     if (
         changed_files
         and not commit_performed
-        and any(
-            term in recommendation for term in ("dashboard", "projection", "unrelated planning")
-        )
+        and any(term in recommendation for term in ("projection", "unrelated planning"))
     ):
         next_id = _next_work_order_id_from_context(
             work_order, result_metadata, "wo-worktree-triage-or-commit-preparation"
         )
         return (
             f"Phase - Commit Planning; Next Work Order: {next_id}; "
-            "Objective: Because dirty source files remain before unrelated dashboard/projection planning, triage or commit the worktree first; "
-            "Risk: medium; Approval: approval_required; Non-goals: dashboard/projection implementation; Validation: git status and focused tests."
+            "Objective: Because dirty source files remain before unrelated projection planning, triage or commit the worktree first; "
+            "Risk: medium; Approval: approval_required; Non-goals: projection implementation; Validation: git status and focused tests."
         )
 
     return None

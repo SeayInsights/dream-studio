@@ -84,7 +84,7 @@ _AI_ENTRIES: tuple[RegistryEntry, ...] = (
     # WO-AGENT-TELEMETRY: subagent (Task tool) invocations. Emitted by
     # emitters/claude_code/emitter.py with trace.agent_id=subagent_type, routed to
     # ai_canonical_events (where the agent_id dimension lives) so the agent
-    # dashboard component finally has source data. Previously unregistered →
+    # component has source data. Previously unregistered →
     # noisy per-invocation dual-write warning on the hot path.
     RegistryEntry(
         "agent.execution.completed", _AI, "meaningful-unit", "Subagent invocation completed"
@@ -93,7 +93,7 @@ _AI_ENTRIES: tuple[RegistryEntry, ...] = (
     RegistryEntry("agent.execution.failed", _AI, "meaningful-unit", "Subagent invocation failed"),
     # WO-VALIDATION-CAPTURE: validation/eval check outcomes (SQL/TEST-CHECK)
     # emitted by core/work_orders/verify.py::run_executable_checks. Routed to
-    # ai_canonical_events so the validations dashboard component (WO-1 read repoint
+    # ai_canonical_events so the validations component (WO-1 read repoint
     # over events_fact validation.result_recorded) finally has a source. Distinct
     # from event.validation.failed (schema-rejected events — ingestion health).
     RegistryEntry(

@@ -88,38 +88,3 @@ def test_no_agent_event_for_non_task_tool(monkeypatch: pytest.MonkeyPatch) -> No
     envelopes = emitter.normalize_post_tool_use(payload)
     assert not any(e.event_type == "agent.execution.completed" for e in envelopes)
     assert any(e.event_type == "tool.execution.completed" for e in envelopes)
-
-
-def test_agent_component_reads_duckdb(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The agent dashboard component reads agent.execution.* from events_fact, and
-    never the SQLite spine (which never carried agent_id)."""
-    from core.analytics import duckdb_store
-
-    analytics_db = tmp_path / "aggregate_metrics.db"
-    monkeypatch.setattr(duckdb_store, "analytics_db_path", lambda: analytics_db)
-
-    conn = duckdb_store.connect_analytics(analytics_db, read_only=False)
-    try:
-        duckdb_store.ensure_analytics_schema(conn)
-        for i, agent in enumerate(("Explore", "Explore", "Plan")):
-            conn.execute(
-                "INSERT INTO events_fact (event_id, event_type, event_timestamp,"
-                " project_id, agent_id, status) VALUES (?, 'agent.execution.completed',"
-                " '2026-07-08T00:00:00Z', 'p1', ?, 'completed')",
-                [f"agent-{i}", agent],
-            )
-    finally:
-        conn.close()
-
-    from core.event_store.studio_db import _connect
-    from core.telemetry.read_models import component_usage_summary
-
-    db_path = tmp_path / "spine.db"
-    _connect(db_path).close()
-
-    summary = component_usage_summary(db_path=db_path)
-    agent_rows = summary["usage"]["agent"]["rows"]
-    by_id = {r["component_id"]: r for r in agent_rows}
-    assert set(by_id) == {"Explore", "Plan"}
-    assert by_id["Explore"]["invocation_count"] == 2
-    assert by_id["Plan"]["invocation_count"] == 1
