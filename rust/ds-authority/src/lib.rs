@@ -8,10 +8,13 @@
 //! `core.projections.work_order_projection.WorkOrderProjection` is proved by
 //! `tests/parity.rs`.
 
+pub mod client;
 pub mod common;
+pub mod design_brief;
 pub mod error;
 pub mod lifecycle;
 pub mod milestone;
+pub mod project;
 pub mod projection;
 pub mod task;
 
