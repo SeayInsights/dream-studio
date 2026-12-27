@@ -179,7 +179,7 @@ CREATE_AUTHORITY_ENV = "DREAM_STUDIO_CREATE_AUTHORITY"
 
 #: Authorities already seen to carry a schema in this process, by FILE STATE
 #: (st_dev, st_ino, st_size, st_mtime_ns), not by path: a long-running process (`ds mcp
-#: serve`) whose authority is replaced at the same path, or truncated and
+#: serve`, the dashboard) whose authority is replaced at the same path, or truncated and
 #: rewritten in place under the same inode, must check the file again. Any write changes
 #: the key, so a live authority is re-checked (one read-only query) after each change.
 _VERIFIED_AUTHORITIES: dict[str, tuple[int, int, int, int]] = {}
