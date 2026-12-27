@@ -16,7 +16,7 @@ test exists and can fail.
 | `ds-projections` | the projection engine: cursor-based dispatch of canonical events to the six projections `ds-authority` implements (in `sync_tick` order), the retry queue with exponential backoff, the dead letter, and full rebuild | `core/projections/framework*.py` | `ds-projections/tests/parity.rs` runs a 15-step plan of event inserts, engine cycles and rebuilds through the Python `ProjectionEngine` and the port on a fixed clock per step, and compares each step's results plus every engine and projection table; the six declarations (types, tables, retry policy) are compared too |
 | `ds-cli` | one clap command line over the crates above: `db`, `events`, `spool`, `projections` (it replaces the three hand-parsed binaries the crates used to carry) | `ds` CLI surface, in part | `ds-cli/tests/smoke.rs` migrates a database, spools three events, ingests, projects (including a retry), queries, submits an invalid event, rebuilds and checks an error exit, with no Python; CI runs it against the stripped release build too |
 | `ds-native` | contained execution: a command under a wall-clock limit and a memory limit, with its output captured and capped, and no process left alive when it ends. Windows uses a Job Object (the child starts suspended, joins the job, then resumes, so it cannot spawn first); Unix uses a session of its own, `RLIMIT_AS` and a group kill | none: new for the verified-run harness, whose `isolation.py` is clone-based | `ds-native/tests/contain.rs` runs real processes (the test binary re-executes itself as the child): exit code, kill at the limit, a grandchild killed with its parent, an orphan killed after a normal exit, output cap with a chatty child, memory limit (not macOS, whose kernel ignores `RLIMIT_AS`) |
-| `ds-analytics` | the DuckDB analytics store: its schema (rollup tables, `events_fact`, the read-model views, the pricing reference) and `derive_events_fact` from the SQLite dual canonical events | `core/analytics/duckdb_store.py` | `ds-analytics/tests/parity.rs` runs one scripted history (including a malformed trace, column-over-trace precedence, a late older event, a deleted event and a rebuild) through Python and the port and compares every fact row and every view as text after each derive; `analytics_ddl.json` is regenerated from Python and compared; the native-store header check is compared on five files |
+| `ds-analytics` | the DuckDB analytics store: its schema (rollup tables, `events_fact`, the read-model views, the pricing reference) `derive_events_fact` from the SQLite dual canonical events, and `run_aggregation` (the rollups from `studio.db`) | `core/analytics/duckdb_store.py`, `core/analytics/aggregate_metrics.py` | `ds-analytics/tests/parity.rs` runs one scripted history (including a malformed trace, column-over-trace precedence, a late older event, a deleted event and a rebuild) through Python and the port and compares every fact row and every view as text after each derive; `analytics_ddl.json` is regenerated from Python and compared; the native-store header check is compared on five files; `ds-analytics/tests/aggregate.rs` runs `run_aggregation` through both in five scenarios (a second run over changed data, an empty source, a missing source table, a constraint violation, an unreadable source) and compares the summary and every rollup table |
 
 ## Use
 
@@ -82,16 +82,17 @@ tested on the six built-in projections only, all of which read `business_canonic
 
 ## What `ds-analytics` does not do yet
 
-It ports the schema and `events_fact`. Not ported: the rollup writers (`finding_rollups`,
-`rule_fire_rates` and the other tables only have their DDL here), `core/analytics/aggregate_metrics.py`,
-`dispatch_to_duckdb` / `DuckDBExecutionEventProjection`, and the token attribution in
+It ports the schema, `events_fact` and `run_aggregation`. Not ported: `dispatch_to_duckdb` / `DuckDBExecutionEventProjection`, and the token attribution in
 `core/telemetry/token_attribution.py`. The derivation reads SQLite with `rusqlite` and stages the
 rows in DuckDB where Python attaches the file with the `sqlite` extension, so the port needs no
 extension download. A difference that follows: a bare number stored in a `trace` or `payload`
 column makes Python's derive raise `TypeMismatchException` (the column is declared text), and the
 port stages the number as text and goes on. The crate links DuckDB v2.0.1 (`duckdb` crate
 1.20001); the parity test runs whatever DuckDB `pip` installed, so the two engines have to agree on
-every function the DDL uses, and the test is what says they do.
+every function the DDL uses, and the test is what says they do. One message differs by engine
+version, which the aggregation test normalises: DuckDB 2.0 quotes a column called `day` in a
+constraint error, 1.5 does not. `run_aggregation` takes the clock and the `source_db` label as
+arguments where Python reads them from the environment.
 
 ## What `ds-native` does not do yet
 
@@ -104,6 +105,6 @@ child's pid has not been reused as another process group in that instant.
 
 ## Next
 
-In order: the DuckDB mirror and the token/cost aggregations, the session
+In order: the DuckDB mirror and the token attribution, the session
 harvester, then the rest of the CLI surface (`work-order`, `project`, the close gates) and the PyO3 bindings. Each gets its own crate (or module) and its own parity test
 before the Python module it replaces is removed.

@@ -19,6 +19,7 @@
     "adapter_id",
     "severity"
   ],
+  "findings_current_status_sql": "\n    SELECT\n        r.event_id AS finding_id,\n        r.project_id AS project_id,\n        r.work_order_id AS work_order_id,\n        r.severity AS severity,\n        r.title AS title,\n        r.file_path AS file_path,\n        r.line_number AS line_number,\n        r.scanner_type AS scanner_type,\n        CASE\n            WHEN ls.body IS NULL THEN 'open'\n            ELSE TRIM(\n                CASE WHEN INSTR(ls.body, ':') > 0\n                     THEN SUBSTR(ls.body, 1, INSTR(ls.body, ':') - 1)\n                     ELSE ls.body\n                END\n            )\n        END AS current_status,\n        ls.event_id AS last_status_event_id,\n        r.created_at AS created_at,\n        COALESCE(ls.created_at, r.created_at) AS updated_at\n    FROM (\n        SELECT * FROM security_events WHERE event_kind = 'finding.recorded'\n    ) r\n    LEFT JOIN (\n        SELECT parent_event_id, body, event_id, created_at,\n               ROW_NUMBER() OVER (\n                   PARTITION BY parent_event_id ORDER BY created_at DESC, event_id DESC\n               ) AS rn\n        FROM security_events\n        WHERE event_kind IN ('finding.status_changed', 'finding.resolved')\n    ) ls ON ls.parent_event_id = r.event_id AND ls.rn = 1\n",
   "pricing": {
     "claude-fable-5-1": {
       "input": 10.0,

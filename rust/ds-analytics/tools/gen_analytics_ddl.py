@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 from core.analytics import duckdb_store as store  # noqa: E402
+from core.findings.current_status import FINDINGS_CURRENT_STATUS_SQL  # noqa: E402
 from core.pricing.claude_models import CLAUDE_MODEL_PRICING  # noqa: E402
 
 
@@ -27,6 +28,7 @@ def render() -> str:
         "events_fact_ddl": store._EVENTS_FACT_DDL,
         "projection_views_ddl": store._PROJECTION_VIEWS_DDL,
         "fact_dims": store._FACT_DIMS,
+        "findings_current_status_sql": FINDINGS_CURRENT_STATUS_SQL,
         "pricing": {
             model: {k: p[k] for k in ("input", "output", "cache_write", "cache_read")}
             for model, p in CLAUDE_MODEL_PRICING.items()
