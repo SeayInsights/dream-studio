@@ -92,3 +92,49 @@ pub(crate) fn required_text<'a>(event: &'a Value, key: &'static str) -> Result<&
         .and_then(Value::as_str)
         .ok_or(AuthorityError::MissingField(key))
 }
+
+/// `event.get("payload") or {}`, which must be an object.
+pub(crate) fn payload_of(event: &Value) -> Result<serde_json::Map<String, Value>> {
+    match event.get("payload") {
+        Some(v) if truthy(v) => match v {
+            Value::Object(o) => Ok(o.clone()),
+            _ => Err(AuthorityError::Unbindable {
+                field: "payload".into(),
+                why: "a payload must be an object",
+            }),
+        },
+        _ => Ok(serde_json::Map::new()),
+    }
+}
+
+/// `event.get("trace") or {}`, which must be an object.
+pub(crate) fn trace_of(event: &Value) -> Result<serde_json::Map<String, Value>> {
+    match event.get("trace") {
+        Some(v) if truthy(v) => match v {
+            Value::Object(o) => Ok(o.clone()),
+            _ => Err(AuthorityError::Unbindable {
+                field: "trace".into(),
+                why: "a trace must be an object",
+            }),
+        },
+        _ => Ok(serde_json::Map::new()),
+    }
+}
+
+/// `a or b or c` over optional JSON members: the first truthy, else the last.
+pub(crate) fn py_or3(a: Option<&Value>, b: Option<&Value>, c: Option<&Value>) -> Value {
+    let rest = py_or(b, c);
+    py_or(a, Some(&rest))
+}
+
+/// `payload.get(key) or default`.
+pub(crate) fn or_default(
+    payload: &serde_json::Map<String, Value>,
+    key: &str,
+    default: Value,
+) -> Value {
+    match payload.get(key) {
+        Some(v) if truthy(v) => v.clone(),
+        _ => default,
+    }
+}
