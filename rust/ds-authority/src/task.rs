@@ -53,8 +53,7 @@ fn path_name(p: &str) -> String {
     let seps: &[char] = if cfg!(windows) { &['/', '\\'] } else { &['/'] };
     let last = p
         .split(seps)
-        .filter(|c| !c.is_empty() && *c != ".")
-        .next_back()
+        .rfind(|c| !c.is_empty() && *c != ".")
         .unwrap_or("");
     // A bare Windows drive such as `C:` has no name.
     if cfg!(windows) && last.len() == 2 && last.ends_with(':') {
