@@ -20,7 +20,7 @@
 │  CONTROL LAYER                                                               │
 │  Skills: canonical/skills/ (routed by ds-* skill pack names)                 │
 │  Workflows: canonical/workflows/ (YAML manifests, e.g. pre-push.yaml)        │
-│  Gates: core/gates/ (pre_push.py, skill_sync_source.py, migration_risk.py)  │
+│  Gates: core/gates/ (pre_push.py, migration_risk.py)                   │
 │  Work orders: core/work_orders/ (start.py, close.py, task management)       │
 └────────────────────────────────┬────────────────────────────────────────────┘
                                  │ reads and writes via
@@ -63,7 +63,6 @@
 | Module | Purpose |
 |--------|---------|
 | `core/gates/pre_push.py` | Pre-push gate runner; two-tier (blocking/advisory) |
-| `core/gates/skill_sync_source.py` | A4/A5 enforcement block regression check |
 | `core/gates/migration_risk.py` | SQL/migration change risk classifier |
 | `core/work_orders/start.py` | Work order start: loads context, sets boundary |
 | `core/work_orders/close.py` | Work order close: checks post-build gates |
@@ -110,9 +109,7 @@
    → Advisory gate `rule3-cli-business-state-writer` (`core/gates/dependency_rules.py rule3`) — warning tier
 4. **The ingestor is the sole writer to authority event tables.** No direct INSERT to `business_canonical_events` or `ai_canonical_events` from other code.
    → Enforced by pre-push gate `rule4-ingestor-sole-event-writer` (`core/gates/dependency_rules.py rule4`)
-5. **Skills route through function calls, not subprocess `py -m interfaces.cli.ds`.** The A4/A5 enforcement block is the canonical reference.
-   → Enforced by pre-push gate `skill-sync` (`core/gates/skill_sync_source.py`)
-6. **Constitutional manifests live in the repo, not in agent-writable SQLite.** `packs.yaml`, `eval-rubric.yml`, and `canonical/skills/` are constitutional data — any modification must survive the blocking pre-push gates and a human commit. The write-path separation is enforced by git, not by runtime checks alone. This is a design guarantee, not an accident of layout.
+5. **Constitutional manifests live in the repo, not in agent-writable SQLite.** `packs.yaml`, `eval-rubric.yml`, and `canonical/skills/` are constitutional data — any modification must survive the blocking pre-push gates and a human commit. The write-path separation is enforced by git, not by runtime checks alone. This is a design guarantee, not an accident of layout.
    → Enforced by git history and the pre-push gate suite; no runtime path writes to constitutional files
 
 ---

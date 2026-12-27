@@ -14,7 +14,7 @@ READ_ONLY_COMMANDS = [
 
 @pytest.fixture()
 def bootstrapped_db(tmp_path, monkeypatch):
-    """Rehearsal-install a fresh DB and register a test project.
+    """Create a fresh DB with `ds migrate init` and register a test project.
 
     Subprocesses spawned during the test inherit the monkeypatched env vars
     and therefore use this DB rather than the session-scoped empty tmp DB.
@@ -28,9 +28,10 @@ def bootstrapped_db(tmp_path, monkeypatch):
             sys.executable,
             "-m",
             "interfaces.cli.ds",
-            "rehearsal-install",
-            "--rehearsal-home",
+            "--home",
             str(rehearsal_home),
+            "migrate",
+            "init",
         ],
         capture_output=True,
         text=True,
@@ -40,7 +41,7 @@ def bootstrapped_db(tmp_path, monkeypatch):
     )
     if result.returncode != 0:
         pytest.fail(
-            f"rehearsal-install failed (exit {result.returncode}):\n"
+            f"migrate init failed (exit {result.returncode}):\n"
             f"stdout: {result.stdout}\nstderr: {result.stderr}"
         )
 

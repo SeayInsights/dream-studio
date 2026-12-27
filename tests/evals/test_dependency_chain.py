@@ -129,13 +129,6 @@ def test_chain_2_link_4_subagent_scoped_context_untested():
     pytest.fail("UNTESTED: subagent isolation mechanism does not exist")
 
 
-def test_chain_2_link_5_gate_artifact_template_exists():
-    """C2-L5: Work produced → gate artifact written. UNIT_TESTED."""
-    from core.skills.invocation import seed_gate_artifact_files
-
-    assert callable(seed_gate_artifact_files)
-
-
 def test_chain_2_link_6_gate_checker_unit_tested():
     """C2-L6: ds work-order close → gates checked. PROVEN."""
     from core.work_orders.close import close_work_order, run_gate_check

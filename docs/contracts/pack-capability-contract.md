@@ -11,8 +11,8 @@ capabilities below, or with no backend at all.
 
 It extends, and does not replace, the [adapter contract](adapter-contract.md)
 (optional providers degrade through a documented fallback, never a hidden required
-import), the [skill contract](skill-contract.md) (skills are portable primitives that
-own no canonical state), and the [MCP server contract](mcp-server-contract.md) (the
+import), the former skill contract (skills are portable primitives that
+own no canonical state; skills are no longer built into Dream Studio), and the [MCP server contract](mcp-server-contract.md) (the
 transport and the named-capability auth model reused here).
 
 ## Principles

@@ -113,9 +113,8 @@ def _analytics_ingest(
         raise RuntimeError(
             missing_authority_message(
                 paths.sqlite_path,
-                "Dream Studio SQLite authority is missing. Run rehearsal-install for a "
-                "rehearsal home, or install/bootstrap the real runtime through an approved "
-                "update plan.",
+                "Dream Studio SQLite authority is missing. Run `ds migrate init` to "
+                "create one in a new home.",
             )
         )
     from core.analytics_ingestion import ingest_analytics_payload

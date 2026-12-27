@@ -420,7 +420,7 @@ def missing_authority_message(db_path: str | Path, fresh: str) -> str:
     """What to tell the operator when a command needs an authority that is not there.
 
     In a home that has had an install the bootstrap advice the CLI used to give
-    ("Run rehearsal-install first") would re-create an empty authority over the lost one;
+    ("Run `ds migrate init` first") would re-create an empty authority over the lost one;
     there the message says to restore, and lists the backups actually present. *fresh*
     is the existing advice, kept for a home that never had an authority.
     """

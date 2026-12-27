@@ -1,4 +1,4 @@
-"""Validation status — SQLite + schema + module-profile readiness."""
+"""Validation status — SQLite and schema readiness."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 from core.config.sqlite_bootstrap import latest_migration_version, pending_migrations_info
-from core.module_profiles import validate_module_profiles
 
 
 def run_validation(
@@ -22,7 +21,6 @@ def run_validation(
         source_root=source_root,
         dream_studio_home=dream_studio_home,
     )
-    profile_errors = validate_module_profiles()
     db_exists = paths.sqlite_path.exists()
     schema_version: int | None = None
     authority_error: str | None = None
@@ -64,8 +62,7 @@ def run_validation(
         "latest_migration_version": latest_migration_version(),
         "pending_activation_count": len(pending),
         "pending_activation_migrations": [m["version"] for m in pending],
-        "module_profile_errors": profile_errors,
-        "ready": db_exists and not profile_errors and not authority_error,
+        "ready": db_exists and not authority_error,
         **({"authority_error": authority_error} if authority_error else {}),
         "doctor_runs_read_only": True,
     }

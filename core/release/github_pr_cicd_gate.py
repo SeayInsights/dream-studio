@@ -185,10 +185,9 @@ def build_dream_studio_cicd_profile(repo_path: str) -> CICDProfile:
             ".github/workflows/ci.yml",
             ".github/workflows/full-ci.yml",
             ".github/workflows/release-validation.yml",
-            ".github/workflows/validate-skills.yml",
         ),
         required_checks=("pr-smoke",),
-        optional_checks=("validate-skills", "full-ci", "release-validation"),
+        optional_checks=("full-ci", "release-validation"),
         manual_workflows=(".github/workflows/full-ci.yml",),
         release_workflows=(".github/workflows/release-validation.yml",),
         local_preflight_commands=(
