@@ -82,8 +82,7 @@ tested on the six built-in projections only, all of which read `business_canonic
 
 ## What `ds-analytics` does not do yet
 
-It ports the schema, `events_fact` and `run_aggregation`. Not ported: `dispatch_to_duckdb` / `DuckDBExecutionEventProjection`, and the token attribution in
-`core/telemetry/token_attribution.py`. The derivation reads SQLite with `rusqlite` and stages the
+It ports the schema, `events_fact` and `run_aggregation`. Not ported: `dispatch_to_duckdb` / `DuckDBExecutionEventProjection`. The Python token attribution module that once sat beside it was removed as dead code. The derivation reads SQLite with `rusqlite` and stages the
 rows in DuckDB where Python attaches the file with the `sqlite` extension, so the port needs no
 extension download. A difference that follows: a bare number stored in a `trace` or `payload`
 column makes Python's derive raise `TypeMismatchException` (the column is declared text), and the
