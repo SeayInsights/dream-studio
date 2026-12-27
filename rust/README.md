@@ -10,6 +10,7 @@ test exists and can fail.
 | Crate | Ports | Python reference | Parity test |
 |---|---|---|---|
 | `ds-store` | migration runner, schema inspection | `core/config/sqlite_bootstrap.py` | `ds-store/tests/parity.rs` builds one database with each runner from the shipped migrations and compares schema version and every `sqlite_master` row |
+| `ds-events` | dual-canonical event writer, correlation ids, routing registry, `canonical_events` reader | `spool/ingestor.py` (`_write_to_dual_canonical`), `core/correlation/composer.py`, `config/event_type_registry*.py`, `core/event_store/event_store.py` (`query_events`) | `ds-events/tests/parity.rs` writes the same envelopes with both into two databases and compares every row by column and storage class, then reads back through both; `routes.json` is regenerated from Python and compared |
 
 ## Use
 
@@ -31,8 +32,14 @@ the live-authority guards (released-version gate, pre-migration backup, refusing
 an authority where one was lost) and the partial-fixture error tolerance for databases that
 predate the 142 baseline. The crate's module documentation lists the exact differences.
 
+## What `ds-events` does not do yet
+
+It ports the dual-canonical writer and the `canonical_events` reader, not the validation gate
+in front of them (`EventStore.write_event` validates, logs the failure and emits
+`event.validation.failed`). `ds-events/README.md` lists the other deliberate differences.
+
 ## Next
 
-In order: the event store reader and writer (`core/event_store/`), then the projections
-(`core/projections/`, `projections/core/`), then the spool ingestor. Each gets its own crate
-and its own parity test before the Python module it replaces is removed.
+In order: the event validation gate (`core/validation/`) in front of `ds-events`, then the
+projections (`core/projections/`, `projections/core/`), then the spool ingestor. Each gets its
+own crate (or module) and its own parity test before the Python module it replaces is removed.
