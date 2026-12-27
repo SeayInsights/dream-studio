@@ -1,0 +1,114 @@
+{
+  "rollup_tables_ddl": "\n    CREATE TABLE IF NOT EXISTS finding_rollups (\n        project_id TEXT NOT NULL,\n        skill_id TEXT NOT NULL,\n        severity TEXT NOT NULL,\n        day TEXT NOT NULL,\n        finding_count INTEGER NOT NULL DEFAULT 0,\n        new_count INTEGER NOT NULL DEFAULT 0,\n        fixed_count INTEGER NOT NULL DEFAULT 0,\n        persisting_count INTEGER NOT NULL DEFAULT 0,\n        updated_at TEXT NOT NULL,\n        PRIMARY KEY (project_id, skill_id, severity, day)\n    );\n\n    CREATE TABLE IF NOT EXISTS rule_fire_rates (\n        rule_id TEXT NOT NULL,\n        skill_id TEXT NOT NULL,\n        language TEXT,\n        fire_count INTEGER NOT NULL DEFAULT 0,\n        scan_count INTEGER NOT NULL DEFAULT 0,\n        dismiss_count INTEGER NOT NULL DEFAULT 0,\n        fp_rate DOUBLE,\n        last_fired_at TEXT,\n        updated_at TEXT NOT NULL,\n        PRIMARY KEY (rule_id, skill_id)\n    );\n\n    CREATE TABLE IF NOT EXISTS baseline_trends (\n        project_id TEXT NOT NULL,\n        skill_id TEXT NOT NULL,\n        baseline_count INTEGER NOT NULL DEFAULT 0,\n        current_count INTEGER NOT NULL DEFAULT 0,\n        delta INTEGER NOT NULL DEFAULT 0,\n        trend_direction TEXT,\n        scan_count INTEGER NOT NULL DEFAULT 0,\n        last_scan_at TEXT,\n        updated_at TEXT NOT NULL,\n        PRIMARY KEY (project_id, skill_id)\n    );\n\n    CREATE TABLE IF NOT EXISTS guard_calibration (\n        rule_id TEXT NOT NULL PRIMARY KEY,\n        total_fires INTEGER NOT NULL DEFAULT 0,\n        dismiss_count INTEGER NOT NULL DEFAULT 0,\n        block_count INTEGER NOT NULL DEFAULT 0,\n        advisory_count INTEGER NOT NULL DEFAULT 0,\n        fp_rate DOUBLE,\n        calibration_status TEXT DEFAULT 'pending',\n        updated_at TEXT NOT NULL\n    );\n\n    CREATE TABLE IF NOT EXISTS pattern_catalog (\n        pattern_id TEXT NOT NULL PRIMARY KEY,\n        project_id TEXT,\n        skill_sequence TEXT NOT NULL,\n        occurrence_count INTEGER NOT NULL DEFAULT 0,\n        avg_findings_per_run DOUBLE,\n        last_seen_at TEXT,\n        updated_at TEXT NOT NULL\n    );\n\n    CREATE TABLE IF NOT EXISTS recommendation_outcomes (\n        rule_id TEXT NOT NULL,\n        project_id TEXT NOT NULL,\n        recommendation_type TEXT NOT NULL,\n        presented_count INTEGER NOT NULL DEFAULT 0,\n        acted_count INTEGER NOT NULL DEFAULT 0,\n        acceptance_rate DOUBLE,\n        updated_at TEXT NOT NULL,\n        PRIMARY KEY (rule_id, project_id, recommendation_type)\n    );\n\n    CREATE TABLE IF NOT EXISTS _aggregate_meta (\n        key TEXT NOT NULL PRIMARY KEY,\n        value TEXT NOT NULL\n    );\n",
+  "analytics_tables_ddl": "\n    CREATE TABLE IF NOT EXISTS duckdb_execution_events (\n        event_id TEXT NOT NULL PRIMARY KEY,\n        event_type TEXT NOT NULL,\n        event_name TEXT,\n        project_id TEXT,\n        milestone_id TEXT,\n        task_id TEXT,\n        session_id TEXT,\n        skill_id TEXT,\n        workflow_id TEXT,\n        agent_id TEXT,\n        hook_id TEXT,\n        tool_id TEXT,\n        model_id TEXT,\n        adapter_id TEXT,\n        outcome_status TEXT,\n        created_at TEXT NOT NULL\n    );\n",
+  "events_fact_ddl": "\n    CREATE TABLE IF NOT EXISTS events_fact (\n        event_id VARCHAR, source VARCHAR, event_type VARCHAR, event_timestamp VARCHAR,\n        correlation_id VARCHAR, project_id VARCHAR, milestone_id VARCHAR, work_order_id VARCHAR,\n        task_id VARCHAR, session_id VARCHAR, skill_id VARCHAR, workflow_id VARCHAR, agent_id VARCHAR,\n        hook_id VARCHAR, tool_id VARCHAR, model_id VARCHAR, adapter_id VARCHAR, severity VARCHAR,\n        input_tokens BIGINT, output_tokens BIGINT, duration_ms BIGINT, exit_code BIGINT,\n        status VARCHAR, outcome VARCHAR, payload JSON\n    );\n",
+  "projection_views_ddl": "\n    CREATE OR REPLACE VIEW token_usage_records AS\n    WITH tok AS (\n        SELECT\n            *,\n            COALESCE(model_id, json_extract_string(payload, '$.model')) AS payload_model,\n            TRY_CAST(json_extract_string(payload, '$.cache_creation_input_tokens') AS BIGINT)\n                AS payload_cache_write,\n            TRY_CAST(json_extract_string(payload, '$.cache_read_input_tokens') AS BIGINT)\n                AS payload_cache_read\n        FROM events_fact WHERE event_type LIKE 'token%'\n    )\n    SELECT\n        t.event_id AS token_usage_id, t.project_id, t.milestone_id, t.task_id,\n        NULL AS process_run_id,\n        t.agent_id, t.skill_id, t.workflow_id, t.hook_id,\n        t.payload_model AS model_id,\n        json_extract_string(t.payload, '$.provider') AS provider,\n        t.input_tokens, t.output_tokens, t.payload_cache_write AS cached_tokens,\n        COALESCE(t.input_tokens,0)+COALESCE(t.output_tokens,0) AS total_tokens,\n        CASE WHEN p.model IS NULL THEN NULL ELSE (\n            COALESCE(t.input_tokens,0) * p.input_per_m\n            + COALESCE(t.output_tokens,0) * p.output_per_m\n            + COALESCE(t.payload_cache_write,0) * p.cache_write_per_m\n            + COALESCE(t.payload_cache_read,0) * p.cache_read_per_m\n        ) / 1000000.0 END AS estimated_cost,\n        NULL AS purpose, t.event_timestamp AS created_at,\n        NULL AS source_refs_json, NULL AS evidence_refs_json, t.adapter_id, NULL AS billing_mode,\n        json_extract_string(t.payload, '$.cost_status') AS cost_status,\n        NULL AS token_visibility, NULL AS cost_visibility, NULL AS usage_source,\n        NULL AS cost_source,\n        NULL AS accounting_confidence, t.payload_cache_read AS cache_read_tokens\n    FROM tok t\n    LEFT JOIN token_model_pricing p\n        ON p.model = regexp_replace(lower(trim(t.payload_model)), '-\\d{8}$', '');\n    CREATE OR REPLACE VIEW hook_executions AS SELECT\n        event_id AS hook_exec_id, NULL::BIGINT AS activity_id,\n        json_extract_string(payload,'$.hook_name') AS hook_name,\n        json_extract_string(payload,'$.hook_type') AS hook_type,\n        json_extract_string(payload,'$.trigger_context') AS trigger_context,\n        json_extract_string(payload,'$.started_at') AS started_at,\n        json_extract_string(payload,'$.completed_at') AS completed_at,\n        duration_ms, exit_code, status, json_extract_string(payload,'$.output') AS output,\n        json_extract_string(payload,'$.error_message') AS error_message,\n        TRY_CAST(json_extract_string(payload,'$.cpu_time_ms') AS BIGINT) AS cpu_time_ms,\n        TRY_CAST(json_extract_string(payload,'$.memory_mb') AS DOUBLE) AS memory_mb\n    FROM events_fact WHERE event_type='system.hook.execution.logged';\n    CREATE OR REPLACE VIEW validation_failures AS SELECT\n        event_id AS failure_id, event_id,\n        event_type AS vf_event_type,\n        event_type,\n        json_extract_string(payload,'$.errors') AS errors,\n        json_extract_string(payload,'$.invalid_event_type') AS attempted_event,\n        event_timestamp AS attempted_at\n    FROM events_fact WHERE event_type='event.validation.failed';\n    CREATE OR REPLACE VIEW raw_sessions AS\n    WITH recorded AS (\n        SELECT\n            json_extract_string(payload,'$.session_id') AS session_id,\n            json_extract_string(payload,'$.project_id') AS project_id,\n            json_extract_string(payload,'$.topic') AS topic,\n            json_extract_string(payload,'$.pipeline_phase') AS pipeline_phase,\n            event_timestamp AS started_at,\n            input_tokens, output_tokens, outcome,\n            ROW_NUMBER() OVER (\n                PARTITION BY json_extract_string(payload,'$.session_id')\n                ORDER BY event_timestamp\n            ) AS rn\n        FROM events_fact WHERE event_type='system.session.recorded'\n    ),\n    closed AS (\n        SELECT\n            json_extract_string(payload,'$.session_id') AS session_id,\n            event_timestamp AS ended_at,\n            TRY_CAST(json_extract_string(payload,'$.duration_s') AS DOUBLE) AS duration_s,\n            TRY_CAST(json_extract_string(payload,'$.tasks_completed') AS BIGINT) AS tasks_completed,\n            json_extract_string(payload,'$.outcome') AS outcome,\n            ROW_NUMBER() OVER (\n                PARTITION BY json_extract_string(payload,'$.session_id')\n                ORDER BY event_timestamp DESC\n            ) AS rn\n        FROM events_fact WHERE event_type='system.session.closed'\n    )\n    SELECT\n        r.session_id, r.project_id, r.topic,\n        r.started_at, c.ended_at, c.duration_s,\n        r.input_tokens, r.output_tokens,\n        c.tasks_completed, r.pipeline_phase,\n        NULL::BIGINT AS handoff_consumed,\n        COALESCE(c.outcome, r.outcome) AS outcome\n    FROM recorded r\n    LEFT JOIN closed c ON c.session_id = r.session_id AND c.rn = 1\n    WHERE r.rn = 1;\n",
+  "fact_dims": [
+    "correlation_id",
+    "project_id",
+    "milestone_id",
+    "work_order_id",
+    "task_id",
+    "session_id",
+    "skill_id",
+    "workflow_id",
+    "agent_id",
+    "hook_id",
+    "tool_id",
+    "model_id",
+    "adapter_id",
+    "severity"
+  ],
+  "pricing": {
+    "claude-fable-5-1": {
+      "input": 10.0,
+      "output": 50.0,
+      "cache_write": 12.5,
+      "cache_read": 0.25
+    },
+    "claude-fable-5": {
+      "input": 10.0,
+      "output": 50.0,
+      "cache_write": 12.5,
+      "cache_read": 1.0
+    },
+    "claude-opus-5": {
+      "input": 5.0,
+      "output": 25.0,
+      "cache_write": 6.25,
+      "cache_read": 0.5
+    },
+    "claude-sonnet-5": {
+      "input": 2.0,
+      "output": 10.0,
+      "cache_write": 2.5,
+      "cache_read": 0.2
+    },
+    "claude-opus-4-8": {
+      "input": 5.0,
+      "output": 25.0,
+      "cache_write": 6.25,
+      "cache_read": 0.5
+    },
+    "claude-opus-4-7": {
+      "input": 5.0,
+      "output": 25.0,
+      "cache_write": 6.25,
+      "cache_read": 0.5
+    },
+    "claude-opus-4-6": {
+      "input": 5.0,
+      "output": 25.0,
+      "cache_write": 6.25,
+      "cache_read": 0.5
+    },
+    "claude-opus-4-5": {
+      "input": 5.0,
+      "output": 25.0,
+      "cache_write": 6.25,
+      "cache_read": 0.5
+    },
+    "claude-opus-4-1": {
+      "input": 15.0,
+      "output": 75.0,
+      "cache_write": 18.75,
+      "cache_read": 1.5
+    },
+    "claude-opus-4": {
+      "input": 15.0,
+      "output": 75.0,
+      "cache_write": 18.75,
+      "cache_read": 1.5
+    },
+    "claude-sonnet-4-6": {
+      "input": 3.0,
+      "output": 15.0,
+      "cache_write": 3.75,
+      "cache_read": 0.3
+    },
+    "claude-sonnet-4-5": {
+      "input": 3.0,
+      "output": 15.0,
+      "cache_write": 3.75,
+      "cache_read": 0.3
+    },
+    "claude-sonnet-4": {
+      "input": 3.0,
+      "output": 15.0,
+      "cache_write": 3.75,
+      "cache_read": 0.3
+    },
+    "claude-haiku-4-5": {
+      "input": 1.0,
+      "output": 5.0,
+      "cache_write": 1.25,
+      "cache_read": 0.1
+    },
+    "claude-haiku-3-5": {
+      "input": 0.8,
+      "output": 4.0,
+      "cache_write": 1.0,
+      "cache_read": 0.08
+    }
+  }
+}
