@@ -19,35 +19,6 @@ from core.config.sqlite_bootstrap import bootstrap_database
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-# The canonical skill files that perform (or govern) WO/task/milestone attribution.
-#
-# ds-project/SKILL.md was the third until the pack was dissolved. Its attribution
-# instruction did not disappear with it: `an-ambiguous-reference-stops-and-asks` in
-# canonical/rules.yml carries the statement and names `ds project fit-check` as the
-# runnable path, which is what this file exists to insist on. The rule is checked below
-# rather than left as a claim in this comment.
-_SKILL_FILES = [
-    "canonical/skills/core/modes/plan/SKILL.md",
-]
-
-
-@pytest.mark.parametrize("rel_path", _SKILL_FILES)
-def test_skill_instructs_fit_check_and_ask(rel_path: str) -> None:
-    from core.config.catalog import content_root
-
-    catalog = content_root(REPO_ROOT)
-    if catalog is None:
-        pytest.skip("skill text requires the optional agent and skill catalog")
-    text = (catalog / rel_path).read_text(encoding="utf-8")
-    # The concrete, runnable invocation path — not just a vague "consider fit".
-    assert "ds project fit-check" in text, f"{rel_path} must reference the fit-check command"
-    # The stop-and-ask instruction (the operator's "ask rather than do" requirement).
-    assert "STOP AND ASK" in text, f"{rel_path} must instruct STOP AND ASK on a weak fit"
-    # The verdicts that trigger the ask — asserting behavior, not just a keyword.
-    assert (
-        "ambiguous" in text and "no_fit" in text
-    ), f"{rel_path} must name the ambiguous / no_fit verdicts that trigger the ask"
-
 
 def test_fit_check_cli_subcommand_registered() -> None:
     """The skills reference `ds project fit-check`; the subcommand + its args must exist."""

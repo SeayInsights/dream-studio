@@ -176,15 +176,6 @@ ds project next <project_id>
 ds work-order start <work_order_id>
 ```
 
-### Uninstall
-
-Preview exactly what will be removed, then remove it:
-
-```powershell
-ds uninstall-check   # inventory the install targets (~/.claude entries, ~/.dream-studio, launcher) — deletes nothing
-ds uninstall         # remove them
-```
-
 If you previously installed the retired Dream Studio plugin, also remove it in Claude Code with
 `/plugin uninstall dream-studio@dream-studio`.
 

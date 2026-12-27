@@ -147,11 +147,23 @@ def test_the_migration_is_idempotent_and_its_rollback_drops_only_its_indexes(tmp
     def tables() -> set[str]:
         return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
-    assert created <= indexes()
+    # Migration 163 dropped tables this migration indexed; an index may be absent only
+    # because its table is gone, and only the indexes on surviving tables are replayed.
+    on_table = dict(re.findall(r"^CREATE INDEX IF NOT EXISTS (\w+) ON (\w+)\(", forward, re.M))
+    surviving = {name for name in created if name in indexes()}
+    assert surviving
+    assert all(on_table[name] not in tables() for name in created - surviving)
     before = (indexes(), tables())
-    conn.executescript(forward)  # again
+    conn.executescript(
+        "\n".join(
+            line
+            for line in forward.splitlines()
+            if line.startswith("CREATE INDEX IF NOT EXISTS ")
+            and on_table[line.split()[5]] in tables()
+        )
+    )  # again
     assert (indexes(), tables()) == before
     conn.executescript(rollback)
-    assert indexes() == before[0] - created
+    assert indexes() == before[0] - surviving
     assert tables() == before[1]
     conn.close()

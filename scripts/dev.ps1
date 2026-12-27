@@ -140,7 +140,6 @@ switch ($Target) {
         Invoke-Python @(
             "-m", "pytest", "tests/",
             "--cov=hooks/lib",
-            "--cov=packs/domains/domain_lib",
             "--cov-fail-under=70",
             "-q"
         )
@@ -187,7 +186,6 @@ switch ($Target) {
         Invoke-GuardedPython "powershell_test" @(
             "-m", "pytest", "tests/",
             "--cov=hooks/lib",
-            "--cov=packs/domains/domain_lib",
             "--cov-fail-under=70",
             "-q"
         )

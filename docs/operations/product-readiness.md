@@ -96,14 +96,6 @@ The expert workflow catalog can inform readiness
 and dashboard attention, but it is read-only: it does not execute skills,
 mutate SQLite, or create a parallel skill authority.
 
-Contract Atlas lifecycle freshness is also part of release/publication
-readiness evidence. `ds contract-atlas-refresh` and
-`/api/shared-intelligence/contract-atlas/freshness` can prove that private
-atlas refresh, public sanitized export refresh, maturity ledger status,
-docs/PRD/README impact detection, dashboard/API freshness, and leakage checks
-ran without mutating SQLite. A failed lifecycle manifest blocks release closure
-until the impacted docs, contracts, exports, or leakage findings are resolved.
-
 GitHub CI evidence is intentionally lightweight by default. The required remote
 check is PR smoke; full CI and release validation are operator-triggered remote
 confidence layers. Product readiness should prefer the local hash-guarded
