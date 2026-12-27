@@ -106,10 +106,7 @@ def _version_check() -> str | None:
         if installed_version_file is None:
             installed_version_file = _db_derived or _home_derived
         if installed_version_file is None or not installed_version_file.exists():
-            return (
-                "DREAM STUDIO: Install not verified. "
-                "Run: ds integrate install claude_code --execute"
-            )
+            return "DREAM STUDIO: Install not verified. " "Run: ds self-install"
         from core.config.paths import installed_version as _installed_version
 
         # "<version> <sha>" from `ds self-install`, or a bare version from older installs.
