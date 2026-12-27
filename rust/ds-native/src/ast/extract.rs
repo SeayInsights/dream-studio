@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use tree_sitter::{Node, Parser};
 
+use super::calls::calls_in;
 use super::lang::Lang;
 use super::tree::{children, named_children, Builder, Mode, Unit, N};
 use super::AstError;
@@ -31,6 +32,8 @@ pub struct Function {
     pub nodes: usize,
     /// Runs of three node kinds (breadth first) of the normalised tree, with their counts.
     pub grams: BTreeMap<String, u32>,
+    /// The names it calls (the last segment of each callee), sorted, without repeats.
+    pub calls: Vec<String>,
 }
 
 impl Function {
@@ -461,6 +464,7 @@ fn describe(lang: Lang, src: &[u8], path: &str, unit: &Unit<'_>) -> Result<Funct
         fingerprint: norm.digest(),
         nodes: kinds.len(),
         grams,
+        calls: calls_in(lang, unit.outer, src),
     })
 }
 

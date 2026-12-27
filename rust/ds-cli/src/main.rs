@@ -7,6 +7,7 @@
 //! ds-rs projections list|run|rebuild --db FILE
 //! ds-rs ast functions FILE | ast diff BEFORE AFTER
 //! ds-rs repo-map ROOT [--cache FILE]
+//! ds-rs context ROOT FILE SYMBOL [--cache FILE] [--max-source-lines N] ...
 //! ```
 //!
 //! Every command prints one JSON document on stdout; an error goes to stderr with exit code 1.
@@ -49,6 +50,24 @@ enum Command {
         /// Keep per-file results here and analyse only the files that changed since.
         #[arg(long)]
         cache: Option<PathBuf>,
+    },
+    /// What to read about one function: its source, what it calls, what calls it.
+    Context {
+        root: PathBuf,
+        /// The file, relative to the root.
+        file: String,
+        /// The function's qualified name, such as `Class.method`.
+        symbol: String,
+        #[arg(long)]
+        cache: Option<PathBuf>,
+        #[arg(long, default_value_t = 120)]
+        max_source_lines: usize,
+        #[arg(long, default_value_t = 10)]
+        max_callers: usize,
+        #[arg(long, default_value_t = 20)]
+        max_callees: usize,
+        #[arg(long, default_value_t = 3)]
+        max_definitions: usize,
     },
 }
 
@@ -431,6 +450,29 @@ fn main() -> ExitCode {
         Command::Spool(c) => spool(c),
         Command::Projections(c) => projections(c),
         Command::Ast(c) => ast(c),
+        Command::Context {
+            root,
+            file,
+            symbol,
+            cache,
+            max_source_lines,
+            max_callers,
+            max_callees,
+            max_definitions,
+        } => ds_native::context::context_packet(
+            &root,
+            &file,
+            &symbol,
+            ds_native::context::Limits {
+                max_source_lines,
+                max_callers,
+                max_callees,
+                max_definitions,
+            },
+            cache.as_deref(),
+        )
+        .map(|p| p.to_value())
+        .map_err(|e| e.to_string()),
         Command::RepoMap { root, cache } => ds_native::repo_map::repo_map(&root, cache.as_deref())
             .map(|m| m.to_value())
             .map_err(|e| format!("{}: {e}", root.display())),

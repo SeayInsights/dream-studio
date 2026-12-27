@@ -13,13 +13,14 @@
 //! error is refused ([`AstError::Syntax`]) rather than analysed partly.
 
 mod bind;
+mod calls;
 mod diff;
 mod extract;
 mod lang;
 mod tree;
 
 pub use diff::{diff_functions, ChangeSet, Changed, Rename};
-pub use extract::{extract_functions, similarity, Function};
+pub use extract::{extract_functions, similarity, Function, OCCURRENCE};
 pub use lang::Lang;
 
 /// The nesting depth past which a file is refused, as Python refuses one that overflows its

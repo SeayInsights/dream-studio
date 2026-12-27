@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 
 use crate::ast::{extract_functions, Lang};
 
-const CACHE_VERSION: u64 = 1;
+const CACHE_VERSION: u64 = 2;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FnEntry {
@@ -23,6 +23,8 @@ pub struct FnEntry {
     pub start_line: usize,
     pub end_line: usize,
     pub params: Vec<String>,
+    /// Names it calls (the last segment of each callee), sorted, without repeats.
+    pub calls: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,7 +64,7 @@ fn to_json(e: &FileEntry) -> Value {
         "error": e.error,
         "functions": e.functions.iter().map(|f| json!({
             "qualname": f.qualname, "start_line": f.start_line,
-            "end_line": f.end_line, "params": f.params,
+            "end_line": f.end_line, "params": f.params, "calls": f.calls,
         })).collect::<Vec<_>>(),
     })
 }
@@ -82,6 +84,13 @@ impl RepoMap {
     }
 }
 
+fn strings(v: &Value) -> Option<Vec<String>> {
+    v.as_array()?
+        .iter()
+        .map(|p| p.as_str().map(String::from))
+        .collect()
+}
+
 fn from_json(path: &str, v: &Value) -> Option<FileEntry> {
     let functions = v["functions"]
         .as_array()?
@@ -91,11 +100,8 @@ fn from_json(path: &str, v: &Value) -> Option<FileEntry> {
                 qualname: f["qualname"].as_str()?.to_string(),
                 start_line: f["start_line"].as_u64()? as usize,
                 end_line: f["end_line"].as_u64()? as usize,
-                params: f["params"]
-                    .as_array()?
-                    .iter()
-                    .map(|p| p.as_str().map(String::from))
-                    .collect::<Option<_>>()?,
+                params: strings(&f["params"])?,
+                calls: strings(&f["calls"])?,
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -132,6 +138,7 @@ fn analyse(lang: Lang, path: &str, abs: &Path) -> FileEntry {
                     start_line: f.start_line,
                     end_line: f.end_line,
                     params: f.params,
+                    calls: f.calls,
                 })
                 .collect(),
             error: None,

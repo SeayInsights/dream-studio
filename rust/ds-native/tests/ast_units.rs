@@ -587,3 +587,47 @@ fn a_destructured_property_name_is_not_a_local() {
         first(Lang::JavaScript, "function f({p}) { return p; }").fingerprint
     );
 }
+
+// ---- the names a function calls -----------------------------------------------------------------
+
+fn calls(lang: Lang, src: &str) -> Vec<String> {
+    first(lang, src).calls
+}
+
+#[test]
+fn python_calls_are_the_last_segment_of_each_callee() {
+    let src = "@deco(1)\ndef f(x):\n    a.b.c(x)\n    plain(1)\n    plain(2)\n    (lambda: 0)()\n    xs[0]()\n    return Klass(x).method()\n";
+    // The two calls through a subscript and a lambda have no name; `deco` is called at definition.
+    assert_eq!(
+        calls(Lang::Python, src),
+        ["Klass", "c", "deco", "method", "plain"]
+    );
+    assert_eq!(
+        calls(Lang::Python, "def f():\n    return 1\n"),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_function_nested_in_another_contributes_its_calls_to_the_outer_one() {
+    let src = "def outer():\n    def inner():\n        deep()\n    inner()\n";
+    assert_eq!(calls(Lang::Python, src), ["deep", "inner"]);
+}
+
+#[test]
+fn javascript_and_typescript_calls() {
+    let js = "function f(o) { o.a.b(1); g(); new Thing(); (0, h)(); o[k](); }\n";
+    assert_eq!(calls(Lang::JavaScript, js), ["Thing", "b", "g"]);
+    let ts = "function f<T>(o: T) { return o.run<number>(1) + helper(); }\n";
+    assert_eq!(calls(Lang::TypeScript, ts), ["helper", "run"]);
+    let tsx = "function F() { return <div onClick={() => go()}>{render()}</div>; }\n";
+    assert_eq!(calls(Lang::Tsx, tsx), ["go", "render"]);
+}
+
+#[test]
+fn rust_calls_include_paths_methods_and_generic_calls_but_not_macros() {
+    let src =
+        "fn f() { a::b::c(); x.y.z(); plain(); parse::<u8>(); println!(\"{}\", skipped()); }\n";
+    // A macro's arguments are tokens, not call expressions, so `skipped` is not seen.
+    assert_eq!(calls(Lang::Rust, src), ["c", "parse", "plain", "z"]);
+}
