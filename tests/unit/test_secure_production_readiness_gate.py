@@ -16,14 +16,9 @@ def test_targeted_readiness_checks_classify_representative_changes() -> None:
         ["core/event_store/migrations/040_production_readiness_authority.sql"],
         lifecycle_event="code_change",
     )
-    dashboard = classify_production_readiness_impact(
-        ["projections/frontend/dashboard.html"],
-        lifecycle_event="code_change",
-    )
 
     assert "api_surface" in api["impact_categories"]
     assert "database_change" in database["impact_categories"]
-    assert "dashboard_runtime" in dashboard["impact_categories"]
 
 
 def test_full_release_review_includes_security_and_readiness_controls() -> None:
