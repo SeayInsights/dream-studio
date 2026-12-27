@@ -120,7 +120,6 @@ OVERLAP_DECISIONS: tuple[dict[str, Any], ...] = (
         "validation_requirement": "47-control catalog and lifecycle gate tests must pass.",
         "rollback_supersession_plan": "Keep security lifecycle gate data-only; revert mapping without deleting skill metadata.",
         "dashboard_project_health_impact": "Security findings and manual review controls affect health/readiness.",
-        "contract_atlas_impact": "Security lifecycle gate remains an atlas section.",
     },
     {
         "existing_skill_control_name": "skills/quality:modes/secure",
@@ -131,7 +130,6 @@ OVERLAP_DECISIONS: tuple[dict[str, Any], ...] = (
         "validation_requirement": "No duplicate security skill family is introduced.",
         "rollback_supersession_plan": "No supersession; mapping can be removed from production readiness catalog.",
         "dashboard_project_health_impact": "Used as evidence for security review owner mapping.",
-        "contract_atlas_impact": "Listed as an existing capability, not a new authority.",
     },
     {
         "existing_skill_control_name": "skills/quality:modes/harden",
@@ -142,7 +140,6 @@ OVERLAP_DECISIONS: tuple[dict[str, Any], ...] = (
         "validation_requirement": "Production readiness targeted checks include code/architecture changes.",
         "rollback_supersession_plan": "Retain original harden mode and remove only the readiness mapping.",
         "dashboard_project_health_impact": "Architecture/code blockers can reduce readiness confidence.",
-        "contract_atlas_impact": "Production readiness workflow maps existing quality capability.",
     },
     {
         "existing_skill_control_name": "skills/quality:modes/structure-audit",
@@ -153,7 +150,6 @@ OVERLAP_DECISIONS: tuple[dict[str, Any], ...] = (
         "validation_requirement": "Architecture controls expose evidence requirements and manual review states.",
         "rollback_supersession_plan": "Mapping can be reverted without changing structure-audit behavior.",
         "dashboard_project_health_impact": "Boundary violations become readiness blockers only with evidence.",
-        "contract_atlas_impact": "Adds control-family mapping to Contract Atlas maturity.",
     },
     {
         "existing_skill_control_name": "interfaces/cli/ci_gate.py",
@@ -164,7 +160,6 @@ OVERLAP_DECISIONS: tuple[dict[str, Any], ...] = (
         "validation_requirement": "Guarded release gate must pass with live SQLite unchanged.",
         "rollback_supersession_plan": "Revert release-readiness integration while keeping CI gate intact.",
         "dashboard_project_health_impact": "Release blockers affect readiness, not synthetic health.",
-        "contract_atlas_impact": "Release gate remains a release-blocking domain.",
     },
     {
         "existing_skill_control_name": "projections/api/routes/project_intelligence.py",
@@ -175,7 +170,6 @@ OVERLAP_DECISIONS: tuple[dict[str, Any], ...] = (
         "validation_requirement": "Project detail view must separate health and readiness.",
         "rollback_supersession_plan": "Remove readiness detail wiring without changing existing health route.",
         "dashboard_project_health_impact": "Health remains current condition; readiness becomes deployment posture.",
-        "contract_atlas_impact": "Dashboard runtime and production readiness domains are both impacted.",
     },
     {
         "existing_skill_control_name": "new:database_readiness",
@@ -186,7 +180,6 @@ OVERLAP_DECISIONS: tuple[dict[str, Any], ...] = (
         "validation_requirement": "Database change classification must target database readiness controls.",
         "rollback_supersession_plan": "Keep control definitions data-only until specialized skill docs are expanded.",
         "dashboard_project_health_impact": "Database evidence gaps lower readiness confidence, not fake scores.",
-        "contract_atlas_impact": "Production readiness control family added.",
     },
     {
         "existing_skill_control_name": "new:api_resilience",
@@ -197,7 +190,6 @@ OVERLAP_DECISIONS: tuple[dict[str, Any], ...] = (
         "validation_requirement": "API route changes must target API resilience controls.",
         "rollback_supersession_plan": "Remove control owner mapping; leave security controls intact.",
         "dashboard_project_health_impact": "API readiness affects readiness and release blockers.",
-        "contract_atlas_impact": "Production readiness control family added.",
     },
     {
         "existing_skill_control_name": "new:privacy_compliance_applicability",
@@ -208,7 +200,6 @@ OVERLAP_DECISIONS: tuple[dict[str, Any], ...] = (
         "validation_requirement": "Insufficient evidence must produce legal_review_required.",
         "rollback_supersession_plan": "Remove readiness mapping; do not delete historical compliance flags.",
         "dashboard_project_health_impact": "Legal review flags affect readiness and dashboard attention.",
-        "contract_atlas_impact": "Compliance applicability becomes maturity input.",
     },
 )
 

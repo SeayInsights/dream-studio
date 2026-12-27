@@ -288,18 +288,12 @@ _MAY_SPELL_THE_HOME = {
         'USER_DATA_DIRNAME = ".dream-studio"',
     ): "explicit OS home",
     # runtime/, spool/, emitters/, guardrails/, projections/, control/, scripts/, tools/,
-    # integrations/, templates/, packs/ -- the follow-up sweep past core/ and interfaces/
+    # integrations/, templates/ -- the follow-up sweep past core/ and interfaces/
     # (PR #802 built the resolver and the guard; this is the rest of the tracked tree).
     (
         "control/context/repo.py",
         '{".git", "node_modules", ".venv", "__pycache__", ".sessions", ".dream-studio"}',
     ): "directory name",
-    (
-        "packs/domains/templates/project-standards/hooks/lib/audit.py",
-        'audit_path = Path.home() / ".dream-studio" / "audit.jsonl"',
-    ): "scaffold template -- copied into a NEW target project (see its own docstring:"
-    " 'Copy to hooks/lib/audit.py'); it never runs inside this repo or imports core, so"
-    " it cannot read DREAM_STUDIO_HOME and is not the home --home decides",
     (
         "runtime/hooks/enqueue.py",
         'home = os.environ.get("DS_HOME") or os.path.join(os.path.expanduser("~"), ".dream-studio")',
@@ -350,7 +344,6 @@ _SCANNED_TREES = (
     "tools/*.py",
     "integrations/*.py",
     "templates/*.py",
-    "packs/*.py",
 )
 
 

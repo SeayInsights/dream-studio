@@ -103,28 +103,6 @@ Jinja2 templates for security tool configuration, rendered by `ds-security` pack
 
 ---
 
-## Project Standards Template
-
-**Source:** `packs/domains/templates/project-standards/`  
-Scaffolded into new projects by `ds-domains:saas-build` and related modes.
-
-| File | Purpose |
-|------|---------|
-| `.coveragerc` | pytest coverage config |
-| `.pre-commit-config.yaml` | Pre-commit hooks configuration |
-| `Makefile` | Common project tasks |
-| `pyproject.toml` | Package configuration |
-| `requirements*.txt` | Dependency pins |
-| `git-hooks/audit.py` | Hook audit utilities |
-| `git-hooks/models.py` | Hook data models |
-| `git-hooks/time_utils.py` | Timestamp utilities |
-| `git-hooks/telemetry.py` | Hook telemetry |
-| `CONTRIBUTING.md` | Contribution guidelines |
-| `SECURITY.md` | Security policy |
-| `README.md` | Project README |
-
----
-
 ## Skill Output Templates
 
 **Source:** `canonical/skills/*/templates/`  
