@@ -15,6 +15,7 @@ test exists and can fail.
 | `ds-authority` | work-order status vocabulary and transition table (with the refusal sentences), and the event-to-row replay of `business_work_orders` / `work_order_dependencies`, `business_milestones`, `business_tasks` (with project-key resolution), `business_projects`, `business_clients` and `business_design_briefs` | `core/work_orders/task_status.py`, `core/work_orders/models.py`, `core/projections/{work_order,milestone,task,project,client,design_brief}_projection.py`, `core/projects/attribution.py` | `ds-authority/tests/parity.rs` runs the same canonical events, on the same clock, through `WorkOrderProjection` and `apply_event_at` into two head-schema databases and compares every row by column and storage class plus each event's return value; every status pair is compared against `transition_refusal` |
 | `ds-projections` | the projection engine: cursor-based dispatch of canonical events to the six projections `ds-authority` implements (in `sync_tick` order), the retry queue with exponential backoff, the dead letter, and full rebuild | `core/projections/framework*.py` | `ds-projections/tests/parity.rs` runs a 15-step plan of event inserts, engine cycles and rebuilds through the Python `ProjectionEngine` and the port on a fixed clock per step, and compares each step's results plus every engine and projection table; the six declarations (types, tables, retry policy) are compared too |
 | `ds-cli` | one clap command line over the crates above: `db`, `events`, `spool`, `projections` (it replaces the three hand-parsed binaries the crates used to carry) | `ds` CLI surface, in part | `ds-cli/tests/smoke.rs` migrates a database, spools three events, ingests, projects (including a retry), queries, submits an invalid event, rebuilds and checks an error exit, with no Python; CI runs it against the stripped release build too |
+| `ds-native` | contained execution: a command under a wall-clock limit and a memory limit, with its output captured and capped, and no process left alive when it ends. Windows uses a Job Object (the child starts suspended, joins the job, then resumes, so it cannot spawn first); Unix uses a session of its own, `RLIMIT_AS` and a group kill | none: new for the verified-run harness, whose `isolation.py` is clone-based | `ds-native/tests/contain.rs` runs real processes (the test binary re-executes itself as the child): exit code, kill at the limit, a grandchild killed with its parent, an orphan killed after a normal exit, output cap with a chatty child, memory limit (not macOS, whose kernel ignores `RLIMIT_AS`) |
 
 ## Use
 
@@ -76,6 +77,15 @@ where Python stores a traceback. The delay of a retry is rounded to a whole micr
 even, as `timedelta` does; the parity test only exercises whole-second delays. The engine is
 tested on the six built-in projections only, all of which read `business_canonical_events`; the
 `ai` and `both` sources are ported from the Python text but no projection uses them.
+
+## What `ds-native` does not do yet
+
+Only containment. The repo map (`ignore` + `grep`), tree-sitter AST diff and duplicate detection,
+the egress proxy with HTTP trace capture and the Ollama/stream-json telemetry parsers are not
+written. Nothing in the Python harness calls `ds_native::contain` yet. `KILL_ON_JOB_CLOSE` is the
+Windows backstop for a parent that dies before it calls `TerminateJobObject`; no test kills the
+parent, so that flag is not exercised. On Unix the group kill after a normal exit trusts that the
+child's pid has not been reused as another process group in that instant.
 
 ## Next
 

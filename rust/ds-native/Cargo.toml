@@ -1,0 +1,27 @@
+[package]
+name = "ds-native"
+version = "0.1.0"
+edition.workspace = true
+description = "Native pieces of the verified-run harness: contained execution of a command with a wall-clock limit, a memory limit and a guarantee that its whole process tree dies with it."
+publish = false
+
+[lib]
+name = "ds_native"
+path = "src/lib.rs"
+
+[dependencies]
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_JobObjects",
+  "Win32_System_Threading",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
