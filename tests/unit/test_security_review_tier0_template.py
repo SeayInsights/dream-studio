@@ -51,7 +51,6 @@ def test_security_review_tier0_template_exists_and_sets_non_execution_boundary()
         "run scans",
         "execute commands",
         "mutate repositories",
-        "implement dashboards",
         "claiming the template has reviewed a real target",
     ]
 
@@ -111,9 +110,7 @@ def test_security_review_tier0_sample_selects_exact_t0_catalog_scan_ids() -> Non
     assert sample_ids == catalog_t0_ids
 
 
-def test_security_review_tier0_template_documents_outputs_release_gate_and_dashboard_fields() -> (
-    None
-):
+def test_security_review_tier0_template_documents_outputs_and_release_gate() -> None:
     text = _template()
     required_terms = [
         "## Output Artifact Expectations",
@@ -130,11 +127,6 @@ def test_security_review_tier0_template_documents_outputs_release_gate_and_dashb
         "RUN_ADDITIONAL_SECURITY_REVIEW",
         "HOLD",
         "FAIL",
-        "## Dashboard Projection Readiness Fields",
-        "`scan_status_counts`",
-        "`findings_by_severity`",
-        "`findings_by_release_impact`",
-        "`next_work_order_recommendation`",
     ]
 
     missing = [term for term in required_terms if term not in text]
@@ -158,7 +150,6 @@ def test_security_review_tier0_sample_contains_required_template_shape() -> None
         "evidence_requirements:",
         "output_artifacts:",
         "release_gate_decision_policy:",
-        "dashboard_projection_readiness:",
         "next_work_order_recommendation:",
         "command_result: not_run",
     ]
@@ -179,11 +170,9 @@ def test_security_review_tier0_template_and_sample_do_not_grant_forbidden_author
         "generated artifacts inside target repos",
         "runtime implementation",
         "CLI command implementation",
-        "dashboard UI/API/runtime projection builder implementation",
         "profile registry implementation",
-        "DB/event/schema/Docker/dashboard/TORII/cloud/org/global/enterprise expansion",
+        "DB/event/schema/Docker/TORII/cloud/org/global/enterprise expansion",
         "automatic scan execution",
-        "dashboard authority",
     ]
     forbidden_phrases = [
         "this template authorizes",

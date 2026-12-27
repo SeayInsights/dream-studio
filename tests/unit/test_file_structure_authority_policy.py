@@ -41,14 +41,12 @@ def test_file_structure_policy_documents_work_order_artifact_locations() -> None
         "`security/findings/`",
         "`security/evidence/`",
         "`security/accepted_risks/`",
-        "`dashboard/`",
         "`projections/`",
         "`evals/`",
         "`approval.json`",
         "`paused_work.yaml`",
         "`review_report.yaml`",
         "`release_gate.yaml`",
-        "`projection_inputs.yaml`",
     ):
         assert required in policy
 
@@ -60,11 +58,9 @@ def test_file_structure_policy_documents_authority_guardrails() -> None:
         "## Generated-Vs-Canonical Authority Rules",
         "## Duplicate Contract Location Rules",
         "## Target-Repo Artifact Leakage Rules",
-        "## Dashboard, Runtime, And Projection Guardrails",
         "A generated artifact in a canonical source location does not become canonical by placement alone.",
         "Do not create parallel contract trees.",
         "must not leak target repository artifacts",
-        "Dashboard/report output must not approve risk",
     ):
         assert required in policy
 
@@ -79,7 +75,6 @@ def test_file_structure_policy_documents_future_work_order_checklist() -> None:
         "Is the artifact allowed to be committed?",
         "Is this repo-owned, local-meta-owned, target-repo-owned, or generated?",
         "Does this create a duplicate authority path?",
-        "Does this accidentally make dashboard/report output authoritative?",
         "Does this leak target-repo artifacts into Dream Studio?",
         "Does this require schema validation now or later?",
         "Are forbidden paths excluded?",

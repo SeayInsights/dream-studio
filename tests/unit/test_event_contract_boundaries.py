@@ -63,7 +63,7 @@ def test_event_contract_document_defines_phase7a_envelope_and_boundaries():
     ]:
         assert semantic_slot in contract
 
-    assert "Dashboards, API routes, telemetry views" in contract
+    assert "API routes, telemetry views" in contract
     assert "Phase 7A does not require schema churn" in contract
 
 

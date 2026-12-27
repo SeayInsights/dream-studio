@@ -88,5 +88,3 @@ def test_no_agent_event_for_non_task_tool(monkeypatch: pytest.MonkeyPatch) -> No
     envelopes = emitter.normalize_post_tool_use(payload)
     assert not any(e.event_type == "agent.execution.completed" for e in envelopes)
     assert any(e.event_type == "tool.execution.completed" for e in envelopes)
-
-
