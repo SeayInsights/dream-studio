@@ -10,6 +10,26 @@ on:
       - "spool/ingestor.py"
       - "core/event_store/event_store.py"
       - "core/correlation/**"
+      - "core/validation/**"
+      - "spool/**"
+      - "docs/canonical/event_taxonomy_v1.json"
+      - "docs/canonical/canonical_event_v1_schema.json"
+      - "core/projections/work_order_projection.py"
+      - "core/projections/milestone_projection.py"
+      - "core/projections/framework*.py"
+      - "core/analytics/duckdb_store.py"
+      - "core/analytics/aggregate_metrics.py"
+      - "core/findings/current_status.py"
+      - "core/pricing/claude_models.py"
+      - "core/projections/task_projection.py"
+      - "core/projections/project_projection.py"
+      - "core/projections/client_projection.py"
+      - "core/projections/design_brief_projection.py"
+      - "projections/core/execution_events_projection.py"
+      - "core/projects/attribution.py"
+      - "core/work_orders/task_status.py"
+      - "core/work_orders/models.py"
+      - "core/verified_runs/pyfunctions.py"
       - ".github/workflows/rust.yml"
   workflow_dispatch:
 
@@ -23,7 +43,7 @@ jobs:
   ds-store:
     name: ds-store (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -67,3 +87,15 @@ jobs:
           fi
         env:
           DS_PYTHON: python
+
+      # The binary that would ship: fat LTO, stripped. The CLI smoke test runs against it as well
+      # as against the debug build above.
+      - name: Release build
+        run: cargo build --release -p ds-cli
+
+      - name: Smoke test the release binary
+        shell: bash
+        run: |
+          bin="$PWD/target/release/ds-rs"
+          if [ ! -f "$bin" ]; then bin="$bin.exe"; fi
+          DS_CLI_BIN="$bin" cargo test -p ds-cli --test smoke -- --nocapture

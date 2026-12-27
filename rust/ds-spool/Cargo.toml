@@ -1,0 +1,26 @@
+[package]
+name = "ds-spool"
+version = "0.1.0"
+edition.workspace = true
+description = "Rust port of the Dream Studio event spool: the atomic writer, the claim/ingest state machine and stale-session cleanup."
+publish = false
+
+[lib]
+name = "ds_spool"
+path = "src/lib.rs"
+
+
+[dependencies]
+ds-authority = { path = "../ds-authority" }
+ds-events = { path = "../ds-events" }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
+thiserror = "1"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

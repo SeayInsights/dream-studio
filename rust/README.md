@@ -10,15 +10,26 @@ test exists and can fail.
 | Crate | Ports | Python reference | Parity test |
 |---|---|---|---|
 | `ds-store` | migration runner, schema inspection | `core/config/sqlite_bootstrap.py` | `ds-store/tests/parity.rs` builds one database with each runner from the shipped migrations and compares schema version and every `sqlite_master` row |
-| `ds-events` | dual-canonical event writer, correlation ids, routing registry, `canonical_events` reader | `spool/ingestor.py` (`_write_to_dual_canonical`), `core/correlation/composer.py`, `config/event_type_registry*.py`, `core/event_store/event_store.py` (`query_events`) | `ds-events/tests/parity.rs` writes the same envelopes with both into two databases and compares every row by column and storage class, then reads back through both; `routes.json` is regenerated from Python and compared |
+| `ds-events` | dual-canonical event writer, correlation ids, routing registry, `canonical_events` reader, the validation gate in front of the writer (`EventStore.write_event`) | `spool/ingestor.py` (`_write_to_dual_canonical`), `core/correlation/composer.py`, `config/event_type_registry*.py`, `core/event_store/event_store.py` (`query_events`, `write_event`) | `ds-events/tests/parity.rs` writes the same envelopes with both into two databases and compares every row by column and storage class, then reads back through both; `routes.json` is regenerated from Python and compared; `ds-events/tests/validator_parity.rs` runs events through both validators and compares verdict and error list, and compares about 44,900 timestamp spellings and 28 UUID spellings with the exact Python expressions |
+| `ds-spool` | spool writer (atomic write, defaults, required payload keys), the claim/ingest state machine with its failure filing, stale-session cleanup | `spool/writer.py`, `spool/ingestor.py` (`ingest`, `_process_one`, `_write_to_raw_sqlite`, `_move_to_failed`, `_cleanup_stale_sessions`) | `ds-spool/tests/parity.rs` runs the same inbox through both into two databases (migrated and empty) and compares every file under the spool root, every failure reason, and the raw and dual-canonical rows; also a locked database, an unusable database, session cleanup, and the writer byte for byte |
+| `ds-authority` | work-order status vocabulary and transition table (with the refusal sentences), and the event-to-row replay of `business_work_orders` / `work_order_dependencies`, `business_milestones`, `business_tasks` (with project-key resolution), `business_projects`, `business_clients` and `business_design_briefs`, and the `execution.*` event projection into `execution_events` | `core/work_orders/task_status.py`, `core/work_orders/models.py`, `core/projections/{work_order,milestone,task,project,client,design_brief}_projection.py`, `core/projects/attribution.py` | `ds-authority/tests/parity.rs` runs the same canonical events, on the same clock, through `WorkOrderProjection` and `apply_event_at` into two head-schema databases and compares every row by column and storage class plus each event's return value; every status pair is compared against `transition_refusal` |
+| `ds-projections` | the projection engine: cursor-based dispatch of canonical events to the six projections `ds-authority` implements (in `sync_tick` order), the retry queue with exponential backoff, the dead letter, and full rebuild | `core/projections/framework*.py` | `ds-projections/tests/parity.rs` runs a 15-step plan of event inserts, engine cycles and rebuilds through the Python `ProjectionEngine` and the port on a fixed clock per step, and compares each step's results plus every engine and projection table; the six declarations (types, tables, retry policy) are compared too |
+| `ds-cli` | one clap command line over the crates above: `db`, `events`, `spool`, `projections`, `ast`, `repo-map`, `context` (it replaces the three hand-parsed binaries the crates used to carry) | `ds` CLI surface, in part | `ds-cli/tests/smoke.rs` migrates a database, spools three events, ingests, projects (including a retry), queries, submits an invalid event, rebuilds and checks an error exit, with no Python; CI runs it against the stripped release build too |
+| `ds-native` | contained execution: a command under a wall-clock limit and a memory limit, with its output captured and capped, and no process left alive when it ends. Windows uses a Job Object (the child starts suspended, joins the job, then resumes, so it cannot spawn first); Unix uses a session of its own, `RLIMIT_AS` and a group kill | none: new for the verified-run harness, whose `isolation.py` is clone-based | `ds-native/tests/contain.rs` runs real processes (the test binary re-executes itself as the child): exit code, kill at the limit, a grandchild killed with its parent, an orphan killed after a normal exit, output cap with a chatty child, memory limit (not macOS, whose kernel ignores `RLIMIT_AS`). The same crate reads source with tree-sitter: `ast` lists the functions of a Python, JavaScript, TypeScript or Rust file (qualified names, lines, parameters, three hashes that ignore what does not change behaviour), scores structural similarity and diffs two versions (added, removed, changed, renamed, docs-only), and `repo_map` walks a tree honouring `.gitignore` with a per-file cache. `context` builds a bounded packet for one function from the map: its source, the definitions of the names it calls (every candidate when two functions share a name; names defined nowhere are listed bare), and its callers, each part capped and reporting how much it left out | `core/verified_runs/pyfunctions.py` (Python; the other languages are new) | `ast_units.rs` (per-language cases, a table of 20 Python pairs validated against `pyfunctions`), `ast_parity.rs` (every tracked Python file outside `tests/`: the same functions, lines and parameters, and the same duplicate groups as `pyfunctions`; hashes are not byte-equal because the trees are tree-sitter's, so what is compared is which functions are the same), `repo_map.rs` (ignore rules, errors listed not dropped, cache hit, miss by time, miss by size, corrupt cache)
+| `ds-analytics` | the DuckDB analytics store: its schema (rollup tables, `events_fact`, the read-model views, the pricing reference) `derive_events_fact` from the SQLite dual canonical events, and `run_aggregation` (the rollups from `studio.db`) | `core/analytics/duckdb_store.py`, `core/analytics/aggregate_metrics.py` | `ds-analytics/tests/parity.rs` runs one scripted history (including a malformed trace, column-over-trace precedence, a late older event, a deleted event and a rebuild) through Python and the port and compares every fact row and every view as text after each derive; `analytics_ddl.json` is regenerated from Python and compared; the native-store header check is compared on five files; `ds-analytics/tests/aggregate.rs` runs `run_aggregation` through both in five scenarios (a second run over changed data, an empty source, a missing source table, a constraint violation, an unreadable source) and compares the summary and every rollup table |
 
 ## Use
 
 ```text
 cd rust
 cargo test                       # unit tests, plus parity when a Python >= 3.11 can import `core`
-cargo run -p ds-store -- migrate --db /tmp/studio.db --migrations ../core/event_store/migrations
-cargo run -p ds-store -- schema-dump --db /tmp/studio.db
+cargo run -p ds-cli -- db migrate --db /tmp/studio.db --migrations ../core/event_store/migrations
+cargo run -p ds-cli -- db schema-dump --db /tmp/studio.db
+cargo run -p ds-cli -- spool write --root /tmp/spool event.json
+cargo run -p ds-cli -- spool ingest --root /tmp/spool --db /tmp/studio.db
+cargo run -p ds-cli -- projections run --db /tmp/studio.db
+cargo run -p ds-cli -- events query --db /tmp/studio.db --type 'client.%'
+cargo build --release -p ds-cli  # lto, stripped: target/release/ds-rs
 ```
 
 `DS_PYTHON` selects the interpreter the parity test uses. Without one, the parity test
@@ -34,12 +45,71 @@ predate the 142 baseline. The crate's module documentation lists the exact diffe
 
 ## What `ds-events` does not do yet
 
-It ports the dual-canonical writer and the `canonical_events` reader, not the validation gate
-in front of them (`EventStore.write_event` validates, logs the failure and emits
-`event.validation.failed`). `ds-events/README.md` lists the other deliberate differences.
+It ports the dual-canonical writer, the `canonical_events` reader and `EventValidator.validate`
+(`validator.rs`), and `EventStore.write_event` puts the validator in front of the writer and emits
+`event.validation.failed` (`store.rs`; the Python log call is a no-op). The failure event's `errors`
+list carries the validator's wording, which differs for schema failures. `ds-events/README.md`
+lists the deliberate differences.
+
+## What `ds-authority` does not do yet
+
+It ports the work-order, milestone, task, project, client and design-brief projections and the
+transition table. Not ported: the projection engine (cursoring, retries, rebuild), the authoring doors that emit the events (`ds work-order create/start/close`), the
+close gates, and the artifact and evidence tables. A value Python could bind but that is not
+text where an id is expected (an integer `work_order_id`) is refused with an error instead of
+stored, and event timestamps are not validated. A dict or list used as a column value is
+refused before binding, where Python's sqlite3 raises `ProgrammingError`; the parity harness
+treats the two as the same refusal.
+
+## What `ds-spool` does not do yet
+
+After the canonical write it projects `execution.*` events into `execution_events` through
+`ds_authority::execution`, on a connection of its own, and drops any failure, as Python does. It
+does not do `assert_may_create_database` (the refusal to create an authority where an installed one was
+lost). The text of a failure reason differs from Python's where the two parsers word it
+differently (a JSON parse error, a non-UTF-8 file), and a JSON document using `NaN` or
+`Infinity` is a parse error here. `session_harvester.py` and `lifecycle.py` are not ported.
+
+## What `ds-projections` does not do yet
+
+It does not mirror events to DuckDB (`dispatch_to_duckdb`), does not take the legacy
+`canonical_events` path (`apply_incremental`), and does not warn about event types missing from
+the registry at registration. `projection_dead_letter.error_traceback` holds the error message,
+where Python stores a traceback. The delay of a retry is rounded to a whole microsecond, ties to
+even, as `timedelta` does; the parity test only exercises whole-second delays. The engine is
+tested on the six built-in projections only, all of which read `business_canonical_events`; the
+`ai` and `both` sources are ported from the Python text but no projection uses them.
+
+## What `ds-analytics` does not do yet
+
+It ports the schema, `events_fact` and `run_aggregation`. Not ported: `dispatch_to_duckdb` / `DuckDBExecutionEventProjection`, and the token attribution in
+`core/telemetry/token_attribution.py`. The derivation reads SQLite with `rusqlite` and stages the
+rows in DuckDB where Python attaches the file with the `sqlite` extension, so the port needs no
+extension download. A difference that follows: a bare number stored in a `trace` or `payload`
+column makes Python's derive raise `TypeMismatchException` (the column is declared text), and the
+port stages the number as text and goes on. The crate links DuckDB v2.0.1 (`duckdb` crate
+1.20001); the parity test runs whatever DuckDB `pip` installed, so the two engines have to agree on
+every function the DDL uses, and the test is what says they do. One message differs by engine
+version, which the aggregation test normalises: DuckDB 2.0 quotes a column called `day` in a
+constraint error, 1.5 does not. `run_aggregation` takes the clock and the `source_db` label as
+arguments where Python reads them from the environment.
+
+## What `ds-native` does not do yet
+
+Containment, the AST functions, the repo map and context packets are written. Call matching is by name only, not by type or import, so a packet over-reports callers where names collide; there is no Python reference to compare against, only the unit tests. Not written: the egress proxy with
+HTTP trace capture, the Ollama/stream-json telemetry parsers, copy-on-write isolation, and the C/C++ shims
+(the Win32 Job Object and POSIX calls are made from Rust directly, which leaves nothing for a shim to
+do). Nothing in the Python harness calls `ds_native::contain`, `ds_native::ast` or
+`ds_native::repo_map` yet; `ds-rs ast` and `ds-rs repo-map` are the way in. `KILL_ON_JOB_CLOSE` is the
+Windows backstop for a parent that dies before it calls `TerminateJobObject`; no test kills the
+parent, so that flag is not exercised. On Unix the group kill after a normal exit trusts that the
+child's pid has not been reused as another process group in that instant. A function nested in
+another is part of the outer one, and a file with a syntax error is refused whole (the repo map lists
+it with the error), as Python's does. A file nested deeper than 1,500 levels is refused as Python's
+parser refuses one that overflows its recursion limit.
 
 ## Next
 
-In order: the event validation gate (`core/validation/`) in front of `ds-events`, then the
-projections (`core/projections/`, `projections/core/`), then the spool ingestor. Each gets its
-own crate (or module) and its own parity test before the Python module it replaces is removed.
+In order: the DuckDB mirror and the token attribution, the session
+harvester, then the rest of the CLI surface (`work-order`, `project`, the close gates) and the PyO3 bindings. Each gets its own crate (or module) and its own parity test
+before the Python module it replaces is removed.

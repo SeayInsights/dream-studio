@@ -161,3 +161,36 @@ class TestAggregationPipeline:
         count = agg.execute("SELECT COUNT(*) FROM guard_calibration").fetchone()[0]
         agg.close()
         assert count == 0
+
+    def test_an_empty_source_writes_zero_rows_without_errors(self, tmp_path, monkeypatch):
+        """A rollup with no source rows is a count of 0, not an executemany error."""
+        db = tmp_path / "studio.db"
+        conn = sqlite3.connect(str(db))
+        conn.executescript("""
+            CREATE TABLE scan_runs (
+                scan_id TEXT PRIMARY KEY, project_id TEXT, skill_id TEXT,
+                is_baseline INTEGER DEFAULT 0, findings_count INTEGER DEFAULT 0,
+                status TEXT DEFAULT 'completed', started_at TEXT
+            );
+            CREATE TABLE security_events (
+                event_id TEXT PRIMARY KEY, parent_event_id TEXT, event_kind TEXT NOT NULL,
+                correlation_id TEXT, project_id TEXT, work_order_id TEXT,
+                scanner_type TEXT, cwe_id TEXT, owasp_category TEXT, cve_id TEXT,
+                file_path TEXT, line_number INTEGER, vuln_class TEXT, exploitability TEXT,
+                severity TEXT, title TEXT, body TEXT, created_at TEXT NOT NULL
+            );
+        """)
+        conn.commit()
+        conn.close()
+        monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+
+        result = run_aggregation(tmp_path / "aggregate_metrics.db")
+
+        assert result["tables_written"] == {
+            "finding_rollups": 0,
+            "rule_fire_rates": 0,
+            "baseline_trends": 0,
+            "guard_calibration": 0,
+            "pattern_catalog": 0,
+            "recommendation_outcomes": 0,
+        }

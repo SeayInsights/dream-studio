@@ -1,0 +1,117 @@
+{
+  "client.archived": [
+    "client_id"
+  ],
+  "client.created": [
+    "client_id"
+  ],
+  "client.deleted": [
+    "client_id"
+  ],
+  "design_brief.created": [
+    "brief_id",
+    "project_id"
+  ],
+  "design_brief.deleted": [
+    "brief_id",
+    "project_id"
+  ],
+  "design_brief.locked": [
+    "brief_id"
+  ],
+  "design_brief.updated": [
+    "brief_id",
+    "field",
+    "new_value"
+  ],
+  "profile.activated": [
+    "profile_id"
+  ],
+  "profile.created": [
+    "client_id",
+    "profile_id"
+  ],
+  "profile.deactivated": [
+    "profile_id"
+  ],
+  "project.activated": [
+    "project_id"
+  ],
+  "project.client_assigned": [
+    "client_id",
+    "project_id"
+  ],
+  "project.deactivated": [
+    "project_id"
+  ],
+  "security.finding.logged": [
+    "finding_id",
+    "project_id",
+    "severity",
+    "status"
+  ],
+  "security.finding.resolved": [
+    "finding_id",
+    "project_id"
+  ],
+  "task.ac_repointed": [
+    "acceptance_criteria",
+    "previous",
+    "reason"
+  ],
+  "work_order.blocked": [
+    "project_id",
+    "reason",
+    "title",
+    "work_order_id"
+  ],
+  "work_order.cancelled": [
+    "project_id",
+    "work_order_id"
+  ],
+  "work_order.ci_failed": [
+    "project_id",
+    "title",
+    "work_order_id"
+  ],
+  "work_order.closed": [
+    "forced",
+    "project_id",
+    "title",
+    "work_order_id"
+  ],
+  "work_order.created": [
+    "status",
+    "title",
+    "type"
+  ],
+  "work_order.deleted": [
+    "project_id",
+    "work_order_id"
+  ],
+  "work_order.pushed": [
+    "project_id",
+    "title",
+    "work_order_id"
+  ],
+  "work_order.reopened": [
+    "project_id",
+    "work_order_id"
+  ],
+  "work_order.review_requested": [
+    "project_id",
+    "title",
+    "work_order_id"
+  ],
+  "work_order.started": [
+    "project_id",
+    "title",
+    "type",
+    "work_order_id"
+  ],
+  "work_order.unblocked": [
+    "project_id",
+    "title",
+    "work_order_id"
+  ]
+}
