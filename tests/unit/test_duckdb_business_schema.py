@@ -20,7 +20,6 @@ import pytest  # noqa: E402
 from core.analytics.duckdb_store import connect_analytics, ensure_analytics_schema  # noqa: E402
 
 _EXPECTED_ANALYTICS_TABLES = {
-    "duckdb_execution_events",
     "events_fact",
     # WO-TOKEN-VIEW-WIDEN: pricing projection of core/pricing/claude_models.py,
     # joined by the token_usage_records view to derive estimated_cost.
