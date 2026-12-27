@@ -11,7 +11,7 @@ It aligns with:
 - `docs/contracts/work-order-paused-work-contract.md`
 - `docs/contracts/security-review-report-artifact-contract.md`
 
-This policy is documentation/static-test guidance only. It does not move files, reorganize the repository, implement an enforcement engine, add runtime behavior, add dashboard builders, create database/event-ledger integration, or authorize target repository access.
+This policy is documentation/static-test guidance only. It does not move files, reorganize the repository, implement an enforcement engine, add runtime behavior, create database/event-ledger integration, or authorize target repository access.
 
 ## Authority Model
 
@@ -76,7 +76,6 @@ Recommended child directories:
 | `security/findings/` | `SecurityFindingRecord` YAML files. |
 | `security/evidence/` | `SecurityEvidenceRecord` YAML files. |
 | `security/accepted_risks/` | `AcceptedRiskRecord` YAML files. |
-| `dashboard/` | Dashboard projection input artifacts created by security reviews. |
 | `projections/` | Future generated projection records when the projection contract requires them. |
 | `evals/` | Deterministic eval artifacts. |
 
@@ -112,7 +111,6 @@ Reports and Handoff Packets are Markdown source artifacts unless another contrac
 | Security evidence | `~/.dream-studio/meta/work-orders/<work-order-id>/security/evidence/<evidence-id>.yaml` | YAML evidence source. |
 | Accepted risk | `~/.dream-studio/meta/work-orders/<work-order-id>/security/accepted_risks/<risk-id>.yaml` | YAML risk decision source. |
 | Release gate | `~/.dream-studio/meta/work-orders/<work-order-id>/security/release_gate.yaml` | YAML release-gate source. |
-| Dashboard projection input | `~/.dream-studio/meta/work-orders/<work-order-id>/dashboard/projection_inputs.yaml` | YAML operator-facing projection input unless the projection contract requires JSON. |
 | Projection output | `~/.dream-studio/meta/work-orders/<work-order-id>/projections/<projection-id>.json` | JSON projection record by default. |
 | Event export | `~/.dream-studio/meta/work-orders/<work-order-id>/evidence/<export-id>.jsonl` | JSONL/NDJSON replayable stream. |
 
@@ -142,7 +140,6 @@ Keep these local under `~/.dream-studio/meta/`:
 - paused-work continuity records;
 - security review outputs;
 - release-gate artifacts;
-- dashboard projection inputs generated from a review;
 - generated projection records;
 - local audit notes.
 
@@ -154,7 +151,7 @@ Treat these as generated, local, or export artifacts unless a later contract say
 
 - files under `~/.dream-studio/meta/`;
 - rendered HTML, PDF, SVG, and PNG exports;
-- generated dashboard projection records;
+- generated projection records;
 - temporary runtime output;
 - build output and dist folders;
 - target repo snapshots or copied target files;
@@ -179,7 +176,6 @@ Generated files must not become canonical source by accident. If a generated out
 | Security finding | `<finding-id>.yaml` under `security/findings/`. |
 | Security evidence | `<evidence-id>.yaml` under `security/evidence/`. |
 | Release gate | `release_gate.yaml`. |
-| Dashboard projection input | `projection_inputs.yaml`. |
 | Projection output | `<projection-id>.json` unless the projection contract requires another format. |
 
 Use stable lowercase slugs with hyphens for file names. Use stable IDs from the artifact contract inside the file.
@@ -189,8 +185,8 @@ Use stable lowercase slugs with hyphens for file names. Use stable IDs from the 
 - Canonical repo-owned contracts live under `docs/contracts/`.
 - Canonical local Work Order evidence lives under the specific Work Order root in `~/.dream-studio/meta/work-orders/`.
 - Generated reports and handoffs in `~/.dream-studio/meta/audit/` are file-backed evidence for continuity, but they do not replace repo-owned contracts.
-- Dashboard, projection, report, and export artifacts must declare or preserve source artifact refs.
-- A dashboard projection must not become authority over Work Orders, operator decisions, Handoff Packets, security reports, release gates, or paused-work records.
+- Projection, report, and export artifacts must declare or preserve source artifact refs.
+- A projection must not become authority over Work Orders, operator decisions, Handoff Packets, security reports, release gates, or paused-work records.
 - Runtime output must not rewrite canonical contracts or local evidence unless a later approved Work Order explicitly grants that mutation.
 - If two artifacts disagree, prefer the artifact family authority named in this policy and open a reconciliation Work Order rather than silently choosing the newer file.
 
@@ -214,12 +210,12 @@ Dream Studio must not leak target repository artifacts into Dream Studio source 
 - Target file paths may appear in Dream Studio reports and handoffs as references when they are file-backed evidence, but referenced paths are not copied source artifacts.
 - Untracked target entries must remain uninspected and unmodified unless a later Work Order explicitly approves that scope.
 
-## Dashboard, Runtime, And Projection Guardrails
+## Runtime And Projection Guardrails
 
-- Dashboard HTML, dashboard UI state, projection records, and rendered reports are derived views unless a future contract explicitly says otherwise.
+- Projection records and rendered reports are derived views unless a future contract explicitly says otherwise.
 - Projection outputs must read from canonical source artifacts or local operational state and must not create duplicate authority paths.
 - Runtime operational stores may be canonical only when the state contract or a later runtime contract names them as authority.
-- Dashboard/report output must not approve risk, mutate repos, run scans, run validation, replace Work Order reports, or overwrite operator decisions.
+- Report output must not approve risk, mutate repos, run scans, run validation, replace Work Order reports, or overwrite operator decisions.
 - Projection exports must include source refs and stale/missing evidence markers when inputs are incomplete.
 
 ## Lightweight Enforcement Checklist
@@ -232,7 +228,7 @@ Each future Work Order that creates or changes artifacts should answer:
 - Is the artifact allowed to be committed?
 - Is this repo-owned, local-meta-owned, target-repo-owned, or generated?
 - Does this create a duplicate authority path?
-- Does this accidentally make dashboard/report output authoritative?
+- Does this accidentally make report output authoritative?
 - Does this leak target-repo artifacts into Dream Studio?
 - Does this require schema validation now or later?
 - Are forbidden paths excluded?

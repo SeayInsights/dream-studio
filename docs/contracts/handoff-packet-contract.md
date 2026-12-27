@@ -81,7 +81,7 @@ Generic Handoff Packet templates must remain target-neutral. Product names, repo
 
 The `final_decision` section must contain exactly one allowed value from the declared taxonomy. A prompt may use `HOLD` as the safe starting decision when the receiving phase report must choose the final action after evidence collection.
 
-Security Review remediation-planning handoffs are `normal_next_work_order` Handoff Packets generated from file-backed Security Review artifacts. When the source release gate is `REMEDIATE_BEFORE_RELEASE`, the prompt must preserve the SecurityReviewReport path, ReleaseGateSummary path, finding and evidence artifact paths, dashboard projection input path, release-gate decision, finding IDs, target branch/HEAD constraints, known untracked-entry constraints, no-scan/no-validation/no-target-mutation boundaries, and the rule that actual remediation occurs only in a later approved mutation Work Order. Abbreviated security next prompts must fail deterministic handoff evals or remain withheld.
+Security Review remediation-planning handoffs are `normal_next_work_order` Handoff Packets generated from file-backed Security Review artifacts. When the source release gate is `REMEDIATE_BEFORE_RELEASE`, the prompt must preserve the SecurityReviewReport path, ReleaseGateSummary path, finding and evidence artifact paths, release-gate decision, finding IDs, target branch/HEAD constraints, known untracked-entry constraints, no-scan/no-validation/no-target-mutation boundaries, and the rule that actual remediation occurs only in a later approved mutation Work Order. Abbreviated security next prompts must fail deterministic handoff evals or remain withheld.
 
 Approved security remediation mutation handoffs are `approved_mutation_execution` Handoff Packets for bounded target source/test mutation only. They must forbid staging, committing, and pushing, and must state that commit planning occurs in a later separate Work Order after mutation evidence exists. An approved mutation handoff must fail deterministic evals if its allowed actions say or imply that it may stage or commit.
 
@@ -201,7 +201,7 @@ The Handoff Understanding Report is a before-action checkpoint. It does not gran
 
 - A handoff prompt must never claim the next phase is safe if required approval, evidence, eval, scope, or stop-condition context is missing.
 - A handoff prompt must not weaken Work Order approval, observe-only, approved-mutation, target-repo mutation, forbidden-action, or skill identifier rules.
-- A handoff prompt must preserve the default prohibitions against DB/event ledger integration, schema migrations, Docker expansion, dashboard/TORII/cloud/org/global/enterprise integration, unapproved target repo mutation, hooks/lib recreation, and skill identifier drift.
+- A handoff prompt must preserve the default prohibitions against DB/event ledger integration, schema migrations, Docker expansion, TORII/cloud/org/global/enterprise integration, unapproved target repo mutation, hooks/lib recreation, and skill identifier drift.
 - A handoff prompt must not execute itself, invoke external AI tools, inspect live target repos to manufacture evidence, or write target repo artifacts.
 
 ## Relationship To Work Order Reports

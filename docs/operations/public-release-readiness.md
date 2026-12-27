@@ -27,7 +27,7 @@ Python install without catalog content, and an explicit operator go decision.
 
 - **Before 2026-08-06:** `main`'s `full-ci` was **red** on every run this session — a
   documented pr-smoke-vs-full-suite gap surfacing three failures in total (out of ~5073
-  passing): a fragile dashboard-route test that touched `.path` on non-path route objects, a
+  passing): a fragile route test that touched `.path` on non-path route objects, a
   stale outcome-eval test asserting a retired disk `ESC-*.md` escalation file (escalations
   moved to the authority store), and a version-fragile prd-sow wiring assertion that scanned
   `app.routes` for a `.path` some FastAPI versions do not expose on wrapped included routers.

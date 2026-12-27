@@ -20,7 +20,7 @@ dream-studio/
     policies/                        Pre-push gate policy and review criteria
   core/                              authority, telemetry, release, work-order, shared-intelligence
   control/                           session, research, provider model selection
-  projections/                       API and dashboard projection surfaces
+  projections/                       API projection surfaces
   interfaces/                        CLI and adapter command surfaces
   spool/                             event ingestion and session harvesting
   runtime/                           hooks, config, release gates

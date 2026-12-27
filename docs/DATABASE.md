@@ -58,7 +58,7 @@ Dream Studio's SQLite authority covers:
   **[DROPPED — migration 106]** Per-type invocation tables (`skill_invocations`, `agent_invocations`,
   `workflow_invocations`, `hook_invocations`, `tool_invocations`) were dropped; rows are covered by
   `execution_events` (filtered by component column).
-- dashboard attention items and read-model inputs;
+- read-model inputs;
 - shared intelligence records including adapters, context packets, normalized results, model/provider metadata, learning events, hardening candidates, and evaluation records (eval_registry, ds_eval_runs, skill_evaluation_runs, hook_eval_runs — all primary authority, not analytics; guardrail pass/fail records such as hook_eval_runs follow the same authority classification as guardrail_decisions);
 - production readiness assessments, control applicability, findings, remediation Work Order links,
   project health/readiness scorecards, release readiness records, and compliance/legal review flags;
@@ -67,7 +67,7 @@ Dream Studio's SQLite authority covers:
   and related cluster dropped; security findings now live in the `security_events` spine.
   **[DROPPED — migration 130]** `artifact_records`, `authority_projection_records`, `blocker_resolution_records`,
   `hook_findings`, and `canonical_events_legacy_backup` dropped; these were aspirational telemetry tables
-  with 0 rows, no production writers, and no live readers. Dashboard read-model functions that
+  with 0 rows, no production writers, and no live readers. Read-model functions that
   queried them have been removed; `canonical_events_legacy_backup` data was already fully migrated
   to `ai_canonical_events` + `business_canonical_events`.
 <!-- 2026-07-04 — migration 139 (WO-AI-SPINE, AD-5): dropped decision_records, outcome_records, dashboard_attention_items (0/2/0 production rows). These were per-type telemetry fact tables whose writers in core/telemetry/emitters.py already dual-wrote execution_events; the per-type tables were pure duplication. Dashboard/read-model consumers now derive decisions/outcomes/attention from execution_events filtered by event_type ('decision.recorded', 'validation.result_recorded', 'workflow.invocation_recorded', 'security.finding_recorded'). -->
@@ -77,8 +77,7 @@ Current Capability Center, scoped-agent, and GitHub repo intake
 authority lives in migration 044:
 
 - `agent_registry_records` and `agent_context_scope_policies` for scoped worker
-  declarations; dashboard summaries also read current invocation and hardening
-  records. (Wave 6 / migration 101 dropped the 0-row `capability_center_records`,
+  declarations. (Wave 6 / migration 101 dropped the 0-row `capability_center_records`,
   `workflow_agent_skill_mappings`, and `agent_result_records` tables 044 created;
   Capability Center now reports an empty state and normalized agent results route
   to `agent_invocations`/`decision_records`/`validation_results`.
@@ -127,11 +126,6 @@ and Work Order facts without becoming token/cost authority. Unknown
 model/provider values remain `unknown`; unavailable file or command data remains
 `unavailable`; imported or untracked work must be classified instead of
 overclaimed.
-
-Dashboard launch commands must use the resolved SQLite path through
-`DREAM_STUDIO_DB_PATH` and `DREAM_STUDIO_HOME` instead of assuming the caller's
-current directory or default home. Serving or checking the dashboard must not
-bootstrap, migrate, backfill, clean, or destructively mutate the live database.
 
 Platform hardening authority lives in migration
 `046_platform_hardening_authority.sql` and covers:
@@ -216,7 +210,7 @@ replacing validation, Work Order, security, analytics, or adapter authority.
 
 ## Read Models
 
-Telemetry read models aggregate structured state into dashboard-consumable views. They are derived views and must expose or imply:
+Telemetry read models aggregate structured state into derived views. They are derived views and must expose or imply:
 
 - `derived_view: true`
 - `primary_authority: false`

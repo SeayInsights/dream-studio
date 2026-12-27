@@ -14,7 +14,7 @@ Work Orders do not execute work by themselves. They do not own canonical runtime
 4. Work Orders must not add DB tables, run schema migrations, or write events to the real runtime DB by default.
 5. Work Orders must not mutate target repositories during `create`, `validate`, `render`, `status`, `record-result`, or `report`.
 6. Renderers produce target-specific execution packets. Renderers do not execute packets.
-7. Dashboards, telemetry, adapters, research, enterprise analytics, Docker, cloud, and org/global layers do not become Work Order authority.
+7. Telemetry, adapters, research, enterprise analytics, Docker, cloud, and org/global layers do not become Work Order authority.
 
 ## Required Fields
 
@@ -98,7 +98,7 @@ Phase 16 Work Orders must not:
 - stage, commit, push, patch, delete, move, or format target repo files;
 - execute DreamySuite work before Phase 17;
 - recreate the retired `hooks/lib` path;
-- grant dashboards, telemetry, adapters, research, enterprise analytics, Docker, cloud, or org/global layers canonical authority.
+- grant telemetry, adapters, research, enterprise analytics, Docker, cloud, or org/global layers canonical authority.
 
 ## Validation Expectations
 

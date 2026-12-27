@@ -111,11 +111,11 @@ shipped-root-data`, copied by `setup.py`).
 
 `ds analytics-ingest --file <payload>` is a dry run. Add `--execute` only when
 you intend to write normalized records to the selected SQLite authority. Verify
-the same `--home` is used for ingest and dashboard/API checks.
+the same `--home` is used for ingest and the checks that read it.
 
 If a payload omits a section, Dream Studio should show an honest empty state
 for that section. Do not create placeholder projects, fake dependency edges,
-fake costs, or synthetic findings to make a dashboard look populated.
+fake costs, or synthetic findings to make a report look populated.
 
 ## Restore Requested
 

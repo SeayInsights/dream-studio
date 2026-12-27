@@ -21,7 +21,6 @@ powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 <target>
 | Product readiness baseline | `powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 product-readiness` | none |
 | Docker clean-room check | `powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 docker-runtime-check` | `make docker-runtime-check` |
 | Setup check | `powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 setup-check` | `make setup-check` |
-| Dashboard check | `powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 dashboard-check` | `make dashboard-check` |
 
 ## Additional Windows Targets
 
@@ -31,7 +30,6 @@ These targets are Windows-native aliases for common development operations:
 powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 verify
 powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 typecheck
 powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 run-api
-powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 run-ui
 powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 clean
 ```
 
@@ -42,7 +40,6 @@ powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 clean
 - `product-readiness` runs the narrow static Phase 15 readiness baseline guardrails. It does not replace hash-guarded `verify` or `test`.
 - `typecheck` runs `pyright` when available, or `npx pyright` when Node tooling is available. If neither is installed, the command fails with an explicit setup message.
 - `run-api` starts `projections.api.main:app` through `uvicorn`.
-- `run-ui` launches the dashboard through `interfaces/cli/ds_dashboard.py`.
 - `clean` removes local Python and test cache artifacts inside the repository only.
 
 Guarded targets are optional validation ergonomics. They fail if the native local
@@ -78,4 +75,4 @@ The container command still uses isolated state only. It must not mount the host
 
 No Makefile target currently requires GNU make semantics that cannot be represented in PowerShell.
 
-Targets that start long-running processes, such as `run-api`, `run-ui`, and `dashboard`, remain foreground commands. Stop them with `Ctrl+C`.
+Targets that start long-running processes, such as `run-api`, remain foreground commands. Stop them with `Ctrl+C`.

@@ -35,7 +35,7 @@ Design briefs for projects. A design brief captures visual language, design syst
 Registry for cross-project skill invocations. Tracks which projects have been registered with which skills for portfolio-level intelligence.
 
 ### `reg_skills`
-Skill usage registry. One row per skill invocation, recording `skill_id`, `mode`, `project_id`, `timestamp`, and outcome. Used by the analytics dashboard and coach routing.
+Skill usage registry. One row per skill invocation, recording `skill_id`, `mode`, `project_id`, `timestamp`, and outcome. Used by coach routing.
 
 ### `reg_gotchas`
 Known failure patterns and their fixes. Each gotcha has a stable `gotcha_id` (hash of the normalized error message), `skill_id`, `severity`, `title`, `context`, and `fix`. Populated by `ds memory ingest-sessions` and manual lesson capture. Used to surface warnings before a developer hits a known failure.
@@ -47,7 +47,7 @@ Unstructured learning records captured during sessions. Used as a staging area b
 Architectural documents tracked by Dream Studio. Fields include `doc_type` (architecture_decision, constitution, etc.), `title`, `content` (NULL for session-harvested docs to avoid storing raw content), and `source_path`. Used to build a document index across projects.
 
 ### `execution_events`
-Fine-grained execution telemetry. Each hook invocation, skill load, and tool call produces an execution event. Used by the telemetry dashboard and the `on-skill-metrics` hook.
+Fine-grained execution telemetry. Each hook invocation, skill load, and tool call produces an execution event. Used by the `on-skill-metrics` hook.
 
 ### `security_findings`
 Security scan results stored by the `ds-security` pack. Each finding has a severity, category, rule ID, and remediation status. Used by the executive security dashboard.

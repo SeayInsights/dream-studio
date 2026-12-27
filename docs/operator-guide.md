@@ -1,6 +1,6 @@
 # Dream Studio Operator Guide
 
-Dream Studio is a local-first AI orchestration and operational intelligence platform. Its repo code lives under `builds/`, while operator runtime state lives under the user-local `.dream-studio` directory. Repo source, local runtime state, SQLite authority, evidence artifacts, dashboard projections, and operator approvals must stay distinguishable.
+Dream Studio is a local-first AI orchestration and operational intelligence platform. Its repo code lives under `builds/`, while operator runtime state lives under the user-local `.dream-studio` directory. Repo source, local runtime state, SQLite authority, evidence artifacts, and operator approvals must stay distinguishable.
 
 ## Install And Update
 
@@ -10,9 +10,9 @@ Use the repo checkout as the build authority. First-run and update flows should 
 
 Work should advance through route-first milestones and Work Orders. Handoffs are not normal workflow transitions; they are reserved for real approval, blocker, transfer, or safety boundaries. Local dogfood should prefer bounded source changes, focused tests, file-backed evidence, and clean commits.
 
-## Dashboard Telemetry
+## Derived Telemetry
 
-The dashboard consumes derived telemetry views. Dashboard data is useful for attention, drilldowns, validation, security, token, workflow, research, decision, and component intelligence, but it is not primary authority. API and dashboard responses should preserve `derived_view: true`, `primary_authority: false`, and route authority boundaries.
+Telemetry views are derived. They are useful for attention, drilldowns, validation, security, token, workflow, research, decision, and component intelligence, but they are not primary authority. API responses should preserve `derived_view: true`, `primary_authority: false`, and route authority boundaries.
 
 ## Backup, Restore, And Cutover
 
@@ -20,7 +20,7 @@ Personal installed-state cutover requires explicit approval, a fresh full backup
 
 ## Demo Readiness
 
-A good demo should show a real goal moving through milestone selection, Work Order generation, source change, validation, telemetry emission, dashboard visibility, route decision, release evidence, and rollback/approval boundaries. The safest demo uses a temp or rehearsal DB and avoids private raw state, secrets, external project mutation, push, deploy, and cleanup execution.
+A good demo should show a real goal moving through milestone selection, Work Order generation, source change, validation, telemetry emission, route decision, release evidence, and rollback/approval boundaries. The safest demo uses a temp or rehearsal DB and avoids private raw state, secrets, external project mutation, push, deploy, and cleanup execution.
 
 ## Safety Checklist
 
@@ -28,7 +28,7 @@ A good demo should show a real goal moving through milestone selection, Work Ord
 - Approved files are listed before mutation.
 - Tests use temp or injected DB paths when writing.
 - Live SQLite is not mutated unless the milestone explicitly approves it.
-- Dashboard telemetry remains derived, not primary authority.
+- Telemetry views remain derived, not primary authority.
 - External projects remain paused unless a file-backed approval opens a bounded scope.
 - Push, tag, deploy, cleanup, and destructive DB work remain separate approval boundaries.
 

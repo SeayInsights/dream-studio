@@ -21,8 +21,8 @@ Status labels: current, planned, deferred, optional, unknown.
 | Handoff renderer | current/planned | Renders prompts from state and validates before ready. |
 | Milestone planner/classifier | current/planned | Classifies next action and suppresses low-risk micro-prompts. |
 | Policy/stop-gate engine | planned | Evaluates HITL, research, database, artifact, and risk gates. |
-| Dashboard/projection layer | planned | Derived views from structured state; not primary truth. |
-| FastAPI/dashboard surfaces | optional/deferred | Runtime surface only when explicitly scoped by a later milestone. |
+| Projection layer | planned | Derived views from structured state; not primary truth. |
+| FastAPI surfaces | optional/deferred | Runtime surface only when explicitly scoped by a later milestone. |
 | Git integration | current | Status, diff, staged diff, commit/push evidence under explicit Work Orders. |
 | MCP/tool adapters | optional | Adapter boundary; must not change local-first authority. |
 | Browser/runtime tools | optional | Requires explicit approval when runtime/browser validation is in scope. |
@@ -37,6 +37,6 @@ Status labels: current, planned, deferred, optional, unknown.
 - Local-first state and evidence by default.
 - Standard library and existing project modules preferred for policy logic.
 - Dependency changes require explicit operator approval.
-- Runtime SQLite mutation, migrations, DDL/DML, and dashboard/API/browser
+- Runtime SQLite mutation, migrations, DDL/DML, and API/browser
   validation require explicit milestone approval.
-- Reports, handoffs, and dashboards are rendered views from structured state.
+- Reports and handoffs are rendered views from structured state.

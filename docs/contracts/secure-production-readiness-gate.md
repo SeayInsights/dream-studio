@@ -42,7 +42,7 @@ The reusable framework includes:
 
 Each control declares its ID, name, category, skill owner, workflow owner,
 applicability rules, evidence requirements, allowed states, blocking policy,
-remediation path, dashboard visibility, health/readiness/release impact,
+remediation path, health/readiness/release impact,
 Contract Atlas impact, and overlap mapping.
 
 Module contracts are readiness inputs. The gate may use
@@ -60,7 +60,7 @@ confirmed graph edges or readiness evidence without source refs.
 
 Contract Atlas lifecycle freshness contributes to release/publication
 readiness. The readiness gate can treat the lifecycle manifest as evidence that
-the atlas, maturity ledger, docs drift, PRD/README impact detection, dashboard
+the atlas, maturity ledger, docs drift, PRD/README impact detection, API
 freshness, and sanitized public export checks were evaluated. The manifest is
 derived evidence only; it does not run readiness controls, create findings,
 write SQLite, or claim compliance.

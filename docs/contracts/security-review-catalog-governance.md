@@ -4,7 +4,7 @@
 
 This document defines synchronization and governance rules for the Security Review Profile Pack catalog artifacts. It exists to prevent drift between the original source list, crosswalk, markdown catalog, structured YAML catalog, schema document, and sample YAML.
 
-This governance contract is documentation and static-test guidance only. It does not authorize target repo access, scan execution, runtime implementation, CLI command implementation, profile registry implementation, DB/event/schema/Docker/dashboard/TORII/cloud/org/global/enterprise expansion, dependency changes, lockfile changes, or repository mutation.
+This governance contract is documentation and static-test guidance only. It does not authorize target repo access, scan execution, runtime implementation, CLI command implementation, profile registry implementation, DB/event/schema/Docker/TORII/cloud/org/global/enterprise expansion, dependency changes, lockfile changes, or repository mutation.
 
 ## Canonical Artifact Roles
 
@@ -55,7 +55,7 @@ Static checks must enforce:
 - every crosswalk row maps to valid YAML scan IDs.
 - every scan is non-executing.
 - every command_template remains null.
-- no target repo, runtime, CLI, dashboard, DB/event, Docker, TORII, cloud, org, global, enterprise, dependency, or lockfile authority is introduced.
+- no target repo, runtime, CLI, DB/event, Docker, TORII, cloud, org, global, enterprise, dependency, or lockfile authority is introduced.
 
 ## Allowed Edit Paths
 
@@ -93,6 +93,5 @@ The following remain deferred to later approved Work Orders:
 - target profile implementation;
 - validation profile implementation;
 - evidence profile implementation;
-- dashboard projection implementation;
 - DB/event ledger integration;
 - cloud/org/global/enterprise aggregation.

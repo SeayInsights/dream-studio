@@ -9,13 +9,6 @@ git clone https://github.com/SeayInsights/dream-studio.git
 cd dream-studio
 ```
 
-## Validate The Checkout
-
-```bash
-python -m pytest tests/unit/test_actual_dashboard_telemetry_routes.py -q --tb=line
-python -m pytest tests/unit/test_frontend_dashboard_telemetry_surface.py -q --tb=line
-```
-
 ## Optional Claude Code Adapter
 
 Dream Studio includes Claude Code adapter metadata under `.claude-plugin/` and `.claude/`. Use it only as one interface to Dream Studio authority:

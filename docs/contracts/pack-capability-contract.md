@@ -114,13 +114,13 @@ indexed rule's id matches the result's `ruleId`.
 
 The registry holds, per work-order type, the artifact class it reviews as, whether it is
 UI-bearing, whether closing it stales the design brief, whether it is exempt from default-on
-verification, whether closing it is held to the `dashboard_truth` gate, and the one-line
+verification, and the one-line
 description and presentation order the generated operator `AGENTS.md` prints. The ten
 built-in types are registered at import. `review_rules`, `brief_currency`,
 `milestones/close`, `milestones/queries`, `start_brief`, `close_main`, `create_work_order`,
 `ds project state`, the CLI `--type` choices, the MCP `ds_work_order_create` enum and the
 operator `AGENTS.md` type table all read it. The closed `WORK_ORDER_TYPES` tuple, the four
-private subsets, the literal `dashboard_truth` set and the second type list in the AGENTS.md
+private subsets and the second type list in the AGENTS.md
 generator are gone.
 
 A pack declares a type like this (`schema_version: 2`):
@@ -136,7 +136,6 @@ packs:
           ui_bearing: false               # required, never defaulted (see below)
           exempt_from_verification: false # required, never defaulted; true needs the operator
           stales_design_brief: false      # optional; defaults to ui_bearing
-          dashboard_truth_gated: false    # optional; only adds a close gate
 ```
 
 How it behaves:
@@ -207,8 +206,8 @@ How it behaves:
   still wins.
 - **When the manifest goes away.** Work orders of the type stay readable and listable. Start
   refuses with a message that names the manifest as the likely cause. Close treats the type as
-  undeclared: independent review is required, it reviews as code, and the `dashboard_truth`
-  gate does not apply, so such a work order can still be closed through the universal gates.
+  undeclared: independent review is required and it reviews as code, so such a
+  work order can still be closed through the universal gates.
 - **For tests.** `type_registry.scoped_registration()` and
   `type_registry.scoped_pack_manifest(path, trusted=...)` restore the registry on exit. There
   is no public unregister. Scopes swap the process-wide registry, so they are single-threaded:
@@ -225,7 +224,7 @@ operator, who is not the pack, says so.
 | --- | --- |
 | Choose an artifact class, which selects the review standards (8 for code, 6 for config, 8 for data, 5 for a document). This is an attestation: nothing checks it against what the type delivers, so declaring `document` for code drops three review standards. `ds doctor` prints the count for each declared type. | Take a name core writes or holds: `cleanup`, `migration`, `investigation`, `chore`. Declaring one would change how existing work orders of that name are reviewed and closed. `cleanup` is derived (core files it; a test scans production code and fails on a writer of any name that is neither built in nor reserved); the other three are held by live authorities from earlier versions and cannot be derived from the code. |
 | Declare `ui_bearing` (a locked design brief is read at start; the milestone owes a design audit and a Core Web Vitals result) and `exempt_from_verification` explicitly. Neither has a default, so omission is an error; saying `ui_bearing: false` for a type that ships a page skips the milestone design audit, and that is the author's attestation. | Exempt its work from independent review by itself. `exempt_from_verification: true` needs the pack's key in the operator's `pack-trust.yaml` in the Dream Studio home (`exempt_from_verification: [<pack>]`), a file no manifest can edit, name or point at. |
-| Add governance: `dashboard_truth_gated: true` holds closing the type to the live-authority invariants; `stales_design_brief` widens the staling set. | Remove a universal close gate (tasks done, executable acceptance criteria, change impact, lane review) or the main-CI check. Those are not per-type. |
+| Add governance: `stales_design_brief` widens the staling set. | Remove a universal close gate (tasks done, executable acceptance criteria, change impact, lane review) or the main-CI check. Those are not per-type. |
 | Add a type. | Redeclare or alter a built-in, or another pack's type. |
 
 The trust file is read only when a manifest asks for an exemption. A present but invalid file
@@ -236,13 +235,6 @@ differ.
 
 The repository's own `packs.yaml` declares no type today, and a test pins its governance
 profile, so adding one is a reviewed change to that test.
-
-One limit, stated rather than implied: before the declared-type check existed, `create`
-accepted any string, so a very old authority may hold a work order typed `dashboard` or
-`telemetry` (the two names the old `dashboard_truth` literal set carried, which no migration
-seeds and no door accepts today). Such a row is an undeclared type: it closes under the
-strictest defaults and no longer runs the `dashboard_truth` gate. That window closed with the
-declared-type check, so it is negligible, but it is not zero.
 
 What is not shipped:
 
@@ -313,7 +305,7 @@ is a starting point for extraction, not a decision.
 | Layer | Contents |
 | --- | --- |
 | Kernel (stays) | Authority DB and event store; project, milestone, and work-order lifecycle; the generic gate engine; MCP and CLI APIs; auth. |
-| Services (candidates for standalone, API-connected) | Review lanes; telemetry, analytics, and cost; guardrails; memory and learning; dashboard (`projections/`, overlapping dream-cmd). |
+| Services (candidates for standalone, API-connected) | Review lanes; telemetry, analytics, and cost; guardrails; memory and learning. |
 | Adapters | `integrations/` (installer, compiler, marketplace, targets); `control/session` transcript parsing; `emitters/`. |
 | Pack family: software delivery | `release`, `production_readiness`, `prd`, `design_briefs`, the in-repo security review lifecycle, and the `core`, `code-health`, `quality`, `fullstack`, and `release` packs, kept as separately installable units. |
 | Packs | `analyze` (with real-estate, career, finance, and design domains); client-facing security scanning (`dast`, `binary-scan`, `comply`, `netcompat`); `data`; `infra`; `apps`; `website`; `domains` (power-platform, dashboard-dev). |

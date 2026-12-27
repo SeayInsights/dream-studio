@@ -71,7 +71,7 @@ A PausedWork artifact may set `resume_allowed: true` only when:
 - the handoff in `resume_handoff_ref` exists;
 - the resume condition is stated concretely;
 - forbidden actions remain preserved;
-- no target mutation, scan execution, validation execution, stage, commit, push, dashboard authority, DB/event, schema, Docker, TORII, cloud, org, global, or enterprise authority is implied unless a later Work Order explicitly authorizes it.
+- no target mutation, scan execution, validation execution, stage, commit, push, DB/event, schema, Docker, TORII, cloud, org, global, or enterprise authority is implied unless a later Work Order explicitly authorizes it.
 
 If any required source artifact is missing, `resume_allowed` must be `false` or the artifact must use `current_status: hold`.
 

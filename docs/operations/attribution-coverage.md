@@ -14,15 +14,6 @@ Three buckets:
 | **partial** | Traced to project only (task/WO missing) |
 | **orphan** | No attribution context captured |
 
-## Reading the Dashboard Panel
-
-The panel lives under **Intelligence → Token Attribution** in the dashboard sidebar.
-
-- **Primary metric** (`NN.N% Fully Attributed`): green ≥ 90%, yellow ≥ 70%, red < 70%.
-- **Three-segment bar**: visual proportion of fully / partial / orphan.
-- **Orphan drill-down** (`View recent orphans`): expands a table of the 50 most recent
-  orphan events with `probable_cause` hints. No raw prompts or PII are shown.
-
 ## Coverage Threshold
 
 `ATTRIBUTION_COVERAGE_MIN = 0.90` in `core/telemetry/attribution_config.py`.
@@ -47,24 +38,10 @@ Dream Studio work order. Common causes:
 
 ## How to Investigate Coverage Drops
 
-1. Open the Attribution Coverage panel. Note the orphan count and trend.
-2. Click "View recent orphans" and read the `probable_cause` column.
-3. If most orphans say "session only": remind operators to start a WO before working.
-4. If most orphans say "no attribution context captured": check the emitter hook
+1. If most orphans say "session only": remind operators to start a WO before working.
+2. If most orphans say "no attribution context captured": check the emitter hook
    installation (`ds doctor`).
-5. Backfill of historical orphans is Phase 19 data hygiene work.
-
-## API Endpoints
-
-| Endpoint | Description |
-|---|---|
-| `GET /api/v1/insights/attribution-coverage` | Coverage breakdown (global or per-project) |
-| `GET /api/v1/insights/attribution-coverage/orphans` | Recent orphan events (no PII) |
-
-### Query parameters
-
-- `project_id` (optional) — scope to a specific project UUID
-- `limit` (orphans only, default 50, max 200) — number of orphan events to return
+3. Backfill of historical orphans is Phase 19 data hygiene work.
 
 ## Baseline (18.4.2a — 2026-05-28)
 

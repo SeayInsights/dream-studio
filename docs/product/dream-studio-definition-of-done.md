@@ -47,13 +47,6 @@ Authority role: completion criteria
   evidence exist when mutation risk requires them.
 - Sensitive values were not extracted.
 
-## Dashboard Done
-
-- Dashboard consumes structured state or projection data.
-- Dashboard does not become primary truth.
-- Runtime/browser/API validation is performed only when approved for that
-  milestone.
-
 ## Handoff Done
 
 - Handoff exists only for an approved handoff reason.

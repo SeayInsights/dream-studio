@@ -123,13 +123,6 @@ Agent prompts and output format blueprints used by skills internally.
 
 ---
 
-## Dashboard Template
-
-**Source:** `interfaces/cli/ds_analytics/templates/dashboard.html.j2`  
-Jinja2 template for the analytics dashboard UI. Served by `ds dashboard --serve`.
-
----
-
 ## Cross-references
 
 - Work order types and gate contracts: [`docs/reference/schema.md`](schema.md) — `business_work_order_types`
