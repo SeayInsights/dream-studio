@@ -34,8 +34,6 @@ def test_validate_help_mentions_db_plane():
     ), f"Expected schema/migration mention in `ds validate --help`:\n{out}"
 
 
-def test_doctor_help_mentions_integration_plane():
+def test_doctor_help_describes_runtime_health():
     out = _help("doctor")
-    assert (
-        "skills" in out.lower() or "integration" in out.lower()
-    ), f"Expected skills/integration mention in `ds doctor --help`:\n{out}"
+    assert "runtime" in out.lower(), f"Expected a runtime mention in `ds doctor --help`:\n{out}"

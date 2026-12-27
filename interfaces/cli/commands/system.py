@@ -1,20 +1,15 @@
 """ds system-level command group — flat/system commands.
 
-This module handles all the flat/system-level commands that don't belong to a
-named entity group: status, version, doctor, repair, update, dashboard,
-validate, migrate, modules, adapters, router, analytics-ingest, install, install-command, acceptance,
-backup, restore, restore-check, update-check, uninstall, uninstall-check,
-migrate-legacy, repair-adapters, rollback-check, context-packet,
-rehearsal-install, and the delegated add_*_subcommand groups.
+Handles the flat commands that do not belong to a named entity group: status,
+version, doctor, repair, update, validate, migrate, analytics-ingest,
+context-packet, backup, restore and restore-check.
 
-WO-GF-CLI-split: this module is now a thin facade. The command set is
-partitioned into four content siblings by cohesive group —
-``system_health`` (status/doctor/validate/migrate/...), ``system_dashboard``
-(dashboard), ``system_analytics`` (analytics-ingest/
-context-packet), and ``system_lifecycle`` (install/backup/restore/uninstall/
-rehearsal) — composed by ``system_dispatch``. Every public and private name
-that used to live here is re-exported below so existing imports and test
-patches (``interfaces.cli.commands.system.<name>``) keep working unchanged.
+WO-GF-CLI-split: this module is a thin facade over three content siblings —
+``system_health`` (status/doctor/validate/migrate/...), ``system_analytics``
+(analytics-ingest/context-packet) and ``system_lifecycle`` (backup/restore) —
+composed by ``system_dispatch``. The names that used to live here are re-exported
+below so existing imports and test patches
+(``interfaces.cli.commands.system.<name>``) keep working unchanged.
 """
 
 from __future__ import annotations
@@ -28,14 +23,10 @@ from interfaces.cli.commands.system_analytics import (
 from interfaces.cli.commands.system_dispatch import SYSTEM_COMMANDS, dispatch, register
 from interfaces.cli.commands.system_health import (
     HEALTH_COMMANDS,
-    _canonical_hook_drift,
-    _check_agents_installed,
     _check_dispatcher_hooks,
     _check_failed_events,
-    _check_skills_installed,
     _check_version_current,
     _doctor_status,
-    _get_expected_skill_ids,
     _migrate_command,
     _repair_plan,
     _update_command,
@@ -69,13 +60,9 @@ __all__ = [
     # system_health private helpers
     "_version_status",
     "_check_dispatcher_hooks",
-    "_get_expected_skill_ids",
-    "_check_skills_installed",
-    "_check_agents_installed",
     "_check_failed_events",
     "_check_version_current",
     "_doctor_status",
-    "_canonical_hook_drift",
     "_update_command",
     "_repair_plan",
     "_validate_status",

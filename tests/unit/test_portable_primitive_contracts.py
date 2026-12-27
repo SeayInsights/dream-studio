@@ -10,10 +10,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 CONTRACTS = {
-    "skill": REPO_ROOT / "docs" / "contracts" / "skill-contract.md",
     "workflow": REPO_ROOT / "docs" / "contracts" / "workflow-contract.md",
-    "hook": REPO_ROOT / "docs" / "contracts" / "hook-contract.md",
-    "agent": REPO_ROOT / "docs" / "contracts" / "agent-contract.md",
     "portable": REPO_ROOT / "docs" / "contracts" / "portable-execution-contract.md",
 }
 
@@ -68,20 +65,6 @@ def test_required_portable_primitive_contract_docs_exist():
 
 def test_contract_docs_define_required_fields_and_authority_boundaries():
     required_by_contract = {
-        "skill": [
-            "skill_id",
-            "purpose",
-            "inputs",
-            "required context",
-            "allowed tools",
-            "forbidden actions",
-            "output contract",
-            "validation expectations",
-            "event/telemetry obligations",
-            "security/governance constraints",
-            "adapter/rendering expectations",
-            "ds-<slug>",
-        ],
         "workflow": [
             "workflow_id",
             "states",
@@ -95,32 +78,6 @@ def test_contract_docs_define_required_fields_and_authority_boundaries():
             "event emissions",
             "local state authority boundaries",
             "portable rendering expectations",
-        ],
-        "hook": [
-            "hook_id",
-            "canonical Dream Studio trigger event",
-            "target adapter event mapping",
-            "conditions",
-            "actions",
-            "artifacts",
-            "allowed state access",
-            "failure behavior",
-            "event emissions",
-            "runtime/hooks",
-            "hooks/lib",
-        ],
-        "agent": [
-            "agent_id",
-            "role",
-            "allowed skills",
-            "allowed workflows",
-            "allowed tools",
-            "forbidden actions",
-            "approval requirements",
-            "state access level",
-            "output contract",
-            "audit obligations",
-            "execution environment requirements",
         ],
         "portable": [
             "canonical primitive definition",
@@ -207,21 +164,6 @@ def test_active_primitive_instructions_do_not_reference_retired_hook_helpers():
                 offenders.append(f"{_rel(path)} references {token}")
 
     assert offenders == []
-
-
-def test_agent_contract_requires_tool_state_approval_output_and_audit_fields():
-    agent_contract = _read(CONTRACTS["agent"]).lower()
-
-    for term in [
-        "allowed tools",
-        "state access level",
-        "approval requirements",
-        "output contract",
-        "audit obligations",
-        "execution environment requirements",
-        "not canonical state owners",
-    ]:
-        assert term in agent_contract
 
 
 def test_portable_execution_targets_are_non_authoritative():

@@ -1,6 +1,6 @@
 """What the operator is told when the authority is gone.
 
-Every CLI path that needs the authority said "Run rehearsal-install first" -- in an
+Every CLI path that needs the authority said "Run migrate init first" -- in an
 installed home that advice re-creates an empty authority over the lost one. And a
 hook that hit the guard's refusal swallowed it into a fallback file, so nobody in the
 session ever learned that every write was failing.
@@ -28,13 +28,13 @@ def marked_home(tmp_path, monkeypatch) -> Path:
     return home
 
 
-def test_cli_paths_never_advise_rehearsal_install_in_an_installed_home(marked_home):
+def test_cli_paths_never_advise_migrate_init_in_an_installed_home(marked_home):
     from core.projects.queries import get_project_list
 
     with pytest.raises(RuntimeError) as excinfo:
         get_project_list(source_root=Path("."), dream_studio_home=marked_home)
     message = str(excinfo.value)
-    assert "rehearsal-install" not in message
+    assert "Run `ds migrate init` first" not in message
     assert f"ds --home {marked_home} restore <dir> --execute" in message
     # Every backup present, newest first.
     bak = str(marked_home / "state" / "studio.db.bak")
@@ -46,7 +46,7 @@ def test_cli_paths_never_advise_rehearsal_install_in_an_installed_home(marked_ho
 def test_a_fresh_home_still_gets_the_bootstrap_hint(tmp_path):
     from core.projects.queries import get_project_list
 
-    with pytest.raises(RuntimeError, match="rehearsal-install"):
+    with pytest.raises(RuntimeError, match="migrate init"):
         get_project_list(source_root=Path("."), dream_studio_home=tmp_path / "fresh")
 
 

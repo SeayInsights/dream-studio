@@ -1,20 +1,18 @@
 # Troubleshooting
 
-This guide covers installed Dream Studio behavior for local users and adapter
-operators. It avoids cleanup instructions that delete unknown files or mutate
+This guide covers installed Dream Studio behavior for local users. It avoids cleanup instructions that delete unknown files or mutate
 live SQLite state.
 
 ## Command Cannot Find State
 
-Symptom: `ds router` or `ds adapters` reports that SQLite authority is missing.
+Symptom: a command reports that SQLite authority is missing.
 
 Check:
 
 - Confirm `--home` or `DREAM_STUDIO_HOME` points at the intended Dream Studio
   home.
 - Run `ds validate` with the same `--source-root` and `--home`.
-- For rehearsal use, run `ds install --rehearsal --home <temp-home>` or
-  `ds acceptance --home <temp-home>`.
+- For a throwaway home, run `ds --home <temp-home> migrate init`.
 
 Do not copy files from another runtime home unless a restore plan has been
 approved.
@@ -67,12 +65,9 @@ Check:
 
 - Use `--source-root <dream-studio-source>` explicitly.
 - Use `--home <dream-studio-home>` explicitly for installed or rehearsal state.
-- On Windows, prefer the plain-command launcher `ds.cmd`, or run
-  `ds install-command --execute` to create user-local `ds.cmd` and `ds.ps1`
-  launchers in a PATH directory such as `%USERPROFILE%\.local\bin`. In a home
-  with an installed app (`ds self-install`), those launchers call
-  `<home>\bin\ds.cmd`, which runs the current app; they never point back at a
-  checkout.
+- On Windows, prefer the plain-command launcher `ds.cmd`. In a home with an
+  installed app (`ds self-install`), the launcher calls `<home>\bin\ds.cmd`, which
+  runs the current app; it never points back at a checkout.
 - For packaged installs, verify `DREAM_STUDIO_SOURCE_ROOT` and
   `DREAM_STUDIO_HOME`.
 
@@ -83,8 +78,7 @@ Commands are expected to work from outside the repo.
 Symptom: `ds` fails before it starts with `ModuleNotFoundError` (often
 `jsonschema`), or with "No working Python found".
 
-The Windows launchers (`ds.cmd`, `ds.ps1`, and the ones `ds install-command`
-writes) use the first Python that actually RUNS, in this order:
+The Windows launchers (`ds.cmd` and `ds.ps1`) use the first Python that actually RUNS, in this order:
 
 1. `DS_PYTHON`, when set -- set it to the interpreter you installed Dream
    Studio's requirements into to take the guess out entirely.
@@ -113,125 +107,6 @@ package and every runtime data file. Rebuild from a current commit; the wheel no
 ships them (`pyproject.toml` package data and `[tool.dream-studio]
 shipped-root-data`, copied by `setup.py`).
 
-## Legacy Install Detected
-
-Symptom: a user previously installed Dream Studio from an old checkout, or
-`ds update-check` reports legacy install metadata.
-
-Check:
-
-- Run `ds install --check-legacy --home <dream-studio-home>`.
-- Run `ds migrate-legacy --dry-run --home <dream-studio-home>` to review the
-  exact backup path, planned writes, compatible SQLite migration scope, adapter
-  repair scope, and rollback instructions.
-- Use `ds repair-adapters` only for Dream-Studio-owned launchers and adapter
-  hook paths.
-- Use `ds rollback-check --backup-path <backup>` before any restore decision.
-
-Do not `git pull` the old repo into the new clean repo. Do not merge unrelated
-Git histories. Do not copy legacy Work Orders, handoffs, reports, evidence
-folders, caches, logs, prompts, or audit clutter into the fresh active runtime.
-Do not delete old source/runtime backups without explicit approval.
-
-## Unknown Module Profile
-
-Symptom: install or acceptance reports an unknown profile.
-
-Check `ds modules` for the supported profile ids:
-
-- `core`
-- `analytics_only`
-- `security_only`
-- `token_only`
-- `telemetry_only`
-- `adapter_router_only`
-- `shared_intelligence_only`
-- `full`
-
-Do not edit runtime config by hand to invent a profile.
-
-If a module exists in Contract Atlas but not in `ds modules`, check
-`core.module_contracts`: module contracts describe boundaries, while installed
-profiles describe selectable runtime packages.
-
-## Dashboard Is Empty
-
-Symptom: dashboard routes are available but show no facts.
-
-This can be valid. Dream Studio uses honest empty states when selected modules
-are installed but no runtime facts, telemetry, or readiness records exist yet.
-Run `ds validate`, `ds modules`, and `ds contract-atlas` to confirm the runtime
-surface is available. Run `ds contract-atlas-refresh` without `--execute` to
-preview sanitized export and docs/PRD/README freshness without writing files.
-
-## Dashboard Does Not Open
-
-Symptom: `ds dashboard` reports readiness, but no browser opens and no server
-starts.
-
-This is expected. `ds dashboard` is the safe status-only default. Use one of
-the explicit modes:
-
-- `ds dashboard --status` reports readiness only.
-- `ds dashboard --serve` starts the local dashboard server.
-- `ds dashboard --open` starts or reuses the server and opens a browser.
-- `ds dashboard --check` validates `/dashboard` and `/api/health` on a running
-  server.
-
-If `--check` fails, start the server with `ds dashboard --serve` in a separate
-terminal and rerun the check with the same `--source-root`, `--home`, `--host`,
-and `--port` values. Dashboard serving should not bootstrap, migrate, backfill,
-clean, or destructively mutate live SQLite state.
-
-## Expert Workflow Catalog Is Empty Or Missing
-
-Symptom: `/api/shared-intelligence/expert-workflows` is unavailable or does not
-list the expected expert workflow contracts.
-
-Check:
-
-- Run `ds contract-atlas` and confirm `expert_workflow_system` has
-  `validation_status: pass`.
-- Run `python -m pytest tests/unit/test_expert_workflow_catalog.py -q` from the
-  source checkout.
-- Confirm the installed source root points at a checkout that contains
-  `core/shared_intelligence/expert_workflows.py`.
-
-Do not create duplicate skill folders to make the route pass. The route should
-map to existing skill/workflow owners and report missing evidence honestly.
-
-## Adapter Is Unsupported Or Unproven
-
-Symptom: an AI tool is classified as `context_packet_only` or
-`not_proven_in_local_runtime`.
-
-Use `ds context-packet --adapter <adapter>` for fallback context. Do not mark an
-adapter as proven until live consumption evidence exists. Private model memory
-is never Dream Studio authority.
-
-## Analytics-Only Has No Hooks Or Agents
-
-This is expected. `analytics_only` intentionally works without hooks, agents,
-workflows, Claude, Codex, repo mutation, or Docker. If a command asks for those
-dependencies in analytics-only mode, treat it as a product boundary bug.
-
-## External Project Stays Paused
-
-This is expected unless the current operator decision explicitly selects a
-target and read-only scope. External targets such as DreamySuite, Bill Stack,
-and TORII should not be read, scanned, validated, mutated, committed, pushed, or
-deployed from stale route state. Use the external project validation pipeline to
-plan target selection, dirty-state classification, validation profile, and Work
-Order evidence before any target access.
-
-## Docker Profile Is Unavailable
-
-This is expected on local-first installs. Docker is optional and does not block
-core, analytics-only, security-only, shared-intelligence-only,
-adapter-router-only, or full local operation. Do not start or build containers
-while troubleshooting unless a current operator decision approves Docker
-runtime validation.
-
 ## Analytics Import Shows No Data
 
 `ds analytics-ingest --file <payload>` is a dry run. Add `--execute` only when
@@ -242,14 +117,10 @@ If a payload omits a section, Dream Studio should show an honest empty state
 for that section. Do not create placeholder projects, fake dependency edges,
 fake costs, or synthetic findings to make a dashboard look populated.
 
-## Restore Or Uninstall Requested
+## Restore Requested
 
-Use `ds restore-check` or `ds uninstall-check` first. These commands inspect the
-selected local runtime home and do not restore or delete data. To actually
-uninstall, `ds uninstall` (no flags) prints the same dry-run plan; `ds uninstall
---execute` removes the `.claude` hook wiring + launchers but preserves
-`~/.dream-studio` state, and `ds uninstall --purge-state --force` wipes the state
-tier after an automatic backup. To actually restore, `ds restore <backup>` (no
+Use `ds restore-check` first. It inspects a backup and does not restore or delete
+data. To restore, `ds restore <backup>` (no
 flags) validates and plans; `ds restore <backup> --execute` takes a pre-restore
 backup of current state first, then replaces the state-tier databases from the
 chosen backup. Live update, cleanup, or deletion of other scopes needs a separate
@@ -260,49 +131,6 @@ approved scope.
 Do not inspect or print secrets, auth tokens, cookies, private keys, or provider
 credentials while troubleshooting. If a path looks like an auth store, classify
 it as sensitive and route to operator review.
-
-## AI Usage Cost Looks Unknown
-
-This can be correct. Dream Studio records tokens and operational outcomes for
-AI adapters, but it does not convert subscription-plan usage into API-dollar
-costs. Check `ds router`, `ds adapters`, or
-`/api/shared-intelligence/ai-usage-accounting` for the adapter billing mode,
-token visibility, cost visibility, usage source, cost source, and confidence.
-
-Only token-metered/API-metered/credit-metered usage with source-backed cost
-metadata, or an explicit subscription allocation profile, should display a
-reportable cost. Otherwise the dashboard should say `unknown`.
-
-## Task Attribution Looks Incomplete
-
-This can be correct when work was imported, untracked, or not routed through
-Dream Studio. Check `/api/shared-intelligence/task-attribution` or the Project
-Details `recent_attributed_work` section. Unknown model/provider values,
-unavailable files or commands, uncertain validation, and
-`manual_review_required` outcomes should remain visible instead of being
-filled with guesses.
-
-## Scoped Agent Context Looks Too Small
-
-This is expected. Scoped agents receive only task-required context. They should
-not receive full conversation history, secrets, all Work Orders, all user
-memories, unrelated project details, raw local evidence, or career-private data
-unless that data class is explicitly enabled and scoped.
-
-## GitHub Repo Intake Blocks Adoption
-
-This is expected when license, attribution, security, maintenance, or overlap
-evidence is missing. The workflow should route unclear licensing to legal
-review and unclear security/supply-chain posture to security review. It should
-not copy code, add dependencies, fork/vendor, or mutate an external repository
-without explicit approval.
-
-## Final Closeout Blocks
-
-Final installed-platform closeout requires release gate evidence, docs drift
-evidence, command-surface evidence, adapter status evidence, long-run cycle
-evidence, publication-boundary evidence, and a live SQLite hash guard. A missing
-evidence ref should remain a blocker instead of being normalized into a pass.
 
 ## Project Continuation Lacks PRD Context
 

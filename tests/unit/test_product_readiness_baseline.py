@@ -15,8 +15,6 @@ CONTRACT_DOCS = [
     "governance-contract.md",
     "skill-contract.md",
     "workflow-contract.md",
-    "hook-contract.md",
-    "agent-contract.md",
     "portable-execution-contract.md",
     "research-source-contract.md",
     "enterprise-aggregation-contract.md",

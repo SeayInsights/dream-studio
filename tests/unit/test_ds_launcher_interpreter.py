@@ -138,65 +138,19 @@ def test_ds_cmd_skips_a_store_alias_stub(tmp_path):
     assert result.returncode == 0, (result.stdout[-400:], result.stderr[-400:])
 
 
-# ── the launchers `ds install-command` writes ────────────────────────────────
-
-
-def test_a_generated_launcher_runs_the_python_that_installed_it(tmp_path):
-    """Written at install time, it knows the absolute interpreter that ran the install and
-    tries it before anything on PATH -- here every name on PATH is a stub."""
-    from core.installed_productization_setup import (
-        _windows_cmd_launcher,
-        _windows_powershell_launcher,
-    )
-
-    shims = tmp_path / "shims"
-    shims.mkdir()
-    for name in ("python.bat", "python3.bat"):
-        (shims / name).write_text(STORE_STUB, encoding="ascii")
-    env = {k: v for k, v in os.environ.items() if k.upper() not in ("PATH", "DS_PYTHON")}
-    env["PATH"] = os.pathsep.join([str(shims), _system_path()])
-    home = tmp_path / "home"
-
-    cmd = tmp_path / "ds.cmd"
-    cmd.write_text(_windows_cmd_launcher(REPO_ROOT, home), encoding="utf-8")
-    result = _launch_cmd(cmd, tmp_path, env)
-    assert result.returncode == 0, ("cmd", result.stdout[-400:], result.stderr[-400:])
-
-    ps1 = tmp_path / "ds.ps1"
-    ps1.write_text(_windows_powershell_launcher(REPO_ROOT, home), encoding="utf-8")
-    result = subprocess.run(
-        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1), "version"],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=120,
-    )
-    assert result.returncode == 0, ("ps1", result.stdout[-400:], result.stderr[-400:])
-
-
-# ── one order, four launchers ────────────────────────────────────────────────
+# ── one order, two launchers ────────────────────────────────────────────────
 
 
 def _all_launchers() -> dict[str, str]:
-    from core.installed_productization_setup import (
-        _windows_cmd_launcher,
-        _windows_powershell_launcher,
-    )
-
     return {
         "ds.ps1": LAUNCHER.read_text(encoding="utf-8"),
         "ds.cmd": CMD_LAUNCHER.read_text(encoding="utf-8"),
-        "generated ds.cmd": _windows_cmd_launcher(REPO_ROOT, REPO_ROOT),
-        "generated ds.ps1": _windows_powershell_launcher(REPO_ROOT, REPO_ROOT),
     }
 
 
-@pytest.mark.parametrize("name", ["ds.ps1", "ds.cmd", "generated ds.cmd", "generated ds.ps1"])
+@pytest.mark.parametrize("name", ["ds.ps1", "ds.cmd"])
 def test_every_launcher_probes_and_asks_python_before_the_py_launcher(name):
-    """Four places decided which Python runs the CLI, and all four asked `py` first and
+    """Several places decided which Python runs the CLI, and all asked `py` first and
     trusted a name without running it. They agree now, and this holds them to it -- a fifth
     launcher, or one of these reverting, fails here rather than on someone's machine."""
     text = _all_launchers()[name]

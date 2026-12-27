@@ -270,7 +270,6 @@ def run_doctor_checks(
         "checks": {
             "sqlite_exists": validation["sqlite_exists"],
             "schema_version_known": validation["schema_version"] is not None,
-            "module_profiles_valid": not validation["module_profile_errors"],
             "doctor_runs_read_only": not (fix or record_counts),
             "studio_hooks_absent": not studio_hook_present,
             "failed_events": failed_info,

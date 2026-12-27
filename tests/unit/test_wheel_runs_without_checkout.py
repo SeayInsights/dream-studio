@@ -283,7 +283,6 @@ def test_installed_validate_and_fresh_migration_never_touch_the_checkout(install
     report = json.loads(proc.stdout.strip().splitlines()[-1])
 
     assert report["validate_rc"] == 0
-    assert report["validate"]["module_profile_errors"] == []
     assert report["latest"] > 0
     assert report["version"] == report["latest"]
 

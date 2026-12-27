@@ -27,7 +27,6 @@ the same deterministic gate runner.
 |------|------|----------------|---------|
 | `format-check` | blocking | `black --check .` — zero files would reformat | `py -m black --check .` |
 | `lint-check` | blocking | flake8 — no new findings beyond pinned baseline | `py interfaces/cli/lint_baseline.py check` |
-| `skill-sync` | blocking | `_ENFORCEMENT_BLOCK` constant has zero `py -m interfaces.cli.ds` refs | `py -m core.gates.skill_sync_source` |
 | `test-suite` | blocking | `tests/evals/` eval suite passes | `py -m pytest tests/evals -q` |
 | `docs-drift` | blocking | Changed contract domain's required docs refreshed in the same change set | `py interfaces/cli/contract_docs_drift_gate.py` |
 | `migration-risk` | blocking (escalation) | SQL/migration/schema-authority files changed — prints matrix-watch reminder | `py -m core.gates.migration_risk` |
@@ -127,7 +126,6 @@ gh pr merge <N> --squash --delete-branch
 | `ci.yml` (`pr-smoke`) | pull_request, manual | ubuntu + macos + windows | Docs drift, Contract Atlas, format, lint, focused gate tests, `cargo test` for the native hook crates (`runtime/hooks/{enqueue,enforce}-native`) when a PR's diff touches them. `fail-fast: false` |
 | `full-ci.yml` | push to main, manual | ubuntu-only | Full test suite, sharded across runners, plus the remaining release gates and the four real-Docker review-lane sandbox tests (`pytest -m install_check tests/unit/test_lane_sandbox.py`, run in the `gates` job: an `install_check` is not collected by a default run, so they have their own step). Post-merge verification; the `full-ci` job is the one status. |
 | `release-validation.yml` | manual or `v*` tag | Release | Release-candidate evidence + release profile tests |
-| `validate-skills.yml` | PRs changing `skills/**` | ubuntu | Skill standards validation |
 
 **Required branch-protection check:** `pr-smoke` (all 3 platforms)
 
