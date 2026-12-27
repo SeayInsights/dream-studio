@@ -8,9 +8,12 @@
 //! `core.projections.work_order_projection.WorkOrderProjection` is proved by
 //! `tests/parity.rs`.
 
+pub mod common;
 pub mod error;
 pub mod lifecycle;
+pub mod milestone;
 pub mod projection;
+pub mod task;
 
 pub use error::{AuthorityError, Result};
 pub use projection::{apply_event, apply_event_at, replay};
