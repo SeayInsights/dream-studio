@@ -1,0 +1,19 @@
+[package]
+name = "ds-analytics"
+version = "0.1.0"
+edition.workspace = true
+description = "Rust port of the Dream Studio DuckDB analytics store: its schema and the derivation of events_fact from the SQLite dual canonical events."
+publish = false
+
+[lib]
+name = "ds_analytics"
+path = "src/lib.rs"
+
+[dependencies]
+duckdb = { version = "1.20001", features = ["bundled"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "1"
+
+[dev-dependencies]
+tempfile = "3"

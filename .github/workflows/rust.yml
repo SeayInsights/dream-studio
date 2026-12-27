@@ -17,6 +17,8 @@ on:
       - "core/projections/work_order_projection.py"
       - "core/projections/milestone_projection.py"
       - "core/projections/framework*.py"
+      - "core/analytics/duckdb_store.py"
+      - "core/pricing/claude_models.py"
       - "core/projections/task_projection.py"
       - "core/projections/project_projection.py"
       - "core/projections/client_projection.py"
