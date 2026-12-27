@@ -17,7 +17,6 @@ from .doctor_checks import (
     _check_agents_installed,
     _check_dispatcher_hooks,
     _check_failed_events,
-    _check_handoff_spawner,
     _check_stale_dbs,
     _check_version_current,
 )
@@ -35,7 +34,6 @@ __all__ = [
     "_check_agents_installed",
     "_check_dispatcher_hooks",
     "_check_failed_events",
-    "_check_handoff_spawner",
     "_check_stale_dbs",
     "_check_version_current",
     "run_doctor_checks",
