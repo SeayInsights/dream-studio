@@ -6,6 +6,10 @@ on:
     paths:
       - "rust/**"
       - "core/event_store/migrations/**"
+      - "config/event_type_registry*.py"
+      - "spool/ingestor.py"
+      - "core/event_store/event_store.py"
+      - "core/correlation/**"
       - ".github/workflows/rust.yml"
   workflow_dispatch:
 

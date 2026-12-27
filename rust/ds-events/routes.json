@@ -1,0 +1,380 @@
+{
+  "agent.execution.completed": [
+    "ai"
+  ],
+  "agent.execution.failed": [
+    "ai"
+  ],
+  "agent.execution.started": [
+    "ai"
+  ],
+  "analysis.audit_completed": [
+    "ai"
+  ],
+  "analysis.bug_analysis_completed": [
+    "ai"
+  ],
+  "analysis.completed": [
+    "ai"
+  ],
+  "analysis.discovery_completed": [
+    "ai"
+  ],
+  "analysis.failed": [
+    "ai"
+  ],
+  "analysis.research_completed": [
+    "ai"
+  ],
+  "analysis.started": [
+    "ai"
+  ],
+  "analysis.synthesis_completed": [
+    "ai"
+  ],
+  "audit.improvement_found": [
+    "business",
+    "ai"
+  ],
+  "audit.improvements_cleared": [
+    "ai"
+  ],
+  "audit.violation_found": [
+    "business",
+    "ai"
+  ],
+  "audit.violations_cleared": [
+    "ai"
+  ],
+  "client.archived": [
+    "business"
+  ],
+  "client.created": [
+    "business"
+  ],
+  "client.deleted": [
+    "business"
+  ],
+  "context.threshold.crossed": [
+    "ai"
+  ],
+  "decision.recorded": [
+    "business"
+  ],
+  "design_brief.created": [
+    "business"
+  ],
+  "design_brief.deleted": [
+    "business"
+  ],
+  "design_brief.locked": [
+    "business"
+  ],
+  "design_brief.updated": [
+    "business"
+  ],
+  "document.archived": [
+    "business"
+  ],
+  "document.created": [
+    "business"
+  ],
+  "document.updated": [
+    "business"
+  ],
+  "eval.run.completed": [
+    "business"
+  ],
+  "event.validation.failed": [
+    "ai"
+  ],
+  "execution.complete": [
+    "ai"
+  ],
+  "execution.completed": [
+    "ai"
+  ],
+  "execution.failed": [
+    "ai"
+  ],
+  "execution.started": [
+    "ai"
+  ],
+  "execution.tests_executed": [
+    "ai"
+  ],
+  "finding.recorded": [
+    "business",
+    "ai"
+  ],
+  "finding.status_changed": [
+    "business",
+    "ai"
+  ],
+  "gate.bypassed": [
+    "business"
+  ],
+  "gate.pre_push.failed": [
+    "business"
+  ],
+  "guardrail.decision": [
+    "ai"
+  ],
+  "hook.tool_activity": [],
+  "integration.health.changed": [
+    "ai"
+  ],
+  "milestone.completed": [
+    "business"
+  ],
+  "milestone.created": [
+    "business"
+  ],
+  "milestone.deleted": [
+    "business"
+  ],
+  "preflight.created": [
+    "business"
+  ],
+  "preflight.status_changed": [
+    "business"
+  ],
+  "profile.activated": [
+    "business"
+  ],
+  "profile.created": [
+    "business"
+  ],
+  "profile.deactivated": [
+    "business"
+  ],
+  "project.activated": [
+    "business"
+  ],
+  "project.client_assigned": [
+    "business"
+  ],
+  "project.created": [
+    "business"
+  ],
+  "project.deactivated": [
+    "business"
+  ],
+  "project.deleted": [
+    "business"
+  ],
+  "project.registered": [
+    "business"
+  ],
+  "project.updated": [
+    "business"
+  ],
+  "prompt.lifecycle.submitted": [
+    "ai"
+  ],
+  "prompt.lifecycle.validated": [
+    "ai"
+  ],
+  "quality.score.recorded": [
+    "business",
+    "ai"
+  ],
+  "repo.analyzed": [
+    "ai"
+  ],
+  "repo.extraction.stored": [
+    "ai"
+  ],
+  "research.cache_cleared": [
+    "ai"
+  ],
+  "research.cache_stored": [
+    "ai"
+  ],
+  "research.completed": [
+    "ai"
+  ],
+  "research.validated": [
+    "ai"
+  ],
+  "risk.score.computed": [
+    "ai"
+  ],
+  "security.finding.detected": [
+    "business",
+    "ai"
+  ],
+  "security.finding.logged": [
+    "business",
+    "ai"
+  ],
+  "security.finding.recorded": [
+    "business",
+    "ai"
+  ],
+  "security.finding.resolved": [
+    "business",
+    "ai"
+  ],
+  "security.scan.completed": [
+    "business",
+    "ai"
+  ],
+  "security.scan.failed": [
+    "ai"
+  ],
+  "security.scan.started": [
+    "ai"
+  ],
+  "session.gate.summary": [
+    "ai"
+  ],
+  "session.lifecycle.ended": [
+    "ai"
+  ],
+  "session.lifecycle.started": [
+    "ai"
+  ],
+  "skill.budget_exceeded": [
+    "ai"
+  ],
+  "skill.executed": [
+    "ai"
+  ],
+  "skill.invoked": [
+    "ai"
+  ],
+  "skill.lifecycle.completed": [
+    "ai"
+  ],
+  "skill.lifecycle.loaded": [
+    "ai"
+  ],
+  "system.approach.captured": [
+    "ai"
+  ],
+  "system.handoff.created": [
+    "ai"
+  ],
+  "system.hook.execution.logged": [
+    "ai"
+  ],
+  "system.hook.finding.created": [
+    "business",
+    "ai"
+  ],
+  "system.lesson.captured": [
+    "ai"
+  ],
+  "system.project_stats.updated": [
+    "ai"
+  ],
+  "system.session.closed": [
+    "ai"
+  ],
+  "system.session.recorded": [
+    "ai"
+  ],
+  "system.task_status.updated": [
+    "business"
+  ],
+  "task.ac_repointed": [
+    "business"
+  ],
+  "task.cancelled": [
+    "business"
+  ],
+  "task.completed": [
+    "business"
+  ],
+  "task.created": [
+    "business"
+  ],
+  "task.deleted": [
+    "business"
+  ],
+  "task.started": [
+    "business"
+  ],
+  "token.consumed": [
+    "ai"
+  ],
+  "token.consumption.recorded": [
+    "ai"
+  ],
+  "tool.execution.completed": [],
+  "tool.execution.started": [],
+  "validation.result_recorded": [
+    "ai"
+  ],
+  "wave.completed": [
+    "ai"
+  ],
+  "wave.failed": [
+    "ai"
+  ],
+  "wave.started": [
+    "ai"
+  ],
+  "wave.task_updated": [
+    "ai"
+  ],
+  "work_order.blocked": [
+    "business"
+  ],
+  "work_order.cancelled": [
+    "business"
+  ],
+  "work_order.ci_failed": [
+    "business"
+  ],
+  "work_order.closed": [
+    "business"
+  ],
+  "work_order.created": [
+    "business"
+  ],
+  "work_order.deleted": [
+    "business"
+  ],
+  "work_order.dependency_added": [
+    "business"
+  ],
+  "work_order.dependency_removed": [
+    "business"
+  ],
+  "work_order.pushed": [
+    "business"
+  ],
+  "work_order.reopened": [
+    "business"
+  ],
+  "work_order.reordered": [
+    "business"
+  ],
+  "work_order.review_requested": [
+    "business"
+  ],
+  "work_order.started": [
+    "business"
+  ],
+  "work_order.unblocked": [
+    "business"
+  ],
+  "work_order.verified": [
+    "business"
+  ],
+  "workflow.completed": [
+    "ai"
+  ],
+  "workflow.invocation_recorded": [],
+  "workflow.learned": [
+    "ai"
+  ],
+  "workflow.node.completed": [
+    "ai"
+  ],
+  "workflow.progress.updated": [
+    "ai"
+  ]
+}
