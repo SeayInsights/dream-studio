@@ -14,7 +14,6 @@ existing `from core.health.doctor import X` callers are unchanged.
 from __future__ import annotations
 
 from .doctor_checks import (
-    _check_agents_installed,
     _check_dispatcher_hooks,
     _check_failed_events,
     _check_stale_dbs,
@@ -31,7 +30,6 @@ __all__ = [
     "_CLI_REFERENCE_PATTERN",
     "_ROUTING_BEGIN",
     "_ROUTING_END",
-    "_check_agents_installed",
     "_check_dispatcher_hooks",
     "_check_failed_events",
     "_check_stale_dbs",

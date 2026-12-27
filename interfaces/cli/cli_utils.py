@@ -33,9 +33,8 @@ def _with_conn(*, source_root: Path, dream_studio_home: Path | None, callback: A
         raise RuntimeError(
             missing_authority_message(
                 paths.sqlite_path,
-                "Dream Studio SQLite authority is missing. Run rehearsal-install for a "
-                "rehearsal home, or install/bootstrap the real runtime through an approved "
-                "update plan.",
+                "Dream Studio SQLite authority is missing. Run `ds migrate init` to "
+                "create one in a new home.",
             )
         )
     with _connect(paths.sqlite_path) as conn:

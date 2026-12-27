@@ -12,8 +12,7 @@ Minimum profile shape (every resolved profile carries all of these):
   - ``availability_probe``— what ``grader_provider_available`` checks (PATH name / abs path)
   - ``prompt_via``        — "stdin" (default) | "argv"
 
-Resolution precedence (highest first) — one place, documented alongside DS_ENFORCE in
-docs/HOOK_RUNTIME.md and CLAUDE.md:
+Resolution precedence (highest first):
   1. an explicit CLI flag value (``cli_override``, a shlex argv string)
   2. the per-role env override ``DS_GRADER_PROFILE_<ROLE>`` (shlex argv)
   3. a per-role (or ``default``) entry in the config file at ``DS_GRADER_PROFILE_CONFIG``

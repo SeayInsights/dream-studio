@@ -12,10 +12,6 @@ exclude =
     __pycache__,
     .planning,
     dist,
-    templates,
-    packs/domains/templates,
-    packs/domains/domain_lib/game_validate.py
+    templates
 per-file-ignores =
     tests/*:F401
-    packs/core/hooks/on-stop-handoff.py:F401
-    packs/domains/hooks/on-game-validate.py:F401
