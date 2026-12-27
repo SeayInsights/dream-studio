@@ -2,7 +2,7 @@
 
 The pure read-only path is `run_doctor_checks(fix=False)`. The `--fix` path
 remains driven from the CLI wrapper in `interfaces/cli/ds.py` because it
-shells out to `ds integrate install`, `ds spool ingest`, and `ds update`
+shells out to `ds spool ingest` and `ds update`
 which are themselves CLI-bound; A2 will decompose those subprocess
 re-invocations into direct calls.
 

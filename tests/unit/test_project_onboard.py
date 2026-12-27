@@ -1,14 +1,7 @@
-"""`ds project onboard <path>` gives an external checkout both halves at once.
+"""`ds project onboard <path>` registers an external checkout.
 
-THE TWO HALVES WERE BUILT AND NEVER JOINED. `ds project register` writes the authority
-row and the `.dream-studio-project` marker. `ds integrate install` writes the adapter
-surface -- but only into the directory it is run from or the operator's home, because
-`detect_claude_code` derives the config root from the working directory and nothing let a
-caller name a different one.
-
-So a project could be registered, carry work orders, and have nothing on disk telling an
-agent working inside it that Dream Studio exists. Measured: Dream Command had 14 work
-orders in the authority and no adapter surface in its checkout.
+It writes the authority row and the `.dream-studio-project` marker, and nothing else into
+the checkout.
 
 These drive the real CLI through `parse_args`, not a hand-built namespace -- #751 fixed
 exactly that shortcut, and a required flag is invisible to a test that fabricates the
@@ -39,7 +32,7 @@ def home(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def checkout(tmp_path: Path) -> Path:
-    """An external project directory with no adapter surface -- the Dream Command case."""
+    """An external project directory with no Dream Studio marker yet."""
     d = tmp_path / "some-external-project"
     (d / "src").mkdir(parents=True)
     (d / "src" / "app.py").write_text("print('hi')\n", encoding="utf-8")
