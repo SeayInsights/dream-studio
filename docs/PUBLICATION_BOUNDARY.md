@@ -14,7 +14,6 @@ The public repo may contain:
 - public documentation;
 - schema migrations and tests;
 - examples, templates, and synthetic fixtures;
-- adapter projection templates;
 - sanitized demos;
 - sanitized release notes;
 - public license, security, and contribution guidance.
@@ -27,17 +26,11 @@ Keep these out of Git unless separately sanitized and approved:
 - SQLite DB files, WAL/SHM files, dumps, and backups;
 - local Work Orders, handoffs, continuation packets, approval artifacts, and operator decisions;
 - raw telemetry, raw logs, hook traces, and token traces;
-- unsanitized task attribution evidence, including private file paths,
-  commands, Work Order context, validation output, adapter traces, or
-  security/readiness impact details that expose private operational history;
 - cutover, cleanup, rollback, dogfood, release, and local audit evidence;
-- generated prompts and private context packets;
+- generated prompts;
 - private career profiles, resumes, cover letters, role strategies,
   application records, recruiter/contact notes, compensation strategy,
   browser automation evidence, and career scorecards;
-- GitHub repo intake evidence that includes unsanitized adoption analysis,
-  license/security notes, private Work Orders, or attribution/legal review
-  context;
 - external-project details not intentionally public;
 - private external-target intake evidence, dirty-state snapshots, Work Orders,
   handoffs, validation reports, and route decisions;
@@ -83,24 +76,6 @@ profile fields, application history, automation traces, and career strategy are
 private by default. Public portfolio or case-study outputs require explicit
 operator approval and redaction.
 
-GitHub repo intake may be documented as a workflow, but actual evaluation
-evidence remains private until license, attribution, security, and publication
-boundaries are satisfied.
-
-Task attribution may be documented as a product capability, but live operator
-records are private by default. Public examples must be synthetic or sanitized
-and must not expose private Work Orders, file paths, command output, raw
-validation evidence, security findings, or external-project details.
-
-Platform-hardening may be documented as a product capability, but raw
-evaluation evidence, policy decisions, connector payloads, local watch results,
-team rollup source material, installer logs, and demo/case-study evidence are
-private by default. Public outputs must use the `public_sanitized` visibility
-profile and must exclude raw Work Orders, handoffs, operator decisions, local
-paths, raw telemetry, local evidence, cutover/rollback details, private project
-details, career/application data, compensation strategy, secrets/auth/config
-values, and unsanitized security findings.
-
 ## Release-Gate Runtime Boundary
 
 Release-gate validation evidence may be summarized publicly only after the gate
@@ -113,7 +88,7 @@ state locations, or private operational evidence.
 
 Legacy install detection and migration docs may describe the generic safe
 upgrade process, but public exports must not include old source paths, backup
-paths, launcher contents, Claude/Codex settings, adapter projections, local
+paths, launcher contents, Claude/Codex settings, local
 runtime paths, or row-level migration evidence. Old Work Orders, handoffs,
 reports, evidence folders, audit files, prompts, caches, logs, backups, and
 rollback details remain private unless separately sanitized and approved.

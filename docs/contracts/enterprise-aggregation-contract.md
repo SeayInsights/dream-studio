@@ -84,7 +84,7 @@ They may inform operator decisions, but they must not:
 - rewrite local canonical state;
 - create canonical workflow, execution, decision, memory, event, or governance records;
 - become cloud/org/global truth;
-- override local projection, governance, research, or adapter contracts.
+- override local projection, governance, or research contracts.
 
 ## Import Boundary Rules
 
@@ -118,7 +118,6 @@ Enterprise outputs must preserve privacy classification and must not become upst
 - Projection contract: enterprise reads projections as derived snapshots and may produce derived aggregate projections.
 - Governance contract: enterprise may consume aggregate governance summaries, not raw private governance payloads.
 - Research/source contract: enterprise may consume redacted or aggregate research artifacts; research remains advisory evidence.
-- Adapter contract: enterprise does not make model/provider metadata canonical.
 - Portable execution contract: enterprise is an optional rendering or analytics consumer, not a primitive authority.
 
 ## Violations

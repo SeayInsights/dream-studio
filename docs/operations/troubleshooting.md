@@ -124,8 +124,8 @@ it as sensitive and route to operator review.
 
 ## Project Continuation Lacks PRD Context
 
-Check `/api/shared-intelligence/prd-authority` and Project Details. A safe
-continuation packet should include the current PRD version, milestone, active
+Check the project's PRD authority (`ds prd show`). A safe
+continuation record should include the current PRD version, milestone, active
 Work Order, assumptions, known unknowns, relevant change orders, validation
 expectations, and stop gates. If those are missing, formalize or review PRD
 authority before continuing implementation.

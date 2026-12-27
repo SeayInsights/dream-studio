@@ -80,29 +80,7 @@ The v2 architecture (`.planning/data-model-v2.md` Commitment 3) mandates `busine
 | `project_health_scorecards` | 0 | 040 `production_readiness_authority.sql` | Health assessment scores with confidence, missing evidence, blocking factors. |
 | `project_readiness_scorecards` | 0 | 040 `production_readiness_authority.sql` | Readiness assessment scores with confidence, missing evidence, blocking factors. |
 
-**Active writers:**
-
-| Table | Writer file | Operation | Note |
-|-------|------------|-----------|------|
-| `project_intake_records` | `core/shared_intelligence/prd_authority.py` | INSERT | Never called in production — 0 rows |
-| `project_intake_questions` | `core/shared_intelligence/prd_authority.py` | INSERT | Never called in production — 0 rows |
-| `project_assumption_records` | `core/shared_intelligence/prd_authority.py` | INSERT | Never called in production — 0 rows |
-| `project_change_order_records` | `core/shared_intelligence/prd_authority.py` | INSERT | Never called in production — 0 rows |
-| `project_work_order_authority_records` | `core/shared_intelligence/prd_authority.py` | INSERT | Never called in production — 0 rows |
-| `project_milestone_records` | `core/shared_intelligence/prd_authority.py` | INSERT | Never called in production — 0 rows |
-| `project_health_scorecards` | Production readiness module (stubs) | INSERT (stubbed) | Writer exists but not wired |
-| `project_readiness_scorecards` | Production readiness module (stubs) | INSERT (stubbed) | Writer exists but not wired |
-
-**Active readers (post Phase 18.6.2):**
-
-| Table | Reader file | Purpose |
-|-------|------------|---------|
-| `prd_version_records` (and other staying prd_* tables) | `core/shared_intelligence/prd_authority.py` | `project_prd_authority_summary()` — guarded; returns empty state when project_* tables absent |
-
-`context_packet_prd_authority()` removed in Phase 18.6.2 (vestigial chain — tables 0 rows, stop_gates/forbidden_context never enforced).
-`core/analytics_ingestion.py` SECTION_TABLES references to `project_health_scorecards` / `project_readiness_scorecards` removed in Phase 18.6.2.
-
-**Status as of Phase 18.6.2 (migration 099):** All 8 project_* tables dropped. Writers removed from prd_authority.py. prd_authority.py reduced from 1,250+ lines to ~716 lines. See `.planning/specs/prd-authority-harvest-preflight.md` and `.planning/specs/contract-atlas-prd-authority-removal-preflight.md` for the full investigation.
+**Status:** All 8 project_* tables were dropped in migration 099 (Phase 18.6.2). None had a production writer, and the PRD authority module that held their writers has since been removed.
 
 ---
 
@@ -252,9 +230,7 @@ Note: Drop occurs AFTER Phase 18.4 builds the replacement tables. Phase 18.6.1 e
 
 **Phase 18.4 (alongside new table builds):**
 
-- `core/shared_intelligence/prd_authority.py` — rewrite to emit canonical events rather than direct writes. The `PRD_AUTHORITY_SOURCE_TABLES` constant references 11 tables; update to reference `business_*` equivalents. This is medium effort — 1,250 lines with complex write logic.
-- `projections/api/routes/shared_intelligence.py` — update `project_prd_authority_summary()` to query `business_*` tables.
-- `core/analytics_ingestion.py` — update `SECTION_TABLES` constant from `project_health_scorecards` / `project_readiness_scorecards` to `business_health_scorecards` / `business_readiness_scorecards`.
+- None of the dropped `project_*` writers survive; nothing remains to rewrite for the `business_*` replacements.
 
 **Phase 18.6 (alongside ds_* renames):**
 

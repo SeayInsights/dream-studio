@@ -36,8 +36,7 @@ evidence remain private even when the underlying gate passes.
 ## Public Repo Allowlist
 
 The public repo may contain product source, schema migrations, tests, public
-docs, examples, templates, sanitized adapter projections, sanitized demos,
-sanitized release notes, and sanitized Contract Atlas exports.
+docs, examples, templates, sanitized demos, and sanitized release notes.
 
 ## Private By Default
 

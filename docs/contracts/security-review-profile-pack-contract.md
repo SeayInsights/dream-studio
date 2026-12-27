@@ -51,41 +51,12 @@ security review evidence into broader deployment readiness. It must not fork the
 47-control framework or create duplicate security skills when an existing
 security skill mode already covers the control well.
 
-Project portfolio hydration consumes the same normalized finding contract for
-All Projects and Project Details. Live operator views must summarize only
+Project-level reporting consumes the same normalized finding contract. Live
+operator views must summarize only
 current legitimate project findings by default. Legacy findings that lack a
 high-confidence current project mapping stay retention-only or manual-review
-records; they are not copied into project cards and are not recreated as a
+records; they are not copied into project views and are not recreated as a
 parallel finding system.
-
-Analytics-only ingestion can import already-normalized finding records into the
-same finding contract. It does not authorize scans, target repo inspection,
-dependency installation, Docker, or remediation. Imported findings still need
-source refs, evidence refs, severity, status, project id, file/line when
-available, and remediation path when available.
-
-Module contracts may declare that a module affects security/readiness posture,
-but they do not replace this profile pack or the 47-control framework. Security
-reviewers can use `/api/shared-intelligence/module-contracts` to understand
-module ownership and optional dependencies before selecting controls.
-
-Security reviewers may also use
-`/api/shared-intelligence/contract-atlas/freshness` to confirm that atlas,
-maturity, docs, PRD/README, and sanitized export freshness gates are current.
-That route is a derived release-readiness signal only. It must not create
-findings, run scans, inspect secrets, or replace profile-pack evidence.
-
-Security reviewers may use `/api/shared-intelligence/expert-workflows` to map
-implementation, debugging, design, documentation, API, data modeling, and SEO
-workflow outputs to existing skill owners and evidence
-requirements. The route is a catalog, not a scanner. It must not inspect
-secrets or create findings.
-
-Project Details can display normalized security findings, 47-control
-applicability, and module/profile fit together with stack evidence. That view is
-for operator orientation only. It must not create findings, run scans, inspect
-target repo secrets, or treat inferred dependency evidence as a confirmed
-security control result.
 
 Companion artifact-shape contracts:
 
@@ -325,27 +296,6 @@ secret exposure, logging redaction, telemetry integrity, database schema safety,
 provider credential handling, and release-readiness evidence. Cost unknowns are
 not security findings by themselves; fake cost precision or credential
 inspection would be review findings.
-
-## Task Attribution Review Profile
-
-Task attribution changes use the same profile pack. Applicable checks include
-evidence integrity, source classification, logging redaction, security/readiness
-impact linkage, and no fake model/provider, file, command, validation, outcome,
-token, or cost precision. Imported or untracked adapter work must remain
-classified as such until high-confidence Dream Studio authority exists.
-
-## Capability, Agent, And GitHub Intake Review Profile
-
-Scoped-agent changes must include context-minimization checks: no full
-conversation history, secrets, all Work Orders, all memories, unrelated
-projects, raw local evidence, or private career data by default.
-
-GitHub repo intake changes must include license, attribution, security,
-supply-chain, dependency health, maintenance, overlap, and legal/security
-review routing checks before any adoption path is considered.
-## Platform Hardening Refresh
-
-Security review profile packs can consume platform-hardening policy decisions, connector-ingested SARIF or dependency evidence, and privacy/export checks as inputs. The pack remains responsible for evidence-backed findings and must not treat connector data, demo packets, or sanitized exports as live security authority without source refs.
 
 ## PRD Lifecycle Review Profile
 
