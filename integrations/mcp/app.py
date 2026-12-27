@@ -1,14 +1,12 @@
 """Streamable HTTP transport for the MCP server -- one POST endpoint.
 
-A separate small FastAPI app rather than a router mounted into
-projections/api/main.py: that app serves a browser-facing dashboard under a
-same-machine CORS/localhost trust model (projections/api/safety.py). This one
-serves a protocol endpoint to a network client (Fulcrum, a gateway) under a
-bearer-token trust model. Different trust boundaries stay separate apps, the
-same way `ds dashboard --serve` and this are separate commands.
+A small FastAPI app that serves a protocol endpoint to a network client (Fulcrum,
+a gateway) under a bearer-token trust model. A browser-facing app would run under a
+same-machine CORS/localhost trust model instead; different trust boundaries stay
+separate apps.
 
 Every request needs `Authorization: Bearer <token>` (see auth.py) except the
-unauthenticated health check, matching the dashboard API's own `/api/health`.
+unauthenticated health check at `/api/health`.
 """
 
 from __future__ import annotations

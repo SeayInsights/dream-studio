@@ -1,7 +1,7 @@
 """WO-TOKEN-CAPTURE-REAL: real per-turn token capture from the session transcript.
 
 Claude Code's PostToolUse payload carries no per-tool token counts, so the live emitter
-never captured real usage — the dashboard's token total (~364k) was retired-rollup noise
+never captured real usage — the reported token total (~364k) was retired-rollup noise
 plus dev-branch test fixtures, not reality (true usage is millions). The only authoritative
 source is the session transcript: each assistant turn records a `message.usage` block
 (input/output + cache tokens) and its model.

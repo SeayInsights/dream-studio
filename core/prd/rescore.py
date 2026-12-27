@@ -52,7 +52,7 @@ def compute_prd_sow(
     """Compute the PRD+SOW view WITHOUT writing anything — the read-only derivation.
 
     Pure function of authority (studio.db) + docstore (files.db capability map) state at call
-    time; see SPEC-0001. The dashboard read surface calls this; ``rescore_prd`` wraps it to
+    time; see SPEC-0001. Read callers use this; ``rescore_prd`` wraps it to
     also render + persist the living document. Pass ``source_root`` (production) or an explicit
     ``db_path`` / ``files_db_path`` (isolated tests); ``now`` fixes the timestamp.
     """
@@ -60,7 +60,7 @@ def compute_prd_sow(
         if source_root is not None:
             db_path = _require_db(source_root, dream_studio_home)
         else:
-            # Default to the live authority (the API / dashboard read path passes neither
+            # Default to the live authority (the API read path passes neither
             # source_root nor db_path).
             from core.config.database import get_db_path
 
@@ -171,7 +171,7 @@ def rescore_prd(
 
     Thin wrapper over ``compute_prd_sow``: it adds the side effect (render + write
     ``prd/prd-sow.md``) that the CLI and the milestone-close auto-refresh want, while the
-    dashboard read surface calls ``compute_prd_sow`` (no write). See SPEC-0001 R9.
+    read callers use ``compute_prd_sow`` (no write). See SPEC-0001 R9.
     """
     result = compute_prd_sow(
         project_id,

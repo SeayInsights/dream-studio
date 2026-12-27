@@ -326,9 +326,8 @@ def _run_one_test_check(expr: str, project_root: Path | None = None) -> dict[str
 
 def _emit_validation_result_event(check: dict[str, Any]) -> None:
     """WO-VALIDATION-CAPTURE: emit one validation.result_recorded canonical event
-    to the spool for an executable check outcome, so the validations dashboard
-    component (WO-DASH-DUCKDB-PROJECTION read over events_fact
-    validation.result_recorded) finally has a source.
+    to the spool for an executable check outcome, so the validations read over
+    events_fact (validation.result_recorded) has a source.
 
     Best-effort and non-fatal — a telemetry failure must never break a check run
     or a work-order close. payload carries validation_type + status/outcome_status

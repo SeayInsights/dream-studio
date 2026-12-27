@@ -27,7 +27,7 @@ def _degree_centrality(graph: nx.DiGraph) -> dict[str, float]:
 
     This field previously shipped as a hardcoded `0` marked "Placeholder - can be
     computed separately", while the API schema advertised a real
-    `centrality_score` and the dashboard rendered it in the dependency-graph
+    `centrality_score` and a consumer rendered it in the dependency-graph
     tooltip. Every node therefore appeared equally central, which is a wrong
     answer presented as a real one.
 

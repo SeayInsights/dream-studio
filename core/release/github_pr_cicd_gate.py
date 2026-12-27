@@ -237,7 +237,7 @@ def build_release_gate_packet(
     checks: Sequence[Mapping[str, Any]] = (),
     release_blockers: Sequence[str] = (),
 ) -> dict[str, Any]:
-    """Build a dashboard/evidence-ready release-gate packet."""
+    """Build an evidence-ready release-gate packet."""
 
     merge = evaluate_merge_decision(
         profile=profile,

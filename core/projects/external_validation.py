@@ -174,7 +174,6 @@ def build_external_project_validation_pipeline(
             "prd_status_detection": "metadata_only_until_selected",
             "stack_dependency_discovery": "metadata_only_until_selected",
             "security_readiness_classification": "scope_planned_not_executed",
-            "dashboard_project_detail_visibility": "derived_target_card",
         },
         "validation_profile": {
             "profile_id": policy["validation_profile"],

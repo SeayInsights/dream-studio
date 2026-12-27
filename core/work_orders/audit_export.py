@@ -70,7 +70,6 @@ def build_audit_export_packet(
             "forbidden_fields": sorted(FORBIDDEN_EXPORT_FIELDS),
             "raw_files_embedded": False,
             "secret_values_embedded": False,
-            "dashboard_is_primary_authority": False,
         },
     }
 

@@ -66,8 +66,6 @@ def _source_files() -> list[Path]:
             continue
         if "core/event_store/migrations/" in rel:
             continue
-        if rel.startswith("core/upgrade/"):
-            continue
         if rel.startswith("interfaces/cli/reconcile_") or rel.startswith(
             "interfaces/cli/backfill_"
         ):
