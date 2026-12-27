@@ -10,7 +10,7 @@ name = "ds_analytics"
 path = "src/lib.rs"
 
 [dependencies]
-duckdb = { version = "1.20001", features = ["bundled"] }
+duckdb = { version = "1.20001", features = ["bundled", "json"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 md5 = "0.7"
