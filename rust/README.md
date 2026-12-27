@@ -10,7 +10,7 @@ test exists and can fail.
 | Crate | Ports | Python reference | Parity test |
 |---|---|---|---|
 | `ds-store` | migration runner, schema inspection | `core/config/sqlite_bootstrap.py` | `ds-store/tests/parity.rs` builds one database with each runner from the shipped migrations and compares schema version and every `sqlite_master` row |
-| `ds-events` | dual-canonical event writer, correlation ids, routing registry, `canonical_events` reader | `spool/ingestor.py` (`_write_to_dual_canonical`), `core/correlation/composer.py`, `config/event_type_registry*.py`, `core/event_store/event_store.py` (`query_events`) | `ds-events/tests/parity.rs` writes the same envelopes with both into two databases and compares every row by column and storage class, then reads back through both; `routes.json` is regenerated from Python and compared; `ds-events/tests/validator_parity.rs` runs events through both validators and compares verdict and error list, and compares about 44,900 timestamp spellings and 28 UUID spellings with the exact Python expressions |
+| `ds-events` | dual-canonical event writer, correlation ids, routing registry, `canonical_events` reader, the validation gate in front of the writer (`EventStore.write_event`) | `spool/ingestor.py` (`_write_to_dual_canonical`), `core/correlation/composer.py`, `config/event_type_registry*.py`, `core/event_store/event_store.py` (`query_events`, `write_event`) | `ds-events/tests/parity.rs` writes the same envelopes with both into two databases and compares every row by column and storage class, then reads back through both; `routes.json` is regenerated from Python and compared; `ds-events/tests/validator_parity.rs` runs events through both validators and compares verdict and error list, and compares about 44,900 timestamp spellings and 28 UUID spellings with the exact Python expressions |
 | `ds-spool` | spool writer (atomic write, defaults, required payload keys), the claim/ingest state machine with its failure filing, stale-session cleanup | `spool/writer.py`, `spool/ingestor.py` (`ingest`, `_process_one`, `_write_to_raw_sqlite`, `_move_to_failed`, `_cleanup_stale_sessions`) | `ds-spool/tests/parity.rs` runs the same inbox through both into two databases (migrated and empty) and compares every file under the spool root, every failure reason, and the raw and dual-canonical rows; also a locked database, an unusable database, session cleanup, and the writer byte for byte |
 | `ds-authority` | work-order status vocabulary and transition table (with the refusal sentences), and the event-to-row replay of `business_work_orders` / `work_order_dependencies`, `business_milestones`, `business_tasks` (with project-key resolution), `business_projects`, `business_clients` and `business_design_briefs` | `core/work_orders/task_status.py`, `core/work_orders/models.py`, `core/projections/{work_order,milestone,task,project,client,design_brief}_projection.py`, `core/projects/attribution.py` | `ds-authority/tests/parity.rs` runs the same canonical events, on the same clock, through `WorkOrderProjection` and `apply_event_at` into two head-schema databases and compares every row by column and storage class plus each event's return value; every status pair is compared against `transition_refusal` |
 | `ds-projections` | the projection engine: cursor-based dispatch of canonical events to the six projections `ds-authority` implements (in `sync_tick` order), the retry queue with exponential backoff, the dead letter, and full rebuild | `core/projections/framework*.py` | `ds-projections/tests/parity.rs` runs a 15-step plan of event inserts, engine cycles and rebuilds through the Python `ProjectionEngine` and the port on a fixed clock per step, and compares each step's results plus every engine and projection table; the six declarations (types, tables, retry policy) are compared too |
@@ -38,9 +38,10 @@ predate the 142 baseline. The crate's module documentation lists the exact diffe
 ## What `ds-events` does not do yet
 
 It ports the dual-canonical writer, the `canonical_events` reader and `EventValidator.validate`
-(`validator.rs`). It does not yet put the validator in front of the writer: `EventStore.write_event`
-validates, logs the failure and emits `event.validation.failed`, and that wrapper is still
-Python's. `ds-events/README.md` lists the deliberate differences.
+(`validator.rs`), and `EventStore.write_event` puts the validator in front of the writer and emits
+`event.validation.failed` (`store.rs`; the Python log call is a no-op). The failure event's `errors`
+list carries the validator's wording, which differs for schema failures. `ds-events/README.md`
+lists the deliberate differences.
 
 ## What `ds-authority` does not do yet
 
@@ -72,7 +73,7 @@ tested on the six built-in projections only, all of which read `business_canonic
 
 ## Next
 
-In order: the `write_event` wrapper that puts the validator in front of the writer, the execution
+In order: the execution
 projection the ingestor runs, the DuckDB mirror and the token/cost aggregations, the session
 harvester, then the CLI surface. Each gets its own crate (or module) and its own parity test
 before the Python module it replaces is removed.
