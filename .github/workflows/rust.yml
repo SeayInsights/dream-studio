@@ -81,3 +81,15 @@ jobs:
           fi
         env:
           DS_PYTHON: python
+
+      # The binary that would ship: fat LTO, stripped. The CLI smoke test runs against it as well
+      # as against the debug build above.
+      - name: Release build
+        run: cargo build --release -p ds-cli
+
+      - name: Smoke test the release binary
+        shell: bash
+        run: |
+          bin="$PWD/target/release/ds-rs"
+          if [ ! -f "$bin" ]; then bin="$bin.exe"; fi
+          DS_CLI_BIN="$bin" cargo test -p ds-cli --test smoke -- --nocapture

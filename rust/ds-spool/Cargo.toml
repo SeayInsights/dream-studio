@@ -9,9 +9,6 @@ publish = false
 name = "ds_spool"
 path = "src/lib.rs"
 
-[[bin]]
-name = "ds-spool"
-path = "src/main.rs"
 
 [dependencies]
 ds-events = { path = "../ds-events" }
