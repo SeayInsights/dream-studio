@@ -183,12 +183,9 @@ def test_portable_execution_targets_are_non_authoritative():
 
 def test_docker_and_adapter_contracts_keep_rendering_non_authoritative():
     docker_doc = _read(REPO_ROOT / "docs" / "operations" / "docker-clean-room.md").lower()
-    adapter_doc = _read(REPO_ROOT / "docs" / "contracts" / "adapter-contract.md").lower()
     portable_doc = _read(CONTRACTS["portable"]).lower()
 
     assert "optional validation harness" in docker_doc
     assert "not a runtime authority" in docker_doc
     assert "mount `~/.dream-studio`" in docker_doc
-    assert "adapters must not" in adapter_doc
-    assert "own canonical" in adapter_doc
     assert "target-specific files are renderings" in portable_doc

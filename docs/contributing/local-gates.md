@@ -14,7 +14,6 @@ status 1. The ones you are most likely to meet:
 | `format-check` | `py -m black --check .` | Unformatted Python files |
 | `lint-check` | `py interfaces/cli/lint_baseline.py check` | New lint findings beyond pinned baseline |
 | `test-suite` | `py -m pytest tests/evals -q` | Eval regressions (runtime-scoped: full unit suite takes ~79 min on Windows, too slow for pre-push) |
-| `test-list-completeness` | `py -m core.gates.test_list_completeness` | Hardcoded pre-merge test lists naming files that no longer exist |
 | `locale-decode` | `py -m core.gates.locale_decode_gate` | `subprocess(..., text=True)` with no `encoding=` — output silently lost to the platform codec |
 | `migration-risk` | `py -m core.gates.migration_risk` | Migration-class changes pushed without the matrix-watch acknowledgement |
 
@@ -43,12 +42,6 @@ platform locale codec (cp1252 on Windows), and on an unmapped byte — a `❌` o
 with no output. If a call is deliberately unguarded (only the gate's own test
 should be), mark its line `# locale-decode-gate: intentional — <why>`; the gate
 prints every exemption, so it never becomes invisible.
-
-**atlas-leak:** Check `docs/contracts/` for unauthorized surface references.
-See the contract-atlas docs for resolution steps.
-
-**docs-drift:** Run `py interfaces/cli/contract_docs_drift_gate.py` to see which
-doc references have drifted. Update docs or the drift baseline as appropriate.
 
 For another project, use `py -m core.gates.pre_push --repo PATH`. That project
 must declare its own gate manifest. `--manifest PATH` selects an explicit

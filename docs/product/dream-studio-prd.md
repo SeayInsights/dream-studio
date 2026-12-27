@@ -33,20 +33,11 @@ Agentic work becomes fragile when progress depends on prompt chaining, hidden ch
 - Treat files, reports, and handoffs as evidence or rendered views unless explicitly promoted.
 - Emit telemetry for decisions, hooks, tools, skills, tokens, validations, security findings, workflows, research, outcomes, and operator decisions.
 - Track secure production readiness separately from project health so projects can move toward real users with evidence-backed security, API, database, caching, accessibility, observability, performance, dependency, privacy, code-quality, rollback, and release controls.
-- Generate shared context packets so Claude Code, Codex, Cursor, Copilot, ChatGPT, MCP tools, shell tools, local models, and future adapters can resume from Dream Studio authority.
 - Normalize adapter results into common records: decisions, changes, validation, evidence, risks, artifacts, and outcomes.
 - Learn from failed assumptions, repeated fixes, validation failures, operator corrections, successful hardening, and component performance.
-- Use GitHub Actions as a lightweight remote confidence layer: PR smoke by default, manual full CI for remote parity evidence, manual or tag-triggered release validation for release evidence, and local Dream Studio release gates as the heavy validation authority.
+- Use GitHub Actions as a lightweight remote confidence layer: PR smoke by default, a manual release workflow for release notes and version bumps, and local Dream Studio release gates as the heavy validation authority.
 - Validate repo publication readiness with source-owned checks for tracked files, ignored/local boundaries, Git history path privacy, Apache-2.0 references, and README/PRD alignment.
-- Formalize expert workflow contracts for intentional implementation, code
-  quality, debugging, performance, frontend design, SEO/content,
-  documentation, data modeling, API integration, demo/case-study creation, and
-  private-by-default career/portfolio operations without duplicating existing
-  skills.
-- Support installed modular productization so a user can run `ds` from outside
-  the repo, select profiles, inspect adapter/router health, use context-packet
-  fallback, run analytics-only/security-only/full modes, and perform
-  backup/restore/update/uninstall checks without understanding internals.
+- Provide `ds backup`, `ds restore-check`, and `ds restore` so the SQLite authority can be backed up and recovered without understanding internals.
 - Keep external projects paused by default with explicit target selection for
   read-only intake, scoped approval for mutation, validation and commit policy
   before commit, and separate approval before push or deploy.
@@ -75,7 +66,7 @@ Agentic work becomes fragile when progress depends on prompt chaining, hidden ch
 2. Stage gates define the valid sequence of maturity milestones.
 3. Milestones represent meaningful product progress.
 4. Work Orders execute bounded slices inside a milestone.
-5. SQLite records operational state, route decisions, telemetry, learning events, adapters, evidence summaries, release gates, PRD versions, project intake, change orders, milestone/Work Order authority, route reconciliation, and shared-intelligence records where safe.
+5. SQLite records operational state, route decisions, telemetry, learning events, evidence summaries, release gates, PRD versions, project intake, change orders, and milestone/Work Order authority where safe.
 6. Files remain public source, docs, examples, templates, rendered reports, or local evidence exports depending on their classification.
 7. APIs are derived views, never routing authority.
 
@@ -103,7 +94,7 @@ vs actual progress and accepted or unresolved deviations.
 
 ### SQLite Authority
 
-SQLite stores structured authority for telemetry, PRD versions, Work Orders, route decisions, artifacts, release gates, adapter outputs, learning records, shared context packets, and read models. Schema changes must be additive and migration-backed unless a separate approval explicitly allows otherwise.
+SQLite stores structured authority for telemetry, PRD versions, Work Orders, route decisions, artifacts, release gates, learning records, and read models. Schema changes must be additive and migration-backed unless a separate approval explicitly allows otherwise.
 
 ### Telemetry Spine
 
@@ -117,18 +108,6 @@ cutovers. It selects targeted checks for normal development and full applicable
 security/readiness reviews at high-risk lifecycle gates. Readiness records are
 SQLite-backed where safe, but legal/compliance status is only classified unless
 evidence and operator/legal review support a stronger claim.
-
-### Shared Intelligence
-
-Adapters are projections over Dream Studio authority. Dream Studio generates context packets and adapter configs, detects stale projections, normalizes results, compares outcomes, and routes work based on capability, risk, cost, validation need, and prior success.
-
-### Installed Modular Platform
-
-Dream Studio installs as a local platform with selected module profiles and a
-global `ds` command surface. Core, analytics-only, security-only,
-telemetry-only, adapter-router-only, shared-intelligence-only,
-and full profiles must expose honest enabled/disabled behavior and empty states.
-Normal use should not require manually opening the source repo.
 
 ### External Project Pipeline
 
@@ -149,45 +128,6 @@ operation when unavailable.
 ### Learning And Hardening
 
 Dream Studio captures learning events for skill gaps, workarounds, failed assumptions, validation failures, route mistakes, and successful hardening. Lessons can become rules, skill updates, workflow updates, adapter policies, or operator approval items through a promotion policy.
-
-### Expert Workflow System
-
-Dream Studio maps existing skills and workflows into reusable expert workflow
-contracts. The system strengthens existing owners instead of creating duplicate
-skills, records an overlap decision matrix, requires evidence-backed scoring,
-and routes structured outputs into Work Orders, Project
-Details, project health/readiness, release readiness,
-and private portfolio/career surfaces where relevant.
-
-Career and application automation remain private by default. Dream Studio must
-not invent career claims, metrics, titles, compensation, employer details,
-deployment outcomes, business impact, or adoption claims. Application
-automation must not create accounts, bypass CAPTCHAs, misrepresent the
-operator, or submit applications without explicit approval or an approved
-per-application policy.
-
-### Career Ops, Capability Center, And Scoped Agents
-
-Career Ops is an optional private module. If enabled, it stores career profile,
-resume, application, portfolio, case-study, interview, browser-automation,
-evidence, and scorecard records in local SQLite authority. It must stay out of
-public exports, team rollups, demo packets, and sanitized portfolio outputs
-unless the operator explicitly approves a redacted artifact.
-
-Capability Center makes skills, workflows, scoped agents, controls,
-evaluations, and hardening candidates visible and measurable through derived
-API read models. Agents are scoped workers, not authority, and must
-receive only task-required context.
-
-### GitHub Repo Intake
-
-Before Dream Studio adopts ideas, code, dependencies, prompts, skills,
-workflows, hooks, adapters, docs, or architecture patterns from a GitHub repo,
-it must run an evidence-backed intake evaluation. Unclear license status routes
-to legal review, unclear security/supply-chain status routes to security
-review, and overlap with existing Dream Studio capabilities routes to manual
-overlap review. The preferred outcome is pattern learning plus original
-implementation unless dependency/fork/vendor/code-copy approval is explicit.
 
 ### Publication Boundary
 

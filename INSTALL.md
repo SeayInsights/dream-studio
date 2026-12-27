@@ -4,7 +4,6 @@
 
 - Python 3.12+
 - Git
-- Claude Code (for Claude Code integration)
 
 ## Quick Install
 
@@ -20,10 +19,9 @@ bash install.sh
 ```
 
 The script installs the Python dependencies, then runs
-`ds self-install --config-root <root> --execute`: it builds Dream Studio from the
-committed checkout into `~/.dream-studio` as a versioned app, creates or migrates the
-authority, and installs the Claude Code integration into `CLAUDE_CONFIG_DIR` (or
-`~/.claude`). pip needs network access or a warm cache. Running it again upgrades.
+`ds self-install --execute`: it builds Dream Studio from the committed checkout
+into `~/.dream-studio` as a versioned app and creates or migrates the authority.
+pip needs network access or a warm cache. Running it again upgrades.
 
 ## Manual Install
 
@@ -41,12 +39,11 @@ py -m pip install -r requirements.lock
 ### 2. Install Dream Studio into its home
 
 ```bash
-py -m interfaces.cli.ds self-install --config-root ~/.claude --execute
+py -m interfaces.cli.ds self-install --execute
 ```
 
 This builds the committed state of the checkout (it refuses a dirty tree) into
-`~/.dream-studio/app/<version>-<sha>/venv` and installs the Claude Code integration from
-that app into each `--config-root`. pip fetches the pinned dependencies: the first run needs
+`~/.dream-studio/app/<version>-<sha>/venv`. pip fetches the pinned dependencies: the first run needs
 network access or a warm pip cache. `--dry-run` in place of `--execute` prints every write first.
 
 ### 3. Put ds on PATH
@@ -60,7 +57,7 @@ previous file is kept in the install's backup directory); one pinned to another 
 
 ```bash
 ds validate   # DB health check
-ds doctor     # Claude Code integration check
+ds doctor     # installed app and authority health check
 ```
 
 Both should return status `pass` / `ready: true`.
@@ -72,14 +69,13 @@ Register your first project:
 py -m interfaces.cli.ds project register --name "My Project" --path /path/to/your/project
 ```
 
-Then run `ds project state` to see where the work stands. In Claude Code, `resume:`
-or `what's next:` routes you there.
+Then run `ds project state` to see where the work stands.
 
 ## Updating
 
 ```bash
 git pull
-py -m interfaces.cli.ds self-install --config-root ~/.claude --execute
+py -m interfaces.cli.ds self-install --execute
 ds doctor
 ```
 
@@ -87,8 +83,6 @@ ds doctor
 
 ## Troubleshooting
 
-- `ds doctor` reports stale skills → run `ds integrate install claude_code --config-root ~/.claude --execute` (the installed app), or `py -m interfaces.cli.ds self-install --config-root ~/.claude --execute`
+- `ds doctor` reports a stale install → run `py -m interfaces.cli.ds self-install --execute`
 - `ds validate` reports no authority in an installed home → restore it from a backup (`ds --home ~/.dream-studio restore <dir> --execute`); see docs/operations/troubleshooting.md. Never re-create it.
 - Module not found errors from a checkout → run from the repo root directory, or use the installed `ds`
-
-See `docs/setup/` for detailed configuration and hook setup.
