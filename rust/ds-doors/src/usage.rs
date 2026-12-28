@@ -137,7 +137,7 @@ pub fn quote_cost(model: &str, counts: [i64; 4]) -> (Option<f64>, &'static str) 
 
 /// `round(x, 6)`: correctly rounded from the exact binary value, ties to even, as both
 /// CPython's `dtoa` and Rust's float formatting do.
-fn round6(x: f64) -> f64 {
+pub fn round6(x: f64) -> f64 {
     format!("{x:.6}")
         .parse()
         .expect("a float prints as a float")

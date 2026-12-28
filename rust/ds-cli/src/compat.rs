@@ -50,21 +50,33 @@ pub const ROUTES: &[&[&str]] = &[
     &["verified-run", "capabilities"],
 ];
 
-/// Every command answered here: [`ROUTES`], the query commands of `ds-queries` and the
-/// `ds work-order` commands of `compat_wo`.
-pub fn all_routes() -> Vec<&'static [&'static str]> {
+/// The same environment, as `ds-queries` (parser, home and migration gate shared by every routed
+/// command) takes it.
+pub fn queries_env<'a>(env: &Env<'a>) -> ds_queries::Env<'a> {
+    ds_queries::Env {
+        var: env.var,
+        cwd: env.cwd.clone(),
+    }
+}
+
+/// Every command answered here: [`ROUTES`], the query commands of `ds-queries`, the
+/// `ds work-order` commands of `compat_wo` and the authority doors of `compat_doors.rs`.
+pub fn all_routes() -> Vec<Vec<&'static str>> {
     ROUTES
         .iter()
         .chain(ds_queries::ROUTES)
         .chain(crate::compat_wo::ROUTES)
         .copied()
+        .map(|r| r.to_vec())
+        .chain(crate::compat_doors::routes())
         .collect()
 }
 
-/// What a routed command produced: its stdout text and its exit code.
+/// What a routed command produced: its stdout and stderr text and its exit code.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub stdout: String,
+    pub stderr: String,
     pub code: u8,
 }
 
@@ -76,6 +88,11 @@ pub struct Env<'a> {
 
 /// Python's `print` ends a line with `\r\n` on Windows (text mode), `\n` elsewhere.
 const NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
+/// Text as Python's text-mode standard streams write it: every `\n` is the platform's newline.
+pub(crate) fn text_mode(text: &str) -> String {
+    text.replace('\n', NEWLINE)
+}
 
 /// An environment variable as Python's `if os.environ.get(name):` sees it: empty is unset.
 fn set(env: &Env, name: &str) -> Option<String> {
@@ -147,7 +164,7 @@ fn locations(home: Option<&str>, env: &Env) -> Option<(PathBuf, PathBuf)> {
 
 /// True when the file is a database the migrations ran on (it has `_schema_version`), which
 /// is the one case Python's creation guard cannot refuse.
-fn has_authority_schema(db: &Path) -> bool {
+pub(crate) fn has_authority_schema(db: &Path) -> bool {
     let Ok(meta) = std::fs::metadata(db) else {
         return false;
     };
@@ -170,6 +187,7 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
     match ds_spool::ingest_pending(root, db) {
         Ok(r) if r.processed == 0 && r.failed == 0 => Outcome {
             stdout: format!("no events to ingest{NEWLINE}"),
+            stderr: String::new(),
             code: 0,
         },
         Ok(r) => Outcome {
@@ -177,11 +195,13 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
                 "ingested: processed={} failed={} skipped={}{NEWLINE}",
                 r.processed, r.failed, r.skipped
             ),
+            stderr: String::new(),
             code: 0,
         },
         // Python raises here (a traceback, exit 1, nothing on stdout).
         Err(_) => Outcome {
             stdout: String::new(),
+            stderr: String::new(),
             code: 1,
         },
     }
@@ -190,18 +210,18 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
 /// Answer one `ds` invocation (the arguments after the program name), or `None` when it is
 /// not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+    if let Some(claimed) = crate::compat_doors::run(args, env) {
+        return claimed;
+    }
     // The `ds work-order` commands: their own argument contract and gates.
     if let Some(out) = crate::compat_wo::run(args, env) {
         return Some(out);
     }
     // The read-only query commands (`ds-queries`): their own argument contract and gates.
-    let queries_env = ds_queries::Env {
-        var: env.var,
-        cwd: env.cwd.clone(),
-    };
-    if let Some(out) = ds_queries::run(args, &queries_env) {
+    if let Some(out) = ds_queries::run(args, &queries_env(env)) {
         return Some(Outcome {
             stdout: out.stdout,
+            stderr: String::new(),
             code: out.code,
         });
     }
