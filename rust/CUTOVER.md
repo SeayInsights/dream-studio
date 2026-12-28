@@ -301,7 +301,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `version`, `doctor`, `validate` (3) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
 | `migrate status`, `migrate activate` (2) | see `migrate init` above and "Stay on Python, and why" |
 | `project` (7 of 15), `client` (3 of 10), `milestone` (1 of 5), `design-brief` (1 of 6), `prd` (2 of 2) | the number is the leaf commands with no Rust side; the other leaf commands of these groups are routed: see "Appendix: authority doors" for the 30 that are and why these 14 stay on Python |
-| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact") and `amend-boundary` ("Routed: amend-boundary"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
+| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"), `amend-boundary` ("Routed: amend-boundary") and `carry-over` ("Routed: carry-over"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
 | `pulse --refresh`, `grader probe`, `prove` (1), `ci watch` (1), `analyze intake` (1) | `pulse` (cached read) and `grader profiles` are routed; see "Plan: the remaining groups" below for why each of these is not |
 | `eval` (9; `baseline` is routed) | `eval` is classified in the plan below |
 | `self-install` (1) | not portable as it is, because it builds a Python application; the survey and the Python-free replacement are in "Appendix: installing and updating without Python", and its activation step is ported (`ds-install::app`) |
@@ -470,6 +470,37 @@ against git history), and a project with no registered path (Python then judges 
 
 Hand mutants: 27 run, 26 killed, 1 equivalent (empty parts of the comma list kept: an empty part is never missing
 and never a boundary path, so it cannot reach the result).
+
+## Routed: carry-over
+
+`ds work-order carry-over ID --task T [--task T ...] --title TITLE --reason R` (all three options required;
+`--task` repeats, argparse `action="append"`). The shared parser learned the append option for it: an option
+whose name ends in `[]` may repeat and keeps every value in order (`Parsed::values`); every other option still
+may not, and the router's table writes it `--task[]`.
+
+`ds-doors/src/carry.rs`, parity `operator_parity.rs` (14 scenario steps over one work order that is carried from
+repeatedly, plus the refusal and spool-failure tests). The writes are in Python's order, because the document's
+recovery advice describes what a failure part way leaves: the new work order (`work_order.created`, projected),
+then for each task a re-created task (`task.created`, no criterion floor: it is a move) and the original's
+`task.deleted` event with a projection tick, then the `carry_over` report artifact on the original and on the new
+work order. The reference run uses `create_work_order` and `create_task` through the Rust ports of #1060, so the
+new ids come from the same counter in the same order. Opens through the migrating gate (`Stderr::Exact`), like the
+other doors. A spool that cannot be written is the document's `warnings` / `unrecorded_deletions` (`ok` still true;
+checked against the real CLI by hand), and a record that cannot be stored is the long recovery text (`ok` false).
+
+Left to Python before anything is written: a work order whose type is not one of the built-in types (the new work
+order copies it, and whether a pack declares it needs the pack manifests, as for `create`). Divergence: a database
+failure AFTER the first write is a traceback in Python (exit 1, nothing on standard output); Rust cannot decline then
+(Python would carry the tasks a second time), so it answers an `ok: false` document naming the work order it created.
+
+Hand mutants: 44 run, 43 killed, 1 unkilled (the count in the warning when some deletion events succeed and others
+fail: it takes a spool that fails part way).
+
+Observed in the reference, not changed: after a carry-over the carried tasks stay in their original status on the
+source work order. The `task.deleted` event carries the destination but is stamped with the time the command
+started, which is earlier than the new work order's and tasks' events written after it, and the next projection
+tick did not apply it (in the recorded scenarios the same carried task could be carried again). The close gate does
+not depend on the status (it reads the carry record), so the symptom is open-looking tasks on the original.
 
 ## What blocks deleting a Python module
 

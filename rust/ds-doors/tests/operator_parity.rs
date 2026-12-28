@@ -550,6 +550,15 @@ fn carrying_tasks_over_moves_them_and_records_the_split() {
         carry_step(9, "w1", &["t8", "t8"], "Duplicated", CARRY_WHY),
         carry_step(10, "w3", &["t10"], "Third", &"\u{e9}".repeat(19)),
         carry_step(11, "w3", &["t10"], "Third", &"\u{e9}".repeat(20)),
+        // a record that lands on the original but is refused on the new work order
+        sql_step(
+            "CREATE TRIGGER refuse_new BEFORE INSERT ON business_work_order_artifacts \
+             WHEN NEW.work_order_id NOT LIKE 'w%' BEGIN SELECT RAISE(ABORT, 'CHECK constraint \
+             failed: test'); END",
+            vec![],
+        ),
+        carry_step(14, "w1", &["t6"], "Half", CARRY_WHY),
+        sql_step("DROP TRIGGER refuse_new", vec![]),
         // with no artifact table the split cannot be recorded
         sql_step("DROP TABLE business_work_order_artifacts", vec![]),
         carry_step(12, "w1", &["t6"], "No table", CARRY_WHY),
@@ -566,7 +575,7 @@ fn carry_home(work_order_type: &str) -> common::Home {
         [work_order_type],
     )
     .unwrap();
-    for id in ["t1", "t2"] {
+    for id in ["t1", "t2", "t3"] {
         conn.execute(
             "INSERT INTO business_tasks (task_id, work_order_id, project_id, title, description, \
              status, created_at, updated_at, acceptance_criteria) VALUES (?, 'w1', 'p1', 'T', 'd', \
@@ -593,7 +602,7 @@ fn a_work_order_type_only_a_pack_can_declare_is_left_to_python_before_anything_i
     let err = carry::carry_over(&env, "w1", &tasks, CARRY_WHY, "Moved").unwrap_err();
     assert!(matches!(err, DoorError::Refused(_)), "{err}");
     assert_eq!(count(&h, "business_work_orders"), 1);
-    assert_eq!(count(&h, "business_tasks"), 2);
+    assert_eq!(count(&h, "business_tasks"), 3);
     assert!(!h.spool().exists(), "no event was written");
 }
 
@@ -604,12 +613,12 @@ fn a_spool_that_cannot_be_written_is_a_warning_not_a_failure() {
     let h = carry_home("documentation");
     std::fs::write(h.spool(), b"not a directory").unwrap();
     let env = common::port_env(&h);
-    let tasks = vec!["t1".to_string()];
+    let tasks = vec!["t1".to_string(), "t2".to_string()];
     let doc = carry::carry_over(&env, "w1", &tasks, CARRY_WHY, "Moved").unwrap();
     assert_eq!(doc["ok"], json!(true), "{doc}");
-    assert_eq!(doc["unrecorded_deletions"], json!(["t1"]));
+    assert_eq!(doc["unrecorded_deletions"], json!(["t1", "t2"]));
     assert!(doc["warnings"][0]
         .as_str()
         .unwrap()
-        .starts_with("task.deleted could not be recorded for 1 moved task(s) (t1);"));
+        .starts_with("task.deleted could not be recorded for 2 moved task(s) (t1, t2);"));
 }
