@@ -1,0 +1,8 @@
+FROM rust:1-bookworm AS build
+WORKDIR /src
+COPY . .
+RUN cargo build --release --locked -p ds-cli
+
+FROM debian:bookworm-slim
+COPY --from=build /src/target/release/ds-rs /usr/local/bin/ds-rs
+ENTRYPOINT ["ds-rs"]

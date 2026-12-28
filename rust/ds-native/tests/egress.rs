@@ -1,7 +1,7 @@
 //! The egress proxy against real sockets: an origin server, an echo server and a client.
 
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -62,6 +62,7 @@ fn origin(status_line: &'static str, body: &'static str) -> Origin {
 
 fn config() -> Config {
     Config {
+        bind: Ipv4Addr::LOCALHOST.into(),
         allow: vec!["127.0.0.1".into()],
         ports: vec![],
         allow_private: true,
@@ -314,6 +315,32 @@ fn host_patterns_match_a_name_or_its_subdomains_and_nothing_else() {
     assert!(!host_allowed(&a, "pypi.org.evil.com"));
     assert!(!host_allowed(&a, "example.com"));
     assert!(!host_allowed(&a, "xapi.example.com"));
+}
+
+#[test]
+fn the_proxy_listens_on_loopback_unless_told_otherwise_and_stops_when_bound_to_every_address() {
+    let loopback = Proxy::start(config()).unwrap();
+    assert!(loopback.addr().ip().is_loopback());
+    let unspecified: IpAddr = Ipv4Addr::UNSPECIFIED.into();
+    let o = origin("HTTP/1.1 200 OK", "ok");
+    let mut wide = Proxy::start(Config {
+        bind: unspecified,
+        ..with_port(config(), o.port)
+    })
+    .unwrap();
+    assert!(wide.addr().ip().is_unspecified());
+    // It serves on loopback too, and stop() returns (it wakes accept through loopback, not 0.0.0.0).
+    let port = wide.addr().port();
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    write!(s, "GET http://127.0.0.1:{}/x HTTP/1.1\r\n\r\n", o.port).unwrap();
+    let mut reply = String::new();
+    let _ = s.read_to_string(&mut reply);
+    assert!(
+        reply.starts_with("HTTP/1.1 200 OK") && reply.ends_with("ok"),
+        "{reply}"
+    );
+    wide.stop();
 }
 
 #[test]

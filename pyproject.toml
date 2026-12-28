@@ -72,6 +72,7 @@ shipped-root-data = [
     "templates/**/*",
     "core/verified_runs/Dockerfile.check",
     "core/verified_runs/Dockerfile.provider",
+    "core/verified_runs/Dockerfile.egress",
 ]
 
 [tool.black]

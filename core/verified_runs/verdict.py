@@ -22,6 +22,7 @@ from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
 from core.verified_runs.contract import ContractReport, Gap
 from core.verified_runs.diagnostics import Diagnostic, DiagnosticsReport
 from core.verified_runs.duplicates import DuplicateReport
+from core.verified_runs.egress import egress_problem, egress_requested
 from core.verified_runs.evidence import (
     EvidenceTreeMismatch,
     RunRecord,
@@ -145,6 +146,22 @@ def gate_evidence(record: RunRecord) -> Gate:
             True,
         )
     return Gate("evidence_record", "pass", record.chain.statement())
+
+
+def gate_egress(record: RunRecord) -> Gate | None:
+    """The provider's network scope: None when the run asked for none, otherwise fail on a refused or unrecorded attempt.
+
+    Not waivable: a provider that tried to reach outside its scope is not a run whose result can be trusted to have
+    stayed inside it, and an owner exception cannot make the attempt not have happened.
+    """
+    if not egress_requested(record):
+        return None
+    problem = egress_problem(record)
+    if problem is not None:
+        return Gate("egress", problem[0], problem[1])
+    return Gate(
+        "egress", "pass", "every network attempt of the provider was inside its allowed scope"
+    )
 
 
 def gate_tree(record: RunRecord, tree_hash: str) -> Gate:
