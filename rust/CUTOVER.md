@@ -231,7 +231,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `files list/add/write/read` (4) | |
 | `escalation list/status/resolve` (3) | |
 | `project` (7 of 15), `client` (3 of 10), `milestone` (1 of 5), `design-brief` (1 of 6), `prd` (2 of 2) | the number is the leaf commands with no Rust side; the other leaf commands of these groups are routed: see "Appendix: authority doors" for the 30 that are and why these 14 stay on Python |
-| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create` and `add-task` (crate `ds-doors`) are routed (see the appendix below); `close` is ported in `ds-doors` and not routed; every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
+| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create` and `add-task` (crate `ds-doors`) are routed (see the appendix below); `close` is ported in `ds-doors` and not routed; every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
 | `pulse --refresh`, `grader probe`, `prove` (1), `ci watch` (1), `analyze intake` (1) | `pulse` (cached read) and `grader profiles` are routed; see "Plan: the remaining groups" below for why each of these is not |
 | `eval` (9; `baseline` is routed), `config` (2), `diagnostics` (2), `self-install` (1) | `eval` is classified in the plan below |
 | `mcp` (6; `token` and `client list` are routed), `verified-run` (8; `capabilities` is routed) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`). The rest is classified in the plan below |
@@ -239,7 +239,7 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 57 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", five `work-order` doors, and `projection list` and `projection status NAME` on the paths above). Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp`, `verified-run` and `projection` each have a routable command (and
+Counts: 60 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", five `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", and `projection list` and `projection status NAME` on the paths above). Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp`, `verified-run` and `projection` each have a routable command (and
 unported others), `migrate` and `analyze` have a differing or library-only Rust
 counterpart for part of the group, and the other 19 have nothing.
 
@@ -291,7 +291,7 @@ the integer spellings, the migration-effect rule, the opt-in, an empty or `~` ho
 write path using the tolerant gate or none): 21 run, 20 killed, 1 equivalent (non-ASCII digits are also
 rejected by the `i64` parse behind them).
 
-Routed commands in total: 57 of 150 (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the five `work-order` doors and the two `projection` paths above).
+Routed commands in total: 60 of 150 (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the five `work-order` doors, the three of the next section and the two `projection` paths above).
 
 ### What the DuckDB dependency would cost
 
@@ -311,6 +311,28 @@ larger download for 149 commands that never touch DuckDB. If a later change make
 routable (a normalised comparison the operator accepts, or a clock injected through the environment),
 add `ds-analytics` behind a cargo feature (`analytics`, off by default, on in the release build the
 installer ships only if the size is accepted) rather than unconditionally.
+
+## Routed: delete, affirm-impact and artifact
+
+`ds work-order delete ID --reason R`, `affirm-impact ID [--auth] [--contract] [--migration] [--changelog] [--note N]`
+and `artifact ID KIND [--instance KEY]`, under the same argument contract, home rules and decline rules as the
+section above (`tests/install_checks/test_ds_rust_wo_routing.py`, 105 cases in all).
+
+- `delete` (`ds-doors/src/delete.rs`, parity `operator_parity.rs`): the tasks and the work order get status
+  `deleted` and the operator's words an `operator_decision` artifact in one transaction; the events follow
+  (`task.deleted` for each task not already deleted, then `work_order.deleted`). A failed spool write is the
+  document's `event_write_error` (`ok` false, rows kept); a failed artifact write its `artifact_error`. Same
+  migration gate as the status commands.
+- `affirm-impact` (`ds-doors/src/impact.rs`): Python opens the authority with `connect_existing` (no migration, no
+  WAL or foreign-key pragma, a two-second wait), so only the schema check applies, not the migration level. A work
+  order that does not exist is not checked for, as in Python. The document echoes the raw note; the artifact holds it
+  stripped.
+- `artifact`: prints the stored text (a provenance envelope is unwrapped) and a newline, through the platform's
+  newline translation. The two answers Python gives on standard error (an unknown kind, no such artifact) are not
+  carried: they exit 78 and Python prints them. Content that is not UTF-8 text declines.
+
+Hand mutants of the two doors and of the three routes: 29 run, 28 killed, 1 equivalent (the kind check in `artifact`:
+an unknown kind is never stored, so the lookup declines anyway).
 
 ## What blocks deleting a Python module
 

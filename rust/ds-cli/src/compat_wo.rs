@@ -22,7 +22,8 @@
 //! different file than `<home>/state/studio.db`, the answer is Python's. The spool is
 //! `<home>/events`, or `DS_SPOOL_ROOT` when no `--home` was given and it is set.
 
-use ds_doors::{ordering, status};
+use ds_authority::artifacts;
+use ds_doors::{delete, impact, ordering, status};
 use ds_queries::args::Shape as Core;
 use ds_queries::gate::{self, Stderr};
 use serde_json::Value;
@@ -80,6 +81,57 @@ const SET_ORDER: Shape = Shape {
     choices: &[],
     int_operands: &[1],
 };
+const DELETE: Shape = Shape {
+    core: Core {
+        words: &["work-order", "delete"],
+        operands: 1,
+        options: &[Opt {
+            name: "reason",
+            spellings: &["--reason"],
+            value: true,
+        }],
+    },
+    required: &["reason"],
+    choices: &[],
+    int_operands: &[],
+};
+/// The four impact classes are switches, in the order the artifact lists them.
+const AFFIRM_IMPACT: Shape = plain(
+    &["work-order", "affirm-impact"],
+    1,
+    &[
+        Opt {
+            name: "auth",
+            spellings: &["--auth"],
+            value: false,
+        },
+        Opt {
+            name: "contract",
+            spellings: &["--contract"],
+            value: false,
+        },
+        Opt {
+            name: "migration",
+            spellings: &["--migration"],
+            value: false,
+        },
+        Opt {
+            name: "changelog",
+            spellings: &["--changelog"],
+            value: false,
+        },
+        NOTE,
+    ],
+);
+const ARTIFACT: Shape = plain(
+    &["work-order", "artifact"],
+    2,
+    &[Opt {
+        name: "instance",
+        spellings: &["--instance"],
+        value: true,
+    }],
+);
 const ADD_DEP: Shape = plain(&["work-order", "add-dep"], 2, &[]);
 const REMOVE_DEP: Shape = plain(&["work-order", "remove-dep"], 2, &[]);
 
@@ -93,6 +145,9 @@ pub const ROUTES: &[&[&str]] = &[
     &["work-order", "set-order"],
     &["work-order", "add-dep"],
     &["work-order", "remove-dep"],
+    &["work-order", "delete"],
+    &["work-order", "affirm-impact"],
+    &["work-order", "artifact"],
 ];
 
 #[derive(Clone, Copy)]
@@ -105,6 +160,9 @@ enum Command {
     SetOrder,
     AddDep,
     RemoveDep,
+    Delete,
+    AffirmImpact,
+    Artifact,
 }
 
 fn command_of(args: &[String]) -> Option<(Command, Parsed)> {
@@ -117,6 +175,9 @@ fn command_of(args: &[String]) -> Option<(Command, Parsed)> {
         (&SET_ORDER, Command::SetOrder),
         (&ADD_DEP, Command::AddDep),
         (&REMOVE_DEP, Command::RemoveDep),
+        (&DELETE, Command::Delete),
+        (&AFFIRM_IMPACT, Command::AffirmImpact),
+        (&ARTIFACT, Command::Artifact),
     ] {
         if let Some(parsed) = parse(args, shape) {
             return Some((command, parsed));
@@ -134,12 +195,49 @@ fn answer(doc: &Value) -> Outcome {
     }
 }
 
+/// `print(content)`: the text, a newline, and the platform's newline translation.
+fn printed(content: &str) -> Outcome {
+    Outcome {
+        stdout: format!("{content}\n").replace('\n', NEWLINE),
+        stderr: String::new(),
+        code: 0,
+    }
+}
+
+/// `ds work-order artifact ID KIND [--instance KEY]`: a stored artifact's text. Python opens the
+/// file with a plain `connect_existing` (no migration), so only the schema check applies. The two
+/// answers that go to standard error (an unknown kind, no such artifact) are Python's: this
+/// answers only where the artifact is there.
+fn artifact(parsed: &Parsed, env: &Env) -> Option<Outcome> {
+    let qenv = queries_env(env);
+    let (_home, db) = gate::locate(parsed.home.as_deref(), &qenv)?;
+    let (id, kind) = (&parsed.operands[0], &parsed.operands[1]);
+    if !artifacts::VALID_KINDS.contains(&kind.as_str()) {
+        return None;
+    }
+    let conn = gate::open_unmigrated(&db)?;
+    let instance = parsed.value("instance").unwrap_or("");
+    let content = artifacts::get_wo_artifact(&conn, id, kind, instance).ok()??;
+    Some(printed(&content))
+}
+
 /// Answer one `ds` invocation, or `None` when it is not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
     let (command, parsed) = command_of(args)?;
+    if matches!(command, Command::Artifact) {
+        return artifact(&parsed, env);
+    }
     let qenv = queries_env(env);
     let (home, db) = gate::locate(parsed.home.as_deref(), &qenv)?;
-    gate::open_with(&db, &qenv, Stderr::Exact)?;
+    match command {
+        // `connect_existing`: no migration runs, so no migration level to match.
+        Command::AffirmImpact => {
+            gate::open_unmigrated(&db)?;
+        }
+        _ => {
+            gate::open_with(&db, &qenv, Stderr::Exact)?;
+        }
+    }
     let spool = gate::spool_root(parsed.home.as_deref(), &home, &qenv);
     let door_env = ds_doors::Env::live(db, spool);
     let id = parsed.operands.first().map(String::as_str).unwrap_or("");
@@ -162,6 +260,17 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
         Command::SetOrder => ordering::set_sequence_order(&door_env, id, int(&parsed, 1)),
         Command::AddDep => ordering::add_dependency(&door_env, id, &parsed.operands[1]),
         Command::RemoveDep => ordering::remove_dependency(&door_env, id, &parsed.operands[1]),
+        Command::Delete => {
+            delete::delete_work_order(&door_env, id, parsed.value("reason").unwrap_or(""))
+        }
+        Command::AffirmImpact => {
+            let touched: Vec<&str> = ["auth", "contract", "migration", "changelog"]
+                .into_iter()
+                .filter(|class| parsed.switch(class))
+                .collect();
+            impact::affirm_impact(&door_env, id, &touched, parsed.value("note").unwrap_or(""))
+        }
+        Command::Artifact => unreachable!("answered above"),
     };
     doc.ok().map(|doc| answer(&doc))
 }
@@ -193,6 +302,9 @@ mod tests {
             &SET_ORDER,
             &ADD_DEP,
             &REMOVE_DEP,
+            &DELETE,
+            &AFFIRM_IMPACT,
+            &ARTIFACT,
         ];
         let words: Vec<&[&str]> = shapes.iter().map(|s| s.core.words).collect();
         assert_eq!(words, ROUTES.to_vec());
