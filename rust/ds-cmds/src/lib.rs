@@ -14,6 +14,7 @@ pub mod args;
 pub mod config;
 pub mod diagnostics;
 pub mod escalation;
+pub mod files;
 pub mod lifecycle;
 pub mod pyout;
 pub mod runtime;
@@ -98,6 +99,10 @@ pub const ROUTES: &[&[&str]] = &[
     &["restore-check"],
     &["restore"],
     &["backup"],
+    &["files", "list"],
+    &["files", "read"],
+    &["files", "write"],
+    &["files", "add"],
     &["repair"],
     &["update"],
 ];
@@ -242,6 +247,10 @@ pub fn answer(args: &[String], ctx: &Ctx) -> Option<Answer> {
         ["repair", ..] => runtime::repair(home, &rest[1..], ctx),
         ["update", ..] => runtime::update(home, &rest[1..], ctx),
         ["backup", ..] => lifecycle::backup(home, &rest[1..], ctx),
+        ["files", "list"] => files::list(home, &rest[2..], ctx),
+        ["files", "read"] => files::read(home, &rest[2..], ctx),
+        ["files", "write"] => files::write(home, &rest[2..], ctx),
+        ["files", "add"] => files::add(home, &rest[2..], ctx),
         _ => None,
     }
 }
