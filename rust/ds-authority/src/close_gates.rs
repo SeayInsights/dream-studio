@@ -1267,17 +1267,41 @@ fn check_change_impact_affirmed(conn: &Connection, work_order_id: &str) -> Resul
 const MIN_TASKS_PER_WORK_ORDER: i64 = 2;
 const MIN_WORK_ORDERS_PER_MILESTONE: i64 = 2;
 
+/// `structural_invariants.Violation`: which invariant, what was found, what it needs, and the
+/// sentence said about it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Violation {
+    pub scope: &'static str,
+    pub found: i64,
+    pub required: i64,
+    pub message: String,
+}
+
 /// A broken structural invariant: `structural_invariants.Violation.message`.
 pub fn structure_violations(conn: &Connection, work_order_id: &str) -> Result<Vec<String>> {
-    let unevaluated = |e: &rusqlite::Error| -> Vec<String> {
-        vec![format!(
-            "The structural invariants could not be evaluated: {}: {}. This BLOCKS rather than \
-             passes \u{2014} a gate that cannot read its data has not found the work order \
-             clean, it has found nothing. If this database predates the business_tasks table, \
-             record why this work order is exempt with --accept-structure.",
-            py_exception_class(e),
-            py_message(e)
-        )]
+    Ok(check_structure(conn, work_order_id)?
+        .into_iter()
+        .map(|v| v.message)
+        .collect())
+}
+
+/// `structural_invariants.check_structure`: the invariants this work order breaks.
+pub fn check_structure(conn: &Connection, work_order_id: &str) -> Result<Vec<Violation>> {
+    let unevaluated = |e: &rusqlite::Error| -> Vec<Violation> {
+        vec![Violation {
+            scope: "unevaluated",
+            found: -1,
+            required: -1,
+            message: format!(
+                "The structural invariants could not be evaluated: {}: {}. This BLOCKS rather \
+                 than passes \u{2014} a gate that cannot read its data has not found the work \
+                 order clean, it has found nothing. If this database predates the \
+                 business_tasks table, record why this work order is exempt with \
+                 --accept-structure.",
+                py_exception_class(e),
+                py_message(e)
+            ),
+        }]
     };
     // `_authority_created`: did a work_order.created canonical event name it? Unreadable
     // (no table, malformed trace) is "do not judge".
@@ -1293,7 +1317,7 @@ pub fn structure_violations(conn: &Connection, work_order_id: &str) -> Result<Ve
         return Ok(Vec::new());
     }
     let bad_milestone = std::cell::Cell::new(false);
-    let inner = || -> rusqlite::Result<Vec<String>> {
+    let inner = || -> rusqlite::Result<Vec<Violation>> {
         let mut out = Vec::new();
         let Some(milestone_id) = conn
             .query_row(
@@ -1311,13 +1335,18 @@ pub fn structure_violations(conn: &Connection, work_order_id: &str) -> Result<Ve
             |r| r.get(0),
         )?;
         if tasks < MIN_TASKS_PER_WORK_ORDER {
-            out.push(format!(
-                "This work order carries {tasks} task(s); a work order carries at least \
-                 {MIN_TASKS_PER_WORK_ORDER}. A single-task work order is a task wearing the \
-                 wrong label: it closes on one check and gets almost no verification. Add \
-                 tasks with `ds work-order add-task {work_order_id} --title ... --acceptance \
-                 TEST-CHECK:...`, or split the work order."
-            ));
+            out.push(Violation {
+                scope: "work_order",
+                found: tasks,
+                required: MIN_TASKS_PER_WORK_ORDER,
+                message: format!(
+                    "This work order carries {tasks} task(s); a work order carries at least \
+                     {MIN_TASKS_PER_WORK_ORDER}. A single-task work order is a task wearing \
+                     the wrong label: it closes on one check and gets almost no verification. \
+                     Add tasks with `ds work-order add-task {work_order_id} --title ... \
+                     --acceptance TEST-CHECK:...`, or split the work order."
+                ),
+            });
         }
         if sql_truthy(&milestone_id) {
             let siblings: i64 = conn.query_row(
@@ -1331,15 +1360,20 @@ pub fn structure_violations(conn: &Connection, work_order_id: &str) -> Result<Ve
                     bad_milestone.set(true);
                     return Ok(out);
                 };
-                out.push(format!(
-                    "Milestone {} carries {siblings} work order(s); a milestone carries at \
-                     least {MIN_WORK_ORDERS_PER_MILESTONE}. A one-work-order milestone is a \
-                     work order with extra ceremony -- it cannot sequence anything and its \
-                     close gates grade a single diff twice. Add work orders with `ds \
-                     work-order create <project_id> --milestone {mid} --title ...`, or fold \
-                     this work into a milestone that has siblings.",
-                    head(mid, 8)
-                ));
+                out.push(Violation {
+                    scope: "milestone",
+                    found: siblings,
+                    required: MIN_WORK_ORDERS_PER_MILESTONE,
+                    message: format!(
+                        "Milestone {} carries {siblings} work order(s); a milestone carries at \
+                         least {MIN_WORK_ORDERS_PER_MILESTONE}. A one-work-order milestone is a \
+                         work order with extra ceremony -- it cannot sequence anything and its \
+                         close gates grade a single diff twice. Add work orders with `ds \
+                         work-order create <project_id> --milestone {mid} --title ...`, or fold \
+                         this work into a milestone that has siblings.",
+                        head(mid, 8)
+                    ),
+                });
             }
         }
         Ok(out)
@@ -1349,6 +1383,23 @@ pub fn structure_violations(conn: &Connection, work_order_id: &str) -> Result<Ve
         Ok(v) => Ok(v),
         Err(e) => Ok(unevaluated(&e)),
     }
+}
+
+/// `structural_invariants.render(violations, work_order_id, refusing=False)`: said at start,
+/// where the violations are reported and the start goes ahead.
+pub fn render_structure_warning(messages: &[String]) -> String {
+    let body = messages
+        .iter()
+        .map(|m| format!("  - {m}"))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    format!(
+        "{} structural invariant(s) are not met yet:\n\n{body}\n\nThis does not block the \
+         start \u{2014} a work order is often decomposed into tasks immediately after \
+         starting. It DOES block the close, so satisfy it while that is still the natural \
+         next thing to do.",
+        messages.len()
+    )
 }
 
 /// `structural_invariants.render(violations, work_order_id)` (the refusing voice).

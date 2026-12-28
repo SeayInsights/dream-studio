@@ -1,0 +1,307 @@
+"""Run a door scenario through the Python `ds work-order` code and print what it did.
+
+The reference for `rust/ds-doors/tests/doors_parity.rs` (recorded into `tests/golden/` by
+`rust/tools/regen-golden.sh`). One scenario is one fresh home: a database bootstrapped by the
+caller, a spool root, and a work root holding any git repositories the scenario builds.
+
+argv: scenario.json home work_root
+
+A scenario is `{"steps": [...]}`. The steps are the same ones the Rust test runs:
+
+  {"kind": "sql", "sql": ..., "params": [...]}       seed a row ({ROOT} in a param is the work root)
+  {"kind": "write", "path": rel, "text": ...}        write a file under the work root
+  {"kind": "git", "cwd": rel, "args": [...]}         run git with a fixed identity and dates
+  {"kind": "door", "name": ..., "at": iso, ...}      run a door on a pinned clock, snapshot after
+
+The output is `{"steps": [{"docs": [...], "stderr": [...], "code": n, "snapshot": {...}}]}` with
+the work root replaced by `<ROOT>` everywhere it appears.
+
+Time and ids are pinned so the output is a function of the scenario: `datetime.datetime` is
+replaced before the repository is imported, and `uuid.uuid4` hands out a counter to the modules
+that build a door's ids (and the real thing to everyone else).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime as _dt
+import io
+import json
+import os
+import subprocess
+import sys
+import uuid as _uuid
+from pathlib import Path
+
+scenario_file, home_arg, root_arg = sys.argv[1], sys.argv[2], sys.argv[3]
+HOME = Path(home_arg)
+ROOT = Path(root_arg)
+
+os.environ["DREAM_STUDIO_HOME"] = str(HOME)
+os.environ["DS_SPOOL_ROOT"] = str(HOME / "events")
+os.environ["DREAM_STUDIO_DB_PATH"] = str(HOME / "state" / "studio.db")
+os.environ["DREAM_STUDIO_CREATE_AUTHORITY"] = str(HOME / "state" / "studio.db")
+os.environ["LC_ALL"] = "C"
+os.environ.pop("CLAUDE_CODE", None)
+os.environ["GIT_TERMINAL_PROMPT"] = "0"
+
+# Native extensions cache the real `datetime.datetime` when they load, and crash on a replaced
+# one: load the analytics stack the projection tick reaches for before the clock is pinned.
+for _name in ("numpy", "pandas", "duckdb"):
+    try:
+        __import__(_name)
+    except Exception:  # noqa: BLE001 - the tick is fail-open without them
+        pass
+
+if os.environ.get("DS_REF_DEBUG"):
+    import logging
+
+    logging.basicConfig(level=logging.DEBUG, stream=sys.stderr)
+
+CLOCK = ["2030-01-01T00:00:00+00:00"]
+
+
+class FakeDT(_dt.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return _dt.datetime.fromisoformat(CLOCK[0])
+
+
+_dt.datetime = FakeDT
+
+_COUNTER = [1]
+_REAL_UUID4 = _uuid.uuid4
+_PINNED_MODULES = {
+    "canonical.events.envelope",
+    "core.work_orders.mutations",
+    "core.work_orders.start_main",
+}
+
+
+def _uuid4():
+    caller = sys._getframe(1).f_globals.get("__name__", "")
+    if caller in _PINNED_MODULES or caller.startswith("dataclasses"):
+        n = _COUNTER[0]
+        _COUNTER[0] += 1
+        return _uuid.UUID(int=n)
+    return _REAL_UUID4()
+
+
+_uuid.uuid4 = _uuid4
+
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[3]) if "__file__" in globals() else os.getcwd()
+)
+
+DB = HOME / "state" / "studio.db"
+SOURCE_ROOT = ROOT / "src"
+
+
+def _norm_text(text: str) -> str:
+    # Text that went through JSON more than once doubles every backslash each time.
+    variants = {str(ROOT), str(ROOT).replace("\\", "/")}
+    variants |= {str(ROOT).replace("\\", "\\" * (1 << n)) for n in range(1, 5)}
+    for v in sorted(variants, key=len, reverse=True):
+        text = text.replace(v, "<ROOT>")
+    # The separator after the root is the platform's; a recorded fixture must not be.
+    for n in (16, 8, 4, 2, 1):
+        text = text.replace("<ROOT>" + "\\" * n, "<ROOT>/")
+    return text
+
+
+def _cell(v):
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return f"int:{int(v)}"
+    if isinstance(v, int):
+        return f"int:{v}"
+    if isinstance(v, float):
+        return f"real:{v}"
+    if isinstance(v, bytes):
+        return "blob"
+    return "text:" + _norm_text(v)
+
+
+TABLES = {
+    "business_work_orders": "work_order_id",
+    "business_tasks": "task_id",
+    "business_work_order_artifacts": "work_order_id, kind, instance_key",
+    "business_canonical_events": "event_id",
+    "business_milestones": "milestone_id",
+    "work_order_dependencies": "work_order_id, depends_on_id",
+    "ds_config": "key",
+}
+VOLATILE = {("business_canonical_events", "received_at")}
+
+
+def _dump(conn, table, order):
+    cur = conn.execute(f"SELECT * FROM {table} ORDER BY {order}")
+    names = [d[0] for d in cur.description]
+    rows = []
+    for row in cur.fetchall():
+        rows.append(
+            [
+                f"{n}=" + ("<volatile>" if (table, n) in VOLATILE else _cell(v))
+                for n, v in zip(names, row)
+            ]
+        )
+    return rows
+
+
+def _spool():
+    out = {}
+    base = HOME / "events"
+    for state in ("spool", "processing", "processed", "failed"):
+        d = base / state
+        files = {}
+        if d.is_dir():
+            for f in sorted(d.iterdir()):
+                if f.is_file() and f.suffix == ".json":
+                    files[f.name] = json.loads(_norm_text(f.read_text(encoding="utf-8")))
+        out[state] = files
+    return out
+
+
+def snapshot():
+    import sqlite3
+
+    conn = sqlite3.connect(DB)
+    try:
+        tables = {t: _dump(conn, t, o) for t, o in TABLES.items()}
+    finally:
+        conn.close()
+    return {"tables": tables, "spool": _spool()}
+
+
+_GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@t",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@t",
+    "GIT_AUTHOR_DATE": "2030-01-01T00:00:00+0000",
+    "GIT_COMMITTER_DATE": "2030-01-01T00:00:00+0000",
+}
+
+
+def _git(step):
+    subprocess.run(
+        ["git", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", *step["args"]],
+        cwd=ROOT / step.get("cwd", "."),
+        env={**os.environ, **_GIT_ENV},
+        check=True,
+        capture_output=True,
+    )
+
+
+def _docs(text: str):
+    dec = json.JSONDecoder()
+    docs, i = [], 0
+    while i < len(text):
+        while i < len(text) and text[i].isspace():
+            i += 1
+        if i >= len(text):
+            break
+        doc, i = dec.raw_decode(text, i)
+        docs.append(doc)
+    return docs
+
+
+def _run_door(step):
+    name = step["name"]
+    out, err = io.StringIO(), io.StringIO()
+    code = 0
+    cwd = ROOT / step.get("cwd", "src")
+    saved = os.getcwd()
+    os.chdir(cwd)
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            if name == "task-start":
+                from core.work_orders.mutations import start_task
+
+                r = start_task(
+                    work_order_id=step["wo"],
+                    task_id=step["task"],
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                )
+                print(json.dumps(r, indent=2))
+                code = 0 if r.get("ok") else 1
+            elif name == "task-done":
+                from interfaces.cli.commands.work_order_tasks import _work_order_task_done
+
+                code = _work_order_task_done(
+                    work_order_id=step["wo"],
+                    task_id=step["task"],
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                )
+            elif name == "start":
+                from interfaces.cli.commands.work_order_lifecycle import _work_order_start
+
+                code = _work_order_start(
+                    work_order_id=step["wo"],
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                    in_sequence=bool(step.get("in_sequence")),
+                    accept_structure=step.get("accept_structure"),
+                )
+            else:
+                raise SystemExit(f"unknown door {name}")
+    except BaseException as exc:  # a traceback is Python's refusal
+        code = 1
+        err.write(f"RAISED {type(exc).__name__}\n")
+    finally:
+        os.chdir(saved)
+    return {
+        "docs": _docs(_norm_text(out.getvalue())),
+        "stderr": [_norm_text(line) for line in err.getvalue().splitlines()],
+        "code": code,
+    }
+
+
+def main():
+    import sqlite3
+
+    scenario = json.load(open(scenario_file, encoding="utf-8"))
+    results = []
+    for step in scenario["steps"]:
+        kind = step["kind"]
+        if kind == "sql":
+            conn = sqlite3.connect(DB)
+            conn.execute("PRAGMA foreign_keys = ON")
+            params = [
+                p.replace("{ROOT}", str(ROOT)) if isinstance(p, str) else p
+                for p in step.get("params", [])
+            ]
+            conn.execute(step["sql"], params)
+            conn.commit()
+            conn.close()
+        elif kind == "write":
+            path = ROOT / step["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(step["text"].encode("utf-8"))
+        elif kind == "git":
+            _git(step)
+        elif kind == "door":
+            CLOCK[0] = step["at"]
+            res = _run_door(step)
+            res["snapshot"] = snapshot()
+            if os.environ.get("DS_REF_DEBUG"):
+                conn = sqlite3.connect(DB)
+                res["debug"] = {
+                    t: [list(r) for r in conn.execute(f"SELECT * FROM {t}")]
+                    for t in (
+                        "projection_state",
+                        "projection_dead_letter",
+                        "projection_retry_queue",
+                    )
+                }
+                conn.close()
+            results.append(res)
+        else:
+            raise SystemExit(f"unknown step {kind}")
+    print(json.dumps({"steps": results}))
+
+
+main()

@@ -6,10 +6,10 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use ds_native::contain::{run, Limits};
+use ds_native::contain::{run, run_merged, Limits};
 
 /// The child side. `mode` is one of `exit7`, `sleep`, `spawn_grandchild <marker>`, `grandchild
-/// <marker>`, `alloc`, `chatter`.
+/// <marker>`, `alloc`, `chatter`, `interleave`.
 #[test]
 fn child_entry() {
     let Ok(mode) = std::env::var("DS_NATIVE_CHILD") else {
@@ -61,6 +61,14 @@ fn child_entry() {
             v.resize(512 << 20, 1);
             println!("allocated {}", v.len());
             std::process::exit(0)
+        }
+        "interleave" => {
+            // Alternating standard output and standard error, each line complete when written.
+            for i in 0..50 {
+                println!("out {i}");
+                eprintln!("err {i}");
+            }
+            std::process::exit(3)
         }
         "chatter" => {
             for _ in 0..200_000 {
@@ -195,4 +203,43 @@ fn a_command_that_cannot_start_is_an_error_not_a_hang() {
         &limits(1000),
     );
     assert!(err.is_err());
+}
+
+#[test]
+fn merged_output_keeps_standard_output_and_error_in_the_order_they_were_written() {
+    let merged = run_merged(child("interleave", None), &limits(20_000)).unwrap();
+    assert_eq!(merged.exit_code, Some(3), "{merged:?}");
+    assert!(merged.stderr.is_empty(), "everything is on the one stream");
+    let text = String::from_utf8_lossy(&merged.stdout);
+    let lines: Vec<&str> = text
+        .lines()
+        .filter(|l| l.starts_with("out ") || l.starts_with("err "))
+        .collect();
+    let expected: Vec<String> = (0..50)
+        .flat_map(|i| [format!("out {i}"), format!("err {i}")])
+        .collect();
+    assert_eq!(
+        lines, expected,
+        "interleaved, not one stream after the other"
+    );
+
+    // `run` keeps them apart, which is why the merged form exists.
+    let split = run(child("interleave", None), &limits(20_000)).unwrap();
+    assert!(!split.stderr.is_empty());
+    assert!(!String::from_utf8_lossy(&split.stdout).contains("err 0"));
+}
+
+#[test]
+fn merged_output_is_capped_without_blocking_the_child_and_a_timeout_still_kills_it() {
+    let l = Limits {
+        timeout: Duration::from_secs(60),
+        max_output_bytes: 1000,
+        ..Limits::default()
+    };
+    let out = run_merged(child("chatter", None), &l).unwrap();
+    assert_eq!(out.exit_code, Some(0), "{out:?}");
+    assert_eq!(out.stdout.len(), 1000);
+
+    let slow = run_merged(child("sleep", None), &limits(500)).unwrap();
+    assert!(slow.timed_out, "{slow:?}");
 }

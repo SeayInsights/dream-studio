@@ -30,4 +30,4 @@ if [ "$mode" = record ]; then
 fi
 
 DS_GOLDEN="$mode" DS_PYTHON="$python" cargo test \
-  -p ds-events -p ds-spool -p ds-authority --tests -- --test-threads=4
+  -p ds-events -p ds-spool -p ds-authority -p ds-doors --tests -- --test-threads=4

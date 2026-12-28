@@ -1,0 +1,27 @@
+[package]
+name = "ds-doors"
+version = "0.1.0"
+edition.workspace = true
+description = "Rust port of the Dream Studio authoring and lifecycle doors: validate, emit the canonical event through the spool, project it, as `ds work-order` does."
+publish = false
+
+[lib]
+name = "ds_doors"
+path = "src/lib.rs"
+
+[dependencies]
+ds-authority = { path = "../ds-authority" }
+ds-events = { path = "../ds-events" }
+ds-projections = { path = "../ds-projections" }
+ds-spool = { path = "../ds-spool" }
+regex = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "1"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+ds-golden = { path = "../ds-golden" }
+ds-store = { path = "../ds-store" }
+tempfile = "3"

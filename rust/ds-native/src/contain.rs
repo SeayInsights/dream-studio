@@ -72,21 +72,45 @@ fn drain(mut pipe: impl Read + Send + 'static, cap: usize) -> thread::JoinHandle
 /// Run `command` to completion or until `limits.timeout`, killing everything it started.
 ///
 /// Standard input is closed. The command's own `stdin`/`stdout`/`stderr` settings are replaced.
-pub fn run(mut command: Command, limits: &Limits) -> io::Result<Outcome> {
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+pub fn run(command: Command, limits: &Limits) -> io::Result<Outcome> {
+    run_with(command, limits, false)
+}
+
+/// [`run`] with the command's standard error on the same pipe as its standard output, so the
+/// two arrive interleaved in the order the command wrote them (what Python's
+/// `stderr=subprocess.STDOUT` does). `Outcome::stdout` holds all of it and `Outcome::stderr` is
+/// empty. `limits.max_output_bytes` bounds the one stream.
+pub fn run_merged(command: Command, limits: &Limits) -> io::Result<Outcome> {
+    run_with(command, limits, true)
+}
+
+fn run_with(mut command: Command, limits: &Limits, merged: bool) -> io::Result<Outcome> {
+    command.stdin(Stdio::null());
+    let mut merged_reader = None;
+    if merged {
+        let (reader, writer) = io::pipe()?;
+        command.stdout(writer.try_clone()?).stderr(writer);
+        merged_reader = Some(reader);
+    } else {
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    }
     let started = Instant::now();
+    // `command` is consumed here, so the parent's copies of the write ends close once the child
+    // has its own: the reader sees the end of the stream when the child tree is gone.
     let mut contained = sys::spawn(command, limits)?;
-    let stdout = drain(
-        contained.child.stdout.take().expect("piped"),
-        limits.max_output_bytes,
-    );
-    let stderr = drain(
-        contained.child.stderr.take().expect("piped"),
-        limits.max_output_bytes,
-    );
+    let (stdout, stderr) = match merged_reader {
+        Some(reader) => (drain(reader, limits.max_output_bytes), None),
+        None => (
+            drain(
+                contained.child.stdout.take().expect("piped"),
+                limits.max_output_bytes,
+            ),
+            Some(drain(
+                contained.child.stderr.take().expect("piped"),
+                limits.max_output_bytes,
+            )),
+        ),
+    };
 
     let mut timed_out = false;
     let status = loop {
@@ -108,7 +132,9 @@ pub fn run(mut command: Command, limits: &Limits) -> io::Result<Outcome> {
         signal: sys::signal_of(&status),
         timed_out,
         stdout: stdout.join().unwrap_or_default(),
-        stderr: stderr.join().unwrap_or_default(),
+        stderr: stderr
+            .map(|h| h.join().unwrap_or_default())
+            .unwrap_or_default(),
         elapsed: started.elapsed(),
     };
     Ok(outcome)

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import functools
+import json
 import os
 import re
 import signal
 import subprocess
+import tempfile
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -303,6 +306,126 @@ def _popen(argv: Sequence[str], cwd: Path, env: Mapping[str, str], creationflags
     )
 
 
+# ---- optional: the same bounded run, contained by ``ds-rs`` --------------------------------------------------------------
+
+#: ``0`` (or ``false``/``no``/``off``) never uses ``ds-rs``; ``1`` (or ``true``/``yes``/``on``) uses it whenever a binary
+#: that knows ``contain`` is found; unset is ``_NATIVE_DEFAULT``. A missing or older binary is never an error: the run
+#: is made here, exactly as it is without the variable.
+NATIVE_CONTAIN_ENV = "DS_NATIVE_CONTAIN"
+_NATIVE_DEFAULT = False
+#: Seconds past ``timeout_s`` that ``ds-rs`` itself may take (start-up, reading the output back) before it is killed.
+_NATIVE_GRACE_S = 30
+_TRUE = ("1", "true", "yes", "on")
+_FALSE = ("0", "false", "no", "off")
+
+
+def native_contain_wanted() -> bool:
+    flag = os.environ.get(NATIVE_CONTAIN_ENV, "").strip().lower()
+    if flag in _TRUE:
+        return True
+    if flag in _FALSE:
+        return False
+    return _NATIVE_DEFAULT
+
+
+@functools.lru_cache(maxsize=8)
+def _binary_knows_contain(exe: str, mtime_ns: int) -> bool:
+    """Whether this build of ``ds-rs`` has the ``contain`` command (an older one exits 2 on an unknown subcommand)."""
+    try:
+        done = subprocess.run(
+            [exe, "contain", "--help"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0 and "--output" in done.stdout
+
+
+def _native_binary() -> str | None:
+    if not native_contain_wanted():
+        return None
+    from core.verified_runs import (
+        native,
+    )  # imported here: ``native`` imports modules that import this one
+
+    exe = native.binary()
+    if exe is None:
+        return None
+    try:
+        mtime_ns = Path(exe).stat().st_mtime_ns
+    except OSError:
+        return None
+    return exe if _binary_knows_contain(exe, mtime_ns) else None
+
+
+def _decode(raw: bytes) -> str:
+    """What ``Popen(text=True, encoding="utf-8", errors="replace")`` makes of the same bytes."""
+    return raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _run_native(
+    exe: str, argv: Sequence[str], cwd: Path, env: Mapping[str, str], timeout_s: float
+) -> tuple[int | None, bool, str] | None:
+    """Run ``argv`` under ``ds-rs contain``: (exit code, timed out, output), or None when it could not be started.
+
+    None means nothing was run and the caller does it here, so a check never runs twice. The answer has the shape
+    of the Python path: the exit code is None on a timeout, a process ended by a signal is ``-signal`` (POSIX), a
+    Windows exit code is the unsigned value, and stdout and stderr arrive as one stream with universal newlines.
+    """
+    spec = json.dumps(
+        {"argv": [str(a) for a in argv], "cwd": str(cwd), "env": dict(env), "timeout_s": timeout_s}
+    )
+    own_env = {
+        k: v
+        for k, v in os.environ.items()
+        if k in ("PATH", "PATHEXT", "SYSTEMROOT", "SystemRoot", "TEMP", "TMP")
+    }
+    with tempfile.TemporaryDirectory(prefix="ds-contain-") as tmp:
+        out_file = Path(tmp) / "output"
+        try:
+            done = subprocess.run(
+                [exe, "contain", "--output", str(out_file)],
+                input=spec,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout_s + _NATIVE_GRACE_S,
+                env=own_env,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if done.returncode != 0:
+            return None
+        try:
+            result = json.loads(done.stdout)
+        except ValueError:
+            return None
+        if not isinstance(result, dict) or "timed_out" not in result:
+            return None
+        if result.get("output_error"):
+            raise OSError(f"ds-rs contain could not hand the output back: {result['output_error']}")
+        try:
+            raw = out_file.read_bytes()
+        except OSError as exc:
+            raise OSError(f"ds-rs contain could not hand the output back: {exc}") from exc
+    timed_out = bool(result["timed_out"])
+    code = result.get("exit_code")
+    if timed_out:
+        code = None
+    elif code is None:
+        signal_number = result.get("signal")
+        code = -int(signal_number) if signal_number else -1
+    elif os.name == "nt":
+        code = int(code) & 0xFFFFFFFF
+    return code, timed_out, _decode(raw)
+
+
 def run_bounded(
     argv: Sequence[str],
     cwd: Path,
@@ -316,8 +439,22 @@ def run_bounded(
     ended too: on Windows by closing a job that dies with its handle, and on POSIX by
     signalling the check's process group. A POSIX child that has started its own session
     is not in that group. This does not sandbox the check.
+
+    With ``DS_NATIVE_CONTAIN`` on and a ``ds-rs`` that has ``contain``, the same run is made by that binary
+    (``ds_native::contain``: a Job Object on Windows, a session of its own and a group kill on POSIX) and
+    comes back as the same ``BoundedRun``; without either, it is made here.
     """
     started = time.monotonic()
+    exe = _native_binary()
+    if exe is not None:
+        native_run = _run_native(exe, argv, cwd, env, timeout_s)
+        if native_run is not None:
+            code, timed_out, text = native_run
+            window = OutputWindow(max_output, log_label(argv))
+            window.feed(text)
+            return BoundedRun(
+                code, timed_out, window.text(), window.chars, round(time.monotonic() - started, 3)
+            )
     proc = None
     job: _WindowsJob | None = None
     if os.name == "nt":

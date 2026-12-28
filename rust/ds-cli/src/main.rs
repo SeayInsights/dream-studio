@@ -7,11 +7,13 @@
 //! ds-rs spool write|ingest --root DIR
 //! ds-rs projections list|run|rebuild --db FILE
 //! ds-rs work-order gates|tasks-done --db FILE ID | work-order artifact get|set|list --db FILE ...
+//! ds-rs work-order start|task-start|task-done --db FILE ID [TASK]   the lifecycle doors (events + rows)
 //! ds-rs work-order run-checks --db FILE ID [--project-root DIR] [--gate executable_ac|all_tests_pass]
 //! ds-rs ast functions FILE | ast diff BEFORE AFTER
 //! ds-rs repo-map ROOT [--cache FILE]
 //! ds-rs egress --allow HOST... [--port N]... [--trace FILE] [--allow-private] [--bind ADDR]
 //! ds-rs context ROOT FILE SYMBOL [--cache FILE] [--max-source-lines N] ...
+//! ds-rs contain --output FILE            run the command in the JSON spec on stdin under containment
 //! ds-rs ds [--home DIR] spool ingest      the Python `ds` invocation, answered as Python answers it
 //! ds-rs ds --routes                       which `ds` commands that is (JSON list of command words)
 //! ```
@@ -84,6 +86,16 @@ enum Command {
         /// network listens on 0.0.0.0).
         #[arg(long, default_value = "127.0.0.1")]
         bind: std::net::IpAddr,
+    },
+    /// Run one command under containment and print how it ended. The command is the JSON document
+    /// on standard input: `{"argv": [...], "cwd": "...", "env": {...}, "timeout_s": 60.0,
+    /// "memory_bytes": null}` (`env` replaces the environment whole; only `argv` is required).
+    /// Its standard output and standard error, interleaved as written, go to `--output` as raw
+    /// bytes. Prints `{"exit_code", "signal", "timed_out", "elapsed_s", "output_bytes", "output_error"}` and exits 0
+    /// whatever the command's own verdict was; exits 1 with nothing run when it could not be started.
+    Contain {
+        #[arg(long)]
+        output: PathBuf,
     },
     /// What to read about one function: its source, what it calls, what calls it.
     Context {
@@ -285,6 +297,86 @@ enum WorkOrder {
     /// Artifacts and provenance envelopes stored on a work order.
     #[command(subcommand)]
     Artifact(Artifact),
+    /// `ds work-order start`: write the context artifact and the delivery boundary, emit
+    /// `work_order.started`, move the work order to in_progress. Prints what Python prints.
+    /// Refused, with nothing written: `--checkout` and a run from another checkout of the
+    /// registered repository (bound start), a work order type that is not a built-in, and a
+    /// locked design brief with a design system.
+    Start {
+        #[command(flatten)]
+        door: DoorArgs,
+        work_order_id: String,
+        /// Warn about, and refuse on, earlier work orders in the milestone that are not closed.
+        #[arg(long)]
+        in_sequence: bool,
+        /// Record why a work order that breaks a structural invariant is right as it is.
+        #[arg(long)]
+        accept_structure: Option<String>,
+        /// Bind the work order to another checkout of the repository (not ported).
+        #[arg(long)]
+        checkout: Option<PathBuf>,
+    },
+    /// `ds work-order task-start`: mark a task in_progress and emit `task.started`.
+    TaskStart {
+        #[command(flatten)]
+        door: DoorArgs,
+        work_order_id: String,
+        task_id: String,
+    },
+    /// `ds work-order task-done`: emit `task.completed`, project it, record the commits the work
+    /// order owns and, when it was the last task, where the work finished.
+    TaskDone {
+        #[command(flatten)]
+        door: DoorArgs,
+        work_order_id: String,
+        task_id: String,
+    },
+}
+
+/// What every lifecycle door needs: where the authority and its spool are, and where the work is.
+#[derive(Args)]
+struct DoorArgs {
+    /// The SQLite authority. Never defaults: a door writes.
+    #[arg(long)]
+    db: PathBuf,
+    /// The event spool (default: `events` beside the database's `state` directory).
+    #[arg(long, env = "DS_SPOOL_ROOT")]
+    spool_root: Option<PathBuf>,
+    /// The Dream Studio source root (default: the current directory).
+    #[arg(long)]
+    source_root: Option<PathBuf>,
+}
+
+impl DoorArgs {
+    fn env(&self) -> ds_doors::Env {
+        let spool = self.spool_root.clone().unwrap_or_else(|| {
+            self.db
+                .parent()
+                .and_then(Path::parent)
+                .unwrap_or(Path::new("."))
+                .join("events")
+        });
+        ds_doors::Env::live(self.db.clone(), spool)
+    }
+
+    fn source_root(&self) -> PathBuf {
+        self.source_root
+            .clone()
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+    }
+}
+
+/// The exit code a door that printed its own documents asks for (read by `main`).
+static DOOR_EXIT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Print the documents a door produced the way Python's `print(json.dumps(doc, indent=2))` does
+/// and ask for the exit code Python returns.
+fn print_door(docs: &[Value], ok: bool) -> Out {
+    for doc in docs {
+        println!("{}", ds_doors::render(doc));
+    }
+    DOOR_EXIT.store(u8::from(!ok), std::sync::atomic::Ordering::Relaxed);
+    Ok(Value::Null)
 }
 
 #[derive(Subcommand)]
@@ -638,6 +730,52 @@ fn work_order(cmd: WorkOrder) -> Out {
             Ok(json!({ "work_order_id": work_order_id, "failures": failures }))
         }
         WorkOrder::Artifact(cmd) => artifact(cmd),
+        WorkOrder::Start {
+            door,
+            work_order_id,
+            in_sequence,
+            accept_structure,
+            checkout,
+        } => {
+            let env = door.env();
+            let source_root = door.source_root();
+            let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+            let opts = ds_doors::start::Options {
+                source_root: &source_root,
+                cwd: &cwd,
+                in_sequence,
+                accept_structure: accept_structure.as_deref(),
+                checkout: checkout.as_deref(),
+                actor: None,
+            };
+            let (doc, notes) = ds_doors::start::start_work_order(&env, &work_order_id, &opts)
+                .map_err(|e| e.to_string())?;
+            for line in &notes.stderr {
+                eprintln!("{line}");
+            }
+            print_door(std::slice::from_ref(&doc), ds_doors::is_ok(&doc))
+        }
+        WorkOrder::TaskStart {
+            door,
+            work_order_id,
+            task_id,
+        } => {
+            let doc = ds_doors::tasks::start_task(&door.env(), &work_order_id, &task_id, None)
+                .map_err(|e| e.to_string())?;
+            print_door(std::slice::from_ref(&doc), ds_doors::is_ok(&doc))
+        }
+        WorkOrder::TaskDone {
+            door,
+            work_order_id,
+            task_id,
+        } => {
+            let doc = ds_doors::tasks::mark_task_done(&door.env(), &work_order_id, &task_id, None)
+                .map_err(|e| e.to_string())?;
+            let ok = ds_doors::is_ok(&doc);
+            let docs =
+                ds_doors::tasks::task_done_documents(doc, &work_order_id, &door.source_root());
+            print_door(&docs, ok)
+        }
     }
 }
 
@@ -873,6 +1011,54 @@ fn ast(cmd: Ast) -> Out {
     }
 }
 
+/// `ds-rs contain`: the verified-run harness's bounded run, in Rust (see `core/verified_runs/proc.py`).
+fn contain(output: &Path) -> Out {
+    let spec = read_json(None)?;
+    let argv: Vec<String> = spec["argv"]
+        .as_array()
+        .ok_or("the spec has no \"argv\" list")?
+        .iter()
+        .map(|a| {
+            a.as_str()
+                .map(String::from)
+                .ok_or("\"argv\" holds a non-string")
+        })
+        .collect::<Result<_, _>>()?;
+    let (program, args) = argv.split_first().ok_or("\"argv\" is empty")?;
+    let mut command = std::process::Command::new(program);
+    command.args(args);
+    if let Some(cwd) = spec["cwd"].as_str() {
+        command.current_dir(cwd);
+    }
+    if let Some(env) = spec["env"].as_object() {
+        command.env_clear();
+        for (k, v) in env {
+            command.env(k, v.as_str().ok_or("\"env\" holds a non-string value")?);
+        }
+    }
+    let timeout = spec["timeout_s"].as_f64().unwrap_or(60.0);
+    if !timeout.is_finite() || timeout < 0.0 {
+        return Err(format!("\"timeout_s\" is not a duration: {timeout}"));
+    }
+    let limits = ds_native::contain::Limits {
+        timeout: std::time::Duration::from_secs_f64(timeout),
+        memory_bytes: spec["memory_bytes"].as_u64(),
+        max_output_bytes: usize::MAX,
+    };
+    let outcome = ds_native::contain::run_merged(command, &limits).map_err(|e| e.to_string())?;
+    // The command has run: a file that cannot be written is reported in the answer, not as a failure
+    // to run, so the caller never starts the command a second time.
+    let written = std::fs::write(output, &outcome.stdout);
+    Ok(json!({
+        "exit_code": outcome.exit_code,
+        "signal": outcome.signal,
+        "timed_out": outcome.timed_out,
+        "elapsed_s": outcome.elapsed.as_secs_f64(),
+        "output_bytes": outcome.stdout.len(),
+        "output_error": written.err().map(|e| format!("{}: {e}", output.display())),
+    }))
+}
+
 fn egress(
     allow: Vec<String>,
     ports: Vec<u16>,
@@ -955,6 +1141,7 @@ fn main() -> ExitCode {
             allow_private,
             bind,
         } => egress(allow, ports, trace, allow_private, bind),
+        Command::Contain { output } => contain(&output),
         Command::Context {
             root,
             file,
@@ -984,7 +1171,7 @@ fn main() -> ExitCode {
     };
     match out {
         // A command that already printed its one document (the proxy does, when it starts).
-        Ok(Value::Null) => ExitCode::SUCCESS,
+        Ok(Value::Null) => ExitCode::from(DOOR_EXIT.load(std::sync::atomic::Ordering::Relaxed)),
         Ok(value) => {
             println!("{value}");
             ExitCode::SUCCESS
