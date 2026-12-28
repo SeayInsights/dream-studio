@@ -55,6 +55,7 @@ admission is work order e92de3c6.
 | Evidence record | `evidence.py` | `test_verified_run_evidence.py` |
 | Function analysis, claims versus diff | `pyfunctions.py`, `evidence.evaluate_claims` | `test_verified_run_pyfunctions.py` |
 | Duplicates and owner approval | `duplicates.py`, `approvals.py` | `test_verified_run_duplicates.py` |
+| Language diagnostics (pyright, tsc, cargo check), base against final | `diagnostics.py` | `test_verified_run_diagnostics.py`, and `install_checks/test_diagnostics_tools.py` against the real tools |
 | Checks and verdict | `check_runner.py`, `protected_checks.py`, `verdict.py`, `proc.py` | `test_verified_run_verdict.py`, `test_verified_run_protected_evidence.py`, and `install_checks/test_verified_run_protected_evidence.py` |
 | Contracts, mutation, properties | `contract.py`, `mutation.py`, `property_checks.py` | `test_verified_run_contract.py` |
 | Retries, caps, spend | `task_loop.py`, `spend.py` | `test_verified_run_task_loop.py` |
