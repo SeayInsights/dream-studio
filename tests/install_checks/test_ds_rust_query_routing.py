@@ -29,11 +29,16 @@ from tests.install_checks.test_ds_rust_routing import (
     _ds,
     _env,
     _real_binary,
-    real_rs,  # noqa: F401  (fixture)
     recording_wrapper,
 )
 
 pytestmark = pytest.mark.install_check
+
+
+@pytest.fixture
+def real_rs() -> Path:
+    return _real_binary()
+
 
 SEED = REPO_ROOT / "rust" / "ds-queries" / "tests" / "seed.sql"
 RELEASED = REPO_ROOT / "core" / "event_store" / "migrations" / ".released_version"
