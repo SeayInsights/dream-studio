@@ -701,6 +701,7 @@ name = "ds-doors"
 version = "0.1.0"
 dependencies = [
  "ds-authority",
+ "ds-checks",
  "ds-events",
  "ds-golden",
  "ds-projections",

@@ -350,11 +350,12 @@ pub fn check(name: &str, scenario: &Value, door: DoorFn) {
         py.bootstrap(&home.join("state").join("studio.db"));
         let file = dir.path().join("scenario.json");
         std::fs::write(&file, serde_json::to_vec(scenario).unwrap()).unwrap();
-        serde_json::from_str(&py.run(
+        let printed = py.run(
             REFERENCE,
             &[file.to_str().unwrap(), &plain(&home), &plain(&root)],
-        ))
-        .expect("reference output is JSON")
+        );
+        serde_json::from_str(&printed)
+            .unwrap_or_else(|e| panic!("reference output is JSON: {e}: {printed:.300}"))
     });
     let want_steps = want["steps"].as_array().unwrap();
     let got_steps = got["steps"].as_array().unwrap();

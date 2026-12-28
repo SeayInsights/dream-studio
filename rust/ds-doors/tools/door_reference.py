@@ -202,8 +202,15 @@ def _docs(text: str):
             i += 1
         if i >= len(text):
             break
-        doc, i = dec.raw_decode(text, i)
-        docs.append(doc)
+        if text[i] == "{":
+            doc, i = dec.raw_decode(text, i)
+            docs.append(doc)
+        else:
+            # A line of text a command prints between its documents, as a string.
+            end = text.find("\n", i)
+            end = len(text) if end < 0 else end
+            docs.append(text[i:end].rstrip())
+            i = end
     return docs
 
 
@@ -245,6 +252,35 @@ def _run_door(step):
                     dream_studio_home=HOME,
                     in_sequence=bool(step.get("in_sequence")),
                     accept_structure=step.get("accept_structure"),
+                )
+            elif name == "create":
+                from interfaces.cli.commands.work_order_query import _work_order_create
+
+                code = _work_order_create(
+                    project_id=step["project"],
+                    milestone_id=step.get("milestone"),
+                    title=step["title"],
+                    description=step.get("description", ""),
+                    work_order_type=step.get("type"),
+                    priority=step.get("priority", "normal"),
+                    originating_symptom=step.get("symptom"),
+                    module_boundary=step.get("boundary"),
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                )
+            elif name == "add-task":
+                from interfaces.cli.commands.work_order_query import _work_order_add_task
+
+                code = _work_order_add_task(
+                    work_order_id=step["wo"],
+                    title=step["title"],
+                    description=step.get("description", ""),
+                    acceptance_criteria=step.get("acceptance"),
+                    project_id=step.get("project"),
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                    why=step.get("why"),
+                    scaffold_test=None,
                 )
             else:
                 raise SystemExit(f"unknown door {name}")
