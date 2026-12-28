@@ -50,6 +50,11 @@ pub const ROUTES: &[&[&str]] = &[
     &["verified-run", "capabilities"],
 ];
 
+/// Every command answered here: [`ROUTES`] and the query commands of `ds-queries`.
+pub fn all_routes() -> Vec<&'static [&'static str]> {
+    ROUTES.iter().chain(ds_queries::ROUTES).copied().collect()
+}
+
 /// What a routed command produced: its stdout text and its exit code.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Outcome {
@@ -179,6 +184,17 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
 /// Answer one `ds` invocation (the arguments after the program name), or `None` when it is
 /// not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+    // The read-only query commands (`ds-queries`): their own argument contract and gates.
+    let queries_env = ds_queries::Env {
+        var: env.var,
+        cwd: env.cwd.clone(),
+    };
+    if let Some(out) = ds_queries::run(args, &queries_env) {
+        return Some(Outcome {
+            stdout: out.stdout,
+            code: out.code,
+        });
+    }
     let (home, words) = parse(args)?;
     if !ROUTES.iter().any(|route| route[..] == words[..]) {
         return None;
