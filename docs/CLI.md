@@ -75,7 +75,8 @@ checkout, Studio archives that list and records the commits in the corrected ran
 | Command | Description |
 |---------|-------------|
 | `ds prove` | Run the two-claim substrate demonstration against a disposable scratch project (CI-usable; non-zero exit on any failure). `--json` for machine output. |
-| `ds grader profiles` | Print which provider will grade each verify role (role → provider) |
+| `ds grader profiles` | Print which provider will grade each verify role (role → provider) and how to change it |
+| `ds grader probe` | Ask each role's provider one trivial question; exits 1 and names the cause (not installed, no answer, exited, empty) if one does not answer. `ds work-order verify` runs the same probe first and refuses to start a long review against a dead provider; `DS_GRADER_PROBE=off` skips it, `DS_GRADER_PROBE_TIMEOUT` sets the wait (default 45s) |
 
 ## Health checks
 | Command | Plane | Description |
