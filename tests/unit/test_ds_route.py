@@ -1,0 +1,154 @@
+"""The `ds` router (interfaces/cli/ds_route.py): when a command goes to Rust and when it never does.
+
+These tests need no Rust build: `DS_RS_BIN` names a stub that records how it was called. The
+tests that run the real binary against Python are tests/install_checks/test_ds_rust_routing.py.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from interfaces.cli import ds_route
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DS_PY = REPO_ROOT / "interfaces" / "cli" / "ds.py"
+ROUTED_LINE = ["--home", "H", "spool", "ingest"]
+
+
+@pytest.fixture
+def stub(tmp_path, monkeypatch):
+    """A `ds-rs` that logs its arguments and exits with STUB_EXIT; DS_RS_BIN names it."""
+    log = tmp_path / "calls.log"
+    if os.name == "nt":
+        path = tmp_path / "stub-rs.cmd"
+        path.write_text(
+            '@echo off\r\necho %*>> "%STUB_LOG%"\r\necho from-rust\r\nexit /b %STUB_EXIT%\r\n'
+        )
+    else:
+        path = tmp_path / "stub-rs"
+        path.write_text('#!/bin/sh\necho "$@" >> "$STUB_LOG"\necho from-rust\nexit $STUB_EXIT\n')
+        path.chmod(0o755)
+    monkeypatch.setenv("DS_RS_BIN", str(path))
+    monkeypatch.setenv("STUB_LOG", str(log))
+    monkeypatch.setenv("STUB_EXIT", "0")
+    monkeypatch.delenv("DS_FORCE_PYTHON", raising=False)
+    return log
+
+
+def calls(log: Path) -> list[str]:
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def test_a_listed_command_goes_to_rust_and_returns_its_exit_code(stub, monkeypatch, capfd):
+    monkeypatch.setenv("STUB_EXIT", "1")
+    assert ds_route.route(ROUTED_LINE) == 1
+    assert "from-rust" in capfd.readouterr().out
+    assert calls(stub) == ["ds --home H spool ingest"]
+
+
+def test_an_unlisted_command_falls_back_to_python(stub):
+    for line in (["version"], ["spool", "archive"], ["spool", "ingest", "extra"], ["doctor"], []):
+        assert ds_route.route(line) is None, line
+    assert calls(stub) == [], "an unlisted command must not even start the Rust binary"
+
+
+def test_a_flag_the_router_does_not_carry_falls_back_to_python(stub):
+    for line in (
+        ["--debug", "spool", "ingest"],
+        ["--source-root", "x", "spool", "ingest"],
+        ["spool", "ingest", "-h"],
+        ["--home", "A", "--home", "B", "spool", "ingest"],
+        ["spool", "ingest", "--home"],
+    ):
+        assert ds_route.route(line) is None, line
+    assert calls(stub) == []
+
+
+def test_ds_force_python_forces_python_for_a_listed_command(stub, monkeypatch):
+    monkeypatch.setenv("DS_FORCE_PYTHON", "1")
+    assert ds_route.route(ROUTED_LINE) is None
+    assert calls(stub) == []
+    monkeypatch.setenv("DS_FORCE_PYTHON", "0")
+    assert ds_route.route(ROUTED_LINE) == 0, "only a true value forces Python"
+
+
+@pytest.mark.parametrize("code", ds_route.FALLBACK_CODES)
+def test_a_binary_that_declines_leaves_the_command_to_python(stub, monkeypatch, capfd, code):
+    # 78: Rust looked and only Python can answer. 2: a binary too old to know `ds`.
+    monkeypatch.setenv("STUB_EXIT", str(code))
+    assert ds_route.route(ROUTED_LINE) is None
+    assert len(calls(stub)) == 1
+
+
+def test_no_binary_is_python(monkeypatch, tmp_path):
+    monkeypatch.delenv("DS_RS_BIN", raising=False)
+    monkeypatch.delenv("DREAM_STUDIO_HOME", raising=False)
+    monkeypatch.setattr(ds_route, "_BINARY", "ds-rs-that-does-not-exist")
+    assert ds_route.route(["--home", str(tmp_path), "spool", "ingest"]) is None
+
+
+def test_a_named_binary_that_is_missing_is_python_and_says_so(monkeypatch, tmp_path):
+    monkeypatch.setenv("DS_RS_BIN", str(tmp_path / "nope"))
+    report = ds_route.resolve(ROUTED_LINE)
+    assert report["implementation"] == "python"
+    assert "not a file" in report["reason"]
+    assert ds_route.route(ROUTED_LINE) is None
+
+
+def test_the_binary_is_found_in_the_homes_bin(monkeypatch, tmp_path):
+    monkeypatch.delenv("DS_RS_BIN", raising=False)
+    (tmp_path / "bin").mkdir()
+    binary = tmp_path / "bin" / ds_route._BINARY
+    binary.write_bytes(b"")
+    report = ds_route.resolve(["--home", str(tmp_path), "spool", "ingest"])
+    assert report["implementation"] == "rust" and report["binary"] == str(binary)
+
+
+def test_which_impl_says_what_would_run_and_runs_nothing(stub, capsys):
+    assert ds_route.route(["--which-impl", *ROUTED_LINE]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["implementation"] == "rust" and said["command"] == "spool ingest"
+    assert ds_route.route(["--which-impl", "version"]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["implementation"] == "python" and "not on the routed list" in said["reason"]
+    assert calls(stub) == []
+
+
+def test_which_impl_through_the_real_entry_point(stub, tmp_path):
+    """`python ds.py --which-impl ...` answers before the command tree is imported."""
+    env = {**os.environ, "DS_FORCE_PYTHON": "1"}
+    done = subprocess.run(
+        [sys.executable, str(DS_PY), "--which-impl", *ROUTED_LINE],
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+    )
+    said = json.loads(done.stdout)
+    assert said["implementation"] == "python" and "DS_FORCE_PYTHON" in said["reason"]
+
+
+def test_every_entry_point_makes_the_same_call():
+    """A fourth way into `ds` that skipped the router would be a command that never routes."""
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'ds = "interfaces.cli.ds_route:main"' in pyproject
+    entry = (REPO_ROOT / "interfaces" / "cli" / "ds_entry.py").read_text(encoding="utf-8")
+    assert "from interfaces.cli.ds_route import main" in entry
+    script = (REPO_ROOT / "interfaces" / "cli" / "ds.py").read_text(encoding="utf-8")
+    assert "from interfaces.cli.ds_route import route" in script
+
+
+def test_the_router_imports_nothing_from_dream_studio():
+    """It runs before the command tree is imported; a Dream Studio import would pay for it."""
+    source = (REPO_ROOT / "interfaces" / "cli" / "ds_route.py").read_text(encoding="utf-8")
+    for line in source.splitlines():
+        if line.startswith(("import ", "from ")) and "__future__" not in line:
+            assert not line.startswith(("from core", "from interfaces", "import core")), line
