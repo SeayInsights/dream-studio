@@ -107,8 +107,6 @@ omit = [
     "core/config/migrations/*",
     # omit: harvest target — tests added in 18.4.3 telemetry workstream
     "core/telemetry/emitters.py",
-    # omit: harvest target — tests added in 18.4.3 telemetry workstream
-    "core/telemetry/token_capture.py",
 ]
 
 [tool.coverage.report]
