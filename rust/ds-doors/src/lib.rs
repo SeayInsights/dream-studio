@@ -27,9 +27,11 @@ pub mod claims;
 pub mod create;
 pub mod emit;
 pub mod gitx;
+pub mod probe;
 pub mod pyfmt;
 pub mod roots;
 pub mod start;
+pub mod symptom;
 pub mod tasks;
 
 /// Where a door's time comes from.

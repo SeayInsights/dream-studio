@@ -1,0 +1,287 @@
+{
+  "reference": "python",
+  "inputs_digest": "3ff0e4cc5678ece7",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — \"SELECT COUNT(*) FROM business_projects WHERE project_id = 'nope'\" returned 0"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT 1 WHERE 0' returned None"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT NULL' returned None"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — \"SELECT ''\" returned ''"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT 0.0' returned 0.0"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — \"SELECT x''\" returned b''"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — \"SELECT 'it''s' WHERE 0\" returned None"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — \"SELECT 'é' WHERE 0\" returned None"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK error — near \"SELEKT\": syntax error"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK error — no such table: no_such_table"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK error — attempt to write a readonly database"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK error — You can only execute one statement at a time."
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — '' returned None"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK error — Incorrect number of bindings supplied. The current statement uses 1, and there are 0 supplied."
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT 0' returned 0"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT 0' returned 0"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT 0' returned 0"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT 0' returned 0"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT 0' returned 0"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT 0' returned 0"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT 0' returned 0"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      }
+    ]
+  }
+}

@@ -18,6 +18,7 @@ use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
 const REFERENCE: &str = include_str!("../../tools/door_reference.py");
+const READ_REFERENCE: &str = include_str!("../../tools/read_reference.py");
 
 static ENV: Once = Once::new();
 
@@ -195,6 +196,7 @@ fn sql_param(v: &Value, root: &Path) -> rusqlite::types::Value {
 
 fn git(root: &Path, step: &Value) {
     let cwd = root.join(step["cwd"].as_str().unwrap_or("."));
+    std::fs::create_dir_all(&cwd).unwrap();
     let mut args: Vec<String> = vec![
         "-c".into(),
         "core.autocrlf=false".into(),
@@ -324,6 +326,34 @@ fn plain(p: &Path) -> String {
 
 /// Compare the port with the recorded Python reference for one scenario, step by step.
 pub fn check(name: &str, scenario: &Value, door: DoorFn) {
+    check_with(
+        REFERENCE,
+        &["docs", "stderr", "code", "snapshot"],
+        name,
+        scenario,
+        door,
+    );
+}
+
+/// `check` for the doors that only read (`tools/read_reference.py`): what they answered, with no
+/// snapshot of the tables. Returns the recorded Python steps.
+pub fn check_reads(name: &str, scenario: &Value, door: DoorFn) -> Vec<Value> {
+    check_with(
+        READ_REFERENCE,
+        &["docs", "stderr", "code"],
+        name,
+        scenario,
+        door,
+    )
+}
+
+fn check_with(
+    reference: &str,
+    keys: &[&str],
+    name: &str,
+    scenario: &Value,
+    door: DoorFn,
+) -> Vec<Value> {
     if let Ok(dir) = std::env::var("DS_DUMP_SCENARIOS") {
         std::fs::write(
             Path::new(&dir).join(format!("{name}.json")),
@@ -351,7 +381,7 @@ pub fn check(name: &str, scenario: &Value, door: DoorFn) {
         let file = dir.path().join("scenario.json");
         std::fs::write(&file, serde_json::to_vec(scenario).unwrap()).unwrap();
         let printed = py.run(
-            REFERENCE,
+            reference,
             &[file.to_str().unwrap(), &plain(&home), &plain(&root)],
         );
         serde_json::from_str(&printed)
@@ -361,8 +391,98 @@ pub fn check(name: &str, scenario: &Value, door: DoorFn) {
     let got_steps = got["steps"].as_array().unwrap();
     assert_eq!(got_steps.len(), want_steps.len(), "{name}: step count");
     for (i, (g, w)) in got_steps.iter().zip(want_steps).enumerate() {
-        for key in ["docs", "stderr", "code", "snapshot"] {
-            assert_same(&g[key], &w[key], &format!("{name} step {i} {key}"));
+        for key in keys {
+            assert_same(&g[*key], &w[*key], &format!("{name} step {i} {key}"));
         }
     }
+    want_steps.clone()
+}
+
+// ---- scenario steps the read-only parity tests share --------------------------------------
+
+pub fn sql_step(sql: &str, params: Vec<Value>) -> Value {
+    json!({"kind": "sql", "sql": sql, "params": params})
+}
+
+pub fn write_step(path: &str, text: &str) -> Value {
+    json!({"kind": "write", "path": path, "text": text})
+}
+
+pub fn git_step(cwd: &str, args: &[&str]) -> Value {
+    json!({"kind": "git", "cwd": cwd, "args": args})
+}
+
+/// A project (`path` may hold `{ROOT}`), and a milestone to hang work orders on.
+pub fn seed_project(id: &str, path: Option<&str>) -> Vec<Value> {
+    let stamp = "2029-12-01T00:00:00+00:00";
+    vec![
+        sql_step(
+            "INSERT INTO business_projects (project_id, name, description, status, created_at, \
+             updated_at, project_path) VALUES (?, ?, ?, 'active', ?, ?, ?)",
+            vec![
+                json!(id),
+                json!(format!("Project {id}")),
+                json!("What the project is for"),
+                json!(stamp),
+                json!(stamp),
+                path.map(|p| json!(p)).unwrap_or(Value::Null),
+            ],
+        ),
+        sql_step(
+            "INSERT INTO business_milestones (milestone_id, project_id, title, description, \
+             status, created_at, updated_at, order_index) VALUES (?, ?, ?, ?, 'pending', ?, ?, 1)",
+            vec![
+                json!(format!("m-{id}")),
+                json!(id),
+                json!("Milestone"),
+                json!("What the milestone delivers"),
+                json!(stamp),
+                json!(stamp),
+            ],
+        ),
+    ]
+}
+
+pub fn seed_work_order(id: &str, project: &str, title: &str) -> Value {
+    sql_step(
+        "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title, \
+         status, created_at, description, work_order_type, updated_at, last_updated_at) \
+         VALUES (?, ?, ?, ?, 'in_progress', ?, ?, 'feature', ?, ?)",
+        vec![
+            json!(id),
+            json!(project),
+            json!(format!("m-{project}")),
+            json!(title),
+            json!("2029-12-02T00:00:00+00:00"),
+            json!("a work order"),
+            json!("2029-12-02T00:00:00+00:00"),
+            json!("2029-12-02 00:00:00"),
+        ],
+    )
+}
+
+/// `git init` in `dir` and one commit per message (a subject, or `subject\n\nbody`), each
+/// changing `dir/f.txt` so no commit is empty. The hashes are a function of the messages.
+pub fn repo_steps(dir: &str, messages: &[&str]) -> Vec<Value> {
+    let mut steps = vec![git_step(dir, &["init", "-q"])];
+    for (n, message) in messages.iter().enumerate() {
+        steps.push(write_step(
+            &format!("{dir}/f.txt"),
+            &format!("version {n}\n"),
+        ));
+        steps.push(git_step(dir, &["add", "-A"]));
+        steps.push(git_step(dir, &["commit", "-q", "-m", message]));
+    }
+    steps
+}
+
+/// `git rev-parse <rev>` in `dir` under the work root: how a scenario names a commit.
+pub fn rev_parse(root: &Path, dir: &str, rev: &str) -> String {
+    let out = Command::new("git")
+        .args(["rev-parse", rev])
+        .current_dir(root.join(dir))
+        .output()
+        .expect("git");
+    assert!(out.status.success(), "git rev-parse {rev} in {dir}");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
 }

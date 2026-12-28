@@ -1,0 +1,73 @@
+{
+  "reference": "python",
+  "inputs_digest": "2bcfbbd8dacedd18",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: could not open DB for symptom check: unable to open database file"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: unrecognised check kind 'FOO-CHECK' -- this path evaluates SQL-CHECK, TEST-CHECK. Refused rather than skipped: a token nobody evaluates is a symptom that cannot reproduce anything."
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: could not open DB for symptom check: unable to open database file"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "details": []
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": []
+      },
+      {
+        "docs": [
+          {
+            "details": []
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": []
+      }
+    ]
+  }
+}
