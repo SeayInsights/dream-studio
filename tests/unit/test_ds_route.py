@@ -338,3 +338,24 @@ def test_which_impl_reports_a_shaped_command(stub, capsys):
     said = json.loads(capsys.readouterr().out)
     assert said["implementation"] == "python"
     assert calls(stub) == []
+
+
+def test_no_verb_is_on_two_routes():
+    """The three families answer different lines: a verb claimed twice would be answered by
+    whichever Rust module runs first, under a grammar the other never checked."""
+    queries, commands, doors = (
+        set(ds_route.QUERY_SHAPES),
+        set(ds_route.COMMAND_SHAPES),
+        set(ds_route.DOOR_COMMANDS),
+    )
+    assert not queries & commands
+    assert not queries & doors
+    assert not commands & doors
+
+
+def test_a_door_line_is_routed_with_its_flags_and_a_query_keeps_its_own_route():
+    door = ["--home", "H", "client", "create", "--name", "X"]
+    assert ds_route.resolve(door)["command"] == "client create"
+    # `client list` is a query: it is the query grammar that decides, not the door's.
+    assert ds_route.resolve(["--home", "H", "client", "list"])["command"] == "client list"
+    assert ds_route.resolve(["client", "create", "--name", "X"])["implementation"] == "python"
