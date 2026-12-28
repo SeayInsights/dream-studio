@@ -140,7 +140,10 @@ normalisation is exercised only on Windows. `create` and `add-task` additionally
 `sys.stdin.isatty()`, which Windows answers true for the NUL device, so that case is not
 recorded in a fixture.
 
-### Routed `ds work-order` commands (`status.rs`, `ordering.rs`, `ds-cli` `compat_wo.rs`)
+### Routed `ds work-order` commands (`status.rs`, `ordering.rs`, `delete.rs`, `impact.rs`, `ds-cli` `compat_wo.rs`)
+
+`delete`, `affirm-impact` and `artifact` are routed the same way (`CUTOVER.md`, "Routed: delete, affirm-impact and
+artifact"; parity `ds-doors/tests/operator_parity.rs`).
 
 `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are the
 commands whose document carries no id or timestamp, so the router's byte-for-byte comparison covers
