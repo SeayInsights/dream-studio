@@ -24,7 +24,6 @@ from core.pricing.claude_models import CLAUDE_MODEL_PRICING  # noqa: E402
 def render() -> str:
     table = {
         "rollup_tables_ddl": store._ROLLUP_TABLES_DDL,
-        "analytics_tables_ddl": store._ANALYTICS_TABLES_DDL,
         "events_fact_ddl": store._EVENTS_FACT_DDL,
         "projection_views_ddl": store._PROJECTION_VIEWS_DDL,
         "fact_dims": store._FACT_DIMS,

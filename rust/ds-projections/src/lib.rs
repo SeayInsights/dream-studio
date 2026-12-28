@@ -4,7 +4,7 @@
 //! (`ProjectionEngine.run_cycle`), the retry queue and dead letter, and the full rebuild. The six
 //! projections `ds-authority` implements are the registry; there is no plug-in surface.
 //!
-//! Not ported: the DuckDB mirror (`dispatch_to_duckdb`), the legacy `canonical_events` path
+//! Not ported: the legacy `canonical_events` path
 //! (`apply_incremental`, `consumers.py` is an empty stub), the event-type registry warning at
 //! registration, and logging.
 
