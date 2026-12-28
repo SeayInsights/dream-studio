@@ -230,6 +230,27 @@ def quota_exhausted(result: dict[str, Any]) -> bool:
     return any(marker in blob for marker in _QUOTA_MARKERS)
 
 
+#: Provider replies meaning "this input is larger than the model accepts". The same prompt
+#: sent again is the same size, so a retry cannot succeed. Measured 2026-12-22: a work order
+#: spanning 1592 files drew "Prompt is too long" from three graders and each was re-sent 20
+#: times, ending as an unreviewable verdict that never said the input was the problem.
+_PROMPT_SIZE_MARKERS = (
+    "prompt is too long",
+    "prompt too long",
+    "input is too long",
+    "context length",
+    "context window",
+    "maximum context",
+    "too many tokens",
+)
+
+
+def prompt_rejected_for_size(result: dict[str, Any]) -> bool:
+    """True when the provider refused the input for its size rather than failing to answer."""
+    blob = f"{result.get('_grader_error', '')} {result.get('raw', '')}".lower()
+    return any(marker in blob for marker in _PROMPT_SIZE_MARKERS)
+
+
 def _should_retry(result: dict[str, Any]) -> bool:
     """A grader miss is retryable when it is unreviewable (empty output) OR non-JSON
     (_grader_error) — both are transient LLM formatting flakes a fresh call usually
@@ -242,7 +263,7 @@ def _should_retry(result: dict[str, Any]) -> bool:
         return False
     if result.get("reason") == "grader_cli_unavailable":
         return False
-    return not quota_exhausted(result)
+    return not quota_exhausted(result) and not prompt_rejected_for_size(result)
 
 
 def _retry_grader_once(
