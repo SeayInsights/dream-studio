@@ -68,7 +68,9 @@ for step in steps:
                 entry["value"] = retire_studio_hooks(claude)
             finally:
                 settings = claude / "settings.json"
-                text = settings.read_bytes().decode("utf-8", "replace") if settings.is_file() else None
+                text = (
+                    settings.read_bytes().decode("utf-8", "replace") if settings.is_file() else None
+                )
                 # Line ends are the platform's (a text-mode write): the port's test checks them.
                 entry["settings"] = text.replace("\r\n", "\n") if text is not None else None
         elif step["fn"] == "failed":
