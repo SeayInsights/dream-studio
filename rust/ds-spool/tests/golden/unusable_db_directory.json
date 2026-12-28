@@ -1,0 +1,25 @@
+{
+  "reference": "python",
+  "inputs_digest": "1a67b46bb5931a14",
+  "output": {
+    "result": {
+      "processed": 0,
+      "failed": 2,
+      "skipped": 0,
+      "lock_error": false
+    },
+    "tree": {
+      ".sessions/": "",
+      "archives/": "",
+      "failed/": "",
+      "failed/01-business.json": "{\"event_id\":\"e-business\",\"event_type\":\"client.archived\",\"timestamp\":\"2026-02-01T10:00:01Z\",\"schema_version\":1,\"trace\":{\"session_id\":\"s1\",\"project_id\":\"p1\"},\"payload\":{\"k\":\"v\"}}",
+      "failed/02-ai.json": "{\"event_id\":\"e-ai\",\"event_type\":\"agent.execution.completed\",\"timestamp\":\"2026-02-01T10:00:02Z\",\"schema_version\":1,\"trace\":{\"session_id\":\"s1\",\"project_id\":\"p1\"},\"payload\":{\"k\":\"v\"}}",
+      "failed/reasons/": "",
+      "failed/reasons/01-business.reason.json": "{\"reason\":\"sqlite_error: unable to open database file\",\"file\":\"01-business.json\"}",
+      "failed/reasons/02-ai.reason.json": "{\"reason\":\"sqlite_error: unable to open database file\",\"file\":\"02-ai.json\"}",
+      "processed/": "",
+      "processing/": "",
+      "spool/": ""
+    }
+  }
+}

@@ -17,6 +17,7 @@ from typing import Any
 
 from typing import Callable
 
+from core.work_orders.diff_condense import condense, git_blob_reader
 from core.work_orders.project_roots import ProjectRoots, git_kind
 
 # WO 654a54d7 task 3 -- THE DECISION, recorded rather than left implicit.
@@ -144,7 +145,15 @@ def _collect_git_commits(
                 errors="replace",
                 timeout=30,
             )
-            diff_parts.append(f"=== commit {commit_hash} ===\n{show_result.stdout[:8000]}")
+            # Lockfile churn, generated files and reformatting come out BEFORE the cut, or they spend the 8,000
+            # characters this commit gets and the code that follows them is what is lost.
+            patch = condense(
+                show_result.stdout,
+                read_blob=git_blob_reader(source_root),
+                summarize_symbols=False,
+                ref=commit_hash,
+            ).text
+            diff_parts.append(f"=== commit {commit_hash} ===\n{patch[:8000]}")
         return "\n\n".join(diff_parts) if diff_parts else None
     except Exception as exc:
         return f"(error collecting git commits: {exc})"
@@ -178,6 +187,32 @@ def _authority_evidence(
                 has_passing = True
             lines.append(f"    {c.get('kind', 'CHECK')} {verdict}: {c.get('expr', '')}")
     return "\n".join(lines), has_passing
+
+
+def deterministic_failures(
+    ac_results: dict[str, list[dict[str, Any]]] | None,
+) -> list[dict[str, Any]]:
+    """The executable acceptance checks that RAN and FAILED, as ``{task, kind, expr, error}``.
+
+    These are the work order's own criteria, evaluated by this process, so a failure is a verdict on the work and
+    no grader's reading of the diff can change it. A check that never reached the work (a pytest usage error or no
+    tests collected: ``unaddressed``) or that could not be executed at all (a timeout, a missing command:
+    ``executed`` is False) says nothing about the work and is not counted.
+    """
+    failures: list[dict[str, Any]] = []
+    for task, checks in (ac_results or {}).items():
+        for c in checks:
+            if c.get("passed") or c.get("unaddressed") or c.get("executed") is False:
+                continue
+            failures.append(
+                {
+                    "task": task,
+                    "kind": c.get("kind", "CHECK"),
+                    "expr": c.get("expr", ""),
+                    "error": c.get("error"),
+                }
+            )
+    return failures
 
 
 def _find_migration_files(source_root: Path, git_diff: str) -> list[Path]:

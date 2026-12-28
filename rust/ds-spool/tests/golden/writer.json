@@ -1,0 +1,30 @@
+{
+  "reference": "python",
+  "inputs_digest": "9d6230432b6a1d6c",
+  "output": {
+    "outcomes": [
+      "ValueError: Event 'client.archived' is missing required payload keys: ['client_id']",
+      "ValueError: Event 'client.archived' is missing required payload keys: ['client_id']",
+      "ValueError: Event 'client.archived' is missing required payload keys: ['client_id']",
+      "ok",
+      "ValueError: Event 'client.archived' is missing required payload keys: ['client_id']",
+      "ValueError: Event 'client.archived' is missing required payload keys: ['client_id']",
+      "ok",
+      "ValueError: Event 'client.archived' is missing required payload keys: ['client_id']",
+      "ValueError: Event 'client.archived' is missing required payload keys: ['client_id']",
+      "ok",
+      "ValueError: Event 'client.archived' is missing required payload keys: ['client_id']"
+    ],
+    "tree": {
+      ".sessions/": "",
+      "archives/": "",
+      "failed/": "",
+      "processed/": "",
+      "processing/": "",
+      "spool/": "",
+      "spool/r1.json": "{\"event_id\": \"r1\", \"event_type\": \"client.archived\", \"payload\": {\"client_id\": 1}, \"schema_version\": 1}",
+      "spool/r4.json": "{\"event_id\": \"r4\", \"event_type\": \"client.archived\", \"payload\": \"text\", \"schema_version\": 1}",
+      "spool/w4.json": "{\"event_id\": \"w4\", \"event_type\": \"zz.unregistered\", \"payload\": null, \"schema_version\": 1}"
+    }
+  }
+}

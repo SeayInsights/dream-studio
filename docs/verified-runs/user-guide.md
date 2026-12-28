@@ -63,6 +63,11 @@ ds verified-run start --repo path/to/repo --branch main \
   --max-attempts 3 --max-usd 0.50 --max-tokens 200000
 ```
 
+* A check's output is bounded to 4,000 characters in the record. When it is longer, the record keeps its first and last
+  characters with a marker (`[... N characters omitted; full log kept as log-001-<program>.txt ...]`), and the whole
+  output is stored as that file beside the record, named and hashed in a `note` entry. `show` reports a log that was
+  removed or changed as a record problem. At most 40 logs of 2,000,000 characters are kept per run; past that the
+  marker says `full log not kept`.
 * `--max-attempts` is an upper bound. A task also ends early, as a retry limit, when an attempt fails with exactly what
   the one before it failed with: the retry prompt is built from what is outstanding, so another attempt would be asked
   the same thing. A change in what fails, even one gate, keeps it going.
@@ -75,6 +80,15 @@ ds verified-run start --repo path/to/repo --branch main \
   `-q`, `-v` and colour options are dropped, because the runner reads pytest's closing summary line and needs the
   quiet form without colour. An absolute path to a host program is refused, on every platform. A repository that holds a symbolic link (or, on
   Windows, a junction) is refused before the provider is started: the isolated checks do not accept a source with one.
+* `--probe-spec FILE` (Docker checks only) runs a live probe of a web or API change. The file is JSON:
+  `{"start": ["python", "app.py"], "port": 8000, "probes": [{"id": "home", "path": "/"}, {"id": "admin", "path":
+  "/admin", "requires_auth": true}]}`; a probe may also set `method`, `headers`, `body`, `expect_status` (a list) and
+  `ready_timeout_s`, `request_timeout_s`, `timeout_s` at the top. The captured tree is copied into the same no-network,
+  read-only, non-root container the checks use; the app is started there by your command (never the provider's) and the
+  requests go to it over the container's loopback, so it can reach nothing. A planned request answered 5xx, a
+  `requires_auth` request (sent with no credentials) answered 2xx, a status outside `expect_status`, an app that does not
+  come up, or a worker that does not run fails the `live_probe` gate, which no owner exception can waive. It sends only
+  the requests you list, so it shows those paths behave, not that the app has no other hole.
 * Contracts are required for new or changed Python functions unless you pass `--no-contracts`. The provider is told
   to write `studio-contracts.json` (summary, behaviors mapped to tests, a plan naming each check and its oracle). A
   test is named `path::test_name`, or `path::Class::test_name` (`path::Class.test_name` is read the same way). Tests
@@ -141,11 +155,21 @@ billed.
 
 ## Limits you should know before relying on it
 
-* Contracts, duplicate detection and the effectiveness check are Python only. The change analysis reads Python itself, and
-  JavaScript, TypeScript and Rust through the Rust command line (`ds-rs`) when it is installed (`DS_RS_BIN`, or `ds-rs`
-  on `PATH`): changes in those files pass the analysis and count for the claim review, but need no contract and are not
-  searched for duplicates. Without the binary, and for every other language, the analysis is `unverified` for those files,
+* Contracts and the effectiveness check are Python only. The change analysis reads Python itself, and JavaScript,
+  TypeScript and Rust through the Rust command line (`ds-rs`) when it is installed (`DS_RS_BIN`, or `ds-rs` on `PATH`):
+  changes in those files pass the analysis and count for the claim review, but need no contract. Duplicate detection
+  covers them too, with the same thresholds (which were measured on Python only): a new or changed function is compared
+  with the functions of its own language family (JavaScript and TypeScript together, Rust, Python), exactly always and
+  as a near copy when the binary prints structure grams. Without the binary those files are not indexed or searched. Without the binary, and for every other language, the analysis is `unverified` for those files,
   by name. A JavaScript, TypeScript or Rust file that does not parse after the change is `unverified` too.
+* Language diagnostics are optional evidence. When `pyright` (Python), `tsc` (TypeScript, with a `tsconfig.json`) or `cargo check` (Rust, with a
+  `Cargo.toml`) is on `PATH` and a file of that language changed, it is run on the base tree and on the run's tree and only
+  the errors the run introduced count. A new unresolved import or name (`reference_integrity`) fails the attempt before
+  contracts, mutation and the duplicate search are run, and the provider is told which; any other new error fails the
+  `diagnostics` gate. A tool that is absent is not run and nothing is said; one that times out, or cannot check this
+  change, leaves the run `unverified` (waivable). `cargo check` is not run on a tree with a build script, a procedural
+  macro or a `.cargo` configuration, because it would run the provider's code on this machine. `--no-diagnostics` turns
+  all of it off.
 * Only mediated tool calls are observed. The changed-file list compares base and final trees; it is not a capture of
   every action. The managed Claude process has no host mount, but its Docker bridge network can still reach more than
   the model API. Protected review and real-run admission stay closed while that gap and the independent reviewer remain.
