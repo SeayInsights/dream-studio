@@ -31,6 +31,7 @@ on:
       - "core/work_orders/models.py"
       - "core/verified_runs/pyfunctions.py"
       - "core/verified_runs/native.py"
+      - "core/verified_runs/duplicates.py"
       - "tests/install_checks/test_native_ds_rs.py"
       - "tests/install_checks/test_ds_rust_routing.py"
       - "tests/install_checks/test_ds_rs_launchers.py"
