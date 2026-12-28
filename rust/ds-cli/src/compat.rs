@@ -30,7 +30,8 @@ mod verified;
 
 use std::path::{Path, PathBuf};
 
-use ds_cmds::{absolute, has_authority_schema};
+pub(crate) use ds_cmds::has_authority_schema;
+use ds_cmds::absolute;
 
 /// Exit code for "this invocation is not one `ds-rs ds` answers; run Python". Chosen so that
 /// it is never a code a routed command returns (those are 0 and 1) and is not clap's usage
@@ -59,18 +60,20 @@ pub fn queries_env<'a>(env: &Env<'a>) -> ds_queries::Env<'a> {
     }
 }
 
-/// Every command answered here: [`ROUTES`], the query commands of `ds-queries` and the
-/// `ds work-order` commands of `compat_wo`.
-pub fn all_routes() -> Vec<&'static [&'static str]> {
+/// Every command answered here: [`ROUTES`], the query commands of `ds-queries`, the
+/// `ds work-order` commands of `compat_wo` and the authority doors of `compat_doors.rs`.
+pub fn all_routes() -> Vec<Vec<&'static str>> {
     ROUTES
         .iter()
         .chain(ds_queries::ROUTES)
         .chain(crate::compat_wo::ROUTES)
         .copied()
+        .map(|r| r.to_vec())
+        .chain(crate::compat_doors::routes())
         .collect()
 }
 
-/// What a routed command produced: its stdout text and its exit code.
+/// What a routed command produced: its stdout and stderr text and its exit code.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub stdout: String,
@@ -86,6 +89,11 @@ pub struct Env<'a> {
 
 /// Python's `print` ends a line with `\r\n` on Windows (text mode), `\n` elsewhere.
 const NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
+/// Text as Python's text-mode standard streams write it: every `\n` is the platform's newline.
+pub(crate) fn text_mode(text: &str) -> String {
+    text.replace('\n', NEWLINE)
+}
 
 /// An environment variable as Python's `if os.environ.get(name):` sees it: empty is unset.
 fn set(env: &Env, name: &str) -> Option<String> {
@@ -174,6 +182,9 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
 /// Answer one `ds` invocation (the arguments after the program name), or `None` when it is
 /// not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+    if let Some(claimed) = crate::compat_doors::run(args, env) {
+        return claimed;
+    }
     // The `ds work-order` commands: their own argument contract and gates.
     if let Some(out) = crate::compat_wo::run(args, env) {
         return Some(out);

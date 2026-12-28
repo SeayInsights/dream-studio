@@ -25,6 +25,7 @@
 //! `compat.rs`). It exits 78 and prints nothing when the invocation is not one it answers.
 
 mod compat;
+mod compat_doors;
 mod compat_wo;
 mod wo_args;
 

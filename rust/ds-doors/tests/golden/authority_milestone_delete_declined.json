@@ -1,0 +1,240 @@
+{
+  "reference": "python",
+  "inputs_digest": "be13d3e6f4f23b07",
+  "output": {
+    "steps": [
+      {
+        "docs": [],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:wo-1",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "title=text:Open work",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:a work order",
+                "work_order_type=text:feature",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\n  \"ok\": true,\n  \"milestones\": [\n    {\n      \"milestone_id\": \"m-111111\",\n      \"milestone_id_full\": \"m-11111111-1111-4111-8111-111111111111\",\n      \"title\": \"Milestone\",\n      \"status\": \"pending\",\n      \"work_order_count\": 1,\n      \"depends_on\": null\n    }\n  ]\n}\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:wo-1",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "title=text:Open work",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:a work order",
+                "work_order_type=text:feature",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      }
+    ]
+  }
+}
