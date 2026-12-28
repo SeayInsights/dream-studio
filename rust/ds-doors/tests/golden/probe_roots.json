@@ -1,0 +1,66 @@
+{
+  "reference": "python",
+  "inputs_digest": "faf1e47ec917ea58",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          {
+            "commits": [
+              "c126ee48a733195486a30251bc79318dd36956cd"
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "commits": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "commits": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "commits": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "commits": [
+              "80001e256a554d56606b626304f8fd6f1df8ebaa"
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "commits": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      }
+    ]
+  }
+}

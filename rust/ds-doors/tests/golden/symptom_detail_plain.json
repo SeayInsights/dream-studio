@@ -1,0 +1,774 @@
+{
+  "reference": "python",
+  "inputs_digest": "0faf95c3d3f5d9b5",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          {
+            "details": []
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": []
+      },
+      {
+        "docs": [
+          {
+            "details": []
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": []
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 1",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT COUNT(*) FROM business_projects",
+                "tables": [
+                  "business_projects"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT COUNT(*) FROM business_projects p JOIN business_work_orders w ON w.project_id = p.project_id",
+                "tables": [
+                  "business_projects",
+                  "business_work_orders"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "select count(*) from business_projects where project_id = 'nope'",
+                "tables": [
+                  "business_projects"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 0,
+                "passed": false
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 1 FROM business_projects UNION SELECT 1 FROM business_projects",
+                "tables": [
+                  "business_projects"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 1 FROM main.business_projects",
+                "tables": [
+                  "main"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 1 FROM (SELECT 1)",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 1 -- FROM business_projects",
+                "tables": [
+                  "business_projects"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 0",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 0,
+                "passed": false
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT NULL",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": null,
+                "passed": false
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT ''",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": "",
+                "passed": false
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 'text'",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": "text",
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 1.5",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 1.5,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 0.0",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 0.0,
+                "passed": false
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 1 WHERE 0",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": null,
+                "passed": false
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELEKT 1",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": null,
+                "passed": false,
+                "error": "near \"SELEKT\": syntax error"
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT * FROM no_such_table",
+                "tables": [
+                  "no_such_table"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": null,
+                "passed": false,
+                "error": "no such table: no_such_table"
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 1; SELECT 2",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": null,
+                "passed": false,
+                "error": "You can only execute one statement at a time."
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT ?",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": null,
+                "passed": false,
+                "error": "Incorrect number of bindings supplied. The current statement uses 1, and there are 0 supplied."
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "DELETE FROM business_projects",
+                "tables": [
+                  "business_projects"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": null,
+                "passed": false,
+                "error": "attempt to write a readonly database"
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": null,
+                "passed": false
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 1",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 2 FROM business_projects",
+                "tables": [
+                  "business_projects"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 2,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 3",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 3,
+                "passed": true
+              },
+              {
+                "sql": "SELECT 4",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 4,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null,
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 5",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 5,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 6",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 6,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 7",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 7,
+                "passed": true
+              },
+              {
+                "sql": "SELECT 8",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": 8,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null,
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 'é中'",
+                "tables": [],
+                "trivially_true": true,
+                "diff_related": null,
+                "value": "é中",
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT 1 FROM business_work_orders w JOIN business_projects p ON 1 = 1",
+                "tables": [
+                  "business_projects",
+                  "business_work_orders"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT COUNT(*) FROM business_projects",
+                "tables": [
+                  "business_projects"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT COUNT(*) FROM business_projects",
+                "tables": [
+                  "business_projects"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT COUNT(*) FROM business_projects",
+                "tables": [
+                  "business_projects"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      },
+      {
+        "docs": [
+          {
+            "details": [
+              {
+                "sql": "SELECT COUNT(*) FROM business_projects",
+                "tables": [
+                  "business_projects"
+                ],
+                "trivially_true": false,
+                "diff_related": null,
+                "value": 1,
+                "passed": true
+              }
+            ]
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "python_diff_related": [
+          null
+        ]
+      }
+    ]
+  }
+}
