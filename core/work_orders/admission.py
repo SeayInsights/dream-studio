@@ -255,7 +255,8 @@ def _criterion_check(acceptance_criteria: str | None, why: str | None) -> dict[s
                     " a `::node_id`. A criterion nothing can run cannot fail for the"
                     " right reason, so a close that turns on it reports the paperwork"
                     " rather than the code. Point it at a test file that exists, or use"
-                    " SQL-CHECK, or declare a reason with --why."
+                    " SQL-CHECK, or -- for code not written yet -- file test-first with"
+                    " `add-task --scaffold-test PATH`, or declare a reason with --why."
                 ),
             }
         return None
