@@ -60,6 +60,7 @@ pub fn document(backend: &str) -> PyJson {
 pub fn capabilities() -> Outcome {
     let backend = if cfg!(windows) { "wsl" } else { "docker" };
     Outcome {
+        stderr: String::new(),
         stdout: print_json(&document(backend)),
         code: 0,
     }
