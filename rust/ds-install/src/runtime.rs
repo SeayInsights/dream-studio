@@ -27,7 +27,7 @@ fn only_shared_whitespace(text: &str) -> bool {
 }
 
 /// `Path.read_text(encoding="utf-8")` of a regular file: `Ok(None)` when it is not a file.
-fn read_text(path: &Path) -> Result<Option<String>, Declined> {
+pub(crate) fn read_text(path: &Path) -> Result<Option<String>, Declined> {
     if !path.is_file() {
         return Ok(None);
     }

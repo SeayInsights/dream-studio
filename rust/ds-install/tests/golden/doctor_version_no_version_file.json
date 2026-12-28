@@ -1,0 +1,16 @@
+{
+  "reference": "python",
+  "inputs_digest": "aac5235ee35c02f8",
+  "output": [
+    {
+      "value": {
+        "repo": null,
+        "installed": "155",
+        "installed_sha": "abc",
+        "code_sha": null,
+        "current": false,
+        "reason": "no VERSION here"
+      }
+    }
+  ]
+}

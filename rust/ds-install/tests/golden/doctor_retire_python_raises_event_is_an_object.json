@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "73c7fbd896be576c",
+  "output": [
+    {
+      "settings": "{\"hooks\": {\"E\": {\"a\": 1}}}",
+      "raised": "AttributeError"
+    }
+  ]
+}
