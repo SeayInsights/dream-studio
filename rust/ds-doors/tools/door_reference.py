@@ -98,6 +98,23 @@ sys.path.insert(
 )
 
 DB = HOME / "state" / "studio.db"
+
+# THE REFERENCE RUNS WITHOUT THE DUCKDB ANALYTICS STORE. Every projection tick the doors make
+# opens one (`ProjectionRunner._open_analytics_conn`) and derives `events_fact` from the
+# authority through DuckDB's own copy of SQLite. That is not part of what a door answers or
+# writes into the tables compared here (the tick is fail-open without it), and it did two
+# harmful things in this process: it downloaded a 23 MB extension per scenario, and, when a
+# query ran past two seconds, DuckDB printed its progress bar to the standard-output handle
+# it had cached. This script used to `dup2` stderr over fd 1 to keep that bar out of the JSON;
+# on Windows the dup closed the original handle, DuckDB kept writing to its number, and the
+# next file the process opened was given the same number -- studio.db or its -wal. The bar's
+# bytes were written into the database, which read back as "database disk image is malformed",
+# "file is not a database", or silently without the transactions the overwritten WAL held.
+# With no DuckDB connection there is nothing in the process that writes to a handle we did not
+# open, so fd 1 is left alone: noise on stdout is a JSON parse error, never a damaged database.
+from core.projections.runner import ProjectionRunner  # noqa: E402
+
+ProjectionRunner._open_analytics_conn = staticmethod(lambda: None)
 SOURCE_ROOT = ROOT / "src"
 
 
@@ -390,13 +407,11 @@ def _run_door(step):
 def main():
     import sqlite3
 
-    # NATIVE CODE WRITES TO FILE DESCRIPTOR 1, WHICH `redirect_stdout` DOES NOT COVER. DuckDB
-    # installs an extension on first use and prints a progress bar ("100% ...") there; on a fresh
-    # CI machine that landed in front of the JSON and the test could not parse it. Keep the real
-    # stdout for the one document this script prints and send everything else to stderr.
-    sys.stdout.flush()
-    real_stdout = os.fdopen(os.dup(1), "w", encoding="utf-8")
-    os.dup2(2, 1)
+    # DO NOT `os.dup2` OVER FD 1 HERE. On Windows that closes the process's original standard
+    # output handle while native code (DuckDB, before it was switched off above) may still hold
+    # its number, and the number is then reused by whatever file is opened next. See the note
+    # at `ProjectionRunner` above. Python-level prints are already captured by `_run_door`.
+    real_stdout = sys.stdout
 
     scenario = json.load(open(scenario_file, encoding="utf-8"))
     results = []
@@ -437,6 +452,13 @@ def main():
             results.append(res)
         else:
             raise SystemExit(f"unknown step {kind}")
+    # TRIPWIRE for the note above: if anything opened the analytics store anyway, say so loudly.
+    for leftover in ("aggregate_metrics.db", "duckdb_extensions"):
+        for base in (HOME / "state", HOME):
+            if (base / leftover).exists():
+                raise SystemExit(
+                    f"the reference opened the DuckDB analytics store ({base / leftover})"
+                )
     real_stdout.write(json.dumps({"steps": results}))
     real_stdout.flush()
 
