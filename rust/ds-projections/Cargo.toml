@@ -19,3 +19,4 @@ thiserror = "1"
 [dev-dependencies]
 ds-store = { path = "../ds-store" }
 tempfile = "3"
+ds-golden = { path = "../ds-golden" }

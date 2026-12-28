@@ -99,11 +99,28 @@ impl Python {
 
     /// Run `code`; `Err` carries stderr.
     pub fn try_run(&self, code: &str, args: &[&str]) -> Result<String, String> {
+        self.try_run_env(code, args, &[])
+    }
+
+    /// `run` with extra environment variables (a reference that reads `DREAM_STUDIO_HOME` or
+    /// `DREAM_STUDIO_DB_PATH`).
+    pub fn run_env(&self, code: &str, args: &[&str], env: &[(&str, &str)]) -> String {
+        self.try_run_env(code, args, env)
+            .unwrap_or_else(|e| panic!("the Python reference failed: {e}"))
+    }
+
+    fn try_run_env(
+        &self,
+        code: &str,
+        args: &[&str],
+        env: &[(&str, &str)],
+    ) -> Result<String, String> {
         let out = Command::new(&self.exe)
             .current_dir(repo_root())
             .env("PYTHONPATH", repo_root())
             .env("DREAM_STUDIO_CREATE_AUTHORITY", "1")
             .env("PYTHONIOENCODING", "utf-8")
+            .envs(env.iter().copied())
             .args(["-c", code])
             .args(args)
             .output()
