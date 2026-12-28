@@ -1,0 +1,1453 @@
+{
+  "reference": "python",
+  "inputs_digest": "3bdea470244ff34b",
+  "output": {
+    "steps": [
+      {
+        "stdout": "No open escalations.\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "No escalations.\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\"ok\": true, \"escalations\": []}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "No escalations for work order no-such-wo.\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "No escalation found for work order no-such-wo.\r\n",
+        "stderr": "",
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "WORK_ORDER  TYPE        STATUS        REASON                                  \r\n------------------------------------------------------------------------------\r\naaaaaaaa    outcome     unresolved    xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\r\naaaaaaaa    retrycap    unresolved    retry cap reached                       \r\n\r\n2 escalation(s).\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx café\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-03-02T10:00:00+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-03-01T10:00:00+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "WORK_ORDER  TYPE        STATUS        REASON                                  \r\n------------------------------------------------------------------------------\r\neeeeeeee    retrycap    unknown                                               \r\ndddddddd    outcome     unknown                                               \r\ncccccccc    retrycap    unknown                                               \r\nbbbbbbbb    retrycap    resolved      was stuck                               \r\naaaaaaaa    outcome     unresolved    xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…\r\naaaaaaaa    retrycap    unresolved    retry cap reached                       \r\n\r\n6 escalation(s).\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx café\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-03-02T10:00:00+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-03-01T10:00:00+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\"ok\": true, \"escalations\": [{\"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": null, \"updated_at\": \"2026-03-02T10:00:00+00:00\"}, {\"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": null, \"updated_at\": \"2026-03-01T10:00:00+00:00\"}]}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx café\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-03-02T10:00:00+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-03-01T10:00:00+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\"ok\": true, \"escalations\": [{\"work_order_id\": \"eeeeeeee-5555-4555-8555-000000000005\", \"type\": \"retrycap\", \"status\": \"unknown\", \"reason\": \"\", \"created_at\": \"\", \"resolved_at\": null, \"updated_at\": \"2026-03-06T10:00:00+00:00\"}, {\"work_order_id\": \"dddddddd-4444-4444-8444-000000000004\", \"type\": \"outcome\", \"status\": \"unknown\", \"reason\": \"\", \"created_at\": \"\", \"resolved_at\": null, \"updated_at\": \"2026-03-05T10:00:00+00:00\"}, {\"work_order_id\": \"cccccccc-3333-4333-8333-000000000003\", \"type\": \"retrycap\", \"status\": \"unknown\", \"reason\": \"\", \"created_at\": \"\", \"resolved_at\": null, \"updated_at\": \"2026-03-04T10:00:00+00:00\"}, {\"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"updated_at\": \"2026-03-03T10:00:00+00:00\"}, {\"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": null, \"updated_at\": \"2026-03-02T10:00:00+00:00\"}, {\"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": null, \"updated_at\": \"2026-03-01T10:00:00+00:00\"}]}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx café\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-03-02T10:00:00+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-03-01T10:00:00+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "Escalations for work order aaaaaaaa-1111-4111-8111-000000000001:\r\n  [unresolved] outcome — xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx café\r\n      created:  2026-03-01T10:00:00+00:00\r\n  [unresolved] retrycap — retry cap reached\r\n      created:  2026-03-01T10:00:00+00:00\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx café\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-03-02T10:00:00+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-03-01T10:00:00+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\"ok\": true, \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"escalations\": [{\"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"updated_at\": \"\"}]}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx café\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-03-02T10:00:00+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-03-01T10:00:00+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "Escalations for work order cccccccc-3333-4333-8333-000000000003:\r\n  [unknown] retrycap\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx café\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-03-02T10:00:00+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-03-01T10:00:00+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "No escalations for work order no-such-wo.\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx café\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-03-02T10:00:00+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-03-01T10:00:00+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\"ok\": true, \"work_order_id\": \"no-such-wo\", \"escalations\": []}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx café\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-03-02T10:00:00+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-03-01T10:00:00+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "Resolved outcome escalation(s) for work order aaaaaaaa-1111-4111-8111-000000000001.\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-03-01T10:00:00+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "Escalations for work order aaaaaaaa-1111-4111-8111-000000000001:\r\n  [resolved] outcome — xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx café\r\n      created:  2026-03-01T10:00:00+00:00\r\n      resolved: 2026-12-28T15:52:43.056826+00:00\r\n  [unresolved] retrycap — retry cap reached\r\n      created:  2026-03-01T10:00:00+00:00\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"unresolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-03-01T10:00:00+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\"ok\": true, \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"resolved\": [\"retrycap\"], \"already_resolved\": [\"outcome\"], \"found\": true}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.430767+00:00\", \"resolution_note\": \"fixed by hand \\u2014 caf\\u00e9\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-12-28T15:52:43.430767+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "Already resolved: outcome, retrycap.\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.430767+00:00\", \"resolution_note\": \"fixed by hand \\u2014 caf\\u00e9\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-12-28T15:52:43.430767+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "Already resolved: retrycap.\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.430767+00:00\", \"resolution_note\": \"fixed by hand \\u2014 caf\\u00e9\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-12-28T15:52:43.430767+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "this is not json",
+                "2026-03-04T10:00:00+00:00",
+                "2026-03-04T10:00:00+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "Resolved retrycap escalation(s) for work order cccccccc-3333-4333-8333-000000000003.\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.430767+00:00\", \"resolution_note\": \"fixed by hand \\u2014 caf\\u00e9\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-12-28T15:52:43.430767+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "{\"status\": \"resolved\", \"resolved_at\": \"2026-12-28T15:52:44.010938+00:00\"}",
+                "2026-03-04T10:00:00+00:00",
+                "2026-12-28T15:52:44.010938+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "No escalation (retrycap) found for work order no-such-wo.\r\n",
+        "stderr": "",
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.430767+00:00\", \"resolution_note\": \"fixed by hand \\u2014 caf\\u00e9\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-12-28T15:52:43.430767+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "{\"status\": \"resolved\", \"resolved_at\": \"2026-12-28T15:52:44.010938+00:00\"}",
+                "2026-03-04T10:00:00+00:00",
+                "2026-12-28T15:52:44.010938+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\"ok\": false, \"work_order_id\": \"no-such-wo\", \"resolved\": [], \"already_resolved\": [], \"found\": false}\r\n",
+        "stderr": "",
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.430767+00:00\", \"resolution_note\": \"fixed by hand \\u2014 caf\\u00e9\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-12-28T15:52:43.430767+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "{\"status\": \"resolved\", \"resolved_at\": \"2026-12-28T15:52:44.010938+00:00\"}",
+                "2026-03-04T10:00:00+00:00",
+                "2026-12-28T15:52:44.010938+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\"ok\": true, \"escalations\": [{\"work_order_id\": \"cccccccc-3333-4333-8333-000000000003\", \"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"\", \"created_at\": \"\", \"resolved_at\": \"2026-12-28T15:52:44.010938+00:00\", \"updated_at\": \"2026-12-28T15:52:44.010938+00:00\"}, {\"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"retry cap reached\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.430767+00:00\", \"updated_at\": \"2026-12-28T15:52:43.430767+00:00\"}, {\"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\", \"updated_at\": \"2026-12-28T15:52:43.056826+00:00\"}, {\"work_order_id\": \"eeeeeeee-5555-4555-8555-000000000005\", \"type\": \"retrycap\", \"status\": \"unknown\", \"reason\": \"\", \"created_at\": \"\", \"resolved_at\": null, \"updated_at\": \"2026-03-06T10:00:00+00:00\"}, {\"work_order_id\": \"dddddddd-4444-4444-8444-000000000004\", \"type\": \"outcome\", \"status\": \"unknown\", \"reason\": \"\", \"created_at\": \"\", \"resolved_at\": null, \"updated_at\": \"2026-03-05T10:00:00+00:00\"}, {\"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"updated_at\": \"2026-03-03T10:00:00+00:00\"}]}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.430767+00:00\", \"resolution_note\": \"fixed by hand \\u2014 caf\\u00e9\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-12-28T15:52:43.430767+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "{\"status\": \"resolved\", \"resolved_at\": \"2026-12-28T15:52:44.010938+00:00\"}",
+                "2026-03-04T10:00:00+00:00",
+                "2026-12-28T15:52:44.010938+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "usage: ds escalation resolve [-h] [--type {retrycap,outcome}] [--note NOTE]\r\n                             [--json]\r\n                             work_order_id\r\nds escalation resolve: error: argument --type: invalid choice: 'other' (choose from retrycap, outcome)\r\n",
+        "code": 2,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.430767+00:00\", \"resolution_note\": \"fixed by hand \\u2014 caf\\u00e9\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-12-28T15:52:43.430767+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "{\"status\": \"resolved\", \"resolved_at\": \"2026-12-28T15:52:44.010938+00:00\"}",
+                "2026-03-04T10:00:00+00:00",
+                "2026-12-28T15:52:44.010938+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "usage: ds escalation status [-h] [--json] work_order_id\r\nds escalation status: error: the following arguments are required: work_order_id\r\n",
+        "code": 2,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.430767+00:00\", \"resolution_note\": \"fixed by hand \\u2014 caf\\u00e9\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-12-28T15:52:43.430767+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "{\"status\": \"resolved\", \"resolved_at\": \"2026-12-28T15:52:44.010938+00:00\"}",
+                "2026-03-04T10:00:00+00:00",
+                "2026-12-28T15:52:44.010938+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "usage: ds [-h] [--source-root SOURCE_ROOT] [--home HOME] [--debug]\r\n          {status,version,doctor,repair,update,validate,migrate,backup,restore-check,restore,spool,files,usage,gate,escalation,projection,project,profile,client,work-order,design-brief,milestone,pulse,prd,task,grader,prove,ci,analyze,eval,config,diagnostics,mcp,verified-run,self-install}\r\n          ...\r\nds: error: unrecognized arguments: --nope\r\n",
+        "code": 2,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"resolved\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx caf\\u00e9\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.056826+00:00\"}",
+                "2026-03-02T10:00:00+00:00",
+                "2026-12-28T15:52:43.056826+00:00"
+              ],
+              [
+                "aaaaaaaa-1111-4111-8111-000000000001",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"retry cap reached\", \"work_order_id\": \"aaaaaaaa-1111-4111-8111-000000000001\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-12-28T15:52:43.430767+00:00\", \"resolution_note\": \"fixed by hand \\u2014 caf\\u00e9\"}",
+                "2026-03-01T10:00:00+00:00",
+                "2026-12-28T15:52:43.430767+00:00"
+              ],
+              [
+                "bbbbbbbb-2222-4222-8222-000000000002",
+                "escalation",
+                "retrycap",
+                "{\"type\": \"retrycap\", \"status\": \"resolved\", \"reason\": \"was stuck\", \"work_order_id\": \"bbbbbbbb-2222-4222-8222-000000000002\", \"created_at\": \"2026-03-01T10:00:00+00:00\", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"}",
+                "2026-03-03T10:00:00+00:00",
+                "2026-03-03T10:00:00+00:00"
+              ],
+              [
+                "cccccccc-3333-4333-8333-000000000003",
+                "escalation",
+                "retrycap",
+                "{\"status\": \"resolved\", \"resolved_at\": \"2026-12-28T15:52:44.010938+00:00\"}",
+                "2026-03-04T10:00:00+00:00",
+                "2026-12-28T15:52:44.010938+00:00"
+              ],
+              [
+                "dddddddd-4444-4444-8444-000000000004",
+                "escalation",
+                "outcome",
+                "[\"not\", \"an\", \"object\"]",
+                "2026-03-05T10:00:00+00:00",
+                "2026-03-05T10:00:00+00:00"
+              ],
+              [
+                "eeeeeeee-5555-4555-8555-000000000005",
+                "escalation",
+                "retrycap",
+                "",
+                "2026-03-06T10:00:00+00:00",
+                "2026-03-06T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      }
+    ]
+  }
+}

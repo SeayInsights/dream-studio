@@ -1,0 +1,461 @@
+{
+  "reference": "python",
+  "inputs_digest": "88dcefaf32f2a9a6",
+  "output": {
+    "steps": [
+      {
+        "stdout": "{\r\n  \"config\": [],\r\n  \"count\": 0,\r\n  \"ok\": true\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"config\": [\r\n    {\r\n      \"key\": \"a.first\",\r\n      \"updated_at\": \"2026-01-02 00:00:00\",\r\n      \"value\": \"caf\\u00e9 \\u2014 \\ud83d\\ude00\"\r\n    },\r\n    {\r\n      \"key\": \"empty\",\r\n      \"updated_at\": \"2026-01-03 00:00:00\",\r\n      \"value\": \"\"\r\n    },\r\n    {\r\n      \"key\": \"eval.friction_threshold\",\r\n      \"updated_at\": \"2026-01-01 00:00:00\",\r\n      \"value\": \"3\"\r\n    }\r\n  ],\r\n  \"count\": 3,\r\n  \"ok\": true\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "2026-01-02 00:00:00"
+              ],
+              [
+                "empty",
+                "",
+                "2026-01-03 00:00:00"
+              ],
+              [
+                "eval.friction_threshold",
+                "3",
+                "2026-01-01 00:00:00"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"key\": \"eval.friction_threshold\",\r\n  \"ok\": true,\r\n  \"value\": \"5\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "2026-01-02 00:00:00"
+              ],
+              [
+                "empty",
+                "",
+                "2026-01-03 00:00:00"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "2026-12-28 15:52:40"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"key\": \"k.new\",\r\n  \"ok\": true,\r\n  \"value\": \"caf\\u00e9 \\ud83d\\ude00\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "2026-01-02 00:00:00"
+              ],
+              [
+                "empty",
+                "",
+                "2026-01-03 00:00:00"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "2026-12-28 15:52:40"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "2026-12-28 15:52:40"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"key\": \"k.empty\",\r\n  \"ok\": true,\r\n  \"value\": \"\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "2026-01-02 00:00:00"
+              ],
+              [
+                "empty",
+                "",
+                "2026-01-03 00:00:00"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "2026-12-28 15:52:40"
+              ],
+              [
+                "k.empty",
+                "",
+                "2026-12-28 15:52:41"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "2026-12-28 15:52:40"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"config\": [\r\n    {\r\n      \"key\": \"a.first\",\r\n      \"updated_at\": \"2026-01-02 00:00:00\",\r\n      \"value\": \"caf\\u00e9 \\u2014 \\ud83d\\ude00\"\r\n    },\r\n    {\r\n      \"key\": \"empty\",\r\n      \"updated_at\": \"2026-01-03 00:00:00\",\r\n      \"value\": \"\"\r\n    },\r\n    {\r\n      \"key\": \"eval.friction_threshold\",\r\n      \"updated_at\": \"2026-12-28 15:52:40\",\r\n      \"value\": \"5\"\r\n    },\r\n    {\r\n      \"key\": \"k.empty\",\r\n      \"updated_at\": \"2026-12-28 15:52:41\",\r\n      \"value\": \"\"\r\n    },\r\n    {\r\n      \"key\": \"k.new\",\r\n      \"updated_at\": \"2026-12-28 15:52:40\",\r\n      \"value\": \"caf\\u00e9 \\ud83d\\ude00\"\r\n    }\r\n  ],\r\n  \"count\": 5,\r\n  \"ok\": true\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "2026-01-02 00:00:00"
+              ],
+              [
+                "empty",
+                "",
+                "2026-01-03 00:00:00"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "2026-12-28 15:52:40"
+              ],
+              [
+                "k.empty",
+                "",
+                "2026-12-28 15:52:41"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "2026-12-28 15:52:40"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "usage: ds config set [-h] key value\r\nds config set: error: the following arguments are required: value\r\n",
+        "code": 2,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "2026-01-02 00:00:00"
+              ],
+              [
+                "empty",
+                "",
+                "2026-01-03 00:00:00"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "2026-12-28 15:52:40"
+              ],
+              [
+                "k.empty",
+                "",
+                "2026-12-28 15:52:41"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "2026-12-28 15:52:40"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "usage: ds config set [-h] key value\r\nds config set: error: the following arguments are required: value\r\n",
+        "code": 2,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "2026-01-02 00:00:00"
+              ],
+              [
+                "empty",
+                "",
+                "2026-01-03 00:00:00"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "2026-12-28 15:52:40"
+              ],
+              [
+                "k.empty",
+                "",
+                "2026-12-28 15:52:41"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "2026-12-28 15:52:40"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "usage: ds config set [-h] key value\r\nds config set: error: the following arguments are required: value\r\n",
+        "code": 2,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "2026-01-02 00:00:00"
+              ],
+              [
+                "empty",
+                "",
+                "2026-01-03 00:00:00"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "2026-12-28 15:52:40"
+              ],
+              [
+                "k.empty",
+                "",
+                "2026-12-28 15:52:41"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "2026-12-28 15:52:40"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "usage: ds [-h] [--source-root SOURCE_ROOT] [--home HOME] [--debug]\r\n          {status,version,doctor,repair,update,validate,migrate,backup,restore-check,restore,spool,files,usage,gate,escalation,projection,project,profile,client,work-order,design-brief,milestone,pulse,prd,task,grader,prove,ci,analyze,eval,config,diagnostics,mcp,verified-run,self-install}\r\n          ...\r\nds: error: unrecognized arguments: extra\r\n",
+        "code": 2,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "2026-01-02 00:00:00"
+              ],
+              [
+                "empty",
+                "",
+                "2026-01-03 00:00:00"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "2026-12-28 15:52:40"
+              ],
+              [
+                "k.empty",
+                "",
+                "2026-12-28 15:52:41"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "2026-12-28 15:52:40"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "usage: ds config show [-h]\r\n\r\noptions:\r\n  -h, --help  show this help message and exit\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "2026-01-02 00:00:00"
+              ],
+              [
+                "empty",
+                "",
+                "2026-01-03 00:00:00"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "2026-12-28 15:52:40"
+              ],
+              [
+                "k.empty",
+                "",
+                "2026-12-28 15:52:41"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "2026-12-28 15:52:40"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"config\": [],\r\n  \"count\": 0,\r\n  \"ok\": true\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "2026-01-02 00:00:00"
+              ],
+              [
+                "empty",
+                "",
+                "2026-01-03 00:00:00"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "2026-12-28 15:52:40"
+              ],
+              [
+                "k.empty",
+                "",
+                "2026-12-28 15:52:41"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "2026-12-28 15:52:40"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      }
+    ]
+  }
+}

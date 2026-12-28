@@ -1,0 +1,200 @@
+{
+  "reference": "python",
+  "inputs_digest": "d5f7f7b0f39e2061",
+  "output": {
+    "steps": [
+      {
+        "stdout": "{\r\n  \"backup_exists\": true,\r\n  \"backup_path\": \"<HOME>\\\\bk-ready\",\r\n  \"destructive\": false,\r\n  \"manifest_exists\": true,\r\n  \"model_name\": \"dream_studio_runtime_restore_check\",\r\n  \"requires_operator_approval\": true,\r\n  \"restore_executed\": false,\r\n  \"restore_ready\": true,\r\n  \"sqlite_backup_exists\": true,\r\n  \"target_home\": \"<HOME>\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"backup_exists\": true,\r\n  \"backup_path\": \"<HOME>\\\\bk-partial\",\r\n  \"destructive\": false,\r\n  \"manifest_exists\": true,\r\n  \"model_name\": \"dream_studio_runtime_restore_check\",\r\n  \"requires_operator_approval\": true,\r\n  \"restore_executed\": false,\r\n  \"restore_ready\": false,\r\n  \"sqlite_backup_exists\": false,\r\n  \"target_home\": \"<HOME>\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"backup_exists\": false,\r\n  \"backup_path\": \"<HOME>\\\\not\\\\here\",\r\n  \"destructive\": false,\r\n  \"manifest_exists\": false,\r\n  \"model_name\": \"dream_studio_runtime_restore_check\",\r\n  \"requires_operator_approval\": true,\r\n  \"restore_executed\": false,\r\n  \"restore_ready\": false,\r\n  \"sqlite_backup_exists\": false,\r\n  \"target_home\": \"<HOME>\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "usage: ds restore-check [-h] --backup-path BACKUP_PATH\r\nds restore-check: error: the following arguments are required: --backup-path\r\n",
+        "code": 2,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"backup_exists\": true,\r\n  \"backup_path\": \"<HOME>\",\r\n  \"destructive\": false,\r\n  \"manifest_exists\": false,\r\n  \"model_name\": \"dream_studio_runtime_restore_check\",\r\n  \"requires_operator_approval\": true,\r\n  \"restore_executed\": false,\r\n  \"restore_ready\": false,\r\n  \"sqlite_backup_exists\": false,\r\n  \"target_home\": \"<HOME>\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T160006Z\",\r\n  \"backup_path\": \"<HOME>\\\\backups\\\\backup-20261228T160006Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T160006Z\",\r\n  \"backup_path\": \"<HOME>\\\\elsewhere\\\\backup-20261228T160006Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T160006Z\",\r\n  \"backup_path\": \"<HOME>\\\\y\\\\backup-20261228T160006Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T160006Z\",\r\n  \"backup_path\": \"<HOME>\\\\backups\\\\backup-20261228T160006Z\",\r\n  \"destructive\": false,\r\n  \"execute\": true,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": true,\r\n  \"runtime_state_write\": true,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"created\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "usage: ds backup [-h] [--backup-dir BACKUP_DIR] [--execute]\r\nds backup: error: argument --backup-dir: expected one argument\r\n",
+        "code": 2,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "{\r\n  \"ok\": false,\r\n  \"error\": \"backup requires --home for this productization flow unless a live install scope has been explicitly approved.\"\r\n}\r\n",
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "{\r\n  \"ok\": false,\r\n  \"error\": \"restore-check requires --home for this productization flow unless a live install scope has been explicitly approved.\"\r\n}\r\n",
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      }
+    ]
+  }
+}

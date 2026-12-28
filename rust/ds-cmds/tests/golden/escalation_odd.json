@@ -1,0 +1,33 @@
+{
+  "reference": "python",
+  "inputs_digest": "e6e06c76a72cbe57",
+  "output": {
+    "steps": [
+      {
+        "stdout": "WORK_ORDER  TYPE        STATUS        REASON                                  \r\n------------------------------------------------------------------------------\r\nffffffff    outcome     unresolved    7                                       \r\n\r\n1 escalation(s).\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [
+              [
+                "ffffffff-6666-4666-8666-000000000006",
+                "escalation",
+                "outcome",
+                "{\"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": 7}",
+                "2026-03-07T10:00:00+00:00",
+                "2026-03-07T10:00:00+00:00"
+              ]
+            ],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      }
+    ]
+  }
+}

@@ -686,6 +686,7 @@ dependencies = [
  "clap",
  "ds-authority",
  "ds-checks",
+ "ds-cmds",
  "ds-doors",
  "ds-events",
  "ds-native",
@@ -695,6 +696,23 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "ds-cmds"
+version = "0.1.0"
+dependencies = [
+ "ds-authority",
+ "ds-doors",
+ "ds-golden",
+ "ds-projections",
+ "ds-spool",
+ "ds-store",
+ "regex",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+ "uuid",
 ]
 
 [[package]]
