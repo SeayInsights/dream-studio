@@ -9,6 +9,7 @@
 mod common;
 
 use common::{check, DoorRun, Home};
+use ds_doors::create::{self, AddTask, NewWorkOrder};
 use ds_doors::{start, tasks, DoorError, Env};
 use serde_json::{json, Value};
 
@@ -41,8 +42,56 @@ fn door(env: &Env, h: &Home, step: &Value) -> Result<DoorRun, DoorError> {
             let code = if ds_doors::is_ok(&doc) { 0 } else { 1 };
             Ok((vec![doc], notes.stderr, code))
         }
+        "create" => {
+            let s = |k: &str| step[k].as_str();
+            let w = NewWorkOrder {
+                project_id: s("project").unwrap(),
+                milestone_id: s("milestone"),
+                title: s("title").unwrap(),
+                description: s("description").unwrap_or(""),
+                work_order_type: s("type"),
+                priority: s("priority").unwrap_or("normal"),
+                originating_symptom: s("symptom"),
+                module_boundary: s("boundary"),
+                actor: None,
+            };
+            let (docs, code) = create::create_command(env, &w)?;
+            Ok((printed(docs), vec![], code))
+        }
+        "add-task" => {
+            let s = |k: &str| step[k].as_str();
+            let a = AddTask {
+                work_order_id: wo,
+                title: s("title").unwrap(),
+                description: s("description").unwrap_or(""),
+                acceptance_criteria: s("acceptance"),
+                why: s("why"),
+                project_id: s("project"),
+                source_root: &src,
+                actor: None,
+            };
+            let (docs, code) = create::add_task_command(env, &a)?;
+            Ok((printed(docs), vec![], code))
+        }
         other => panic!("unknown door {other}"),
     }
+}
+
+/// What a command printed as the reference records it: each JSON document, and each non-blank
+/// line of text on its own, trimmed.
+fn printed(blocks: Vec<Value>) -> Vec<Value> {
+    blocks
+        .into_iter()
+        .flat_map(|b| match b {
+            Value::String(text) => text
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(|l| json!(l))
+                .collect::<Vec<_>>(),
+            doc => vec![doc],
+        })
+        .collect()
 }
 
 fn sql(sql: &str, params: Vec<Value>) -> Value {
@@ -365,4 +414,147 @@ fn a_registered_project_also_records_which_commits_each_work_order_owns() {
         &git_scenario(Some("{ROOT}/src")),
         door,
     );
+}
+
+fn step_of(name: &str, n: u32, fields: Value) -> Value {
+    let mut m = json!({"kind": "door", "name": name, "at": at(n)});
+    for (k, v) in fields.as_object().unwrap() {
+        m[k] = v.clone();
+    }
+    m
+}
+
+#[test]
+fn create_work_order_refuses_and_creates_like_python() {
+    let long = LONG;
+    let claim = "There is no caller of the reconcile path anywhere, so it never runs. The \
+                 description is long enough to be registered all the same.";
+    let scenario = json!({"steps": [
+        project("p1", None),
+        milestone("m1", "p1", 1),
+        step_of("create", 1, json!({"project": "p1", "title": "t", "description": long})),
+        step_of("create", 2, json!({"project": "p1", "milestone": "m1", "title": "t",
+            "description": long, "priority": "urgent"})),
+        step_of("create", 3, json!({"project": "p1", "milestone": "m1", "title": "t",
+            "description": "too short"})),
+        step_of("create", 4, json!({"project": "nope", "milestone": "m1", "title": "t",
+            "description": long})),
+        step_of("create", 5, json!({"project": "p1", "milestone": "nope", "title": "t",
+            "description": long})),
+        step_of("create", 6, json!({"project": "p1", "milestone": "m1", "title": "First",
+            "description": long, "type": "infrastructure", "priority": "defect",
+            "boundary": "core/gates, docs, tests, two words"})),
+        step_of("create", 7, json!({"project": "p1", "milestone": "m1", "title": "Second",
+            "description": claim, "symptom": "the symptom, as the operator saw it"})),
+        step_of("create", 8, json!({"project": "p1", "milestone": "m1", "title": "Third",
+            "description": format!("{long}\n\nModule boundary: a/b.py."),
+            "boundary": "x/y"})),
+        step_of("create", 9, json!({"project": "p1", "milestone": "m1", "title": "Fourth",
+            "description": long, "boundary": "not a path, nor this one"})),
+        step_of("create", 11, json!({"project": "p1", "milestone": "m1", "title": "59",
+            "description": "x".repeat(59)})),
+        step_of("create", 12, json!({"project": "p1", "milestone": "m1", "title": "60",
+            "description": "x".repeat(60)})),
+        step_of("create", 10, json!({"project": "p1", "milestone": "m1", "title": "Fifth",
+            "description": format!("  {long}  "), "boundary": "src/one.rs"})),
+    ]});
+    check("create_work_order", &scenario, door);
+}
+
+#[test]
+fn create_work_order_refuses_a_type_it_cannot_know() {
+    let h = common::new_home();
+    let env = common::port_env(&h);
+    for sql in [
+        "INSERT INTO business_projects (project_id, name, description, status, created_at, \
+         updated_at) VALUES ('p1', 'P', 'd', 'active', 'x', 'x')",
+        "INSERT INTO business_milestones (milestone_id, project_id, title, description, status, \
+         created_at, updated_at, order_index) VALUES ('m1', 'p1', 't', 'd', 'pending', 'x', 'x', 1)",
+    ] {
+        rusqlite::Connection::open(h.db()).unwrap().execute(sql, []).unwrap();
+    }
+    let before = common::snapshot(&h);
+    let w = NewWorkOrder {
+        project_id: "p1",
+        milestone_id: Some("m1"),
+        title: "t",
+        description: LONG,
+        work_order_type: Some("a_pack_type"),
+        priority: "normal",
+        originating_symptom: None,
+        module_boundary: None,
+        actor: None,
+    };
+    assert!(matches!(
+        create::create_work_order(&env, &w),
+        Err(DoorError::Refused(_))
+    ));
+    assert_eq!(common::snapshot(&h), before, "a refusal writes nothing");
+}
+
+#[test]
+fn add_task_admission_matches_python() {
+    let bounded = format!("{LONG}\n\nModule boundary: core/, docs.");
+    let scenario = json!({"steps": [
+        write("src/tests/a.py", "def test_a():\n    pass\n"),
+        write("src/core/x.py", "x = 1\n"),
+        write("src/docs/readme.md", "# readme\n"),
+        write("src/tests/core/y.py", "y = 1\n"),
+        project("p1", None),
+        milestone("m1", "p1", 1),
+        work_order("a1", "p1", "m1", "created", "infrastructure", &bounded, None),
+        work_order("a2", "p1", "m1", "created", "infrastructure", LONG, None),
+        task("e1", "a1", "p1", 1, "pending", Some("TEST-CHECK: tests/a.py")),
+        task("e2", "a1", "p1", 2, "complete", Some("SQL-CHECK: SELECT 1")),
+        step_of("add-task", 1, json!({"wo": "a1", "title": "No criterion"})),
+        step_of("add-task", 2, json!({"wo": "a1", "title": "Short reason", "why": "too short"})),
+        step_of("add-task", 20, json!({"wo": "a2", "title": "Nineteen", "why": "a".repeat(19)})),
+        step_of("add-task", 21, json!({"wo": "a2", "title": "Twenty", "why": "a".repeat(20)})),
+        step_of("add-task", 3, json!({"wo": "a1", "title": "A declared reason",
+            "why": "the claim is about a human reading the page, which no check can see"})),
+        step_of("add-task", 4, json!({"wo": "a1", "title": "Runnable",
+            "acceptance": "TEST-CHECK: tests/a.py::test_a"})),
+        step_of("add-task", 5, json!({"wo": "a1", "title": "Missing file",
+            "acceptance": "TEST-CHECK: tests/missing.py"})),
+        step_of("add-task", 6, json!({"wo": "a1", "title": "  RUNNABLE ",
+            "acceptance": "TEST-CHECK: tests/a.py"})),
+        step_of("add-task", 7, json!({"wo": "a1", "title": "Same check, other words",
+            "acceptance": "TEST-CHECK: tests/a.py"})),
+        step_of("add-task", 8, json!({"wo": "a1", "title": "A command",
+            "acceptance": "TEST-CHECK: cmd: cargo test -q"})),
+        step_of("add-task", 9, json!({"wo": "a1", "title": "A bad command",
+            "acceptance": "TEST-CHECK: cmd: 'unterminated"})),
+        step_of("add-task", 10, json!({"wo": "a1", "title": "An empty command",
+            "acceptance": "TEST-CHECK: cmd:"})),
+        step_of("add-task", 11, json!({"wo": "a1", "title": "Not a path",
+            "acceptance": "TEST-CHECK: cargo"})),
+        step_of("add-task", 12, json!({"wo": "a1", "title": "Edits docs/readme.md",
+            "acceptance": "SQL-CHECK: SELECT 2"})),
+        step_of("add-task", 13, json!({"wo": "a1", "title": "Edits core/x.py",
+            "description": "and nothing else", "acceptance": "SQL-CHECK: SELECT 3"})),
+        step_of("add-task", 14, json!({"wo": "a1", "title": "Edits src/none.rs and tests/a.py",
+            "acceptance": "SQL-CHECK: SELECT 4"})),
+        step_of("add-task", 15, json!({"wo": "a2", "title": "Edits core/x.py, with no boundary",
+            "acceptance": "SQL-CHECK: SELECT 5"})),
+        step_of("add-task", 16, json!({"wo": "a2", "title": "Claims",
+            "description": "There is no caller for this path. It does not exist anywhere.",
+            "acceptance": "SQL-CHECK: SELECT 6"})),
+        step_of("add-task", 17, json!({"wo": "a2", "title": "Claims, declared",
+            "description": "Nothing checks the output, and 12 of 40 runs differ.",
+            "why": "an operator reads the output and says whether it looks right"})),
+        step_of("add-task", 18, json!({"wo": "ghost", "title": "No such work order",
+            "acceptance": "SQL-CHECK: SELECT 7"})),
+        step_of("add-task", 22, json!({"wo": "a1", "title": "Edits tests/core/y.py",
+            "acceptance": "SQL-CHECK: SELECT 9"})),
+        step_of("add-task", 23, json!({"wo": "a2", "title": "Note one",
+            "description": "The author's note says there is no caller here.",
+            "acceptance": "SQL-CHECK: SELECT 10"})),
+        step_of("add-task", 24, json!({"wo": "a2", "title": "Note two",
+            "description": "The note \"there is no caller here\" is quoted, not made.",
+            "acceptance": "SQL-CHECK: SELECT 11"})),
+        // With `project` given for a work order that is not there, Python files the task and its
+        // projection then fails on the foreign key, logging a warning to stderr. The port does
+        // not log projection failures, so that case is not recorded here.
+    ]});
+    check("add_task_admission", &scenario, door);
 }

@@ -7,7 +7,7 @@
 //! ds-rs spool write|ingest --root DIR
 //! ds-rs projections list|run|rebuild --db FILE
 //! ds-rs work-order gates|tasks-done --db FILE ID | work-order artifact get|set|list --db FILE ...
-//! ds-rs work-order start|task-start|task-done --db FILE ID [TASK]   the lifecycle doors (events + rows)
+//! ds-rs work-order start|task-start|task-done|create|add-task --db FILE ...   the lifecycle doors (events + rows)
 //! ds-rs work-order run-checks --db FILE ID [--project-root DIR] [--gate executable_ac|all_tests_pass]
 //! ds-rs ast functions FILE | ast diff BEFORE AFTER
 //! ds-rs repo-map ROOT [--cache FILE]
@@ -316,6 +316,51 @@ enum WorkOrder {
         #[arg(long)]
         checkout: Option<PathBuf>,
     },
+    /// `ds work-order create`: emit `work_order.created` and project it. Prints what Python
+    /// prints. Refused, with nothing written: a work order type that is not a built-in.
+    Create {
+        #[command(flatten)]
+        door: DoorArgs,
+        project_id: String,
+        #[arg(long = "milestone")]
+        milestone_id: String,
+        #[arg(long)]
+        title: String,
+        /// The prompt for the tasks under this work order (at least 60 characters).
+        #[arg(long)]
+        description: String,
+        #[arg(long = "type", default_value = "infrastructure")]
+        work_order_type: String,
+        #[arg(long, default_value = "normal", value_parser = ["blocker", "defect", "normal", "backlog"])]
+        priority: String,
+        #[arg(long)]
+        originating_symptom: Option<String>,
+        /// Comma-separated paths this work order owns.
+        #[arg(long)]
+        module_boundary: String,
+    },
+    /// `ds work-order add-task`: admit (criterion, boundary, duplicate), then emit `task.created`
+    /// and project it. Refused, with nothing written: `--scaffold-test`.
+    AddTask {
+        #[command(flatten)]
+        door: DoorArgs,
+        work_order_id: String,
+        #[arg(long)]
+        title: String,
+        #[arg(long, default_value = "")]
+        description: String,
+        /// Executable AC: TEST-CHECK / SQL-CHECK plus what to run.
+        #[arg(long = "acceptance")]
+        acceptance_criteria: Option<String>,
+        /// Why this task carries no executable criterion (20+ characters).
+        #[arg(long)]
+        why: Option<String>,
+        #[arg(long = "scaffold-test")]
+        scaffold_test: Option<String>,
+        /// Only needed when the work order is not yet projected.
+        #[arg(long = "project")]
+        project_id: Option<String>,
+    },
     /// `ds work-order task-start`: mark a task in_progress and emit `task.started`.
     TaskStart {
         #[command(flatten)]
@@ -373,7 +418,11 @@ static DOOR_EXIT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new
 /// and ask for the exit code Python returns.
 fn print_door(docs: &[Value], ok: bool) -> Out {
     for doc in docs {
-        println!("{}", ds_doors::render(doc));
+        match doc {
+            // A block of text the command prints between its documents.
+            Value::String(text) => println!("{text}"),
+            doc => println!("{}", ds_doors::render(doc)),
+        }
     }
     DOOR_EXIT.store(u8::from(!ok), std::sync::atomic::Ordering::Relaxed);
     Ok(Value::Null)
@@ -754,6 +803,62 @@ fn work_order(cmd: WorkOrder) -> Out {
                 eprintln!("{line}");
             }
             print_door(std::slice::from_ref(&doc), ds_doors::is_ok(&doc))
+        }
+        WorkOrder::Create {
+            door,
+            project_id,
+            milestone_id,
+            title,
+            description,
+            work_order_type,
+            priority,
+            originating_symptom,
+            module_boundary,
+        } => {
+            let w = ds_doors::create::NewWorkOrder {
+                project_id: &project_id,
+                milestone_id: Some(&milestone_id),
+                title: &title,
+                description: &description,
+                work_order_type: Some(&work_order_type),
+                priority: &priority,
+                originating_symptom: originating_symptom.as_deref(),
+                module_boundary: Some(&module_boundary),
+                actor: None,
+            };
+            let (docs, code) =
+                ds_doors::create::create_command(&door.env(), &w).map_err(|e| e.to_string())?;
+            print_door(&docs, code == 0)
+        }
+        WorkOrder::AddTask {
+            door,
+            work_order_id,
+            title,
+            description,
+            acceptance_criteria,
+            why,
+            scaffold_test,
+            project_id,
+        } => {
+            if scaffold_test.is_some() {
+                return Err(
+                    "not ported: --scaffold-test writes a test file; run the Python `ds`".into(),
+                );
+            }
+            let source_root = door.source_root();
+            let a = ds_doors::create::AddTask {
+                work_order_id: &work_order_id,
+                title: &title,
+                description: &description,
+                acceptance_criteria: acceptance_criteria.as_deref(),
+                why: why.as_deref(),
+                project_id: project_id.as_deref(),
+                source_root: &source_root,
+                actor: None,
+            };
+            let (docs, code) =
+                ds_doors::create::add_task_command(&door.env(), &a).map_err(|e| e.to_string())?;
+            print_door(&docs, code == 0)
         }
         WorkOrder::TaskStart {
             door,
