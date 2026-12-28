@@ -172,3 +172,122 @@ fn a_door_that_refuses_exits_non_zero_and_a_missing_work_order_prints_why() {
         "created"
     );
 }
+
+#[test]
+fn a_work_order_is_authored_from_the_command_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("state").join("studio.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    let work = dir.path().join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    seed(&db);
+    let long = "A work order that is described at some length so that it reads like one.";
+    let src = work.to_str().unwrap();
+
+    let out = run(
+        &db,
+        &work,
+        &[
+            "create",
+            "p1",
+            "--milestone",
+            "m1",
+            "--title",
+            "Authored",
+            "--description",
+            long,
+            "--module-boundary",
+            "core/gates",
+            "--source-root",
+            src,
+        ],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(stdout.contains("Work order created:"), "{stdout}");
+    let created = stdout.split("\n}\n").next().unwrap().to_string() + "\n}";
+    let id = serde_json::from_str::<Value>(&created).unwrap()["work_order_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        status(&db, "business_work_orders", "work_order_id", &id),
+        "created"
+    );
+
+    // A task nobody can check is refused, and files nothing.
+    let out = run(
+        &db,
+        &work,
+        &[
+            "add-task",
+            &id,
+            "--title",
+            "Unchecked",
+            "--source-root",
+            src,
+        ],
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(doc(&out)["error"], "admission refused to file this task");
+    let tasks: i64 = Connection::open(&db)
+        .unwrap()
+        .query_row(
+            "SELECT COUNT(*) FROM business_tasks WHERE work_order_id = ?",
+            [&id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(tasks, 0);
+
+    let out = run(
+        &db,
+        &work,
+        &[
+            "add-task",
+            &id,
+            "--title",
+            "Checked",
+            "--acceptance",
+            "SQL-CHECK: SELECT 1",
+            "--source-root",
+            src,
+        ],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(doc(&out)["status"], "pending");
+
+    // What the port does not carry is refused rather than guessed.
+    let out = run(
+        &db,
+        &work,
+        &[
+            "create",
+            "p1",
+            "--milestone",
+            "m1",
+            "--title",
+            "T",
+            "--description",
+            long,
+            "--module-boundary",
+            "core",
+            "--type",
+            "a_pack_type",
+            "--source-root",
+            src,
+        ],
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("not ported"));
+}
