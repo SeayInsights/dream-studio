@@ -53,6 +53,7 @@ pub fn token(home: Option<&str>, env: &Env) -> Option<Outcome> {
         ("token", PyJson::Str(token.clone())),
     ]);
     Some(Outcome {
+        stderr: String::new(),
         stdout: print_json(&out),
         code: 0,
     })
@@ -86,6 +87,7 @@ pub fn client_list(home: Option<&str>, env: &Env) -> Option<Outcome> {
         ("clients", PyJson::Dict(listed)),
     ]);
     Some(Outcome {
+        stderr: String::new(),
         stdout: print_json(&out),
         code: 0,
     })

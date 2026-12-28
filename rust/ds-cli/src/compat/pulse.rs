@@ -32,6 +32,7 @@ pub fn run(home: Option<&str>, env: &Env) -> Option<Outcome> {
     let outcome = match read(&meta.join(FILE))? {
         Some(stats) => render(&stats)?,
         None => Outcome {
+            stderr: String::new(),
             stdout: text("No pulse recorded yet. Run `ds pulse --refresh`."),
             code: 0,
         },
@@ -87,6 +88,7 @@ fn render(stats: &PyJson) -> Option<Outcome> {
     if unfinished && !timestamp_truthy {
         let started = ascii(&attempted?.py_str())?.to_string();
         return Some(Outcome {
+            stderr: String::new(),
             stdout: text(&format!(
                 "No completed pulse yet: the last run (started {started}) did not finish. \
                  Run `ds pulse --refresh`."
@@ -123,6 +125,7 @@ fn render(stats: &PyJson) -> Option<Outcome> {
     }
     out.push_str("\n  Full report: raw_operational_snapshots.report_body in the authority.");
     Some(Outcome {
+        stderr: String::new(),
         stdout: text(&out),
         code: 0,
     })
