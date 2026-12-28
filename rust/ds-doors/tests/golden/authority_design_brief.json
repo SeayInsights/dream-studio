@@ -1,0 +1,4094 @@
+{
+  "reference": "python",
+  "inputs_digest": "f7960c9f9029af4e",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          "No design brief. Create one: ds design-brief create 11111111-1111-4111-8111-111111111111.\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\"ok\": false, \"error\": \"Project not found: nope\"}\n"
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "Draft brief created: 00000000-0000-0000-0000-000000000001\nNext: Invoke website:discover with --work-order <wo_id> to populate the brief\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=null",
+                "audience=null",
+                "tone=null",
+                "design_system=null",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:03+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000002"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "Draft brief already exists: 00000000-0000-0000-0000-000000000001\nNext: Invoke website:discover with --work-order <wo_id> to populate the brief\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=null",
+                "audience=null",
+                "tone=null",
+                "design_system=null",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:03+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000002"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\n  \"ok\": true,\n  \"brief_id\": \"00000000-0000-0000-0000-000000000001\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"status\": \"Status: DRAFT \\u2014 not yet locked\",\n  \"purpose\": null,\n  \"audience\": null,\n  \"tone\": null,\n  \"design_system\": null,\n  \"font_pairing\": null,\n  \"brand_tokens\": null,\n  \"created_at\": \"2030-01-01T00:00:03+00:00\",\n  \"updated_at\": \"2030-01-01T00:00:03+00:00\"\n}\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=null",
+                "audience=null",
+                "tone=null",
+                "design_system=null",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:03+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000002"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\n  \"ok\": true,\n  \"brief_id\": \"00000000-0000-0000-0000-000000000001\",\n  \"field\": \"purpose\",\n  \"value\": \"Sell things\"\n}\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=null",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:06+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000003"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\n  \"ok\": false,\n  \"error\": \"Unknown field: bogus. Valid fields: ['audience', 'brand_tokens', 'design_system', 'font_pairing', 'purpose', 'raw_output', 'tone']\"\n}\n"
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=null",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:06+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000003"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\n  \"ok\": false,\n  \"error\": \"Brief not found: missing\"\n}\n"
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=null",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:06+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000003"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\n  \"ok\": false,\n  \"error\": \"Invalid design system: neon-chaos. Valid values: ['brutalist-bold', 'editorial-modern', 'executive-clean', 'playful-rounded', 'tech-minimal']\"\n}\n"
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=null",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:06+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000003"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\n  \"ok\": true,\n  \"brief_id\": \"00000000-0000-0000-0000-000000000001\",\n  \"design_system\": \"tech-minimal\"\n}\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:10+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"design_system\", \"new_value\": \"tech-minimal\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=text:tech-minimal",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:10+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000004"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:10+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "design_system",
+                  "new_value": "tech-minimal"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\n  \"ok\": true,\n  \"brief_id\": \"00000000-0000-0000-0000-000000000001\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"status\": \"Status: DRAFT \\u2014 not yet locked\",\n  \"purpose\": \"Sell things\",\n  \"audience\": null,\n  \"tone\": null,\n  \"design_system\": \"tech-minimal\",\n  \"font_pairing\": null,\n  \"brand_tokens\": null,\n  \"created_at\": \"2030-01-01T00:00:03+00:00\",\n  \"updated_at\": \"2030-01-01T00:00:10+00:00\"\n}\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:10+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"design_system\", \"new_value\": \"tech-minimal\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=text:tech-minimal",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:10+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000004"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:10+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "design_system",
+                  "new_value": "tech-minimal"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\"ok\": false, \"error\": \"Brief not found: missing\"}\n"
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:10+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"design_system\", \"new_value\": \"tech-minimal\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=text:tech-minimal",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:10+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000004"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:10+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "design_system",
+                  "new_value": "tech-minimal"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "Brief 00000000-0000-0000-0000-000000000001 locked.\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:10+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"design_system\", \"new_value\": \"tech-minimal\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000005",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.locked",
+                "event_timestamp=text:2030-01-01T00:00:13+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:locked",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=text:tech-minimal",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:13+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000005"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:10+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "design_system",
+                  "new_value": "tech-minimal"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "design_brief.locked",
+                "timestamp": "2030-01-01T00:00:13+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "Brief 00000000-0000-0000-0000-000000000001 is already locked (since 2030-01-01T00:00:13+00:00); the lock time is unchanged. To record that a stale brief still holds, use `ds design-brief reviewed-no-change`.\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:10+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"design_system\", \"new_value\": \"tech-minimal\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000005",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.locked",
+                "event_timestamp=text:2030-01-01T00:00:13+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:locked",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=text:tech-minimal",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:13+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000005"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:10+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "design_system",
+                  "new_value": "tech-minimal"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "design_brief.locked",
+                "timestamp": "2030-01-01T00:00:13+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\n  \"ok\": false,\n  \"error\": \"Brief is locked and cannot be updated\"\n}\n"
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:10+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"design_system\", \"new_value\": \"tech-minimal\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000005",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.locked",
+                "event_timestamp=text:2030-01-01T00:00:13+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:locked",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=text:tech-minimal",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:13+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000005"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:10+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "design_system",
+                  "new_value": "tech-minimal"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "design_brief.locked",
+                "timestamp": "2030-01-01T00:00:13+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\n  \"ok\": true,\n  \"brief_id\": \"00000000-0000-0000-0000-000000000001\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"status\": \"Status: LOCKED\",\n  \"purpose\": \"Sell things\",\n  \"audience\": null,\n  \"tone\": null,\n  \"design_system\": \"tech-minimal\",\n  \"font_pairing\": null,\n  \"brand_tokens\": null,\n  \"created_at\": \"2030-01-01T00:00:03+00:00\",\n  \"updated_at\": \"2030-01-01T00:00:13+00:00\"\n}\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:10+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"design_system\", \"new_value\": \"tech-minimal\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000005",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.locked",
+                "event_timestamp=text:2030-01-01T00:00:13+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:locked",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=text:tech-minimal",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:13+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000005"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:10+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "design_system",
+                  "new_value": "tech-minimal"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "design_brief.locked",
+                "timestamp": "2030-01-01T00:00:13+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "Draft brief created: 00000000-0000-0000-0000-000000000006\nNext: Invoke website:discover with --work-order <wo_id> to populate the brief\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:10+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"design_system\", \"new_value\": \"tech-minimal\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000005",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.locked",
+                "event_timestamp=text:2030-01-01T00:00:13+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000007",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:17+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000006\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000006\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:locked",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=text:tech-minimal",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:13+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000005"
+              ],
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000006",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=null",
+                "audience=null",
+                "tone=null",
+                "design_system=null",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:17+00:00",
+                "updated_at=text:2030-01-01T00:00:17+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000007",
+                "last_event_id=text:00000000-0000-0000-0000-000000000007"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:10+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "design_system",
+                  "new_value": "tech-minimal"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "design_brief.locked",
+                "timestamp": "2030-01-01T00:00:13+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000007.json": {
+                "event_id": "00000000-0000-0000-0000-000000000007",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:17+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000006",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000006",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          "{\n  \"ok\": true,\n  \"brief_id\": \"00000000-0000-0000-0000-000000000006\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"status\": \"Status: DRAFT \\u2014 not yet locked\",\n  \"purpose\": null,\n  \"audience\": null,\n  \"tone\": null,\n  \"design_system\": null,\n  \"font_pairing\": null,\n  \"brand_tokens\": null,\n  \"created_at\": \"2030-01-01T00:00:17+00:00\",\n  \"updated_at\": \"2030-01-01T00:00:17+00:00\"\n}\n"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:10+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"design_system\", \"new_value\": \"tech-minimal\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000005",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.locked",
+                "event_timestamp=text:2030-01-01T00:00:13+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000007",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:17+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000006\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000006\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:locked",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=text:tech-minimal",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:13+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000005"
+              ],
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000006",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=null",
+                "audience=null",
+                "tone=null",
+                "design_system=null",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:17+00:00",
+                "updated_at=text:2030-01-01T00:00:17+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000007",
+                "last_event_id=text:00000000-0000-0000-0000-000000000007"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:10+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "design_system",
+                  "new_value": "tech-minimal"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "design_brief.locked",
+                "timestamp": "2030-01-01T00:00:13+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000007.json": {
+                "event_id": "00000000-0000-0000-0000-000000000007",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:17+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000006",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000006",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:03+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"purpose\", \"new_value\": \"Sell things\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.updated",
+                "event_timestamp=text:2030-01-01T00:00:10+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"field\": \"design_system\", \"new_value\": \"tech-minimal\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000005",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.locked",
+                "event_timestamp=text:2030-01-01T00:00:13+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000001\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000001\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000007",
+                "received_at=<volatile>",
+                "event_type=text:design_brief.created",
+                "event_timestamp=text:2030-01-01T00:00:17+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"brief_id\": \"00000000-0000-0000-0000-000000000006\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"brief_id\": \"00000000-0000-0000-0000-000000000006\", \"project_id\": \"11111111-1111-4111-8111-111111111111\", \"status\": \"draft\"}",
+                "correlation_id=null",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "milestone_id=null",
+                "work_order_id=null",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-11111111-1111-4111-8111-111111111111",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": [],
+            "business_projects": [
+              [
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "name=text:Project 11111111-1111-4111-8111-111111111111",
+                "description=text:What the project is for",
+                "status=text:active",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "project_path=null",
+                "total_sessions=int:0",
+                "total_tokens=int:0",
+                "last_session_at=null",
+                "detected_stack=null",
+                "stack_json=null",
+                "vision_statement=null",
+                "client_id=null"
+              ]
+            ],
+            "business_clients": [
+              [
+                "client_id=text:fulcrum",
+                "name=text:Fulcrum",
+                "description=text:FulcrumDefense engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:hypershift",
+                "name=text:Hypershift",
+                "description=text:Hypershift engagement",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ],
+              [
+                "client_id=text:seayinsights",
+                "name=text:SeayInsights",
+                "description=text:Default client: SeayInsights internal + product work",
+                "status=text:active",
+                "created_at=text:2029-01-01T00:00:00+00:00",
+                "updated_at=text:2029-01-01T00:00:00+00:00"
+              ]
+            ],
+            "business_profiles": [],
+            "business_design_briefs": [
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000001",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:locked",
+                "purpose=text:Sell things",
+                "audience=null",
+                "tone=null",
+                "design_system=text:tech-minimal",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:03+00:00",
+                "updated_at=text:2030-01-01T00:00:13+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000002",
+                "last_event_id=text:00000000-0000-0000-0000-000000000005"
+              ],
+              [
+                "brief_id=text:00000000-0000-0000-0000-000000000006",
+                "project_id=text:11111111-1111-4111-8111-111111111111",
+                "status=text:draft",
+                "purpose=null",
+                "audience=null",
+                "tone=null",
+                "design_system=null",
+                "font_pairing=null",
+                "brand_tokens=null",
+                "raw_output=null",
+                "created_at=text:2030-01-01T00:00:17+00:00",
+                "updated_at=text:2030-01-01T00:00:17+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000007",
+                "last_event_id=text:00000000-0000-0000-0000-000000000007"
+              ]
+            ]
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "purpose",
+                  "new_value": "Sell things"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "design_brief.updated",
+                "timestamp": "2030-01-01T00:00:10+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "field": "design_system",
+                  "new_value": "tech-minimal"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "design_brief.locked",
+                "timestamp": "2030-01-01T00:00:13+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000001",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000001"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000007.json": {
+                "event_id": "00000000-0000-0000-0000-000000000007",
+                "event_type": "design_brief.created",
+                "timestamp": "2030-01-01T00:00:17+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "brief_id": "00000000-0000-0000-0000-000000000006",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "brief_id": "00000000-0000-0000-0000-000000000006",
+                  "project_id": "11111111-1111-4111-8111-111111111111",
+                  "status": "draft"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      }
+    ]
+  }
+}

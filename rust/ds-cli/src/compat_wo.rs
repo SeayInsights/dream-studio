@@ -129,6 +129,7 @@ fn command_of(args: &[String]) -> Option<(Command, Parsed)> {
 fn answer(doc: &Value) -> Outcome {
     Outcome {
         stdout: format!("{}{NEWLINE}", ds_doors::render(doc).replace('\n', NEWLINE)),
+        stderr: String::new(),
         code: u8::from(!ds_doors::is_ok(doc)),
     }
 }
