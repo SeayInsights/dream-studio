@@ -1583,3 +1583,89 @@ def test_a_spawn_that_files_its_tasks_reports_the_count_without_the_alarm(db):
     assert (
         "all_tasks_refused" not in rec
     ), f"the alarm fired on a spawn that filed its task, so it is noise: {rec}"
+
+
+def _attached_duplicates(conn, project_id):
+    """Two open work orders each holding the same attached gap category."""
+    ids = []
+    for n in range(2):
+        wo = _reviewed_wo(conn, project_id, status="in_progress")
+        task_id = str(uuid.uuid4())
+        conn.execute(
+            "INSERT INTO business_tasks (task_id, work_order_id, project_id, title, description,"
+            " status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+            (
+                task_id,
+                wo,
+                project_id,
+                f"dup {n}",
+                f"[gap-attached: {wo}::shared-category]",
+                "pending",
+                f"2026-01-0{n + 1}T00:00:00+00:00",
+                _NOW,
+            ),
+        )
+        ids.append((task_id, wo))
+    conn.commit()
+    return ids
+
+
+def test_a_drained_attached_task_is_traced_to_its_own_work_order(db, monkeypatch):
+    """The `task.cancelled` event named the SURVIVING TASK as the work order, so a replay that
+    had lost the task's skeleton rebuilt it under a task id in a work-order field.
+
+    Drives the real drain and captures the real envelope. (A full rebuild replay of the
+    drain is not covered here: that needs the projection harness, and this pins the field
+    that made a replay wrong.)
+    """
+    import spool.writer as _writer
+    from core.work_orders.verify_gaps import drain_fanned_out_categories
+
+    emitted: list[dict] = []
+    monkeypatch.setattr(_writer, "write_event", lambda env: emitted.append(env))
+
+    conn = sqlite3.connect(str(db))
+    project_id = _project(conn)
+    (keep_task, keep_wo), (cancel_task, cancel_wo) = _attached_duplicates(conn, project_id)
+    emitted.clear()
+
+    result = drain_fanned_out_categories(conn, project_id, apply=True)
+    conn.commit()
+
+    assert result["attached_cancelled"] == 1
+    cancelled = [e for e in emitted if e["event_type"] == "task.cancelled"]
+    assert len(cancelled) == 1
+    trace = cancelled[0]["trace"]
+    assert trace["task_id"] == cancel_task
+    assert trace["work_order_id"] == cancel_wo, "the cancelled task's OWN work order"
+    assert trace["work_order_id"] != keep_task, "a task id must never sit in a work-order field"
+    assert keep_wo != cancel_wo
+    conn.close()
+
+
+def test_the_drain_cli_reports_attached_task_duplicates_it_cancelled(
+    db, tmp_path, capsys, monkeypatch
+):
+    """`drain-gaps --apply` that cancelled only attached duplicates said 'Nothing to drain.'"""
+    import spool.writer as _writer
+    from interfaces.cli.commands import work_order_query as q
+
+    monkeypatch.setattr(_writer, "write_event", lambda env: None)
+    conn = sqlite3.connect(str(db))
+    project_id = _project(conn)
+    _attached_duplicates(conn, project_id)
+    conn.close()
+
+    class _Paths:
+        sqlite_path = db
+
+    monkeypatch.setattr(
+        "core.installed_runtime.resolve_installed_runtime_paths", lambda **_k: _Paths()
+    )
+    code = q._work_order_drain_gaps(
+        project_id=project_id, apply=True, source_root=tmp_path, dream_studio_home=tmp_path
+    )
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "Nothing to drain" not in out
+    assert "Cancelled 1 duplicate attached task(s)" in out
