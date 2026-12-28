@@ -1292,9 +1292,12 @@ fn ds_surface(args: &[String]) -> ExitCode {
         None => ExitCode::from(compat::NOT_ROUTED),
         Some(out) => {
             let mut stdout = std::io::stdout();
+            let mut stderr = std::io::stderr();
             let wrote = stdout
                 .write_all(out.stdout.as_bytes())
-                .and_then(|()| stdout.flush());
+                .and_then(|()| stdout.flush())
+                .and_then(|()| stderr.write_all(out.stderr.as_bytes()))
+                .and_then(|()| stderr.flush());
             ExitCode::from(if wrote.is_err() { 1 } else { out.code })
         }
     }

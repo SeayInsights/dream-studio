@@ -8,7 +8,8 @@ takes to import. This module imports nothing from Dream Studio.
 
 A command goes to Rust only when ALL of these hold:
 
-1. its words (the arguments with `--home` removed) are exactly one entry of `ROUTED`;
+1. its words (the arguments with `--home` removed) are exactly one entry of `ROUTED`
+   (a `<name>` entry matching any one word in its place);
 2. nothing else is on the line: argparse accepts abbreviations, `--flag=value` and any
    order, and a routed command is one whose every accepted spelling Rust answers
    identically, so the only flag the router lets through is `--home`;
@@ -38,7 +39,15 @@ import sys
 from pathlib import Path
 
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
-ROUTED: frozenset[tuple[str, ...]] = frozenset({("spool", "ingest")})
+#: A word spelled `<name>` stands for any one word of the line (a projection's name); the others
+#: must match exactly. `ds-rs ds --routes` spells the same list the same way.
+ROUTED: frozenset[tuple[str, ...]] = frozenset(
+    {
+        ("spool", "ingest"),
+        ("projection", "list"),
+        ("projection", "status", "<name>"),
+    }
+)
 
 #: What `ds-rs ds` exits with, printing nothing, when it does not answer an invocation.
 NOT_ROUTED = 78
@@ -78,6 +87,18 @@ def _words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
     return home, tuple(words)
 
 
+def is_routed(words: tuple[str, ...]) -> bool:
+    """Is this line's words one entry of `ROUTED` (a `<placeholder>` entry matching any one word)?"""
+    return any(
+        len(entry) == len(words)
+        and all(
+            (want.startswith("<") and want.endswith(">")) or want == word
+            for want, word in zip(entry, words)
+        )
+        for entry in ROUTED
+    )
+
+
 def find_binary(home: str | None) -> tuple[Path | None, str]:
     """The `ds-rs` binary and a sentence saying where it came from, or why there is none."""
     named = os.environ.get(BIN_ENV)
@@ -112,7 +133,7 @@ def resolve(argv: list[str]) -> dict[str, object]:
     report: dict[str, object] = {"command": command, "implementation": "python", "binary": None}
     if parsed is None:
         report["reason"] = "the line has a flag the router does not carry to Rust (only --home is)"
-    elif parsed[1] not in ROUTED:
+    elif not is_routed(parsed[1]):
         report["reason"] = "not on the routed list (ROUTED in interfaces/cli/ds_route.py)"
     elif _forced():
         report["reason"] = f"{FORCE_ENV} is set"
