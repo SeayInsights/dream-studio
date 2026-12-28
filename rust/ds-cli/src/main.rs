@@ -5,6 +5,7 @@
 //! ds-rs events write|submit|query --db FILE
 //! ds-rs spool write|ingest --root DIR
 //! ds-rs projections list|run|rebuild --db FILE
+//! ds-rs work-order gates|tasks-done --db FILE ID | work-order artifact get|set|list --db FILE ...
 //! ds-rs ast functions FILE | ast diff BEFORE AFTER
 //! ds-rs repo-map ROOT [--cache FILE]
 //! ds-rs egress --allow HOST... [--port N]... [--trace FILE] [--allow-private]
@@ -49,6 +50,9 @@ enum Command {
     /// The projection engine.
     #[command(subcommand)]
     Projections(Projections),
+    /// Work orders: the non-executing close-gate preview, the task gate, stored artifacts.
+    #[command(subcommand)]
+    WorkOrder(WorkOrder),
     /// Function-level analysis of source files (Python, JavaScript, TypeScript, Rust).
     #[command(subcommand)]
     Ast(Ast),
@@ -202,6 +206,74 @@ enum Spool {
 }
 
 #[derive(Subcommand)]
+enum WorkOrder {
+    /// Every close gate that is a function of the database, evaluated without running anything
+    /// (the non-executing preview behind the MCP server's `ds_gate_check`). Read-only. Gates that need a
+    /// subprocess, git, a network call or a file on disk are reported as `not_run`.
+    Gates {
+        #[command(flatten)]
+        db: DbPath,
+        work_order_id: String,
+        /// The work-order types whose closing stales a locked design brief (default: the
+        /// built-in `saas_feature,ui_component,ui_page`; a pack may declare more).
+        #[arg(long, value_delimiter = ',')]
+        staling_types: Option<Vec<String>>,
+        /// Exit with an error unless every gate passed.
+        #[arg(long)]
+        strict: bool,
+    },
+    /// The tasks that are neither complete nor cancelled (the `tasks_done` gate). Read-only.
+    TasksDone {
+        #[command(flatten)]
+        db: DbPath,
+        work_order_id: String,
+    },
+    /// Artifacts and provenance envelopes stored on a work order.
+    #[command(subcommand)]
+    Artifact(Artifact),
+}
+
+#[derive(Subcommand)]
+enum Artifact {
+    /// Read one artifact: its content and, when it was written with provenance, the envelope.
+    Get {
+        #[command(flatten)]
+        db: DbPath,
+        work_order_id: String,
+        kind: String,
+        #[arg(long, default_value = "")]
+        key: String,
+    },
+    /// Every instance of a kind on a work order, by instance key.
+    List {
+        #[command(flatten)]
+        db: DbPath,
+        work_order_id: String,
+        kind: String,
+    },
+    /// Upsert an artifact; with `--generator` the content is stored inside a provenance envelope.
+    Set {
+        #[command(flatten)]
+        db: DbPath,
+        work_order_id: String,
+        kind: String,
+        /// The artifact text (or `--file`).
+        #[arg(long, conflicts_with = "file", required_unless_present = "file")]
+        content: Option<String>,
+        #[arg(long)]
+        file: Option<PathBuf>,
+        #[arg(long, default_value = "")]
+        key: String,
+        /// Who produced it; stores the envelope.
+        #[arg(long)]
+        generator: Option<String>,
+        /// The repository HEAD the artifact was produced against, for the envelope.
+        #[arg(long, requires = "generator")]
+        commit: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
 enum Projections {
     /// The projections the engine knows, with what each consumes and writes.
     List,
@@ -345,6 +417,133 @@ fn events(cmd: Events) -> Out {
             let found =
                 ds_events::query_events(&read_only(&db.db)?, &query).map_err(|e| e.to_string())?;
             serde_json::to_value(found).map_err(|e| e.to_string())
+        }
+    }
+}
+
+fn pyjson_value(v: &ds_authority::pyjson::PyJson) -> Value {
+    use ds_authority::pyjson::PyJson;
+    match v {
+        PyJson::Null => Value::Null,
+        PyJson::Bool(b) => json!(b),
+        PyJson::Int(d) => d
+            .parse::<serde_json::Number>()
+            .map(Value::Number)
+            .unwrap_or_else(|_| json!(d)),
+        PyJson::Float(f) => json!(f),
+        PyJson::Str(s) => json!(s),
+        PyJson::List(items) => Value::Array(items.iter().map(pyjson_value).collect()),
+        PyJson::Dict(items) => Value::Object(
+            items
+                .iter()
+                .map(|(k, v)| (k.clone(), pyjson_value(v)))
+                .collect(),
+        ),
+    }
+}
+
+fn work_order(cmd: WorkOrder) -> Out {
+    match cmd {
+        WorkOrder::Gates {
+            db,
+            work_order_id,
+            staling_types,
+            strict,
+        } => {
+            let mut opts = ds_authority::close_gates::PreviewOptions::default();
+            if let Some(types) = staling_types {
+                opts.staling_types = types;
+            }
+            let preview = ds_authority::close_gates::preview_close_gates(
+                &read_only(&db.db)?,
+                &work_order_id,
+                &opts,
+            )
+            .map_err(|e| e.to_string())?;
+            if strict && preview["gates_pass"] != json!(true) {
+                return Err(format!(
+                    "work order {work_order_id} is not closable by the previewed gates: {preview}"
+                ));
+            }
+            Ok(preview)
+        }
+        WorkOrder::TasksDone { db, work_order_id } => {
+            let failures =
+                ds_authority::close_gates::check_tasks_done(&read_only(&db.db)?, &work_order_id)
+                    .map_err(|e| e.to_string())?;
+            Ok(json!({ "work_order_id": work_order_id, "failures": failures }))
+        }
+        WorkOrder::Artifact(cmd) => artifact(cmd),
+    }
+}
+
+fn artifact(cmd: Artifact) -> Out {
+    use ds_authority::artifacts;
+    match cmd {
+        Artifact::Get {
+            db,
+            work_order_id,
+            kind,
+            key,
+        } => {
+            let (content, envelope) = artifacts::get_wo_artifact_envelope(
+                &read_only(&db.db)?,
+                &work_order_id,
+                &kind,
+                &key,
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(json!({
+                "content": content,
+                "envelope": envelope.as_ref().map(pyjson_value),
+            }))
+        }
+        Artifact::List {
+            db,
+            work_order_id,
+            kind,
+        } => {
+            let rows = artifacts::list_wo_artifacts(&read_only(&db.db)?, &work_order_id, &kind)
+                .map_err(|e| e.to_string())?;
+            Ok(json!(rows
+                .iter()
+                .map(|(key, content)| json!({"instance_key": key, "content": content}))
+                .collect::<Vec<_>>()))
+        }
+        Artifact::Set {
+            db,
+            work_order_id,
+            kind,
+            content,
+            file,
+            key,
+            generator,
+            commit,
+        } => {
+            let content = match (content, file) {
+                (Some(c), _) => c,
+                (None, Some(f)) => {
+                    std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?
+                }
+                (None, None) => return Err("give --content or --file".into()),
+            };
+            let now = ds_events::writer::utc_isoformat_now();
+            let provenance = generator.as_deref().map(|g| artifacts::Provenance {
+                generator: g,
+                head_commit_sha: commit.as_deref(),
+                created_at: &now,
+            });
+            let stored = artifacts::set_wo_artifact(
+                &read_write(&db.db)?,
+                &work_order_id,
+                &kind,
+                &content,
+                &key,
+                &now,
+                provenance.as_ref(),
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(json!({ "stored": stored }))
         }
     }
 }
@@ -533,6 +732,7 @@ fn main() -> ExitCode {
         Command::Events(c) => events(c),
         Command::Spool(c) => spool(c),
         Command::Projections(c) => projections(c),
+        Command::WorkOrder(c) => work_order(c),
         Command::Ast(c) => ast(c),
         Command::Egress {
             allow,

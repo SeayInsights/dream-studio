@@ -13,9 +13,9 @@ are frozen golden fixtures (see "Golden fixtures"); the other crates still run l
 | `ds-store` | migration runner, schema inspection | `core/config/sqlite_bootstrap.py` | `ds-store/tests/parity.rs` builds one database with each runner from the shipped migrations and compares schema version and every `sqlite_master` row |
 | `ds-events` | dual-canonical event writer, correlation ids, routing registry, `canonical_events` reader, the validation gate in front of the writer (`EventStore.write_event`) | `spool/ingestor.py` (`_write_to_dual_canonical`), `core/correlation/composer.py`, `config/event_type_registry*.py`, `core/event_store/event_store.py` (`query_events`, `write_event`) | `ds-events/tests/parity.rs` writes the same envelopes with the port and compares every row by column and storage class with what Python wrote (a golden fixture), then reads back through both; `routes.json` is regenerated from Python and compared in `DS_GOLDEN=check`; `ds-events/tests/validator_parity.rs` runs events through the port and compares verdict and error list with Python's validator's, and compares about 44,900 timestamp spellings and 28 UUID spellings with the verdicts of the exact Python expressions |
 | `ds-spool` | spool writer (atomic write, defaults, required payload keys), the claim/ingest state machine with its failure filing, stale-session cleanup | `spool/writer.py`, `spool/ingestor.py` (`ingest`, `_process_one`, `_write_to_raw_sqlite`, `_move_to_failed`, `_cleanup_stale_sessions`) | `ds-spool/tests/parity.rs` runs the same inbox through the port (migrated and empty database) and compares every file under the spool root, every failure reason, and the raw and dual-canonical rows with what Python's ingest left (golden fixtures); also a locked database, an unusable database, session cleanup, and the writer byte for byte |
-| `ds-authority` | work-order status vocabulary and transition table (with the refusal sentences), and the event-to-row replay of `business_work_orders` / `work_order_dependencies`, `business_milestones`, `business_tasks` (with project-key resolution), `business_projects`, `business_clients` and `business_design_briefs`, and the `execution.*` event projection into `execution_events` | `core/work_orders/task_status.py`, `core/work_orders/models.py`, `core/projections/{work_order,milestone,task,project,client,design_brief}_projection.py`, `core/projects/attribution.py` | `ds-authority/tests/parity.rs` runs the same canonical events, on the same clock, through `apply_event_at` into a head-schema database and compares every row by column and storage class plus each event's return value with what `WorkOrderProjection` did (golden fixtures); every status pair is compared against Python's `transition_refusal` |
+| `ds-authority` | work-order status vocabulary and transition table (with the refusal sentences), and the event-to-row replay of `business_work_orders` / `work_order_dependencies`, `business_milestones`, `business_tasks` (with project-key resolution), `business_projects`, `business_clients` and `business_design_briefs`, and the `execution.*` event projection into `execution_events`. Also the close-gate preview of a work order (`close_gates.rs`: the gates that are a pure function of the authority database, in the shape and wording of `check_close_gates(run_checks=False, read_planning_dir=False)`, plus `tasks_done`) and the artifact and provenance-envelope store (`artifacts.rs`: `business_work_order_artifacts` writer and readers, and the `wrap`/`unwrap` provenance envelope (generator, head commit sha, timestamp)). `pytext.rs` and `pyjson.rs` are the Python string and JSON behaviours the gate wording depends on (`repr`, `strip`, `splitlines`, float `repr` and `%.2f`, `json.loads` with CPython's error sentences, `json.dumps` with `ensure_ascii`) | `core/work_orders/task_status.py`, `core/work_orders/models.py`, `core/projections/{work_order,milestone,task,project,client,design_brief}_projection.py`, `core/projects/attribution.py`; `core/work_orders/{close_main,close_gates,close_shared,structural_invariants,carry_over,artifacts,artifact_envelope,verify_executor}.py`, `core/gates/{brief_currency,change_impact,spec_ratification,security_verdict}.py` | `ds-authority/tests/parity.rs` runs the same canonical events, on the same clock, through `WorkOrderProjection` and `apply_event_at` into two head-schema databases and compares every row by column and storage class plus each event's return value; every status pair is compared against `transition_refusal`. `tests/close_gates_parity.rs` seeds one head-schema database with over 200 work orders (every gate, every boundary date, malformed and well-formed verdicts, envelopes, moved work orders, structure and task counts) and compares Python's `_preview_without_running_checks`, `_read_wo_tasks` and `_check_tasks_done` against the port as whole documents, key order included, plus six degraded databases (no artifact table, no acceptance-criteria column, no brief table, no task table, no event table, a malformed event trace) and `check_structure` called directly. `tests/artifacts_parity.rs` runs a scripted sequence of `set_wo_artifact` calls on a fixed clock and commit through both and compares every row by column and storage class, then every reader, and against three databases whose faults are not a stale schema (a unique index on content, a missing column, an unreadable row), where Python raises and so must the port. `tests/pytext_parity.rs` compares `repr`, `strip`, `lstrip` and `splitlines` over every Unicode scalar value, float `repr` and `%.2f` over about 4,000 doubles, `json.dumps` escaping, and `json.loads` values and error sentences over a valid and mutilated corpus The projection-replay tests compare against golden fixtures; the close-gate, artifact and text-helper tests still run the live Python reference. |
 | `ds-projections` | the projection engine: cursor-based dispatch of canonical events to the six projections `ds-authority` implements (in `sync_tick` order), the retry queue with exponential backoff, the dead letter, and full rebuild | `core/projections/framework*.py` | `ds-projections/tests/parity.rs` runs a 15-step plan of event inserts, engine cycles and rebuilds through the Python `ProjectionEngine` and the port on a fixed clock per step, and compares each step's results plus every engine and projection table; the six declarations (types, tables, retry policy) are compared too |
-| `ds-cli` | one clap command line over the crates above (and `ds-rs ds ...`, the Python `ds` invocations the launcher may route to Rust; see `CUTOVER.md`): `db`, `events`, `spool`, `projections`, `ast`, `repo-map`, `context`, `egress` (it replaces the three hand-parsed binaries the crates used to carry) | `ds` CLI surface, in part | `ds-cli/tests/smoke.rs` migrates a database, spools three events, ingests, projects (including a retry), queries, submits an invalid event, rebuilds and checks an error exit, with no Python; CI runs it against the stripped release build too |
+| `ds-cli` | one clap command line over the crates above (and `ds-rs ds ...`, the Python `ds` invocations the launcher may route to Rust; see `CUTOVER.md`): `db`, `events`, `spool`, `projections`, `work-order` (`gates`, `tasks-done`, `artifact get|list|set`), `ast`, `repo-map`, `context`, `egress` (it replaces the three hand-parsed binaries the crates used to carry) | `ds` CLI surface, in part | `ds-cli/tests/smoke.rs` migrates a database, spools three events, ingests, projects (including a retry), queries, submits an invalid event, rebuilds and checks an error exit, with no Python; CI runs it against the stripped release build too |
 | `ds-native` | contained execution: a command under a wall-clock limit and a memory limit, with its output captured and capped, and no process left alive when it ends. Windows uses a Job Object (the child starts suspended, joins the job, then resumes, so it cannot spawn first); Unix uses a session of its own, `RLIMIT_AS` and a group kill | none: new for the verified-run harness, whose `isolation.py` is clone-based | `ds-native/tests/contain.rs` runs real processes (the test binary re-executes itself as the child): exit code, kill at the limit, a grandchild killed with its parent, an orphan killed after a normal exit, output cap with a chatty child, memory limit (not macOS, whose kernel ignores `RLIMIT_AS`). The same crate reads source with tree-sitter: `ast` lists the functions of a Python, JavaScript, TypeScript or Rust file (qualified names, lines, parameters, three hashes that ignore what does not change behaviour), scores structural similarity and diffs two versions (added, removed, changed, renamed, docs-only), and `repo_map` walks a tree honouring `.gitignore` with a per-file cache. `context` builds a bounded packet for one function from the map: its source, the definitions of the names it calls (every candidate when two functions share a name; names defined nowhere are listed bare), and its callers, each part capped and reporting how much it left out | `core/verified_runs/pyfunctions.py` (Python; the other languages are new) | `ast_units.rs` (per-language cases, a table of 20 Python pairs validated against `pyfunctions`), `ast_parity.rs` (every tracked Python file outside `tests/`: the same functions, lines and parameters, and the same duplicate groups as `pyfunctions`; hashes are not byte-equal because the trees are tree-sitter's, so what is compared is which functions are the same), `repo_map.rs` (ignore rules, errors listed not dropped, cache hit, miss by time, miss by size, corrupt cache). `egress` is a forward proxy for a contained process: only listed hosts and ports, never a loopback or private address (checked on the address it connects to, so a name that resolves differently the second time cannot get past), `CONNECT` tunnels traced by host, port and bytes, plain HTTP traced by method, host, path without its query and status; no header value or query string reaches the trace | none: new for the verified-run harness | `tests/egress.rs` against real sockets (forwarding, body, refusal never contacts the origin, port list, 15 private ranges, tunnel byte counts, malformed / oversized / chunked requests, secrets absent from the trace, connection limit, stop), 44 hand-made mutants of the policy and parser all killed |
 | `ds-analytics` | the DuckDB analytics store: its schema (rollup tables, `events_fact`, the read-model views, the pricing reference) `derive_events_fact` from the SQLite dual canonical events, and `run_aggregation` (the rollups from `studio.db`) | `core/analytics/duckdb_store.py`, `core/analytics/aggregate_metrics.py` | `ds-analytics/tests/parity.rs` runs one scripted history (including a malformed trace, column-over-trace precedence, a late older event, a deleted event and a rebuild) through Python and the port and compares every fact row and every view as text after each derive; `analytics_ddl.json` is regenerated from Python and compared; the native-store header check is compared on five files; `ds-analytics/tests/aggregate.rs` runs `run_aggregation` through both in five scenarios (a second run over changed data, an empty source, a missing source table, a constraint violation, an unreadable source) and compares the summary and every rollup table |
 
@@ -30,6 +30,9 @@ cargo run -p ds-cli -- spool write --root /tmp/spool event.json
 cargo run -p ds-cli -- spool ingest --root /tmp/spool --db /tmp/studio.db
 cargo run -p ds-cli -- projections run --db /tmp/studio.db
 cargo run -p ds-cli -- events query --db /tmp/studio.db --type 'client.%'
+cargo run -p ds-cli -- work-order gates --db /tmp/studio.db <work-order-id>   # read-only preview
+cargo run -p ds-cli -- work-order tasks-done --db /tmp/studio.db <work-order-id>
+cargo run -p ds-cli -- work-order artifact get --db /tmp/studio.db <work-order-id> security_scan
 cargo build --release -p ds-cli  # lto, stripped: target/release/ds-rs
 ```
 
@@ -76,13 +79,55 @@ lists the deliberate differences.
 
 ## What `ds-authority` does not do yet
 
-It ports the work-order, milestone, task, project, client and design-brief projections and the
-transition table. Not ported: the projection engine (cursoring, retries, rebuild), the authoring doors that emit the events (`ds work-order create/start/close`), the
-close gates, and the artifact and evidence tables. A value Python could bind but that is not
-text where an id is expected (an integer `work_order_id`) is refused with an error instead of
-stored, and event timestamps are not validated. A dict or list used as a column value is
-refused before binding, where Python's sqlite3 raises `ProgrammingError`; the parity harness
-treats the two as the same refusal.
+It ports the work-order, milestone, task, project, client and design-brief projections, the
+transition table, the non-executing close-gate preview and the artifact store. A value Python
+could bind but that is not text where an id is expected (an integer `work_order_id`) is refused
+with an error instead of stored, and event timestamps are not validated. A dict or list used as a
+column value is refused before binding, where Python's sqlite3 raises `ProgrammingError`; the
+parity harness treats the two as the same refusal.
+
+### Close gates
+
+Ported means: a parity test compares Python's verdict with the port's on the same database, and
+every mutant of the port that changes a verdict is caught by it (the mutation run is described in
+the pull request that added the module). The port is the preview, not the close: it never runs a
+command, reads a file, calls git or the network, or writes an event.
+
+| Gate | Status |
+|---|---|
+| `design_brief_locked`, including the brief-currency rule | ported |
+| `api_contract_exists`, `api_contract_and_security_review` (ratification date cutoff, status parse) | ported |
+| `security_scan` (BLOCKED detection) | ported |
+| `independent_review` (verdict shape, unreviewable, score line, objection, execution note, gap work orders) | ported |
+| `all_tests_pass` | ported as the preview: `not_run` while TEST-CHECKs are registered, failure when none are |
+| `executable_ac` | ported as the preview: the checks are parsed (`TEST-CHECK`, `SQL-CHECK`, unknown kinds fail closed), carried-over tasks excluded, operator attestation honoured; none is executed |
+| `change_impact_affirmed`, `structural_invariants` (with the recorded exception), `phase`, `tasks_done`, the checkout-binding note | ported |
+| unknown gate name | ported (fails closed) |
+| TEST-CHECK execution, the originating-symptom re-run | not ported: a subprocess; `not_run`, as in Python's own preview |
+| SQL-CHECK execution | not ported: authored SQL, which Python's preview does not run either; `not_run` |
+| provenance staleness (`wo_commits_after`), delivered-state hint | not ported: `git log`; the "not checked" note is ported |
+| `spec_approved`, `design_critique`, `game_validate`, `anti_slop_passed`, `independent_review_passed` | not ported: they read `.planning/` on disk; `not_run` with no project directory, as in Python |
+| `main_ci_blocks_close` | not ported: the GitHub API |
+| `verify_work_order` (the LLM grader) and `close_work_order` (the event writes) | not ported: not a function of the database |
+| the staling-type list from pack manifests (`design_brief_staling_types`) | not ported: read from disk; the port takes the list as an argument and defaults to `saas_feature, ui_component, ui_page`, which the parity test compares with Python's registry |
+
+Python's lock-retry loop is not ported (the port waits on the SQLite busy timeout), the git HEAD
+sha and the clock are arguments, and where Python would raise on a stored value of the wrong
+type (a verdict that is JSON but not an object, a non-string commit sha) the port returns
+`AuthorityError::Unsupported` and the parity test treats a refusal on both sides as agreement.
+Other known differences: a JSON string holding a lone surrogate escape is refused; nesting beyond
+900 levels is refused; the JSON error sentences are CPython 3.12's; the security-verdict regex
+uses Unicode word boundaries where Python's `\b` differs around combining marks and some digits.
+Task creation and the authoring doors (`ds work-order create/start/task-done/close`) still go
+through events and are not ported.
+
+### Artifacts
+
+`set_wo_artifact`, the envelope `wrap`/`unwrap` (the exact `json.dumps(indent=2)` bytes), the
+single-artifact, per-work-order and per-kind readers and the schema-tolerance rules (a database
+without `instance_key`, or without the table, makes the writer return false) are ported. The
+`ds-rs work-order artifact` commands expose them. The evidence tables other than
+`business_work_order_artifacts` and the on-disk `.planning` copies are not ported.
 
 ## What `ds-spool` does not do yet
 
@@ -136,5 +181,5 @@ parser refuses one that overflows its recursion limit.
 ## Next
 
 In order: the DuckDB mirror and the token attribution, the session
-harvester, then the rest of the CLI surface (`work-order`, `project`, the close gates) and the PyO3 bindings. Each gets its own crate (or module) and its own parity test
+harvester, then the rest of the CLI surface (`work-order` authoring, `project`, the executing close gates) and the PyO3 bindings. Each gets its own crate (or module) and its own parity test
 before the Python module it replaces is removed.

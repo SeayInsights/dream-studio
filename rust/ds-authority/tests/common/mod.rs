@@ -5,13 +5,71 @@
 
 #![allow(dead_code)]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use ds_authority::AuthorityError;
 use ds_golden::{assert_same, golden, rust_bootstrap};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
+
+// Live-Python helpers kept for the parity tests that still compare against the running reference
+// (`close_gates_parity`, `artifacts_parity`, `pytext_parity`); the projection tests above use fixtures.
+pub fn repo_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("repo root")
+}
+
+fn python() -> Option<String> {
+    let candidates = std::env::var("DS_PYTHON")
+        .ok()
+        .into_iter()
+        .chain(["python3", "python", "py"].map(String::from));
+    candidates.into_iter().find(|exe| {
+        Command::new(exe)
+            .args([
+                "-c",
+                "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)",
+            ])
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false)
+    })
+}
+
+pub fn py(exe: &str, code: &str, args: &[&str]) -> Result<String, String> {
+    let out = Command::new(exe)
+        .current_dir(repo_root())
+        .env("PYTHONPATH", repo_root())
+        .env("DREAM_STUDIO_CREATE_AUTHORITY", "1")
+        .env("PYTHONIOENCODING", "utf-8")
+        .args(["-c", code])
+        .args(args)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+pub fn usable_python() -> Option<String> {
+    let Some(exe) = python() else {
+        eprintln!("skipped: no Python >= 3.11 on PATH (set DS_PYTHON)");
+        return None;
+    };
+    match py(&exe, "import core.projections.framework", &[]) {
+        Ok(_) => Some(exe),
+        Err(e) if e.contains("ModuleNotFoundError") => {
+            eprintln!("skipped: {exe} cannot import the dream-studio packages: {e}");
+            None
+        }
+        Err(e) => panic!("python import failed: {e}"),
+    }
+}
 
 const PY_REPLAY: &str = r#"
 import datetime as d, importlib, json, sqlite3, sys
@@ -45,7 +103,7 @@ fn clock(i: usize) -> String {
     format!("2030-01-01T00:{:02}:{:02}+00:00", i / 60, i % 60)
 }
 
-fn dump(db: &Path, table: &str, order: &str) -> Vec<Vec<String>> {
+pub fn dump(db: &Path, table: &str, order: &str) -> Vec<Vec<String>> {
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     let mut stmt = conn
         .prepare(&format!("SELECT * FROM {table} ORDER BY {order}"))
