@@ -184,7 +184,7 @@ fn sql_truthy(v: &Sql) -> bool {
 }
 
 /// `s[:n]` by code points.
-fn head(s: &str, n: usize) -> String {
+pub(crate) fn head(s: &str, n: usize) -> String {
     s.chars().take(n).collect()
 }
 
@@ -841,10 +841,7 @@ fn independent_review(ctx: &Ctx<'_>, not_run: &mut Vec<String>) -> Result<(bool,
     else {
         return Ok((true, String::new()));
     };
-    let has_generator = envelope
-        .as_ref()
-        .is_some_and(|e| e.truthy() && e.get("generator").is_some_and(PyJson::truthy));
-    if !has_generator {
+    if !envelope_has_generator(&envelope) {
         return Ok((
             false,
             format!(
@@ -854,7 +851,14 @@ fn independent_review(ctx: &Ctx<'_>, not_run: &mut Vec<String>) -> Result<(bool,
         ));
     }
     provenance_staleness_preview(&envelope, not_run)?;
-    let verdict = match pyjson::loads(&raw) {
+    judge_verdict(&raw, wo)
+}
+
+/// The part of `run_gate_check("independent_review")` after the envelope and staleness
+/// checks: parse the stored text and say what the verdict amounts to. Shared by the preview
+/// and the executing gate (`close_review`).
+pub(crate) fn judge_verdict(raw: &str, wo: &str) -> Result<(bool, String)> {
+    let verdict = match pyjson::loads(raw) {
         Ok(v) => v,
         Err(LoadError::Decode(e)) => {
             return Ok((
@@ -870,6 +874,14 @@ fn independent_review(ctx: &Ctx<'_>, not_run: &mut Vec<String>) -> Result<(bool,
         );
     }
     review_verdict_reason(&verdict, wo)
+}
+
+/// `not verdict_envelope or not verdict_envelope.get("generator")`, negated: does the stored
+/// envelope name a generator? A verdict without one is hand-written or pre-provenance.
+pub(crate) fn envelope_has_generator(envelope: &Option<PyJson>) -> bool {
+    envelope
+        .as_ref()
+        .is_some_and(|e| e.truthy() && e.get("generator").is_some_and(PyJson::truthy))
 }
 
 /// Everything `independent_review` says about a loaded verdict.

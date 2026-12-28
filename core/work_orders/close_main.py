@@ -387,6 +387,19 @@ def waive_stored_unreviewable_verdict(
     return [f for f in failures if f not in waived], waived
 
 
+def stored_unreviewable_warning(waived: list[str]) -> str:
+    """The ``verify_warning`` a close carries after waiving a STORED unreviewable verdict.
+
+    A function of its own so a port can be compared with it directly rather than through a
+    whole close.
+    """
+    return (
+        "independent review unreviewable (stored verdict): no judgment was produced,"
+        " so this close is NOT certified by a review -- "
+        + str(waived[0])[len(UNREVIEWABLE_VERDICT_PREFIX) :].strip()[:300]
+    )
+
+
 def closability(
     *,
     work_order_id: str,
@@ -1224,10 +1237,8 @@ def close_work_order(
                 gate_failures, ac_failures=ac_failures, escalated=_is_escalated
             )
         if _stored_unreviewable:
-            _bookkeeping_errors["verify_warning"] = (
-                "independent review unreviewable (stored verdict): no judgment was produced,"
-                " so this close is NOT certified by a review -- "
-                + str(_stored_unreviewable[0])[len(UNREVIEWABLE_VERDICT_PREFIX) :].strip()[:300]
+            _bookkeeping_errors["verify_warning"] = stored_unreviewable_warning(
+                _stored_unreviewable
             )
 
         # T3: mandatory review for escalated WOs — independent_review failures block
