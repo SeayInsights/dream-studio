@@ -129,7 +129,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `files list/add/write/read` (4), `usage record` (1), `gate record` (1) | |
 | `escalation list/status/resolve` (3) | |
 | `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported |
-| `work-order` (35) | the status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create` and `add-task` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (`close`, gates, review, verify, artifacts, packet, graph) is not |
+| `work-order` (35) | the status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create` and `add-task` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (`close`, gates, review, verify, artifacts, packet, graph) is not. The advisories a close result carries (stored-verdict state, test-execution caveat, attachment pressure, residual-risk ledger, criteria report) exist as library functions in `ds-authority::close_advisories`, parity-tested, and are not called by any command yet |
 | `pulse` (1), `grader profiles` (1), `prove` (1), `ci watch` (1), `analyze intake` (1) | |
 | `eval` (9), `config` (2), `diagnostics` (2), `self-install` (1) | |
 | `mcp` (6), `verified-run` (8) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`) |
