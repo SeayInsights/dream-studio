@@ -1,5 +1,8 @@
 //! A seeded authority and a way to run a `ds` line against it.
 
+// Each test binary uses some of these helpers and not the others.
+#![allow(dead_code)]
+
 use std::path::{Path, PathBuf};
 
 use ds_queries::{run, Env, Outcome};
@@ -7,6 +10,18 @@ use rusqlite::Connection;
 
 /// A fresh home whose authority is migrated (by the Rust runner) and seeded with `seed.sql`.
 pub fn seeded_home() -> (tempfile::TempDir, PathBuf) {
+    seeded(&[include_str!("../seed.sql")])
+}
+
+/// The same, with the project, milestone and design-brief rows of `seed_projects.sql` on top.
+pub fn seeded_home_with_projects() -> (tempfile::TempDir, PathBuf) {
+    seeded(&[
+        include_str!("../seed.sql"),
+        include_str!("../seed_projects.sql"),
+    ])
+}
+
+fn seeded(seeds: &[&str]) -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
     let db = home.join("state").join("studio.db");
@@ -16,7 +31,9 @@ pub fn seeded_home() -> (tempfile::TempDir, PathBuf) {
     // Python's sqlite3 leaves foreign keys off, and the seed holds a dependency on a work
     // order that does not exist (the `missing` end `show` reports).
     conn.execute_batch("PRAGMA foreign_keys = OFF").unwrap();
-    conn.execute_batch(include_str!("../seed.sql")).unwrap();
+    for seed in seeds {
+        conn.execute_batch(seed).unwrap();
+    }
     drop(conn);
     (dir, home)
 }
