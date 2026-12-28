@@ -147,6 +147,7 @@ def _work_order_close(
     planning_root: Path | None = None,
     accept_structure: str | None = None,
     operator_message: str | None = None,
+    owner_answer: str | None = None,
 ) -> int:
     """CLI wrapper around `core.work_orders.close.close_work_order`.
 
@@ -183,6 +184,10 @@ def _work_order_close(
         dream_studio_home=dream_studio_home,
         planning_root=planning_root,
         operator_message=operator_message,
+        owner_answer=owner_answer,
+        # The terminal is where an agent that skipped the instruction would act, so the CLI
+        # demands the owner's answer for --force; programmatic callers keep the default.
+        require_owner_answer=True,
     )
 
     if result.get("ok") and result.get("forced") and result.get("bypassed_gates"):
@@ -220,6 +225,88 @@ def _work_order_close(
     if result.get("ok") and result.get("next_block"):
         print(file=sys.stderr)
         print(result["next_block"], file=sys.stderr)
+    return 0 if result.get("ok") else 1
+
+
+def _confirm_challenge(text: str, challenge_id: str) -> bool:
+    """Show the challenge and ask the owner to confirm it. Isolated so a test can answer."""
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return False
+    print(text)
+    return input("Type the challenge id to confirm, anything else to refuse: ").strip() == (
+        challenge_id
+    )
+
+
+def _work_order_challenge(
+    *,
+    work_order_id: str,
+    act: str,
+    gates: str | None,
+    reason: str | None,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    """Write an owner challenge for `close --force` (naming the gates) or `attest` (the reason)."""
+    from core.installed_runtime import resolve_installed_runtime_paths
+    from core.work_orders import owner_challenge
+
+    db_path = resolve_installed_runtime_paths(
+        source_root=source_root, dream_studio_home=dream_studio_home
+    ).sqlite_path
+    result = owner_challenge.issue(
+        work_order_id,
+        act,
+        db_path=db_path,
+        gates=[g for g in (gates or "").split(",") if g.strip()],
+        reason=reason,
+    )
+    if result.get("ok"):
+        cid = result["challenge"]["challenge_id"]
+        result["next"] = (
+            f"The OWNER now runs, from a terminal: ds work-order challenge-answer"
+            f" {work_order_id} {cid}   then the act passes --owner-answer {cid}"
+        )
+    print(json.dumps(result, indent=2))
+    return 0 if result.get("ok") else 1
+
+
+def _work_order_challenge_answer(
+    *,
+    work_order_id: str,
+    challenge_id: str,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    """The owner's answer: show the challenge, ask for confirmation at a real terminal."""
+    import getpass
+
+    from core.installed_runtime import resolve_installed_runtime_paths
+    from core.work_orders import owner_challenge
+
+    db_path = resolve_installed_runtime_paths(
+        source_root=source_root, dream_studio_home=dream_studio_home
+    ).sqlite_path
+    shown = owner_challenge.show(work_order_id, challenge_id, db_path=db_path)
+    if not shown.get("ok"):
+        print(json.dumps(shown, indent=2))
+        return 1
+    if not _confirm_challenge(shown["text"] + "\n" + owner_challenge.LIMIT_NOTE, challenge_id):
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": "answering needs the owner at a terminal typing the challenge id;"
+                    " nothing was answered",
+                },
+                indent=2,
+            )
+        )
+        return 1
+    result = owner_challenge.answer(
+        work_order_id, challenge_id, db_path=db_path, answered_by=getpass.getuser()
+    )
+    print(json.dumps(result, indent=2))
     return 0 if result.get("ok") else 1
 
 
