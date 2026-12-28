@@ -168,6 +168,12 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="A port the egress proxy may reach (repeatable; default 80 and 443)",
     )
     start.add_argument(
+        "--fast-clone",
+        action="store_true",
+        help="Build the run's clone from a copy-on-write copy of the repository's objects where the "
+        "file system supports it (btrfs, XFS, APFS); otherwise the ordinary isolated clone is used",
+    )
+    start.add_argument(
         "--probe-spec",
         metavar="FILE",
         help="A JSON file naming how to start the app and the requests to send it (see the user guide). The "
@@ -482,6 +488,7 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         wsl_distro=args.wsl_distro,
         target_branch=args.branch,
         require_contracts=not args.no_contracts,
+        fast_clone=args.fast_clone,
         diagnostics=not args.no_diagnostics,
         probe=probe,
     )

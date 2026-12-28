@@ -134,6 +134,35 @@ def test_start_passes_wsl_provider_to_the_managed_engine(tmp_path, monkeypatch, 
     assert "fixture stopped" in capsys.readouterr().err
 
 
+def test_start_passes_the_fast_clone_choice_to_the_task_spec(tmp_path, monkeypatch, capsys):
+    import core.verified_runs.session as session
+    from core.verified_runs.isolation import IsolationError
+
+    chosen = []
+
+    def stopped_before_provider(_repo, _home, spec, _adapter, **_options):
+        chosen.append(spec.fast_clone)
+        raise IsolationError("fixture stopped before provider execution")
+
+    monkeypatch.setattr(session, "run_verified_task", stopped_before_provider)
+    for extra in ([], ["--fast-clone"]):
+        cmd.dispatch(
+            parse(
+                "start",
+                "--repo",
+                str(tmp_path),
+                "--request",
+                "make a change",
+                "--no-duplicate-check",
+                "--runs-home",
+                str(tmp_path / "runs"),
+                *extra,
+            )
+        )
+    capsys.readouterr()
+    assert chosen == [False, True]  # off unless asked for
+
+
 def test_start_accepts_wsl_check_isolation():
     args = parse(
         "start",

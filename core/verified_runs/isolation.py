@@ -6,6 +6,14 @@ approval from Dream Studio. ``tests/unit/test_verified_run_isolation.py`` runs e
 it, and against this module's workspace to show it does not happen. A run therefore gets its own repository: a clone
 made with ``--no-hardlinks`` and with the remote removed, so no push path back to the target is configured.
 
+FAST PATH, OPTIONAL. ``create_run_workspace(fast_clone=True)`` builds the same repository without copying the object
+store byte by byte: where the file system can reflink, ``cow.reflink_tree`` makes each object file a copy-on-write copy
+(its own inode, blocks shared until written), then the run branch is checked out from it. Every property above holds
+and each is checked on this path: no file in the copy is the target's file or a hardlink (``cow.assert_unshared``), the
+copy has no remote, and a target whose objects reach another store (alternates, a shallow or partial clone) is not
+reflinked at all. Anything that goes wrong removes the half-built folder and the ordinary clone runs; the workspace's
+``clone_method`` says which one made it.
+
 WHAT THIS DOES NOT CONTAIN, and says so. A provider process that can run a shell can still name the target
 repository's path and push to it, read or write files outside the workspace and reach the network. This module does not
 sandbox the process. Two controls cover that and neither is this module's alone: mediation (the provider adapter
@@ -27,6 +35,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.verified_runs.cow import CowUnavailable, assert_unshared, reflink_tree
 from core.verified_runs.marker import marker_file, write_marker
 
 _STUDIO_IDENT = ("-c", "user.name=dream-studio", "-c", "user.email=studio@localhost")
@@ -70,6 +79,8 @@ class RunWorkspace:
     target_branch: str
     base_commit: str
     run_branch: str
+    #: "clone" (``git clone --no-hardlinks``) or "reflink" (the copy-on-write fast path)
+    clone_method: str = "clone"
 
 
 @dataclass(frozen=True)
@@ -129,12 +140,14 @@ def create_run_workspace(
     run_id: str,
     target_branch: str | None = None,
     base_ref: str | None = None,
+    fast_clone: bool = False,
 ) -> RunWorkspace:
     """Clone ``target_repo`` into ``runs_root/run_id`` at the tip of ``target_branch``.
 
     ``target_branch`` defaults to the branch the target checkout has checked out. ``base_ref`` starts the run
     somewhere other than the branch tip. The workspace lives outside the target checkout and the clone's remote is
-    removed, so nothing in it can push back.
+    removed, so nothing in it can push back. ``fast_clone`` asks for the copy-on-write path (see the module note); it
+    changes how long the workspace takes to build, not what it is.
     """
     target_repo = Path(target_repo).resolve()
     runs_root = Path(runs_root).resolve()
@@ -169,16 +182,69 @@ def create_run_workspace(
     if path.exists():
         raise IsolationError(f"workspace already exists: {path}")
     runs_root.mkdir(parents=True, exist_ok=True)
-    _git(runs_root, "clone", "--no-hardlinks", "--no-checkout", str(target_repo), str(path))
     run_branch = f"studio/run/{run_id}"
-    _git(path, "checkout", "-q", "-b", run_branch, base)
-    _git(path, "remote", "remove", "origin")
+    method = (
+        "reflink"
+        if fast_clone and _reflink_clone(target_repo, runs_root, path, base, run_branch)
+        else "clone"
+    )
+    if method == "clone":
+        _git(runs_root, "clone", "--no-hardlinks", "--no-checkout", str(target_repo), str(path))
+        _git(path, "checkout", "-q", "-b", run_branch, base)
+        _git(path, "remote", "remove", "origin")
     # The clone's configuration as Studio left it. A provider that got a line into .git/config (a filter or signing
     # program git would run) is undone before every capture and after every check.
     shutil.copyfile(path / ".git" / "config", _pristine_config(path))
-    workspace = RunWorkspace(run_id, path, target_repo, branch, base, run_branch)
+    workspace = RunWorkspace(run_id, path, target_repo, branch, base, run_branch, method)
     write_marker(workspace)
     return workspace
+
+
+def _remove_tree(path: Path) -> None:
+    def _writable(func, name, _exc):  # git object files are read-only on Windows
+        os.chmod(name, stat.S_IWRITE)
+        func(name)
+
+    shutil.rmtree(path, onexc=_writable)
+
+
+def _reflink_clone(
+    target_repo: Path, runs_root: Path, path: Path, base: str, run_branch: str
+) -> bool:
+    """Build the run's repository from a copy-on-write copy of the target's object store; False means "not done".
+
+    On False nothing is left at ``path`` and the caller runs the ordinary clone. A target whose objects live partly
+    elsewhere is refused, because a copy of ``objects/`` alone would not be the whole store (and an alternate is a
+    path into the target's files).
+    """
+    try:
+        objects = Path(
+            _git(
+                target_repo, "rev-parse", "--path-format=absolute", "--git-path", "objects"
+            ).stdout.strip()
+        )
+        common = Path(
+            _git(
+                target_repo, "rev-parse", "--path-format=absolute", "--git-common-dir"
+            ).stdout.strip()
+        )
+        for name in ("info/alternates", "http-alternates"):
+            if (objects / name).exists():
+                raise CowUnavailable(f"the target's object store has {name}")
+        if (common / "shallow").exists() or (common / "info" / "grafts").exists():
+            raise CowUnavailable("the target is a shallow or grafted repository")
+        _git(runs_root, "init", "-q", str(path))
+        reflink_tree(objects, path / ".git" / "objects")
+        assert_unshared(objects, path / ".git" / "objects")
+        _git(path, "cat-file", "-e", f"{base}^{{commit}}")
+        _git(path, "checkout", "-q", "-b", run_branch, base)
+        if _git(path, "remote", check=False).stdout.strip():
+            raise CowUnavailable("the copy has a remote")
+        return True
+    except (CowUnavailable, IsolationError, OSError):
+        if path.exists():
+            _remove_tree(path)
+        return False
 
 
 def _pristine_config(ws: Path) -> Path:
@@ -432,13 +498,6 @@ def workspace_disk_use(runs_root: Path) -> dict[str, int]:
 
 def remove_workspace(workspace: RunWorkspace) -> None:
     """Delete a run's workspace. Git object files are read-only on Windows, so clear that first."""
-
-    def _writable(
-        func, path, _exc
-    ):  # called only when a delete failed, as on a read-only object file
-        os.chmod(path, stat.S_IWRITE)
-        func(path)
-
-    shutil.rmtree(workspace.path, onexc=_writable)
+    _remove_tree(workspace.path)
     _pristine_config(workspace.path).unlink(missing_ok=True)
     marker_file(workspace.path).unlink(missing_ok=True)
