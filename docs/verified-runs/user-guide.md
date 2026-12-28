@@ -75,6 +75,15 @@ ds verified-run start --repo path/to/repo --branch main \
   `-q`, `-v` and colour options are dropped, because the runner reads pytest's closing summary line and needs the
   quiet form without colour. An absolute path to a host program is refused, on every platform. A repository that holds a symbolic link (or, on
   Windows, a junction) is refused before the provider is started: the isolated checks do not accept a source with one.
+* `--probe-spec FILE` (Docker checks only) runs a live probe of a web or API change. The file is JSON:
+  `{"start": ["python", "app.py"], "port": 8000, "probes": [{"id": "home", "path": "/"}, {"id": "admin", "path":
+  "/admin", "requires_auth": true}]}`; a probe may also set `method`, `headers`, `body`, `expect_status` (a list) and
+  `ready_timeout_s`, `request_timeout_s`, `timeout_s` at the top. The captured tree is copied into the same no-network,
+  read-only, non-root container the checks use; the app is started there by your command (never the provider's) and the
+  requests go to it over the container's loopback, so it can reach nothing. A planned request answered 5xx, a
+  `requires_auth` request (sent with no credentials) answered 2xx, a status outside `expect_status`, an app that does not
+  come up, or a worker that does not run fails the `live_probe` gate, which no owner exception can waive. It sends only
+  the requests you list, so it shows those paths behave, not that the app has no other hole.
 * Contracts are required for new or changed Python functions unless you pass `--no-contracts`. The provider is told
   to write `studio-contracts.json` (summary, behaviors mapped to tests, a plan naming each check and its oracle). A
   test is named `path::test_name`, or `path::Class::test_name` (`path::Class.test_name` is read the same way). Tests
