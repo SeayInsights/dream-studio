@@ -28,6 +28,7 @@ from core.verified_runs.contract import (
     is_test_file,
     parse_contracts,
 )
+from core.verified_runs.diagnostics import check_diagnostics
 from core.verified_runs.duplicates import DuplicateReport, Registry, check_duplicates
 from core.verified_runs.evidence import (
     RecordRewrittenAfterPromotion,
@@ -83,11 +84,13 @@ from core.verified_runs.verdict import (
     gate_check_isolation,
     gate_claims,
     gate_contracts,
+    gate_diagnostics,
     gate_duplicates,
     gate_effectiveness,
     gate_evidence,
     gate_provider,
     gate_ignored,
+    gate_reference_integrity,
     gate_tree,
 )
 
@@ -130,6 +133,9 @@ class TaskSpec:
     target_branch: str | None = None
     contracts_path: str = CONTRACTS_PATH
     require_contracts: bool = True
+    #: Run pyright, tsc and cargo check (those that are installed) on the base and final trees and fail the run on
+    #: an unresolved import or name it introduced.
+    diagnostics: bool = True
     #: {function key: {candidate key: reason}} -- the agent's recorded reasons for keeping a near duplicate.
     justifications: dict[str, dict[str, str]] = field(default_factory=dict)
     prices_per_million: dict[str, float] | None = None
@@ -405,6 +411,28 @@ def run_verified_task(
                 },
             )
         changes = analyze_capture(workspace, cap, ignore_paths=[spec.contracts_path])
+        diagnostics = (
+            check_diagnostics(workspace.path, workspace.base_commit, cap.commit, cap.changed_files)
+            if spec.diagnostics
+            else None
+        )
+        if diagnostics is not None and diagnostics.new_references:
+            # A change that refers to something that is not there cannot pass, so the contracts, the mutation runs
+            # and the duplicate search are not paid for: the provider is told what to fix and tries again.
+            record = read_record(store.path)
+            early = decide(
+                [
+                    gate_provider(record),
+                    gate_tree(record, cap.tree_hash),
+                    gate_reference_integrity(diagnostics),
+                ],
+                cap.tree_hash,
+                run_id,
+                exceptions,
+                owner,
+            )
+            record_review_inputs(store, number, verdict=early, changes=changes)
+            return early
         contracts, parse_gaps = _contracts(spec, workspace, cap)
         report = check_contracts(changes, contracts, lambda rel: _show(workspace, cap.commit, rel))
         report.gaps = [*parse_gaps, *report.gaps]
@@ -469,6 +497,11 @@ def run_verified_task(
             gate_check_isolation(record),
             gate_claims(record),
             gate_analysis(changes),
+            *[
+                g
+                for g in (gate_reference_integrity(diagnostics), gate_diagnostics(diagnostics))
+                if g
+            ],
             gate_duplicates(duplicates),
             gate_effectiveness(effectiveness),
         ]
