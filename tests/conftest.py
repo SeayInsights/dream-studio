@@ -27,6 +27,10 @@ import os as _os
 import pathlib as _pathlib
 import tempfile as _tempfile
 
+# verify's grader liveness probe would otherwise call the real provider CLI from any test
+# that reaches _run_graders_parallel; tests of the probe itself turn it back on.
+_os.environ.setdefault("DS_GRADER_PROBE", "off")
+
 # Record the real DB path for the post-test contamination guard.
 _real_home_db = _pathlib.Path.home() / ".dream-studio" / "state" / "studio.db"
 _REAL_DB_MTIME_AT_SESSION_START = _real_home_db.stat().st_mtime if _real_home_db.exists() else None
