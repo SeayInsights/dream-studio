@@ -244,6 +244,72 @@ def test_a_second_append_waits_while_the_record_lock_is_held(store):
     assert verify_chain(store.path)[0].ok
 
 
+def test_a_lock_held_for_longer_than_a_minute_is_still_exclusive(store):
+    """WO 37b1dbf7: the lock must not be reclaimable by age; only its holder dying frees it."""
+    from core.verified_runs.evidence import _append_lock
+
+    with _append_lock(store.path):
+        lock = store.path.with_name(store.path.name + ".lock")
+        aged = lock.stat().st_mtime - 61
+        os.utime(lock, (aged, aged))
+        with pytest.raises(EvidenceWriteError, match="held by another process"):
+            with _append_lock(store.path, wait_s=0.1):
+                pytest.fail("concurrent evidence append admitted")
+        assert lock.exists()  # a refused writer must not have deleted the live owner's lock
+
+
+_HOLDER = (
+    "import sys, time\n"
+    "from pathlib import Path\n"
+    "from core.verified_runs.evidence import _append_lock\n"
+    "with _append_lock(Path(sys.argv[1])):\n"
+    "    print('held', flush=True)\n"
+    "    sys.stdin.readline()\n"
+)
+
+
+def _repo_root() -> str:
+    return str(Path(__file__).resolve().parents[2])
+
+
+def test_a_lock_held_by_an_independent_process_excludes_us_and_dies_with_it(store):
+    """Abandoned-owner recovery: killing the holder frees the lock; nobody deletes it."""
+    import sys
+
+    from core.verified_runs.evidence import _append_lock
+
+    env = {**os.environ, "PYTHONPATH": _repo_root()}
+    holder = subprocess.Popen(
+        [sys.executable, "-c", _HOLDER, str(store.path)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        cwd=_repo_root(),
+    )
+    lock = store.path.with_name(store.path.name + ".lock")
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        aged = lock.stat().st_mtime - 3600
+        os.utime(lock, (aged, aged))
+        with pytest.raises(EvidenceWriteError, match="held by another process"):
+            with _append_lock(store.path, wait_s=0.2):
+                pytest.fail("concurrent evidence append admitted")
+        holder.kill()  # the owner dies without releasing anything
+        holder.wait(10)
+        store.append("note", {"text": "recovered"})
+    finally:
+        if holder.poll() is None:
+            holder.kill()
+            holder.wait(10)
+        for stream in (holder.stdin, holder.stdout):
+            if stream:
+                stream.close()
+    assert lock.exists() and verify_chain(store.path)[0].ok
+
+
 def test_a_write_that_reports_success_and_writes_nothing_is_a_failure_that_says_so(tmp_path):
     class Lossy(EvidenceStore):
         def _write(self, data: bytes) -> None:
