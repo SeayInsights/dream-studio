@@ -38,7 +38,6 @@
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │  PROJECTION LAYER                                                            │
 │  API: projections/api/ (FastAPI routes + Pydantic models)                    │
-│  Collectors: projections/core/collectors/ (TokenCollector, etc.)             │
 │  Queries: projections/api/queries/ (token_attribution, etc.)                 │
 │  Read models: computed from canonical events, no raw DB writes               │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -94,8 +93,6 @@
 | `projections/api/routes/metrics.py` | Token metrics endpoint |
 | `projections/api/routes/intelligence.py` | Token intelligence endpoint |
 | `projections/api/queries/token_attribution.py` | Canonical token metric queries |
-| `projections/core/collectors/token_collector.py` | Token metrics from the DuckDB aggregate_metrics.db token_usage_records view (migration 137 dropped the SQLite table) |
-| `projections/core/collectors/authority_sources.py` | SQL subquery builders with fallbacks |
 
 ---
 
@@ -156,19 +153,3 @@ canonical_token_metrics(days: int) -> dict
 - **Reads:** `canonical_events` (compat view) for `token.consumed` events
 - **Writes:** nothing
 - **Returns:** `{total_tokens, input_tokens, output_tokens, cache_hits, total_cost_usd, by_model, by_project, timeline, ...}`
-
-### `projections/core/collectors/authority_sources.token_usage_sql()`
-
-```python
-token_usage_sql(conn: sqlite3.Connection) -> str | None
-```
-
-- **Reads (WO-DBA-DROP, migration 137):** if `conn` still has a real `token_usage_records`
-  table (a not-yet-migrated authority), `PRAGMA table_info("token_usage_records")` as before.
-  Otherwise reads the DuckDB `aggregate_metrics.db` `token_usage_records` VIEW via
-  `connect_analytics(read_only=True)`.
-- **Returns:** SQL subquery string. For the SQLite branch, `_column_or_literal()` fallbacks
-  for optional columns (`adapter_id → NULL`, `cache_read_tokens → 0`, pre-migration-105 DBs).
-  For the DuckDB branch, a `SELECT * FROM <connection-scoped TEMP TABLE>` materializing the
-  current view rows so every existing caller's subquery-embedding pattern keeps working.
-- **Never raises:** returns `None` (harmless empty state) when neither source has data.

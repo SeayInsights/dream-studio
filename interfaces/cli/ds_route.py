@@ -38,6 +38,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+#: Read-only query commands (`rust/ds-queries`): command words -> (operand count, options that
+#: take a value, options that take none). A line goes to Rust only in exactly these spellings:
+#: `--home` first, the words, then the operands and options in full (`--flag value` or
+#: `--flag=value`, none repeated, no value or operand beginning with `-`). `ds-rs` checks the
+#: same shapes (`rust/ds-queries/src/args.rs`) and declines the rest.
+QUERY_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]] = {
+    ("work-order", "list"): (0, ("--project", "--status"), ()),
+    ("work-order", "tasks"): (1, (), ("--verbose", "-v")),
+    ("work-order", "show"): (1, (), ()),
+    ("task", "list"): (1, (), ("--verbose", "-v")),
+}
+
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
 #: A word spelled `<name>` stands for any one word of the line (a projection's name); the others
 #: must match exactly. `ds-rs ds --routes` spells the same list the same way.
@@ -46,6 +58,7 @@ ROUTED: frozenset[tuple[str, ...]] = frozenset(
         ("spool", "ingest"),
         ("projection", "list"),
         ("projection", "status", "<name>"),
+        *QUERY_SHAPES,
     }
 )
 
@@ -85,6 +98,50 @@ def _words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
         else:
             words.append(arg)
     return home, tuple(words)
+
+
+def _query_words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
+    """(`--home` value, command words) when `argv` is exactly one QUERY_SHAPES line, else None."""
+    home: str | None = None
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--home" or arg.startswith("--home="):
+            if arg == "--home":
+                value = argv[i + 1] if i + 1 < len(argv) else "-"
+                i += 2
+            else:
+                value = arg.split("=", 1)[1]
+                i += 1
+            if home is not None or value.startswith("-"):
+                return None
+            home = value
+        else:
+            break
+    rest = argv[i:]
+    for path, (operands, with_value, without_value) in QUERY_SHAPES.items():
+        if tuple(rest[: len(path)]) != path:
+            continue
+        seen: set[str] = set()
+        count = 0
+        tail = iter(rest[len(path) :])
+        for arg in tail:
+            if not arg.startswith("-"):
+                count += 1
+                continue
+            flag, eq, inline = arg.partition("=") if arg.startswith("--") else (arg, "", "")
+            takes_value = flag in with_value
+            if not (takes_value or flag in without_value) or flag in seen:
+                return None
+            seen.add(flag)
+            if takes_value:
+                value = inline if eq else next(tail, "-")
+                if value.startswith("-"):
+                    return None
+            elif eq:
+                return None
+        return (home, path) if count == operands else None
+    return None
 
 
 def is_routed(words: tuple[str, ...]) -> bool:
@@ -128,12 +185,15 @@ def find_binary(home: str | None) -> tuple[Path | None, str]:
 
 def resolve(argv: list[str]) -> dict[str, object]:
     """What `ds <argv>` would run, and why. Starts nothing."""
-    parsed = _words(argv)
+    query = _query_words(argv)
+    parsed = query or _words(argv)
     command = " ".join(parsed[1]) if parsed else None
     report: dict[str, object] = {"command": command, "implementation": "python", "binary": None}
     if parsed is None:
         report["reason"] = "the line has a flag the router does not carry to Rust (only --home is)"
-    elif not is_routed(parsed[1]):
+    elif not is_routed(parsed[1]) or (query is None and parsed[1] in QUERY_SHAPES):
+        # A query is routed only in a spelling `_query_words` took: `_words` drops `--home`
+        # wherever it stands, which for a query is a line Python rejects (exit 2).
         report["reason"] = "not on the routed list (ROUTED in interfaces/cli/ds_route.py)"
     elif _forced():
         report["reason"] = f"{FORCE_ENV} is set"
