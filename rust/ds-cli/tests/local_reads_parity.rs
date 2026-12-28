@@ -54,6 +54,13 @@ impl Scenario {
         self.0["delete"].as_array_mut().unwrap().push(json!(path));
         self
     }
+    /// Names a value Python prints that differs run to run or host to host; the reference
+    /// (`tools/ds_reference.py::normalize`) replaces it, and `normalize_host_backend` does the
+    /// same to this side's output. Kinds: `minted_token`, `interpreter`, `host_backend`.
+    fn volatile(mut self, kind: &str) -> Self {
+        self.0["volatile"] = json!([kind]);
+        self
+    }
     /// The port is expected to decline (exit 78) here.
     fn declines(mut self) -> Self {
         self.0["declines"] = json!(true);
@@ -284,6 +291,7 @@ fn grader_scenarios() -> Vec<Scenario> {
         ),
         g("the stub")
             .env("DS_GRADER_STUB", "{HOME}/stub.py")
+            .volatile("interpreter")
             .declines(),
         g("an env value shlex rejects")
             .env("DS_GRADER_PROFILE_QUALITY", "'open")
@@ -361,11 +369,21 @@ fn mcp_scenarios() -> Vec<Scenario> {
             "list: a v1 file",
             doc(json!({"schema_version": 1, "token": "t"})),
         ),
-        scenario("token: no file", "mcp token").declines(),
-        t("token: empty token", doc(json!({"token": ""}))).declines(),
-        t("token: not text", doc(json!({"token": 5}))).declines(),
-        t("token: invalid JSON", text("{x")).declines(),
-        t("token: not UTF-8", hex(b"{\"token\": \"\xff\"}")).declines(),
+        scenario("token: no file", "mcp token")
+            .volatile("minted_token")
+            .declines(),
+        t("token: empty token", doc(json!({"token": ""})))
+            .volatile("minted_token")
+            .declines(),
+        t("token: not text", doc(json!({"token": 5})))
+            .volatile("minted_token")
+            .declines(),
+        t("token: invalid JSON", text("{x"))
+            .volatile("minted_token")
+            .declines(),
+        t("token: not UTF-8", hex(b"{\"token\": \"\xff\"}"))
+            .volatile("minted_token")
+            .declines(),
         l("list: not UTF-8", hex(b"{\"clients\": {\"\xff\": {}}}")).declines(),
         l("list: clients a list", doc(json!({"clients": ["a"]}))).declines(),
         l("list: clients null", doc(json!({"clients": null}))).declines(),
@@ -378,7 +396,7 @@ fn mcp_scenarios() -> Vec<Scenario> {
 }
 
 fn verified_scenarios() -> Vec<Scenario> {
-    vec![scenario("capabilities", "verified-run capabilities")]
+    vec![scenario("capabilities", "verified-run capabilities").volatile("host_backend")]
 }
 
 /// A home for the scenario, laid out as `tools/ds_reference.py` lays it out.
@@ -473,14 +491,42 @@ fn run_port(s: &Value, dir: &Path) -> Value {
     }
     let out = cmd.output().unwrap();
     let after = files_under(&root);
+    let mut stdout = String::from_utf8(out.stdout).unwrap().replace("\r\n", "\n");
+    if s["volatile"] == json!(["host_backend"]) {
+        stdout = normalize_host_backend(&stdout);
+    }
     json!({
         "name": s["name"],
-        "stdout": String::from_utf8(out.stdout).unwrap().replace("\r\n", "\n"),
+        "stdout": stdout,
         "code": out.status.code().unwrap(),
         "created": after.keys().filter(|k| !before.contains_key(*k)).collect::<Vec<_>>(),
         "changed": before.iter().filter(|(k, v)| after.get(*k).is_some_and(|a| a != *v))
             .map(|(k, _)| k).collect::<Vec<_>>(),
     })
+}
+
+/// The `host_backend` rule of `tools/ds_reference.py` applied to this side's output: the document
+/// must name the host's default isolation backend (`wsl` on Windows, `docker` elsewhere) in its
+/// two defaults, and `provider_capabilities.claude` must be that backend's matrix; those three
+/// fields then read "<host backend>", exactly as in the reference. Anything else stays as
+/// printed, so a document that does not carry the host's backend fails the comparison.
+fn normalize_host_backend(stdout: &str) -> String {
+    let backend = if cfg!(windows) { "wsl" } else { "docker" };
+    let mut doc: Value = serde_json::from_str(stdout).unwrap();
+    let data = &mut doc["data"];
+    let caps = data["provider_capabilities"].clone();
+    if data["default_provider_isolation"] != json!(backend)
+        || data["default_check_isolation"] != json!(backend)
+        || caps["claude"] != caps[format!("claude_{backend}")]
+    {
+        return stdout.to_string();
+    }
+    data["default_provider_isolation"] = json!("<host backend>");
+    data["default_check_isolation"] = json!("<host backend>");
+    data["provider_capabilities"]["claude"] = json!("<host backend>");
+    let pretty = serde_json::to_string_pretty(&doc).unwrap();
+    assert!(pretty.is_ascii(), "the capabilities document is ASCII");
+    format!("{pretty}\n")
 }
 
 fn compare(group: &str, scenarios: Vec<Scenario>) {
@@ -550,13 +596,42 @@ fn mcp_reads() {
     compare("local_reads_mcp", mcp_scenarios());
 }
 
-/// The document depends on the host (`wsl` on Windows, `docker` elsewhere), so the fixture is
-/// only comparable on the platform it was recorded on; the router test runs both live anywhere.
+/// The document depends on the host (`wsl` on Windows, `docker` elsewhere); the three fields
+/// that carry it are checked against the host and compared as "<host backend>", so one fixture
+/// serves every platform. Both backends' own values are pinned by the unit tests in
+/// `compat/verified.rs` and, live, by the router test on each platform.
 #[test]
 fn verified_run_capabilities() {
-    if !cfg!(windows) {
-        eprintln!("skipped: the fixture was recorded on Windows (default backend wsl)");
-        return;
-    }
     compare("local_reads_verified_run", verified_scenarios());
+}
+
+fn capabilities_doc(default: &str, claude: &str) -> String {
+    let matrices = json!({"claude_wsl": {"m": "wsl"}, "claude_docker": {"m": "docker"}});
+    let mut caps = matrices.clone();
+    caps["claude"] = matrices[format!("claude_{claude}")].clone();
+    let doc = json!({"data": {
+        "default_provider_isolation": default,
+        "default_check_isolation": default,
+        "provider_capabilities": caps,
+    }});
+    serde_json::to_string_pretty(&doc).unwrap() + "\n"
+}
+
+/// The normaliser must only fold a document that carries the host's backend; one that carries
+/// the other backend, or a matrix of the wrong backend, stays as printed and fails the compare.
+#[test]
+fn only_a_document_with_the_hosts_backend_is_normalised() {
+    let (host, other) = if cfg!(windows) {
+        ("wsl", "docker")
+    } else {
+        ("docker", "wsl")
+    };
+    let folded = normalize_host_backend(&capabilities_doc(host, host));
+    assert!(folded.contains("<host backend>") && !folded.contains("\"wsl\": {\n"));
+    for wrong in [
+        capabilities_doc(other, other),
+        capabilities_doc(host, other),
+    ] {
+        assert_eq!(normalize_host_backend(&wrong), wrong);
+    }
 }
