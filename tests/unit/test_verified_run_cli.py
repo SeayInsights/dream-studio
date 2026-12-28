@@ -646,3 +646,80 @@ def test_runs_live_under_the_dream_studio_home_the_environment_names(tmp_path, m
     assert cmd.runs_home(args, None) == tmp_path / "named-home" / "verified-runs"
     explicit = parse("list", "--runs-home", str(tmp_path / "chosen"))
     assert cmd.runs_home(explicit, None) == tmp_path / "chosen"
+
+
+def _start_capturing_the_spec(tmp_path, monkeypatch, capsys, *extra: str):
+    import core.verified_runs.session as session
+    from core.verified_runs.isolation import IsolationError
+
+    seen = []
+
+    def stop(_repo, _home, spec, _adapter, **_options):
+        seen.append(spec.probe)
+        raise IsolationError("fixture stopped before provider execution")
+
+    monkeypatch.setattr(session, "run_verified_task", stop)
+    code = cmd.dispatch(
+        parse(
+            "start",
+            "--repo",
+            str(tmp_path),
+            "--request",
+            "make a change",
+            "--check-isolation",
+            "docker",
+            "--no-duplicate-check",
+            "--runs-home",
+            str(tmp_path / "runs"),
+            *extra,
+        )
+    )
+    return code, seen, capsys.readouterr().err
+
+
+def test_start_hands_the_probe_spec_file_to_the_task(tmp_path, monkeypatch, capsys):
+    code, seen, _ = _start_capturing_the_spec(tmp_path, monkeypatch, capsys)
+    assert seen == [None]  # no probe unless asked for
+    plan = tmp_path / "probe.json"
+    plan.write_text(
+        json.dumps(
+            {
+                "start": ["python", "app.py"],
+                "port": 8000,
+                "probes": [
+                    {"id": "home", "path": "/"},
+                    {"id": "a", "path": "/a", "requires_auth": True},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    code, seen, _ = _start_capturing_the_spec(
+        tmp_path, monkeypatch, capsys, "--probe-spec", str(plan)
+    )
+    assert code == 1 and [p.id for p in seen[0].probes] == ["home", "a"] and seen[0].port == 8000
+
+
+@pytest.mark.parametrize(
+    "content, extra, fragment",
+    [
+        (None, [], "not usable"),
+        ("not json", [], "not usable"),
+        ('{"start": [], "port": 80, "probes": []}', [], "start command"),
+        (
+            '{"start": ["x"], "port": 80, "probes": [{"id": "a", "path": "/"}]}',
+            ["--check-isolation", "wsl"],
+            "Docker worker",
+        ),
+    ],
+)
+def test_a_probe_spec_that_cannot_run_is_refused_before_anything_runs(
+    tmp_path, monkeypatch, capsys, content, extra, fragment
+):
+    plan = tmp_path / "probe.json"
+    if content is not None:
+        plan.write_text(content, encoding="utf-8")
+    code, seen, err = _start_capturing_the_spec(
+        tmp_path, monkeypatch, capsys, "--probe-spec", str(plan), *extra
+    )
+    assert code == 2 and seen == [] and fragment in err
