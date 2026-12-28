@@ -46,6 +46,15 @@ This builds the committed state of the checkout (it refuses a dirty tree) into
 `~/.dream-studio/app/<version>-<sha>/venv`. pip fetches the pinned dependencies: the first run needs
 network access or a warm pip cache. `--dry-run` in place of `--execute` prints every write first.
 
+It also installs the Rust `ds-rs` binary into `~/.dream-studio/bin`, which the launcher tries
+before Python (`ds-rs` answers the commands Rust has, today `ds spool ingest`, and hands every
+other command back). It refuses to install without one, naming where it looked. Give it a binary
+with `--ds-rs <path>` (or `DS_RS_BIN`), or let it build `rust/target/release/ds-rs` with
+`--build-ds-rs` (needs `cargo`; builds the checked-out commit). `--no-ds-rs` installs without it on
+purpose: every command then runs in Python, exactly as before. `install.sh` and `install.ps1`
+install with whichever binary is already built or named, and otherwise say so and pass `--no-ds-rs`.
+`DS_FORCE_PYTHON=1` makes a launcher skip `ds-rs` for one call.
+
 ### 3. Put ds on PATH
 
 Add `~/.dream-studio/bin` to PATH, ahead of any older `ds` launcher. `ds.cmd` (Windows) or

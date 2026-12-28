@@ -255,7 +255,7 @@ def _cli(home: Path, *args: str) -> subprocess.CompletedProcess:
 
 def test_cli_dry_run_against_a_scratch_home_writes_nothing(repo, home):
     before = _snapshot(home)
-    proc = _cli(home, "--repo", str(repo), "--dry-run")
+    proc = _cli(home, "--repo", str(repo), "--dry-run", "--no-ds-rs")
     assert proc.returncode == 0, proc.stderr[-2000:]
     result = json.loads(proc.stdout)
     assert result["dry_run"] is True and result["version"] == "9.9.9"
@@ -265,7 +265,7 @@ def test_cli_dry_run_against_a_scratch_home_writes_nothing(repo, home):
 
 def test_cli_refuses_a_dirty_tree(repo, home):
     (repo / "VERSION").write_text("9.9.10\n", encoding="utf-8")
-    proc = _cli(home, "--repo", str(repo), "--dry-run")
+    proc = _cli(home, "--repo", str(repo), "--dry-run", "--no-ds-rs")
     assert proc.returncode == 1
     assert "dirty tree" in json.loads(proc.stdout)["error"]
 
@@ -836,3 +836,180 @@ def test_an_older_delegating_launcher_is_rewritten_and_the_current_one_is_not(
 
     old.write_text(si.delegating_launchers(home)["ds.ps1"], encoding="utf-8", newline="")
     assert si.stale_path_launchers(home) == []
+
+
+# --- ds-rs: located, checked and installed into <home>/bin ------------------------------
+
+
+def _ds_rs_stub(path: Path, *, code: int = 0, out: str = '[["spool", "ingest"]]') -> Path:
+    """A ds-rs that answers `ds --routes` as the real one does (or, with *code*, as a binary
+    built before the `ds` surface existed does)."""
+    import io
+    import sys
+    import zipfile
+
+    main = f"import sys\nprint({out!r})\nsys.exit({code})\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        from pip._vendor import distlib
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("__main__.py", main)
+        stub = Path(distlib.__file__).parent / "t64.exe"
+        path.write_bytes(
+            stub.read_bytes() + b"#!" + sys.executable.encode() + b"\r\n" + buf.getvalue()
+        )
+    else:
+        path.write_text(f"#!{sys.executable}\n{main}", encoding="utf-8")
+        path.chmod(0o755)
+    return path
+
+
+def _ds_rs_name() -> str:
+    return "ds-rs.exe" if os.name == "nt" else "ds-rs"
+
+
+@pytest.fixture
+def no_ds_rs_env(monkeypatch):
+    monkeypatch.delenv("DS_RS_BIN", raising=False)
+
+
+def test_a_missing_ds_rs_is_refused_and_the_message_says_what_to_do(si, repo, no_ds_rs_env):
+    sha = _git(repo, "rev-parse", "HEAD")
+    with pytest.raises(si.SelfInstallError) as caught:
+        si.locate_ds_rs(repo, sha=sha)
+    text = str(caught.value)
+    assert "refusing to install without the Rust `ds-rs` binary" in text
+    assert str(repo / "rust" / "target" / "release" / _ds_rs_name()) in text
+    assert "--build-ds-rs" in text and "--ds-rs" in text and "--no-ds-rs" in text
+
+
+def test_ds_rs_is_found_in_the_order_path_given_then_env_then_release(
+    si, repo, tmp_path, monkeypatch, no_ds_rs_env
+):
+    sha = _git(repo, "rev-parse", "HEAD")
+    release = _ds_rs_stub(repo / "rust" / "target" / "release" / _ds_rs_name())
+    assert si.locate_ds_rs(repo, sha=sha) == release.resolve()
+    from_env = _ds_rs_stub(tmp_path / "env" / _ds_rs_name())
+    monkeypatch.setenv("DS_RS_BIN", str(from_env))
+    assert si.locate_ds_rs(repo, sha=sha) == from_env.resolve()
+    given = _ds_rs_stub(tmp_path / "given" / _ds_rs_name())
+    assert si.locate_ds_rs(repo, sha=sha, explicit=given) == given.resolve()
+    with pytest.raises(si.SelfInstallError, match="nowhere"):
+        si.locate_ds_rs(repo, sha=sha, explicit=tmp_path / "nowhere")
+
+
+def test_a_ds_rs_that_does_not_know_the_ds_surface_is_refused(si, repo, tmp_path):
+    """A binary built before `ds-rs ds` existed exits 2, which every launcher reads as 'run
+    Python': installing it would look like success and route nothing."""
+    old = _ds_rs_stub(tmp_path / _ds_rs_name(), code=2, out="")
+    with pytest.raises(si.SelfInstallError, match="not a ds-rs this install can use"):
+        si.locate_ds_rs(repo, sha=_git(repo, "rev-parse", "HEAD"), explicit=old)
+    garbage = _ds_rs_stub(tmp_path / "g" / _ds_rs_name(), out="not json")
+    with pytest.raises(si.SelfInstallError, match="not a ds-rs this install can use"):
+        si.locate_ds_rs(repo, sha=_git(repo, "rev-parse", "HEAD"), explicit=garbage)
+
+
+def test_building_ds_rs_runs_cargo_in_the_checkout_and_only_for_the_checked_out_commit(
+    si, repo, monkeypatch, no_ds_rs_env
+):
+    head = _git(repo, "rev-parse", "HEAD")
+    with pytest.raises(si.SelfInstallError, match="checkout at"):
+        si.locate_ds_rs(repo, sha="0" * 40, build=True)
+
+    monkeypatch.setattr(si.shutil, "which", lambda name: None)
+    with pytest.raises(si.SelfInstallError, match="needs `cargo`"):
+        si.locate_ds_rs(repo, sha=head, build=True)
+
+    ran = []
+
+    def fake_run(cmd, *, env=None, cwd=None):
+        ran.append((cmd, cwd))
+        _ds_rs_stub(repo / "rust" / "target" / "release" / _ds_rs_name())
+        return ""
+
+    monkeypatch.setattr(si.shutil, "which", lambda name: "cargo")
+    monkeypatch.setattr(si, "_run", fake_run)
+    found = si.locate_ds_rs(repo, sha=head, build=True)
+    assert ran == [(["cargo", "build", "--release", "-p", "ds-cli"], repo / "rust")]
+    assert found.name == _ds_rs_name()
+
+
+def test_install_copies_ds_rs_before_the_launcher_and_reports_its_digest(
+    si, repo, home, fake_build, tmp_path
+):
+    _authority(home)
+    binary = _ds_rs_stub(tmp_path / "src" / _ds_rs_name())
+    plan = si.resolve_plan(home=home, repo=repo, ref="HEAD")
+    plan.ds_rs = binary
+
+    dry = si.self_install(plan, dry_run=True)
+    steps = [w["step"] for w in dry["writes"]]
+    assert steps.index("install-ds-rs") == steps.index("launcher") - 1
+    assert not (home / "bin").exists(), "a dry run writes nothing"
+
+    result = si.self_install(plan, dry_run=False)
+    assert result["ok"], result
+    installed = si.ds_rs_path(home)
+    assert installed.read_bytes() == binary.read_bytes()
+    assert result["ds_rs"] == {
+        "path": str(installed),
+        "source": str(binary),
+        "sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+    }
+    assert sorted(p.name for p in (home / "bin").iterdir()) == sorted(
+        [installed.name, si.launcher_path(home).name]
+    ), "no staged copy is left beside it"
+    assert si.launcher_path(home).read_text(encoding="utf-8").count(str(installed)) == 1
+
+
+def test_a_ds_rs_that_cannot_be_replaced_switches_nothing(
+    si, repo, home, fake_build, tmp_path, monkeypatch
+):
+    """On Windows a running ds-rs.exe cannot be overwritten; the install stops before it
+    switches the app or writes the launcher that calls the binary."""
+    _authority(home)
+    plan = si.resolve_plan(home=home, repo=repo, ref="HEAD")
+    plan.ds_rs = _ds_rs_stub(tmp_path / "src" / _ds_rs_name())
+
+    def busy(src, dst):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(si.os, "replace", busy)
+    result = si.self_install(plan, dry_run=False)
+    assert result["ok"] is False and result["switched"] is False
+    assert "it is in use" in result["error"]
+    assert not (home / "app" / "current").exists()
+    assert not si.launcher_path(home).exists()
+    assert not list((home / "bin").glob("*.new")), "the staged copy is removed"
+
+
+def test_an_install_without_ds_rs_writes_no_binary_and_no_step(si, repo, home, fake_build):
+    _authority(home)
+    plan = si.resolve_plan(home=home, repo=repo, ref="HEAD")
+    assert plan.ds_rs is None
+    assert "install-ds-rs" not in [w["step"] for w in si.self_install(plan, dry_run=True)["writes"]]
+    assert si.self_install(plan, dry_run=False)["ds_rs"] is None
+    assert not si.ds_rs_path(home).exists()
+
+
+def test_the_command_refuses_without_a_ds_rs_unless_told_not_to(repo, home, tmp_path, monkeypatch):
+    monkeypatch.delenv("DS_RS_BIN", raising=False)
+    proc = _cli(home, "--repo", str(repo), "--dry-run")
+    assert proc.returncode == 1
+    assert "refusing to install without the Rust `ds-rs` binary" in json.loads(proc.stdout)["error"]
+    assert _snapshot(home) == {}, "a refusal writes nothing"
+
+    ok = _cli(home, "--repo", str(repo), "--dry-run", "--no-ds-rs")
+    assert ok.returncode == 0, ok.stderr[-1000:]
+    assert "install-ds-rs" not in [w["step"] for w in json.loads(ok.stdout)["writes"]]
+
+    binary = _ds_rs_stub(tmp_path / "bin" / _ds_rs_name())
+    given = _cli(home, "--repo", str(repo), "--dry-run", "--ds-rs", str(binary))
+    assert given.returncode == 0, given.stderr[-1000:]
+    writes = json.loads(given.stdout)["writes"]
+    assert [w for w in writes if w["step"] == "install-ds-rs"][0]["path"].endswith(_ds_rs_name())
+
+    both = _cli(home, "--repo", str(repo), "--dry-run", "--ds-rs", str(binary), "--no-ds-rs")
+    assert both.returncode != 0, "the three options are mutually exclusive"

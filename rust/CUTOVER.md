@@ -10,9 +10,19 @@ This document is step (1): what routes, what does not, and the mechanism.
 `interfaces/cli/ds_route.py` (standard library only) is the one place the decision is made. Every way
 into `ds` calls it before the Python command tree is imported: the console script
 (`pyproject.toml` -> `interfaces.cli.ds_route:main`), `ds_entry.py`, `python interfaces/cli/ds.py`
-(what the checkout `ds.cmd` and `ds.ps1` run) and `python -m interfaces.cli.ds`. No launcher script
-was edited: `core/self_install.py`, `ds.cmd`, `ds.ps1` and `install.sh` are untouched, because the
-launcher-argument fix (PR #1032, `core/self_install.py`) owns them.
+and `python -m interfaces.cli.ds`.
+
+The launcher scripts make the same decision one step earlier, without Python: the launchers
+`ds self-install` writes (`<home>/bin/ds.cmd` and `ds`, the PATH `ds.ps1`, which the other PATH
+launchers delegate to) and the checkout's `ds.cmd` and `ds.ps1` first run `ds-rs ds ARGS` and run
+Python only when it exits 78 or 2, with the same arguments and the same untouched standard input
+(a declining `ds-rs` reads none). Any other exit code is the answer. `DS_FORCE_PYTHON` (the same
+true values) skips the attempt and `DS_RS_BIN` names another binary; the binary is `<home>/bin/ds-rs`
+(`ds.exe` is a Python console script, so a launcher cannot look next to it). A routed command through
+a launcher therefore pays the Rust process only, about 8 ms, and an unrouted one pays one extra short
+process (`ds-rs` parses the line, finds it is not on its list, exits 78). The Python router below
+stays for the entries that are not a launcher (`python -m interfaces.cli.ds`, the console script
+run directly).
 
 A command goes to Rust only when all of these hold:
 
@@ -135,9 +145,14 @@ counterpart for part of the group, and the other 31 have nothing.
 
 For `spool/ingestor.py` (the only routed component):
 
-1. The launcher scripts must run `ds-rs ds` before Python, so the route no longer needs a Python
-   start-up, and `ds-rs` must be installed next to them (`ds self-install` copies it into
-   `<home>/bin`; it does not yet). Both are edits to files #1032 owns.
+1. DONE. The launcher scripts run `ds-rs ds` before Python (see "Mechanism"), and `ds self-install`
+   installs `ds-rs` into `<home>/bin` (`--ds-rs <binary>`, else `DS_RS_BIN`, else
+   `rust/target/release/ds-rs`; `--build-ds-rs` runs `cargo build --release -p ds-cli` first; it
+   refuses with the places it looked when there is none, and `--no-ds-rs` opts out). The binary must
+   pass `ds-rs ds --routes` (a build older than the `ds` surface is refused, since every launcher
+   would read its exit 2 as "run Python"). It is copied before `app/current` moves and before the
+   launcher is written, staged beside the destination and swapped in whole; a running `ds-rs.exe`
+   on Windows makes the install stop with nothing switched.
 2. DONE for the spool, event and authority components. `ds-spool`, `ds-events` and `ds-authority`
    parity tests compare against frozen golden fixtures under each crate's `tests/golden/`, recorded
    once from the Python reference by `rust/tools/regen-golden.sh` (mechanism: the `ds-golden` crate;
