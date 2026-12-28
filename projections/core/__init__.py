@@ -1,17 +1,3 @@
-"""Projections core analytics modules."""
+"""Projections core: the session-end analyzers and the execution_events projection."""
 
-# Core modules are imported individually as needed
-# This prevents circular imports and keeps the namespace clean
-
-__all__ = [
-    "analyzers",
-    "collectors",
-    "insights",
-    "alerts",
-    "email",
-    "notifications",
-    "reports",
-    "scheduler",
-    "sla",
-    "streaming",
-]
+__all__ = ["analyzers"]
