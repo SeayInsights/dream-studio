@@ -54,6 +54,7 @@ pub fn token(home: Option<&str>, env: &Env) -> Option<Outcome> {
     ]);
     Some(Outcome {
         stdout: print_json(&out),
+        stderr: String::new(),
         code: 0,
     })
 }
@@ -87,6 +88,7 @@ pub fn client_list(home: Option<&str>, env: &Env) -> Option<Outcome> {
     ]);
     Some(Outcome {
         stdout: print_json(&out),
+        stderr: String::new(),
         code: 0,
     })
 }
