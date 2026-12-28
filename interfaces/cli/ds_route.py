@@ -49,6 +49,15 @@ QUERY_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]
     ("work-order", "tasks"): (1, (), ("--verbose", "-v")),
     ("work-order", "show"): (1, (), ()),
     ("task", "list"): (1, (), ("--verbose", "-v")),
+    ("project", "list"): (0, ("--status",), ("--include-deleted",)),
+    ("project", "status"): (1, (), ()),
+    ("project", "next"): (1, (), ()),
+    ("milestone", "list"): (1, (), ()),
+    ("client", "list"): (0, (), ("--include-archived",)),
+    ("client", "show"): (1, (), ()),
+    ("profile", "list"): (0, (), ()),
+    ("profile", "show"): (0, (), ()),
+    ("design-brief", "show"): (1, (), ()),
 }
 
 #: Local reads that take no flag and no operand: the words are the whole line (`--home` aside).
