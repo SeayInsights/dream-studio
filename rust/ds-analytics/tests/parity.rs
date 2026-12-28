@@ -31,13 +31,13 @@ const DUMPS: &[(&str, &str)] = &[
 ];
 
 const PY_RUN: &str = r#"
-import duckdb, json, sqlite3, sys
+import json, sqlite3, sys
 from pathlib import Path
-from core.analytics.duckdb_store import derive_events_fact, ensure_analytics_schema
+from core.analytics.duckdb_store import connect_analytics, derive_events_fact, ensure_analytics_schema
 plan = json.load(open(sys.argv[1], encoding='utf-8'))
 studio = sys.argv[2]
 dumps = json.loads(sys.argv[3])
-conn = duckdb.connect(str(Path(studio).parent / "aggregate_metrics.db"))
+conn = connect_analytics(Path(studio).parent / "aggregate_metrics.db", read_only=False)
 ensure_analytics_schema(conn)
 
 def dump():

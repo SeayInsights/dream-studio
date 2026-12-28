@@ -8,7 +8,8 @@ takes to import. This module imports nothing from Dream Studio.
 
 A command goes to Rust only when ALL of these hold:
 
-1. its words (the arguments with `--home` removed) are exactly one entry of `ROUTED`;
+1. its words (the arguments with `--home` removed) are exactly one entry of `ROUTED`
+   (a `<name>` entry matching any one word in its place);
 2. nothing else is on the line: argparse accepts abbreviations, `--flag=value` and any
    order, and a routed command is one whose every accepted spelling Rust answers
    identically, so the only flag the router lets through is `--home` -- except for the
@@ -26,6 +27,13 @@ A command goes to Rust only when ALL of these hold:
    spool ingest: no home to resolve, or an authority the creation guard would judge), and
    exit 2 from a binary too old to know the `ds` subcommand. Both fall back to Python.
 
+A second kind of route carries its own arguments (`ROUTED_WITH_ARGUMENTS`: `work-order start ID
+--in-sequence`, `work-order create PROJECT --title ...`). The router does not read those arguments:
+it checks the two words and that no pack catalog is importable, hands Rust its own code root in
+`DS_ROUTER_CODE_ROOT` (the one fact about Python's installation Rust cannot see), and `ds-rs ds`
+decides, declining with exit 78 before it reads or writes anything for every spelling and every
+situation it does not answer exactly (`rust/ds-cli/src/compat_work_order.rs` lists them).
+
 Anything else is Python exactly as before. `ds --which-impl <command...>` prints which
 implementation a command resolves to, and why, without running it.
 
@@ -37,6 +45,7 @@ implementations on an isolated home and compares stdout and exit code.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -96,6 +105,17 @@ QUERY_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]
     ("design-brief", "show"): (1, (), ()),
 }
 
+#: Local reads that take no flag and no operand: the words are the whole line (`--home` aside).
+LOCAL_READS: frozenset[tuple[str, ...]] = frozenset(
+    {
+        ("pulse",),
+        ("grader", "profiles"),
+        ("eval", "baseline"),
+        ("mcp", "token"),
+        ("mcp", "client", "list"),
+        ("verified-run", "capabilities"),
+    }
+)
 
 #: The `ds work-order` commands that change the authority and print a document with no id or
 #: timestamp in it, and `artifact` (a stored text) (`rust/ds-cli/src/compat_wo.rs`): command words -> (operand count, options
@@ -123,9 +143,37 @@ COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...
 }
 
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
+#: A word spelled `<name>` stands for any one word of the line (a projection's name); the others
+#: must match exactly. `ds-rs ds --routes` spells the same list the same way.
 ROUTED: frozenset[tuple[str, ...]] = frozenset(
-    {("spool", "ingest"), *QUERY_SHAPES, *COMMAND_SHAPES, *DOOR_COMMANDS}
+    {
+        ("spool", "ingest"),
+        ("projection", "list"),
+        ("projection", "status", "<name>"),
+        *QUERY_SHAPES,
+        *COMMAND_SHAPES,
+        # Local reads that need neither a flag nor a positional (only `--home` is carried).
+        *LOCAL_READS,
+        *DOOR_COMMANDS,
+    }
 )
+
+#: The commands (their first two words) that `ds-rs ds` answers with their own arguments; the
+#: list `ds-rs ds --verb-routes` prints. Rust, not this module, reads the arguments.
+ROUTED_WITH_ARGUMENTS: frozenset[tuple[str, ...]] = frozenset(
+    {
+        ("work-order", "start"),
+        ("work-order", "task-start"),
+        ("work-order", "task-done"),
+        ("work-order", "create"),
+        ("work-order", "add-task"),
+    }
+)
+
+#: Set for the child of an argument route: where this interpreter's `core` package is (the code
+#: root Python resolves packs, migrations and the default source root from).
+CODE_ROOT_ENV = "DS_ROUTER_CODE_ROOT"
+CODE_ROOT = Path(__file__).resolve().parents[2]
 
 #: What `ds-rs ds` exits with, printing nothing, when it does not answer an invocation.
 NOT_ROUTED = 78
@@ -163,6 +211,42 @@ def _words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
         else:
             words.append(arg)
     return home, tuple(words)
+
+
+def _argument_route(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
+    """(`--home` value, the command's first two words) for a `ROUTED_WITH_ARGUMENTS` command.
+
+    `--home` is read only where argparse reads it, before the command. Everything after the two
+    words is left for `ds-rs ds` to judge.
+    """
+    rest = list(argv)
+    home: str | None = None
+    if rest and rest[0] == "--home" and len(rest) > 1:
+        home, rest = rest[1], rest[2:]
+    elif rest and rest[0].startswith("--home="):
+        home, rest = rest[0].split("=", 1)[1], rest[1:]
+    if len(rest) >= 2 and (rest[0], rest[1]) in ROUTED_WITH_ARGUMENTS:
+        return home, (rest[0], rest[1])
+    return None
+
+
+def pack_catalog_reason() -> str | None:
+    """Why a pack catalog may be in play (so Rust cannot know the work-order types), or None.
+
+    Python reads work-order types from a catalog's `packs.yaml`: the one `DREAM_STUDIO_CATALOG_ROOT`
+    names, the `dream_catalog` package's, or one in the code root. Any of them can add types or
+    fail to load, and every `work-order` command then answers for it.
+    """
+    if os.environ.get("DREAM_STUDIO_CATALOG_ROOT"):
+        return "DREAM_STUDIO_CATALOG_ROOT is set"
+    if (CODE_ROOT / "packs.yaml").exists():
+        return f"{CODE_ROOT / 'packs.yaml'} exists"
+    try:
+        if importlib.util.find_spec("dream_catalog") is not None:
+            return "the dream_catalog package is importable"
+    except (ImportError, ValueError):
+        return "the dream_catalog package could not be looked up"
+    return None
 
 
 def _shapes() -> dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]]:
@@ -214,6 +298,18 @@ def _query_words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
     return None
 
 
+def is_routed(words: tuple[str, ...]) -> bool:
+    """Is this line's words one entry of `ROUTED` (a `<placeholder>` entry matching any one word)?"""
+    return any(
+        len(entry) == len(words)
+        and all(
+            (want.startswith("<") and want.endswith(">")) or want == word
+            for want, word in zip(entry, words)
+        )
+        for entry in ROUTED
+    )
+
+
 def _door_line(argv: list[str]) -> tuple[str, tuple[str, ...]] | None:
     """(`--home` value, (group, command)) for a line that starts with `--home DIR` and names a
     door command, whatever flags follow; None for any other line. The flags are Rust's to read."""
@@ -257,16 +353,38 @@ def find_binary(home: str | None) -> tuple[Path | None, str]:
 
 def resolve(argv: list[str]) -> dict[str, object]:
     """What `ds <argv>` would run, and why. Starts nothing."""
+    with_arguments = _argument_route(argv)
     query = _query_words(argv)
-    parsed = query or _words(argv)
-    if query is None and (parsed is None or parsed[1] not in ROUTED):
+    parsed = with_arguments or query or _words(argv)
+    if query is None and with_arguments is None and (parsed is None or not is_routed(parsed[1])):
         # `--home DIR client show X`: X is an argument, not a word of the command.
         parsed = _door_line(argv) or parsed
     command = " ".join(parsed[1]) if parsed else None
     report: dict[str, object] = {"command": command, "implementation": "python", "binary": None}
+    if with_arguments is not None:
+        catalog = pack_catalog_reason()
+        if _forced():
+            report["reason"] = f"{FORCE_ENV} is set"
+        elif catalog:
+            report["reason"] = f"a pack catalog may declare work-order types: {catalog}"
+        else:
+            binary, why = find_binary(parsed[0])
+            if binary is None:
+                report["reason"] = why
+            else:
+                report.update(
+                    implementation="rust",
+                    binary=str(binary),
+                    reason=(
+                        f"routed command with its own arguments; binary: {why}. ds-rs reads the "
+                        "arguments and may still decline at run time (exit 78) for any spelling or "
+                        "situation it does not answer exactly; Python then runs it"
+                    ),
+                )
+        return report
     if parsed is None:
         report["reason"] = "the line has a flag the router does not carry to Rust (only --home is)"
-    elif parsed[1] not in ROUTED or (query is None and parsed[1] in _shapes()):
+    elif not is_routed(parsed[1]) or (query is None and parsed[1] in _shapes()):
         # A shaped command is routed only in a spelling `_query_words` took: `_words` drops
         # `--home` wherever it stands, which for one of these is a line Python rejects (exit 2).
         report["reason"] = "not on the routed list (ROUTED in interfaces/cli/ds_route.py)"
@@ -299,8 +417,11 @@ def route(argv: list[str]) -> int | None:
     report = resolve(argv)
     if report["implementation"] != "rust":
         return None
+    child_env = None
+    if _argument_route(argv) is not None:
+        child_env = {**os.environ, CODE_ROOT_ENV: str(CODE_ROOT)}
     try:
-        done = subprocess.run([str(report["binary"]), "ds", *argv], check=False)
+        done = subprocess.run([str(report["binary"]), "ds", *argv], check=False, env=child_env)
     except OSError:
         return None  # not executable here (wrong platform, no permission): Python answers
     if done.returncode in FALLBACK_CODES:
