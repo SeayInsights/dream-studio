@@ -1,11 +1,71 @@
 name: Rust
 
+# What runs where (cost and time: a three-OS run was 25-40 minutes per push):
+#   pull request  ubuntu only, no release build. Fast signal. The Windows check is the
+#                 local pre-push gate (rust/tools/local_gate.py), run on a Windows machine.
+#   push to main  the full three-OS matrix plus the release build and smoke tests, after the
+#                 merge, so a macOS or Windows-only break is caught on main and fixed forward.
+#   dispatch      the full matrix, on demand (Actions tab, or `gh workflow run rust.yml`).
 on:
+  push:
+    branches: [main]
+    paths:
+      - "rust/**"
+      - "core/event_store/migrations/**"
+      - "config/event_type_registry*.py"
+      - "spool/ingestor.py"
+      - "core/event_store/event_store.py"
+      - "core/correlation/**"
+      - "core/validation/**"
+      - "spool/**"
+      - "docs/canonical/event_taxonomy_v1.json"
+      - "docs/canonical/canonical_event_v1_schema.json"
+      - "core/projections/work_order_projection.py"
+      - "core/projections/milestone_projection.py"
+      - "core/projections/framework*.py"
+      - "core/analytics/duckdb_store.py"
+      - "core/analytics/aggregate_metrics.py"
+      - "core/findings/current_status.py"
+      - "core/pricing/claude_models.py"
+      - "core/projections/task_projection.py"
+      - "core/projections/project_projection.py"
+      - "core/projections/client_projection.py"
+      - "core/projections/design_brief_projection.py"
+      - "projections/core/execution_events_projection.py"
+      - "core/projects/attribution.py"
+      - "core/work_orders/task_status.py"
+      - "core/work_orders/models.py"
+      - "core/work_orders/verify_executor.py"
+      - "core/work_orders/close_gates.py"
+      - "core/work_orders/mutations.py"
+      - "core/work_orders/start_*.py"
+      - "core/work_orders/delivery_boundary.py"
+      - "core/work_orders/range_attribution.py"
+      - "core/work_orders/project_roots.py"
+      - "interfaces/cli/commands/work_order_lifecycle.py"
+      - "interfaces/cli/commands/work_order_tasks.py"
+      - "canonical/events/envelope.py"
+      - "core/verified_runs/pyfunctions.py"
+      - "core/verified_runs/native.py"
+      - "core/verified_runs/duplicates.py"
+      - "core/verified_runs/proc.py"
+      - "tests/install_checks/test_native_ds_rs.py"
+      - "tests/install_checks/test_native_contain.py"
+      - "tests/install_checks/test_ds_rust_routing.py"
+      - "tests/install_checks/test_ds_rs_launchers.py"
+      - "tests/unit/test_launcher_ds_rs_first.py"
+      - "core/self_install.py"
+      - "ds.cmd"
+      - "ds.ps1"
+      - "interfaces/cli/ds_route.py"
+      - ".github/workflows/rust.yml"
+      - "!rust/**/*.md"
   pull_request:
     branches: [main]
     paths:
       - "rust/**"
       - "core/event_store/migrations/**"
+      - "core/config/sqlite_bootstrap.py"
       - "config/event_type_registry*.py"
       - "spool/ingestor.py"
       - "core/event_store/event_store.py"
@@ -57,10 +117,16 @@ on:
       - "ds.ps1"
       - "interfaces/cli/ds_route.py"
       - ".github/workflows/rust.yml"
+      - "!rust/**/*.md"
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# A new push to a pull request replaces its run still in flight. Runs on main are never cancelled.
+concurrency:
+  group: rust-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -73,7 +139,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
     defaults:
       run:
         working-directory: rust
@@ -96,6 +162,11 @@ jobs:
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
 
+      # Without a cache every run compiled the whole workspace and DuckDB from nothing.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+
       - name: Format
         run: cargo fmt --check
 
@@ -114,13 +185,13 @@ jobs:
         env:
           DS_PYTHON: python
 
-      # The ds-events, ds-spool, ds-authority, ds-doors, ds-queries and ds-checks (main_ci) parity tests compare against golden fixtures
+      # The ds-events, ds-spool, ds-authority, ds-doors, ds-queries, ds-store, ds-projections, ds-analytics and ds-checks (main_ci) parity tests compare against golden fixtures
       # recorded from the Python reference. Replay (the step above) proves the port still matches
       # the fixtures; this proves the fixtures still match the live reference.
       - name: Golden fixtures match the Python reference
         shell: bash
         run: |
-          DS_GOLDEN=check cargo test -p ds-events -p ds-spool -p ds-authority -p ds-doors -p ds-queries --tests -- --test-threads=4
+          DS_GOLDEN=check cargo test -p ds-events -p ds-spool -p ds-authority -p ds-doors -p ds-queries -p ds-store -p ds-projections -p ds-analytics --tests -- --test-threads=4
           DS_GOLDEN=check cargo test -p ds-checks --test main_ci_parity
         env:
           DS_PYTHON: python
@@ -129,9 +200,11 @@ jobs:
       # and the verified-run style flow (migrate, spool, ingest, project, query, gates, run-checks,
       # all with no Python on PATH) run against it as well as against the debug build above.
       - name: Release build
+        if: github.event_name != 'pull_request'
         run: cargo build --release -p ds-cli
 
       - name: Smoke test the release binary
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           bin="$PWD/target/release/ds-rs"
@@ -140,11 +213,15 @@ jobs:
 
       # The Python harness calls the same binary for JavaScript, TypeScript and Rust change analysis,
       # and the `ds` router hands it the commands on interfaces/cli/ds_route.py's list.
-      - name: Python harness against the release binary
+      # On a pull request there is no release build, so the harness (the routing parity tests among
+      # them) runs against the debug binary `cargo test` already built.
+      - name: Python harness against the ds-rs binary
         shell: bash
         working-directory: .
         run: |
-          bin="$PWD/rust/target/release/ds-rs"
+          profile=release
+          if [ "${{ github.event_name }}" = "pull_request" ]; then profile=debug; fi
+          bin="$PWD/rust/target/$profile/ds-rs"
           if [ ! -f "$bin" ]; then bin="$bin.exe"; fi
           # Git Bash on Windows says /d/a/...; Python wants D:\a\...
           if command -v cygpath >/dev/null; then bin="$(cygpath -w "$bin")"; fi

@@ -11,7 +11,9 @@ A command goes to Rust only when ALL of these hold:
 1. its words (the arguments with `--home` removed) are exactly one entry of `ROUTED`;
 2. nothing else is on the line: argparse accepts abbreviations, `--flag=value` and any
    order, and a routed command is one whose every accepted spelling Rust answers
-   identically, so the only flag the router lets through is `--home`;
+   identically, so the only flag the router lets through is `--home` -- except for the
+   commands in `COMMAND_SHAPES`, which carry operands and the options listed there, in the
+   exact spellings `ds-rs` accepts;
 3. `DS_FORCE_PYTHON` is not set to a true value;
 4. a `ds-rs` binary exists: `DS_RS_BIN`, else one in `<home>/bin`, next to the launcher
    or console script, or next to the interpreter (a venv's `Scripts`/`bin`);
@@ -57,8 +59,29 @@ QUERY_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]
     ("task", "list"): (1, (), ("--verbose", "-v")),
 }
 
+
+#: The `ds work-order` commands that change the authority and print a document with no id or
+#: timestamp in it (`rust/ds-cli/src/compat_wo.rs`): command words -> (operand count, options
+#: that take a value, options that take none). A line goes to Rust only in exactly these
+#: spellings: `--home` first, the words, then the operands and options in full (`--flag value`
+#: or `--flag=value`, none repeated, no value or operand beginning with `-`). `ds-rs` checks
+#: the same shapes (`rust/ds-cli/src/wo_args.rs`), the required options and the integer operand
+#: of `set-order`, and declines the rest.
+COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]] = {
+    ("work-order", "block"): (1, ("--reason",), ()),
+    ("work-order", "unblock"): (1, (), ()),
+    ("work-order", "review"): (1, ("--note",), ()),
+    ("work-order", "pushed"): (1, ("--note",), ()),
+    ("work-order", "ci-failed"): (1, ("--note",), ()),
+    ("work-order", "set-order"): (2, (), ()),
+    ("work-order", "add-dep"): (2, (), ()),
+    ("work-order", "remove-dep"): (2, (), ()),
+}
+
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
-ROUTED: frozenset[tuple[str, ...]] = frozenset({("spool", "ingest"), *QUERY_SHAPES})
+ROUTED: frozenset[tuple[str, ...]] = frozenset(
+    {("spool", "ingest"), *QUERY_SHAPES, *COMMAND_SHAPES}
+)
 
 #: The commands (their first two words) that `ds-rs ds` answers with their own arguments; the
 #: list `ds-rs ds --verb-routes` prints. Rust, not this module, reads the arguments.
@@ -151,8 +174,13 @@ def pack_catalog_reason() -> str | None:
     return None
 
 
+def _shapes() -> dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]]:
+    """Every shaped command: the read-only queries and the commands that change the authority."""
+    return {**QUERY_SHAPES, **COMMAND_SHAPES}
+
+
 def _query_words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
-    """(`--home` value, command words) when `argv` is exactly one QUERY_SHAPES line, else None."""
+    """(`--home` value, command words) when `argv` is exactly one QUERY_SHAPES or COMMAND_SHAPES line, else None."""
     home: str | None = None
     i = 0
     while i < len(argv):
@@ -170,7 +198,7 @@ def _query_words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
         else:
             break
     rest = argv[i:]
-    for path, (operands, with_value, without_value) in QUERY_SHAPES.items():
+    for path, (operands, with_value, without_value) in _shapes().items():
         if tuple(rest[: len(path)]) != path:
             continue
         seen: set[str] = set()
@@ -252,9 +280,9 @@ def resolve(argv: list[str]) -> dict[str, object]:
         return report
     if parsed is None:
         report["reason"] = "the line has a flag the router does not carry to Rust (only --home is)"
-    elif parsed[1] not in ROUTED or (query is None and parsed[1] in QUERY_SHAPES):
-        # A query is routed only in a spelling `_query_words` took: `_words` drops `--home`
-        # wherever it stands, which for a query is a line Python rejects (exit 2).
+    elif parsed[1] not in ROUTED or (query is None and parsed[1] in _shapes()):
+        # A shaped command is routed only in a spelling `_query_words` took: `_words` drops
+        # `--home` wherever it stands, which for one of these is a line Python rejects (exit 2).
         report["reason"] = "not on the routed list (ROUTED in interfaces/cli/ds_route.py)"
     elif _forced():
         report["reason"] = f"{FORCE_ENV} is set"

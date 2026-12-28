@@ -375,6 +375,47 @@ def _run_door(step):
                     why=step.get("why"),
                     scaffold_test=None,
                 )
+            elif name in ("block", "unblock", "delete"):
+                from interfaces.cli.commands import work_order_lifecycle as lifecycle
+
+                kwargs = dict(
+                    work_order_id=step["wo"], source_root=SOURCE_ROOT, dream_studio_home=HOME
+                )
+                if name == "unblock":
+                    code = lifecycle._work_order_unblock(**kwargs)
+                else:
+                    kwargs["reason"] = step.get("reason", "")
+                    code = getattr(lifecycle, f"_work_order_{name}")(**kwargs)
+            elif name in ("review", "pushed", "ci-failed"):
+                # The dispatch of `ds work-order review|pushed|ci-failed`, inline in Python.
+                from core.work_orders.mutations import advance_work_order
+
+                advanced = advance_work_order(
+                    work_order_id=step["wo"],
+                    to={"review": "in_review", "pushed": "pushed", "ci-failed": "ci_issues"}[name],
+                    note=step.get("note"),
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                )
+                print(json.dumps(advanced, indent=2))
+                code = 0 if advanced.get("ok") else 1
+            elif name in ("set-order", "add-dep", "remove-dep"):
+                from interfaces.cli.commands import work_order_tasks as ordering
+
+                if name == "set-order":
+                    code = ordering._work_order_set_order(
+                        work_order_id=step["wo"],
+                        sequence_order=step["order"],
+                        source_root=SOURCE_ROOT,
+                        dream_studio_home=HOME,
+                    )
+                else:
+                    code = getattr(ordering, "_work_order_" + name.replace("-", "_"))(
+                        work_order_id=step["wo"],
+                        depends_on_id=step["dep"],
+                        source_root=SOURCE_ROOT,
+                        dream_studio_home=HOME,
+                    )
             elif name == "close":
                 from interfaces.cli.commands.work_order_lifecycle import _work_order_close
 

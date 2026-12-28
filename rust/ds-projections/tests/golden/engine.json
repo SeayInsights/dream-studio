@@ -1,0 +1,960 @@
+{
+  "reference": "python",
+  "inputs_digest": "83ad265a5f10db8b",
+  "output": {
+    "results": [
+      null,
+      [
+        {
+          "name": "work_order_projection",
+          "events": 1,
+          "rows": 1,
+          "errors": []
+        },
+        {
+          "name": "task_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": [
+            "e08: FOREIGN KEY constraint failed"
+          ]
+        },
+        {
+          "name": "milestone_projection",
+          "events": 2,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "project_projection",
+          "events": 4,
+          "rows": 4,
+          "errors": [
+            "e03: FOREIGN KEY constraint failed",
+            "e04: FOREIGN KEY constraint failed",
+            "e18: FOREIGN KEY constraint failed",
+            "e19: FOREIGN KEY constraint failed"
+          ]
+        },
+        {
+          "name": "client_projection",
+          "events": 2,
+          "rows": 2,
+          "errors": []
+        },
+        {
+          "name": "design_brief_projection",
+          "events": 2,
+          "rows": 2,
+          "errors": []
+        }
+      ],
+      null,
+      [
+        {
+          "name": "work_order_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "task_projection",
+          "events": 1,
+          "rows": 1,
+          "errors": []
+        },
+        {
+          "name": "milestone_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "project_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": [
+            "e19: FOREIGN KEY constraint failed"
+          ]
+        },
+        {
+          "name": "client_projection",
+          "events": 1,
+          "rows": 1,
+          "errors": []
+        },
+        {
+          "name": "design_brief_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        }
+      ],
+      [
+        {
+          "name": "work_order_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "task_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "milestone_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "project_projection",
+          "events": 4,
+          "rows": 3,
+          "errors": [
+            "e18: FOREIGN KEY constraint failed",
+            "e19: FOREIGN KEY constraint failed"
+          ]
+        },
+        {
+          "name": "client_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "design_brief_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        }
+      ],
+      [
+        {
+          "name": "milestone_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        }
+      ],
+      [
+        {
+          "name": "work_order_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "task_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "milestone_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "project_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": [
+            "e19: FOREIGN KEY constraint failed"
+          ]
+        },
+        {
+          "name": "client_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "design_brief_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        }
+      ],
+      [
+        {
+          "name": "work_order_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "task_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "milestone_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "project_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": [
+            "e19: FOREIGN KEY constraint failed"
+          ]
+        },
+        {
+          "name": "client_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "design_brief_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        }
+      ],
+      null,
+      [
+        {
+          "name": "work_order_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "task_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "milestone_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "project_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": [
+            "e19: FOREIGN KEY constraint failed"
+          ]
+        },
+        {
+          "name": "client_projection",
+          "events": 2,
+          "rows": 2,
+          "errors": []
+        },
+        {
+          "name": "design_brief_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        }
+      ],
+      null,
+      [
+        {
+          "name": "work_order_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "task_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "milestone_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "project_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": [
+            "e19: FOREIGN KEY constraint failed"
+          ]
+        },
+        {
+          "name": "client_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "design_brief_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        }
+      ],
+      [
+        {
+          "name": "project_projection",
+          "events": 7,
+          "rows": 7,
+          "errors": [
+            "e19: FOREIGN KEY constraint failed"
+          ]
+        }
+      ],
+      [
+        {
+          "name": "work_order_projection",
+          "events": 1,
+          "rows": 1,
+          "errors": []
+        },
+        {
+          "name": "task_projection",
+          "events": 1,
+          "rows": 1,
+          "errors": []
+        },
+        {
+          "name": "milestone_projection",
+          "events": 2,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "project_projection",
+          "events": 7,
+          "rows": 7,
+          "errors": [
+            "e19: FOREIGN KEY constraint failed"
+          ]
+        },
+        {
+          "name": "client_projection",
+          "events": 2,
+          "rows": 2,
+          "errors": []
+        },
+        {
+          "name": "design_brief_projection",
+          "events": 2,
+          "rows": 2,
+          "errors": []
+        }
+      ],
+      [
+        {
+          "name": "work_order_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "task_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "milestone_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "project_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": [
+            "e19: FOREIGN KEY constraint failed"
+          ]
+        },
+        {
+          "name": "client_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        },
+        {
+          "name": "design_brief_projection",
+          "events": 0,
+          "rows": 0,
+          "errors": []
+        }
+      ]
+    ],
+    "snapshots": [
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=null|last_processed_ai_event_id=null|last_run_at=null|events_processed_total=int:0|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=null|last_processed_ai_event_id=null|last_run_at=null|events_processed_total=int:0|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=null|last_processed_ai_event_id=null|last_run_at=null|events_processed_total=int:0|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=null|last_processed_ai_event_id=null|last_run_at=null|events_processed_total=int:0|events_failed_total=int:0",
+          "projection_name=text:task_projection|last_processed_business_event_id=null|last_processed_ai_event_id=null|last_run_at=null|events_processed_total=int:0|events_failed_total=int:0",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=null|last_processed_ai_event_id=null|last_run_at=null|events_processed_total=int:0|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [],
+        "projection_dead_letter": [],
+        "business_clients": [
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [],
+        "business_milestones": [],
+        "business_work_orders": [],
+        "work_order_dependencies": [],
+        "business_tasks": [],
+        "business_design_briefs": []
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e13|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:4|events_failed_total=int:4",
+          "projection_name=text:task_projection|last_processed_business_event_id=null|last_processed_ai_event_id=null|last_run_at=null|events_processed_total=int:0|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [
+          "id=int:1|event_id=text:e08|event_source=text:business|projection_name=text:task_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:2|event_id=text:e03|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:3|event_id=text:e04|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:4|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:5|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1"
+        ],
+        "projection_dead_letter": [],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2026-03-01T10:00:05Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e05|last_event_id=text:e05|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e13|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:4|events_failed_total=int:4",
+          "projection_name=text:task_projection|last_processed_business_event_id=null|last_processed_ai_event_id=null|last_run_at=null|events_processed_total=int:0|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [
+          "id=int:1|event_id=text:e08|event_source=text:business|projection_name=text:task_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:2|event_id=text:e03|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:3|event_id=text:e04|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:4|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:5|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1"
+        ],
+        "projection_dead_letter": [],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2026-03-01T10:00:05Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e05|last_event_id=text:e05|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e16|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00.500000+00:00|events_processed_total=int:3|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:4|events_failed_total=int:5",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00.500000+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [
+          "id=int:1|event_id=text:e08|event_source=text:business|projection_name=text:task_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:2|event_id=text:e03|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:3|event_id=text:e04|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:4|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:5|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:01+00:00|retry_count=int:1",
+          "id=int:6|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:02.500000+00:00|retry_count=int:2"
+        ],
+        "projection_dead_letter": [],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-late|name=text:Late|description=text:|status=text:active|created_at=text:2026-03-01T10:00:16Z|updated_at=text:2030-01-01T00:00:00.500000+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2026-03-01T10:00:05Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e05|last_event_id=text:e05|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:00:00.500000+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e16|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00.500000+00:00|events_processed_total=int:3|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:8|events_failed_total=int:7",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [
+          "id=int:4|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:05+00:00|retry_count=int:2",
+          "id=int:5|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:05+00:00|retry_count=int:2",
+          "id=int:6|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:02.500000+00:00|retry_count=int:2",
+          "id=int:7|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:05+00:00|retry_count=int:3",
+          "id=int:8|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:05+00:00|retry_count=int:3"
+        ],
+        "projection_dead_letter": [],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-late|name=text:Late|description=text:|status=text:active|created_at=text:2026-03-01T10:00:16Z|updated_at=text:2030-01-01T00:00:00.500000+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-1",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2026-03-01T10:00:05Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e05|last_event_id=text:e04|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-late",
+          "project_id=text:p-3|name=text:Skipped|description=text:|status=text:active|created_at=text:2026-03-01T10:00:14Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e17|last_event_id=text:e17|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:00:00.500000+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e16|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00.500000+00:00|events_processed_total=int:3|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:8|events_failed_total=int:7",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [
+          "id=int:4|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:05+00:00|retry_count=int:2",
+          "id=int:5|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:05+00:00|retry_count=int:2",
+          "id=int:6|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:02.500000+00:00|retry_count=int:2",
+          "id=int:7|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:05+00:00|retry_count=int:3",
+          "id=int:8|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:05+00:00|retry_count=int:3"
+        ],
+        "projection_dead_letter": [],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-late|name=text:Late|description=text:|status=text:active|created_at=text:2026-03-01T10:00:16Z|updated_at=text:2030-01-01T00:00:00.500000+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-1",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2026-03-01T10:00:05Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e05|last_event_id=text:e04|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-late",
+          "project_id=text:p-3|name=text:Skipped|description=text:|status=text:active|created_at=text:2026-03-01T10:00:14Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e17|last_event_id=text:e17|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:00:00.500000+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e16|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00.500000+00:00|events_processed_total=int:3|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:8|events_failed_total=int:8",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [
+          "id=int:4|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:13.250000+00:00|retry_count=int:3"
+        ],
+        "projection_dead_letter": [
+          "id=int:1|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:active",
+          "id=int:2|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:active"
+        ],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-late|name=text:Late|description=text:|status=text:active|created_at=text:2026-03-01T10:00:16Z|updated_at=text:2030-01-01T00:00:00.500000+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-1",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2026-03-01T10:00:05Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e05|last_event_id=text:e04|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-late",
+          "project_id=text:p-3|name=text:Skipped|description=text:|status=text:active|created_at=text:2026-03-01T10:00:14Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e17|last_event_id=text:e17|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:00:00.500000+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e16|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00.500000+00:00|events_processed_total=int:3|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:8|events_failed_total=int:9",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [
+          "id=int:4|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:13.250000+00:00|retry_count=int:3",
+          "id=int:9|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:14+00:00|retry_count=int:1"
+        ],
+        "projection_dead_letter": [
+          "id=int:1|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:active",
+          "id=int:2|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:active"
+        ],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-late|name=text:Late|description=text:|status=text:active|created_at=text:2026-03-01T10:00:16Z|updated_at=text:2030-01-01T00:00:00.500000+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-1",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2026-03-01T10:00:05Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e05|last_event_id=text:e04|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-late",
+          "project_id=text:p-3|name=text:Skipped|description=text:|status=text:active|created_at=text:2026-03-01T10:00:14Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e17|last_event_id=text:e17|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:00:00.500000+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e16|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00.500000+00:00|events_processed_total=int:3|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:8|events_failed_total=int:9",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [
+          "id=int:4|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:13.250000+00:00|retry_count=int:3",
+          "id=int:9|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:14+00:00|retry_count=int:1"
+        ],
+        "projection_dead_letter": [
+          "id=int:1|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:active",
+          "id=int:2|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:active"
+        ],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-late|name=text:Late|description=text:|status=text:active|created_at=text:2026-03-01T10:00:16Z|updated_at=text:2030-01-01T00:00:00.500000+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-1",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2026-03-01T10:00:05Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e05|last_event_id=text:e04|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-late",
+          "project_id=text:p-3|name=text:Skipped|description=text:|status=text:active|created_at=text:2026-03-01T10:00:14Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e17|last_event_id=text:e17|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:00:00.500000+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e13|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:40+00:00|events_processed_total=int:5|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:8|events_failed_total=int:10",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [
+          "id=int:9|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:44+00:00|retry_count=int:2",
+          "id=int:10|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:44+00:00|retry_count=int:3"
+        ],
+        "projection_dead_letter": [
+          "id=int:1|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:active",
+          "id=int:2|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:active"
+        ],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-late|name=text:Late|description=text:|status=text:active|created_at=text:2026-03-01T10:00:16Z|updated_at=text:2030-01-01T00:00:00.500000+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-1",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2026-03-01T10:00:05Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e05|last_event_id=text:e04|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-late",
+          "project_id=text:p-3|name=text:Skipped|description=text:|status=text:active|created_at=text:2026-03-01T10:00:14Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e17|last_event_id=text:e17|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:00:00.500000+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e13|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:40+00:00|events_processed_total=int:5|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:8|events_failed_total=int:10",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [
+          "id=int:9|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:44+00:00|retry_count=int:2",
+          "id=int:10|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:00:44+00:00|retry_count=int:3"
+        ],
+        "projection_dead_letter": [
+          "id=int:1|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:resolved",
+          "id=int:2|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:resolved"
+        ],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-late|name=text:Late|description=text:|status=text:active|created_at=text:2026-03-01T10:00:16Z|updated_at=text:2030-01-01T00:00:00.500000+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-1",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2026-03-01T10:00:05Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e05|last_event_id=text:e04|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-late",
+          "project_id=text:p-3|name=text:Skipped|description=text:|status=text:active|created_at=text:2026-03-01T10:00:14Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e17|last_event_id=text:e17|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:00:00.500000+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e13|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:40+00:00|events_processed_total=int:5|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:8|events_failed_total=int:11",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [],
+        "projection_dead_letter": [
+          "id=int:1|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:resolved",
+          "id=int:2|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:resolved",
+          "id=int:3|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:01:40+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:01:40+00:00|status=text:active"
+        ],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-late|name=text:Late|description=text:|status=text:active|created_at=text:2026-03-01T10:00:16Z|updated_at=text:2030-01-01T00:00:00.500000+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-1",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2026-03-01T10:00:05Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e05|last_event_id=text:e04|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-late",
+          "project_id=text:p-3|name=text:Skipped|description=text:|status=text:active|created_at=text:2026-03-01T10:00:14Z|updated_at=text:2030-01-01T00:00:01+00:00|source_event_id=text:e17|last_event_id=text:e17|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:00:00.500000+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e13|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:40+00:00|events_processed_total=int:5|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:20+00:00|events_processed_total=int:8|events_failed_total=int:11",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:01+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:00:00+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [],
+        "projection_dead_letter": [
+          "id=int:1|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:resolved",
+          "id=int:2|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:resolved",
+          "id=int:3|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:01:40+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:01:40+00:00|status=text:active"
+        ],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:00:00+00:00",
+          "client_id=text:c-late|name=text:Late|description=text:|status=text:active|created_at=text:2026-03-01T10:00:16Z|updated_at=text:2030-01-01T00:00:00.500000+00:00",
+          "client_id=text:c-seed|name=text:Seed|description=null|status=text:active|created_at=text:t|updated_at=text:t"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:03:20+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-1",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2030-01-01T00:03:20+00:00|updated_at=text:2030-01-01T00:03:20+00:00|source_event_id=text:e05|last_event_id=text:e04|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-late",
+          "project_id=text:p-3|name=text:Skipped|description=text:|status=text:active|created_at=text:2026-03-01T10:00:14Z|updated_at=text:2030-01-01T00:03:20+00:00|source_event_id=text:e17|last_event_id=text:e17|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:00:00+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:00:00.500000+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:00:00+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e13|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:5|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:8|events_failed_total=int:11",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [],
+        "projection_dead_letter": [
+          "id=int:1|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:resolved",
+          "id=int:2|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:resolved",
+          "id=int:3|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:01:40+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:01:40+00:00|status=text:active"
+        ],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:03:21+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:03:21+00:00"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:03:21+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-1",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2030-01-01T00:03:21+00:00|updated_at=text:2030-01-01T00:03:21+00:00|source_event_id=text:e05|last_event_id=text:e04|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-late",
+          "project_id=text:p-3|name=text:Skipped|description=text:|status=text:active|created_at=text:2026-03-01T10:00:14Z|updated_at=text:2030-01-01T00:03:21+00:00|source_event_id=text:e17|last_event_id=text:e17|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:03:21+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:03:21+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:03:21+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      },
+      {
+        "projection_state": [
+          "projection_name=text:client_projection|last_processed_business_event_id=text:e13|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:5|events_failed_total=int:0",
+          "projection_name=text:design_brief_projection|last_processed_business_event_id=text:e10|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:milestone_projection|last_processed_business_event_id=text:e11|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:2|events_failed_total=int:0",
+          "projection_name=text:project_projection|last_processed_business_event_id=text:e14|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:8|events_failed_total=int:12",
+          "projection_name=text:task_projection|last_processed_business_event_id=text:e08|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:1|events_failed_total=int:1",
+          "projection_name=text:work_order_projection|last_processed_business_event_id=text:e07|last_processed_ai_event_id=null|last_run_at=text:2030-01-01T00:03:21+00:00|events_processed_total=int:1|events_failed_total=int:0"
+        ],
+        "projection_retry_queue": [
+          "id=int:11|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|next_retry_at=text:2030-01-01T00:05:01+00:00|retry_count=int:1"
+        ],
+        "projection_dead_letter": [
+          "id=int:1|event_id=text:e18|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:resolved",
+          "id=int:2|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:00:05.250000+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:00:05.250000+00:00|status=text:resolved",
+          "id=int:3|event_id=text:e19|event_source=text:business|projection_name=text:project_projection|error_message=text:FOREIGN KEY constraint failed|has_traceback=int:1|failed_at=text:2030-01-01T00:01:40+00:00|retry_count=int:3|last_retry_at=text:2030-01-01T00:01:40+00:00|status=text:active"
+        ],
+        "business_clients": [
+          "client_id=text:c-1|name=text:Acme|description=text:|status=text:active|created_at=text:2026-03-01T10:00:01Z|updated_at=text:2030-01-01T00:03:21+00:00",
+          "client_id=text:c-from-column|name=text:|description=text:|status=text:active|created_at=text:2026-03-01T10:00:13Z|updated_at=text:2030-01-01T00:03:21+00:00"
+        ],
+        "business_projects": [
+          "project_id=text:p-1|name=text:Alpha|description=text:|status=text:paused|created_at=text:2026-03-01T10:00:02Z|updated_at=text:2030-01-01T00:03:21+00:00|source_event_id=text:e02|last_event_id=text:e14|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-1",
+          "project_id=text:p-2|name=text:Beta|description=text:|status=text:active|created_at=text:2030-01-01T00:03:21+00:00|updated_at=text:2030-01-01T00:03:21+00:00|source_event_id=text:e05|last_event_id=text:e04|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=text:c-late",
+          "project_id=text:p-3|name=text:Skipped|description=text:|status=text:active|created_at=text:2026-03-01T10:00:14Z|updated_at=text:2030-01-01T00:03:21+00:00|source_event_id=text:e17|last_event_id=text:e17|project_path=null|total_sessions=int:0|total_tokens=int:0|last_session_at=null|detected_stack=null|stack_json=null|vision_statement=null|client_id=null"
+        ],
+        "business_milestones": [],
+        "business_work_orders": [
+          "work_order_id=text:w-1|project_id=text:p-1|milestone_id=null|title=text:W1|status=text:created|created_at=text:2026-03-01T10:00:07Z|started_at=null|closed_at=null|blocked_at=null|unblocked_at=null|block_reason=null|source_event_id=text:e07|last_event_id=text:e07|last_updated_at=text:2030-01-01T00:03:21+00:00|description=null|work_order_type=null|updated_at=null|sequence_order=null|originating_symptom=null|verify_status=null|verify_score=null|verified_at=null|priority=text:normal|blocked_from_status=null|checkout_bound=int:0"
+        ],
+        "work_order_dependencies": [],
+        "business_tasks": [
+          "task_id=text:t-1|work_order_id=text:w-1|project_id=text:p-1|title=text:T1|description=null|status=text:pending|created_at=text:2026-03-01T10:00:08Z|updated_at=text:2030-01-01T00:03:21+00:00|source_event_id=text:e08|last_event_id=text:e08|acceptance_criteria=null"
+        ],
+        "business_design_briefs": [
+          "brief_id=text:b-1|project_id=text:p-1|status=text:draft|purpose=text:ship|audience=null|tone=null|design_system=null|font_pairing=null|brand_tokens=null|raw_output=null|created_at=text:2026-03-01T10:00:09Z|updated_at=text:2030-01-01T00:03:21+00:00|source_event_id=text:e09|last_event_id=text:e10"
+        ]
+      }
+    ]
+  }
+}
