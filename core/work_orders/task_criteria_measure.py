@@ -109,3 +109,59 @@ def measure(db_path: Path | None = None) -> dict[str, object]:
         # admission; this is the standing count of what is already filed.
         "shared_criterion": shared,
     }
+
+
+def declared_reason_tasks(
+    db_path: Path | None = None, *, project_id: str | None = None, include_done: bool = False
+) -> dict[str, object]:
+    """The tasks filed with no executable criterion, on a declared reason -- named, not counted.
+
+    ``measure`` says HOW MANY; a count cannot be worked down. This lists each task with the
+    reason it was filed on, so test-first work (``add-task --scaffold-test``) can retire them
+    one at a time. Open tasks only unless ``include_done``.
+
+    ``status: "unknown"`` with a reason when the authority cannot be read, never an empty
+    list: "I could not look" and "there are none" are different answers.
+    """
+    path = db_path or _db_path()
+    if not Path(path).is_file():
+        return {"status": "unknown", "reason": f"no authority database at {path}"}
+    sql = (
+        "SELECT t.task_id, t.work_order_id, t.title, t.status, COALESCE(t.description, '')"
+        " FROM business_tasks t"
+        " WHERE (t.acceptance_criteria IS NULL OR TRIM(t.acceptance_criteria) = '')"
+        "   AND INSTR(COALESCE(t.description, ''), ?) > 0"
+    )
+    params: list[object] = [DECLARED_MARKER]
+    if not include_done:
+        sql += " AND t.status IN ('pending', 'in_progress')"
+    if project_id:
+        sql += " AND t.project_id = ?"
+        params.append(project_id)
+    sql += " ORDER BY t.work_order_id, t.created_at"
+    try:
+        conn = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+    except sqlite3.Error as exc:
+        return {"status": "unknown", "reason": f"authority could not be opened ({exc})"}
+    try:
+        rows = conn.execute(sql, params).fetchall()
+    except sqlite3.Error as exc:
+        return {"status": "unknown", "reason": f"business_tasks could not be read ({exc})"}
+    finally:
+        conn.close()
+    from core.work_orders.admission import declared_reason
+
+    return {
+        "status": "computed",
+        "count": len(rows),
+        "tasks": [
+            {
+                "task_id": task_id,
+                "work_order_id": work_order_id,
+                "title": title,
+                "status": status,
+                "reason": declared_reason(description),
+            }
+            for task_id, work_order_id, title, status, description in rows
+        ],
+    }
