@@ -147,6 +147,17 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "without it the prompt is unchanged). Repeatable.",
     )
     start.add_argument(
+        "--local-model",
+        metavar="NAME",
+        help="Opt in: a model served by Ollama on this machine summarizes what the failing checks printed, and the retry "
+        "prompt carries the summary (default off: the prompt carries no check output). Never touches a verdict.",
+    )
+    start.add_argument(
+        "--local-endpoint",
+        default=None,
+        help="Where that model is served; must be a loopback address (default http://127.0.0.1:11434)",
+    )
+    start.add_argument(
         "--no-contracts", action="store_true", help="Do not require behavior contracts"
     )
     start.add_argument(
@@ -429,6 +440,22 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         context_targets = [parse_target(c) for c in args.context]
     except ContextTargetError as exc:
         return _fail("start", "invalid_context", str(exc), as_json=args.as_json, status=2)
+    from core.verified_runs.local_model import DEFAULT_ENDPOINT, LocalModelSettings
+
+    try:
+        local_model = LocalModelSettings(
+            model=args.local_model or "", endpoint=args.local_endpoint or DEFAULT_ENDPOINT
+        )
+    except ValueError as exc:
+        return _fail("start", "invalid_local_model", str(exc), as_json=args.as_json, status=2)
+    if args.local_endpoint and not args.local_model:
+        return _fail(
+            "start",
+            "invalid_local_model",
+            "--local-endpoint needs --local-model: the local model is off unless one is named",
+            as_json=args.as_json,
+            status=2,
+        )
     if args.check_isolation == "wsl" and args.check_image:
         return _fail(
             "start",
@@ -507,6 +534,7 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         fast_clone=args.fast_clone,
         diagnostics=not args.no_diagnostics,
         probe=probe,
+        local_model=local_model,
     )
     try:
         result = run_verified_task(

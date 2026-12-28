@@ -63,6 +63,14 @@ ds verified-run start --repo path/to/repo --branch main \
   --max-attempts 3 --max-usd 0.50 --max-tokens 200000
 ```
 
+* `--local-model NAME` (optional, off by default; `--local-endpoint` to move it from `http://127.0.0.1:11434`) lets a
+  model served by Ollama on this machine summarize what the failing checks printed. The retry prompt then carries that
+  summary and the last 400 characters of the raw output, labelled as machine-made. Without the flag the retry prompt
+  carries no check output at all, and the endpoint is never contacted. The endpoint must be a loopback address (the
+  output can hold secrets from the copied project), proxies and redirects are refused, and a model that is down leaves
+  the prompt as it was. The summary is only ever prompt text: gates, verdicts and the record's check output do not
+  change. There is no local-model triage of "trivial" diffs: skipping a paid attempt on a classifier's say would end
+  tasks that might have passed.
 * `--context PATH::SYMBOL` (repeatable) names a function the task is about. The first prompt then carries a packet of
   at most 12,000 characters: the function's source, the definitions of what it calls, what calls it, and the tests
   among those callers, read from the run's clone by `ds-rs context`. It is optional: without the `ds-rs` binary, or for
