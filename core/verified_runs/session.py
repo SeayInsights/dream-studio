@@ -73,6 +73,7 @@ from core.verified_runs.pyfunctions import analyze_capture, decode_source
 from core.verified_runs.review import ReviewView, build_view, record_review_inputs
 from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
+from core.verified_runs.telemetry import record_telemetry
 from core.verified_runs.verdict import (
     Gate,
     Verdict,
@@ -341,7 +342,9 @@ def run_verified_task(
         registry.refresh(target_repo, workspace.base_commit)
 
     def evaluate(number: int, outcome: RunOutcome, cap: Capture) -> Verdict:
-        log_raw_lines(store, outcome.raw_lines, name=f"raw-events-{number}.jsonl")
+        log_name = f"raw-events-{number}.jsonl"
+        log_raw_lines(store, outcome.raw_lines, name=log_name)
+        record_telemetry(store, number, outcome.raw_lines, log_name)
         requested = {
             e.data["request_id"]: e.data.get("input")
             for e in outcome.events

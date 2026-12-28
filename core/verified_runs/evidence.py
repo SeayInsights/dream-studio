@@ -47,6 +47,7 @@ KINDS = (
     "capture",
     "check",
     "usage",
+    "telemetry",
     "claim",
     "catalog",
     "note",

@@ -32,6 +32,7 @@ from core.verified_runs.evidence import (
 from core.verified_runs.isolation import PromotionRequest
 from core.verified_runs.mutation import Effectiveness
 from core.verified_runs.pyfunctions import ChangeSet
+from core.verified_runs.telemetry import verify_telemetry
 
 PASS, PASS_BY_EXCEPTION, FAIL, UNVERIFIED = "PASS", "PASS_BY_EXCEPTION", "FAIL", "UNVERIFIED"
 
@@ -134,6 +135,7 @@ def gate_evidence(record: RunRecord) -> Gate:
     if record.status == "tampered":
         return Gate("evidence_record", "fail", record.chain.statement())
     problem = verify_event_log(record) if record.payloads("event_log") else None
+    problem = problem or verify_telemetry(record)
     if problem:
         return Gate("evidence_record", "fail", problem)
     if record.status == "incomplete":
