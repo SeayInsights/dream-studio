@@ -98,3 +98,53 @@ def test_cli_read_reads_specific_version(files_db: Path, capsys):
     capsys.readouterr()
     cmd_files_read(_read_args("v.md", version=1))
     assert capsys.readouterr().out == "one"
+
+
+# -- write refuses empty or mismatched content (WO ed738476) ---------------------
+
+
+def _allow_empty_args(name: str, content: str | None, allow_empty: bool):
+    ns = _write_args(name, content=content)
+    ns.allow_empty = allow_empty
+    return ns
+
+
+def test_cli_write_refuses_empty_stdin(files_db: Path, capsys, monkeypatch: pytest.MonkeyPatch):
+    import io
+    import json
+
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    assert cmd_files_write(_write_args("e.md", content=None)) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False and "empty" in out["error"]
+    with pytest.raises(KeyError):
+        store.read_file_by_name("e.md")
+
+
+def test_cli_write_refuses_empty_content_flag(files_db: Path, capsys):
+    assert cmd_files_write(_write_args("e.md", content="")) == 1
+    assert '"ok": false' in capsys.readouterr().out
+    assert store.list_files() == []
+
+
+def test_cli_write_allow_empty_stores_it(files_db: Path, capsys):
+    assert cmd_files_write(_allow_empty_args("e.md", "", True)) == 0
+    assert store.read_file_by_name("e.md")["content"] == b""
+
+
+def test_cli_write_reports_failure_when_stored_content_differs(
+    files_db: Path, capsys, monkeypatch: pytest.MonkeyPatch
+):
+    """A store that keeps less than it was given must not yield ok:true."""
+    import json
+
+    real_write = store.write_file
+
+    def truncating_write(name, content, *a, **kw):
+        raw = content if isinstance(content, bytes) else content.encode("utf-8")
+        return real_write(name, raw.split(b"\n")[0], *a, **kw)
+
+    monkeypatch.setattr(store, "write_file", truncating_write)
+    assert cmd_files_write(_write_args("t.md", content="line one\nline two")) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False and "does not match" in out["error"]
