@@ -670,6 +670,7 @@ name = "ds-checks"
 version = "0.1.0"
 dependencies = [
  "ds-authority",
+ "ds-golden",
  "ds-native",
  "ds-store",
  "regex",
