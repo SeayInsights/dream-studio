@@ -361,6 +361,40 @@ enum WorkOrder {
         #[arg(long = "project")]
         project_id: Option<String>,
     },
+    /// `ds work-order close`: evaluate every close gate, write `closed`, emit `work_order.closed`,
+    /// name the next work order or the finished milestone. Prints what Python prints.
+    /// Refused, with nothing written: `--force`, `--owner-answer`, `--skip-verify`,
+    /// `--accept-structure`, `--message`, a work order bound to a checkout, a type that is not a
+    /// built-in, and a work order with no stored review verdict (run `ds work-order verify`).
+    Close {
+        #[command(flatten)]
+        door: DoorArgs,
+        work_order_id: String,
+        /// Where the `.planning` fallback copies of artifacts live (default: `./.planning`).
+        #[arg(long)]
+        planning_root: Option<PathBuf>,
+        /// The interpreter a bare pytest node id runs under.
+        #[arg(long, env = "DS_PYTHON", default_value = "python3")]
+        python: String,
+        /// Seconds a TEST-CHECK may run before its process tree is killed.
+        #[arg(long, default_value_t = 300)]
+        timeout: u64,
+        /// Waive gates (not ported).
+        #[arg(long)]
+        force: bool,
+        /// Waive the independent review (not ported).
+        #[arg(long)]
+        skip_verify: bool,
+        /// The owner's answer to a force challenge (not ported).
+        #[arg(long)]
+        owner_answer: Option<String>,
+        /// Record why a structural invariant is accepted (not ported).
+        #[arg(long)]
+        accept_structure: Option<String>,
+        /// Close on an operator message (not ported).
+        #[arg(long)]
+        message: Option<String>,
+    },
     /// `ds work-order task-start`: mark a task in_progress and emit `task.started`.
     TaskStart {
         #[command(flatten)]
@@ -859,6 +893,53 @@ fn work_order(cmd: WorkOrder) -> Out {
             let (docs, code) =
                 ds_doors::create::add_task_command(&door.env(), &a).map_err(|e| e.to_string())?;
             print_door(&docs, code == 0)
+        }
+        WorkOrder::Close {
+            door,
+            work_order_id,
+            planning_root,
+            python,
+            timeout,
+            force,
+            skip_verify,
+            owner_answer,
+            accept_structure,
+            message,
+        } => {
+            let env = door.env();
+            let source_root = door.source_root();
+            let checks = ds_checks::Options {
+                python,
+                timeout: std::time::Duration::from_secs(timeout),
+            };
+            let runner = ds_checks::main_ci::RealRunner;
+            let opts = ds_doors::close::Options {
+                source_root: &source_root,
+                planning_root: planning_root.as_deref(),
+                unported: ds_doors::close::Unported {
+                    force,
+                    skip_verify,
+                    owner_answer: owner_answer.as_deref(),
+                    accept_structure: accept_structure.as_deref(),
+                    operator_message: message.as_deref(),
+                },
+                runner: &runner,
+                checks: &checks,
+                actor: None,
+            };
+            let closed = ds_doors::close::close_work_order(&env, &work_order_id, &opts)
+                .map_err(|e| e.to_string())?;
+            for line in &closed.stderr_before {
+                eprintln!("{line}");
+            }
+            let ok = ds_doors::is_ok(&closed.doc);
+            let out = print_door(std::slice::from_ref(&closed.doc), ok);
+            if ok {
+                for line in &closed.stderr_after {
+                    eprintln!("{line}");
+                }
+            }
+            out
         }
         WorkOrder::TaskStart {
             door,

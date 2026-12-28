@@ -257,8 +257,12 @@ def test_the_run_diff_lists_function_changes_from_the_real_before_and_after(tmp_
 
 
 def test_a_changed_file_in_another_language_makes_the_analysis_unverified_and_names_the_file(
-    tmp_path,
+    tmp_path, monkeypatch
 ):
+    # With a ds-rs binary reachable (DS_RS_BIN or PATH) the .ts file is analysed natively and is
+    # no longer "unsupported"; this test is about the Python-only analysis, so there is none.
+    monkeypatch.delenv("DS_RS_BIN", raising=False)
+    monkeypatch.setattr("core.verified_runs.native.shutil.which", lambda *_a, **_k: None)
     ws = _workspace(
         tmp_path, {"app.py": "def f():\n    return 1\n", "ui.ts": "export const a = 1;\n"}
     )
