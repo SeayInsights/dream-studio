@@ -24,7 +24,8 @@ from typing import Mapping, Sequence
 from core.verified_runs.protected_checks import IsolationUnavailable, _docker
 from core.verified_runs.providers.base import _is_device_name
 
-DEFAULT_PROVIDER_IMAGE = "dream-studio/claude-provider:2.1.331"
+PINNED_CLAUDE_VERSION = "2.1.331"
+DEFAULT_PROVIDER_IMAGE = f"dream-studio/claude-provider:{PINNED_CLAUDE_VERSION}"
 _RECIPE_LABEL = "org.dream-studio.provider-recipe-sha256"
 _ID = re.compile(r"^[a-f0-9]{12,64}$")
 _IMAGE_ID = re.compile(r"^sha256:[a-f0-9]{64}$")
@@ -35,44 +36,91 @@ _EXCLUDED = frozenset(
 _MAX_ARCHIVE = 128 * 1024 * 1024
 
 
-def ensure_provider_image(image: str) -> None:
+def _resolve_image_id(image: str) -> str:
+    """Return the immutable ``sha256:`` ID the tag points at right now.
+
+    A tag can be moved at any time. Everything that runs afterwards must be addressed by this ID so
+    a retag between validation and use cannot change what executes.
+    """
+    image_id = _docker("image", "inspect", "--format", "{{.Id}}", image).stdout.strip()
+    if not _IMAGE_ID.fullmatch(image_id):
+        raise IsolationUnavailable("Docker returned an invalid provider image identifier")
+    return image_id
+
+
+def _check_claude_version(image_id: str) -> None:
+    """Fail closed unless the image really contains the pinned Claude Code, whatever its labels say."""
+    try:
+        reported = _docker(
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--log-driver",
+            "none",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--user",
+            "65534:65534",
+            image_id,
+            "claude",
+            "--version",
+            timeout=120,
+        ).stdout.split()
+    except IsolationUnavailable as exc:
+        raise IsolationUnavailable(f"provider image version could not be checked: {exc}") from exc
+    if not reported or reported[0] != PINNED_CLAUDE_VERSION:
+        raise IsolationUnavailable(
+            f"provider image reports Claude Code {' '.join(reported) or 'nothing'}, "
+            f"not the pinned {PINNED_CLAUDE_VERSION}"
+        )
+
+
+def ensure_provider_image(image: str) -> str:
+    """Validate the provider image and return its immutable ID, the only handle to run from."""
     if not image or image.startswith("-") or any(c.isspace() for c in image):
         raise IsolationUnavailable("invalid provider image")
     if image != DEFAULT_PROVIDER_IMAGE:
-        _docker("image", "inspect", image)
-        return
+        return _resolve_image_id(image)
     try:
         dockerfile = Path(__file__).with_name("Dockerfile.provider").read_text(encoding="utf-8")
     except OSError as exc:
         raise IsolationUnavailable(f"provider image recipe could not be read: {exc}") from exc
     recipe_hash = hashlib.sha256(dockerfile.encode("utf-8")).hexdigest()
+    reusable = False
     try:
         details = _docker("image", "inspect", "--format", "{{json .Config.Labels}}", image).stdout
         labels = json.loads(details)
-        if isinstance(labels, dict) and labels.get(_RECIPE_LABEL) == recipe_hash:
-            return
+        reusable = isinstance(labels, dict) and labels.get(_RECIPE_LABEL) == recipe_hash
     except (IsolationUnavailable, TypeError, ValueError) as exc:
         _LOG.info(
             "provider image %s has no usable recipe label (%s); rebuilding from the shipped recipe",
             image,
             exc,
         )
-    try:
-        built = subprocess.run(
-            ["docker", "build", "--label", f"{_RECIPE_LABEL}={recipe_hash}", "-t", image, "-"],
-            input=dockerfile,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=900,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise IsolationUnavailable(f"provider image build failed: {exc}") from exc
-    if built.returncode:
-        raise IsolationUnavailable(
-            "provider image build failed: " + (built.stderr or built.stdout)[-500:]
-        )
+    if not reusable:
+        try:
+            built = subprocess.run(
+                ["docker", "build", "--label", f"{_RECIPE_LABEL}={recipe_hash}", "-t", image, "-"],
+                input=dockerfile,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=900,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise IsolationUnavailable(f"provider image build failed: {exc}") from exc
+        if built.returncode:
+            raise IsolationUnavailable(
+                "provider image build failed: " + (built.stderr or built.stdout)[-500:]
+            )
+    # The label is only a claim any local image can carry; the version is checked in the image itself.
+    image_id = _resolve_image_id(image)
+    _check_claude_version(image_id)
+    return image_id
 
 
 def _snapshot(source: Path, target: Path) -> None:
@@ -280,7 +328,7 @@ class ProviderContainer:
     process: subprocess.Popen[str] | None = None
 
     def start(self) -> subprocess.Popen[str]:
-        ensure_provider_image(self.image)
+        image_id = ensure_provider_image(self.image)
         with tempfile.TemporaryDirectory(prefix="studio-provider-snapshot-") as temp:
             snapshot = Path(temp) / "workspace"
             _snapshot(self.workspace, snapshot)
@@ -291,7 +339,7 @@ class ProviderContainer:
                     "none",
                     "--workdir",
                     "/workspace",
-                    self.image,
+                    image_id,
                     "sh",
                     "-c",
                     "chown -R 65534:65534 /workspace",
