@@ -101,8 +101,6 @@ source = [
     "canonical",
 ]
 omit = [
-    # omit: example/template files, not production logic
-    "projections/core/email/example_usage.py",
     # omit: migration scripts, one-time ops — tests added in 18.7.6
     "core/config/migrations/*",
     # omit: harvest target — tests added in 18.4.3 telemetry workstream
