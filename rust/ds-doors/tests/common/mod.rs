@@ -392,26 +392,7 @@ fn check_with(
     let h = new_home();
     let got = rust_run(&h, scenario, door);
     let want = golden(env!("CARGO_MANIFEST_DIR"), name, scenario, |py| {
-        let dir = tempfile::tempdir().unwrap();
-        let home = std::fs::canonicalize({
-            let p = dir.path().join("home");
-            std::fs::create_dir_all(p.join("state")).unwrap();
-            p
-        })
-        .unwrap();
-        let root = std::fs::canonicalize({
-            let p = dir.path().join("work");
-            std::fs::create_dir_all(p.join("src")).unwrap();
-            p
-        })
-        .unwrap();
-        py.bootstrap(&home.join("state").join("studio.db"));
-        let file = dir.path().join("scenario.json");
-        std::fs::write(&file, serde_json::to_vec(scenario).unwrap()).unwrap();
-        let printed = py.run(
-            reference,
-            &[file.to_str().unwrap(), &plain(&home), &plain(&root)],
-        );
+        let (printed, _home) = run_reference(py, reference, scenario);
         serde_json::from_str(&printed)
             .unwrap_or_else(|e| panic!("reference output is JSON: {e}: {printed:.300}"))
     });
@@ -425,6 +406,40 @@ fn check_with(
     }
     want_steps.clone()
 }
+
+/// Run a reference script on `scenario` in a fresh home and work root. Returns what it printed
+/// and the home (a directory that lives as long as the returned guard), so a test can also look
+/// at what the run left behind.
+pub fn run_reference(
+    py: &ds_golden::Python,
+    reference: &str,
+    scenario: &Value,
+) -> (String, (tempfile::TempDir, PathBuf)) {
+    let dir = tempfile::tempdir().unwrap();
+    let home = std::fs::canonicalize({
+        let p = dir.path().join("home");
+        std::fs::create_dir_all(p.join("state")).unwrap();
+        p
+    })
+    .unwrap();
+    let root = std::fs::canonicalize({
+        let p = dir.path().join("work");
+        std::fs::create_dir_all(p.join("src")).unwrap();
+        p
+    })
+    .unwrap();
+    py.bootstrap(&home.join("state").join("studio.db"));
+    let file = dir.path().join("scenario.json");
+    std::fs::write(&file, serde_json::to_vec(scenario).unwrap()).unwrap();
+    let printed = py.run(
+        reference,
+        &[file.to_str().unwrap(), &plain(&home), &plain(&root)],
+    );
+    (printed, (dir, home))
+}
+
+/// The door reference script, for a test of the script itself.
+pub const DOOR_REFERENCE: &str = REFERENCE;
 
 // ---- scenario steps the read-only parity tests share --------------------------------------
 
