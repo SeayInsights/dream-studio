@@ -44,14 +44,10 @@ Dream Studio is a local-first, AI-agnostic, federated operational intelligence p
 | `vw_hook_performance` | RETIRED (migration 129, WO-READMODELS-DUCKDB) — formerly SQL migration `029_analytics_views.sql` | `hook_executions` | rebuildable SQL view | DuckDB hook_executions VIEW + /hooks/performance replace it | Dropped with the SQLite hook_executions table; reads go through DuckDB. |
 | `vw_guardrail_decisions` | SQL migration `029_analytics_views.sql` | guardrail/activity tables | rebuildable SQL view | Recreate view | Derived governance view. |
 | `v_active_execution`, `v_blocked_nodes`, `v_completion_rate` | RETIRED (migration 131, Wave 2 substrate drop) — formerly SQL migration `034_execution_graph.sql` | `execution_nodes`, `execution_dependencies` | rebuildable SQL views | N/A — source tables dropped | execution_nodes, execution_dependencies, execution_outputs, execution_event_links dropped; dream_exec.py unregistered from ds CLI, views no longer supported. |
-| `alert_rules` | `projections.core.alerts.RuleManager` | operator-defined alert config | projection service state | Persisted service configuration | Advisory alert rules, not canonical runtime truth. |
-| `sla_definitions` | `projections.core.sla.SLATracker` | operator-defined SLA config | projection service state | Persisted service configuration | Advisory SLA rules, not canonical runtime truth. |
-| `scheduled_reports` | `projections.core.scheduler.ScheduleStorage` | operator-defined schedule config | projection service state | Persisted service configuration | Report scheduling state only; stored in the canonical local studio DB, not a separate scheduler DB. |
 | `research_cache` | `control.research.web` plus `discovery_research.py` advisory writes | web/research results | advisory cache | May expire or be invalidated | API-triggered cache writes suppress canonical event emission so API cache mutation does not become hidden event authority. |
 | `audit_runs` | `projections.api.routes.audits` | explicit audit API requests | governance ingestion exception | Persisted governance record | Local audit API write, not projection authority. |
 | `sec_sarif_findings` | `projections.parsers.sarif_parser` | SARIF files | governance ingestion exception | Re-import from SARIF artifacts when available | Explicit security ingestion, not projection ownership of governance. |
 | `activity_log` from `sarif_parser` | `projections.parsers.sarif_parser` | SARIF import activity | governance ingestion exception | Re-import from SARIF artifacts when available | Legacy operational hub write; not canonical event authority. |
-| `activity_log` from `RiskScoringEngine` | `projections.scoring.engine` | security activity and findings | advisory enrichment exception | Recompute scores from source findings | Risk score evidence only; telemetry/scoring does not own execution truth. |
 
 ## Route Ownership Matrix
 
