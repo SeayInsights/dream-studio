@@ -53,3 +53,31 @@ def test_the_commands_deny_warnings_and_skip_only_the_named_environmental_test()
     assert cmds[0][:3] == ["cargo", "fmt", "--check"]
     assert "-D" in cmds[1] and "warnings" in cmds[1]
     assert cmds[2][-2:] == ["--skip", "an_unresolvable_host_is_a_refusal_not_a_hang"]
+
+
+def test_the_gate_runs_cargo_without_the_hooks_git_variables():
+    env = {
+        "PATH": "p",
+        "GIT_DIR": "/r/.git",
+        "GIT_INDEX_FILE": "i",
+        "git_work_tree": "w",
+        "HOME": "h",
+    }
+    assert rust_local.clean_env(env) == {"PATH": "p", "HOME": "h"}
+
+
+def test_cargo_is_started_with_the_scrubbed_environment(monkeypatch):
+    seen = []
+    monkeypatch.setenv("GIT_DIR", "/somewhere/.git")
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(rust_local, "changed_files", lambda: ["rust/ds-doors/src/close.rs"])
+    monkeypatch.setattr(rust_local.shutil, "which", lambda _n: "cargo")
+    monkeypatch.setattr(rust_local.Path, "exists", lambda _self: True)
+
+    def run(cmd, **kwargs):
+        seen.append(kwargs["env"])
+        return type("R", (), {"returncode": 0})()
+
+    monkeypatch.setattr(rust_local.subprocess, "run", run)
+    assert rust_local.main() == 0
+    assert len(seen) == 3 and all("GIT_DIR" not in env for env in seen)

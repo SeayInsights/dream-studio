@@ -101,6 +101,17 @@ def changed_files() -> list[str]:
     return sorted(names)
 
 
+def clean_env(env: dict[str, str]) -> dict[str, str]:
+    """``env`` without any ``GIT_*`` variable.
+
+    git sets ``GIT_DIR`` (and ``GIT_INDEX_FILE``, ``GIT_WORK_TREE``) for a hook. The Rust tests
+    run ``git init`` and ``git commit`` in temporary directories; with those variables inherited
+    they act on the repository being pushed instead: a first run of this gate committed
+    ``initial`` / ``work on ...`` fixtures onto the pushed branch and left its index in ruins.
+    """
+    return {k: v for k, v in env.items() if not k.upper().startswith("GIT_")}
+
+
 def commands() -> list[list[str]]:
     skip = [arg for name in SKIPPED_TESTS for arg in ("--skip", name)]
     return [
@@ -131,7 +142,12 @@ def main() -> int:
     for cmd in commands():
         cmd[0] = cargo
         print("rust-local: $", " ".join(cmd[1:]), flush=True)
-        if subprocess.run(cmd, cwd=REPO_ROOT / "rust", check=False).returncode != 0:
+        if (
+            subprocess.run(
+                cmd, cwd=REPO_ROOT / "rust", env=clean_env(dict(os.environ)), check=False
+            ).returncode
+            != 0
+        ):
             print(f"rust-local: FAILED: cargo {' '.join(cmd[1:3])}", file=sys.stderr)
             return 1
     print("rust-local: all passed.")
