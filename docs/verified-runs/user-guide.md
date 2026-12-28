@@ -142,10 +142,12 @@ billed.
 
 ## Limits you should know before relying on it
 
-* Contracts, duplicate detection and the effectiveness check are Python only. The change analysis reads Python itself, and
-  JavaScript, TypeScript and Rust through the Rust command line (`ds-rs`) when it is installed (`DS_RS_BIN`, or `ds-rs`
-  on `PATH`): changes in those files pass the analysis and count for the claim review, but need no contract and are not
-  searched for duplicates. Without the binary, and for every other language, the analysis is `unverified` for those files,
+* Contracts and the effectiveness check are Python only. The change analysis reads Python itself, and JavaScript,
+  TypeScript and Rust through the Rust command line (`ds-rs`) when it is installed (`DS_RS_BIN`, or `ds-rs` on `PATH`):
+  changes in those files pass the analysis and count for the claim review, but need no contract. Duplicate detection
+  covers them too, with the same thresholds (which were measured on Python only): a new or changed function is compared
+  with the functions of its own language family (JavaScript and TypeScript together, Rust, Python), exactly always and
+  as a near copy when the binary prints structure grams. Without the binary those files are not indexed or searched. Without the binary, and for every other language, the analysis is `unverified` for those files,
   by name. A JavaScript, TypeScript or Rust file that does not parse after the change is `unverified` too.
 * Language diagnostics are optional evidence. When `pyright` (Python), `tsc` (TypeScript, with a `tsconfig.json`) or `cargo check` (Rust, with a
   `Cargo.toml`) is on `PATH` and a file of that language changed, it is run on the base tree and on the run's tree and only
