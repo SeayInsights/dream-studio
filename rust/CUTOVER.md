@@ -189,8 +189,9 @@ both implementations on identical homes and compare stdout, stderr and the exit 
 and the rows and spool events they leave behind (ids and times normalised, since two runs of Python
 differ in them too). Success and refusal paths of every command are in that list.
 
-The contract is argparse's, taken strictly (`rust/ds-cli/src/wo_args.rs`, `COMMAND_SHAPES` in
-`ds_route.py`): `--home` only before the command; every option in full (`--reason`, `--note`),
+The contract is argparse's, taken strictly. One parser serves every routed command (`ds-queries/src/args.rs`;
+`ds-cli/src/wo_args.rs` adds required options, `choices=` and `type=int` operands on top of it), and the
+router's `_query_words` in `ds_route.py` reads one table per kind (`QUERY_SHAPES`, `COMMAND_SHAPES`): `--home` only before the command; every option in full (`--reason`, `--note`),
 `--flag value` or `--flag=value`, none repeated; no operand or value that begins with a dash, no
 `--`; exactly the operands the command has; `block` needs `--reason`; `set-order`'s number is ASCII
 digits within a signed 64-bit integer. Anything else (an abbreviation, `-5`, `+5`, `5.0`, a missing
@@ -202,7 +203,10 @@ opened and Python answers, including Python's own usage error (exit 2).
 - there is no home to resolve (`--home` or `DREAM_STUDIO_HOME`), the home is spelled with `~`, or
   `DREAM_STUDIO_DB_PATH` names another file than `<home>/state/studio.db`;
 - the authority is missing, empty, not a database, has no `_schema_version`, or is not AT the newest
-  migration this binary was built with. Python's `_connect` runs `run_migrations` first: a pending
+  migration this binary was built with (`ds_queries::gate::open_with(.., Stderr::Exact)`, the gate the
+  reads use too, which differs only in answering a database that is behind by unreleased migrations only,
+  where Python warns on standard error: the reads compare standard output and the exit code there, the
+  writes compare standard error as well, so they decline). Python's `_connect` runs `run_migrations` first: a pending
   released migration is applied (the file changes), an unreleased one is skipped with a
   `RuntimeWarning` on standard error that names Python's own source file and line (so Rust cannot
   print it identically; a database in that state makes every Python command warn), and a database
@@ -216,6 +220,13 @@ row writes (`blocked_from_status` when migration 158 is there, `priority = 'bloc
 `ci-failed`), the events (type, severity, payload key order, trace) left in the spool, no projection
 tick, and an unwritable spool: `review`/`pushed`/`ci-failed` report `event_write_error` in the
 document, `block`/`unblock`/`set-order`/`add-dep`/`remove-dep` swallow it, the row already written.
+
+One parser and one gate: the work-order commands used to carry their own copies of both. Hand mutants of
+every declining rule in the shared code (repeated `--home` or option, `=value` on a switch, an extra or
+missing operand, an abbreviation, a dashed value, wrong command words, a missing required option, `choices=`,
+the integer spellings, the migration-effect rule, the opt-in, an empty or `~` home, `DS_SPOOL_ROOT`, and the
+write path using the tolerant gate or none): 21 run, 20 killed, 1 equivalent (non-ASCII digits are also
+rejected by the `i64` parse behind them).
 
 Routed commands in total: 13 of 150 (`spool ingest`, the four `ds-queries` reads and these 8).
 
