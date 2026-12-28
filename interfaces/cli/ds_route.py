@@ -190,6 +190,10 @@ ROUTED_ARGS: frozenset[tuple[str, ...]] = frozenset(
         ("status",),
         ("restore-check",),
         ("backup",),
+        ("files", "list"),
+        ("files", "read"),
+        ("files", "write"),
+        ("files", "add"),
     }
 )
 

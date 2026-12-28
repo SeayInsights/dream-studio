@@ -14,6 +14,7 @@ pub mod args;
 pub mod config;
 pub mod diagnostics;
 pub mod escalation;
+pub mod files;
 pub mod lifecycle;
 pub mod pyout;
 pub mod status;
@@ -96,6 +97,10 @@ pub const ROUTES: &[&[&str]] = &[
     &["status"],
     &["restore-check"],
     &["backup"],
+    &["files", "list"],
+    &["files", "read"],
+    &["files", "write"],
+    &["files", "add"],
 ];
 
 /// A path as given, made absolute against the working directory.
@@ -235,6 +240,10 @@ pub fn answer(args: &[String], ctx: &Ctx) -> Option<Answer> {
         ["status", ..] => status::status(home, &rest[1..], ctx),
         ["restore-check", ..] => lifecycle::restore_check(home, &rest[1..], ctx),
         ["backup", ..] => lifecycle::backup(home, &rest[1..], ctx),
+        ["files", "list"] => files::list(home, &rest[2..], ctx),
+        ["files", "read"] => files::read(home, &rest[2..], ctx),
+        ["files", "write"] => files::write(home, &rest[2..], ctx),
+        ["files", "add"] => files::add(home, &rest[2..], ctx),
         _ => None,
     }
 }
