@@ -61,6 +61,7 @@ pub fn capabilities() -> Outcome {
     let backend = if cfg!(windows) { "wsl" } else { "docker" };
     Outcome {
         stdout: print_json(&document(backend)),
+        stderr: String::new(),
         code: 0,
     }
 }

@@ -30,8 +30,8 @@ mod verified;
 
 use std::path::{Path, PathBuf};
 
-pub(crate) use ds_cmds::has_authority_schema;
 use ds_cmds::absolute;
+pub(crate) use ds_cmds::has_authority_schema;
 
 /// Exit code for "this invocation is not one `ds-rs ds` answers; run Python". Chosen so that
 /// it is never a code a routed command returns (those are 0 and 1) and is not clap's usage
