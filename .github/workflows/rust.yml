@@ -110,13 +110,14 @@ jobs:
         env:
           DS_PYTHON: python
 
-      # The ds-events, ds-spool, ds-authority and ds-doors parity tests compare against golden fixtures
+      # The ds-events, ds-spool, ds-authority, ds-doors and ds-checks (main_ci) parity tests compare against golden fixtures
       # recorded from the Python reference. Replay (the step above) proves the port still matches
       # the fixtures; this proves the fixtures still match the live reference.
       - name: Golden fixtures match the Python reference
         shell: bash
         run: |
           DS_GOLDEN=check cargo test -p ds-events -p ds-spool -p ds-authority -p ds-doors --tests -- --test-threads=4
+          DS_GOLDEN=check cargo test -p ds-checks --test main_ci_parity
         env:
           DS_PYTHON: python
 
