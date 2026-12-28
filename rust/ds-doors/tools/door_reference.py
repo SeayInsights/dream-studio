@@ -14,6 +14,14 @@ A scenario is `{"steps": [...]}`. The steps are the same ones the Rust test runs
   {"kind": "git", "cwd": rel, "args": [...]}         run git with a fixed identity and dates
   {"kind": "spool", "name": n, "event": {...}}       leave an event in the spool, not yet ingested
   {"kind": "door", "name": ..., "at": iso, ...}      run a door on a pinned clock, snapshot after
+  {"kind": "door", "name": "ds", "argv": [...]}      run `ds --home HOME <argv>` through the real CLI
+                                                     entry (`{ROOT}` in an argument is the work root);
+                                                     docs is the one text it printed; with
+                                                     "expect": "decline" it is NOT run (the port must
+                                                     decline it, and nothing may change); "files":
+                                                     [rel, ...] adds those files' text to the step
+
+A scenario may carry "tables_extra": [[table, order_by], ...]: snapshotted after the default tables.
 
 The output is `{"steps": [{"docs": [...], "stderr": [...], "code": n, "snapshot": {...}}]}` with
 the work root replaced by `<ROOT>` everywhere it appears.
@@ -79,6 +87,11 @@ _PINNED_MODULES = {
     "canonical.events.envelope",
     "core.work_orders.mutations",
     "core.work_orders.start_main",
+    "core.clients.mutations",
+    "core.profiles.mutations",
+    "core.projects.mutations_register",
+    "core.milestones.mutations",
+    "core.design_briefs.mutations",
 }
 
 
@@ -377,6 +390,11 @@ def _run_door(step):
                     why=step.get("why"),
                     scaffold_test=None,
                 )
+            elif name == "ds":
+                from interfaces.cli.ds import main as ds_main
+
+                argv = [_param(a) for a in step["argv"]]
+                code = ds_main(["--home", str(HOME), *argv])
             elif name in ("block", "unblock", "delete"):
                 from interfaces.cli.commands import work_order_lifecycle as lifecycle
 
@@ -447,6 +465,21 @@ def _run_door(step):
     finally:
         os.chdir(saved)
     docs = _docs(_norm_text(out.getvalue()))
+    if name == "ds":
+        # What a `ds` command printed, as the text it printed (not parsed): its documents are
+        # JSON, but some lines are prose, and the byte-for-byte text is the contract.
+        docs = [_norm_text(out.getvalue())]
+        if step.get("files"):
+            docs.append(
+                {
+                    rel: (
+                        _norm_text((ROOT / rel).read_bytes().decode("utf-8").replace("\r\n", "\n"))
+                        if (ROOT / rel).is_file()
+                        else None
+                    )
+                    for rel in step["files"]
+                }
+            )
     if gh_calls is not None:
         # What main_ci was asked, last: the commands and the directory they ran in.
         docs.append(json.loads(_norm_text(json.dumps({"gh_calls": gh_calls}))))
@@ -467,6 +500,8 @@ def main():
     real_stdout = sys.stdout
 
     scenario = json.load(open(scenario_file, encoding="utf-8"))
+    for table, order in scenario.get("tables_extra", []):
+        TABLES[table] = order
     results = []
     for step in scenario["steps"]:
         kind = step["kind"]
@@ -489,7 +524,12 @@ def main():
             (spool / f"{step['name']}.json").write_text(json.dumps(step["event"]), encoding="utf-8")
         elif kind == "door":
             CLOCK[0] = step["at"]
-            res = _run_door(step)
+            if step.get("expect") == "decline":
+                # Not run: the port must decline this line, and decline means Python answers it,
+                # which the routing test (tests/install_checks/test_ds_rust_routing.py) runs.
+                res = {"docs": [], "stderr": [], "code": 0}
+            else:
+                res = _run_door(step)
             res["snapshot"] = snapshot()
             if os.environ.get("DS_REF_DEBUG"):
                 conn = sqlite3.connect(DB)
