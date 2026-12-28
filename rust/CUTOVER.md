@@ -497,9 +497,9 @@ Hand mutants: 44 run, 43 killed, 1 unkilled (the count in the warning when some 
 fail: it takes a spool that fails part way).
 
 Observed in the reference, not changed: after a carry-over the carried tasks stay in their original status on the
-source work order. The `task.deleted` event carries the destination but is stamped with the time the command
-started, which is earlier than the new work order's and tasks' events written after it, and the next projection
-tick did not apply it (in the recorded scenarios the same carried task could be carried again). The close gate does
+source work order. In the recorded scenarios the `task.deleted` event is ingested but the task row is not
+changed (the same carried task could be carried again); the cause was not investigated (the event is stamped with the
+time the command started, earlier than the new work order's events, which may be it). The close gate does
 not depend on the status (it reads the carry record), so the symptom is open-looking tasks on the original.
 
 ## What blocks deleting a Python module
