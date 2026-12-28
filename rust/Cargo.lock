@@ -690,6 +690,7 @@ dependencies = [
  "ds-events",
  "ds-native",
  "ds-projections",
+ "ds-queries",
  "ds-spool",
  "ds-store",
  "rusqlite",
@@ -769,6 +770,19 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "ds-queries"
+version = "0.1.0"
+dependencies = [
+ "ds-authority",
+ "ds-doors",
+ "ds-golden",
+ "ds-store",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
