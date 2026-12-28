@@ -9,7 +9,8 @@
 //! # Differences from Python
 //!
 //! * `validation.result_recorded` telemetry is not emitted (Python writes one spool event per
-//!   check, best effort); this crate writes nothing.
+//!   check, best effort); this crate writes nothing. The gates in `gates.rs` have `_observed`
+//!   forms that hand each check to a caller, which is how a door writes those events.
 //! * A bare TEST-CHECK target runs `<python> -m pytest <target> -q --tb=short --no-header`
 //!   with `python` from [`Options`] where Python uses `sys.executable`. A project that declares
 //!   `.dream-studio/standards.yml` is refused for a bare target ("could not run", never run with

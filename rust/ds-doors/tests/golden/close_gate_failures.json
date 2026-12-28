@@ -1,0 +1,1479 @@
+{
+  "reference": "python",
+  "inputs_digest": "9d46cba0e69e08e0",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          {
+            "delivery_boundary_error": "no delivery boundary to close -- this work order started before boundaries were stamped",
+            "ok": false,
+            "error": "Gate check failed",
+            "failures": [
+              "executable_ac: SQL-CHECK 'SELECT 1 WHERE 1 = 0' FAILED — SQL-CHECK returned no rows — condition false",
+              "tasks_done: 1 task(s) not marked done — 'Task g1-a' [pending]",
+              "change_impact_affirmed: no impact affirmation recorded — run `ds work-order affirm-impact <id>` to affirm the change's impact classes (auth/contract/migration/changelog; see CLAUDE.md Code History & Impact Guardrail)"
+            ]
+          },
+          {
+            "gh_calls": []
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Work order g1",
+                "status=text:pushed",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [
+              [
+                "task_id=text:g1-a",
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "title=text:Task g1-a",
+                "description=text:a task",
+                "status=text:pending",
+                "created_at=text:2029-12-03T00:00:01+00:00",
+                "updated_at=text:2029-12-03T00:00:01+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:SQL-CHECK: SELECT 1 WHERE 1 = 0"
+              ]
+            ],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {
+              "00000000-0000-0000-0000-000000000001.json": {
+                "event_id": "00000000-0000-0000-0000-000000000001",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 1 WHERE 1 = 0",
+                  "summary": "SQL-CHECK returned no rows — condition false"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "delivery_boundary_error": "no delivery boundary to close -- this work order started before boundaries were stamped",
+            "ok": false,
+            "error": "Gate check failed",
+            "failures": [
+              "executable_ac: SQL-CHECK 'SELECT 1 WHERE 1 = 0' FAILED — SQL-CHECK returned no rows — condition false",
+              "change_impact_affirmed: no impact affirmation recorded — run `ds work-order affirm-impact <id>` to affirm the change's impact classes (auth/contract/migration/changelog; see CLAUDE.md Code History & Impact Guardrail)"
+            ]
+          },
+          {
+            "gh_calls": []
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Work order g1",
+                "status=text:pushed",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [
+              [
+                "task_id=text:g1-a",
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "title=text:Task g1-a",
+                "description=text:a task",
+                "status=text:complete",
+                "created_at=text:2029-12-03T00:00:01+00:00",
+                "updated_at=text:2029-12-03T00:00:01+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:SQL-CHECK: SELECT 1 WHERE 1 = 0"
+              ]
+            ],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:02+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 1 WHERE 1 = 0",
+                  "summary": "SQL-CHECK returned no rows — condition false"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000001.json": {
+                "event_id": "00000000-0000-0000-0000-000000000001",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 1 WHERE 1 = 0",
+                  "summary": "SQL-CHECK returned no rows — condition false"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "delivery_boundary_error": "no delivery boundary to close -- this work order started before boundaries were stamped",
+            "ok": false,
+            "error": "Gate check failed",
+            "failures": [
+              "change_impact_affirmed: no impact affirmation recorded — run `ds work-order affirm-impact <id>` to affirm the change's impact classes (auth/contract/migration/changelog; see CLAUDE.md Code History & Impact Guardrail)"
+            ]
+          },
+          {
+            "gh_calls": []
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Work order g1",
+                "status=text:pushed",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [
+              [
+                "task_id=text:g1-a",
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "title=text:Task g1-a",
+                "description=text:a task",
+                "status=text:complete",
+                "created_at=text:2029-12-03T00:00:01+00:00",
+                "updated_at=text:2029-12-03T00:00:01+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:SQL-CHECK: SELECT 1"
+              ]
+            ],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000001.json": {
+                "event_id": "00000000-0000-0000-0000-000000000001",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 1 WHERE 1 = 0",
+                  "summary": "SQL-CHECK returned no rows — condition false"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:02+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 1 WHERE 1 = 0",
+                  "summary": "SQL-CHECK returned no rows — condition false"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "g1",
+            "title": "Work order g1",
+            "status": "closed",
+            "forced": false,
+            "bypassed_gates": [],
+            "delivery_boundary_error": "no delivery boundary to close -- this work order started before boundaries were stamped",
+            "milestone_complete": true,
+            "milestone_id": "m1",
+            "next_command": "ds milestone close m1",
+            "next_block": "MILESTONE COMPLETE / Run: ds milestone close m1"
+          },
+          {
+            "gh_calls": [
+              {
+                "argv": [
+                  "gh",
+                  "run",
+                  "list",
+                  "--branch",
+                  "main",
+                  "--workflow",
+                  "Full CI",
+                  "--limit",
+                  "5",
+                  "--json",
+                  "conclusion,status,headSha,url,displayTitle"
+                ],
+                "cwd": "<ROOT>/src",
+                "timeout": 25
+              }
+            ]
+          }
+        ],
+        "stderr": [
+          "",
+          "MILESTONE COMPLETE / Run: ds milestone close m1"
+        ],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Work order g1",
+                "status=text:closed",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=text:2030-01-01T00:00:04+00:00",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=text:00000000-0000-0000-0000-000000000005",
+                "last_updated_at=text:2030-01-01T00:00:04+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:documentation",
+                "updated_at=text:2030-01-01T00:00:04+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [
+              [
+                "task_id=text:g1-a",
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "title=text:Task g1-a",
+                "description=text:a task",
+                "status=text:complete",
+                "created_at=text:2029-12-03T00:00:01+00:00",
+                "updated_at=text:2029-12-03T00:00:01+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:SQL-CHECK: SELECT 1"
+              ]
+            ],
+            "business_work_order_artifacts": [
+              [
+                "work_order_id=text:g1",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:{\"classes\": []}",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00"
+              ]
+            ],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000005",
+                "received_at=<volatile>",
+                "event_type=text:work_order.closed",
+                "event_timestamp=text:2030-01-01T00:00:04+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"g1\", \"milestone_id\": \"m1\", \"project_id\": \"p1\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"work_order_id\": \"g1\", \"title\": \"Work order g1\", \"project_id\": \"p1\", \"forced\": false}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:g1",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000001.json": {
+                "event_id": "00000000-0000-0000-0000-000000000001",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 1 WHERE 1 = 0",
+                  "summary": "SQL-CHECK returned no rows — condition false"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:02+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 1 WHERE 1 = 0",
+                  "summary": "SQL-CHECK returned no rows — condition false"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:04+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "work_order.closed",
+                "timestamp": "2030-01-01T00:00:04+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "work_order_id": "g1",
+                  "milestone_id": "m1",
+                  "project_id": "p1",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "work_order_id": "g1",
+                  "title": "Work order g1",
+                  "project_id": "p1",
+                  "forced": false
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "delivery_boundary_error": "no delivery boundary to close -- this work order started before boundaries were stamped",
+            "ok": false,
+            "error": "Gate check failed",
+            "failures": [
+              "structural_invariants: 2 invariant(s) not met:\n\n  - This work order carries 1 task(s); a work order carries at least 2. A single-task work order is a task wearing the wrong label: it closes on one check and gets almost no verification. Add tasks with `ds work-order add-task s1 --title ... --acceptance TEST-CHECK:...`, or split the work order.\n\n  - Milestone m2 carries 1 work order(s); a milestone carries at least 2. A one-work-order milestone is a work order with extra ceremony -- it cannot sequence anything and its close gates grade a single diff twice. Add work orders with `ds work-order create <project_id> --milestone m2 --title ...`, or fold this work into a milestone that has siblings.\n\nIf this work order is correctly sized despite that, record why:\n  ds work-order close s1 --accept-structure \"<reason>\"\nThe reason is stored on the work order, so the exception is something a later reader can find and weigh. `--force` is not the answer: it bypasses every gate at once and records no reasoning about this one."
+            ]
+          },
+          {
+            "gh_calls": []
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Work order g1",
+                "status=text:closed",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=text:2030-01-01T00:00:04+00:00",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=text:00000000-0000-0000-0000-000000000005",
+                "last_updated_at=text:2030-01-01T00:00:04+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:documentation",
+                "updated_at=text:2030-01-01T00:00:04+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:s1",
+                "project_id=text:p1",
+                "milestone_id=text:m2",
+                "title=text:Work order s1",
+                "status=text:pushed",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [
+              [
+                "task_id=text:g1-a",
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "title=text:Task g1-a",
+                "description=text:a task",
+                "status=text:complete",
+                "created_at=text:2029-12-03T00:00:01+00:00",
+                "updated_at=text:2029-12-03T00:00:01+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:SQL-CHECK: SELECT 1"
+              ],
+              [
+                "task_id=text:s1-a",
+                "work_order_id=text:s1",
+                "project_id=text:p1",
+                "title=text:Task s1-a",
+                "description=text:a task",
+                "status=text:complete",
+                "created_at=text:2029-12-03T00:00:01+00:00",
+                "updated_at=text:2029-12-03T00:00:01+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:SQL-CHECK: SELECT 1"
+              ]
+            ],
+            "business_work_order_artifacts": [
+              [
+                "work_order_id=text:g1",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:{\"classes\": []}",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00"
+              ],
+              [
+                "work_order_id=text:s1",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:{\"classes\": []}",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00"
+              ]
+            ],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000005",
+                "received_at=<volatile>",
+                "event_type=text:work_order.closed",
+                "event_timestamp=text:2030-01-01T00:00:04+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"g1\", \"milestone_id\": \"m1\", \"project_id\": \"p1\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"work_order_id\": \"g1\", \"title\": \"Work order g1\", \"project_id\": \"p1\", \"forced\": false}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:g1",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:ce-s1",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2029-12-02T00:00:00+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\":\"sdlc\",\"work_order_id\":\"s1\"}",
+                "payload=text:{}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m2",
+                "work_order_id=text:s1",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ],
+              [
+                "milestone_id=text:m2",
+                "project_id=text:p1",
+                "title=text:Milestone m2",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {
+              "00000000-0000-0000-0000-000000000006.json": {
+                "event_id": "00000000-0000-0000-0000-000000000006",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:05+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000001.json": {
+                "event_id": "00000000-0000-0000-0000-000000000001",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 1 WHERE 1 = 0",
+                  "summary": "SQL-CHECK returned no rows — condition false"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:02+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 1 WHERE 1 = 0",
+                  "summary": "SQL-CHECK returned no rows — condition false"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:04+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "work_order.closed",
+                "timestamp": "2030-01-01T00:00:04+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "work_order_id": "g1",
+                  "milestone_id": "m1",
+                  "project_id": "p1",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "work_order_id": "g1",
+                  "title": "Work order g1",
+                  "project_id": "p1",
+                  "forced": false
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "s1",
+            "title": "Work order s1",
+            "status": "closed",
+            "forced": false,
+            "bypassed_gates": [],
+            "delivery_boundary_error": "no delivery boundary to close -- this work order started before boundaries were stamped",
+            "milestone_complete": true,
+            "milestone_id": "m2",
+            "next_command": "ds milestone close m2",
+            "next_block": "MILESTONE COMPLETE / Run: ds milestone close m2"
+          },
+          {
+            "gh_calls": [
+              {
+                "argv": [
+                  "gh",
+                  "run",
+                  "list",
+                  "--branch",
+                  "main",
+                  "--workflow",
+                  "Full CI",
+                  "--limit",
+                  "5",
+                  "--json",
+                  "conclusion,status,headSha,url,displayTitle"
+                ],
+                "cwd": "<ROOT>/src",
+                "timeout": 25
+              }
+            ]
+          }
+        ],
+        "stderr": [
+          "",
+          "MILESTONE COMPLETE / Run: ds milestone close m2"
+        ],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Work order g1",
+                "status=text:closed",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=text:2030-01-01T00:00:04+00:00",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=text:00000000-0000-0000-0000-000000000005",
+                "last_updated_at=text:2030-01-01T00:00:04+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:documentation",
+                "updated_at=text:2030-01-01T00:00:04+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:s1",
+                "project_id=text:p1",
+                "milestone_id=text:m2",
+                "title=text:Work order s1",
+                "status=text:closed",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=text:2030-01-01T00:00:06+00:00",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=text:00000000-0000-0000-0000-000000000008",
+                "last_updated_at=text:2030-01-01T00:00:06+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:documentation",
+                "updated_at=text:2030-01-01T00:00:06+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [
+              [
+                "task_id=text:g1-a",
+                "work_order_id=text:g1",
+                "project_id=text:p1",
+                "title=text:Task g1-a",
+                "description=text:a task",
+                "status=text:complete",
+                "created_at=text:2029-12-03T00:00:01+00:00",
+                "updated_at=text:2029-12-03T00:00:01+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:SQL-CHECK: SELECT 1"
+              ],
+              [
+                "task_id=text:s1-a",
+                "work_order_id=text:s1",
+                "project_id=text:p1",
+                "title=text:Task s1-a",
+                "description=text:a task",
+                "status=text:complete",
+                "created_at=text:2029-12-03T00:00:01+00:00",
+                "updated_at=text:2029-12-03T00:00:01+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:SQL-CHECK: SELECT 1"
+              ]
+            ],
+            "business_work_order_artifacts": [
+              [
+                "work_order_id=text:g1",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:{\"classes\": []}",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00"
+              ],
+              [
+                "work_order_id=text:s1",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:{\"classes\": []}",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00"
+              ],
+              [
+                "work_order_id=text:s1",
+                "kind=text:operator_decision",
+                "instance_key=text:structure_exception",
+                "content=text:a one-task work order on purpose",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00"
+              ]
+            ],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000005",
+                "received_at=<volatile>",
+                "event_type=text:work_order.closed",
+                "event_timestamp=text:2030-01-01T00:00:04+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"g1\", \"milestone_id\": \"m1\", \"project_id\": \"p1\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"work_order_id\": \"g1\", \"title\": \"Work order g1\", \"project_id\": \"p1\", \"forced\": false}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:g1",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000008",
+                "received_at=<volatile>",
+                "event_type=text:work_order.closed",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"s1\", \"milestone_id\": \"m2\", \"project_id\": \"p1\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"work_order_id\": \"s1\", \"title\": \"Work order s1\", \"project_id\": \"p1\", \"forced\": false}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m2",
+                "work_order_id=text:s1",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:ce-s1",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2029-12-02T00:00:00+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\":\"sdlc\",\"work_order_id\":\"s1\"}",
+                "payload=text:{}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m2",
+                "work_order_id=text:s1",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ],
+              [
+                "milestone_id=text:m2",
+                "project_id=text:p1",
+                "title=text:Milestone m2",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000001.json": {
+                "event_id": "00000000-0000-0000-0000-000000000001",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 1 WHERE 1 = 0",
+                  "summary": "SQL-CHECK returned no rows — condition false"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:02+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 1 WHERE 1 = 0",
+                  "summary": "SQL-CHECK returned no rows — condition false"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:03+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:04+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "work_order.closed",
+                "timestamp": "2030-01-01T00:00:04+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "work_order_id": "g1",
+                  "milestone_id": "m1",
+                  "project_id": "p1",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "work_order_id": "g1",
+                  "title": "Work order g1",
+                  "project_id": "p1",
+                  "forced": false
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000006.json": {
+                "event_id": "00000000-0000-0000-0000-000000000006",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:05+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000007.json": {
+                "event_id": "00000000-0000-0000-0000-000000000007",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000008.json": {
+                "event_id": "00000000-0000-0000-0000-000000000008",
+                "event_type": "work_order.closed",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "work_order_id": "s1",
+                  "milestone_id": "m2",
+                  "project_id": "p1",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "work_order_id": "s1",
+                  "title": "Work order s1",
+                  "project_id": "p1",
+                  "forced": false
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      }
+    ]
+  }
+}

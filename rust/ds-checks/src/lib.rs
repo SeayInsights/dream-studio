@@ -23,7 +23,9 @@ pub use executor::{
     cmd_argv, results_json, run_executable_checks, run_sql_check, run_test_check, Check, CmdForm,
     Options, Results,
 };
-pub use gates::{all_tests_pass, executable_ac, AcOutcome};
+pub use gates::{
+    all_tests_pass, all_tests_pass_observed, executable_ac, executable_ac_observed, AcOutcome,
+};
 pub use main_ci::{
     main_ci_blocks_close, main_ci_status, main_ci_warning, project_repo_root, RealRunner,
     Subprocess,
