@@ -189,9 +189,28 @@ fn sql_param(v: &Value, root: &Path) -> rusqlite::types::Value {
         Value::Null => S::Null,
         Value::Bool(b) => S::Integer(i64::from(*b)),
         Value::Number(n) => S::Integer(n.as_i64().expect("integer param")),
-        Value::String(s) => S::Text(s.replace("{ROOT}", &root.to_string_lossy())),
+        Value::String(s) => S::Text(expand_revs(
+            &s.replace("{ROOT}", &root.to_string_lossy()),
+            root,
+        )),
         _ => panic!("unsupported param"),
     }
+}
+
+/// `{REV:<dir>:<rev>}` is the commit git names for `rev` in `dir` under the work root.
+fn expand_revs(text: &str, root: &Path) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("{REV:") {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start + "{REV:".len()..];
+        let end = tail.find('}').expect("a closed {REV:..}");
+        let (dir, rev) = tail[..end].split_once(':').expect("{REV:dir:rev}");
+        out.push_str(&rev_parse(root, dir, rev));
+        rest = &tail[end + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn git(root: &Path, step: &Value) {
@@ -296,6 +315,15 @@ pub fn rust_run(h: &Home, scenario: &Value, door: DoorFn) -> Value {
                 std::fs::write(path, step["text"].as_str().unwrap().as_bytes()).unwrap();
             }
             "git" => git(&h.root, step),
+            "spool" => {
+                let dir = h.spool().join("spool");
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(
+                    dir.join(format!("{}.json", step["name"].as_str().unwrap())),
+                    step["event"].to_string(),
+                )
+                .unwrap();
+            }
             "door" => results.push(run_step(h, step, &mut counter, door)),
             other => panic!("unknown step {other}"),
         }
@@ -364,26 +392,7 @@ fn check_with(
     let h = new_home();
     let got = rust_run(&h, scenario, door);
     let want = golden(env!("CARGO_MANIFEST_DIR"), name, scenario, |py| {
-        let dir = tempfile::tempdir().unwrap();
-        let home = std::fs::canonicalize({
-            let p = dir.path().join("home");
-            std::fs::create_dir_all(p.join("state")).unwrap();
-            p
-        })
-        .unwrap();
-        let root = std::fs::canonicalize({
-            let p = dir.path().join("work");
-            std::fs::create_dir_all(p.join("src")).unwrap();
-            p
-        })
-        .unwrap();
-        py.bootstrap(&home.join("state").join("studio.db"));
-        let file = dir.path().join("scenario.json");
-        std::fs::write(&file, serde_json::to_vec(scenario).unwrap()).unwrap();
-        let printed = py.run(
-            reference,
-            &[file.to_str().unwrap(), &plain(&home), &plain(&root)],
-        );
+        let (printed, _home) = run_reference(py, reference, scenario);
         serde_json::from_str(&printed)
             .unwrap_or_else(|e| panic!("reference output is JSON: {e}: {printed:.300}"))
     });
@@ -397,6 +406,40 @@ fn check_with(
     }
     want_steps.clone()
 }
+
+/// Run a reference script on `scenario` in a fresh home and work root. Returns what it printed
+/// and the home (a directory that lives as long as the returned guard), so a test can also look
+/// at what the run left behind.
+pub fn run_reference(
+    py: &ds_golden::Python,
+    reference: &str,
+    scenario: &Value,
+) -> (String, (tempfile::TempDir, PathBuf)) {
+    let dir = tempfile::tempdir().unwrap();
+    let home = std::fs::canonicalize({
+        let p = dir.path().join("home");
+        std::fs::create_dir_all(p.join("state")).unwrap();
+        p
+    })
+    .unwrap();
+    let root = std::fs::canonicalize({
+        let p = dir.path().join("work");
+        std::fs::create_dir_all(p.join("src")).unwrap();
+        p
+    })
+    .unwrap();
+    py.bootstrap(&home.join("state").join("studio.db"));
+    let file = dir.path().join("scenario.json");
+    std::fs::write(&file, serde_json::to_vec(scenario).unwrap()).unwrap();
+    let printed = py.run(
+        reference,
+        &[file.to_str().unwrap(), &plain(&home), &plain(&root)],
+    );
+    (printed, (dir, home))
+}
+
+/// The door reference script, for a test of the script itself.
+pub const DOOR_REFERENCE: &str = REFERENCE;
 
 // ---- scenario steps the read-only parity tests share --------------------------------------
 
