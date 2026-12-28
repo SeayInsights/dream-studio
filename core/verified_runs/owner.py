@@ -56,6 +56,7 @@ from core.verified_runs.verdict import (
     gate_claims,
     gate_evidence,
     gate_ignored,
+    gate_probe,
     gate_provider,
     gate_tree,
 )
@@ -289,8 +290,10 @@ def _decide_from_record(
             gate_checks(record),
             gate_check_isolation(record),
             gate_claims(record),
+            gate_probe(record),
             gate_evidence(record),
         )
+        if g is not None
     }
     gates: list[Gate] = []
     for item in recorded["gates"]:
@@ -300,6 +303,9 @@ def _decide_from_record(
     # A record produced before this gate existed is never grandfathered into promotion.
     if "check_isolation" in fresh:
         gates.append(fresh["check_isolation"])
+    # The record says a probe was planned; a verdict that left the gate out is not trusted.
+    if "live_probe" in fresh:
+        gates.append(fresh["live_probe"])
     verdict = decide(gates, tree, run_id, exceptions, owner)
     over = next(
         (

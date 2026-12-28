@@ -143,3 +143,20 @@ SELECT
     message AS reason
 FROM guardrail_decisions
 ORDER BY evaluated_at DESC;
+
+-- Indexes the dropped tables carried at version 162 (the originals plus the foreign-key
+-- indexes migration 160 added). Dropping a table dropped them, and recreating only the
+-- tables left a database at 162 without them: found by comparing the schema after a rollback
+-- with a fresh database migrated to 162 (rust/ds-store/tests/rollback.rs).
+CREATE INDEX IF NOT EXISTS idx_ai_accounting_profiles_adapter
+ON ai_adapter_accounting_profiles(adapter_id, provider, model_id, active);
+CREATE INDEX IF NOT EXISTS idx_ai_usage_operational_process
+ON ai_usage_operational_records(process_run_id, adapter_id, model_id);
+CREATE INDEX IF NOT EXISTS idx_ai_usage_operational_scope
+ON ai_usage_operational_records(project_id, milestone_id, task_id, work_order_id, adapter_id);
+CREATE INDEX IF NOT EXISTS idx_ai_usage_operational_records_accounting_profile_id ON ai_usage_operational_records(accounting_profile_id) WHERE accounting_profile_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_ai_usage_operational_records_adapter_id ON ai_usage_operational_records(adapter_id);
+CREATE INDEX IF NOT EXISTS idx_ai_usage_operational_records_milestone_id ON ai_usage_operational_records(milestone_id) WHERE milestone_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_ai_usage_operational_records_task_id ON ai_usage_operational_records(task_id) WHERE task_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_ai_usage_operational_records_work_order_id ON ai_usage_operational_records(work_order_id) WHERE work_order_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_guardrail_decisions_event_id ON guardrail_decisions(event_id) WHERE event_id IS NOT NULL;

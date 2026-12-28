@@ -1,0 +1,386 @@
+//! Parity between `verify_executor.run_executable_checks` and `ds_checks::run_executable_checks`.
+//!
+//! Each scenario is a list of tasks whose acceptance criteria hold check lines. Python runs
+//! them (with the telemetry emission turned off, so nothing is written to the spool) and so
+//! does the port, on the same authority database and in the same project root, and the two
+//! `{title: [check, ...]}` documents are compared whole, key order included. Two fields are
+//! the process's own and are normalised: the runner's `host` and `pid`; and a pytest summary's
+//! elapsed time. Skipped, with a message, without a Python that can import `core`.
+
+mod common;
+
+use std::path::Path;
+
+use common::{cmd_python, has_pytest, head_db, py, usable_python};
+use ds_authority::close_gates::Task;
+use ds_checks::{results_json, run_executable_checks, Options};
+use regex::Regex;
+use rusqlite::types::Value as Sql;
+use serde_json::{json, Value};
+
+const PY_RUN: &str = r#"
+import json, sys
+from pathlib import Path
+import core.work_orders.verify_executor as ve
+ve._emit_validation_result_event = lambda check: None
+spec = json.load(open(sys.argv[1], encoding="utf-8"))
+ve._TEST_CHECK_TIMEOUT = spec["timeout"]
+root = Path(spec["project_root"]) if spec.get("project_root") else None
+res = ve.run_executable_checks(spec["tasks"], Path(spec["db"]), root)
+sys.stdout.reconfigure(encoding="utf-8")
+print(json.dumps(res, default=repr, ensure_ascii=False))
+"#;
+
+fn task(title: &str, ac: &str) -> Task {
+    Task {
+        task_id: Sql::Text(format!("id-{title}")),
+        title: Sql::Text(title.into()),
+        description: String::new(),
+        status: Sql::Text("pending".into()),
+        acceptance_criteria: ac.into(),
+    }
+}
+
+/// The volatile parts of a result: who and when, not what.
+fn normalise(mut doc: Value) -> Value {
+    let timing = Regex::new(r"in \d+\.\d+s").unwrap();
+    if let Value::Object(tasks) = &mut doc {
+        for checks in tasks.values_mut() {
+            for check in checks.as_array_mut().unwrap() {
+                if let Some(runner) = check.get_mut("runner").and_then(Value::as_object_mut) {
+                    runner.remove("host");
+                    runner.remove("pid");
+                }
+                if let Some(Value::String(text)) = check.get_mut("result") {
+                    *text = timing.replace_all(text, "in Ns").into_owned();
+                }
+                if let Some(Value::String(text)) = check.get_mut("error") {
+                    *text = timing.replace_all(text, "in Ns").into_owned();
+                }
+            }
+        }
+    }
+    doc
+}
+
+struct Scenario<'a> {
+    exe: &'a str,
+    db: &'a Path,
+    root: Option<&'a Path>,
+    timeout: u64,
+    work: &'a Path,
+}
+
+impl Scenario<'_> {
+    /// Run `tasks` through both and require the same document.
+    fn same(&self, name: &str, tasks: &[Task]) -> Value {
+        let spec = json!({
+            "tasks": tasks.iter().map(|t| json!({
+                "title": match &t.title { Sql::Text(s) => s.clone(), _ => String::new() },
+                "acceptance_criteria": t.acceptance_criteria,
+            })).collect::<Vec<_>>(),
+            "db": self.db.to_str().unwrap(),
+            "project_root": self.root.map(|p| p.to_str().unwrap()),
+            "timeout": self.timeout,
+        });
+        let spec_path = self.work.join(format!("{name}.json"));
+        std::fs::write(&spec_path, spec.to_string()).unwrap();
+        let python = py(self.exe, PY_RUN, &[spec_path.to_str().unwrap()])
+            .unwrap_or_else(|e| panic!("{name}: python failed: {e}"));
+        let python: Value = serde_json::from_str(python.trim()).unwrap();
+
+        let opts = Options {
+            python: self.exe.to_string(),
+            timeout: std::time::Duration::from_secs(self.timeout),
+        };
+        let results = run_executable_checks(tasks, self.db, self.root, &opts);
+        let rust = results_json(&results);
+
+        let (python, rust) = (normalise(python), normalise(rust));
+        assert_eq!(
+            serde_json::to_string_pretty(&rust).unwrap(),
+            serde_json::to_string_pretty(&python).unwrap(),
+            "{name}: the port and Python disagree"
+        );
+        rust
+    }
+}
+
+fn check<'a>(doc: &'a Value, title: &str, n: usize) -> &'a Value {
+    &doc[title][n]
+}
+
+#[test]
+fn sql_checks_match_python() {
+    let Some(exe) = usable_python() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let db = head_db(dir.path());
+    let cases: &[&str] = &[
+        "SELECT 1 WHERE 1 = 1",
+        "SELECT 1 WHERE 1 = 0",
+        "SELECT 0",
+        "SELECT NULL",
+        "SELECT ''",
+        "SELECT '0'",
+        "SELECT 'x'",
+        "SELECT 0.0",
+        "SELECT -0.0",
+        "SELECT 2.5",
+        "SELECT 1.0",
+        "SELECT -1",
+        "SELECT 9223372036854775807",
+        "SELECT 'caf\u{e9} \u{2014} \u{1f600}'",
+        "SELECT x'00ff27'",
+        "SELECT x''",
+        "SELECT x'4142'",
+        "SELECT COUNT(*) FROM business_work_orders",
+        "SELECT 1 WHERE EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'business_work_orders')",
+        "SELECT 1 FROM business_work_orders",
+        "SELECT MAX(version) FROM _schema_version",
+        "SELEC 1",
+        "SELECT * FROM no_such_table",
+        "SELECT no_such_column FROM business_work_orders",
+        "SELECT 1; SELECT 2",
+        "SELECT 1;",
+        "SELECT 1; -- done",
+        "SELECT ?",
+        "INSERT INTO business_work_orders(work_order_id) VALUES ('x')",
+        "CREATE TABLE zz (x)",
+        "DELETE FROM business_work_orders",
+        "PRAGMA user_version",
+        "PRAGMA no_such_pragma",
+        "-- only a comment",
+        "",
+        "SELECT 1 +",
+        "SELECT 'unterminated",
+        "SELECT 1 /* trailing */",
+        "SELECT -2.5",
+        "SELECT 0.5",
+    ];
+    let tasks: Vec<Task> = cases
+        .iter()
+        .enumerate()
+        .map(|(i, sql)| task(&format!("sql{i}"), &format!("SQL-CHECK: {sql}")))
+        .collect();
+    let s = Scenario {
+        exe: &exe,
+        db: &db,
+        root: None,
+        timeout: 60,
+        work: dir.path(),
+    };
+    let doc = s.same("sql", &tasks);
+    // Not vacuous: both outcomes occur.
+    let passed = |i: usize| doc[format!("sql{i}")][0]["passed"].as_bool().unwrap();
+    assert!(passed(0) && !passed(1) && !passed(2) && passed(5));
+    assert_eq!(
+        check(&doc, "sql1", 0)["error"],
+        "SQL-CHECK returned no rows \u{2014} condition false"
+    );
+    assert!(doc["sql21"][0]["error"]
+        .as_str()
+        .unwrap()
+        .contains("syntax error"));
+    assert!(doc["sql28"][0]["error"]
+        .as_str()
+        .unwrap()
+        .contains("readonly"));
+
+    // A database that is not there.
+    let missing = dir.path().join("nope.db");
+    let s = Scenario { db: &missing, ..s };
+    s.same("sqlmissing", &[task("m", "SQL-CHECK: SELECT 1")]);
+    assert!(
+        !missing.exists(),
+        "a read-only check never creates the file"
+    );
+}
+
+#[test]
+fn unknown_kinds_and_line_shapes_match_python() {
+    let Some(exe) = usable_python() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let db = head_db(dir.path());
+    let tasks = vec![
+        task("prose", "The thing works.\nNo checks here.\n"),
+        task("unknown", "PERF-CHECK: p95 < 20ms\nFOO_1-CHECK: x"),
+        task("lower", "sql-check: select 1\n   test-check: cmd:\n"),
+        task("spaced", "TEST-CHECK : cmd: nothing\nSQL-CHECK:SELECT 1"),
+        task("dup", "SQL-CHECK: SELECT 1"),
+        task("other", "SQL-CHECK: SELECT 0"),
+        task("dup", "SQL-CHECK: SELECT 0\nSQL-CHECK: SELECT 1"),
+        task("none", ""),
+        task("crlf", "SQL-CHECK: SELECT 1\r\nSQL-CHECK: SELECT 0\r\n"),
+    ];
+    let s = Scenario {
+        exe: &exe,
+        db: &db,
+        root: None,
+        timeout: 60,
+        work: dir.path(),
+    };
+    let doc = s.same("shapes", &tasks);
+    assert!(doc.get("prose").is_none() && doc.get("none").is_none());
+    assert_eq!(
+        doc["dup"].as_array().unwrap().len(),
+        2,
+        "a later title replaces the earlier"
+    );
+}
+
+#[test]
+fn cmd_test_checks_match_python() {
+    let Some(exe) = usable_python() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let db = head_db(dir.path());
+    let root = tempfile::tempdir().unwrap();
+    let p = cmd_python(&exe);
+    let cases: Vec<String> = vec![
+        format!("cmd: {p} -c \"print('hi')\""),
+        format!("CMD: {p} -c \"print('hi')\""),
+        format!("  cmd:   {p}   -c   \"print(1)\"  "),
+        format!("cmd: {p} -c \"import sys; sys.exit(3)\""),
+        format!("cmd: {p} -c \"import sys; print('out'); sys.stderr.write('err'); sys.exit(1)\""),
+        format!("cmd: {p} -c \"import sys; sys.stdout.buffer.write(b'a\\r\\nb\\rc\\n')\""),
+        format!("cmd: {p} -c \"print('x' * 5000)\""),
+        format!("cmd: {p} -c \"import sys; sys.stdout.reconfigure(encoding='utf-8'); print('caf\u{e9} \u{2014} \u{1f600}')\""),
+        format!("cmd: {p} -c \"import sys; sys.stdout.buffer.write(b'ok \\xff\\xfe end')\""),
+        format!("cmd: {p} -c \"import sys; sys.stdout.write('o' * 1500); sys.stderr.write('e' * 1500)\""),
+        format!("cmd: {p} -c \"import os; print(os.getcwd())\""),
+        "cmd:".to_string(),
+        "cmd:    ".to_string(),
+        "cmd: 'unterminated".to_string(),
+        "cmd: abc\\".to_string(),
+        format!("cmd: {p} -c \"print('a b')\" 'c d'"),
+        format!("cmd: {p} -c \"import sys; sys.exit(4)\""),
+        format!("cmd: {p} -c \"import sys; sys.exit(5)\""),
+    ];
+    let tasks: Vec<Task> = cases
+        .iter()
+        .enumerate()
+        .map(|(i, c)| task(&format!("c{i}"), &format!("TEST-CHECK: {c}")))
+        .collect();
+    let s = Scenario {
+        exe: &exe,
+        db: &db,
+        root: Some(root.path()),
+        timeout: 120,
+        work: dir.path(),
+    };
+    let doc = s.same("cmd", &tasks);
+    let c = |i: usize| &doc[format!("c{i}")][0];
+    assert_eq!(c(0)["passed"], true);
+    assert_eq!(c(3)["exit_code"], 3);
+    assert_eq!(c(3)["error"], "TEST-CHECK command exited with code 3");
+    assert_eq!(c(5)["result"], "a\nb\nc\n");
+    assert_eq!(c(6)["result"].as_str().unwrap().chars().count(), 2000);
+    assert!(c(11)["error"].as_str().unwrap().contains("empty command"));
+    assert!(c(13)["error"]
+        .as_str()
+        .unwrap()
+        .contains("No closing quotation"));
+    assert!(c(14)["error"]
+        .as_str()
+        .unwrap()
+        .contains("No escaped character"));
+
+    // The same checks with no project root: only `ran_in` and the working directory change.
+    let s = Scenario { root: None, ..s };
+    let doc = s.same("cmd-noroot", &tasks[..4]);
+    assert!(doc["c0"][0]["ran_in"]
+        .as_str()
+        .unwrap()
+        .starts_with("the current process directory"));
+}
+
+#[test]
+fn a_test_check_that_runs_too_long_is_killed_and_reported_as_python_does() {
+    let Some(exe) = usable_python() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let db = head_db(dir.path());
+    let root = tempfile::tempdir().unwrap();
+    let p = cmd_python(&exe);
+    let tasks = vec![
+        task(
+            "slow",
+            &format!("TEST-CHECK: cmd: {p} -c \"import time; time.sleep(60)\""),
+        ),
+        task("fast", &format!("TEST-CHECK: cmd: {p} -c \"print(1)\"")),
+    ];
+    let s = Scenario {
+        exe: &exe,
+        db: &db,
+        root: Some(root.path()),
+        timeout: 2,
+        work: dir.path(),
+    };
+    let started = std::time::Instant::now();
+    let doc = s.same("timeout", &tasks);
+    assert!(
+        started.elapsed().as_secs() < 50,
+        "the sleep was not waited out"
+    );
+    assert_eq!(doc["slow"][0]["error"], "TEST-CHECK timed out after 2s");
+    assert_eq!(doc["slow"][0]["executed"], false);
+    assert_eq!(doc["fast"][0]["passed"], true);
+}
+
+#[test]
+fn pytest_node_ids_match_python() {
+    let Some(exe) = usable_python() else { return };
+    if !has_pytest(&exe) {
+        eprintln!("note: {exe} has no pytest; the node-id scenarios did not run");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = head_db(dir.path());
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("tests")).unwrap();
+    std::fs::write(
+        root.path().join("tests/test_a.py"),
+        "def test_ok():\n    assert True\n\n\ndef test_fail():\n    assert 1 == 2\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("tests/test_empty.py"),
+        "def helper():\n    pass\n",
+    )
+    .unwrap();
+    let cases = [
+        "tests/test_a.py::test_ok",
+        "tests/test_a.py::test_fail",
+        "tests/nope.py",
+        "tests/test_a.py::test_missing",
+        "tests/test_empty.py",
+        "tests/test_a.py",
+    ];
+    let tasks: Vec<Task> = cases
+        .iter()
+        .enumerate()
+        .map(|(i, c)| task(&format!("p{i}"), &format!("TEST-CHECK: {c}")))
+        .collect();
+    let s = Scenario {
+        exe: &exe,
+        db: &db,
+        root: Some(root.path()),
+        timeout: 120,
+        work: dir.path(),
+    };
+    let doc = s.same("pytest", &tasks);
+    let c = |i: usize| &doc[format!("p{i}")][0];
+    assert_eq!(c(0)["passed"], true);
+    assert_eq!(c(1)["exit_code"], 1);
+    assert!(c(1)["error"]
+        .as_str()
+        .unwrap()
+        .starts_with("TEST-CHECK failed: tests ran and FAILED"));
+    assert_eq!(c(1)["unaddressed"], false);
+    assert_eq!(c(2)["exit_code"], 4);
+    assert_eq!(c(2)["unaddressed"], true);
+    assert!(c(2)["error"]
+        .as_str()
+        .unwrap()
+        .starts_with("TEST-CHECK could not run:"));
+    assert_eq!(c(4)["exit_code"], 5);
+    assert_eq!(c(4)["unaddressed"], true);
+}
