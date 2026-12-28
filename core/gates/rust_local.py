@@ -1,0 +1,142 @@
+"""Local Rust gate for the pre-push run.
+
+A pull request's Rust CI runs on one operating system only (ubuntu); the macOS and Windows runs
+and the release build happen after the merge, on main (``.github/workflows/rust.yml``). What
+stands in for the Windows run before the merge is this gate, run on the machine that pushes:
+format, clippy with warnings denied, and the workspace tests.
+
+It runs only when the branch changes something the Rust workflow itself watches: the same
+``paths`` list, read from the workflow file, so the two cannot drift apart.
+
+Exit codes:
+  0 - nothing the Rust workflow watches changed, running in CI, or every command passed
+  1 - a command failed, or ``cargo`` is not installed (a gate that cannot run is not a pass)
+
+One test is skipped here and nowhere else: ``an_unresolvable_host_is_a_refusal_not_a_hang`` in
+``ds-native`` resolves a name that no sandbox or offline machine can resolve, so it fails for
+reasons that are not the code's. It still runs in CI.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW = Path(".github/workflows/rust.yml")
+SKIPPED_TESTS = ("an_unresolvable_host_is_a_refusal_not_a_hang",)
+
+
+def watched_patterns(workflow_text: str) -> list[str]:
+    """The ``pull_request`` ``paths`` globs of the Rust workflow, negations included."""
+    section = re.search(r"(?m)^  pull_request:\n(.*?)(?=^  \w|\Z)", workflow_text, re.S)
+    if section is None:
+        raise ValueError("the Rust workflow has no pull_request trigger")
+    paths = re.search(r"(?m)^    paths:\n((?:      - .*\n)+)", section.group(1))
+    if paths is None:
+        raise ValueError("the Rust workflow's pull_request trigger lists no paths")
+    return re.findall(r'^      - "(.*)"\s*$', paths.group(1), re.M)
+
+
+def _glob_to_regex(glob: str) -> re.Pattern[str]:
+    out, i = [], 0
+    while i < len(glob):
+        if glob.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif glob.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif glob[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif glob[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(glob[i]))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+def triggers(changed: list[str], patterns: list[str]) -> list[str]:
+    """The changed files GitHub would match: later patterns override earlier ones, ``!`` excludes."""
+    compiled = [(p.startswith("!"), _glob_to_regex(p.lstrip("!"))) for p in patterns]
+    hit = []
+    for path in changed:
+        matched = False
+        for negated, rx in compiled:
+            if rx.match(path):
+                matched = not negated
+        if matched:
+            hit.append(path)
+    return hit
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(
+        ["git", *args],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    ).stdout
+
+
+def changed_files() -> list[str]:
+    """Files this branch changes against main, plus the working tree."""
+    base = ""
+    for ref in ("origin/main", "main"):
+        base = _git("merge-base", ref, "HEAD").strip()
+        if base:
+            break
+    names = set(_git("diff", "--name-only", f"{base}...HEAD").split()) if base else set()
+    names |= set(_git("diff", "--name-only", "HEAD").split())
+    return sorted(names)
+
+
+def commands() -> list[list[str]]:
+    skip = [arg for name in SKIPPED_TESTS for arg in ("--skip", name)]
+    return [
+        ["cargo", "fmt", "--check"],
+        ["cargo", "clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
+        ["cargo", "test", "--workspace", "--no-fail-fast", "--", *skip],
+    ]
+
+
+def main() -> int:
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print("rust-local: running in CI; the Rust workflow runs these commands itself.")
+        return 0
+    patterns = watched_patterns((REPO_ROOT / WORKFLOW).read_text(encoding="utf-8"))
+    hit = triggers(changed_files(), patterns)
+    if not hit:
+        print("rust-local: no file the Rust workflow watches changed; nothing to run.")
+        return 0
+    cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
+    if not Path(cargo).exists() and shutil.which("cargo") is None:
+        print(
+            "rust-local: cargo is not installed, so the Rust checks cannot run here. "
+            "Install rustup (https://rustup.rs) or push from a machine that has it.",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"rust-local: {len(hit)} watched file(s) changed (first: {hit[0]}); running the checks.")
+    for cmd in commands():
+        cmd[0] = cargo
+        print("rust-local: $", " ".join(cmd[1:]), flush=True)
+        if subprocess.run(cmd, cwd=REPO_ROOT / "rust", check=False).returncode != 0:
+            print(f"rust-local: FAILED: cargo {' '.join(cmd[1:3])}", file=sys.stderr)
+            return 1
+    print("rust-local: all passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
