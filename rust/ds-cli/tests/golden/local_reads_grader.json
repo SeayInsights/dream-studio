@@ -1,0 +1,160 @@
+{
+  "reference": "python",
+  "inputs_digest": "47a4f551a4c400a3",
+  "output": [
+    {
+      "name": "the built-in default",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"correctness\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"falsification\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"migration\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"quality\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "one env override",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"correctness\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"falsification\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"migration\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"quality\": {\n      \"command\": \"codex\",\n      \"model_id\": null,\n      \"provider_id\": \"codex\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "every env override",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"a\",\n      \"model_id\": null,\n      \"provider_id\": \"a\"\n    },\n    \"correctness\": {\n      \"command\": \"b\",\n      \"model_id\": null,\n      \"provider_id\": \"b\"\n    },\n    \"falsification\": {\n      \"command\": \"f\",\n      \"model_id\": null,\n      \"provider_id\": \"f\"\n    },\n    \"migration\": {\n      \"command\": \"d\",\n      \"model_id\": null,\n      \"provider_id\": \"d\"\n    },\n    \"quality\": {\n      \"command\": \"c\",\n      \"model_id\": null,\n      \"provider_id\": \"c\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "blanks only",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"unknown\",\n      \"model_id\": null,\n      \"provider_id\": \"unknown\"\n    },\n    \"correctness\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"falsification\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"migration\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"quality\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an empty value is unset",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"correctness\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"falsification\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"migration\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"quality\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "quoted words",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"correctness\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"falsification\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"migration\": {\n      \"command\": \"my tool\",\n      \"model_id\": null,\n      \"provider_id\": \"my tool\"\n    },\n    \"quality\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "the config file",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"unknown\",\n      \"model_id\": null,\n      \"provider_id\": \"unknown\"\n    },\n    \"correctness\": {\n      \"command\": \"cfgcmd\",\n      \"model_id\": \"m-1\",\n      \"provider_id\": \"cfg-default\"\n    },\n    \"falsification\": {\n      \"command\": \"cfgcmd\",\n      \"model_id\": \"m-1\",\n      \"provider_id\": \"cfg-default\"\n    },\n    \"migration\": {\n      \"command\": \"only-command\",\n      \"model_id\": null,\n      \"provider_id\": \"only-command\"\n    },\n    \"quality\": {\n      \"command\": \"q\",\n      \"model_id\": null,\n      \"provider_id\": \"q\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "only a default",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"d\",\n      \"model_id\": null,\n      \"provider_id\": \"d\"\n    },\n    \"correctness\": {\n      \"command\": \"d\",\n      \"model_id\": null,\n      \"provider_id\": \"d\"\n    },\n    \"falsification\": {\n      \"command\": \"d\",\n      \"model_id\": null,\n      \"provider_id\": \"d\"\n    },\n    \"migration\": {\n      \"command\": \"d\",\n      \"model_id\": null,\n      \"provider_id\": \"d\"\n    },\n    \"quality\": {\n      \"command\": \"d\",\n      \"model_id\": null,\n      \"provider_id\": \"d\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "null and nested values",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": null,\n      \"model_id\": \"\\u00e9\",\n      \"provider_id\": [\n        \"a\",\n        {\n          \"b\": 1.5\n        }\n      ]\n    },\n    \"correctness\": {\n      \"command\": null,\n      \"model_id\": \"\\u00e9\",\n      \"provider_id\": [\n        \"a\",\n        {\n          \"b\": 1.5\n        }\n      ]\n    },\n    \"falsification\": {\n      \"command\": null,\n      \"model_id\": \"\\u00e9\",\n      \"provider_id\": [\n        \"a\",\n        {\n          \"b\": 1.5\n        }\n      ]\n    },\n    \"migration\": {\n      \"command\": null,\n      \"model_id\": \"\\u00e9\",\n      \"provider_id\": [\n        \"a\",\n        {\n          \"b\": 1.5\n        }\n      ]\n    },\n    \"quality\": {\n      \"command\": null,\n      \"model_id\": \"\\u00e9\",\n      \"provider_id\": [\n        \"a\",\n        {\n          \"b\": 1.5\n        }\n      ]\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "env beats the config",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"unknown\",\n      \"model_id\": null,\n      \"provider_id\": \"unknown\"\n    },\n    \"correctness\": {\n      \"command\": \"cfgcmd\",\n      \"model_id\": \"m-1\",\n      \"provider_id\": \"cfg-default\"\n    },\n    \"falsification\": {\n      \"command\": \"cfgcmd\",\n      \"model_id\": \"m-1\",\n      \"provider_id\": \"cfg-default\"\n    },\n    \"migration\": {\n      \"command\": \"only-command\",\n      \"model_id\": null,\n      \"provider_id\": \"only-command\"\n    },\n    \"quality\": {\n      \"command\": \"winner\",\n      \"model_id\": null,\n      \"provider_id\": \"winner\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a config file that is not there",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"correctness\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"falsification\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"migration\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"quality\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a config file that is a directory",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"correctness\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"falsification\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"migration\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"quality\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "invalid JSON",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"correctness\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"falsification\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"migration\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"quality\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a list",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"correctness\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"falsification\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"migration\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"quality\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "empty",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"correctness\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"falsification\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"migration\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"quality\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a BOM",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"correctness\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"falsification\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"migration\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    },\n    \"quality\": {\n      \"command\": \"claude\",\n      \"model_id\": null,\n      \"provider_id\": \"claude-cli\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a repeated key",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"b\",\n      \"model_id\": null,\n      \"provider_id\": \"b\"\n    },\n    \"correctness\": {\n      \"command\": \"b\",\n      \"model_id\": null,\n      \"provider_id\": \"b\"\n    },\n    \"falsification\": {\n      \"command\": \"b\",\n      \"model_id\": null,\n      \"provider_id\": \"b\"\n    },\n    \"migration\": {\n      \"command\": \"b\",\n      \"model_id\": null,\n      \"provider_id\": \"b\"\n    },\n    \"quality\": {\n      \"command\": \"b\",\n      \"model_id\": null,\n      \"provider_id\": \"b\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "the stub",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"C:\\\\Users\\\\danni\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\python.exe\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"correctness\": {\n      \"command\": \"C:\\\\Users\\\\danni\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\python.exe\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"falsification\": {\n      \"command\": \"C:\\\\Users\\\\danni\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\python.exe\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"migration\": {\n      \"command\": \"C:\\\\Users\\\\danni\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\python.exe\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"quality\": {\n      \"command\": \"C:\\\\Users\\\\danni\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\python.exe\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an env value shlex rejects",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an entry that is not an object",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a role entry that is a string",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "not UTF-8",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    }
+  ]
+}

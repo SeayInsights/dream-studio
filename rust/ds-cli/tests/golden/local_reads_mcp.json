@@ -1,0 +1,154 @@
+{
+  "reference": "python",
+  "inputs_digest": "be2e96b8810269fa",
+  "output": [
+    {
+      "name": "token: a stored token",
+      "stdout": "{\n  \"created\": false,\n  \"ok\": true,\n  \"token\": \"root-token-value\"\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "token: only a token",
+      "stdout": "{\n  \"created\": false,\n  \"ok\": true,\n  \"token\": \"t0k-_-en\"\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "token: non-ASCII",
+      "stdout": "{\n  \"created\": false,\n  \"ok\": true,\n  \"token\": \"t\\u00f6k\\ud83d\\ude00\"\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "token: a repeated key",
+      "stdout": "{\n  \"created\": false,\n  \"ok\": true,\n  \"token\": \"second\"\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "list: no file",
+      "stdout": "{\n  \"clients\": {},\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "list: invalid JSON",
+      "stdout": "{\n  \"clients\": {},\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "list: a list",
+      "stdout": "{\n  \"clients\": {},\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "list: no clients key",
+      "stdout": "{\n  \"clients\": {},\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "list: empty clients",
+      "stdout": "{\n  \"clients\": {},\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "list: clients",
+      "stdout": "{\n  \"clients\": {\n    \"alpha\": {\n      \"capabilities\": [],\n      \"created_at\": \"c\",\n      \"rotated_at\": \"2026-03-02T10:00:00+00:00\"\n    },\n    \"zeta\": {\n      \"capabilities\": [\n        \"work_order:close\",\n        \"work_order:start\"\n      ],\n      \"created_at\": \"2026-03-01T10:00:00+00:00\"\n    },\n    \"\\u00e9t\\u00e9\": {\n      \"capabilities\": [\n        \"x\"\n      ],\n      \"n\": 1.5,\n      \"nested\": {\n        \"a\": [\n          1,\n          {}\n        ],\n        \"b\": null\n      }\n    }\n  },\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "list: a v1 file",
+      "stdout": "{\n  \"clients\": {},\n  \"ok\": true\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "token: no file",
+      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"mVBdXRml_zyV9FwsKUa17_rXNRmAX11IKwWeEN_Sdhs\"\n}\n",
+      "code": 0,
+      "created": [
+        "h/state/mcp-token.json"
+      ],
+      "changed": []
+    },
+    {
+      "name": "token: empty token",
+      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"gOMZF2h1DSsm7soL9jaP8RDiV2B0Ief7wEa3QWOIj0Q\"\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": [
+        "h/state/mcp-token.json"
+      ]
+    },
+    {
+      "name": "token: not text",
+      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"WXEsi_Q-OqihvXtaArrMN49w2Kk8QlrvFbCiAfinRFE\"\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": [
+        "h/state/mcp-token.json"
+      ]
+    },
+    {
+      "name": "token: invalid JSON",
+      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"0skBprj86GWjz13yG65mv2m6cPoaZm1Huxhf2euAtUg\"\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": [
+        "h/state/mcp-token.json"
+      ]
+    },
+    {
+      "name": "token: not UTF-8",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "list: not UTF-8",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "list: clients a list",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "list: clients null",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "list: a record that is a string",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    }
+  ]
+}
