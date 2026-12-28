@@ -1431,6 +1431,8 @@ def attest_work_order(
     source_root: Path,
     dream_studio_home: Path | None = None,
     planning_root: Path | None = None,
+    owner_answer: str | None = None,
+    require_owner_answer: bool = False,
 ) -> dict[str, Any]:
     """Record an operator attestation as a PASSING review verdict (WO cef6ddaa, residual (ii)).
 
@@ -1450,6 +1452,28 @@ def attest_work_order(
     now = datetime.now(UTC).isoformat()
     p_root = planning_root or Path.cwd() / ".planning"
     db_path = _require_db(source_root, dream_studio_home)
+    # THE OWNER ANSWERS FIRST (``require_owner_answer``: the CLI sets it). The answer is
+    # consumed once, before the verdict is written, and the verdict names it.
+    _owner_used: str | None = None
+    if require_owner_answer:
+        from .owner_challenge import consume
+
+        _consumed = consume(
+            owner_answer,
+            work_order_id=work_order_id,
+            act="attest",
+            db_path=db_path,
+            reason=reason,
+        )
+        if not _consumed["ok"]:
+            return {
+                "ok": False,
+                "error": f"attest needs an owner answer: {_consumed['error']}",
+                "next_command": (
+                    f"ds work-order challenge {work_order_id} --attest --reason '<the reason>'"
+                ),
+            }
+        _owner_used = _consumed["answer"]
     with _connect(db_path) as conn:
         wo = _read_work_order(conn, work_order_id)
         if wo is None:
@@ -1465,6 +1489,7 @@ def attest_work_order(
             "gaps": [],
             "spawned_work_orders": [],
             "verified_at": now,
+            **({"owner_answer": _owner_used} if _owner_used else {}),
         }
         verdict_path = _persist_review_verdict(
             work_order_id,
@@ -1481,4 +1506,5 @@ def attest_work_order(
         "certification_basis": "operator_attested",
         "attestation": reason.strip(),
         "verdict_path": str(verdict_path) if verdict_path else None,
+        **({"owner_answer": _owner_used} if _owner_used else {}),
     }

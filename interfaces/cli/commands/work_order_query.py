@@ -333,6 +333,7 @@ def _work_order_attest(
     reason: str,
     source_root: Path,
     dream_studio_home: Path | None,
+    owner_answer: str | None = None,
 ) -> int:
     """WO cef6ddaa residual (ii): record an operator attestation as a passing review verdict.
 
@@ -347,6 +348,8 @@ def _work_order_attest(
         source_root=source_root,
         dream_studio_home=dream_studio_home,
         planning_root=source_root / ".planning",
+        owner_answer=owner_answer,
+        require_owner_answer=True,
     )
     print(json.dumps(result, indent=2))
     return 0 if result.get("ok") else 1

@@ -24,6 +24,8 @@ from core.work_orders.type_registry import PackManifestError, work_order_type_na
 
 from interfaces.cli.commands.work_order_lifecycle import (
     _work_order_block,
+    _work_order_challenge,
+    _work_order_challenge_answer,
     _work_order_close,
     _work_order_delete,
     _work_order_start,
@@ -386,6 +388,17 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="Bypass gate failures -- not the phase: close needs pushed or ci_issues",
     )
     wo_close.add_argument(
+        "--owner-answer",
+        dest="owner_answer",
+        default=None,
+        metavar="CHALLENGE_ID",
+        help=(
+            "--force needs the owner's answer to a challenge naming exactly the gates it"
+            " skips: `ds work-order challenge <id> --force --gates ...`, answered with"
+            " `ds work-order challenge-answer`"
+        ),
+    )
+    wo_close.add_argument(
         "--skip-verify",
         action="store_true",
         default=False,
@@ -587,6 +600,41 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     wo_attest.add_argument(
         "--reason", required=True, help="Why the work is done (persisted as the attestation)"
     )
+    wo_attest.add_argument(
+        "--owner-answer",
+        dest="owner_answer",
+        default=None,
+        metavar="CHALLENGE_ID",
+        help=(
+            "Attesting needs the owner's answer to a challenge naming exactly this reason:"
+            " `ds work-order challenge <id> --attest --reason ...`, answered with"
+            " `ds work-order challenge-answer`"
+        ),
+    )
+
+    wo_challenge = work_order_sub.add_parser(
+        "challenge",
+        help=(
+            "Write an owner challenge (15 minutes at most) for `close --force` or `attest`;"
+            " the owner answers it with challenge-answer. Stops an agent that skips the"
+            " instruction; not a security boundary"
+        ),
+    )
+    wo_challenge.add_argument("work_order_id", help="Work order UUID")
+    wo_kind = wo_challenge.add_mutually_exclusive_group(required=True)
+    wo_kind.add_argument("--force", action="store_true", help="Challenge a forced close")
+    wo_kind.add_argument("--attest", action="store_true", help="Challenge an attestation")
+    wo_challenge.add_argument(
+        "--gates", default=None, help="--force: the exact gates to be skipped, comma-separated"
+    )
+    wo_challenge.add_argument("--reason", default=None, help="--attest: the exact reason")
+
+    wo_answer = work_order_sub.add_parser(
+        "challenge-answer",
+        help="OWNER: show a challenge and confirm it at a real terminal",
+    )
+    wo_answer.add_argument("work_order_id", help="Work order UUID")
+    wo_answer.add_argument("challenge_id", help="The id `challenge` printed")
 
     wo_affirm = work_order_sub.add_parser(
         "affirm-impact",
@@ -809,6 +857,23 @@ def dispatch(
             planning_root=planning_root,
             accept_structure=getattr(args, "accept_structure", None),
             operator_message=getattr(args, "operator_message", None),
+            owner_answer=args.owner_answer,
+        )
+    if args.work_order_command == "challenge":
+        return _work_order_challenge(
+            work_order_id=args.work_order_id,
+            act="force" if args.force else "attest",
+            gates=args.gates,
+            reason=args.reason,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+    if args.work_order_command == "challenge-answer":
+        return _work_order_challenge_answer(
+            work_order_id=args.work_order_id,
+            challenge_id=args.challenge_id,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
         )
     if args.work_order_command == "delete":
         return _work_order_delete(
@@ -954,6 +1019,7 @@ def dispatch(
             reason=args.reason,
             source_root=source_root,
             dream_studio_home=dream_studio_home,
+            owner_answer=args.owner_answer,
         )
     if args.work_order_command == "affirm-impact":
         _touched = [
