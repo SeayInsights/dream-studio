@@ -50,6 +50,7 @@ from core.verified_runs.isolation import (
     remove_workspace,
     restore,
 )
+from core.verified_runs.local_model import LocalModelSettings, LocalSummarizer
 from core.verified_runs.mutation import (
     Effectiveness,
     measure_effectiveness,
@@ -134,6 +135,9 @@ class TaskSpec:
     justifications: dict[str, dict[str, str]] = field(default_factory=dict)
     prices_per_million: dict[str, float] | None = None
     catalog_versions: dict[str, str] | None = None
+    #: OFF unless a model is named. When on, a retry prompt also carries a local model's summary of what the failing
+    #: checks printed (see ``local_model``); it never touches a verdict.
+    local_model: LocalModelSettings = field(default_factory=LocalModelSettings)
 
 
 @dataclass
@@ -340,6 +344,13 @@ def run_verified_task(
     if registry is not None:
         registry.refresh(target_repo, workspace.base_commit)
 
+    failing_output: dict[int, list[tuple[str, str]]] = {}
+    summarizer = (
+        LocalSummarizer(spec.local_model, lambda payload: store.append("note", payload))
+        if spec.local_model.enabled
+        else None
+    )
+
     def evaluate(number: int, outcome: RunOutcome, cap: Capture) -> Verdict:
         log_raw_lines(store, outcome.raw_lines, name=f"raw-events-{number}.jsonl")
         requested = {
@@ -391,6 +402,10 @@ def run_verified_task(
                 # the promotion see the captured tree and nothing else.
                 restore(workspace, cap.commit)
             store.append("check", payload)
+            if summarizer is not None and not payload.get("passed"):
+                failing_output.setdefault(number, []).append(
+                    (check.check_id, str(payload.get("output_tail") or ""))
+                )
             if was_run:
                 ran.append(check.check_id)
         if outcome.final_text.strip():
@@ -502,6 +517,11 @@ def run_verified_task(
         model=spec.model,
         task_id=run_id,
         prices_per_million=spec.prices_per_million,
+        failure_output=(
+            (lambda number: summarizer.describe(failing_output.get(number, [])))
+            if summarizer is not None
+            else None
+        ),
     )
     _require_anchored(store)  # a rewrite after the last append, before anything is promoted
     promoted: str | None = None

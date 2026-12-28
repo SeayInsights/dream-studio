@@ -17,7 +17,8 @@ A task stopped by a cap ends with a ``provider`` evidence entry whose stop reaso
 
 THE AGENT GETS THE SMALLEST USEFUL FAILURE CONTEXT. A retry prompt carries the original request and the verdict's list of
 outstanding items, bounded in length. The evidence, the raw event log and the other attempts stay in the record for the
-operator; they are not fed back to the provider.
+operator; they are not fed back to the provider. The one exception is opt-in: when the owner names a local model
+(``local_model``), a summary of what the failing checks printed, with their last raw lines, is added to the retry prompt.
 """
 
 from __future__ import annotations
@@ -108,11 +109,24 @@ class TaskResult:
         return self.attempts[-1].verdict if self.attempts else None
 
 
-def retry_prompt(request: str, verdict: Verdict, attempt: int, max_chars: int = 1200) -> str:
+#: The most characters of check output a retry prompt carries when the caller supplies some (a summary and a few raw lines).
+MAX_FAILURE_OUTPUT_CHARS = 2000
+
+
+def retry_prompt(
+    request: str, verdict: Verdict, attempt: int, max_chars: int = 1200, failure_output: str = ""
+) -> str:
+    """The prompt for ``attempt``. ``failure_output`` is what the caller chose to say about the failing checks' output."""
+    output = ""
+    if failure_output:
+        if len(failure_output) > MAX_FAILURE_OUTPUT_CHARS:
+            failure_output = failure_output[: MAX_FAILURE_OUTPUT_CHARS - 15] + "\n...[truncated]"
+        output = f"Output of the failing checks:\n{failure_output}\n"
     return (
         f"{request}\n\n"
         f"Attempt {attempt - 1} did not pass verification. Only these items are outstanding:\n"
         f"{verdict.failure_context(max_chars)}\n"
+        f"{output}"
         "Fix them in the existing files, then stop."
     )
 
@@ -203,7 +217,13 @@ def run_task(
     model: str | None = None,
     task_id: str | None = None,
     prices_per_million: dict[str, float] | None = None,
+    failure_output: Callable[[int], str] | None = None,
 ) -> TaskResult:
+    """Run ``request`` for up to ``budget.max_attempts`` attempts.
+
+    ``failure_output(n)``, when given, returns the text a retry prompt carries about what attempt ``n``'s failing checks
+    printed ("" for none). It never reaches a verdict: it is asked for only to build the next prompt.
+    """
     task_id = task_id or uuid.uuid4().hex[:12]
     ledger = SpendLedger()
     result = TaskResult("retry_limit", f"{budget.max_attempts} attempt(s) made and none passed")
@@ -253,7 +273,14 @@ def run_task(
         if repeated:
             return finish("retry_limit", repeated)
         prompt = (
-            request if number == 1 else retry_prompt(request, result.attempts[-1].verdict, number)
+            request
+            if number == 1
+            else retry_prompt(
+                request,
+                result.attempts[-1].verdict,
+                number,
+                failure_output=failure_output(number - 1) if failure_output else "",
+            )
         )
         calls = 0
         capped_calls = False
