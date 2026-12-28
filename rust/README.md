@@ -138,6 +138,23 @@ normalisation is exercised only on Windows. `create` and `add-task` additionally
 `sys.stdin.isatty()`, which Windows answers true for the NUL device, so that case is not
 recorded in a fixture.
 
+### Routed `ds work-order` commands (`status.rs`, `ordering.rs`, `ds-cli` `compat_wo.rs`)
+
+`block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are the
+commands whose document carries no id or timestamp, so the router's byte-for-byte comparison covers
+them: `ds-rs ds [--home H] work-order COMMAND ...` answers them as Python does and is on `ROUTED`
+(`CUTOVER.md`, "Routed: work-order status and ordering"). The doors (`ds-doors`: `status::block_work_order`,
+`unblock_work_order`, `advance_work_order`; `ordering::set_sequence_order`, `add_dependency`,
+`remove_dependency`) write the row first and spool the event after, with no projection tick, as
+`core/work_orders/{mutations,ordering}.py` do. `ds-doors/tests/status_parity.rs` runs three scenarios
+(every phase, both outcomes of each command, an apostrophe in an id, an empty reason and note, a
+block recorded before migration 158) through the Python CLI wrappers and the port on a pinned clock
+and compares after every step the document, exit code, the rows of seven tables and the spool, against
+golden fixtures; 24 hand-made mutants of the doors and the command-line layer were run, 23 killed and
+one equivalent (the integer check's sign test sits behind the dash check). The layer in front
+(`ds-cli/src/wo_args.rs`, `compat_wo.rs`) accepts only spellings whose meaning is the same in
+argparse and declines everything else with exit 78 before the authority is opened.
+
 ### Close gates
 
 Ported means: a parity test compares Python's verdict with the port's on the same database, and
@@ -273,7 +290,7 @@ parser refuses one that overflows its recursion limit.
 
 ## Cutover
 
-`CUTOVER.md` surveys every `ds` command against the Rust surface, describes the routing mechanism (`interfaces/cli/ds_route.py`, `DS_RS_BIN`, `DS_FORCE_PYTHON`, `ds --which-impl`) and lists what blocks deleting each Python module. Fourteen commands route today: `ds spool ingest` and the thirteen `ds-queries` reads.
+`CUTOVER.md` surveys every `ds` command against the Rust surface, describes the routing mechanism (`interfaces/cli/ds_route.py`, `DS_RS_BIN`, `DS_FORCE_PYTHON`, `ds --which-impl`) and lists what blocks deleting each Python module. `ds spool ingest`, the thirteen `ds-queries` reads and the `ds work-order` commands under "Routed" in `CUTOVER.md` route today.
 
 ## Next
 
