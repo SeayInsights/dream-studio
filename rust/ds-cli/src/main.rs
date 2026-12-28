@@ -27,6 +27,7 @@
 mod compat;
 mod compat_doors;
 mod compat_wo;
+mod compat_work_order;
 mod wo_args;
 
 use std::io::Read;
@@ -1417,6 +1418,11 @@ fn ds_surface(args: &[String]) -> ExitCode {
     use std::io::Write;
     if args == ["--routes"] {
         let routes: Vec<_> = compat::all_routes().iter().map(|r| json!(r)).collect();
+        println!("{}", json!(routes));
+        return ExitCode::SUCCESS;
+    }
+    if args == ["--verb-routes"] {
+        let routes: Vec<_> = compat::VERB_ROUTES.iter().map(|r| json!(r)).collect();
         println!("{}", json!(routes));
         return ExitCode::SUCCESS;
     }
