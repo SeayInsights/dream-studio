@@ -784,11 +784,6 @@ def guard_real_homedir(tmp_path, monkeypatch, request):
         guard_at_dir.mkdir()
         monkeypatch.setenv("DS_ACTIVE_TASK_PATH", str(guard_at_dir / "active_task.json"))
 
-    if "DS_MACHINE_ID_PATH" not in _os.environ:
-        guard_mid_dir = tmp_path / "guard_machine_id"
-        guard_mid_dir.mkdir()
-        monkeypatch.setenv("DS_MACHINE_ID_PATH", str(guard_mid_dir / "machine_id"))
-
     if "DS_CWD_RESOLVER_ROOT" not in _os.environ:
         monkeypatch.setenv("DS_CWD_RESOLVER_ROOT", str(tmp_path))
 
@@ -819,14 +814,6 @@ def guard_real_homedir(tmp_path, monkeypatch, request):
         _scrubbed = ("CLAUDE_CONFIG_DIR", *_scrubbed)
     for _ambient in _scrubbed:
         monkeypatch.delenv(_ambient, raising=False)
-
-    # Reset machine_id process-level cache so each test gets a fresh hermetic ID.
-    try:
-        import core.telemetry.machine_id as _mid_mod
-
-        _mid_mod._reset_cache()
-    except Exception:
-        pass
 
     # Reset DatabaseRuntime singleton so it re-initializes from the (now-patched)
     # DREAM_STUDIO_DB_PATH. Without this, a singleton initialized before the fixture
