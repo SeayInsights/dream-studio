@@ -8,7 +8,8 @@ takes to import. This module imports nothing from Dream Studio.
 
 A command goes to Rust only when ALL of these hold:
 
-1. its words (the arguments with `--home` removed) are exactly one entry of `ROUTED`;
+1. its words (the arguments with `--home` removed) are exactly one entry of `ROUTED`
+   (a `<name>` entry matching any one word in its place);
 2. nothing else is on the line: argparse accepts abbreviations, `--flag=value` and any
    order, and a routed command is one whose every accepted spelling Rust answers
    identically, so the only flag the router lets through is `--home` -- except for the
@@ -135,9 +136,13 @@ COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...
 }
 
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
+#: A word spelled `<name>` stands for any one word of the line (a projection's name); the others
+#: must match exactly. `ds-rs ds --routes` spells the same list the same way.
 ROUTED: frozenset[tuple[str, ...]] = frozenset(
     {
         ("spool", "ingest"),
+        ("projection", "list"),
+        ("projection", "status", "<name>"),
         *QUERY_SHAPES,
         *COMMAND_SHAPES,
         # Local reads that need neither a flag nor a positional (only `--home` is carried).
@@ -286,6 +291,18 @@ def _query_words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
     return None
 
 
+def is_routed(words: tuple[str, ...]) -> bool:
+    """Is this line's words one entry of `ROUTED` (a `<placeholder>` entry matching any one word)?"""
+    return any(
+        len(entry) == len(words)
+        and all(
+            (want.startswith("<") and want.endswith(">")) or want == word
+            for want, word in zip(entry, words)
+        )
+        for entry in ROUTED
+    )
+
+
 def _door_line(argv: list[str]) -> tuple[str, tuple[str, ...]] | None:
     """(`--home` value, (group, command)) for a line that starts with `--home DIR` and names a
     door command, whatever flags follow; None for any other line. The flags are Rust's to read."""
@@ -332,7 +349,7 @@ def resolve(argv: list[str]) -> dict[str, object]:
     with_arguments = _argument_route(argv)
     query = _query_words(argv)
     parsed = with_arguments or query or _words(argv)
-    if query is None and with_arguments is None and (parsed is None or parsed[1] not in ROUTED):
+    if query is None and with_arguments is None and (parsed is None or not is_routed(parsed[1])):
         # `--home DIR client show X`: X is an argument, not a word of the command.
         parsed = _door_line(argv) or parsed
     command = " ".join(parsed[1]) if parsed else None
@@ -360,7 +377,7 @@ def resolve(argv: list[str]) -> dict[str, object]:
         return report
     if parsed is None:
         report["reason"] = "the line has a flag the router does not carry to Rust (only --home is)"
-    elif parsed[1] not in ROUTED or (query is None and parsed[1] in _shapes()):
+    elif not is_routed(parsed[1]) or (query is None and parsed[1] in _shapes()):
         # A shaped command is routed only in a spelling `_query_words` took: `_words` drops
         # `--home` wherever it stands, which for one of these is a line Python rejects (exit 2).
         report["reason"] = "not on the routed list (ROUTED in interfaces/cli/ds_route.py)"
