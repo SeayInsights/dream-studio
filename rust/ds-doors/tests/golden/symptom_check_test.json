@@ -1,0 +1,170 @@
+{
+  "reference": "python",
+  "inputs_digest": "345877f47de732d7",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: TEST-CHECK still failing — 'cmd: git no-such-subcommand-xyz': TEST-CHECK command exited with code 1"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: TEST-CHECK still failing — 'cmd:': TEST-CHECK cmd: empty command"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: TEST-CHECK still failing — \"cmd: 'unterminated\": TEST-CHECK cmd: unparseable command \"'unterminated\" — No closing quotation"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: TEST-CHECK still failing — \"cmd: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\": TEST-CHECK cmd: unparseable command \"'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: unrecognised check kind 'FOO-CHECK' -- this path evaluates SQL-CHECK, TEST-CHECK. Refused rather than skipped: a token nobody evaluates is a symptom that cannot reproduce anything."
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: unrecognised check kind 'A1_B-CHECK' -- this path evaluates SQL-CHECK, TEST-CHECK. Refused rather than skipped: a token nobody evaluates is a symptom that cannot reproduce anything."
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: unrecognised check kind 'FOO-CHECK' -- this path evaluates SQL-CHECK, TEST-CHECK. Refused rather than skipped: a token nobody evaluates is a symptom that cannot reproduce anything."
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT 0' returned 0"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: unrecognised check kind 'FOO-CHECK' -- this path evaluates SQL-CHECK, TEST-CHECK. Refused rather than skipped: a token nobody evaluates is a symptom that cannot reproduce anything."
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: SQL-CHECK still failing — 'SELECT 0' returned 0"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: TEST-CHECK still failing — 'cmd: git no-such-subcommand-xyz': TEST-CHECK command exited with code 1"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: TEST-CHECK still failing — 'cmd: git no-such-subcommand-xyz': TEST-CHECK command exited with code 1"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": null
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "reason": "originating_symptom: TEST-CHECK still failing — 'cmd: git no-such-subcommand-xyz': TEST-CHECK command exited with code 1"
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      }
+    ]
+  }
+}

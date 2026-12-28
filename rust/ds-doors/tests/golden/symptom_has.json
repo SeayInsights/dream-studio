@@ -1,0 +1,134 @@
+{
+  "reference": "python",
+  "inputs_digest": "8ea31e561ae72f01",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          {
+            "has": false
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": false
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": true
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": true
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": false
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": true
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": true
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": true
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": false
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": false
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": false
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": true
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": false
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      },
+      {
+        "docs": [
+          {
+            "has": false
+          }
+        ],
+        "stderr": [],
+        "code": 0
+      }
+    ]
+  }
+}
