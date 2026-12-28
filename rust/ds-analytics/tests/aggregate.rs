@@ -10,8 +10,12 @@
 //!
 //! Normalised before comparing: the `source_db` row of `_aggregate_meta`, which is the path of
 //! the scenario's `studio.db` (a temp directory, and a platform's separators): it is checked to be
-//! exactly that path on each side and replaced by `<state-dir>/studio.db`; a double quote in a text value (DuckDB 2.0 quotes a column named
-//! `day` in a constraint message, 1.5 does not; the text is otherwise the same). The summary has
+//! exactly that path on each side and replaced by `<state-dir>/studio.db`; and the double quotes in
+//! the summary's text (`unquoted`): DuckDB's wording of one constraint message depends on its version
+//! (`finding_rollups.day` in 1.5, `finding_rollups."day"` in newer releases), so the recording holds the
+//! unquoted text, whichever DuckDB made it, and CI's `DS_GOLDEN=check` compares unquoted text on both
+//! sides. Only quotes are hidden: which rollup failed, the error class and the rest of the sentence
+//! are compared (`unquoting_hides_only_quotes`). The summary has
 //! no clock, path or platform text of its own: the clock is the `now` the step pins, and the one
 //! error document (`Could not connect to studio.db: ...`) carries SQLite's message, not a path.
 
@@ -190,6 +194,8 @@ fn record(py: &ds_golden::Python, steps: &[Step]) -> Value {
                     &[("DREAM_STUDIO_HOME", home.to_str().unwrap())],
                 ))
                 .unwrap();
+                // The recording must not depend on the DuckDB that made it: see `unquoted`.
+                run["result"] = unquoted(&run["result"]);
                 // An unreadable source returns before the meta table is written to.
                 if run["result"].get("error").is_none() {
                     normalise_meta(&mut run["dump"], &s.studio("py"));
@@ -275,8 +281,9 @@ fn play(name: &str, steps: &[Step], mut after: impl FnMut(usize, &Value, &Scenar
     summaries
 }
 
-/// DuckDB 2.0 quotes a column named `day` in a constraint message, 1.5 does not; the text is
-/// otherwise the same.
+/// A column named `day` is quoted in a DuckDB constraint message by some versions and not by others;
+/// the text is otherwise the same. Applied to the summary (never to a table dump) on the recording
+/// and on the port's side, so the fixture is the same whichever DuckDB recorded or checks it.
 fn unquoted(v: &Value) -> Value {
     match v {
         Value::String(s) => Value::String(s.replace('"', "")),
@@ -415,4 +422,23 @@ fn an_unreadable_source_returns_the_error_document() {
         .unwrap()
         .starts_with("Could not connect to studio.db: "));
     assert_eq!(r[0]["tables_written"], json!({}));
+}
+
+#[test]
+fn unquoting_hides_only_quotes() {
+    let old = json!({"finding_rollups": "error: Constraint Error: NOT NULL constraint failed: finding_rollups.day"});
+    let new = json!({"finding_rollups": "error: Constraint Error: NOT NULL constraint failed: finding_rollups.\"day\""});
+    assert_eq!(unquoted(&old), unquoted(&new));
+    // A different column, rollup, error class or count is still a difference.
+    for different in [
+        "error: Constraint Error: NOT NULL constraint failed: finding_rollups.month",
+        "error: Constraint Error: NOT NULL constraint failed: rule_fire_rates.day",
+        "error: Binder Error: NOT NULL constraint failed: finding_rollups.day",
+    ] {
+        assert_ne!(
+            unquoted(&old),
+            unquoted(&json!({"finding_rollups": different}))
+        );
+    }
+    assert_ne!(unquoted(&old), unquoted(&json!({"finding_rollups": 3})));
 }

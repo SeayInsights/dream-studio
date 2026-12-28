@@ -73,7 +73,7 @@ the reference produces one, the test replaces it with a marker on BOTH sides and
 was what it should be. The ones that exist: the analytics store's `last_aggregated_at` stamp and
 `source_db` label (checked to be the scenario's own `studio.db`), the rollback test's database-default
 timestamps and `_schema_version.applied_at` (the recorded database and the port's were built at different
-times), and a double quote DuckDB 2.0 puts in one constraint message and 1.5 does not. A DuckDB reference
+times), and the double quotes in the aggregation summary's text (DuckDB's wording of one constraint message depends on its version: `finding_rollups.day` in 1.5, `finding_rollups."day"` in 2.0; the recording holds the unquoted text and both sides are compared unquoted, so the fixture is the same whichever DuckDB records or checks it; recorded and checked here under both 1.5.5 and 2.0.1, the version `requirements-dev.txt` installs in CI). Library error wording elsewhere (SQLite's `no such table: ...`, `unable to open database file`) has been stable and is compared as is. A DuckDB reference
 script must not redirect file descriptor 1 (the progress bar then writes into the database); the
 recording harness captures stdout through a pipe instead.
 
