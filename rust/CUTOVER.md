@@ -137,7 +137,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `files list/add/write/read` (4), `usage record` (1), `gate record` (1) | |
 | `escalation list/status/resolve` (3) | |
 | `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported |
-| `work-order` (35) | the status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create` and `add-task` (crate `ds-doors`) are routed (see the appendix below); every other command (`close`, gates, review, verify, artifacts, packet, graph) is not. The pieces `close` calls are in Rust and parity-tested but nothing routes to them: the whole executing gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`) the originating-symptom re-run (`ds-doors` `symptom`, which refuses `diff_related` where a diff would be searched) and the main-CI status read (`ds-checks::main_ci`). The advisories a close result carries (stored-verdict state, test-execution caveat, attachment pressure, residual-risk ledger, criteria report) exist as library functions in `ds-authority::close_advisories`, parity-tested, and are not called by any command yet |
+| `work-order` (35) | the status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create` and `add-task` (crate `ds-doors`) are routed (see the appendix below); `close` is ported in `ds-doors` and not routed; every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
 | `pulse` (1), `grader profiles` (1), `prove` (1), `ci watch` (1), `analyze intake` (1) | |
 | `eval` (9), `config` (2), `diagnostics` (2), `self-install` (1) | |
 | `mcp` (6), `verified-run` (8) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`) |
@@ -180,7 +180,9 @@ Until then Python stays the reference for every component, and nothing is delete
 
 `ds [--home H] work-order start`, `task-start`, `task-done`, `create` and `add-task` route to
 `ds-rs ds` (crate `ds-doors` for the doors; `ds-cli/src/compat_work_order.rs` for the command).
-`work-order close` does not: its door is a separate change (#1068) and is not on the list.
+`work-order close` is ported in `ds-doors` (`close_parity.rs`; it refuses `--force`, `--skip-verify`, `--owner-answer`,
+`--accept-structure`, `--message` and a work order whose review nobody has run) and is not routed: it runs the gate roster, which
+runs TEST-CHECKs, git and `gh`, and it prints a different document per refusal path than the three doors above; routing it is its own change.
 
 The three things that kept them off the list are decided as follows.
 
@@ -249,8 +251,8 @@ the differences.
 
 `ds_checks::main_ci` (`main_ci_status`, `main_ci_warning`, `main_ci_blocks_close`,
 `project_repo_root`) is the red-`main` read a close refuses on, over a `Subprocess` trait so `gh`
-and `git` can be scripted. It is a library: nothing calls it until `work-order close` is ported,
-so it routes nothing and makes no Python module deletable. Its parity test replays a golden
+and `git` can be scripted. `ds-rs work-order close` calls it, which routes nothing and makes no Python
+module deletable. Its parity test replays a golden
 fixture recorded from `core/health/main_ci.py` and `core/work_orders/close_main.py`.
 
 ## Appendix: the PyO3 bridge is superseded by command routing
