@@ -183,6 +183,10 @@ billed.
   with the functions of its own language family (JavaScript and TypeScript together, Rust, Python), exactly always and
   as a near copy when the binary prints structure grams. Without the binary those files are not indexed or searched. Without the binary, and for every other language, the analysis is `unverified` for those files,
   by name. A JavaScript, TypeScript or Rust file that does not parse after the change is `unverified` too.
+* Setting `DS_NATIVE_CONTAIN=1` runs a check's command under the Rust containment (`ds-rs contain`: a Job Object on Windows,
+  a session and a group kill on POSIX) when a `ds-rs` that has the command is installed, and gives the same result as the
+  default Python path (`tests/install_checks/test_native_contain.py` compares them). It is off by default, and without
+  the variable or the binary the check runs as it always did.
 * Language diagnostics are optional evidence. When `pyright` (Python), `tsc` (TypeScript, with a `tsconfig.json`) or `cargo check` (Rust, with a
   `Cargo.toml`) is on `PATH` and a file of that language changed, it is run on the base tree and on the run's tree and only
   the errors the run introduced count. A new unresolved import or name (`reference_integrity`) fails the attempt before
