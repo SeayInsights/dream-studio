@@ -13,6 +13,7 @@
 //! ds-rs repo-map ROOT [--cache FILE]
 //! ds-rs egress --allow HOST... [--port N]... [--trace FILE] [--allow-private] [--bind ADDR]
 //! ds-rs context ROOT FILE SYMBOL [--cache FILE] [--max-source-lines N] ...
+//! ds-rs contain --output FILE            run the command in the JSON spec on stdin under containment
 //! ds-rs ds [--home DIR] spool ingest      the Python `ds` invocation, answered as Python answers it
 //! ds-rs ds --routes                       which `ds` commands that is (JSON list of command words)
 //! ```
@@ -85,6 +86,16 @@ enum Command {
         /// network listens on 0.0.0.0).
         #[arg(long, default_value = "127.0.0.1")]
         bind: std::net::IpAddr,
+    },
+    /// Run one command under containment and print how it ended. The command is the JSON document
+    /// on standard input: `{"argv": [...], "cwd": "...", "env": {...}, "timeout_s": 60.0,
+    /// "memory_bytes": null}` (`env` replaces the environment whole; only `argv` is required).
+    /// Its standard output and standard error, interleaved as written, go to `--output` as raw
+    /// bytes. Prints `{"exit_code", "signal", "timed_out", "elapsed_s", "output_bytes", "output_error"}` and exits 0
+    /// whatever the command's own verdict was; exits 1 with nothing run when it could not be started.
+    Contain {
+        #[arg(long)]
+        output: PathBuf,
     },
     /// What to read about one function: its source, what it calls, what calls it.
     Context {
@@ -1105,6 +1116,54 @@ fn ast(cmd: Ast) -> Out {
     }
 }
 
+/// `ds-rs contain`: the verified-run harness's bounded run, in Rust (see `core/verified_runs/proc.py`).
+fn contain(output: &Path) -> Out {
+    let spec = read_json(None)?;
+    let argv: Vec<String> = spec["argv"]
+        .as_array()
+        .ok_or("the spec has no \"argv\" list")?
+        .iter()
+        .map(|a| {
+            a.as_str()
+                .map(String::from)
+                .ok_or("\"argv\" holds a non-string")
+        })
+        .collect::<Result<_, _>>()?;
+    let (program, args) = argv.split_first().ok_or("\"argv\" is empty")?;
+    let mut command = std::process::Command::new(program);
+    command.args(args);
+    if let Some(cwd) = spec["cwd"].as_str() {
+        command.current_dir(cwd);
+    }
+    if let Some(env) = spec["env"].as_object() {
+        command.env_clear();
+        for (k, v) in env {
+            command.env(k, v.as_str().ok_or("\"env\" holds a non-string value")?);
+        }
+    }
+    let timeout = spec["timeout_s"].as_f64().unwrap_or(60.0);
+    if !timeout.is_finite() || timeout < 0.0 {
+        return Err(format!("\"timeout_s\" is not a duration: {timeout}"));
+    }
+    let limits = ds_native::contain::Limits {
+        timeout: std::time::Duration::from_secs_f64(timeout),
+        memory_bytes: spec["memory_bytes"].as_u64(),
+        max_output_bytes: usize::MAX,
+    };
+    let outcome = ds_native::contain::run_merged(command, &limits).map_err(|e| e.to_string())?;
+    // The command has run: a file that cannot be written is reported in the answer, not as a failure
+    // to run, so the caller never starts the command a second time.
+    let written = std::fs::write(output, &outcome.stdout);
+    Ok(json!({
+        "exit_code": outcome.exit_code,
+        "signal": outcome.signal,
+        "timed_out": outcome.timed_out,
+        "elapsed_s": outcome.elapsed.as_secs_f64(),
+        "output_bytes": outcome.stdout.len(),
+        "output_error": written.err().map(|e| format!("{}: {e}", output.display())),
+    }))
+}
+
 fn egress(
     allow: Vec<String>,
     ports: Vec<u16>,
@@ -1187,6 +1246,7 @@ fn main() -> ExitCode {
             allow_private,
             bind,
         } => egress(allow, ports, trace, allow_private, bind),
+        Command::Contain { output } => contain(&output),
         Command::Context {
             root,
             file,
