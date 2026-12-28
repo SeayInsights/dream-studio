@@ -46,6 +46,7 @@ KINDS = (
     "approval",
     "capture",
     "check",
+    "probe",
     "usage",
     "claim",
     "catalog",
