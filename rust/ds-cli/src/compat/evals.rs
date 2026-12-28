@@ -28,6 +28,7 @@ pub fn baseline(home: Option<&str>, env: &Env) -> Option<Outcome> {
     ]);
     Some(Outcome {
         stdout: print_json(&doc),
+        stderr: String::new(),
         code: 0,
     })
 }
