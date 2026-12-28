@@ -63,7 +63,6 @@ runtime. Do not set them manually in normal operation.
 | Variable | Default | Purpose |
 |---|---|---|
 | `DREAM_STUDIO_MODEL` | `"unspecified"` | Model label written to telemetry records. Useful for multi-model setups. |
-| `DREAM_STUDIO_DEBUG` | unset | Set to `1` or `true` to enable verbose debug logging. |
 | `DREAM_STUDIO_TELEMETRY_DB` | Same as `DREAM_STUDIO_DB_PATH` | Override the telemetry write target (separate from authority DB). |
 
 ---
