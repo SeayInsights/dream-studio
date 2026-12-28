@@ -366,6 +366,91 @@ def test_the_failure_context_sent_back_is_bounded_and_leaves_the_evidence_out():
     )
 
 
+# ---- delta-only retry prompts (work order c5385f7e, task cb904e05) ----------------------------------------------------
+
+
+def _verdict(**gates):
+    return decide(
+        [Gate("provider_run", "pass", "SECRET-EVIDENCE-DETAIL")]
+        + [Gate(name, "fail", detail) for name, detail in gates.items()],
+        "t" * 40,
+        "r1",
+    )
+
+
+def test_a_retry_describes_in_full_only_what_is_new_since_the_attempt_before():
+    before = _verdict(checks="alpha-first\nalpha-second-line", claims="claim-one")
+    now = _verdict(
+        checks="alpha-first\nalpha-second-line",
+        claims="claim-one\nclaim-two-new",
+        contracts="beta-new",
+    )
+    prompt = retry_prompt("do the thing", now, 3, previous=before)
+    assert "contracts: beta-new" in prompt  # a gate that was not outstanding
+    assert "claims (changed): claim-two-new" in prompt  # a changed detail: only the new line
+    assert "claim-one" not in prompt.split("Still outstanding")[0]
+    assert "Still outstanding, unchanged:\nchecks: alpha-first" in prompt
+    assert "alpha-second-line" not in prompt  # the unchanged gate is one line, not its whole detail
+    assert "SECRET-EVIDENCE-DETAIL" not in prompt
+
+
+def test_an_unchanged_failure_is_still_named_because_each_attempt_is_a_fresh_provider_session():
+    same = _verdict(checks="alpha-first")
+    prompt = retry_prompt("do the thing", same, 3, previous=same)
+    assert "no new failure" in prompt and "checks: alpha-first" in prompt
+
+
+def test_the_first_retry_has_nothing_to_compare_with_and_lists_everything_outstanding():
+    prompt = retry_prompt("do the thing", _verdict(checks="alpha", claims="claim"), 2)
+    assert "checks: alpha" in prompt and "claims: claim" in prompt
+    assert "Still outstanding" not in prompt
+
+
+def test_the_hunks_are_bounded_and_the_evidence_stays_out():
+    prompt = retry_prompt(
+        "do the thing", _verdict(checks="a"), 2, hunks="+changed line\n" + "y" * 9000
+    )
+    assert "+changed line" in prompt and "[truncated]" in prompt
+    assert len(prompt) < 2400 + 400 and "SECRET-EVIDENCE-DETAIL" not in prompt
+
+
+def test_a_task_retries_with_the_delta_and_the_hunks_of_the_attempt_before(workspace):
+    details = [
+        {"checks": "alpha-first\nalpha-second-line", "claims": "claim-one"},
+        {
+            "checks": "alpha-first\nalpha-second-line",
+            "claims": "claim-one\nclaim-two-new",
+            "contracts": "beta-new",
+        },
+        {},
+    ]
+
+    def judge(number, outcome, cap):
+        return _verdict(**details[number - 1]) if details[number - 1] else _good(cap)
+
+    def _good(cap):
+        return decide([Gate("provider_run", "pass")], cap.tree_hash, "r1")
+
+    adapter = ScriptedAdapter([BAD + b"# one\n", BAD + b"# two\n", GOOD])
+    result = run_task(
+        adapter,
+        WorkspacePolicy(workspace.path),
+        workspace,
+        "make add add",
+        TaskBudget(max_attempts=3),
+        judge,
+    )
+    assert result.stop == "passed" and len(adapter.prompts) == 3
+    second, third = adapter.prompts[1], adapter.prompts[2]
+    # after attempt 1: everything outstanding, and no hunks (the whole first attempt is on disk to be read)
+    assert "alpha-second-line" in second and "+# one" not in second and "@@" not in second
+    # after attempt 2: only the delta, and what attempt 2 changed against attempt 1
+    assert "contracts: beta-new" in third and "claims (changed): claim-two-new" in third
+    assert "alpha-second-line" not in third
+    assert "+# two" in third and "-# one" in third and "+# one" not in third
+    assert "SECRET-EVIDENCE-DETAIL" not in second + third
+
+
 # ---- interrupted runs -------------------------------------------------------------------------------------------------
 
 

@@ -15,21 +15,26 @@ WHAT A CAP CAN AND CANNOT STOP.
 A task stopped by a cap ends with a ``provider`` evidence entry whose stop reason is ``retry_limit`` or
 ``budget_exceeded``; the verdict reads FAIL from it, and a cap stop cannot be waived by an owner exception.
 
-THE AGENT GETS THE SMALLEST USEFUL FAILURE CONTEXT. A retry prompt carries the original request and the verdict's list of
-outstanding items, bounded in length. The evidence, the raw event log and the other attempts stay in the record for the
-operator; they are not fed back to the provider.
+THE AGENT GETS THE SMALLEST USEFUL FAILURE CONTEXT. A retry prompt carries the original request and what is outstanding,
+bounded in length, as a DELTA against the attempt before: a gate that is new, or whose detail changed, is described in
+full (a changed detail only by the lines that are new), a gate that is outstanding exactly as before is one short line,
+and from the second retry on the hunks the last attempt changed follow. A provider session is a fresh process each attempt, so an unchanged
+failure is still named, never dropped. The symbol context a run starts with is sent on the first attempt only. The
+evidence, the raw event log and the other attempts stay in the record for the operator; they are not fed back to the
+provider.
 """
 
 from __future__ import annotations
 
 import math
+import subprocess
 import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from core.verified_runs.evidence import EvidenceStore
-from core.verified_runs.isolation import Capture, RunWorkspace, capture
+from core.verified_runs.isolation import Capture, RunWorkspace, _git_env, _hardened, capture
 from core.verified_runs.providers.base import (
     Policy,
     ProviderAdapter,
@@ -110,22 +115,112 @@ class TaskResult:
         return self.attempts[-1].verdict if self.attempts else None
 
 
-def retry_prompt(request: str, verdict: Verdict, attempt: int, max_chars: int = 1200) -> str:
-    return (
-        f"{request}\n\n"
-        f"Attempt {attempt - 1} did not pass verification. Only these items are outstanding:\n"
-        f"{verdict.failure_context(max_chars)}\n"
-        "Fix them in the existing files, then stop."
-    )
+#: Characters of the previous attempt's changed hunks a retry prompt carries.
+MAX_HUNK_CHARS = 2400
+#: Characters kept of an outstanding gate that has not changed since the attempt before.
+_UNCHANGED_LINE_CHARS = 160
+
+
+def _outstanding_gates(verdict: Verdict) -> list[Gate]:
+    return [g for g in verdict.gates if g.state != "pass" and g.name not in verdict.waived]
+
+
+def _delta(verdict: Verdict, previous: Verdict) -> tuple[list[str], list[str]]:
+    """(new, unchanged): what is outstanding now that was not outstanding as it is, and what is outstanding as before."""
+    before = {g.name: g for g in _outstanding_gates(previous)}
+    new: list[str] = []
+    unchanged: list[str] = []
+    for gate in _outstanding_gates(verdict):
+        old = before.get(gate.name)
+        if old is None or old.state != gate.state:
+            new.append(f"{gate.name}: {gate.detail}")
+        elif old.detail == gate.detail:
+            first = gate.detail.strip().splitlines()[0] if gate.detail.strip() else ""
+            if len(first) > _UNCHANGED_LINE_CHARS:
+                first = first[: _UNCHANGED_LINE_CHARS - 3] + "..."
+            unchanged.append(f"{gate.name}: {first}" if first else gate.name)
+        else:
+            seen = set(old.detail.splitlines())
+            fresh = [line for line in gate.detail.splitlines() if line not in seen]
+            new.append(f"{gate.name} (changed): " + "\n".join(fresh or [gate.detail]))
+    return new, unchanged
+
+
+def _bounded(text: str, max_chars: int) -> str:
+    return text if len(text) <= max_chars else text[: max_chars - 15] + "\n...[truncated]"
+
+
+def retry_prompt(
+    request: str,
+    verdict: Verdict,
+    attempt: int,
+    max_chars: int = 1200,
+    previous: Verdict | None = None,
+    hunks: str = "",
+) -> str:
+    """The prompt for ``attempt`` after ``verdict`` failed attempt ``attempt - 1``.
+
+    With the verdict of the attempt before that (``previous``) only the difference is described in full; see the module
+    docstring. ``hunks`` is what the last attempt changed; it is bounded here.
+    """
+    if previous is None:
+        body = (
+            f"Attempt {attempt - 1} did not pass verification. Only these items are outstanding:\n"
+            f"{verdict.failure_context(max_chars)}\n"
+        )
+    else:
+        new, unchanged = _delta(verdict, previous)
+        body = (
+            f"Attempt {attempt - 1} did not pass verification. "
+            f"Only what changed since attempt {attempt - 2} is detailed:\n"
+        )
+        body += (_bounded("\n".join(new), max_chars) if new else "no new failure") + "\n"
+        if unchanged:
+            body += (
+                "Still outstanding, unchanged:\n"
+                + _bounded("\n".join(unchanged), max_chars // 2)
+                + "\n"
+            )
+    if hunks:
+        body += (
+            f"What attempt {attempt - 1} changed in the files:\n{_bounded(hunks, MAX_HUNK_CHARS)}\n"
+        )
+    return f"{request}\n\n{body}Fix them in the existing files, then stop."
+
+
+def changed_hunks(workspace: RunWorkspace, old: str, new: str) -> str:
+    """The unified diff of commit ``old`` to ``new`` in the run's clone (one line of context), or "" if git cannot say.
+
+    It is what the provider itself wrote. No external diff driver or text conversion runs.
+    """
+    try:
+        done = subprocess.run(
+            [
+                "git",
+                *_hardened(workspace.path),
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--unified=1",
+                old,
+                new,
+            ],
+            cwd=str(workspace.path),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=_git_env(),
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
 
 
 def _outstanding(verdict: Verdict) -> tuple[tuple[str, str, str], ...]:
     """What is still wrong, as a value two attempts can be compared by: each gate that is not passing and not waived."""
-    return tuple(
-        (g.name, g.state, g.detail)
-        for g in verdict.gates
-        if g.state != "pass" and g.name not in verdict.waived
-    )
+    return tuple((g.name, g.state, g.detail) for g in _outstanding_gates(verdict))
 
 
 def _agent_can_fix(gate: Gate) -> bool:
@@ -206,7 +301,12 @@ def run_task(
     model: str | None = None,
     task_id: str | None = None,
     prices_per_million: dict[str, float] | None = None,
+    first_context: str = "",
 ) -> TaskResult:
+    """Run ``request`` for up to ``budget.max_attempts`` attempts.
+
+    ``first_context`` (the symbol packet of ``context_packet``) is appended to the first attempt's prompt only.
+    """
     task_id = task_id or uuid.uuid4().hex[:12]
     ledger = SpendLedger()
     result = TaskResult("retry_limit", f"{budget.max_attempts} attempt(s) made and none passed")
@@ -255,9 +355,24 @@ def run_task(
         )
         if repeated:
             return finish("retry_limit", repeated)
-        prompt = (
-            request if number == 1 else retry_prompt(request, result.attempts[-1].verdict, number)
-        )
+        if number == 1:
+            prompt = f"{request}\n\n{first_context}" if first_context else request
+        else:
+            last = result.attempts[-1]
+            before = result.attempts[-2] if number > 2 else None
+            prompt = retry_prompt(
+                request,
+                last.verdict,
+                number,
+                previous=before.verdict if before else None,
+                # The first retry has nothing to be a delta of: the whole first attempt is on disk for the provider to
+                # read. From the second retry on, what the last attempt changed is what its failure is about.
+                hunks=(
+                    changed_hunks(workspace, before.capture.commit, last.capture.commit)
+                    if before
+                    else ""
+                ),
+            )
         calls = 0
         capped_calls = False
 
