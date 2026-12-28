@@ -328,6 +328,80 @@ def _ledger_verdict_mismatch(
         return ""  # a decoration must never break the note it decorates
 
 
+def unverified_risk_fields(
+    work_order_id: str, *, planning_root: Path, db_path: Path | None
+) -> dict[str, Any]:
+    """The close-result keys that surface the work order's UNVERIFIED risk ledger.
+
+    Extracted verbatim from ``close_work_order`` so the block can be called, and compared with
+    its Rust port, on its own. Never raises: a failed read is reported in
+    ``unverified_risks_note``, not swallowed (quality rule 2, caught by this stage's own verify).
+    """
+    fields: dict[str, Any] = {}
+    try:
+        from core.work_orders.verify_persist import read_unverified_ledger
+
+        _ledger = read_unverified_ledger(
+            work_order_id, planning_root=planning_root, db_path=db_path
+        )
+        if _ledger and _ledger.get("unreadable"):
+            # A ledger that exists but cannot be read is NOT zero residual risk.
+            fields["unverified_risks_note"] = (
+                f"residual-risk ledger could not be read — {_ledger['unreadable']}."
+                " Re-run: ds work-order verify " + work_order_id
+            )
+        elif _ledger and _ledger.get("unverified"):
+            fields["unverified_risks"] = _ledger["unverified"]
+            _partial = (
+                " The analysis was PARTIAL (diff truncated), so this list may be incomplete."
+                if _ledger.get("truncated")
+                else ""
+            )
+            # PAIRING CHECK (gap WO 72b19987 task 3, caught by that WO's own
+            # re-verify): the ledger and the verdict are written to two stores in
+            # sequence, so a crash between them pairs run N's ledger with run
+            # N-1's verdict. Carrying the run stamp made that RECORDABLE — but
+            # nothing read it, so "detectable" was latent data and the mismatch
+            # stayed as invisible as before. Something has to do the comparing.
+            _stale_pair = _ledger_verdict_mismatch(
+                _ledger, work_order_id, planning_root=planning_root, db_path=db_path
+            )
+            fields["unverified_risks_note"] = (
+                f"{len(_ledger['unverified'])} worst-case scenario(s) remain UNVERIFIED for"
+                f" this work order — residual risk recorded, not resolved.{_partial}{_stale_pair}"
+            )
+    except Exception as exc:  # noqa: BLE001 - surfacing must not block the close
+        # But it must not vanish either: a failed read is reported, not swallowed
+        # (quality rule 2, caught by this stage's own verify).
+        fields["unverified_risks_note"] = (
+            f"residual-risk ledger surfacing failed: {type(exc).__name__}: {str(exc)[:200]}"
+        )
+    return fields
+
+
+def criteria_report_for(conn: Any, work_order_id: str) -> dict[str, Any]:
+    """How much of this work order's criteria rest on computation, and how much on reading.
+
+    Extracted verbatim from ``close_work_order``; ``{}`` when the report cannot be made.
+    """
+    try:
+        from core.gates.deterministic_evidence import acceptance_criteria_determinism
+        from core.work_orders.close_gates import _read_wo_tasks
+
+        return acceptance_criteria_determinism(_read_wo_tasks(conn, work_order_id))
+    except Exception:
+        return {}
+
+
+def criteria_result_fields(criteria_report: dict[str, Any]) -> dict[str, Any]:
+    """The close-result keys a criteria report adds (none when every criterion is executable)."""
+    fields: dict[str, Any] = {}
+    if criteria_report.get("prose_only"):
+        fields["prose_only_criteria"] = criteria_report["prose_only"]
+        fields["criteria_coverage"] = criteria_report.get("coverage")
+    return fields
+
+
 def waive_unreviewable_review(
     failures: list[str], *, work_order_id: str, skip_verify: bool
 ) -> tuple[list[str], list[str]]:
@@ -1077,14 +1151,7 @@ def close_work_order(
         # be computed (a design judgement, an operator attestation), and a gate that
         # demands the impossible is a gate people route around. What it makes visible is
         # whether prose-only was a CHOICE.
-        _criteria_report: dict[str, Any] = {}
-        try:
-            from core.gates.deterministic_evidence import acceptance_criteria_determinism
-            from core.work_orders.close_gates import _read_wo_tasks
-
-            _criteria_report = acceptance_criteria_determinism(_read_wo_tasks(conn, work_order_id))
-        except Exception:
-            _criteria_report = {}
+        _criteria_report = criteria_report_for(conn, work_order_id)
 
         _ac_stats: dict[str, Any] = {}
         if force:
@@ -1504,9 +1571,7 @@ def close_work_order(
     # ownership set does not block the close -- it makes a later verify grade a wider
     # range than it should, which is a thing the operator can only act on if told.
     result.update(_bookkeeping_errors)
-    if _criteria_report.get("prose_only"):
-        result["prose_only_criteria"] = _criteria_report["prose_only"]
-        result["criteria_coverage"] = _criteria_report.get("coverage")
+    result.update(criteria_result_fields(_criteria_report))
 
     # WO-SEPARATE-TEST-RUNNER gap (e3a17189): a close whose review certified by
     # READING must not read the same as one a test run backs. all_tests_pass
@@ -1569,42 +1634,7 @@ def close_work_order(
     # close. A residual risk the falsification analyst could not test must be
     # visible when the WO is declared done — otherwise "closed" reads as "no
     # known risk", which is exactly the silence this milestone removes.
-    try:
-        from core.work_orders.verify_persist import read_unverified_ledger
-
-        _ledger = read_unverified_ledger(work_order_id, planning_root=p_root, db_path=db_path)
-        if _ledger and _ledger.get("unreadable"):
-            # A ledger that exists but cannot be read is NOT zero residual risk.
-            result["unverified_risks_note"] = (
-                f"residual-risk ledger could not be read — {_ledger['unreadable']}."
-                " Re-run: ds work-order verify " + work_order_id
-            )
-        elif _ledger and _ledger.get("unverified"):
-            result["unverified_risks"] = _ledger["unverified"]
-            _partial = (
-                " The analysis was PARTIAL (diff truncated), so this list may be incomplete."
-                if _ledger.get("truncated")
-                else ""
-            )
-            # PAIRING CHECK (gap WO 72b19987 task 3, caught by that WO's own
-            # re-verify): the ledger and the verdict are written to two stores in
-            # sequence, so a crash between them pairs run N's ledger with run
-            # N-1's verdict. Carrying the run stamp made that RECORDABLE — but
-            # nothing read it, so "detectable" was latent data and the mismatch
-            # stayed as invisible as before. Something has to do the comparing.
-            _stale_pair = _ledger_verdict_mismatch(
-                _ledger, work_order_id, planning_root=p_root, db_path=db_path
-            )
-            result["unverified_risks_note"] = (
-                f"{len(_ledger['unverified'])} worst-case scenario(s) remain UNVERIFIED for"
-                f" this work order — residual risk recorded, not resolved.{_partial}{_stale_pair}"
-            )
-    except Exception as exc:  # noqa: BLE001 - surfacing must not block the close
-        # But it must not vanish either: a failed read is reported, not swallowed
-        # (quality rule 2, caught by this stage's own verify).
-        result["unverified_risks_note"] = (
-            f"residual-risk ledger surfacing failed: {type(exc).__name__}: {str(exc)[:200]}"
-        )
+    result.update(unverified_risk_fields(work_order_id, planning_root=p_root, db_path=db_path))
     if _verify_ran and _verify_result is not None and _verify_result.get("unreviewable"):
         result["verify_warning"] = _verify_result.get("summary") or (
             "independent review unreviewable: no commit evidence found."
