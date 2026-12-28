@@ -1,0 +1,21 @@
+{
+  "reference": "python",
+  "inputs_digest": "2cb9ba81451638ce",
+  "output": [
+    {
+      "result": {
+        "error": "Could not connect to studio.db: unable to open database file",
+        "tables_written": {}
+      },
+      "dump": {
+        "finding_rollups": [],
+        "rule_fire_rates": [],
+        "baseline_trends": [],
+        "guard_calibration": [],
+        "pattern_catalog": [],
+        "recommendation_outcomes": [],
+        "_aggregate_meta": []
+      }
+    }
+  ]
+}

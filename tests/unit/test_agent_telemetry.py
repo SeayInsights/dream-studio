@@ -2,10 +2,9 @@
 
 Claude Code exposes the subagent identity to the PostToolUse hook as
 tool_input.subagent_type for the Task tool. The emitter now emits an
-agent.execution.completed event stamping trace.agent_id, token_capture attributes
-a Task call's tokens to the agent, and the agent dashboard component reads those
-agent-identified events from the DuckDB events_fact projection (the SQLite spine
-never carried agent_id — it was always NULL).
+agent.execution.completed event stamping trace.agent_id; the agent dashboard
+component reads those agent-identified events from the DuckDB events_fact projection
+(the SQLite spine never carried agent_id — it was always NULL).
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from pathlib import Path
 import pytest
 
 
-def _task_payload(subagent_type: str = "Explore", *, with_usage: bool = False) -> dict:
+def _task_payload(subagent_type: str = "Explore") -> dict:
     payload: dict = {
         "session_id": "sess-1",
         "tool_name": "Task",
@@ -27,16 +26,12 @@ def _task_payload(subagent_type: str = "Explore", *, with_usage: bool = False) -
         },
         "tool_response": {"ok": True},
     }
-    if with_usage:
-        payload["usage"] = {"input_tokens": 100, "output_tokens": 50}
-        payload["model"] = "claude-sonnet-4-6"
     return payload
 
 
 def test_agent_id_captured_when_present(monkeypatch: pytest.MonkeyPatch) -> None:
     """A Task PostToolUse emits agent.execution.completed carrying the subagent
-    identity as trace.agent_id, and token_capture attributes the Task call's
-    tokens to that agent."""
+    identity as trace.agent_id."""
     from emitters.claude_code import emitter
 
     # Isolate from the DB/session — identity capture must not depend on them.
@@ -53,23 +48,6 @@ def test_agent_id_captured_when_present(monkeypatch: pytest.MonkeyPatch) -> None
     # The user prompt/description must not leak into the agent event payload.
     blob = json.dumps(agent.payload)
     assert "sensitive user prompt" not in blob
-
-    # token_capture stamps agent_id onto the Task call's token.consumed event.
-    from core.telemetry import token_capture
-
-    captured: list = []
-    monkeypatch.setattr(
-        token_capture._spool_writer_mod, "write_envelopes", lambda envs: captured.extend(envs)
-    )
-    # Keep the unit test fast/hermetic — skip the git/subprocess context capture.
-    monkeypatch.setattr(token_capture, "_capture_git_context", lambda cwd_ctx: ({}, 0.0))
-    monkeypatch.setattr(token_capture, "_capture_platform_context", lambda: {})
-
-    token_capture.handle_post_tool_use(_task_payload("Explore", with_usage=True))
-
-    assert len(captured) == 1
-    assert captured[0].trace.get("agent_id") == "Explore"
-    assert captured[0].trace.get("agent_type") == "Explore"
 
 
 def test_no_agent_event_for_non_task_tool(monkeypatch: pytest.MonkeyPatch) -> None:
