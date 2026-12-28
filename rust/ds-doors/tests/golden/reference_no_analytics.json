@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "76f138ee3f572dea",
+  "output": {
+    "steps": 2,
+    "events_written": true,
+    "analytics_store": false,
+    "extension_dir": false
+  }
+}
