@@ -305,3 +305,22 @@ def test_the_word_quota_in_ordinary_prose_does_not_disable_retrying():
     verdict = {"passed": False, "findings": ["the quota check is missing a test"]}
     assert verify_graders.quota_exhausted(verdict) is False
     assert verify_graders._should_retry(verdict) is False  # a real verdict, nothing to retry
+
+
+def test_prompt_too_long_is_not_retried(stub) -> None:
+    """The same input is the same size: a size rejection is answered once, not twenty times.
+
+    Measured 2026-12-22: three graders each drew "Prompt is too long" and each was re-sent
+    20 times for a work order whose range spanned 1592 files.
+    """
+    calls = stub([{"_grader_error": "Grader returned non-JSON.\nRaw:\nPrompt is too long"}] * 30)
+    result = verify_graders.collect_grader_with_retry("prompt", None, role="completion")
+    assert len(calls) == 1
+    assert verify_graders.prompt_rejected_for_size(result)
+    assert not verify_graders._should_retry(result)
+
+
+def test_the_phrase_context_window_in_a_findings_list_does_not_disable_retrying() -> None:
+    """Only the provider's error text counts, never a verdict that discusses prompt size."""
+    verdict = {"passed": False, "findings": ["the prompt is too long for the context window"]}
+    assert verify_graders.prompt_rejected_for_size(verdict) is False
