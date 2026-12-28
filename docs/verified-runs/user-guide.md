@@ -71,6 +71,11 @@ ds verified-run start --repo path/to/repo --branch main \
 * A retry prompt is a delta: a gate that is new, or whose detail changed, is described in full (a changed detail by its
   new lines), a gate outstanding exactly as before is one short line, and from the second retry on the hunks the last attempt changed
   follow.
+* A check's output is bounded to 4,000 characters in the record. When it is longer, the record keeps its first and last
+  characters with a marker (`[... N characters omitted; full log kept as log-001-<program>.txt ...]`), and the whole
+  output is stored as that file beside the record, named and hashed in a `note` entry. `show` reports a log that was
+  removed or changed as a record problem. At most 40 logs of 2,000,000 characters are kept per run; past that the
+  marker says `full log not kept`.
 * `--max-attempts` is an upper bound. A task also ends early, as a retry limit, when an attempt fails with exactly what
   the one before it failed with: the retry prompt is built from what is outstanding, so another attempt would be asked
   the same thing. A change in what fails, even one gate, keeps it going.
@@ -150,6 +155,14 @@ billed.
   on `PATH`): changes in those files pass the analysis and count for the claim review, but need no contract and are not
   searched for duplicates. Without the binary, and for every other language, the analysis is `unverified` for those files,
   by name. A JavaScript, TypeScript or Rust file that does not parse after the change is `unverified` too.
+* Language diagnostics are optional evidence. When `pyright` (Python), `tsc` (TypeScript, with a `tsconfig.json`) or `cargo check` (Rust, with a
+  `Cargo.toml`) is on `PATH` and a file of that language changed, it is run on the base tree and on the run's tree and only
+  the errors the run introduced count. A new unresolved import or name (`reference_integrity`) fails the attempt before
+  contracts, mutation and the duplicate search are run, and the provider is told which; any other new error fails the
+  `diagnostics` gate. A tool that is absent is not run and nothing is said; one that times out, or cannot check this
+  change, leaves the run `unverified` (waivable). `cargo check` is not run on a tree with a build script, a procedural
+  macro or a `.cargo` configuration, because it would run the provider's code on this machine. `--no-diagnostics` turns
+  all of it off.
 * Only mediated tool calls are observed. The changed-file list compares base and final trees; it is not a capture of
   every action. The managed Claude process has no host mount, but its Docker bridge network can still reach more than
   the model API. Protected review and real-run admission stay closed while that gap and the independent reviewer remain.
