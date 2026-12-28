@@ -189,7 +189,12 @@ def test_a_declined_query_runs_python_through_ds_py(homes, tmp_path, real_rs):
 
 def test_the_routed_list_is_the_one_the_binary_prints(real_rs):
     listed = subprocess.run(
-        [str(real_rs), "ds", "--routes"], capture_output=True, text=True, check=True
+        [str(real_rs), "ds", "--routes"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
     ).stdout
     import json
 
@@ -219,7 +224,7 @@ LIST = ["work-order", "list"]
 
 def test_a_database_behind_by_a_released_migration_is_left_to_python(homes, tmp_path, real_rs):
     """Python's open applies a released migration before it reads; Rust must not answer."""
-    released = int(RELEASED.read_text().strip())
+    released = int(RELEASED.read_text(encoding="utf-8").strip())
     _, rs = _copy_home(homes, tmp_path, "behind")
     _edit(rs, f"DELETE FROM _schema_version WHERE version >= {released};")
     got = _rust(_line(rs, LIST), rs, real_rs)
@@ -235,7 +240,7 @@ def test_a_database_newer_than_the_code_is_left_to_python(homes, tmp_path, real_
 
 def test_pending_unreleased_migrations_are_skipped_by_python_and_by_rust(homes, tmp_path, real_rs):
     """Behind only by migrations above `.released_version`, Python warns and reads as is."""
-    released = int(RELEASED.read_text().strip())
+    released = int(RELEASED.read_text(encoding="utf-8").strip())
     latest = max(
         int(p.name.split("_", 1)[0])
         for p in (REPO_ROOT / "core" / "event_store" / "migrations").glob("[0-9]*.sql")
