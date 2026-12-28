@@ -4,7 +4,7 @@
   "output": {
     "steps": [
       {
-        "stdout": "{\r\n  \"backup\": \"ds backup\",\r\n  \"canonical_sqlite_path\": \"<HOME>\\\\state\\\\studio.db\",\r\n  \"derived_view\": true,\r\n  \"global_command_surface\": [\r\n    \"ds status\",\r\n    \"ds validate\",\r\n    \"ds doctor\",\r\n    \"ds backup\",\r\n    \"ds restore-check\",\r\n    \"ds restore\"\r\n  ],\r\n  \"live_db_write_authorized\": false,\r\n  \"model_name\": \"dream_studio_installed_runtime_model\",\r\n  \"primary_authority\": false,\r\n  \"restore\": \"ds restore <backup> --execute\",\r\n  \"restore_check\": \"ds restore-check\",\r\n  \"source_build_location\": \"<HOME>\",\r\n  \"source_state_separation\": true,\r\n  \"user_local_state_location\": \"<HOME>\"\r\n}\r\n",
+        "stdout": "{\n  \"backup\": \"ds backup\",\n  \"canonical_sqlite_path\": \"<HOME>/state/studio.db\",\n  \"derived_view\": true,\n  \"global_command_surface\": [\n    \"ds status\",\n    \"ds validate\",\n    \"ds doctor\",\n    \"ds backup\",\n    \"ds restore-check\",\n    \"ds restore\"\n  ],\n  \"live_db_write_authorized\": false,\n  \"model_name\": \"dream_studio_installed_runtime_model\",\n  \"primary_authority\": false,\n  \"restore\": \"ds restore <backup> --execute\",\n  \"restore_check\": \"ds restore-check\",\n  \"source_build_location\": \"<HOME>\",\n  \"source_state_separation\": true,\n  \"user_local_state_location\": \"<HOME>\"\n}\n",
         "stderr": "",
         "code": 0,
         "snapshot": {
@@ -20,36 +20,12 @@
         }
       },
       {
-        "stdout": "{\r\n  \"backup\": \"ds backup\",\r\n  \"canonical_sqlite_path\": \"<HOME>\\\\state\\\\studio.db\",\r\n  \"derived_view\": true,\r\n  \"global_command_surface\": [\r\n    \"ds status\",\r\n    \"ds validate\",\r\n    \"ds doctor\",\r\n    \"ds backup\",\r\n    \"ds restore-check\",\r\n    \"ds restore\"\r\n  ],\r\n  \"live_db_write_authorized\": false,\r\n  \"model_name\": \"dream_studio_installed_runtime_model\",\r\n  \"primary_authority\": false,\r\n  \"restore\": \"ds restore <backup> --execute\",\r\n  \"restore_check\": \"ds restore-check\",\r\n  \"source_build_location\": \"C:\\\\Users\\\\danni\\\\builds\\\\dream-studio-clean\\\\.claude\\\\worktrees\\\\agent-a9e105888dfdf4d5b\",\r\n  \"source_state_separation\": true,\r\n  \"user_local_state_location\": \"<HOME>\"\r\n}\r\n",
-        "stderr": "",
-        "code": 0,
-        "snapshot": {
-          "tables": {
-            "business_work_order_artifacts": [],
-            "ds_config": [],
-            "business_canonical_events": [],
-            "ai_canonical_events": []
-          },
-          "files_db": "absent",
-          "spool": {},
-          "diagnostics": null
-        }
+        "declined": true,
+        "code": 0
       },
       {
-        "stdout": "",
-        "stderr": "usage: ds [-h] [--source-root SOURCE_ROOT] [--home HOME] [--debug]\r\n          {status,version,doctor,repair,update,validate,migrate,backup,restore-check,restore,spool,files,usage,gate,escalation,projection,project,profile,client,work-order,design-brief,milestone,pulse,prd,task,grader,prove,ci,analyze,eval,config,diagnostics,mcp,verified-run,self-install}\r\n          ...\r\nds: error: unrecognized arguments: x\r\n",
-        "code": 2,
-        "snapshot": {
-          "tables": {
-            "business_work_order_artifacts": [],
-            "ds_config": [],
-            "business_canonical_events": [],
-            "ai_canonical_events": []
-          },
-          "files_db": "absent",
-          "spool": {},
-          "diagnostics": null
-        }
+        "declined": true,
+        "code": 2
       }
     ]
   }
