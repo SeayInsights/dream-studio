@@ -24,7 +24,9 @@ command surface.
 | `ds work-order list` | List work orders |
 | `ds work-order show --graph [--project <id>] [--include-closed]` | Show every open work order with what it depends on, what it blocks, whether it is blocked and whether it is in the ready set |
 | `ds work-order show <id>` | Show one work order whole in any status: description and its stored length, module boundary and amendment history, tasks with acceptance criteria and why, dependencies in both directions, milestone |
-| `ds work-order close <id>` | Close a work order (gate-checked) |
+| `ds work-order close <id>` | Close a work order (gate-checked). `--force` needs `--owner-answer <challenge id>`, an owner-answered challenge naming exactly the gates it skips (always including `executable_ac`, which a forced close does not evaluate) |
+| `ds work-order challenge <id> --force --gates a,b` / `--attest --reason "..."` | Write an owner challenge naming the exact gates to skip or the exact attestation reason, with a random nonce and an expiry of at most 15 minutes. A refused `close --force` prints the gates and this command |
+| `ds work-order challenge-answer <id> <challenge id>` | The OWNER runs this from a real terminal: it shows the challenge text and asks for the challenge id to be typed. No terminal, nothing answered. An answer works once, for that work order and that gate list or reason only, and the act's record (the `gate.bypassed` events, the close result, the attestation verdict) names it. A challenge that cannot be written or read is a refusal. A program running as the same user can supply a terminal: this stops an agent that skips the instruction, it is not a security boundary |
 | `ds work-order task-done <wo_id> <task_id>` | Mark a task complete |
 | `ds work-order tasks <id>` | List tasks for a work order |
 | `ds work-order block <id> --reason "..."` | Block a work order |

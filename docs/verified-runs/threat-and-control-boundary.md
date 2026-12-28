@@ -61,10 +61,16 @@ path, or rewriting the host evidence record through a mount. It does not prove t
 meaningful: a provider can write a weak test or manipulate pytest's summary text. Contract
 analysis, independent review, and exact-tree binding still matter. The managed Claude provider
 now runs in a separate no-mount Docker container. The provider probe in
-`tests/install_checks/test_verified_run_provider_container.py` confirms that container
-cannot read a host sentinel or the clone's `.git`, and that only validated files are imported.
-The check-code probe in `tests/install_checks/test_verified_run_protected_evidence.py` confirms
-the separate no-mount check runner cannot read a host sentinel.
+`tests/install_checks/test_verified_run_provider_container.py` shows that the contained process, given the
+real paths of a target, Studio-home and evidence-store sentinel under every spelling a Docker Desktop or WSL
+host mount would give them (`/c/...`, `/mnt/c/...`, `/host_mnt/c/...`, `/run/desktop/mnt/host/c/...`), could
+neither read nor write them, created nothing beside them, and found no Docker socket. A positive control runs
+the same probe with a sentinel (and the Docker socket) mounted on purpose and requires it to see and change
+them, so a clean result is not the probe being blind. It also shows that the clone's `.git` is not copied in
+and that only validated files are imported. What it does not show: a mount at a spelling not on the list, a
+path that exists only on another host, or anything about the network, which the Docker bridge leaves open.
+The check-code probe in `tests/install_checks/test_verified_run_protected_evidence.py` exercises the separate
+no-mount check runner's workspace and network; it does not try a host sentinel.
 The feature-review and real-run receipt admission gates remain closed pending controlled
 network egress and a Studio-owned producer of observed checks and review. A separate service identity is only needed for a
 stronger threat model that includes arbitrary same-user processes. See
