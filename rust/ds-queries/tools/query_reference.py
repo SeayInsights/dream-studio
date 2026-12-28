@@ -34,9 +34,7 @@ conn.executescript((HERE.parent / "tests" / "seed.sql").read_text(encoding="utf-
 conn.commit()
 conn.close()
 
-env = {
-    k: v for k, v in os.environ.items() if not k.startswith(("DS_", "DREAM_STUDIO_", "CLAUDE_"))
-}
+env = {k: v for k, v in os.environ.items() if not k.startswith(("DS_", "DREAM_STUDIO_", "CLAUDE_"))}
 env["HOME"] = env["USERPROFILE"] = str(HOME / "userprofile")
 env["DS_FORCE_PYTHON"] = "1"
 env["PYTHONIOENCODING"] = "utf-8"
