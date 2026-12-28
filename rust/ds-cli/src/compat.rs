@@ -23,7 +23,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OpenFlags};
+use ds_cmds::{absolute, has_authority_schema};
 
 /// Exit code for "this invocation is not one `ds-rs ds` answers; run Python". Chosen so that
 /// it is never a code a routed command returns (those are 0 and 1) and is not clap's usage
@@ -38,6 +38,7 @@ pub const ROUTES: &[&[&str]] = &[&["spool", "ingest"]];
 #[derive(Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub stdout: String,
+    pub stderr: String,
     pub code: u8,
 }
 
@@ -82,15 +83,6 @@ fn parse(args: &[String]) -> Option<(Option<String>, Vec<&str>)> {
     Some((home, words))
 }
 
-fn absolute(path: &str, cwd: &Path) -> PathBuf {
-    let p = Path::new(path);
-    if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        cwd.join(p)
-    }
-}
-
 /// Where Python's `spool ingest` reads and writes: the spool root and the authority file.
 /// `--home` wins over the environment (`_home_environment` overwrites it); otherwise each
 /// variable names its own location, and the home is needed only for one that is unset.
@@ -118,31 +110,12 @@ fn locations(home: Option<&str>, env: &Env) -> Option<(PathBuf, PathBuf)> {
     ))
 }
 
-/// True when the file is a database the migrations ran on (it has `_schema_version`), which
-/// is the one case Python's creation guard cannot refuse.
-fn has_authority_schema(db: &Path) -> bool {
-    let Ok(meta) = std::fs::metadata(db) else {
-        return false;
-    };
-    if !meta.is_file() || meta.len() == 0 {
-        return false;
-    }
-    let Ok(conn) = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
-        return false;
-    };
-    conn.query_row(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_schema_version'",
-        [],
-        |_| Ok(()),
-    )
-    .is_ok()
-}
-
 /// `ds spool ingest`: Python's `cmd_ingest`.
 fn spool_ingest(root: &Path, db: &Path) -> Outcome {
     match ds_spool::ingest_pending(root, db) {
         Ok(r) if r.processed == 0 && r.failed == 0 => Outcome {
             stdout: format!("no events to ingest{NEWLINE}"),
+            stderr: String::new(),
             code: 0,
         },
         Ok(r) => Outcome {
@@ -150,11 +123,13 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
                 "ingested: processed={} failed={} skipped={}{NEWLINE}",
                 r.processed, r.failed, r.skipped
             ),
+            stderr: String::new(),
             code: 0,
         },
         // Python raises here (a traceback, exit 1, nothing on stdout).
         Err(_) => Outcome {
             stdout: String::new(),
+            stderr: String::new(),
             code: 1,
         },
     }
@@ -163,6 +138,9 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
 /// Answer one `ds` invocation (the arguments after the program name), or `None` when it is
 /// not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+    if ds_cmds::handles(args) {
+        return run_cmds(args, env);
+    }
     let (home, words) = parse(args)?;
     if !ROUTES.iter().any(|route| route[..] == words[..]) {
         return None;
@@ -179,9 +157,27 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
     }
 }
 
+/// The command groups of `ds-cmds`: they carry their own argparse contract, so the line goes to
+/// them whole (`--home` included) and what they decline is declined here.
+fn run_cmds(args: &[String], env: &Env) -> Option<Outcome> {
+    let ctx = ds_cmds::Ctx {
+        var: env.var,
+        cwd: env.cwd.clone(),
+        now: &ds_cmds::live::now,
+        new_id: &ds_cmds::live::new_id,
+        stdin: &ds_cmds::live::stdin,
+    };
+    ds_cmds::answer(args, &ctx).map(|a| Outcome {
+        stdout: a.stdout,
+        stderr: a.stderr,
+        code: a.code,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::Connection;
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

@@ -13,6 +13,7 @@ path = "src/main.rs"
 clap = { version = "4", features = ["derive", "env"] }
 ds-authority = { path = "../ds-authority" }
 ds-checks = { path = "../ds-checks" }
+ds-cmds = { path = "../ds-cmds" }
 ds-doors = { path = "../ds-doors" }
 ds-events = { path = "../ds-events" }
 ds-native = { path = "../ds-native" }

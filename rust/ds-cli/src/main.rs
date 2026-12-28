@@ -1203,6 +1203,11 @@ fn ds_surface(args: &[String]) -> ExitCode {
         println!("{}", json!(routes));
         return ExitCode::SUCCESS;
     }
+    if args == ["--prefix-routes"] {
+        let routes: Vec<_> = ds_cmds::ROUTES.iter().map(|r| json!(r)).collect();
+        println!("{}", json!(routes));
+        return ExitCode::SUCCESS;
+    }
     let env = compat::Env {
         var: &|name| std::env::var(name).ok(),
         cwd: std::env::current_dir().unwrap_or_default(),
@@ -1214,7 +1219,15 @@ fn ds_surface(args: &[String]) -> ExitCode {
             let wrote = stdout
                 .write_all(out.stdout.as_bytes())
                 .and_then(|()| stdout.flush());
-            ExitCode::from(if wrote.is_err() { 1 } else { out.code })
+            let mut stderr = std::io::stderr();
+            let wrote_err = stderr
+                .write_all(out.stderr.as_bytes())
+                .and_then(|()| stderr.flush());
+            ExitCode::from(if wrote.is_err() || wrote_err.is_err() {
+                1
+            } else {
+                out.code
+            })
         }
     }
 }

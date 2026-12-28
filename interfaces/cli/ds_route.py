@@ -20,6 +20,11 @@ A command goes to Rust only when ALL of these hold:
    spool ingest: no home to resolve, or an authority the creation guard would judge), and
    exit 2 from a binary too old to know the `ds` subcommand. Both fall back to Python.
 
+A second list, `ROUTED_ARGS`, holds command PREFIXES whose own arguments (options and
+positionals) the Rust side parses with Python's exact argparse contract; the router forwards
+the whole line (only a leading `--home` is allowed before the command) and `ds-rs ds` declines
+with exit 78, before reading or writing anything, every spelling it does not carry exactly.
+
 Anything else is Python exactly as before. `ds --which-impl <command...>` prints which
 implementation a command resolves to, and why, without running it.
 
@@ -39,6 +44,24 @@ from pathlib import Path
 
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
 ROUTED: frozenset[tuple[str, ...]] = frozenset({("spool", "ingest")})
+
+#: Command prefixes whose remaining arguments `ds-rs ds` parses itself (exact argparse spellings
+#: only; anything else it declines with 78 and Python answers). `ds-rs ds --prefix-routes` prints
+#: the same list and a test fails when they differ.
+ROUTED_ARGS: frozenset[tuple[str, ...]] = frozenset(
+    {
+        ("config", "show"),
+        ("config", "set"),
+        ("diagnostics", "list"),
+        ("diagnostics", "clear"),
+        ("escalation", "list"),
+        ("escalation", "status"),
+        ("escalation", "resolve"),
+        ("status",),
+        ("restore-check",),
+        ("backup",),
+    }
+)
 
 #: What `ds-rs ds` exits with, printing nothing, when it does not answer an invocation.
 NOT_ROUTED = 78
@@ -78,6 +101,26 @@ def _words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
     return home, tuple(words)
 
 
+def _prefix_command(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
+    """(`--home` value, the `ROUTED_ARGS` entry the line starts with), or None.
+
+    Only a `--home` in front of the command is carried: argparse takes global options there
+    and nowhere else.
+    """
+    home: str | None = None
+    rest = list(argv)
+    if rest and rest[0] == "--home":
+        if len(rest) < 2:
+            return None
+        home, rest = rest[1], rest[2:]
+    elif rest and rest[0].startswith("--home="):
+        home, rest = rest[0].split("=", 1)[1], rest[1:]
+    for entry in sorted(ROUTED_ARGS, key=len, reverse=True):
+        if tuple(rest[: len(entry)]) == entry:
+            return home, entry
+    return None
+
+
 def find_binary(home: str | None) -> tuple[Path | None, str]:
     """The `ds-rs` binary and a sentence saying where it came from, or why there is none."""
     named = os.environ.get(BIN_ENV)
@@ -108,9 +151,29 @@ def find_binary(home: str | None) -> tuple[Path | None, str]:
 def resolve(argv: list[str]) -> dict[str, object]:
     """What `ds <argv>` would run, and why. Starts nothing."""
     parsed = _words(argv)
-    command = " ".join(parsed[1]) if parsed else None
+    prefix = None if parsed is not None and parsed[1] in ROUTED else _prefix_command(argv)
+    if prefix is not None:
+        command = " ".join(prefix[1])
+    else:
+        command = " ".join(parsed[1]) if parsed else None
     report: dict[str, object] = {"command": command, "implementation": "python", "binary": None}
-    if parsed is None:
+    if prefix is not None:
+        if _forced():
+            report["reason"] = f"{FORCE_ENV} is set"
+        else:
+            binary, why = find_binary(prefix[0])
+            if binary is None:
+                report["reason"] = why
+            else:
+                report.update(
+                    implementation="rust",
+                    binary=str(binary),
+                    reason=(
+                        f"routed command prefix; binary: {why}. ds-rs parses the arguments itself "
+                        "and may still decline at run time (exit 78: only Python can answer)"
+                    ),
+                )
+    elif parsed is None:
         report["reason"] = "the line has a flag the router does not carry to Rust (only --home is)"
     elif parsed[1] not in ROUTED:
         report["reason"] = "not on the routed list (ROUTED in interfaces/cli/ds_route.py)"

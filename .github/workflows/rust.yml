@@ -116,7 +116,7 @@ jobs:
       - name: Golden fixtures match the Python reference
         shell: bash
         run: |
-          DS_GOLDEN=check cargo test -p ds-events -p ds-spool -p ds-authority -p ds-doors --tests -- --test-threads=4
+          DS_GOLDEN=check cargo test -p ds-events -p ds-spool -p ds-authority -p ds-doors -p ds-cmds --tests -- --test-threads=4
           DS_GOLDEN=check cargo test -p ds-checks --test main_ci_parity
         env:
           DS_PYTHON: python
