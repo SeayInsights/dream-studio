@@ -34,6 +34,15 @@ pub const NOT_ROUTED: u8 = 78;
 /// `interfaces/cli/ds_route.py`); a test fails when the two differ.
 pub const ROUTES: &[&[&str]] = &[&["spool", "ingest"]];
 
+/// The same environment, as `ds-queries` (parser, home and migration gate shared by every routed
+/// command) takes it.
+pub fn queries_env<'a>(env: &Env<'a>) -> ds_queries::Env<'a> {
+    ds_queries::Env {
+        var: env.var,
+        cwd: env.cwd.clone(),
+    }
+}
+
 /// Every command answered here: [`ROUTES`], the query commands of `ds-queries` and the
 /// `ds work-order` commands of `compat_wo`.
 pub fn all_routes() -> Vec<&'static [&'static str]> {
@@ -179,11 +188,7 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
         return Some(out);
     }
     // The read-only query commands (`ds-queries`): their own argument contract and gates.
-    let queries_env = ds_queries::Env {
-        var: env.var,
-        cwd: env.cwd.clone(),
-    };
-    if let Some(out) = ds_queries::run(args, &queries_env) {
+    if let Some(out) = ds_queries::run(args, &queries_env(env)) {
         return Some(Outcome {
             stdout: out.stdout,
             code: out.code,
