@@ -156,10 +156,9 @@ fn inbox() -> Vec<(String, Vec<u8>)> {
             e["schema_version"] = json!(null);
             j(e)
         }),
-        (
-            "22-UPPER.JSON".into(),
-            j(envelope("e-upper", &business, 22)),
-        ),
+        // (No upper-case extension here: `glob("*.json")` is case-insensitive on Windows and
+        // case-sensitive elsewhere, so the reference answer depends on the OS that recorded it.
+        // See `an_upper_case_extension_follows_the_platform`.)
         ("23-not-an-event.txt".into(), b"ignored".to_vec()),
         ("24-partial.json.tmp".into(), b"{\"event_id\":".to_vec()),
         // Execution events: projected into `execution_events` after the canonical write.
@@ -430,6 +429,30 @@ fn ingest_scenario(name: &str, migrated: bool) -> Value {
     let got = observe(&root, Some(&db), result_json(&r));
     assert_same(&got, &want, name);
     want["result"].clone()
+}
+
+/// Python's `glob("*.json")` matches `X.JSON` on Windows (a case-insensitive filesystem) and
+/// does not elsewhere, and the port does the same on each. That is platform behaviour, not
+/// something one recorded answer can hold, so it is asserted here per platform instead of in
+/// the shared fixtures.
+#[test]
+fn an_upper_case_extension_follows_the_platform() {
+    let business = route_class(Routes {
+        business: true,
+        ai: false,
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let (root, db) = (dir.path().join("root"), dir.path().join("rs.db"));
+    let upper = vec![(
+        "22-UPPER.JSON".to_string(),
+        serde_json::to_vec(&envelope("e-upper", &business, 22)).unwrap(),
+    )];
+    populate(&root, &upper);
+    rust_bootstrap(&db);
+    let r = ingest_pending(&root, &db).unwrap();
+    assert_eq!(r.processed, usize::from(cfg!(windows)));
+    let left = root.join("spool").join("22-UPPER.JSON").exists();
+    assert_eq!(left, !cfg!(windows), "unmatched files stay where they were");
 }
 
 #[test]
