@@ -1,0 +1,114 @@
+{
+  "reference": "python",
+  "inputs_digest": "b90f11d1ababeafd",
+  "output": [
+    {
+      "name": "work_order_projection",
+      "source": "business",
+      "types": [
+        "work_order.created",
+        "work_order.started",
+        "work_order.review_requested",
+        "work_order.pushed",
+        "work_order.ci_failed",
+        "work_order.blocked",
+        "work_order.unblocked",
+        "work_order.reopened",
+        "work_order.closed",
+        "work_order.cancelled",
+        "work_order.deleted",
+        "work_order.reordered",
+        "work_order.dependency_added",
+        "work_order.dependency_removed"
+      ],
+      "tables": [
+        "work_order_dependencies",
+        "business_work_orders"
+      ],
+      "max": 3,
+      "base": 1.0,
+      "factor": 2.0
+    },
+    {
+      "name": "task_projection",
+      "source": "business",
+      "types": [
+        "task.created",
+        "task.started",
+        "task.completed",
+        "task.cancelled",
+        "task.deleted",
+        "task.ac_repointed"
+      ],
+      "tables": [
+        "business_tasks"
+      ],
+      "max": 3,
+      "base": 1.0,
+      "factor": 2.0
+    },
+    {
+      "name": "milestone_projection",
+      "source": "business",
+      "types": [
+        "milestone.created",
+        "milestone.completed",
+        "milestone.deleted"
+      ],
+      "tables": [
+        "business_milestones"
+      ],
+      "max": 3,
+      "base": 1.0,
+      "factor": 2.0
+    },
+    {
+      "name": "project_projection",
+      "source": "business",
+      "types": [
+        "project.created",
+        "project.activated",
+        "project.deactivated",
+        "project.deleted",
+        "project.client_assigned"
+      ],
+      "tables": [
+        "business_projects"
+      ],
+      "max": 3,
+      "base": 1.0,
+      "factor": 2.0
+    },
+    {
+      "name": "client_projection",
+      "source": "business",
+      "types": [
+        "client.created",
+        "client.archived",
+        "client.deleted"
+      ],
+      "tables": [
+        "business_clients"
+      ],
+      "max": 3,
+      "base": 1.0,
+      "factor": 2.0
+    },
+    {
+      "name": "design_brief_projection",
+      "source": "business",
+      "types": [
+        "design_brief.created",
+        "design_brief.updated",
+        "design_brief.locked",
+        "design_brief.deleted"
+      ],
+      "tables": [
+        "business_design_briefs"
+      ],
+      "max": 3,
+      "base": 1.0,
+      "factor": 2.0
+    }
+  ]
+}
