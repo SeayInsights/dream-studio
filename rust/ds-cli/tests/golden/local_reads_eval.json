@@ -1,0 +1,64 @@
+{
+  "reference": "python",
+  "inputs_digest": "f74709940bddb64f",
+  "output": [
+    {
+      "name": "no baselines",
+      "stdout": "{\n  \"baselines\": [],\n  \"count\": 0\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "several, in eval and version order",
+      "stdout": "{\n  \"baselines\": [\n    {\n      \"baseline_score\": 0.30000000000000004,\n      \"eval_id\": \"a-eval\",\n      \"label\": null,\n      \"last_run_at\": \"t\",\n      \"last_run_score\": 123456789.12345679,\n      \"last_updated_at\": \"\\u00e9\\u4e2d\",\n      \"regression_flag\": 0,\n      \"regression_threshold\": 1e+22,\n      \"run_count\": 0,\n      \"version\": \"1.0.0\"\n    },\n    {\n      \"baseline_score\": 1.0,\n      \"eval_id\": \"a-eval\",\n      \"label\": null,\n      \"last_run_at\": null,\n      \"last_run_score\": 1e-07,\n      \"last_updated_at\": \"t\",\n      \"regression_flag\": 1,\n      \"regression_threshold\": 0.1,\n      \"run_count\": 1,\n      \"version\": \"2.0.0\"\n    },\n    {\n      \"baseline_score\": 0.85,\n      \"eval_id\": \"b-eval\",\n      \"label\": null,\n      \"last_run_at\": \"2026-03-01 10:00:00\",\n      \"last_run_score\": 0.9,\n      \"last_updated_at\": \"t\",\n      \"regression_flag\": 0,\n      \"regression_threshold\": 0.1,\n      \"run_count\": 3,\n      \"version\": \"1.0.0\"\n    },\n    {\n      \"baseline_score\": 0.0,\n      \"eval_id\": \"c-eval\",\n      \"label\": null,\n      \"last_run_at\": \"x\",\n      \"last_run_score\": 1.0,\n      \"last_updated_at\": \"y\",\n      \"regression_flag\": 0,\n      \"regression_threshold\": 0.1,\n      \"run_count\": 4611686018427387904,\n      \"version\": \"1.0.0\"\n    }\n  ],\n  \"count\": 4\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "no table",
+      "stdout": "{\n  \"baselines\": [],\n  \"count\": 0\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an empty file",
+      "stdout": "{\n  \"baselines\": [],\n  \"count\": 0\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "not a database",
+      "stdout": "{\n  \"baselines\": [],\n  \"count\": 0\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "text that is not UTF-8",
+      "stdout": "{\n  \"baselines\": [],\n  \"count\": 0\n}\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a blob value",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "no authority file",
+      "stdout": "{\n  \"baselines\": [],\n  \"count\": 0\n}\n",
+      "code": 0,
+      "created": [
+        "h/state/studio.db"
+      ],
+      "changed": []
+    }
+  ]
+}
