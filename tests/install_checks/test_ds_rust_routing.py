@@ -284,6 +284,7 @@ def test_a_command_added_to_the_list_without_a_rust_side_is_caught(tmp_path, rea
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:\+00:00|Z)")
 _SQLITE_NOW = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
 _SLUG = re.compile(r"\d{8}T\d{6}Z")
+_ID8 = re.compile(r"(?m)^[0-9a-f]{8}  ")
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
 
 
@@ -294,6 +295,7 @@ def normalize(text: str, *homes: Path) -> str:
     text = _ISO.sub("<TS>", text)
     text = _SQLITE_NOW.sub("<TS>", text)
     text = _SLUG.sub("<SLUG>", text)
+    text = _ID8.sub("<ID8>  ", text)
     return _UUID.sub("<UUID>", text)
 
 
@@ -308,6 +310,10 @@ def test_the_normalizer_hides_only_what_it_names(tmp_path):
     assert normalize("2026-01-02 03:04:05", home) == "<TS>"
     assert normalize("backup-20260102T030405Z", home) == "backup-<SLUG>"
     assert normalize("backup-20260102T030405", home) == "backup-20260102T030405"
+    # A uuid's first eight characters count only as a line's first column (`ds files list`).
+    assert normalize("59fa8c46  blank\nx 59fa8c46  y\n59fa8c46 z", home) == (
+        "<ID8>  blank\nx 59fa8c46  y\n59fa8c46 z"
+    )
 
 
 def _sql(home: Path, statements: list[tuple[str, tuple]]) -> None:
@@ -506,6 +512,24 @@ WO1 = "aaaaaaaa-1111-4111-8111-000000000001"
 WO2 = "bbbbbbbb-2222-4222-8222-000000000002"
 SOURCE_ENV = {"DREAM_STUDIO_SOURCE_ROOT": str(REPO_ROOT)}
 
+
+def _ds_in(home: Path, *words: str) -> None:
+    done = _ds(command_line(home, words), home, DS_FORCE_PYTHON="1")
+    assert done.returncode == 0, done.stderr.decode(errors="replace")
+
+
+def seed_files(home: Path) -> None:
+    _ds_in(home, "files", "write", "notes", "--content", "one")
+    _ds_in(home, "files", "write", "notes", "--content", "two \u2014 caf\u00e9\nsecond")
+    _ds_in(
+        home,
+        *["files", "write", "scoped", "--content", "x", "--project-id", "p1"],
+        *["--category", "handoff", "--work-order", "WO-1"],
+    )
+    for name in ("plain", "plain.txt"):
+        (home / name).write_text("file body\n", encoding="utf-8", newline="")
+
+
 PREFIX_CASES = [
     # --- config ---
     Case("config show, empty", ["config", "show"]),
@@ -681,6 +705,62 @@ PREFIX_CASES = [
         decline=True,
     ),
     Case("backup, no --home", ["backup"], decline=True, with_home=False),
+    # --- files ---
+    Case("files list, nothing yet", ["files", "list"]),
+    Case("files list", ["files", "list"], seed_files),
+    Case(
+        "files list, filters",
+        ["files", "list", "--category", "handoff", "--project-id=p1"],
+        seed_files,
+    ),
+    Case("files list, work order", ["files", "list", "--work-order", "WO-1"], seed_files),
+    Case("files read, latest", ["files", "read", "notes"], seed_files),
+    Case("files read, a version", ["files", "read", "notes", "--version", "1"], seed_files),
+    Case(
+        "files read, scoped to a project",
+        ["files", "read", "scoped", "--project-id", "p1"],
+        seed_files,
+    ),
+    Case("files read, no such file", ["files", "read", "nothing"], seed_files),
+    Case("files write, content", ["files", "write", "n/ote", "--content", "caf\u00e9"], seed_files),
+    Case(
+        "files write, a new version", ["files", "write", "notes", "--content", "three"], seed_files
+    ),
+    Case("files write, empty content is refused", ["files", "write", "n", "--content", ""]),
+    Case(
+        "files write, empty content allowed",
+        ["files", "write", "n", "--content", "", "--allow-empty"],
+    ),
+    Case("files add", ["files", "add", "{HOME}/plain", "--category", "release"], seed_files),
+    Case("files add, not a file", ["files", "add", "{HOME}/nothing"], seed_files),
+    Case("files write, standard input is Python's", ["files", "write", "n"], decline=True),
+    Case(
+        "files write, a name with an extension is Python's",
+        ["files", "write", "a.md", "--content", "x"],
+        decline=True,
+    ),
+    Case(
+        "files add, a file name with an extension is Python's",
+        ["files", "add", "{HOME}/plain.txt"],
+        seed_files,
+        decline=True,
+    ),
+    Case(
+        "files list, abbreviated option is argparse's",
+        ["files", "list", "--categ", "handoff"],
+        decline=True,
+    ),
+    Case(
+        "files list, unknown category is a usage error",
+        ["files", "list", "--category", "nope"],
+        decline=True,
+    ),
+    Case(
+        "files read, negative version is Python's",
+        ["files", "read", "notes", "--version", "-1"],
+        decline=True,
+    ),
+    Case("files, no home at all", ["files", "list"], decline=True, with_home=False),
     # --- status ---
     Case("status", ["status"], env=SOURCE_ENV),
     Case("status, source root is Python's code root", ["status"], decline=True),
@@ -705,6 +785,15 @@ def _snapshot(home: Path) -> dict:
                 [normalize(str(c), home) for c in row]
                 for row in conn.execute(f"SELECT * FROM {table} ORDER BY {order}")
             ]
+    files_db = home / "state" / "files.db"
+    if files_db.exists():
+        with sqlite3.connect(files_db) as conn:
+            out["files_db"] = [
+                [normalize(str(c), home) for c in row]
+                for row in conn.execute("SELECT * FROM ds_files ORDER BY name, version")
+            ]
+    else:
+        out["files_db"] = "absent"
     diagnostics = home / "state" / "diagnostics"
     out["diagnostics"] = (
         {p.name: p.read_bytes().decode("utf-8", "replace") for p in sorted(diagnostics.glob("*"))}

@@ -9,7 +9,7 @@
 //! directories, so [`normalize`] rewrites (on both sides, identically) the home path to
 //! `<HOME>`, `\r\n` to `\n` (Python's text stream translates on Windows only), ISO-8601 instants
 //! and SQLite `datetime('now')` text to `<TS>`, `strftime('%Y%m%dT%H%M%SZ')` slugs to `<SLUG>`, and
-//! uuid4s to `<UUID>`. Nothing else is touched;
+//! uuid4s to `<UUID>` (and the first eight characters of one at the start of a line, `ds files list`'s ID column, to `<ID8>`). Nothing else is touched;
 //! `the_normalizer_hides_only_what_it_names` proves a different count or status still differs.
 
 #![allow(dead_code)]
@@ -83,6 +83,11 @@ pub fn normalize(text: &str, home: &Path) -> String {
     let out = Regex::new(r"\d{8}T\d{6}Z")
         .unwrap()
         .replace_all(&out, "<SLUG>")
+        .into_owned();
+    // The first eight characters of a uuid4 that `ds files list` prints at the start of a line.
+    let out = Regex::new(r"(?m)^[0-9a-f]{8}  ")
+        .unwrap()
+        .replace_all(&out, "<ID8>  ")
         .into_owned();
     uuid.replace_all(&out, "<UUID>").into_owned()
 }
