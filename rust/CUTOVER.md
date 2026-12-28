@@ -188,3 +188,27 @@ acceptance criteria and prints either the results or the verdict of `executable_
 root, call the grader and write events, none of which is ported, so nothing routes to it and no Python
 module becomes deletable because of it. `rust/README.md` ("What `ds-checks` does not do yet") lists
 the differences.
+
+## Appendix: the PyO3 bridge is superseded by command routing
+
+Work order 25f95cb5 listed "PyO3 native extension bridge" beside `ds-cli` as a strangler-fig step: Rust
+exposed to Python as an importable extension module. It is not built, and its task is moot, because the
+direction this document describes replaces it.
+
+- The end state is a `ds` that is Rust with no Python behind it. A PyO3 module makes Python the host
+  and Rust the guest, which is the opposite arrangement, and every binding written for it is deleted
+  work the day Python goes.
+- What `ds` runs in Rust is decided per command by the router (see "Mechanism": `ROUTED`, `ds-rs ds`,
+  the launchers' `ds-rs` first rule), and the contract of each routed command is compared byte for byte
+  with Python's by `tests/install_checks/test_ds_rust_routing.py`. A library call from Python has no
+  such contract to compare and would bypass the router.
+- Where Python code still needs something Rust does, it already calls `ds-rs` as a child process, with a
+  timeout and a size cap, and falls back to Python when the binary is absent (`core/verified_runs/native.py`
+  for `ast` and `context`). That keeps the one-binary release and
+  avoids a wheel per Python version and platform (maturin or setuptools-rust) for a boundary that is meant to
+  disappear.
+- The parity tests compare ports with Python through the crates' own APIs and frozen golden fixtures,
+  not through an extension module, so nothing in the testing plan needs the bridge either.
+
+If a Python-side caller ever needs a call that a child process makes too slow, that is a reason to route
+the command it serves (or to move that caller to Rust), not to add a binding.
