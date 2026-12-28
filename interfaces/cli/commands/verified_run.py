@@ -141,6 +141,11 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--no-contracts", action="store_true", help="Do not require behavior contracts"
     )
     start.add_argument(
+        "--no-diagnostics",
+        action="store_true",
+        help="Do not run pyright, tsc or cargo check on the base and final trees",
+    )
+    start.add_argument(
         "--no-duplicate-check",
         action="store_true",
         help="Skip the duplicate search (the run is then unverified)",
@@ -407,6 +412,7 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         wsl_distro=args.wsl_distro,
         target_branch=args.branch,
         require_contracts=not args.no_contracts,
+        diagnostics=not args.no_diagnostics,
     )
     try:
         result = run_verified_task(
