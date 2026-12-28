@@ -885,6 +885,9 @@ def verify_work_order(
             # empty rather than one that was never given what it needed.
             work_order_id=work_order_id,
             db_path=db_path,
+            # The artifact-provenance fact falls back to <cwd>/.planning when this is
+            # absent, so under --planning-root it reported "ABSENT" as ground truth.
+            planning_root=p_root,
         )
         _facts_block = facts_prompt_block(_facts)
 
