@@ -53,9 +53,35 @@ def test_a_listed_command_goes_to_rust_and_returns_its_exit_code(stub, monkeypat
 
 
 def test_an_unlisted_command_falls_back_to_python(stub):
-    for line in (["version"], ["spool", "archive"], ["spool", "ingest", "extra"], ["doctor"], []):
+    for line in (
+        ["version"],
+        ["spool", "archive"],
+        ["spool", "ingest", "extra"],
+        ["doctor"],
+        [],
+        # `projection list` and `projection status NAME` are listed; these are not.
+        ["projection"],
+        ["projection", "list", "extra"],
+        ["projection", "status"],
+        ["projection", "status", "a", "b"],
+        ["projection", "rebuild", "x"],
+        ["projection", "dead-letter", "list"],
+        ["projection", "daemon", "status"],
+        ["analyze", "aggregate"],
+    ):
         assert ds_route.route(line) is None, line
     assert calls(stub) == [], "an unlisted command must not even start the Rust binary"
+
+
+def test_a_name_entry_matches_any_one_word(stub):
+    assert ds_route.is_routed(("projection", "status", "work_order_projection"))
+    assert ds_route.is_routed(("projection", "status", ""))
+    assert not ds_route.is_routed(("projection", "status"))
+    assert not ds_route.is_routed(("projection", "status", "a", "b"))
+    assert not ds_route.is_routed(("projection", "other", "a"))
+    assert ds_route.route(["--home", "H", "projection", "status", "x"]) == 0
+    assert ds_route.route(["--home", "H", "projection", "list"]) == 0
+    assert calls(stub) == ["ds --home H projection status x", "ds --home H projection list"]
 
 
 def test_a_flag_the_router_does_not_carry_falls_back_to_python(stub):
@@ -304,6 +330,11 @@ SHAPED_LINES = [
     ["--home", "H", "work-order", "set-order", "w1", "10"],
     ["--home", "H", "work-order", "add-dep", "w1", "w2"],
     ["--home", "H", "work-order", "remove-dep", "w1", "w2"],
+    ["--home", "H", "work-order", "delete", "w1", "--reason", "wrongrepo"],
+    ["--home", "H", "work-order", "affirm-impact", "w1"],
+    ["--home", "H", "work-order", "affirm-impact", "--auth", "w1", "--note=x", "--changelog"],
+    ["--home", "H", "work-order", "artifact", "w1", "api_contract"],
+    ["--home", "H", "work-order", "artifact", "w1", "eval", "--instance", "unit"],
     ["work-order", "unblock", "w1"],
 ]
 
@@ -322,6 +353,11 @@ UNSHAPED_LINES = [
     ["--home", "H", "work-order", "unblock", "--", "w1"],
     ["--debug", "work-order", "unblock", "w1"],
     ["--home", "H", "work-order", "review", "w1", "--note=x=y", "--note", "z"],
+    ["--home", "H", "work-order", "affirm-impact", "w1", "--auth", "--auth"],  # repeated switch
+    ["--home", "H", "work-order", "affirm-impact", "w1", "--auth=1"],  # a switch given a value
+    ["--home", "H", "work-order", "affirm-impact", "w1", "--chan"],  # abbreviation
+    ["--home", "H", "work-order", "artifact", "w1"],  # kind missing
+    ["--home", "H", "work-order", "artifact", "w1", "eval", "--instance"],  # dangling
 ]
 
 
@@ -359,3 +395,24 @@ def test_which_impl_reports_a_shaped_command(stub, capsys):
     said = json.loads(capsys.readouterr().out)
     assert said["implementation"] == "python"
     assert calls(stub) == []
+
+
+def test_no_verb_is_on_two_routes():
+    """The three families answer different lines: a verb claimed twice would be answered by
+    whichever Rust module runs first, under a grammar the other never checked."""
+    queries, commands, doors = (
+        set(ds_route.QUERY_SHAPES),
+        set(ds_route.COMMAND_SHAPES),
+        set(ds_route.DOOR_COMMANDS),
+    )
+    assert not queries & commands
+    assert not queries & doors
+    assert not commands & doors
+
+
+def test_a_door_line_is_routed_with_its_flags_and_a_query_keeps_its_own_route():
+    door = ["--home", "H", "client", "create", "--name", "X"]
+    assert ds_route.resolve(door)["command"] == "client create"
+    # `client list` is a query: it is the query grammar that decides, not the door's.
+    assert ds_route.resolve(["--home", "H", "client", "list"])["command"] == "client list"
+    assert ds_route.resolve(["client", "create", "--name", "X"])["implementation"] == "python"

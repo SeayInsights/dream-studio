@@ -4,22 +4,8 @@
   "output": {
     "steps": [
       {
-        "stdout": "",
-        "stderr": "Traceback (most recent call last):\r\n  File \"C:\\Users\\danni\\builds\\dream-studio-clean\\.claude\\worktrees\\agent-a9e105888dfdf4d5b\\interfaces\\cli\\ds.py\", line 384, in <module>\r\n    raise SystemExit(main())\r\n                     ^^^^^^\r\n  File \"C:\\Users\\danni\\builds\\dream-studio-clean\\.claude\\worktrees\\agent-a9e105888dfdf4d5b\\interfaces\\cli\\ds.py\", line 245, in main\r\n    return _run(parser, args, source_root, home)\r\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\danni\\builds\\dream-studio-clean\\.claude\\worktrees\\agent-a9e105888dfdf4d5b\\interfaces\\cli\\ds.py\", line 342, in _run\r\n    return diagnostics.dispatch(args)\r\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\danni\\builds\\dream-studio-clean\\.claude\\worktrees\\agent-a9e105888dfdf4d5b\\interfaces\\cli\\commands\\diagnostics.py\", line 75, in dispatch\r\n    entries.sort(key=lambda e: e.get(\"ts\", \"\"), reverse=True)\r\nTypeError: '<' not supported between instances of 'int' and 'str'\r\n",
-        "code": 1,
-        "snapshot": {
-          "tables": {
-            "business_work_order_artifacts": [],
-            "ds_config": [],
-            "business_canonical_events": [],
-            "ai_canonical_events": []
-          },
-          "files_db": "absent",
-          "spool": {},
-          "diagnostics": {
-            "a.jsonl": "{\"ts\": 5, \"category\": \"failure\"}\n{\"ts\": \"2026\", \"category\": \"failure\"}\n"
-          }
-        }
+        "declined": true,
+        "code": 1
       }
     ]
   }

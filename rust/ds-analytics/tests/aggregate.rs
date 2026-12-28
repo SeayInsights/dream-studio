@@ -39,9 +39,8 @@ const DUMPS: &[(&str, &str)] = &[
 
 const PY_RUN: &str = r#"
 import datetime as dt, json, sys
-import duckdb
 from core.analytics import aggregate_metrics as m
-from core.analytics.duckdb_store import analytics_db_path
+from core.analytics.duckdb_store import analytics_db_path, connect_analytics
 
 fixed = dt.datetime.fromisoformat(sys.argv[1])
 class Clock:
@@ -50,7 +49,7 @@ class Clock:
         return fixed
 m.datetime = Clock
 result = m.run_aggregation()
-conn = duckdb.connect(str(analytics_db_path()))
+conn = connect_analytics(analytics_db_path())
 dump = {}
 for table, order in json.loads(sys.argv[2]):
     rows = conn.execute(f"SELECT COLUMNS(*)::VARCHAR FROM {table} ORDER BY {order}").fetchall()

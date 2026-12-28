@@ -27,8 +27,8 @@ pub fn baseline(home: Option<&str>, env: &Env) -> Option<Outcome> {
         ("count", int(count)),
     ]);
     Some(Outcome {
-        stderr: String::new(),
         stdout: print_json(&doc),
+        stderr: String::new(),
         code: 0,
     })
 }
