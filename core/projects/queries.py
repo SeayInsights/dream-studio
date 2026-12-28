@@ -457,8 +457,12 @@ def get_project_state(
 
     with _connect(db_path) as conn:
         projects_raw = conn.execute(
-            "SELECT project_id, name, status FROM business_projects WHERE status = 'active'"
-            " ORDER BY updated_at DESC"
+            # Paused projects are registered and live: omitting them made state claim
+            # there was nothing and send the operator to re-register what exists. Active
+            # first, then paused, each newest first.
+            "SELECT project_id, name, status FROM business_projects"
+            " WHERE status IN ('active', 'paused')"
+            " ORDER BY (status = 'active') DESC, updated_at DESC"
         ).fetchall()
 
         # Is the current repo a registered project, or an unregistered brownfield
@@ -490,7 +494,7 @@ def get_project_state(
             return {
                 "ok": True,
                 "projects": [],
-                "next_action": "No active projects. Run `ds project register` to add one.",
+                "next_action": "No active or paused projects. Run `ds project register` to add one.",
                 "bypass_summary": bypass_summary,
                 "main_ci": main_ci,
                 **cwd_fields,
@@ -662,6 +666,13 @@ def get_project_state(
                         wo_info["test_execution_warning"] = _exec_caveat
                 except Exception:
                     pass  # advisory only — never break orientation
+
+            if proj["status"] == "paused":
+                next_action = (
+                    f"Project is paused (it is registered; do not re-register). "
+                    f"Activate it with: ds project set-active {pid}. "
+                    f"Then: {next_action}"
+                )
 
             result_projects.append(
                 {
