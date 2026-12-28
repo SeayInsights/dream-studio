@@ -13,6 +13,18 @@ if (-not (Test-Path $Cli)) {
     exit 1
 }
 
+# RUST FIRST. `ds-rs ds ARGS` answers the few commands Rust has (rust/CUTOVER.md) with Python's
+# exact output, and exits 78 (or 2, a binary too old to know `ds`) before it has read stdin or
+# printed a byte for everything else; Python then runs with the same arguments. Rust is not
+# given the pipeline and answers nothing that reads it, so a declined call leaves it all for Python.
+# DS_FORCE_PYTHON turns the attempt off; DS_RS_BIN names the binary (default: ds-rs.exe here).
+$RustBinary = if ($env:DS_RS_BIN) { $env:DS_RS_BIN } else { Join-Path $RepoRoot "ds-rs.exe" }
+$ForcePython = @("1", "true", "yes", "on") -contains "$env:DS_FORCE_PYTHON".Trim().ToLowerInvariant()
+if (-not $ForcePython -and (Test-Path -LiteralPath $RustBinary -PathType Leaf)) {
+    try { & $RustBinary ds @args; $RustCode = $LASTEXITCODE } catch { $RustCode = 78 }
+    if ($RustCode -ne 78 -and $RustCode -ne 2) { exit $RustCode }
+}
+
 # WHICH PYTHON, and why each is asked before the next.
 #
 # An interpreter is chosen only if it RUNS. Checking that a name exists is not enough: on a
