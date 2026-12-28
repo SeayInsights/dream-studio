@@ -1,0 +1,164 @@
+"""Which implementation answers a `ds` command: the Rust `ds-rs` binary or this Python CLI.
+
+THE ONE PLACE THE DECISION IS MADE. Every way into `ds` (the installed console script,
+`ds_entry.py`, `python interfaces/cli/ds.py`, `python -m interfaces.cli.ds`) calls
+`route()` before it imports the command tree, so a routed command pays for this module
+(standard library only) and the Rust process, not for the ~125 ms the Python command tree
+takes to import. This module imports nothing from Dream Studio.
+
+A command goes to Rust only when ALL of these hold:
+
+1. its words (the arguments with `--home` removed) are exactly one entry of `ROUTED`;
+2. nothing else is on the line: argparse accepts abbreviations, `--flag=value` and any
+   order, and a routed command is one whose every accepted spelling Rust answers
+   identically, so the only flag the router lets through is `--home`;
+3. `DS_FORCE_PYTHON` is not set to a true value;
+4. a `ds-rs` binary exists: `DS_RS_BIN`, else one in `<home>/bin`, next to the launcher
+   or console script, or next to the interpreter (a venv's `Scripts`/`bin`);
+5. the binary accepts the invocation: `ds-rs ds ARGS` exits 78 (`NOT_ROUTED`) before it
+   has printed or written anything when the situation is one only Python can answer (for
+   spool ingest: no home to resolve, or an authority the creation guard would judge), and
+   exit 2 from a binary too old to know the `ds` subcommand. Both fall back to Python.
+
+Anything else is Python exactly as before. `ds --which-impl <command...>` prints which
+implementation a command resolves to, and why, without running it.
+
+`ROUTED` must equal the list `ds-rs ds --routes` prints; a test fails when it does not.
+Adding a command is three things together: the Rust side (`rust/ds-cli/src/compat.rs`),
+this list, and a case in `tests/install_checks/test_ds_rust_routing.py` that runs both
+implementations on an isolated home and compares stdout and exit code.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+#: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
+ROUTED: frozenset[tuple[str, ...]] = frozenset({("spool", "ingest")})
+
+#: What `ds-rs ds` exits with, printing nothing, when it does not answer an invocation.
+NOT_ROUTED = 78
+#: Exit codes that mean "Rust did not run this"; 2 is clap's usage error from a binary
+#: built before the `ds` subcommand existed. A routed command exits 0 or 1.
+FALLBACK_CODES = (NOT_ROUTED, 2)
+
+BIN_ENV = "DS_RS_BIN"
+FORCE_ENV = "DS_FORCE_PYTHON"
+_BINARY = "ds-rs.exe" if os.name == "nt" else "ds-rs"
+
+
+def _forced() -> bool:
+    return os.environ.get(FORCE_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
+    """(`--home` value, the other words), or None when anything else is on the line."""
+    home: str | None = None
+    words: list[str] = []
+    it = iter(argv)
+    for arg in it:
+        if arg == "--home" or arg.startswith("--home="):
+            if home is not None:
+                return None
+            if arg == "--home":
+                value = next(it, None)
+                if value is None:
+                    return None
+            else:
+                value = arg.split("=", 1)[1]
+            home = value
+        elif arg.startswith("-"):
+            return None
+        else:
+            words.append(arg)
+    return home, tuple(words)
+
+
+def find_binary(home: str | None) -> tuple[Path | None, str]:
+    """The `ds-rs` binary and a sentence saying where it came from, or why there is none."""
+    named = os.environ.get(BIN_ENV)
+    if named:
+        path = Path(named)
+        if path.is_file():
+            return path, f"{BIN_ENV}={named}"
+        return None, f"{BIN_ENV} names {named}, which is not a file"
+    directories: list[tuple[Path, str]] = []
+    chosen_home = home or os.environ.get("DREAM_STUDIO_HOME")
+    if chosen_home:
+        directories.append((Path(chosen_home) / "bin", "the home's bin directory"))
+    entry = Path(sys.argv[0]) if sys.argv and sys.argv[0] else None
+    if entry is not None:
+        directories.append((entry.resolve().parent, "next to the launcher"))
+    directories.append((Path(sys.executable).resolve().parent, "next to the interpreter"))
+    directories.append((Path(__file__).resolve().parents[2], "in the source root"))
+    for directory, where in directories:
+        candidate = directory / _BINARY
+        if candidate.is_file():
+            return candidate, f"{candidate} ({where})"
+    return (
+        None,
+        f"no {_BINARY} found ({BIN_ENV} unset; looked in the home's bin, next to the launcher, the interpreter and the source root)",
+    )
+
+
+def resolve(argv: list[str]) -> dict[str, object]:
+    """What `ds <argv>` would run, and why. Starts nothing."""
+    parsed = _words(argv)
+    command = " ".join(parsed[1]) if parsed else None
+    report: dict[str, object] = {"command": command, "implementation": "python", "binary": None}
+    if parsed is None:
+        report["reason"] = "the line has a flag the router does not carry to Rust (only --home is)"
+    elif parsed[1] not in ROUTED:
+        report["reason"] = "not on the routed list (ROUTED in interfaces/cli/ds_route.py)"
+    elif _forced():
+        report["reason"] = f"{FORCE_ENV} is set"
+    else:
+        binary, why = find_binary(parsed[0])
+        if binary is None:
+            report["reason"] = why
+        else:
+            report.update(
+                implementation="rust",
+                binary=str(binary),
+                reason=(
+                    f"routed command; binary: {why}. ds-rs may still decline at run time "
+                    "(exit 78: only Python can answer) and Python then runs it"
+                ),
+            )
+    return report
+
+
+def route(argv: list[str]) -> int | None:
+    """Run `ds <argv>` in Rust and return its exit code, or None for Python to run it.
+
+    Also answers `--which-impl`. Nothing is printed or written unless the command ran.
+    """
+    if argv and argv[0] == "--which-impl":
+        print(json.dumps(resolve(argv[1:]), indent=2))
+        return 0
+    report = resolve(argv)
+    if report["implementation"] != "rust":
+        return None
+    try:
+        done = subprocess.run([str(report["binary"]), "ds", *argv], check=False)
+    except OSError:
+        return None  # not executable here (wrong platform, no permission): Python answers
+    if done.returncode in FALLBACK_CODES:
+        return None
+    # A negative code is a signal on POSIX; a shell reports it as 128 + the signal.
+    return done.returncode if done.returncode >= 0 else 128 - done.returncode
+
+
+def main(argv: list[str] | None = None) -> int:
+    """The console-script entry: route, else import the Python command tree and run it."""
+    args = sys.argv[1:] if argv is None else argv
+    routed = route(args)
+    if routed is not None:
+        return routed
+    from interfaces.cli.ds import main as python_main
+
+    return python_main(args)

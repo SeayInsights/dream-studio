@@ -1,0 +1,151 @@
+# Cutting `ds` over to Rust
+
+The end state is a `ds` that is Rust, with no Python behind it. A Python module can be deleted per
+component only after (1) `ds` routes the command to the Rust implementation, and (2) that
+component's parity test no longer runs live Python but compares against frozen golden fixtures.
+This document is step (1): what routes, what does not, and the mechanism.
+
+## Mechanism
+
+`interfaces/cli/ds_route.py` (standard library only) is the one place the decision is made. Every way
+into `ds` calls it before the Python command tree is imported: the console script
+(`pyproject.toml` -> `interfaces.cli.ds_route:main`), `ds_entry.py`, `python interfaces/cli/ds.py`
+(what the checkout `ds.cmd` and `ds.ps1` run) and `python -m interfaces.cli.ds`. No launcher script
+was edited: `core/self_install.py`, `ds.cmd`, `ds.ps1` and `install.sh` are untouched, because the
+launcher-argument fix (PR #1032, `core/self_install.py`) owns them.
+
+A command goes to Rust only when all of these hold:
+
+1. its words (the arguments with `--home` removed) are exactly one entry of `ROUTED` in `ds_route.py`;
+2. the line carries nothing but `--home` (argparse accepts abbreviations, `--flag=value` and any
+   order; the router carries none of that, so every spelling it forwards is one Rust answers);
+3. `DS_FORCE_PYTHON` is not `1`, `true`, `yes` or `on`;
+4. a `ds-rs` binary is found: `DS_RS_BIN`, else `<home>/bin`, next to the launcher or console script,
+   next to the interpreter (a venv's `Scripts`/`bin`), or in the source root. `PATH` is not searched,
+   so a stray older `ds-rs` cannot answer for `ds`;
+5. the binary takes it: `ds-rs ds ARGS` exits 78 before it has read standard input, written a file
+   or printed a byte when only Python can answer, and exit 2 from a binary too old to know the `ds`
+   subcommand. Both fall back to Python.
+
+Otherwise Python runs exactly as before. `ds --which-impl COMMAND...` prints which implementation a
+command resolves to and why, and runs nothing.
+
+`ds-rs ds ...` lives in `rust/ds-cli/src/compat.rs`. It is separate from the native `ds-rs` surface
+(`ds-rs spool ingest --root --db` prints JSON, not what `ds spool ingest` prints) so the native
+commands keep their contract. `ds-rs ds --routes` prints the list; a test fails when it differs
+from `ROUTED`.
+
+Adding a command is three things together: the Rust side in `compat.rs`, the entry in `ROUTED`, and
+nothing else, because `tests/install_checks/test_ds_rust_routing.py` runs every entry of `ROUTED`
+through both implementations on identical isolated homes and compares stdout byte for byte, the
+exit code, the spool files and the canonical rows left behind.
+
+### Where the decision is made, and what it costs
+
+The decision is made in Python, as the first thing the entry does, so a routed command still pays
+for one Python start-up. The launcher scripts cannot make it without Python only by being edited,
+and #1032 owns them; the protocol is built so that edit is small (run `ds-rs ds %*`, and run Python
+when it exits 78 or 2).
+
+Measured on Windows 11, release build, `ds spool ingest` over an empty inbox, median of 15 runs:
+
+| Route | ms |
+|---|---|
+| Python, `DS_FORCE_PYTHON=1` | 206 |
+| `ds.py` routed to Rust (Python start-up, router, Rust) | 67 |
+| `ds-rs ds ...` directly (what a launcher that routes itself would pay) | 8 |
+| bare `python -c pass` | 20 |
+| an unrouted command (`version`) with the router present vs forced Python | 192 vs 184 |
+
+So the router costs an unrouted command single-digit milliseconds, and a routed one 59 ms over the
+direct call, almost all of it the interpreter.
+
+## Survey
+
+Python side: `ds --help` is 35 command groups and 150 leaf commands (`interfaces/cli/ds.py`,
+`interfaces/cli/commands/`). Rust side: `ds-rs` (`rust/ds-cli/src/main.rs`) has `db`, `events`,
+`spool`, `projections`, `ast`, `repo-map`, `egress`, `context`. Only the first four overlap a
+Python group at all, and none of them takes Python's flags or prints Python's output. The rest of
+`ds-rs` (`ast`, `repo-map`, `egress`, `context`, `events`, `db schema-dump`) is a new surface with
+no Python `ds` command to replace.
+
+### Routable now
+
+| Command | Python contract | What Rust does |
+|---|---|---|
+| `ds [--home H] spool ingest` | no other flags; locations from `--home` (else `DS_SPOOL_ROOT`, `DREAM_STUDIO_DB_PATH`, `DREAM_STUDIO_HOME`); stdout `no events to ingest` when nothing was processed or failed, else `ingested: processed=N failed=N skipped=N`; exit 0 | `ds-rs ds ...` prints the same two lines (with `\r\n` on Windows, as Python's text mode does), exit 0 |
+
+Why this one is routable: the native `ds-rs spool ingest` already did the work and has a parity
+test against `spool/ingestor.py` (`ds-spool/tests/parity.rs`); the only difference was the output
+shape and how the locations are named, so the compat layer fixes that on the Rust side. Python was
+not touched.
+
+Where `ds-rs ds spool ingest` declines (exit 78, Python answers) because only Python's answer is right:
+
+- no `--home` and no `DREAM_STUDIO_HOME`, or only one of `DS_SPOOL_ROOT` / `DREAM_STUDIO_DB_PATH`
+  with no home to fill the other (an installed app defaults to the home recorded in its own venv,
+  which Rust cannot read), or a home spelled with `~`;
+- the authority is missing, empty or has no `_schema_version`: Python's
+  `assert_may_create_database` decides whether it may be created (it refuses in an installed home
+  that lost its authority) and the Rust port does not carry that guard (`rust/README.md`, "What
+  `ds-spool` does not do yet");
+- any flag other than `--home` (`--debug`, `--source-root`, `-h`, abbreviations).
+
+Known, deliberate differences that are not contract: an unusable spool root makes Python raise
+(traceback on stderr, exit 1) and Rust print nothing on stdout and exit 1; the text of a failure
+reason written under `failed/reasons/` differs where the two JSON parsers word an error
+(`rust/README.md`). Neither reaches stdout.
+
+### Differs: Rust has something, the contract does not match
+
+| Python command | Rust command | Exact differences |
+|---|---|---|
+| `ds migrate init` | `ds-rs db migrate --db F --migrations D [--target N]` | Python: `--db-path`, guards (released-version gate, pre-migration backup, refusal to create over a lost authority), stdout `{ok, created, schema_version, next}`. Rust: runs the migrations only (`rust/README.md`, "What `ds-store` does not do yet"), prints `{schema_version}`. `migrate status` and `migrate activate` have no Rust side |
+| `ds projection list` | `ds-rs projections list` | Python prints a fixed-width table of `projection_state` rows (name, source, tables, counts, last run, last event ids). Rust prints a JSON list of the static registry (name, consumed types, tables, max retries) and reads no database |
+| `ds projection rebuild NAME` | `ds-rs projections rebuild --db F --projection NAME \| --all` | Python: positional name, prints a progress line and `Done.  events_processed=N  rows_written=N  duration_ms=X` (wall-clock, so never byte-equal), exit 1 with the available names for an unknown projection. Rust: flags, `--all`, a JSON list of results, no duration |
+| `ds projection status NAME`, `ds projection dead-letter list/retry/resolve`, `ds projection daemon status/start/stop` | none (`projections run` is the engine cycle the daemon loops over; there is no dead-letter or daemon command) | not ported |
+| `ds spool archive`, `consolidate-year`, `archives list`, `archives inspect` | none | `spool/lifecycle.py` is not ported |
+| `ds analyze aggregate` | none on the command line (the library is ported: `ds-analytics::run_aggregation`, parity-tested in `ds-analytics/tests/aggregate.rs`) | the nearest candidate for the next route: `ds-cli` does not depend on `ds-analytics` (DuckDB, about 3.5 minutes of build), and the command must resolve the analytics path and state label from the environment as Python does, take the lost-authority refusal (`reads_authority`), print `json.dumps(indent=2, sort_keys=True)`, and take the clock |
+
+### No Rust side
+
+Every command in these groups has none; the Python modules are the only implementation.
+
+| Group (leaf commands) | Notes |
+|---|---|
+| `status`, `version`, `doctor`, `repair`, `update`, `validate` (6) | read the installed-runtime model, the doctor checks and the version marker; `ds-rs db schema-version` is one number inside `status` |
+| `migrate status`, `migrate activate` (2) | see `migrate init` above |
+| `backup`, `restore-check`, `restore` (3) | |
+| `files list/add/write/read` (4), `usage record` (1), `gate record` (1) | |
+| `escalation list/status/resolve` (3) | |
+| `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported |
+| `work-order` (35) | the status vocabulary and transition table are ported; every command (`create`, `start`, `close`, gates, review, verify, artifacts, packet, graph) is not |
+| `pulse` (1), `grader profiles` (1), `prove` (1), `ci watch` (1), `analyze intake` (1) | |
+| `eval` (9), `config` (2), `diagnostics` (2), `self-install` (1) | |
+| `mcp` (6), `verified-run` (8) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`) |
+
+Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
+`repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
+
+Counts: 1 routable command of 150. Of the 35 groups, `spool` has the routable command (and four
+unported ones), `migrate`, `projection` and `analyze` have a differing or library-only Rust
+counterpart for part of the group, and the other 31 have nothing.
+
+## What blocks deleting a Python module
+
+For `spool/ingestor.py` (the only routed component):
+
+1. The launcher scripts must run `ds-rs ds` before Python, so the route no longer needs a Python
+   start-up, and `ds-rs` must be installed next to them (`ds self-install` copies it into
+   `<home>/bin`; it does not yet). Both are edits to files #1032 owns.
+2. `ds-spool/tests/parity.rs` (and the `ds-events`, `ds-authority` parity tests it builds on) run
+   live Python as the reference. Each must be converted to frozen golden fixtures: record Python's
+   output for the scenarios once, commit the fixtures, and compare Rust against them.
+3. The creation guard (`assert_may_create_database`) is Python's. Either Rust ports it (then the
+   "no authority" decline goes away) or the ingest in a fresh home stays a Python path.
+4. Other Python code imports `spool.ingestor` directly, not through `ds` (for example
+   `core/event_store/event_store.py`, `core/projections/runner.py`, `emitters/claude_code/emitter.py`,
+   `core/telemetry/session_gate.py`); routing `ds spool ingest` does not retire it, and those callers
+   must move to the Rust path first.
+
+Until then Python stays the reference for every component, and nothing is deleted.

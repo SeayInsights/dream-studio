@@ -26,6 +26,16 @@ if not __package__:
     if _script_root not in sys.path:
         sys.path.insert(0, _script_root)
 
+if __name__ == "__main__":
+    # Rust or Python, decided before the command tree is imported (see ds_route): a routed
+    # command never pays for those imports. Every other entry point goes through
+    # ds_route.main, which makes the same call.
+    from interfaces.cli.ds_route import route as _route
+
+    _routed = _route(sys.argv[1:])
+    if _routed is not None:
+        raise SystemExit(_routed)
+
 from core.config.paths import code_root  # noqa: E402
 
 #: The code root: the checkout, or the installed app (core.config.paths.code_root).
@@ -74,7 +84,14 @@ def build_parser() -> argparse.ArgumentParser:
     way to prove every other subcommand's help renders was to shell out to each one.
     tests/unit/test_every_help_renders.py walks this instead.
     """
-    parser = argparse.ArgumentParser(prog="ds", description="Dream Studio global command")
+    parser = argparse.ArgumentParser(
+        prog="ds",
+        description="Dream Studio global command",
+        epilog=(
+            "ds --which-impl COMMAND... says whether a command runs in Rust (ds-rs) or "
+            "Python, and why; DS_FORCE_PYTHON=1 forces Python."
+        ),
+    )
     parser.add_argument("--source-root", default=None, help="Dream Studio source/build root")
     parser.add_argument("--home", default=None, help="Dream Studio user-local state root")
     parser.add_argument(
