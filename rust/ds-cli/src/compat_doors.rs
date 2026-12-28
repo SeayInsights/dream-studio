@@ -7,7 +7,7 @@
 //! answers:
 //!
 //! * the line starts with `--home DIR` (or `--home=DIR`) and then a command from
-//!   [`ds_doors::cli::COMMANDS`]: `ds` reads `--home` before the command, and an environment
+//!   [`ds_doors::cli::routes`]: `ds` reads `--home` before the command, and an environment
 //!   home is the installed app's own business (only Python can read the home recorded in its
 //!   venv);
 //! * `DIR` is an existing directory whose `state/studio.db` is an authority with a schema
@@ -22,7 +22,7 @@ use crate::compat::{self, Env, Outcome};
 
 /// `(group, command)` pairs, as the words `ds-rs ds --routes` lists.
 pub fn routes() -> impl Iterator<Item = Vec<&'static str>> {
-    ds_doors::cli::COMMANDS.iter().map(|(g, c)| vec![*g, *c])
+    ds_doors::cli::routes().map(|(g, c)| vec![g, c])
 }
 
 /// The leading `--home`, and the rest of the line.
@@ -36,9 +36,7 @@ fn split_home(args: &[String]) -> Option<(&str, &[String])> {
 
 fn is_door_command(args: &[String]) -> bool {
     match args {
-        [g, c, ..] => ds_doors::cli::COMMANDS
-            .iter()
-            .any(|(group, command)| g == group && c == command),
+        [g, c, ..] => ds_doors::cli::routes().any(|(group, command)| g == group && c == command),
         _ => false,
     }
 }
@@ -112,6 +110,9 @@ mod tests {
         assert!(run(&args(&["--home", "h", "spool", "ingest"]), &e).is_none());
         assert!(run(&args(&["client"]), &e).is_none());
         assert!(run(&args(&["client", "cost"]), &e).is_none());
+        // Read verbs routed by ds-queries are not claimed here: no verb is on two routes.
+        assert!(run(&args(&["--home", "h", "client", "list"]), &e).is_none());
+        assert!(run(&args(&["--home", "h", "project", "status", "p"]), &e).is_none());
         assert!(run(&args(&["--home", "h", "client", "cost"]), &e).is_none());
         assert!(run(&args(&["project", "start", "x"]), &e).is_none());
     }
@@ -121,13 +122,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let e = env(dir.path());
         // Claimed (it is a door command) and declined: Python answers, with its own error.
-        assert_eq!(run(&args(&["client", "list"]), &e), Some(None));
+        assert_eq!(run(&args(&["client", "archive"]), &e), Some(None));
         assert_eq!(
-            run(&args(&["client", "list", "--home", "h"]), &e),
+            run(&args(&["client", "archive", "--home", "h"]), &e),
             Some(None)
         );
         assert_eq!(
-            run(&args(&["--debug", "--home", "h", "client", "list"]), &e),
+            run(&args(&["--debug", "--home", "h", "client", "archive"]), &e),
             None,
             "a global flag before the command is not a leading --home line"
         );
@@ -139,13 +140,13 @@ mod tests {
         let e = env(dir.path());
         for home in ["", "~/x", "missing"] {
             assert_eq!(
-                run(&args(&["--home", home, "client", "list"]), &e),
+                run(&args(&["--home", home, "client", "archive"]), &e),
                 Some(None),
                 "{home:?}"
             );
         }
         // An existing directory with no authority in it.
-        let line = args(&["--home", dir.path().to_str().unwrap(), "client", "list"]);
+        let line = args(&["--home", dir.path().to_str().unwrap(), "client", "archive"]);
         assert_eq!(run(&line, &e), Some(None));
     }
 }

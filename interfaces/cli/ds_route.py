@@ -11,11 +11,13 @@ A command goes to Rust only when ALL of these hold:
 1. its words (the arguments with `--home` removed) are exactly one entry of `ROUTED`;
 2. nothing else is on the line: argparse accepts abbreviations, `--flag=value` and any
    order, and a routed command is one whose every accepted spelling Rust answers
-   identically, so the only flag the router lets through is `--home`. The exception is
-   the authority doors (`DOOR_COMMANDS`: `client create --name X`, `project register
-   --path D`, ...), which have flags of their own: a line that STARTS with `--home DIR`
-   and then names one of them goes to Rust whole, and Rust, which reads the grammar
-   exactly (rust/ds-doors/src/cli.rs), declines every spelling it does not carry;
+   identically, so the only flag the router lets through is `--home` -- except for the
+   commands in `COMMAND_SHAPES`, which carry operands and the options listed there, in the
+   exact spellings `ds-rs` accepts, and the authority doors (`DOOR_COMMANDS`: `client create
+   --name X`, `project register --path D`, ...), which have flags of their own: a line that
+   STARTS with `--home DIR` and then names one of them goes to Rust whole, and Rust, which
+   reads the grammar exactly (rust/ds-doors/src/cli.rs), declines every spelling it does not
+   carry;
 3. `DS_FORCE_PYTHON` is not set to a true value;
 4. a `ds-rs` binary exists: `DS_RS_BIN`, else one in `<home>/bin`, next to the launcher
    or console script, or next to the interpreter (a venv's `Scripts`/`bin`);
@@ -43,32 +45,26 @@ from pathlib import Path
 
 #: The authority doors: `ds-rs ds` answers a line that starts with `--home DIR` and names one of
 #: these, with the flags the command takes (`rust/ds-doors/src/cli.rs` is the grammar and
-#: declines anything else). `ds-rs ds --routes` lists them; a test fails when the lists differ.
+#: declines anything else). The read verbs the doors also answer (`client list|show`, `profile
+#: list|show`, `project list|status`, `milestone list`, `design-brief show`) belong to `QUERY_SHAPES`:
+#: no verb is on both lists. `ds-rs ds --routes` lists them; a test fails when the lists differ.
 DOOR_COMMANDS: frozenset[tuple[str, str]] = frozenset(
     {
         ("client", "create"),
-        ("client", "list"),
-        ("client", "show"),
         ("client", "archive"),
         ("client", "delete"),
         ("client", "attach"),
         ("client", "detach"),
         ("profile", "create"),
-        ("profile", "list"),
         ("profile", "switch"),
-        ("profile", "show"),
         ("project", "register"),
         ("project", "onboard"),
-        ("project", "list"),
-        ("project", "status"),
         ("project", "set-active"),
         ("project", "deactivate"),
         ("project", "delete"),
         ("milestone", "create"),
-        ("milestone", "list"),
         ("milestone", "close"),
         ("milestone", "delete"),
-        ("design-brief", "show"),
         ("design-brief", "create"),
         ("design-brief", "lock"),
         ("design-brief", "update"),
@@ -89,10 +85,40 @@ QUERY_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]
     ("work-order", "tasks"): (1, (), ("--verbose", "-v")),
     ("work-order", "show"): (1, (), ()),
     ("task", "list"): (1, (), ("--verbose", "-v")),
+    ("project", "list"): (0, ("--status",), ("--include-deleted",)),
+    ("project", "status"): (1, (), ()),
+    ("project", "next"): (1, (), ()),
+    ("milestone", "list"): (1, (), ()),
+    ("client", "list"): (0, (), ("--include-archived",)),
+    ("client", "show"): (1, (), ()),
+    ("profile", "list"): (0, (), ()),
+    ("profile", "show"): (0, (), ()),
+    ("design-brief", "show"): (1, (), ()),
+}
+
+
+#: The `ds work-order` commands that change the authority and print a document with no id or
+#: timestamp in it (`rust/ds-cli/src/compat_wo.rs`): command words -> (operand count, options
+#: that take a value, options that take none). A line goes to Rust only in exactly these
+#: spellings: `--home` first, the words, then the operands and options in full (`--flag value`
+#: or `--flag=value`, none repeated, no value or operand beginning with `-`). `ds-rs` checks
+#: the same shapes (`rust/ds-cli/src/wo_args.rs`), the required options and the integer operand
+#: of `set-order`, and declines the rest.
+COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]] = {
+    ("work-order", "block"): (1, ("--reason",), ()),
+    ("work-order", "unblock"): (1, (), ()),
+    ("work-order", "review"): (1, ("--note",), ()),
+    ("work-order", "pushed"): (1, ("--note",), ()),
+    ("work-order", "ci-failed"): (1, ("--note",), ()),
+    ("work-order", "set-order"): (2, (), ()),
+    ("work-order", "add-dep"): (2, (), ()),
+    ("work-order", "remove-dep"): (2, (), ()),
 }
 
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
-ROUTED: frozenset[tuple[str, ...]] = frozenset({("spool", "ingest"), *QUERY_SHAPES, *DOOR_COMMANDS})
+ROUTED: frozenset[tuple[str, ...]] = frozenset(
+    {("spool", "ingest"), *QUERY_SHAPES, *COMMAND_SHAPES, *DOOR_COMMANDS}
+)
 
 #: What `ds-rs ds` exits with, printing nothing, when it does not answer an invocation.
 NOT_ROUTED = 78
@@ -132,8 +158,13 @@ def _words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
     return home, tuple(words)
 
 
+def _shapes() -> dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]]:
+    """Every shaped command: the read-only queries and the commands that change the authority."""
+    return {**QUERY_SHAPES, **COMMAND_SHAPES}
+
+
 def _query_words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
-    """(`--home` value, command words) when `argv` is exactly one QUERY_SHAPES line, else None."""
+    """(`--home` value, command words) when `argv` is exactly one QUERY_SHAPES or COMMAND_SHAPES line, else None."""
     home: str | None = None
     i = 0
     while i < len(argv):
@@ -151,7 +182,7 @@ def _query_words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
         else:
             break
     rest = argv[i:]
-    for path, (operands, with_value, without_value) in QUERY_SHAPES.items():
+    for path, (operands, with_value, without_value) in _shapes().items():
         if tuple(rest[: len(path)]) != path:
             continue
         seen: set[str] = set()
@@ -228,9 +259,9 @@ def resolve(argv: list[str]) -> dict[str, object]:
     report: dict[str, object] = {"command": command, "implementation": "python", "binary": None}
     if parsed is None:
         report["reason"] = "the line has a flag the router does not carry to Rust (only --home is)"
-    elif parsed[1] not in ROUTED or (query is None and parsed[1] in QUERY_SHAPES):
-        # A query is routed only in a spelling `_query_words` took: `_words` drops `--home`
-        # wherever it stands, which for a query is a line Python rejects (exit 2).
+    elif parsed[1] not in ROUTED or (query is None and parsed[1] in _shapes()):
+        # A shaped command is routed only in a spelling `_query_words` took: `_words` drops
+        # `--home` wherever it stands, which for one of these is a line Python rejects (exit 2).
         report["reason"] = "not on the routed list (ROUTED in interfaces/cli/ds_route.py)"
     elif _forced():
         report["reason"] = f"{FORCE_ENV} is set"

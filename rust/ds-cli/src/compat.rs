@@ -34,13 +34,14 @@ pub const NOT_ROUTED: u8 = 78;
 /// `interfaces/cli/ds_route.py`); a test fails when the two differ.
 pub const ROUTES: &[&[&str]] = &[&["spool", "ingest"]];
 
-/// Every command answered here: [`ROUTES`], the query commands of `ds-queries` and the authority
-/// doors of `compat_doors.rs`.
+/// Every command answered here: [`ROUTES`], the query commands of `ds-queries`, the
+/// `ds work-order` commands of `compat_wo` and the authority doors of `compat_doors.rs`.
 pub fn all_routes() -> Vec<Vec<&'static str>> {
     ROUTES
         .iter()
+        .chain(ds_queries::ROUTES)
+        .chain(crate::compat_wo::ROUTES)
         .copied()
-        .chain(ds_queries::ROUTES.iter().copied())
         .map(|r| r.to_vec())
         .chain(crate::compat_doors::routes())
         .collect()
@@ -186,6 +187,10 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
     if let Some(claimed) = crate::compat_doors::run(args, env) {
         return claimed;
+    }
+    // The `ds work-order` commands: their own argument contract and gates.
+    if let Some(out) = crate::compat_wo::run(args, env) {
+        return Some(out);
     }
     // The read-only query commands (`ds-queries`): their own argument contract and gates.
     let queries_env = ds_queries::Env {

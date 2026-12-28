@@ -35,6 +35,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DS_PY = REPO_ROOT / "interfaces" / "cli" / "ds.py"
 
 
+#: The routed commands that take no operand and no option: the ones this file runs. The shaped
+#: commands (`ds_route.COMMAND_SHAPES`) take operands and are run by test_ds_rust_wo_routing.py.
+WORDS_ONLY = ds_route.ROUTED - set(ds_route.COMMAND_SHAPES)
+
+
 def _real_binary() -> Path:
     named = os.environ.get("DS_RS_BIN")
     assert named and Path(named).is_file(), "ds-rs is not built: set DS_RS_BIN to the binary"
@@ -155,10 +160,16 @@ def test_the_two_routed_lists_agree(real_rs):
     assert {tuple(r) for r in json.loads(listed)} == set(ds_route.ROUTED)
 
 
-#: The spool commands this file checks against an inbox; the read-only queries have their own
-#: file (`test_ds_rust_query_routing.py`) because they need a seeded authority, not an inbox, and
-#: the authority doors are checked by the scenarios in the section below.
-SPOOL_COMMANDS = sorted(ds_route.ROUTED - set(ds_route.QUERY_SHAPES) - set(ds_route.DOOR_COMMANDS))
+#: The spool commands this file checks against an inbox; the read-only queries and the
+#: work-order commands have their own files (`test_ds_rust_query_routing.py`,
+#: `test_ds_rust_wo_routing.py`) because they need a seeded authority, not an inbox, and the
+#: authority doors are checked by the scenarios in the section below.
+SPOOL_COMMANDS = sorted(
+    ds_route.ROUTED
+    - set(ds_route.QUERY_SHAPES)
+    - set(ds_route.COMMAND_SHAPES)
+    - set(ds_route.DOOR_COMMANDS)
+)
 
 
 @pytest.mark.parametrize("words", SPOOL_COMMANDS, ids=" ".join)
@@ -476,8 +487,9 @@ DOOR_SCENARIOS: dict[str, list] = {
         ],
         ["project", "onboard", "{WORK}/plain/notes.txt", "--description", "A file"],
         ["project", "list"],
-        ["project", "list", "--client", "acme"],
-        ["project", "list", "--by-client"],
+        # The query shape of `project list` (ds-queries) carries neither flag: Python answers.
+        ("declined", ["project", "list", "--client", "acme"]),
+        ("declined", ["project", "list", "--by-client"]),
         ["project", "status", "{project_id}"],
         ["project", "deactivate", "{project_id}"],
         ["project", "list", "--status", "paused"],

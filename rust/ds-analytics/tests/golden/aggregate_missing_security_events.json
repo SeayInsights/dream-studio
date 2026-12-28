@@ -1,0 +1,131 @@
+{
+  "reference": "python",
+  "inputs_digest": "a1fbd993e99e3cc1",
+  "output": [
+    {
+      "result": {
+        "status": "ok",
+        "tables_written": {
+          "finding_rollups": "error: no such table: security_events",
+          "rule_fire_rates": "error: no such table: security_events",
+          "baseline_trends": 5,
+          "guard_calibration": 0,
+          "pattern_catalog": 4,
+          "recommendation_outcomes": 0
+        },
+        "timestamp": "2026-03-04T05:06:07.123456+00:00"
+      },
+      "dump": {
+        "finding_rollups": [],
+        "rule_fire_rates": [],
+        "baseline_trends": [
+          [
+            "p1",
+            "sast",
+            "0",
+            "3",
+            "3",
+            "regressing",
+            "1",
+            "2026-02-05T00:00:00Z",
+            "2026-03-04T05:06:07.123456+00:00"
+          ],
+          [
+            "p1",
+            "security",
+            "10",
+            "9",
+            "-1",
+            "improving",
+            "3",
+            "2026-02-03T00:00:00Z",
+            "2026-03-04T05:06:07.123456+00:00"
+          ],
+          [
+            "p2",
+            "security",
+            "2",
+            "5",
+            "3",
+            "regressing",
+            "2",
+            "2026-02-07T00:00:00Z",
+            "2026-03-04T05:06:07.123456+00:00"
+          ],
+          [
+            "p3",
+            "sécurité",
+            "3",
+            "3",
+            "0",
+            "stable",
+            "2",
+            "2026-02-09T00:00:00Z",
+            "2026-03-04T05:06:07.123456+00:00"
+          ],
+          [
+            "p4",
+            "security",
+            "0",
+            "0",
+            "0",
+            "stable",
+            "2",
+            "2026-02-11T00:00:00Z",
+            "2026-03-04T05:06:07.123456+00:00"
+          ]
+        ],
+        "guard_calibration": [],
+        "pattern_catalog": [
+          [
+            "499536f5d4162082b2f0132c05145028",
+            "p4",
+            "security",
+            "2",
+            "0.0",
+            "2026-02-11T00:00:00Z",
+            "2026-03-04T05:06:07.123456+00:00"
+          ],
+          [
+            "83882f1128bb3cdfd3585c32be8f5e7a",
+            "p2",
+            "security",
+            "2",
+            "3.5",
+            "2026-02-07T00:00:00Z",
+            "2026-03-04T05:06:07.123456+00:00"
+          ],
+          [
+            "841318a9c26f3a03b48287f7b8d59bab",
+            "p1",
+            "security",
+            "3",
+            "6.333333333333333",
+            "2026-02-03T00:00:00Z",
+            "2026-03-04T05:06:07.123456+00:00"
+          ],
+          [
+            "ad9e61430959fc22385e4979165aaf97",
+            "p3",
+            "sécurité",
+            "2",
+            "3.0",
+            "2026-02-09T00:00:00Z",
+            "2026-03-04T05:06:07.123456+00:00"
+          ]
+        ],
+        "recommendation_outcomes": [],
+        "_aggregate_meta": [
+          [
+            "last_aggregated_at",
+            "2026-03-04T05:06:07.123456+00:00"
+          ],
+          [
+            "source_db",
+            "<state-dir>/studio.db"
+          ]
+        ]
+      }
+    }
+  ]
+}
