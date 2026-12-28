@@ -665,9 +665,10 @@ pub fn start_work_order(
         let text = pytext::strip(reason);
         if text.chars().count() < 12 {
             return Ok((
-                json!({"ok": false, "work_order_id": work_order_id, "error":
+                json!({"ok": false, "error":
                     "A structural exception needs a reason a later reader can weigh. Say why \
-                     this work order is correctly sized despite the invariant."}),
+                     this work order is correctly sized despite the invariant.",
+                    "work_order_id": work_order_id}),
                 notes,
             ));
         }
@@ -684,24 +685,26 @@ pub fn start_work_order(
             Ok(true) => {}
             Ok(false) => {
                 return Ok((
-                    json!({"ok": false, "work_order_id": work_order_id, "error":
+                    json!({"ok": false, "error":
                         "The structural exception could not be recorded: this authority's \
                          schema predates the artifact table. Without the record the close \
                          gate will refuse again, so the reason has to land before \
                          --accept-structure means anything. Release the migration with `ds \
-                         migrate activate`, then re-run."}),
+                         migrate activate`, then re-run.",
+                        "work_order_id": work_order_id}),
                     notes,
                 ))
             }
             Err(ds_authority::AuthorityError::Sqlite(e)) => {
                 return Ok((
-                    json!({"ok": false, "work_order_id": work_order_id, "error": format!(
+                    json!({"ok": false, "error": format!(
                         "The structural exception could not be recorded ({}: {}). Without the \
                          record the close gate will refuse again with the same message, so \
                          the reason has to land before --accept-structure means anything. If \
                          the authority is busy, re-run this once it is writable.",
                         ds_authority::error::py_exception_class(&e),
-                        ds_authority::error::py_message(&e))}),
+                        ds_authority::error::py_message(&e)),
+                        "work_order_id": work_order_id}),
                     notes,
                 ))
             }
