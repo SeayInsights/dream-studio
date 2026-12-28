@@ -109,6 +109,17 @@ def find_cargo() -> str | None:
     return str(candidate) if candidate.is_file() else None
 
 
+def failure_report(output: str, tail: int = 25) -> str:
+    """What a failed cargo run said that matters: the failing tests, the panics, the last lines.
+
+    The pre-push runner shows only the end of a gate's output, so a failure that scrolled past
+    would otherwise be invisible."""
+    lines = output.splitlines()
+    marks = ("FAILED", "panicked at", "error[", "error:", "warning:")
+    picked = [ln for ln in lines if any(m in ln for m in marks)]
+    return "\n".join([*picked[:40], "...", *lines[-tail:]])
+
+
 def clean_env(env: dict[str, str]) -> dict[str, str]:
     """``env`` without any ``GIT_*`` variable.
 
@@ -150,12 +161,19 @@ def main() -> int:
     for cmd in commands():
         cmd[0] = cargo
         print("rust-local: $", " ".join(cmd[1:]), flush=True)
-        if (
-            subprocess.run(
-                cmd, cwd=REPO_ROOT / "rust", env=clean_env(dict(os.environ)), check=False
-            ).returncode
-            != 0
-        ):
+        done = subprocess.run(
+            cmd,
+            cwd=REPO_ROOT / "rust",
+            env=clean_env(dict(os.environ)),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
+        if done.returncode != 0:
+            print(failure_report(done.stdout or ""), file=sys.stderr)
             print(f"rust-local: FAILED: cargo {' '.join(cmd[1:3])}", file=sys.stderr)
             return 1
     print("rust-local: all passed.")
