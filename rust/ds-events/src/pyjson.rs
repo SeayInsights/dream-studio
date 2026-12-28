@@ -4,8 +4,8 @@
 //! The stored `trace` and `payload` columns are text, and a reader that compares them as
 //! text (or hashes them) must see the same bytes whichever language wrote the row.
 //!
-//! Not matched: floats with an exponent. Python writes `1e+16`, serde writes `1e16`. No event
-//! this repository emits carries such a number; it is listed in the README.
+//! Floats are written as Python's `repr` writes them (`1e-05`, `1e+16`; see `float_repr`),
+//! where serde_json writes `1e-5` and `1e16`.
 
 use std::io;
 
@@ -47,6 +47,12 @@ impl Formatter for PyFormatter {
         w.write_all(b": ")
     }
 
+    /// Python's `repr(float)`, which `json.dumps` writes for a float: `1e-05` where serde's
+    /// shortest form says `1e-5`, `1e+16` where it says `1e16`.
+    fn write_f64<W: ?Sized + io::Write>(&mut self, w: &mut W, value: f64) -> io::Result<()> {
+        w.write_all(float_repr(value).as_bytes())
+    }
+
     fn write_string_fragment<W: ?Sized + io::Write>(
         &mut self,
         w: &mut W,
@@ -65,6 +71,49 @@ impl Formatter for PyFormatter {
         }
         Ok(())
     }
+}
+
+/// `repr(float)` for a finite `f`: the shortest digits that round-trip (what Rust's `{:e}`
+/// prints too), laid out as CPython's `float_repr_style = 'short'` does: positional notation
+/// when the decimal exponent is in `-4..16`, otherwise `d.ddde+XX` with at least two exponent
+/// digits, and `.0` on a whole number.
+pub fn float_repr(f: f64) -> String {
+    if f == 0.0 {
+        return if f.is_sign_negative() { "-0.0" } else { "0.0" }.to_string();
+    }
+    let sci = format!("{f:e}");
+    let (mantissa, exp) = sci
+        .split_once('e')
+        .expect("LowerExp always has an exponent");
+    let exp: i32 = exp.parse().expect("a decimal exponent");
+    let (sign, mantissa) = match mantissa.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", mantissa),
+    };
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let n = digits.len() as i32;
+    // value = 0.DIGITS * 10^decpt
+    let decpt = exp + 1;
+    let body = if !(-3..=16).contains(&decpt) {
+        let tail = if n > 1 {
+            format!(".{}", &digits[1..])
+        } else {
+            String::new()
+        };
+        let sign_e = if exp < 0 { '-' } else { '+' };
+        format!("{}{}e{}{:02}", &digits[..1], tail, sign_e, exp.abs())
+    } else if decpt <= 0 {
+        format!("0.{}{}", "0".repeat((-decpt) as usize), digits)
+    } else if decpt >= n {
+        format!("{}{}.0", digits, "0".repeat((decpt - n) as usize))
+    } else {
+        format!(
+            "{}.{}",
+            &digits[..decpt as usize],
+            &digits[decpt as usize..]
+        )
+    };
+    format!("{sign}{body}")
 }
 
 fn render(value: &Value, ascii: bool) -> String {
@@ -114,6 +163,43 @@ mod tests {
     fn utf8_mode_keeps_non_ascii_text() {
         assert_eq!(dumps_utf8(&json!("café 😀")), "\"café 😀\"");
         assert_eq!(dumps_utf8(&json!({"k": "é"})), "{\"k\": \"é\"}");
+    }
+
+    #[test]
+    fn floats_are_written_as_python_reprs() {
+        // Each expected text is `json.dumps(x)` in CPython 3.12.
+        let cases: &[(f64, &str)] = &[
+            (0.0, "0.0"),
+            (-0.0, "-0.0"),
+            (1.0, "1.0"),
+            (0.1, "0.1"),
+            (100.0, "100.0"),
+            (0.0001, "0.0001"),
+            (0.00009999, "9.999e-05"),
+            (0.00003, "3e-05"),
+            (0.000001, "1e-06"),
+            (1.5e-7, "1.5e-07"),
+            (0.007812, "0.007812"),
+            (123456789012345.0, "123456789012345.0"),
+            (1234567890123456.0, "1234567890123456.0"),
+            (1e15, "1000000000000000.0"),
+            (1e16, "1e+16"),
+            (1.5e16, "1.5e+16"),
+            (1.2345678901234568e17, "1.2345678901234568e+17"),
+            (1e22, "1e+22"),
+            (1e100, "1e+100"),
+            (1e-100, "1e-100"),
+            (-2.5e-5, "-2.5e-05"),
+            (-12.75, "-12.75"),
+            (5e-324, "5e-324"),
+            (1.7976931348623157e308, "1.7976931348623157e+308"),
+        ];
+        for (f, want) in cases {
+            assert_eq!(float_repr(*f), *want, "repr of {f:?}");
+            assert_eq!(dumps(&json!({ "x": *f })), format!("{{\"x\": {want}}}"));
+        }
+        // A whole number held as an integer stays an integer.
+        assert_eq!(dumps(&json!({"x": 3})), r#"{"x": 3}"#);
     }
 
     #[test]

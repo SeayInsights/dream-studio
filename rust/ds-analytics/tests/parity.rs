@@ -1,21 +1,23 @@
 //! Parity between `core.analytics.duckdb_store` and `ds_analytics`.
 //!
-//! One scripted history of canonical events goes into two SQLite authorities; Python's
-//! `ensure_analytics_schema` / `derive_events_fact` and the port build a DuckDB store from each,
-//! step by step, and every fact row and every read-model view are compared as text. The Python
-//! side loads DuckDB's `sqlite` extension, which downloads on first use, so it needs the network;
-//! the port does not. Skipped, with a message, when no Python 3.11+ with `duckdb` that can import
-//! `core` is found (set `DS_PYTHON`).
+//! One scripted history of canonical events goes into a SQLite authority; Python's
+//! `ensure_analytics_schema` / `derive_events_fact` built a DuckDB store from it, step by step,
+//! and every fact row and every read-model view was recorded as text in
+//! `tests/golden/events_fact.json` (see `ds-golden`; `rust/tools/regen-golden.sh` re-records it).
+//! The port builds a store from the same history and compares. No Python runs in a normal
+//! `cargo test`; recording needs a Python with `duckdb` whose `sqlite` extension is installed or
+//! can be downloaded (DuckDB fetches it on first use).
+//!
+//! What is normalised before comparing, because it is not a property of the derivation: the
+//! `_aggregate_meta` freshness stamp (a clock reading; its presence is what is compared). The
+//! dumps hold no paths and no platform text: every cell is `COLUMNS(*)::VARCHAR` of rows the
+//! scenario inserted, and the object list is `information_schema.tables` names.
 //!
 //! The Rust DuckDB is v2.0.1 and the Python one is whatever `pip` gave; the comparison is of
 //! results, so the two engines have to agree on every function the DDL uses.
 
-use std::process::Command;
-
+use ds_golden::{assert_same, golden, rust_bootstrap, when_checking};
 use serde_json::{json, Value};
-
-mod common;
-use common::{py, repo_root, usable_python, BOOTSTRAP};
 
 /// What is compared after each derive: a query, and the order that makes it total.
 const DUMPS: &[(&str, &str)] = &[
@@ -29,13 +31,13 @@ const DUMPS: &[(&str, &str)] = &[
 ];
 
 const PY_RUN: &str = r#"
-import duckdb, json, sqlite3, sys
+import json, sqlite3, sys
 from pathlib import Path
-from core.analytics.duckdb_store import derive_events_fact, ensure_analytics_schema
+from core.analytics.duckdb_store import connect_analytics, derive_events_fact, ensure_analytics_schema
 plan = json.load(open(sys.argv[1], encoding='utf-8'))
 studio = sys.argv[2]
 dumps = json.loads(sys.argv[3])
-conn = duckdb.connect(str(Path(studio).parent / "aggregate_metrics.db"))
+conn = connect_analytics(Path(studio).parent / "aggregate_metrics.db", read_only=False)
 ensure_analytics_schema(conn)
 
 def dump():
@@ -346,30 +348,48 @@ fn dump(conn: &duckdb::Connection) -> Value {
     Value::Object(out)
 }
 
+/// The freshness stamp is a clock reading; its presence is what is compared.
+fn normalise(dump: &mut Value) {
+    for row in dump["_aggregate_meta"].as_array_mut().unwrap() {
+        assert_eq!(row[0], "last_aggregated_at");
+        row[1] = json!("<stamp>");
+    }
+}
+
 #[test]
 fn events_fact_and_views_match_python() {
-    let Some(exe) = usable_python() else { return };
     let dir = tempfile::tempdir().unwrap();
-    let (py_home, rs_home) = (dir.path().join("py/state"), dir.path().join("rs/state"));
-    std::fs::create_dir_all(&py_home).unwrap();
+    let rs_home = dir.path().join("rs/state");
     std::fs::create_dir_all(&rs_home).unwrap();
-    let (py_db, rs_db) = (py_home.join("studio.db"), rs_home.join("studio.db"));
-    for db in [&py_db, &rs_db] {
-        py(&exe, BOOTSTRAP, &[db.to_str().unwrap()]).unwrap();
-    }
+    let rs_db = rs_home.join("studio.db");
+    rust_bootstrap(&rs_db);
     let steps = plan();
-    let plan_file = dir.path().join("plan.json");
-    std::fs::write(&plan_file, serde_json::to_vec(&steps).unwrap()).unwrap();
-    let dumps = serde_json::to_string(&DUMPS).unwrap();
-    let want: Vec<Value> = serde_json::from_str(
-        &py(
-            &exe,
-            PY_RUN,
-            &[plan_file.to_str().unwrap(), py_db.to_str().unwrap(), &dumps],
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    let want = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "events_fact",
+        &json!({"plan": steps, "dumps": DUMPS}),
+        |py| {
+            let py_home = dir.path().join("py/state");
+            std::fs::create_dir_all(&py_home).unwrap();
+            let py_db = py_home.join("studio.db");
+            py.bootstrap(&py_db);
+            let plan_file = dir.path().join("plan.json");
+            std::fs::write(&plan_file, serde_json::to_vec(&steps).unwrap()).unwrap();
+            let dumps = serde_json::to_string(&DUMPS).unwrap();
+            let mut out: Vec<Value> = serde_json::from_str(&py.run(
+                PY_RUN,
+                &[plan_file.to_str().unwrap(), py_db.to_str().unwrap(), &dumps],
+            ))
+            .unwrap();
+            for step in &mut out {
+                if !step.is_null() {
+                    normalise(&mut step["dump"]);
+                }
+            }
+            json!(out)
+        },
+    );
+    let want = want.as_array().unwrap();
 
     let duck = duckdb::Connection::open(rs_home.join("aggregate_metrics.db")).unwrap();
     ds_analytics::ensure_schema(&duck).unwrap();
@@ -397,16 +417,10 @@ fn events_fact_and_views_match_python() {
                 .unwrap();
         assert_eq!(json!(added), want[i]["added"], "step {i}: rows added");
         let mut got = dump(&duck);
-        let mut expect = want[i]["dump"].clone();
-        // The freshness stamp is a clock reading; its presence is what is compared.
-        for d in [&mut got, &mut expect] {
-            for row in d["_aggregate_meta"].as_array_mut().unwrap() {
-                assert_eq!(row[0], "last_aggregated_at");
-                row[1] = json!("<stamp>");
-            }
-        }
+        normalise(&mut got);
+        let expect = &want[i]["dump"];
         for key in expect.as_object().unwrap().keys() {
-            assert_eq!(got[key], expect[key], "step {i}: {key} differs");
+            assert_same(&got[key], &expect[key], &format!("step {i}: {key}"));
         }
     }
     assert_eq!(derives, 5);
@@ -419,41 +433,46 @@ fn events_fact_and_views_match_python() {
     assert!(!last["raw_sessions"].as_array().unwrap().is_empty());
 }
 
+/// `analytics_ddl.json` is generated from the Python store and is what the port runs; it is not a
+/// recorded answer. `DS_GOLDEN=check` regenerates it from the live Python and requires the
+/// checked-in file to match; `rust/tools/regen-golden.sh` rewrites it in `record` mode.
 #[test]
 fn analytics_ddl_json_matches_the_python_store() {
-    let Some(exe) = usable_python() else { return };
-    let generated = Command::new(&exe)
-        .current_dir(repo_root())
-        .env("PYTHONIOENCODING", "utf-8")
-        .args(["rust/ds-analytics/tools/gen_analytics_ddl.py", "--stdout"])
-        .output()
-        .expect("run gen_analytics_ddl.py");
-    assert!(
-        generated.status.success(),
-        "{}",
-        String::from_utf8_lossy(&generated.stderr)
-    );
-    let fresh = String::from_utf8(generated.stdout)
-        .unwrap()
-        .replace("\r\n", "\n");
     let checked_in = include_str!("../analytics_ddl.json").replace("\r\n", "\n");
-    assert_eq!(
-        checked_in, fresh,
-        "analytics_ddl.json is stale: run `py rust/ds-analytics/tools/gen_analytics_ddl.py`"
-    );
+    let ddl: Value = serde_json::from_str(&checked_in).unwrap();
+    for key in [
+        "rollup_tables_ddl",
+        "events_fact_ddl",
+        "projection_views_ddl",
+        "fact_dims",
+        "findings_current_status_sql",
+        "pricing",
+    ] {
+        assert!(!ddl[key].is_null(), "analytics_ddl.json lacks {key}");
+    }
+    when_checking(|py| {
+        let fresh = py
+            .script(
+                "rust/ds-analytics/tools/gen_analytics_ddl.py",
+                &["--stdout"],
+            )
+            .replace("\r\n", "\n");
+        assert_eq!(
+            checked_in, fresh,
+            "analytics_ddl.json is stale: run `rust/tools/regen-golden.sh`"
+        );
+    });
 }
 
-#[test]
-fn native_store_check_matches_python() {
-    let Some(exe) = usable_python() else { return };
-    let cases: [(&str, Option<&[u8]>); 5] = [
-        ("absent", None),
-        ("empty", Some(b"")),
-        ("sqlite", Some(b"SQLite format 3\0rest of a sqlite header")),
-        ("duckdb", Some(b"\0\0\0\0\0\0\0\0DUCK\x40\0\0\0\0\0\0")),
-        ("garbage", Some(b"this is not any database at all")),
-    ];
-    let code = r#"
+const STORE_CASES: [(&str, Option<&[u8]>); 5] = [
+    ("absent", None),
+    ("empty", Some(b"")),
+    ("sqlite", Some(b"SQLite format 3\0rest of a sqlite header")),
+    ("duckdb", Some(b"\0\0\0\0\0\0\0\0DUCK\x40\0\0\0\0\0\0")),
+    ("garbage", Some(b"this is not any database at all")),
+];
+
+const PY_STORE_CHECK: &str = r#"
 import sys
 from pathlib import Path
 from core.analytics.duckdb_store import _ensure_native_duckdb
@@ -464,22 +483,46 @@ try:
 except Exception as exc:
     print("refused", p.exists())
 "#;
-    for (name, bytes) in cases {
+
+#[test]
+fn native_store_check_matches_python() {
+    let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+    let cases: Vec<Value> = STORE_CASES
+        .iter()
+        .map(|(name, bytes)| json!([name, bytes.map(hex)]))
+        .collect();
+    let want = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "native_store_check",
+        &json!({"cases": cases, "code": PY_STORE_CHECK}),
+        |py| {
+            let mut out = serde_json::Map::new();
+            for (name, bytes) in STORE_CASES {
+                let dir = tempfile::tempdir().unwrap();
+                let a = dir.path().join("py.db");
+                if let Some(bytes) = bytes {
+                    std::fs::write(&a, bytes).unwrap();
+                }
+                let said = py.run(PY_STORE_CHECK, &[a.to_str().unwrap()]);
+                let said = said
+                    .trim()
+                    .replace("True", "true")
+                    .replace("False", "false");
+                out.insert(name.to_string(), json!(said));
+            }
+            Value::Object(out)
+        },
+    );
+    for (name, bytes) in STORE_CASES {
         let dir = tempfile::tempdir().unwrap();
-        let (a, b) = (dir.path().join("py.db"), dir.path().join("rs.db"));
+        let b = dir.path().join("rs.db");
         if let Some(bytes) = bytes {
-            std::fs::write(&a, bytes).unwrap();
             std::fs::write(&b, bytes).unwrap();
         }
-        let want = py(&exe, code, &[a.to_str().unwrap()]).unwrap();
         let got = match ds_analytics::ensure_native_duckdb(&b) {
             Ok(()) => format!("ok {}", b.exists()),
             Err(_) => format!("refused {}", b.exists()),
         };
-        let want = want
-            .trim()
-            .replace("True", "true")
-            .replace("False", "false");
-        assert_eq!(got, want, "case {name}");
+        assert_eq!(json!(got), want[name], "case {name}");
     }
 }

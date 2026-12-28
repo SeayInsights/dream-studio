@@ -21,19 +21,33 @@ use ds_projections::Instant;
 use serde_json::Value;
 use thiserror::Error;
 
+pub mod active_task;
 pub mod admission;
 pub mod boundary;
+pub mod briefs;
 pub mod claims;
+pub mod cli;
+pub mod clients;
 pub mod close;
+pub mod common;
 pub mod create;
+pub mod delete;
 pub mod emit;
+pub mod gate;
 pub mod gitx;
+pub mod impact;
+pub mod milestones;
+pub mod ordering;
 pub mod probe;
+pub mod profiles;
+pub mod projects;
 pub mod pyfmt;
 pub mod roots;
 pub mod start;
+pub mod status;
 pub mod symptom;
 pub mod tasks;
+pub mod usage;
 
 /// Where a door's time comes from.
 pub enum Clock {
@@ -142,6 +156,8 @@ pub fn open(env: &Env) -> Result<rusqlite::Connection> {
     )?;
     conn.busy_timeout(std::time::Duration::from_secs(30))?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
+    // Python's `_connect` also puts the file in WAL mode (a no-op once it is).
+    conn.pragma_update(None, "journal_mode", "WAL")?;
     Ok(conn)
 }
 
