@@ -20,8 +20,8 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
             "Build Dream Studio from `git archive <ref>` of a clean checkout, install it "
             "non-editable into <home>/app/<version>-<sha>/venv, back up and migrate the "
             "authority with the new app, then switch <home>/app/current and write the one "
-            "launcher <home>/bin/ds.cmd. Nothing is switched if any step before that fails. "
-            "Use the global --home to choose the home."
+            "launcher <home>/bin/ds.cmd, which tries the Rust <home>/bin/ds-rs first. Nothing is "
+            "switched if any step before that fails. Use the global --home to choose the home."
         ),
     )
     cmd.add_argument(
@@ -37,6 +37,26 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     mode.add_argument(
         "--execute", action="store_true", help="Install (or, with --rollback, roll back)"
     )
+    rust = cmd.add_mutually_exclusive_group()
+    rust.add_argument(
+        "--ds-rs",
+        default=None,
+        metavar="BINARY",
+        help=(
+            "The ds-rs binary to install into <home>/bin (default: DS_RS_BIN, else "
+            "<repo>/rust/target/release/ds-rs). Refuses when there is none."
+        ),
+    )
+    rust.add_argument(
+        "--build-ds-rs",
+        action="store_true",
+        help="Build it first: `cargo build --release -p ds-cli` in <repo>/rust (needs cargo)",
+    )
+    rust.add_argument(
+        "--no-ds-rs",
+        action="store_true",
+        help="Install without ds-rs on purpose: every command runs in Python",
+    )
     cmd.add_argument(
         "--rollback",
         action="store_true",
@@ -49,6 +69,7 @@ def dispatch(args: argparse.Namespace, *, dream_studio_home: Path | None) -> int
     from core.self_install import (
         SelfInstallError,
         default_repo,
+        locate_ds_rs,
         resolve_plan,
         rollback,
         self_install,
@@ -79,6 +100,13 @@ def dispatch(args: argparse.Namespace, *, dream_studio_home: Path | None) -> int
             repo=repo,
             ref=args.ref,
         )
+        if not args.no_ds_rs:
+            plan.ds_rs = locate_ds_rs(
+                plan.repo,
+                sha=plan.sha,
+                explicit=Path(args.ds_rs).resolve() if args.ds_rs else None,
+                build=bool(args.build_ds_rs) and not args.dry_run,
+            )
     except SelfInstallError as exc:
         _print({"ok": False, "error": str(exc)})
         return 1
