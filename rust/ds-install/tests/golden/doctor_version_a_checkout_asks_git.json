@@ -1,0 +1,16 @@
+{
+  "reference": "python",
+  "inputs_digest": "c51b9398e3c48854",
+  "output": [
+    {
+      "value": {
+        "repo": "155",
+        "installed": "155",
+        "installed_sha": "abc",
+        "code_sha": null,
+        "current": null,
+        "reason": "the commit of this code is unknown"
+      }
+    }
+  ]
+}

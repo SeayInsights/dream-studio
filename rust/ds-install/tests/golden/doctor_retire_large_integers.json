@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "e3a61fd2471f15e1",
+  "output": [
+    {
+      "value": 1,
+      "settings": "{\n  \"big\": 18446744073709551615,\n  \"neg\": -9223372036854775808,\n  \"hooks\": {\n    \"E\": []\n  }\n}\n"
+    }
+  ]
+}
