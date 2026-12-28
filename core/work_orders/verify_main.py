@@ -83,6 +83,7 @@ from .verify_prompts import (
     _MIGRATION_PROMPT_TEMPLATE,
     _QUALITY_PROMPT_TEMPLATE,
 )
+from .diff_condense import condense, git_blob_reader
 from .verify_graders import prompt_rejected_for_size
 from .verify_shared import _MOCK_COMPLETION, _MOCK_CORRECTNESS, _MOCK_ENV, _MOCK_QUALITY
 
@@ -824,6 +825,13 @@ def verify_work_order(
         if git_diff is None:
             git_diff = f"(no commits found referencing {work_order_id[:8]})"
 
+        # What the graders read is the change without its noise: a lockfile, a generated file or a reformatting
+        # pass is one summary line each, and a Python file's diff carries a line of its function-level changes. The
+        # raw ``git_diff`` stays for the things that need the whole text (migration files, the graded commits).
+        _condensed = condense(git_diff, read_blob=git_blob_reader(_search_root))
+        _graders_diff = _condensed.text
+        _diff_condensed_note = _condensed.note
+
         # WO-FALSIFY-TIMEOUT: budget the falsification analyst's input before
         # building its prompt; the other roles keep the full diff.
         if _tree_context:
@@ -835,27 +843,25 @@ def verify_work_order(
                 _FALSIFICATION_DIFF_BUDGET - len(_tree_context) - len(_primary_header) - 1
             )
             _falsification_primary, _falsification_truncated = budget_falsification_diff(
-                git_diff, budget=_primary_budget
+                _graders_diff, budget=_primary_budget
             )
             _falsification_diff = _primary_header + _falsification_primary + "\n" + _tree_context
-            git_diff = (
-                _tree_context
-                + "=== RECORDED DELIVERY BOUNDARY: primary attribution ===\n"
-                + git_diff
-            )
+            _primary_boundary = "=== RECORDED DELIVERY BOUNDARY: primary attribution ===\n"
+            git_diff = _tree_context + _primary_boundary + git_diff
+            _graders_diff = _tree_context + _primary_boundary + _graders_diff
         else:
-            _falsification_diff, _falsification_truncated = budget_falsification_diff(git_diff)
+            _falsification_diff, _falsification_truncated = budget_falsification_diff(_graders_diff)
 
         # Bound what the judgment graders read, and say so to them and in the verdict: a
         # grader shown a slice must not certify the rest, and a reader of the verdict must
         # be able to tell a reviewed range from a sampled one.
         _review_diff, _review_truncated = budget_falsification_diff(
-            git_diff, budget=_REVIEW_DIFF_BUDGET
+            _graders_diff, budget=_REVIEW_DIFF_BUDGET
         )
         _review_diff_note: str | None = None
         if _review_truncated:
             _review_diff_note = (
-                f"the delivered change is {len(git_diff):,} characters, over the"
+                f"the delivered change is {len(_graders_diff):,} characters, over the"
                 f" {_REVIEW_DIFF_BUDGET:,}-character review budget; the graders were shown"
                 f" {len(_review_diff):,} characters, newest commits first. Parts of the change"
                 " were NOT reviewed; a pass here does not cover them."
@@ -866,6 +872,9 @@ def verify_work_order(
                 + " Do not certify anything you cannot see in this diff. ===\n"
                 + _review_diff
             )
+
+        if _diff_condensed_note:
+            _review_diff = f"=== DIFF CONDENSED: {_diff_condensed_note}. ===\n" + _review_diff
 
         # Build grader prompts.
         # WO-DETERMINISTIC-FIRST: establish what can be established BEFORE anyone is
@@ -1334,6 +1343,7 @@ def verify_work_order(
             # WO 654a54d7: the range this verdict is about, and its distance from HEAD.
             "graded_range": _graded_range,
             "review_diff_bounded": _review_diff_note,
+            "diff_condensed": _diff_condensed_note,
         }
         # WO-FALSIFY-FIRST-PASS: the falsification section and the UNVERIFIED
         # ledger ride the verdict. A falsification grader that could not run is
@@ -1422,6 +1432,7 @@ def verify_work_order(
         "falsification_unavailable": full_verdict.get("falsification_unavailable"),
         "falsification_diff_truncated": full_verdict.get("falsification_diff_truncated"),
         "review_diff_bounded": full_verdict.get("review_diff_bounded"),
+        "diff_condensed": full_verdict.get("diff_condensed"),
         "verdict_path": str(verdict_path) if verdict_path else None,
         "graded_range": full_verdict.get("graded_range"),
     }
