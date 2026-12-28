@@ -1,0 +1,22 @@
+[package]
+name = "ds-queries"
+version = "0.1.0"
+edition.workspace = true
+description = "Rust port of the read-only `ds` query commands: work-order list/tasks/show, task list, project, milestone, client and profile reads, byte for byte as Python prints them."
+publish = false
+build = "build.rs"
+
+[lib]
+name = "ds_queries"
+path = "src/lib.rs"
+
+[dependencies]
+ds-authority = { path = "../ds-authority" }
+ds-doors = { path = "../ds-doors" }
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[dev-dependencies]
+ds-golden = { path = "../ds-golden" }
+ds-store = { path = "../ds-store" }
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
