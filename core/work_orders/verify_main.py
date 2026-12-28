@@ -83,6 +83,7 @@ from .verify_prompts import (
     _MIGRATION_PROMPT_TEMPLATE,
     _QUALITY_PROMPT_TEMPLATE,
 )
+from .verify_graders import prompt_rejected_for_size
 from .verify_shared import _MOCK_COMPLETION, _MOCK_CORRECTNESS, _MOCK_ENV, _MOCK_QUALITY
 
 # ── Falsification diff budget (WO-FALSIFY-TIMEOUT) ─────────────────────────────
@@ -94,6 +95,12 @@ from .verify_shared import _MOCK_COMPLETION, _MOCK_CORRECTNESS, _MOCK_ENV, _MOCK
 # the most recent work is what the operator is about to declare done.
 
 _FALSIFICATION_DIFF_BUDGET = 60_000
+
+# The completion, correctness and quality graders read the diff whole, and a work order
+# whose recorded range spans a large extraction (1592 files, 2026-12-22) overflowed the
+# provider's input limit on all three. This is the most of the diff they are handed;
+# beyond it the newest commits are kept and the verdict says what was left out.
+_REVIEW_DIFF_BUDGET = 250_000
 
 
 def budget_falsification_diff(
@@ -839,6 +846,27 @@ def verify_work_order(
         else:
             _falsification_diff, _falsification_truncated = budget_falsification_diff(git_diff)
 
+        # Bound what the judgment graders read, and say so to them and in the verdict: a
+        # grader shown a slice must not certify the rest, and a reader of the verdict must
+        # be able to tell a reviewed range from a sampled one.
+        _review_diff, _review_truncated = budget_falsification_diff(
+            git_diff, budget=_REVIEW_DIFF_BUDGET
+        )
+        _review_diff_note: str | None = None
+        if _review_truncated:
+            _review_diff_note = (
+                f"the delivered change is {len(git_diff):,} characters, over the"
+                f" {_REVIEW_DIFF_BUDGET:,}-character review budget; the graders were shown"
+                f" {len(_review_diff):,} characters, newest commits first. Parts of the change"
+                " were NOT reviewed; a pass here does not cover them."
+            )
+            _review_diff = (
+                "=== REVIEW INPUT BOUNDED: "
+                + _review_diff_note
+                + " Do not certify anything you cannot see in this diff. ===\n"
+                + _review_diff
+            )
+
         # Build grader prompts.
         # WO-DETERMINISTIC-FIRST: establish what can be established BEFORE anyone is
         # asked to judge it. Graders were spending turns re-deriving exact answers
@@ -870,15 +898,15 @@ def verify_work_order(
                 work_order_type=wo.get("work_order_type", "infrastructure"),
                 task_list=task_list_str,
                 computed_facts=_facts_block,
-                git_diff=git_diff,
+                git_diff=_review_diff,
             ),
             "correctness": _CORRECTNESS_PROMPT_TEMPLATE.format(
-                git_diff=git_diff,
+                git_diff=_review_diff,
                 rules_block=render_rules_block(_ruleset),
                 rules_provenance=_ruleset.provenance,
                 rule_count=float(max(1, len(_ruleset.rules))),
             ),
-            "quality": _QUALITY_PROMPT_TEMPLATE.format(git_diff=git_diff),
+            "quality": _QUALITY_PROMPT_TEMPLATE.format(git_diff=_review_diff),
             # WO-FALSIFY-FIRST-PASS: the only grader that asks what SHOULD have
             # been tested and wasn't. Runs on every verify alongside the others.
             # WO-FALSIFY-TIMEOUT: on a budgeted diff (newest commits first) so a
@@ -959,6 +987,16 @@ def verify_work_order(
                     f" auth), NOT a finding about the work. Work is NOT certified — re-run verify"
                     f" once the provider is available, or review manually."
                 )
+                if any(
+                    prompt_rejected_for_size({"_grader_error": err})
+                    for err in _grader_errors.values()
+                ):
+                    warning += (
+                        " The provider refused the input as too large even after it was bounded,"
+                        " and the same input was not re-sent. Narrow the recorded delivery"
+                        " boundary (`ds work-order bind-checkout --base ... --end ...`) to this"
+                        " work order's own commits, or review manually."
+                    )
             else:
                 warning = (
                     f"independent review unreviewable: grader(s) [{reason_str}] returned empty"
@@ -989,6 +1027,7 @@ def verify_work_order(
                     "unreviewable": True,
                     "unreviewable_graders": unreviewable_graders,
                     "unreviewable_reason": warning,
+                    "review_diff_bounded": _review_diff_note,
                     "grader_errors": _grader_errors,
                     "scores": scores,
                     "auto_continue_warning": warning,
@@ -1011,6 +1050,7 @@ def verify_work_order(
                 "unreviewable": True,
                 "unreviewable_graders": unreviewable_graders,
                 "summary": warning,
+                "review_diff_bounded": _review_diff_note,
                 "completion": completion,
                 "correctness": correctness,
                 "quality": quality,
@@ -1290,6 +1330,7 @@ def verify_work_order(
             "deterministic": _facts,
             # WO 654a54d7: the range this verdict is about, and its distance from HEAD.
             "graded_range": _graded_range,
+            "review_diff_bounded": _review_diff_note,
         }
         # WO-FALSIFY-FIRST-PASS: the falsification section and the UNVERIFIED
         # ledger ride the verdict. A falsification grader that could not run is
@@ -1377,6 +1418,7 @@ def verify_work_order(
         "unverified_risks": full_verdict.get("unverified_risks", []),
         "falsification_unavailable": full_verdict.get("falsification_unavailable"),
         "falsification_diff_truncated": full_verdict.get("falsification_diff_truncated"),
+        "review_diff_bounded": full_verdict.get("review_diff_bounded"),
         "verdict_path": str(verdict_path) if verdict_path else None,
         "graded_range": full_verdict.get("graded_range"),
     }
