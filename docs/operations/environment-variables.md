@@ -29,7 +29,6 @@ location, and it still wins: set it only where you mean it.
 | `DS_CWD_RESOLVER_ROOT` | Working directory of the process | Anchor path for CWD resolver. Set in tests to constrain resolution. |
 | `DS_PLATFORM_PROFILE_PATH` | `$DREAM_STUDIO_HOME/platform-profile.json` | Override platform detection cache. |
 | `DS_ACTIVE_TASK_PATH` | `$DREAM_STUDIO_HOME/state/active-task.json` | Override active task state file. |
-| `DS_MACHINE_ID_PATH` | `$DREAM_STUDIO_HOME/state/machine-id` | Override machine ID cache file. |
 
 ---
 
@@ -63,7 +62,6 @@ runtime. Do not set them manually in normal operation.
 | Variable | Default | Purpose |
 |---|---|---|
 | `DREAM_STUDIO_MODEL` | `"unspecified"` | Model label written to telemetry records. Useful for multi-model setups. |
-| `DREAM_STUDIO_DEBUG` | unset | Set to `1` or `true` to enable verbose debug logging. |
 | `DREAM_STUDIO_TELEMETRY_DB` | Same as `DREAM_STUDIO_DB_PATH` | Override the telemetry write target (separate from authority DB). |
 
 ---
