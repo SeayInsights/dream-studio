@@ -1,0 +1,1150 @@
+{
+  "reference": "python",
+  "inputs_digest": "c6bf9f247ab58d20",
+  "output": {
+    "ac-none": {
+      "outcome": [
+        false,
+        "api_contract_exists: api-contract.md not found"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ac-none-old": {
+      "outcome": [
+        false,
+        "api_contract_exists: api-contract.md not found"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ac-bare-old": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ac-bare-null-created": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ac-bare-new": {
+      "outcome": [
+        false,
+        "api_contract_exists: api-contract.md lacks a provenance envelope. This work order postdates the provenance cutover (2026-08-19), so its artifact should carry one — an envelope-less artifact is hand-written or half-written. Regenerate the contract and store it via set_wo_artifact."
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ac-bare-mid-draft": {
+      "outcome": [
+        false,
+        "api_contract_exists: linked spec is not Ratified (status=draft); ratify the spec before close (see docs/specs/README.md)"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ac-bare-mid-ratified": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ac-env-ratified": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ac-env-ratified",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ac-env-draft": {
+      "outcome": [
+        false,
+        "api_contract_exists: linked spec is not Ratified (status=draft); ratify the spec before close (see docs/specs/README.md)"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ac-env-draft",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ac-env-nostatus": {
+      "outcome": [
+        false,
+        "api_contract_exists: linked spec is not Ratified (status=missing); ratify the spec before close (see docs/specs/README.md)"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ac-env-nostatus",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ac-env-stale": {
+      "outcome": [
+        false,
+        "api_contract_exists: api-contract.md is stale — 2 work-order commit(s) landed after it was produced (at 0123456789ab; newest aaaaaaaaaaaa). Regenerate the contract and re-store the artifact."
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ac-env-stale",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ac-env-unknown-probe": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ac-env-unknown-probe",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ac-disk-env": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ac-disk-env",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ac-disk-bare-new": {
+      "outcome": [
+        false,
+        "api_contract_exists: api-contract.md lacks a provenance envelope. This work order postdates the provenance cutover (2026-08-19), so its artifact should carry one — an envelope-less artifact is hand-written or half-written. Regenerate the contract and store it via set_wo_artifact."
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ac-db-over-disk": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ac-db-over-disk",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "acsr-none": {
+      "outcome": [
+        false,
+        "api_contract_and_security_review: api-contract.md not found"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "acsr-draft": {
+      "outcome": [
+        false,
+        "api_contract_and_security_review: linked spec is not Ratified (status=draft); ratify the spec before close (see docs/specs/README.md)"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "acsr-no-scan": {
+      "outcome": [
+        false,
+        "api_contract_and_security_review: security-scan.md not found"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "acsr-ok": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "acsr-scan-disk": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ss-none": {
+      "outcome": [
+        false,
+        "security_scan: security-scan.md not found"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ss-bare-old": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ss-bare-new": {
+      "outcome": [
+        false,
+        "security_scan: security-scan.md lacks a provenance envelope. This work order postdates the provenance cutover (2026-08-19), so its artifact should carry one — an envelope-less artifact is hand-written or half-written. Re-run the security audit and store the result via set_wo_artifact."
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ss-env-clean": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ss-env-clean",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ss-blocked-line": {
+      "outcome": [
+        false,
+        "security_scan: security-scan.md reports a BLOCKED finding"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ss-blocked-line",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ss-blocked-colon": {
+      "outcome": [
+        false,
+        "security_scan: security-scan.md reports a BLOCKED finding"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ss-blocked-colon",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ss-blocked-status": {
+      "outcome": [
+        false,
+        "security_scan: security-scan.md reports a BLOCKED finding"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ss-blocked-status",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ss-blocked-verdict": {
+      "outcome": [
+        false,
+        "security_scan: security-scan.md reports a BLOCKED finding"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ss-blocked-verdict",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ss-not-blocked": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ss-not-blocked",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ss-bullet-blocked": {
+      "outcome": [
+        false,
+        "security_scan: security-scan.md reports a BLOCKED finding"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ss-bullet-blocked",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ss-stale": {
+      "outcome": [
+        false,
+        "security_scan: security-scan.md is stale — 1 work-order commit(s) landed after it was produced (at 0123456789ab; newest f00dfeedf00d). Re-run the security audit and re-store the artifact."
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ss-stale",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ss-unknown-probe": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ss-unknown-probe",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ss-disk": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ss-disk",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ss-env-no-sha": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "spec_approved-absent": {
+      "outcome": [
+        false,
+        "spec_approved: spec.md not found"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "spec_approved-present": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "game_validate-absent": {
+      "outcome": [
+        false,
+        "game_validate: game-validate.md not found"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "game_validate-present": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "dc-absent": {
+      "outcome": [
+        false,
+        "design_critique: design-critique.md not found"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "dc-bare-new": {
+      "outcome": [
+        false,
+        "design_critique: design-critique.md lacks a provenance envelope. This work order postdates the provenance cutover (2026-08-19), so its artifact should carry one — an envelope-less artifact is hand-written or half-written. Re-run website:critique and store the result via set_wo_artifact."
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "dc-bare-old": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "dc-bare-null-created": {
+      "outcome": [
+        false,
+        "design_critique: score 2 is below minimum 3"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "dc-2-5": {
+      "outcome": [
+        false,
+        "design_critique: score 2 is below minimum 3"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-2-5",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-3-5": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-3-5",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-10-10": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-10-10",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-0-5": {
+      "outcome": [
+        false,
+        "design_critique: score 0 is below minimum 3"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-0-5",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-leading-zeros": {
+      "outcome": [
+        false,
+        "design_critique: score 2 is below minimum 3"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-leading-zeros",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-arabic-3": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-arabic-3",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-arabic-2": {
+      "outcome": [
+        false,
+        "design_critique: score 2 is below minimum 3"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-arabic-2",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-fullwidth-2": {
+      "outcome": [
+        false,
+        "design_critique: score 2 is below minimum 3"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-fullwidth-2",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-ideographic-space": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-ideographic-space",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-no-score": {
+      "outcome": [
+        false,
+        "design_critique: no 'Score: N/M' found in design-critique.md"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-no-score",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-empty": {
+      "outcome": [
+        false,
+        "design_critique: no 'Score: N/M' found in design-critique.md"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-empty",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-lowercase": {
+      "outcome": [
+        false,
+        "design_critique: no 'Score: N/M' found in design-critique.md"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-lowercase",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-no-slash": {
+      "outcome": [
+        false,
+        "design_critique: no 'Score: N/M' found in design-critique.md"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-no-slash",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-second-match": {
+      "outcome": [
+        false,
+        "design_critique: score 1 is below minimum 3"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-second-match",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-huge": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-huge",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-superscript": {
+      "outcome": [
+        false,
+        "design_critique: no 'Score: N/M' found in design-critique.md"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-superscript",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-generator-mentions-a-score": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-generator-mentions-a-score",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-newlines-after-colon": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-newlines-after-colon",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-4301-digits": {
+      "outcome": {
+        "__error__": "ValueError"
+      },
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-4301-digits",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-4300-digits": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-4300-digits",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-stale": {
+      "outcome": [
+        false,
+        "design_critique: design-critique.md is stale — 1 work-order commit(s) landed after it was produced (at 0123456789ab; newest abcdefabcdef). Re-run website:critique and re-store the artifact."
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-stale",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "dc-crlf": {
+      "outcome": [
+        false,
+        "design_critique: score 2 is below minimum 3"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "dc-crlf",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "as-absent": {
+      "outcome": [
+        false,
+        "anti_slop_passed: lint-results.md not found. Run a design lint check and record its PASSED or BLOCKED result for this work order; the optional catalog provides the ds-website lint-artifact.py helper."
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "as-passed": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "as-blocked": {
+      "outcome": [
+        false,
+        "anti_slop_passed: lint-results.md contains BLOCKED"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "as-both": {
+      "outcome": [
+        false,
+        "anti_slop_passed: lint-results.md contains BLOCKED"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "as-neither": {
+      "outcome": [
+        false,
+        "anti_slop_passed: lint-results.md does not contain PASSED"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "as-lower-blocked": {
+      "outcome": [
+        false,
+        "anti_slop_passed: lint-results.md contains BLOCKED"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "as-lower-passed": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "as-long-s": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "as-sharp-s": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "as-empty": {
+      "outcome": [
+        false,
+        "anti_slop_passed: lint-results.md does not contain PASSED"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "as-bad-utf8": {
+      "outcome": {
+        "__error__": "UnicodeDecodeError"
+      },
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-absent": {
+      "outcome": [
+        false,
+        "independent_review_passed: independent-review.md not found. The execute-work-orders workflow writes this via the independent-review node."
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-pass": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-pass-nospace": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-pass-space-colon": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-pass-newline": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-pass-tab": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-fail": {
+      "outcome": [
+        false,
+        "independent_review_passed: independent-review.md does not contain 'VERDICT: PASS'"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-passing": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-dotless": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-dotted-capital": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-none": {
+      "outcome": [
+        false,
+        "independent_review_passed: independent-review.md does not contain 'VERDICT: PASS'"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-no-colon": {
+      "outcome": [
+        false,
+        "independent_review_passed: independent-review.md does not contain 'VERDICT: PASS'"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "irp-empty": {
+      "outcome": [
+        false,
+        "independent_review_passed: independent-review.md does not contain 'VERDICT: PASS'"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ir-none": {
+      "outcome": [
+        false,
+        "independent_review: review-verdict.json not found. Run: ds work-order verify ir-none"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ir-fresh": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ir-fresh",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ir-stale": {
+      "outcome": [
+        false,
+        "independent_review: verdict is stale — 1 work-order commit(s) landed after it was produced (at 0123456789ab; newest 1234567890ab). Re-run: ds work-order verify ir-stale"
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ir-stale",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ir-disk": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ir-disk",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "atp-pass": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 1
+    },
+    "atp-fail": {
+      "outcome": [
+        false,
+        "all_tests_pass: 1 TEST-CHECK(s) failed — boom"
+      ],
+      "probe_calls": [],
+      "test_runs": 1
+    },
+    "unknown": {
+      "outcome": [
+        false,
+        "bogus_gate: unrecognised gate — close_gates.run_gate_check has no check by that name, so it cannot be evaluated. Known gates: all_tests_pass, anti_slop_passed, api_contract_and_security_review, api_contract_exists, design_brief_locked, design_critique, game_validate, independent_review, independent_review_passed, security_scan, spec_approved. Correct the name on the work order type, implement the gate, or close with --force (which is recorded as a bypass)."
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "unknown-padded": {
+      "outcome": [
+        false,
+        " security_scan: unrecognised gate — close_gates.run_gate_check has no check by that name, so it cannot be evaluated. Known gates: all_tests_pass, anti_slop_passed, api_contract_and_security_review, api_contract_exists, design_brief_locked, design_critique, game_validate, independent_review, independent_review_passed, security_scan, spec_approved. Correct the name on the work order type, implement the gate, or close with --force (which is recorded as a bypass)."
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "unknown-case": {
+      "outcome": [
+        false,
+        "Security_Scan: unrecognised gate — close_gates.run_gate_check has no check by that name, so it cannot be evaluated. Known gates: all_tests_pass, anti_slop_passed, api_contract_and_security_review, api_contract_exists, design_brief_locked, design_critique, game_validate, independent_review, independent_review_passed, security_scan, spec_approved. Correct the name on the work order type, implement the gate, or close with --force (which is recorded as a bypass)."
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "empty-name": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "db-none": {
+      "outcome": [
+        false,
+        "design_brief_locked: no locked design brief found for this project"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "db-null-project": {
+      "outcome": [
+        false,
+        "design_brief_locked: no locked design brief found for this project"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "db-locked": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "db-stale": {
+      "outcome": [
+        false,
+        "design_brief_locked: 1 UI-class work order(s) closed after the brief became effective (2026-03-02T00:00:00Z); newest: 'closed one' at 2026-04-01T00:00:00Z. The brief proves existence but not currency — re-lock it (ds design-brief lock), or declare reviewed-no-change if the design language genuinely still holds. Only saas_feature, ui_component, ui_page work stales a brief; a brief is project-scoped, so one current brief satisfies every UI work order in it."
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "db-draft-newer": {
+      "outcome": [
+        false,
+        "design_brief_locked: no locked design brief found for this project"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "db-reviewed": {
+      "outcome": [
+        true,
+        ""
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ev-none": {
+      "outcome": [],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ev-empty": {
+      "outcome": [],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ev-mixed": {
+      "outcome": [
+        "spec_approved: spec.md not found",
+        "all_tests_pass: 1 TEST-CHECK(s) failed — boom",
+        "independent_review_passed: independent-review.md not found. The execute-work-orders workflow writes this via the independent-review node."
+      ],
+      "probe_calls": [],
+      "test_runs": 1
+    },
+    "ev-order": {
+      "outcome": [
+        "bogus_a: unrecognised gate — close_gates.run_gate_check has no check by that name, so it cannot be evaluated. Known gates: all_tests_pass, anti_slop_passed, api_contract_and_security_review, api_contract_exists, design_brief_locked, design_critique, game_validate, independent_review, independent_review_passed, security_scan, spec_approved. Correct the name on the work order type, implement the gate, or close with --force (which is recorded as a bypass).",
+        "security_scan: security-scan.md reports a BLOCKED finding",
+        "bogus_b: unrecognised gate — close_gates.run_gate_check has no check by that name, so it cannot be evaluated. Known gates: all_tests_pass, anti_slop_passed, api_contract_and_security_review, api_contract_exists, design_brief_locked, design_critique, game_validate, independent_review, independent_review_passed, security_scan, spec_approved. Correct the name on the work order type, implement the gate, or close with --force (which is recorded as a bypass)."
+      ],
+      "probe_calls": [
+        [
+          "0123456789abcdef0123456789abcdef01234567",
+          "ev-order",
+          "WO-X - a title"
+        ]
+      ],
+      "test_runs": 0
+    },
+    "ev-twice": {
+      "outcome": [
+        "all_tests_pass: 1 TEST-CHECK(s) failed — boom",
+        "all_tests_pass: 1 TEST-CHECK(s) failed — boom"
+      ],
+      "probe_calls": [],
+      "test_runs": 2
+    },
+    "ev-all-pass": {
+      "outcome": [],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ev-trailing": {
+      "outcome": [
+        "spec_approved: spec.md not found"
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    },
+    "ev-padded": {
+      "outcome": [
+        " spec_approved: unrecognised gate — close_gates.run_gate_check has no check by that name, so it cannot be evaluated. Known gates: all_tests_pass, anti_slop_passed, api_contract_and_security_review, api_contract_exists, design_brief_locked, design_critique, game_validate, independent_review, independent_review_passed, security_scan, spec_approved. Correct the name on the work order type, implement the gate, or close with --force (which is recorded as a bypass).",
+        "game_validate : unrecognised gate — close_gates.run_gate_check has no check by that name, so it cannot be evaluated. Known gates: all_tests_pass, anti_slop_passed, api_contract_and_security_review, api_contract_exists, design_brief_locked, design_critique, game_validate, independent_review, independent_review_passed, security_scan, spec_approved. Correct the name on the work order type, implement the gate, or close with --force (which is recorded as a bypass)."
+      ],
+      "probe_calls": [],
+      "test_runs": 0
+    }
+  }
+}

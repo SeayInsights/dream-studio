@@ -197,7 +197,7 @@ fn text_of(v: &Sql, what: &str) -> Result<Option<String>> {
 }
 
 /// `_wo_created_at`: a work order's `created_at`, or `None` when unavailable.
-fn wo_created_at(conn: &Connection, work_order_id: &str) -> Result<Option<String>> {
+pub(crate) fn wo_created_at(conn: &Connection, work_order_id: &str) -> Result<Option<String>> {
     let row = conn
         .query_row(
             "SELECT created_at FROM business_work_orders WHERE work_order_id = ?",
@@ -444,7 +444,7 @@ fn envelope_absence_is_legacy(conn: &Connection, work_order_id: &str) -> Result<
 }
 
 /// `_envelope_required`.
-fn envelope_required(
+pub(crate) fn envelope_required(
     conn: &Connection,
     work_order_id: &str,
     envelope: &Option<PyJson>,
@@ -495,7 +495,10 @@ fn provenance_staleness_preview(
 ///
 /// Python also answers "api-contract.md not found" for a missing contract; both callers have
 /// already turned a missing contract into a `not_run` note, so it is not reachable here.
-fn evaluate_api_contract(text: &str, created_at: Option<&str>) -> Result<(bool, String)> {
+pub(crate) fn evaluate_api_contract(
+    text: &str,
+    created_at: Option<&str>,
+) -> Result<(bool, String)> {
     let grandfathered = match created_at {
         None => true,
         Some(c) => head(c, 10).as_str() < RATIFY_ENFORCED_AFTER,
@@ -518,7 +521,7 @@ fn evaluate_api_contract(text: &str, created_at: Option<&str>) -> Result<(bool, 
 }
 
 /// Python's `\s`: Unicode white space and the four information separators.
-const PY_S: &str = r"[\s\x1c-\x1f]";
+pub(crate) const PY_S: &str = r"[\s\x1c-\x1f]";
 
 fn status_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -573,11 +576,11 @@ pub fn is_security_blocked(content: &str) -> bool {
 // The gate predicates
 // ---------------------------------------------------------------------------------------
 
-struct Ctx<'a> {
-    conn: &'a Connection,
-    work_order_id: &'a str,
-    project_id: &'a Sql,
-    staling_types: &'a [String],
+pub(crate) struct Ctx<'a> {
+    pub(crate) conn: &'a Connection,
+    pub(crate) work_order_id: &'a str,
+    pub(crate) project_id: &'a Sql,
+    pub(crate) staling_types: &'a [String],
 }
 
 /// `run_gate_check(run_checks=False, read_planning_dir=False)`: `(passed, reason)`, with
@@ -698,7 +701,7 @@ fn run_gate_check(
 }
 
 /// The `design_brief_locked` gate, with `brief_currency.currency_failure`.
-fn design_brief_locked(ctx: &Ctx<'_>) -> Result<(bool, String)> {
+pub(crate) fn design_brief_locked(ctx: &Ctx<'_>) -> Result<(bool, String)> {
     let conn = ctx.conn;
     let project = ctx.project_id;
     let primary = conn
