@@ -1,6 +1,6 @@
 {
   "reference": "python",
-  "inputs_digest": "be2e96b8810269fa",
+  "inputs_digest": "5824bfa31dd4c797",
   "output": [
     {
       "name": "token: a stored token",
@@ -81,7 +81,7 @@
     },
     {
       "name": "token: no file",
-      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"mVBdXRml_zyV9FwsKUa17_rXNRmAX11IKwWeEN_Sdhs\"\n}\n",
+      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"<minted token>\"\n}\n",
       "code": 0,
       "created": [
         "h/state/mcp-token.json"
@@ -90,7 +90,7 @@
     },
     {
       "name": "token: empty token",
-      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"gOMZF2h1DSsm7soL9jaP8RDiV2B0Ief7wEa3QWOIj0Q\"\n}\n",
+      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"<minted token>\"\n}\n",
       "code": 0,
       "created": [],
       "changed": [
@@ -99,7 +99,7 @@
     },
     {
       "name": "token: not text",
-      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"WXEsi_Q-OqihvXtaArrMN49w2Kk8QlrvFbCiAfinRFE\"\n}\n",
+      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"<minted token>\"\n}\n",
       "code": 0,
       "created": [],
       "changed": [
@@ -108,7 +108,7 @@
     },
     {
       "name": "token: invalid JSON",
-      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"0skBprj86GWjz13yG65mv2m6cPoaZm1Huxhf2euAtUg\"\n}\n",
+      "stdout": "{\n  \"created\": true,\n  \"ok\": true,\n  \"token\": \"<minted token>\"\n}\n",
       "code": 0,
       "created": [],
       "changed": [

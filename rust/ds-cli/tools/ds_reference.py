@@ -9,6 +9,21 @@ Python `ds` (DS_FORCE_PYTHON=1, a clean environment, `--home`) and print what it
 stdout has Windows line endings folded to "\\n" so a fixture recorded on Windows is the one a
 Linux run compares against (the byte-for-byte line ending check is the router test's).
 
+Three things Python prints differ run to run or host to host and cannot be a byte-for-byte
+fixture, so a scenario names them in `volatile` and `normalize` replaces just those values
+(after checking each is what it claims to be; anything else is left as printed, so a real
+difference still fails the comparison). The Rust test applies the same rules to its own output:
+
+  minted_token  a freshly minted `mcp token` (random): the printed token must be the 43
+                url-safe characters `secrets.token_urlsafe(32)` gives AND be the one now stored
+                in `h/state/mcp-token.json`; it becomes "<minted token>".
+  interpreter   the path of the Python that ran (`sys.executable`, in the grader stub's
+                command): becomes "<python>".
+  host_backend  the default isolation backend (`wsl` on Windows, `docker` elsewhere) in the
+                three `verified-run capabilities` fields that carry it: the backend must be the
+                host's, the two defaults must agree and `provider_capabilities.claude` must be
+                the matrix of that backend; the three become "<host backend>".
+
 It never opens the DuckDB analytics store and never touches the caller's home: every scenario
 runs under a temporary directory with HOME and USERPROFILE pointed into it.
 """
@@ -17,6 +32,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -72,6 +88,58 @@ def tree(root: Path) -> dict[str, bytes | None]:
     return out
 
 
+TOKEN_FILE = "h/state/mcp-token.json"
+HOST_BACKEND = "<host backend>"
+
+
+def normalize(scenario: dict, stdout: str, root: Path) -> str:
+    for kind in scenario.get("volatile", []):
+        if kind == "minted_token":
+            stdout = _minted_token(stdout, root)
+        elif kind == "interpreter":
+            for spelling in {sys.executable, json.dumps(sys.executable)[1:-1]}:
+                stdout = stdout.replace(spelling, "<python>")
+        elif kind == "host_backend":
+            stdout = _host_backend(stdout)
+        else:
+            raise ValueError(f"unknown volatile kind {kind!r}")
+    return stdout
+
+
+def _minted_token(stdout: str, root: Path) -> str:
+    try:
+        doc = json.loads(stdout)
+        stored = json.loads((root / TOKEN_FILE).read_text(encoding="utf-8")).get("token")
+    except (ValueError, OSError):
+        return stdout
+    token = doc.get("token") if isinstance(doc, dict) else None
+    if (
+        doc.get("created") is True
+        and isinstance(token, str)
+        and re.fullmatch(r"[A-Za-z0-9_-]{43}", token)
+        and token == stored
+    ):
+        doc["token"] = "<minted token>"
+        return json.dumps(doc, indent=2, sort_keys=True) + "\n"
+    return stdout
+
+
+def _host_backend(stdout: str) -> str:
+    doc = json.loads(stdout)
+    data = doc["data"]
+    backend = "wsl" if os.name == "nt" else "docker"
+    caps = data["provider_capabilities"]
+    if not (
+        data["default_provider_isolation"] == backend
+        and data["default_check_isolation"] == backend
+        and caps["claude"] == caps[f"claude_{backend}"]
+    ):
+        return stdout
+    data["default_provider_isolation"] = data["default_check_isolation"] = HOST_BACKEND
+    caps["claude"] = HOST_BACKEND
+    return json.dumps(doc, indent=2, sort_keys=True) + "\n"
+
+
 def run(scenario: dict) -> dict:
     with tempfile.TemporaryDirectory(prefix="ds-ref-") as tmp:
         root = Path(tmp)
@@ -93,9 +161,10 @@ def run(scenario: dict) -> dict:
             check=False,
         )
         after = tree(root)
+        stdout = done.stdout.decode("utf-8").replace("\r\n", "\n")
         return {
             "name": scenario["name"],
-            "stdout": done.stdout.decode("utf-8").replace("\r\n", "\n"),
+            "stdout": normalize(scenario, stdout, root),
             "code": done.returncode,
             "created": sorted(set(after) - set(before)),
             "changed": sorted(k for k in before if k in after and before[k] != after[k]),

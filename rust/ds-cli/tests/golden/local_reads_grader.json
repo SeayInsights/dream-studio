@@ -1,6 +1,6 @@
 {
   "reference": "python",
-  "inputs_digest": "47a4f551a4c400a3",
+  "inputs_digest": "cdda5a14a862d7dd",
   "output": [
     {
       "name": "the built-in default",
@@ -123,7 +123,7 @@
     },
     {
       "name": "the stub",
-      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"C:\\\\Users\\\\danni\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\python.exe\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"correctness\": {\n      \"command\": \"C:\\\\Users\\\\danni\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\python.exe\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"falsification\": {\n      \"command\": \"C:\\\\Users\\\\danni\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\python.exe\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"migration\": {\n      \"command\": \"C:\\\\Users\\\\danni\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\python.exe\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"quality\": {\n      \"command\": \"C:\\\\Users\\\\danni\\\\AppData\\\\Local\\\\Programs\\\\Python\\\\Python312\\\\python.exe\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    }\n  },\n  \"ok\": true\n}\n",
+      "stdout": "{\n  \"change_with\": [\n    \"--grader-profile (this command only)\",\n    \"DS_GRADER_PROFILE_<ROLE> (one role)\",\n    \"DS_GRADER_ARGV (all roles)\",\n    \"the config file named by DS_GRADER_PROFILE_CONFIG\"\n  ],\n  \"grader_selection\": {\n    \"completion\": {\n      \"command\": \"<python>\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"correctness\": {\n      \"command\": \"<python>\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"falsification\": {\n      \"command\": \"<python>\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"migration\": {\n      \"command\": \"<python>\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    },\n    \"quality\": {\n      \"command\": \"<python>\",\n      \"model_id\": null,\n      \"provider_id\": \"stub\"\n    }\n  },\n  \"ok\": true\n}\n",
       "code": 0,
       "created": [],
       "changed": []
