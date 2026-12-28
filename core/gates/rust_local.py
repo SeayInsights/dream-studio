@@ -101,6 +101,14 @@ def changed_files() -> list[str]:
     return sorted(names)
 
 
+def find_cargo() -> str | None:
+    found = shutil.which("cargo")
+    if found:
+        return found
+    candidate = Path.home() / ".cargo" / "bin" / ("cargo.exe" if os.name == "nt" else "cargo")
+    return str(candidate) if candidate.is_file() else None
+
+
 def clean_env(env: dict[str, str]) -> dict[str, str]:
     """``env`` without any ``GIT_*`` variable.
 
@@ -130,8 +138,8 @@ def main() -> int:
     if not hit:
         print("rust-local: no file the Rust workflow watches changed; nothing to run.")
         return 0
-    cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
-    if not Path(cargo).exists() and shutil.which("cargo") is None:
+    cargo = find_cargo()
+    if cargo is None:
         print(
             "rust-local: cargo is not installed, so the Rust checks cannot run here. "
             "Install rustup (https://rustup.rs) or push from a machine that has it.",
