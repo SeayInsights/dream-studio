@@ -152,3 +152,71 @@ def test_the_router_imports_nothing_from_dream_studio():
     for line in source.splitlines():
         if line.startswith(("import ", "from ")) and "__future__" not in line:
             assert not line.startswith(("from core", "from interfaces", "import core")), line
+
+
+# --- the read-only queries (QUERY_SHAPES): exact spellings only -----------------------------
+
+WO = "00000001-0000-4000-8000-000000000001"
+
+
+@pytest.mark.parametrize(
+    "line, home, words",
+    [
+        (["work-order", "list"], None, ("work-order", "list")),
+        (
+            ["--home", "H", "work-order", "list", "--status", "created"],
+            "H",
+            ("work-order", "list"),
+        ),
+        (
+            ["--home=H", "work-order", "list", "--project=P", "--status", "created"],
+            "H",
+            ("work-order", "list"),
+        ),
+        (["work-order", "tasks", WO], None, ("work-order", "tasks")),
+        (["work-order", "tasks", "-v", WO], None, ("work-order", "tasks")),
+        (["work-order", "tasks", WO, "--verbose"], None, ("work-order", "tasks")),
+        (["work-order", "show", WO], None, ("work-order", "show")),
+        (["task", "list", WO, "-v"], None, ("task", "list")),
+    ],
+)
+def test_a_query_line_in_an_exact_spelling_is_routed(stub, line, home, words):
+    assert ds_route._query_words(line) == (home, words)
+    assert ds_route.route(line) == 0
+    assert calls(stub) == [" ".join(["ds", *line])]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        ["work-order", "list", "--proj", "P"],  # an abbreviation argparse would accept
+        ["work-order", "list", "--status", "a", "--status", "b"],  # repeated
+        ["work-order", "list", "--status"],  # a dangling option
+        ["work-order", "list", "--status", "-x"],  # a value that begins with a dash
+        ["work-order", "list", WO],  # an operand where there is none
+        ["work-order", "tasks"],  # a missing operand
+        ["work-order", "tasks", WO, WO],  # one too many
+        ["work-order", "tasks", WO, "-vv"],  # a bundled short flag
+        ["work-order", "tasks", WO, "--verbose=1"],  # a switch given a value
+        ["work-order", "tasks", "--", WO],  # the double dash
+        ["work-order", "show", "--graph"],  # an option of the Python command Rust does not carry
+        ["work-order", "show", WO, "--project", "P"],
+        ["work-order", "list", "--home", "H"],  # Python exits 2: --home belongs before the command
+        ["--home", "A", "--home", "B", "work-order", "list"],
+        ["--home", "work-order", "list"],  # --home swallowing a command word
+        ["--debug", "work-order", "list"],
+        ["work-order"],
+        ["work-order", "board-state", WO, "--project", "P"],  # a Python command not on the list
+    ],
+)
+def test_a_query_line_in_any_other_spelling_stays_with_python(stub, line):
+    assert ds_route._query_words(line) is None
+    assert ds_route.route(line) is None
+    assert calls(stub) == []
+
+
+def test_every_query_shape_is_routed_and_nothing_else_carries_operands():
+    assert set(ds_route.QUERY_SHAPES) <= ds_route.ROUTED
+    assert ("spool", "ingest") in ds_route.ROUTED
+    # The older, operand-free check still holds for the spool command.
+    assert ds_route._query_words(["spool", "ingest"]) is None
