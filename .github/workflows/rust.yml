@@ -31,6 +31,14 @@ on:
       - "core/work_orders/models.py"
       - "core/work_orders/verify_executor.py"
       - "core/work_orders/close_gates.py"
+      - "core/work_orders/mutations.py"
+      - "core/work_orders/start_*.py"
+      - "core/work_orders/delivery_boundary.py"
+      - "core/work_orders/range_attribution.py"
+      - "core/work_orders/project_roots.py"
+      - "interfaces/cli/commands/work_order_lifecycle.py"
+      - "interfaces/cli/commands/work_order_tasks.py"
+      - "canonical/events/envelope.py"
       - "core/verified_runs/pyfunctions.py"
       - "core/verified_runs/native.py"
       - "core/verified_runs/duplicates.py"
@@ -100,13 +108,13 @@ jobs:
         env:
           DS_PYTHON: python
 
-      # The ds-events, ds-spool and ds-authority parity tests compare against golden fixtures
+      # The ds-events, ds-spool, ds-authority and ds-doors parity tests compare against golden fixtures
       # recorded from the Python reference. Replay (the step above) proves the port still matches
       # the fixtures; this proves the fixtures still match the live reference.
       - name: Golden fixtures match the Python reference
         shell: bash
         run: |
-          DS_GOLDEN=check cargo test -p ds-events -p ds-spool -p ds-authority --tests -- --test-threads=4
+          DS_GOLDEN=check cargo test -p ds-events -p ds-spool -p ds-authority -p ds-doors --tests -- --test-threads=4
         env:
           DS_PYTHON: python
 
