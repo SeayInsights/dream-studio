@@ -71,8 +71,7 @@ def test_cargo_is_started_with_the_scrubbed_environment(monkeypatch):
     monkeypatch.setenv("GIT_DIR", "/somewhere/.git")
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setattr(rust_local, "changed_files", lambda: ["rust/ds-doors/src/close.rs"])
-    monkeypatch.setattr(rust_local.shutil, "which", lambda _n: "cargo")
-    monkeypatch.setattr(rust_local.Path, "exists", lambda _self: True)
+    monkeypatch.setattr(rust_local, "find_cargo", lambda: "cargo")
 
     def run(cmd, **kwargs):
         seen.append(kwargs["env"])
@@ -81,3 +80,10 @@ def test_cargo_is_started_with_the_scrubbed_environment(monkeypatch):
     monkeypatch.setattr(rust_local.subprocess, "run", run)
     assert rust_local.main() == 0
     assert len(seen) == 3 and all("GIT_DIR" not in env for env in seen)
+
+
+def test_a_machine_without_cargo_fails_the_gate_rather_than_passing_it(monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(rust_local, "changed_files", lambda: ["rust/ds-doors/src/close.rs"])
+    monkeypatch.setattr(rust_local, "find_cargo", lambda: None)
+    assert rust_local.main() == 1
