@@ -1,0 +1,105 @@
+{
+  "command": "capabilities",
+  "data": {
+    "check_isolation_backends": [
+      "docker",
+      "wsl"
+    ],
+    "commands": [
+      "capabilities",
+      "start",
+      "list",
+      "show",
+      "approve",
+      "promote",
+      "marker",
+      "serve"
+    ],
+    "coverage_gaps": [
+      "Codex adapter unavailable; no Codex action is observed or controlled by this interface",
+      "Claude process network and provider-side settings or hooks are not completely controlled",
+      "A same-user local process can read owner authority; protected feature admission remains closed"
+    ],
+    "default_check_isolation": "wsl",
+    "default_provider_isolation": "wsl",
+    "evidence": "hash-chained record; tamper-evident, not immutable; anchor the head hash elsewhere",
+    "interface": "ds verified-run",
+    "interface_version": 2,
+    "languages_analysed": [
+      "python"
+    ],
+    "limits": [
+      "Only tool calls the harness mediated are recorded; an action taken outside that path is unverified, not absent.",
+      "The changed-file list is a comparison of the base and the final tree, not a capture of every tool action.",
+      "A passing check shows the tests as written passed; it does not show the code is correct.",
+      "Check isolation is reported per check; only isolated results count as Studio-managed verification. An isolated check runs in a disposable container (no network, read-only root, no host mounts), but the code is still the provider's, so read it before trusting a pass.",
+      "A record that is not anchored to a head hash held elsewhere cannot show it was not rewritten as a whole or cut short at the end."
+    ],
+    "not_yet_implemented": [
+      "duplicate-override approval (Python API only)"
+    ],
+    "provider_capabilities": {
+      "claude": {
+        "approval": "controlled",
+        "file_write_in_workspace": "observed_and_controlled",
+        "file_write_outside_workspace": "blocked_by_wsl_bwrap_for_managed_default",
+        "network_call_by_provider_process": "wsl_network_egress_not_yet_restricted",
+        "settings_or_hooks_change_by_provider": "wsl_sandbox_private_only",
+        "shell_command": "denied_by_tool_set",
+        "token_usage": "reported_by_provider"
+      },
+      "claude_docker": {
+        "approval": "controlled",
+        "file_write_in_workspace": "observed_and_controlled",
+        "file_write_outside_workspace": "blocked_by_container_for_managed_default",
+        "network_call_by_provider_process": "docker_bridge_egress_not_yet_restricted",
+        "settings_or_hooks_change_by_provider": "container_private_only",
+        "shell_command": "denied_by_tool_set",
+        "token_usage": "reported_by_provider"
+      },
+      "claude_wsl": {
+        "approval": "controlled",
+        "file_write_in_workspace": "observed_and_controlled",
+        "file_write_outside_workspace": "blocked_by_wsl_bwrap_for_managed_default",
+        "network_call_by_provider_process": "wsl_network_egress_not_yet_restricted",
+        "settings_or_hooks_change_by_provider": "wsl_sandbox_private_only",
+        "shell_command": "denied_by_tool_set",
+        "token_usage": "reported_by_provider"
+      },
+      "codex": {
+        "approval": "unavailable",
+        "file_write_in_workspace": "unavailable",
+        "file_write_outside_workspace": "unavailable",
+        "network_call_by_provider_process": "unavailable",
+        "settings_or_hooks_change_by_provider": "unavailable",
+        "shell_command": "unavailable",
+        "token_usage": "unavailable"
+      }
+    },
+    "provider_isolation_backends": [
+      "docker",
+      "wsl"
+    ],
+    "providers": {
+      "claude": "Claude Code, headless, every tool call mediated by Dream Studio (verified by a real run)"
+    },
+    "providers_not_implemented": {
+      "codex": "no adapter yet: see docs/verified-runs/provider-capability-map.md for what was observed"
+    },
+    "standalone": {
+      "does_not_require": [
+        "Dream Command",
+        "the agent and skill catalog",
+        "any Claude hook",
+        "a Dream Studio authority database"
+      ],
+      "requires": [
+        "git",
+        "a provider adapter"
+      ]
+    }
+  },
+  "error": null,
+  "interface_version": 2,
+  "ok": true
+}
