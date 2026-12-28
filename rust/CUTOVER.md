@@ -180,7 +180,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `files list/add/write/read` (4) | |
 | `escalation list/status/resolve` (3) | |
 | `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported. Nine of the reads route (`ds-queries`: `project list/status/next`, `milestone list`, `client list/show`, `profile list/show`, `design-brief show`); every other read and every write does not |
-| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below). The status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review); nothing routes to it, because a close writes ids and timestamps that differ run to run |
+| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"). The status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review); nothing routes to it, because a close writes ids and timestamps that differ run to run |
 | `pulse` (1), `grader profiles` (1), `prove` (1), `ci watch` (1), `analyze intake` (1) | |
 | `eval` (9), `config` (2), `diagnostics` (2), `self-install` (1) | |
 | `mcp` (6), `verified-run` (8) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`) |
@@ -188,7 +188,7 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 22 routable commands of 150 (`spool ingest`, the thirteen queries above and the eight work-order commands below). Of the 35 groups, `spool` has a routable command (and four
+Counts: 25 routable commands of 150 (`spool ingest`, the thirteen queries above and the eleven work-order commands below). Of the 35 groups, `spool` has a routable command (and four
 unported ones), `work-order`, `task`, `project`, `milestone`, `client`, `profile` and `design-brief` have the reads above (and the rest not routed), `migrate`, `projection` and `analyze` have a differing or library-only Rust
 counterpart for part of the group, and the other 24 have nothing.
 
@@ -240,7 +240,29 @@ the integer spellings, the migration-effect rule, the opt-in, an empty or `~` ho
 write path using the tolerant gate or none): 21 run, 20 killed, 1 equivalent (non-ASCII digits are also
 rejected by the `i64` parse behind them).
 
-Routed commands in total: 13 of 150 (`spool ingest`, the four `ds-queries` reads and these 8).
+Routed commands in total: 13 of 150 (`spool ingest`, the four `ds-queries` reads and these 8); 16 with the next section.
+
+## Routed: delete, affirm-impact and artifact
+
+`ds work-order delete ID --reason R`, `affirm-impact ID [--auth] [--contract] [--migration] [--changelog] [--note N]`
+and `artifact ID KIND [--instance KEY]`, under the same argument contract, home rules and decline rules as the
+section above (`tests/install_checks/test_ds_rust_wo_routing.py`, 105 cases in all).
+
+- `delete` (`ds-doors/src/delete.rs`, parity `operator_parity.rs`): the tasks and the work order get status
+  `deleted` and the operator's words an `operator_decision` artifact in one transaction; the events follow
+  (`task.deleted` for each task not already deleted, then `work_order.deleted`). A failed spool write is the
+  document's `event_write_error` (`ok` false, rows kept); a failed artifact write its `artifact_error`. Same
+  migration gate as the status commands.
+- `affirm-impact` (`ds-doors/src/impact.rs`): Python opens the authority with `connect_existing` (no migration, no
+  WAL or foreign-key pragma, a two-second wait), so only the schema check applies, not the migration level. A work
+  order that does not exist is not checked for, as in Python. The document echoes the raw note; the artifact holds it
+  stripped.
+- `artifact`: prints the stored text (a provenance envelope is unwrapped) and a newline, through the platform's
+  newline translation. The two answers Python gives on standard error (an unknown kind, no such artifact) are not
+  carried: they exit 78 and Python prints them. Content that is not UTF-8 text declines.
+
+Hand mutants of the two doors and of the three routes: 29 run, 28 killed, 1 equivalent (the kind check in `artifact`:
+an unknown kind is never stored, so the lookup declines anyway).
 
 ## What blocks deleting a Python module
 

@@ -189,7 +189,9 @@ def snapshot():
 
     conn = sqlite3.connect(DB)
     try:
-        tables = {t: _dump(conn, t, o) for t, o in TABLES.items()}
+        # A table a scenario dropped is simply absent from the snapshot.
+        present = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tables = {t: _dump(conn, t, o) for t, o in TABLES.items() if t in present}
     finally:
         conn.close()
     return {"tables": tables, "spool": _spool()}
@@ -386,6 +388,16 @@ def _run_door(step):
                 else:
                     kwargs["reason"] = step.get("reason", "")
                     code = getattr(lifecycle, f"_work_order_{name}")(**kwargs)
+            elif name == "affirm-impact":
+                from interfaces.cli.commands.work_order_query import _work_order_affirm_impact
+
+                code = _work_order_affirm_impact(
+                    work_order_id=step["wo"],
+                    touched=step.get("touched", []),
+                    note=step.get("note", ""),
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                )
             elif name in ("review", "pushed", "ci-failed"):
                 # The dispatch of `ds work-order review|pushed|ci-failed`, inline in Python.
                 from core.work_orders.mutations import advance_work_order
