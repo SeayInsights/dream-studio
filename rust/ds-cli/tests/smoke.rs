@@ -272,3 +272,64 @@ fn the_command_line_builds_a_context_packet() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("m.py defines no function zzz"));
 }
+
+#[test]
+fn the_command_line_runs_the_egress_proxy_until_its_input_closes() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::process::Stdio;
+
+    let origin = TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin_port = origin.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        if let Ok((mut c, _)) = origin.accept() {
+            let mut buf = [0u8; 1024];
+            let _ = c.read(&mut buf);
+            let _ =
+                c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let trace = dir.path().join("trace.jsonl");
+    let mut child = Command::new(binary())
+        .args(["egress", "--allow", "127.0.0.1", "--allow-private"])
+        .args(["--port", &origin_port.to_string(), "--trace", path(&trace)])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut first = String::new();
+    BufReader::new(child.stdout.as_mut().unwrap())
+        .read_line(&mut first)
+        .unwrap();
+    let started: Value = serde_json::from_str(&first).unwrap();
+    let port = started["port"].as_u64().unwrap();
+
+    let mut s = TcpStream::connect(("127.0.0.1", port as u16)).unwrap();
+    write!(s, "GET http://127.0.0.1:{origin_port}/hi HTTP/1.1\r\n\r\n").unwrap();
+    let mut reply = String::new();
+    s.read_to_string(&mut reply).unwrap();
+    assert!(
+        reply.starts_with("HTTP/1.1 200 OK") && reply.ends_with("ok"),
+        "{reply}"
+    );
+
+    // Closing standard input stops it, and it exits cleanly.
+    drop(child.stdin.take());
+    assert!(child.wait().unwrap().success());
+    let line: Value = serde_json::from_str(
+        std::fs::read_to_string(&trace)
+            .unwrap()
+            .lines()
+            .next()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        (line["path"].as_str(), line["status"].as_u64()),
+        (Some("/hi"), Some(200))
+    );
+
+    // No allow list is an error, not an open proxy.
+    assert!(!run(&["egress"]).status.success());
+}

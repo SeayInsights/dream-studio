@@ -7,6 +7,7 @@
 //! ds-rs projections list|run|rebuild --db FILE
 //! ds-rs ast functions FILE | ast diff BEFORE AFTER
 //! ds-rs repo-map ROOT [--cache FILE]
+//! ds-rs egress --allow HOST... [--port N]... [--trace FILE] [--allow-private]
 //! ds-rs context ROOT FILE SYMBOL [--cache FILE] [--max-source-lines N] ...
 //! ```
 //!
@@ -50,6 +51,22 @@ enum Command {
         /// Keep per-file results here and analyse only the files that changed since.
         #[arg(long)]
         cache: Option<PathBuf>,
+    },
+    /// A forward proxy that allows only the listed hosts and traces every attempt. Prints
+    /// `{"addr", "port"}` once it listens, runs until standard input closes.
+    Egress {
+        /// A host that may be reached: `example.com` or `*.example.com`.
+        #[arg(long, required = true)]
+        allow: Vec<String>,
+        /// A port that may be reached (default 80 and 443).
+        #[arg(long = "port")]
+        ports: Vec<u16>,
+        /// Append one JSON line per attempt here.
+        #[arg(long)]
+        trace: Option<PathBuf>,
+        /// Also reach loopback and private addresses.
+        #[arg(long)]
+        allow_private: bool,
     },
     /// What to read about one function: its source, what it calls, what calls it.
     Context {
@@ -443,6 +460,29 @@ fn ast(cmd: Ast) -> Out {
     }
 }
 
+fn egress(allow: Vec<String>, ports: Vec<u16>, trace: Option<PathBuf>, allow_private: bool) -> Out {
+    let mut config = ds_native::egress::Config {
+        allow,
+        allow_private,
+        trace,
+        ..Default::default()
+    };
+    if !ports.is_empty() {
+        config.ports = ports;
+    }
+    let proxy = ds_native::egress::Proxy::start(config).map_err(|e| e.to_string())?;
+    let addr = proxy.addr();
+    println!(
+        "{}",
+        json!({ "addr": addr.to_string(), "port": addr.port() })
+    );
+    std::io::Write::flush(&mut std::io::stdout()).map_err(|e| e.to_string())?;
+    // The owner stops the proxy by closing our standard input (or by dying, which closes it).
+    let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+    drop(proxy);
+    Ok(Value::Null)
+}
+
 fn main() -> ExitCode {
     let out = match Cli::parse().command {
         Command::Db(c) => db(c),
@@ -450,6 +490,12 @@ fn main() -> ExitCode {
         Command::Spool(c) => spool(c),
         Command::Projections(c) => projections(c),
         Command::Ast(c) => ast(c),
+        Command::Egress {
+            allow,
+            ports,
+            trace,
+            allow_private,
+        } => egress(allow, ports, trace, allow_private),
         Command::Context {
             root,
             file,
@@ -478,6 +524,8 @@ fn main() -> ExitCode {
             .map_err(|e| format!("{}: {e}", root.display())),
     };
     match out {
+        // A command that already printed its one document (the proxy does, when it starts).
+        Ok(Value::Null) => ExitCode::SUCCESS,
         Ok(value) => {
             println!("{value}");
             ExitCode::SUCCESS
