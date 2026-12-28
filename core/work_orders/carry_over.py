@@ -214,6 +214,7 @@ def carry_over(
     new_wo_id = created["work_order_id"]
 
     moved: list[dict[str, str]] = []
+    unrecorded_deletions: list[str] = []
     for task_id in task_ids:
         row = open_tasks[task_id]
         made = create_task(
@@ -242,14 +243,15 @@ def carry_over(
                 "title": row["title"],
             }
         )
-        _emit_task_deleted(
+        if not _emit_task_deleted(
             task_id=task_id,
             work_order_id=work_order_id,
             project_id=wo["project_id"],
             milestone_id=wo["milestone_id"],
             now=now,
             carried_to=new_wo_id,
-        )
+        ):
+            unrecorded_deletions.append(task_id)
 
     record = json.dumps(
         {
@@ -314,7 +316,7 @@ def carry_over(
             "recoverable_by_rerun": False,
         }
 
-    return {
+    result: dict[str, Any] = {
         "ok": True,
         "work_order_id": work_order_id,
         "carried_to": new_wo_id,
@@ -322,6 +324,19 @@ def carry_over(
         "remaining_tasks": total - len(task_ids),
         "next_command": f"ds work-order close {work_order_id}",
     }
+    if unrecorded_deletions:
+        # The carry itself is complete and recorded, and the close gate reads the artifact,
+        # so this stays ok:True. Reporting ok:False would invite a re-run, which re-creates
+        # the tasks on a second work order. But the move was NOT written to the event stream
+        # for these tasks, so a projection rebuild will show them open on the original.
+        result["warnings"] = [
+            f"task.deleted could not be recorded for {len(unrecorded_deletions)} moved task(s)"
+            f" ({', '.join(unrecorded_deletions)}); the carry record on the work order still"
+            " exempts them at close, but their rows on the original will look open until the"
+            " event is written. Do not re-run the carry: it would duplicate them."
+        ]
+        result["unrecorded_deletions"] = unrecorded_deletions
+    return result
 
 
 def _emit_task_deleted(
@@ -332,8 +347,8 @@ def _emit_task_deleted(
     milestone_id: str | None,
     now: str,
     carried_to: str,
-) -> None:
-    """Remove the task from THIS work order in the projection.
+) -> bool:
+    """Remove the task from THIS work order in the projection. True when the event was written.
 
     business_tasks is a projection, so a direct UPDATE would be erased on the next
     rebuild. The event carries the destination in its payload, which makes the move
@@ -367,7 +382,9 @@ def _emit_task_deleted(
         from core.projections.runner import sync_tick as _sync_tick
 
         _sync_tick()
+        return True
     except Exception:
         # The artifact is the gate's source of truth, so a failed emit degrades to a
-        # stale-looking task row rather than a wrong close decision.
-        pass
+        # stale-looking task row rather than a wrong close decision -- but the caller is
+        # told, because a move the event stream never saw cannot be rebuilt.
+        return False

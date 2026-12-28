@@ -1147,3 +1147,40 @@ def test_a_change_within_the_review_budget_is_handed_over_whole(tmp_path: Path) 
 
     small = "=== commit " + "a" * 40 + " ===\nHUNK\n"
     assert budget_falsification_diff(small, budget=250_000) == (small, False)
+
+
+def test_verify_hands_its_planning_root_to_the_deterministic_facts(tmp_path: Path) -> None:
+    """`artifact_provenance` falls back to <cwd>/.planning when it is not given the planning
+    root, so under --planning-root it reported "ABSENT" as ground truth."""
+    from core.work_orders.verify import verify_work_order
+
+    db_path = _make_db(tmp_path)
+    project_id, milestone_id, work_order_id = (str(uuid.uuid4()) for _ in range(3))
+    _seed(db_path, project_id=project_id, milestone_id=milestone_id, work_order_id=work_order_id)
+    _add_task(db_path, work_order_id=work_order_id, project_id=project_id, title="T1", desc="do it")
+    seen: dict = {}
+
+    def _facts(**kwargs):
+        seen.update(kwargs)
+        return {}
+
+    planning = tmp_path / "my-planning-root"
+    with (
+        _patch_db(db_path),
+        patch("core.gates.deterministic_evidence.deterministic_facts", side_effect=_facts),
+        patch(
+            "core.work_orders.verify_graders._run_graders_parallel",
+            return_value={
+                "completion": {"passed": True, "completion_score": 1.0, "gaps": []},
+                "correctness": {"correctness_passed": True, "correctness_score": 1.0},
+                "quality": {"quality_passed": True, "quality_score": 1.0},
+            },
+        ),
+    ):
+        verify_work_order(
+            work_order_id=work_order_id,
+            source_root=REPO_ROOT,
+            dream_studio_home=tmp_path,
+            planning_root=planning,
+        )
+    assert seen.get("planning_root") == planning, seen

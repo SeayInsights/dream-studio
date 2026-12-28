@@ -472,12 +472,13 @@ def _work_order_drain_gaps(
             conn.commit()
 
     print(json.dumps(result, indent=2))
-    if not result["categories_fanned_out"]:
+    verb = "Cancelled" if apply else "Would cancel"
+    attached_count = result.get("attached_cancelled" if apply else "attached_would_cancel", 0)
+    if not result["categories_fanned_out"] and not result.get("attached_categories_fanned_out"):
         print()
-        print("No gap category has more than one open spawn. Nothing to drain.")
+        print("No gap category has more than one open spawn or attachment. Nothing to drain.")
         return 0
 
-    verb = "Cancelled" if apply else "Would cancel"
     count = result.get("cancelled" if apply else "would_cancel", 0)
     print()
     print(
@@ -488,6 +489,18 @@ def _work_order_drain_gaps(
         print(f"    keep    {item['keep'][:8]}  {item['title']}")
         for wo_id in item["cancel"]:
             print(f"    cancel  {wo_id[:8]}")
+    # The attached form cancels TASKS on work orders, not work orders. It was computed and
+    # applied but never printed, so a run that drained only attachments said "Nothing to
+    # drain." after cancelling them.
+    print(
+        f"{verb} {attached_count} duplicate attached task(s) across"
+        f" {result.get('attached_categories_fanned_out', 0)} category(ies)."
+    )
+    for item in result.get("attached_plan", []):
+        print(f"  {item['category']}")
+        print(f"    keep    task {item['keep'][:8]}  {item['title']}")
+        for task_id in item["cancel"]:
+            print(f"    cancel  task {task_id[:8]}")
     if not apply:
         print()
         print("Preview only -- nothing changed. Re-run with --apply to collapse these.")
