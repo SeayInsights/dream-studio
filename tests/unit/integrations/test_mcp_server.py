@@ -750,6 +750,14 @@ def test_work_order_add_task_denies_an_identity_without_the_capability(bootstrap
 def test_work_order_add_task_succeeds_and_attributes_the_emitted_event(
     bootstrapped_home, monkeypatch
 ):
+    # A TEST-CHECK file is looked for in the work order's own project, so the project the
+    # fixture registered has to hold it -- it used to pass only because the process's
+    # working directory happened to be a checkout that held this very file.
+    checked = bootstrapped_home.parent / "project" / "tests" / "unit" / "integrations"
+    checked.mkdir(parents=True)
+    (checked / "test_mcp_server.py").write_text(
+        "def test_placeholder():\n    pass\n", encoding="utf-8"
+    )
     captured = []
     import spool.writer as _writer
 
