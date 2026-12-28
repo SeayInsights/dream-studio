@@ -153,8 +153,9 @@ block recorded before migration 158) through the Python CLI wrappers and the por
 and compares after every step the document, exit code, the rows of seven tables and the spool, against
 golden fixtures; 24 hand-made mutants of the doors and the command-line layer were run, 23 killed and
 one equivalent (the integer check's sign test sits behind the dash check). The layer in front
-(`ds-cli/src/wo_args.rs`, `compat_wo.rs`) accepts only spellings whose meaning is the same in
-argparse and declines everything else with exit 78 before the authority is opened.
+(`ds-cli/src/wo_args.rs` and `compat_wo.rs`, over the parser and the migration gate shared with the
+reads in `ds-queries`) accepts only spellings whose meaning is the same in argparse and declines
+everything else with exit 78 before the authority is opened.
 
 ### Close gates
 
