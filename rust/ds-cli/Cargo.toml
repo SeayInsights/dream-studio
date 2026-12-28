@@ -18,6 +18,7 @@ ds-doors = { path = "../ds-doors" }
 ds-events = { path = "../ds-events" }
 ds-native = { path = "../ds-native" }
 ds-projections = { path = "../ds-projections" }
+ds-queries = { path = "../ds-queries" }
 ds-spool = { path = "../ds-spool" }
 ds-store = { path = "../ds-store" }
 rusqlite = { version = "0.32", features = ["bundled"] }
