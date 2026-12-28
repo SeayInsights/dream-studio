@@ -115,7 +115,9 @@ def left_behind(home: Path) -> dict:
     return {"files": names, "events": events}
 
 
-#: The routed commands that work on a spool, and how each projection command is exercised below.
+#: The spool commands this file checks against an inbox. The read-only queries have their own file
+#: (`test_ds_rust_query_routing.py`: they need a seeded authority, not an inbox) and the projection
+#: commands their own section below.
 SPOOL_ROUTES = [("spool", "ingest")]
 
 

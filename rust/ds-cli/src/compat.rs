@@ -41,6 +41,11 @@ pub const ROUTES: &[&[&str]] = &[
     &["projection", "status", "<name>"],
 ];
 
+/// Every command answered here: [`ROUTES`] and the query commands of `ds-queries`.
+pub fn all_routes() -> Vec<&'static [&'static str]> {
+    ROUTES.iter().chain(ds_queries::ROUTES).copied().collect()
+}
+
 /// Does the invocation's words match a route (`<name>` matching any one word)?
 fn matches(route: &[&str], words: &[&str]) -> bool {
     route.len() == words.len()
@@ -269,6 +274,18 @@ fn projection_status(db: &Path, name: &str) -> Option<Outcome> {
 /// Answer one `ds` invocation (the arguments after the program name), or `None` when it is
 /// not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+    // The read-only query commands (`ds-queries`): their own argument contract and gates.
+    let queries_env = ds_queries::Env {
+        var: env.var,
+        cwd: env.cwd.clone(),
+    };
+    if let Some(out) = ds_queries::run(args, &queries_env) {
+        return Some(Outcome {
+            stdout: out.stdout,
+            stderr: String::new(),
+            code: out.code,
+        });
+    }
     let (home, words) = parse(args)?;
     if !ROUTES.iter().any(|route| matches(route, &words)) {
         return None;
