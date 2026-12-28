@@ -29,6 +29,8 @@ on:
       - "core/projects/attribution.py"
       - "core/work_orders/task_status.py"
       - "core/work_orders/models.py"
+      - "core/work_orders/verify_executor.py"
+      - "core/work_orders/close_gates.py"
       - "core/verified_runs/pyfunctions.py"
       - "core/verified_runs/native.py"
       - "tests/install_checks/test_native_ds_rs.py"

@@ -665,11 +665,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ds-checks"
+version = "0.1.0"
+dependencies = [
+ "ds-authority",
+ "ds-native",
+ "ds-store",
+ "regex",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ds-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
  "ds-authority",
+ "ds-checks",
  "ds-events",
  "ds-native",
  "ds-projections",

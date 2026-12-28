@@ -6,6 +6,7 @@
 //! ds-rs spool write|ingest --root DIR
 //! ds-rs projections list|run|rebuild --db FILE
 //! ds-rs work-order gates|tasks-done --db FILE ID | work-order artifact get|set|list --db FILE ...
+//! ds-rs work-order run-checks --db FILE ID [--project-root DIR] [--gate executable_ac|all_tests_pass]
 //! ds-rs ast functions FILE | ast diff BEFORE AFTER
 //! ds-rs repo-map ROOT [--cache FILE]
 //! ds-rs egress --allow HOST... [--port N]... [--trace FILE] [--allow-private]
@@ -221,6 +222,29 @@ enum WorkOrder {
         /// Exit with an error unless every gate passed.
         #[arg(long)]
         strict: bool,
+    },
+    /// EXECUTE the work order's TEST-CHECK and SQL-CHECK acceptance criteria, as `ds work-order
+    /// verify` does: TEST-CHECKs run as commands in the project root (a bare target under
+    /// `--python -m pytest`), SQL-CHECKs run on a read-only connection to this database. With
+    /// `--gate`, print that close gate's verdict instead of the raw results. Writes nothing and
+    /// emits no event; the exit code is 0 whatever the verdict (it is in the output).
+    RunChecks {
+        #[command(flatten)]
+        db: DbPath,
+        work_order_id: String,
+        /// Where TEST-CHECKs run (the work order's project root; Python resolves it from the
+        /// project record, here it is named). Default: the current directory.
+        #[arg(long)]
+        project_root: Option<PathBuf>,
+        /// The interpreter a bare pytest node id runs under.
+        #[arg(long, env = "DS_PYTHON", default_value = "python3")]
+        python: String,
+        /// Seconds a TEST-CHECK may run before its process tree is killed.
+        #[arg(long, default_value_t = 300)]
+        timeout: u64,
+        /// Print one gate's verdict instead of the results.
+        #[arg(long, value_parser = ["executable_ac", "all_tests_pass"])]
+        gate: Option<String>,
     },
     /// The tasks that are neither complete nor cancelled (the `tasks_done` gate). Read-only.
     TasksDone {
@@ -467,6 +491,23 @@ fn work_order(cmd: WorkOrder) -> Out {
             }
             Ok(preview)
         }
+        WorkOrder::RunChecks {
+            db,
+            work_order_id,
+            project_root,
+            python,
+            timeout,
+            gate,
+        } => run_checks(
+            &db.db,
+            &work_order_id,
+            project_root.as_deref(),
+            ds_checks::Options {
+                python,
+                timeout: std::time::Duration::from_secs(timeout),
+            },
+            gate.as_deref(),
+        ),
         WorkOrder::TasksDone { db, work_order_id } => {
             let failures =
                 ds_authority::close_gates::check_tasks_done(&read_only(&db.db)?, &work_order_id)
@@ -474,6 +515,49 @@ fn work_order(cmd: WorkOrder) -> Out {
             Ok(json!({ "work_order_id": work_order_id, "failures": failures }))
         }
         WorkOrder::Artifact(cmd) => artifact(cmd),
+    }
+}
+
+fn run_checks(
+    db: &Path,
+    work_order_id: &str,
+    project_root: Option<&Path>,
+    opts: ds_checks::Options,
+    gate: Option<&str>,
+) -> Out {
+    let conn = read_only(db)?;
+    let wo = work_order_id;
+    match gate {
+        Some("executable_ac") => {
+            let out = ds_checks::executable_ac(&conn, wo, db, project_root, &opts)
+                .map_err(|e| e.to_string())?;
+            Ok(json!({
+                "work_order_id": wo,
+                "gate": "executable_ac",
+                "passed": out.failures.is_empty(),
+                "failures": out.failures,
+                "test_checks_executed": out.test_checks_executed,
+            }))
+        }
+        Some(_) => {
+            let (passed, reason) = ds_checks::all_tests_pass(&conn, wo, db, project_root, &opts)
+                .map_err(|e| e.to_string())?;
+            Ok(json!({
+                "work_order_id": wo,
+                "gate": "all_tests_pass",
+                "passed": passed,
+                "reason": reason,
+            }))
+        }
+        None => {
+            let tasks =
+                ds_authority::close_gates::read_wo_tasks(&conn, wo).map_err(|e| e.to_string())?;
+            let results = ds_checks::run_executable_checks(&tasks, db, project_root, &opts);
+            Ok(json!({
+                "work_order_id": wo,
+                "checks": ds_checks::results_json(&results),
+            }))
+        }
     }
 }
 

@@ -1,0 +1,618 @@
+//! `core/work_orders/verify_executor.py`: execute the SQL-CHECK and TEST-CHECK lines of a work
+//! order's acceptance criteria and report each as the dict Python reports.
+//!
+//! A check is a `serde_json` object with Python's keys in Python's order (`kind`, `expr`,
+//! `passed`, `result`, `error`, then for a TEST-CHECK `executed`, `runner` and whatever the
+//! run adds, and last `ran_in`), so a whole result can be compared with Python's
+//! `json.dumps` of the same dict.
+//!
+//! # Differences from Python
+//!
+//! * `validation.result_recorded` telemetry is not emitted (Python writes one spool event per
+//!   check, best effort); this crate writes nothing.
+//! * A bare TEST-CHECK target runs `<python> -m pytest <target> -q --tb=short --no-header`
+//!   with `python` from [`Options`] where Python uses `sys.executable`. A project that declares
+//!   `.dream-studio/standards.yml` is refused for a bare target ("could not run", never run with
+//!   pytest): reading its YAML is not ported, and guessing is the bug that file exists to stop.
+//!   `cmd:` targets are unaffected.
+//! * The text of an operating-system error (command or directory not found, anything else the
+//!   spawn can raise) is built to read as Python's does on the same platform, and is checked as
+//!   text only; a failure Python words from its own runtime reads as Rust's `io::Error`.
+//! * A SQLite floating-point result that Python's `json.dumps` prints in exponent form
+//!   (`1e+100`) prints as `serde_json` does (`1e100`).
+//! * `str(project_root)` is `Path.display()`; Python's `Path` also normalises separators.
+//! * Standard input is closed for the child (Python inherits it).
+
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
+
+use ds_authority::close_gates::{check_lines, Task};
+use ds_authority::error::py_message;
+use ds_authority::pytext;
+use rusqlite::types::{Value as Sql, ValueRef};
+use rusqlite::{Connection, OpenFlags};
+use serde_json::{json, Map, Value};
+
+use crate::shlex;
+
+/// One check's result, as Python's dict.
+pub type Check = Map<String, Value>;
+
+/// `_TEST_CHECK_TIMEOUT`.
+pub const TEST_CHECK_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// What a TEST-CHECK run needs that Python takes from its own process.
+#[derive(Debug, Clone)]
+pub struct Options {
+    /// The interpreter a bare pytest node id runs under (`sys.executable` in Python).
+    pub python: String,
+    /// `_TEST_CHECK_TIMEOUT`.
+    pub timeout: Duration,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            python: std::env::var("DS_PYTHON").unwrap_or_else(|_| "python3".into()),
+            timeout: TEST_CHECK_TIMEOUT,
+        }
+    }
+}
+
+/// `{task title -> checks}` in first-insertion order, a repeated title replacing the earlier
+/// checks in the earlier slot, as assigning a dict key does.
+pub type Results = Vec<(Sql, Vec<Check>)>;
+
+/// `_PYTEST_EXIT_MEANING`.
+fn pytest_exit_meaning(code: i64) -> Option<&'static str> {
+    Some(match code {
+        1 => "tests ran and FAILED",
+        2 => "pytest was interrupted (Ctrl-C or internal error)",
+        3 => "internal pytest error",
+        4 => "pytest USAGE ERROR \u{2014} the node id is wrong or the file does not exist here",
+        5 => "NO TESTS COLLECTED \u{2014} nothing matched this node id in this checkout",
+        _ => return None,
+    })
+}
+
+fn is_unaddressed(code: i64) -> bool {
+    code == 4 || code == 5
+}
+
+/// `_test_check_failure_reason`.
+pub fn test_check_failure_reason(code: i64, is_pytest: bool) -> String {
+    if !is_pytest {
+        return format!("TEST-CHECK command exited with code {code}");
+    }
+    let Some(meaning) = pytest_exit_meaning(code) else {
+        return format!("TEST-CHECK exited with code {code}");
+    };
+    if is_unaddressed(code) {
+        return format!(
+            "TEST-CHECK could not run: {meaning} (exit {code}). This is NOT a test failure \u{2014} \
+             the check is misaddressed, or this checkout does not contain the delivered work. \
+             Verify from the branch/commit where the work landed, or repoint the acceptance \
+             criterion."
+        );
+    }
+    format!("TEST-CHECK failed: {meaning} (exit {code})")
+}
+
+/// What `cmd_argv` found in a TEST-CHECK expression.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CmdForm {
+    /// An ordinary pytest node id.
+    NotCmd,
+    /// `cmd: <command>`, split into an argv.
+    Argv(Vec<String>),
+    /// `cmd:` naming nothing runnable: `"unparseable"` (with Python's `ValueError` text) or
+    /// `"empty"`.
+    Problem(&'static str, String),
+}
+
+/// `cmd_argv(expr)`.
+pub fn cmd_argv(expr: &str) -> CmdForm {
+    let stripped = pytext::strip(expr);
+    let head: String = stripped.chars().take(4).collect();
+    if !head.eq_ignore_ascii_case("cmd:") {
+        return CmdForm::NotCmd;
+    }
+    let raw = pytext::strip(&stripped[4..]);
+    match shlex::split(raw) {
+        Err(detail) => CmdForm::Problem("unparseable", detail),
+        Ok(argv) if argv.is_empty() => CmdForm::Problem("empty", String::new()),
+        Ok(argv) => CmdForm::Argv(argv),
+    }
+}
+
+/// `_runner_identity()`.
+pub fn runner_identity() -> Value {
+    let var = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| "unknown".into())
+    };
+    json!({
+        "session": var("CLAUDE_SESSION_ID"),
+        "adapter": var("DS_ADAPTER_ID"),
+        "host": hostname(),
+        "pid": std::process::id().to_string(),
+    })
+}
+
+/// `socket.gethostname()`, from what the platform exposes without a new dependency.
+fn hostname() -> String {
+    let from_env = std::env::var("COMPUTERNAME").ok();
+    let from_proc = std::fs::read_to_string("/proc/sys/kernel/hostname").ok();
+    let from_cmd = || {
+        Command::new("hostname")
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+    };
+    from_env
+        .or(from_proc)
+        .or_else(from_cmd)
+        .map(|h| h.trim().to_string())
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "unknown".into())
+}
+
+/// `repr` of a `bytes` value, for a SQLite blob result.
+fn repr_bytes(b: &[u8]) -> String {
+    let quote = if b.contains(&b'\'') && !b.contains(&b'"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = String::from("b");
+    out.push(quote);
+    for &byte in b {
+        match byte {
+            b'\\' => out.push_str("\\\\"),
+            b'\t' => out.push_str("\\t"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            c if c as char == quote => {
+                out.push('\\');
+                out.push(c as char);
+            }
+            0x20..=0x7e => out.push(byte as char),
+            _ => out.push_str(&format!("\\x{byte:02x}")),
+        }
+    }
+    out.push(quote);
+    out
+}
+
+/// What the first `sqlite3_prepare_v2` of a SQL text makes of it.
+#[derive(Debug, PartialEq, Eq)]
+enum Shape {
+    /// Nothing to run (empty, or only whitespace and comments).
+    Empty,
+    /// One statement, or a first statement that does not prepare (rusqlite reports why).
+    One,
+    /// Something follows the first statement besides whitespace and comments.
+    Many,
+}
+
+/// CPython's `lstrip_sql`: is anything left once whitespace and comments are skipped?
+fn has_more_sql(tail: &[u8]) -> bool {
+    let mut i = 0;
+    while i < tail.len() {
+        match tail[i] {
+            b' ' | b'\t' | b'\n' | 0x0c | b'\r' => i += 1,
+            b'-' if tail.get(i + 1) == Some(&b'-') => {
+                while i < tail.len() && tail[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'/' if tail.get(i + 1) == Some(&b'*') => {
+                match tail[i + 2..].windows(2).position(|w| w == b"*/") {
+                    Some(end) => i += 2 + end + 2,
+                    None => return false,
+                }
+            }
+            _ => return true,
+        }
+    }
+    false
+}
+
+/// Prepare `sql` once through SQLite itself, as CPython's `sqlite3` module does, to learn what
+/// rusqlite hides: whether the text is empty and whether it holds more than one statement.
+fn shape(conn: &Connection, sql: &str) -> Result<Shape, String> {
+    let c_sql = std::ffi::CString::new(sql)
+        .map_err(|_| "the query contains a null character".to_string())?;
+    let mut stmt: *mut rusqlite::ffi::sqlite3_stmt = std::ptr::null_mut();
+    let mut tail: *const std::os::raw::c_char = std::ptr::null();
+    // SAFETY: `conn.handle()` is a live connection for the duration of the call; `c_sql` is a
+    // NUL-terminated string that outlives it; the statement is finalised before returning and
+    // `tail` points into `c_sql`, which is read before it is dropped.
+    unsafe {
+        let rc = rusqlite::ffi::sqlite3_prepare_v2(
+            conn.handle(),
+            c_sql.as_ptr(),
+            -1,
+            &mut stmt,
+            &mut tail,
+        );
+        if rc != rusqlite::ffi::SQLITE_OK {
+            return Ok(Shape::One);
+        }
+        let empty = stmt.is_null();
+        rusqlite::ffi::sqlite3_finalize(stmt);
+        if !tail.is_null() && has_more_sql(std::ffi::CStr::from_ptr(tail).to_bytes()) {
+            return Ok(Shape::Many);
+        }
+        Ok(if empty { Shape::Empty } else { Shape::One })
+    }
+}
+
+fn base_check(kind: &str, expr: &str) -> Check {
+    let mut check = Map::new();
+    check.insert("kind".into(), json!(kind));
+    check.insert("expr".into(), json!(expr));
+    check.insert("passed".into(), json!(false));
+    check.insert("result".into(), Value::Null);
+    check.insert("error".into(), Value::Null);
+    check
+}
+
+/// `_run_one_sql_check(expr, db_path)`: the query runs on a connection opened `mode=ro`.
+///
+/// Python applies no other rule to the text: a failing parse, a second statement, a bound
+/// parameter, a write (refused by the read-only connection) are all reported as the check's
+/// error, and a statement that returns no row fails the check.
+pub fn run_sql_check(expr: &str, db_path: &Path) -> Check {
+    let mut check = base_check("SQL-CHECK", expr);
+    let uri = format!("file:{}?mode=ro", db_path.display());
+    let outcome = (|| -> Result<Option<(Value, bool)>, String> {
+        let conn = Connection::open_with_flags(
+            &uri,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_URI,
+        )
+        // rusqlite appends the path it was given to an open failure; Python's text has none.
+        .map_err(|e| {
+            let message = py_message(&e);
+            message
+                .strip_suffix(&format!(": {uri}"))
+                .unwrap_or(&message)
+                .to_string()
+        })?;
+        match shape(&conn, expr)? {
+            Shape::Empty => return Ok(None),
+            Shape::Many => return Err("You can only execute one statement at a time.".into()),
+            Shape::One => {}
+        }
+        let mut stmt = conn.prepare(expr).map_err(|e| py_message(&e))?;
+        let wanted = stmt.parameter_count();
+        if wanted > 0 {
+            return Err(format!(
+                "Incorrect number of bindings supplied. The current statement uses {wanted}, and \
+                 there are 0 supplied."
+            ));
+        }
+        let mut rows = stmt.query([]).map_err(|e| py_message(&e))?;
+        let Some(row) = rows.next().map_err(|e| py_message(&e))? else {
+            return Ok(None);
+        };
+        let value = row.get_ref(0).map_err(|e| py_message(&e))?;
+        Ok(Some(match value {
+            ValueRef::Null => (Value::Null, false),
+            ValueRef::Integer(i) => (json!(i), i != 0),
+            ValueRef::Real(f) => (json!(f), f != 0.0),
+            ValueRef::Text(t) => {
+                let s = String::from_utf8_lossy(t).into_owned();
+                let truthy = !s.is_empty();
+                (Value::String(s), truthy)
+            }
+            ValueRef::Blob(b) => (Value::String(repr_bytes(b)), !b.is_empty()),
+        }))
+    })();
+    match outcome {
+        Ok(None) => {
+            check.insert(
+                "error".into(),
+                json!("SQL-CHECK returned no rows \u{2014} condition false"),
+            );
+        }
+        Ok(Some((value, passed))) => {
+            check.insert("result".into(), value);
+            check.insert("passed".into(), json!(passed));
+        }
+        Err(message) => {
+            check.insert("error".into(), json!(message));
+        }
+    }
+    check
+}
+
+/// How the platform words "the file/directory is not there" for a spawn, as Python's
+/// `OSError` text does. `windows` selects the spelling so both can be tested anywhere.
+pub fn spawn_error_text(windows: bool, argv0: &str, cwd: Option<&str>) -> SpawnError {
+    match (windows, cwd) {
+        // A missing working directory: `NotADirectoryError` on Windows (so the generic branch),
+        // `FileNotFoundError` naming the directory elsewhere.
+        (true, Some(_)) => SpawnError::Other(
+            "[WinError 267] The directory name is invalid".into(),
+            "NotADirectoryError",
+        ),
+        (false, Some(dir)) => SpawnError::NotFound(format!(
+            "[Errno 2] No such file or directory: {}",
+            pytext::repr_str(dir)
+        )),
+        (true, None) => {
+            SpawnError::NotFound("[WinError 2] The system cannot find the file specified".into())
+        }
+        (false, None) => SpawnError::NotFound(format!(
+            "[Errno 2] No such file or directory: {}",
+            pytext::repr_str(argv0)
+        )),
+    }
+}
+
+/// A spawn failure, classified as Python's `except` clauses classify it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum SpawnError {
+    /// `FileNotFoundError` with its `str`.
+    NotFound(String),
+    /// Any other exception: its `str` and its class name.
+    Other(String, &'static str),
+}
+
+/// `stdout` as Python's `text=True, encoding="utf-8", errors="replace"` yields it.
+fn decode(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+}
+
+/// The argv of a TEST-CHECK, or the result to return instead.
+fn test_check_argv(
+    stripped: &str,
+    project_root: Option<&Path>,
+    opts: &Options,
+    check: &mut Check,
+) -> Result<(Vec<String>, bool), ()> {
+    match cmd_argv(stripped) {
+        CmdForm::Problem("unparseable", detail) => {
+            let raw = pytext::strip(&stripped[4..]);
+            check.insert(
+                "error".into(),
+                json!(format!(
+                    "TEST-CHECK cmd: unparseable command {} \u{2014} {detail}",
+                    pytext::repr_str(raw)
+                )),
+            );
+            check.insert(
+                "not_executed_reason".into(),
+                json!("the command could not be parsed into argv"),
+            );
+            Err(())
+        }
+        CmdForm::Problem(_, _) => {
+            check.insert("error".into(), json!("TEST-CHECK cmd: empty command"));
+            check.insert("not_executed_reason".into(), json!("the command was empty"));
+            Err(())
+        }
+        CmdForm::Argv(argv) => Ok((argv, true)),
+        CmdForm::NotCmd => {
+            if let Some(root) = project_root {
+                if root.join(".dream-studio").join("standards.yml").is_file() {
+                    let reason = "this project declares .dream-studio/standards.yml, which names \
+                                  how its tests run and which the Rust executor does not read; a \
+                                  bare target would be run with pytest, which is what that file \
+                                  exists to prevent. Write the check as `TEST-CHECK: cmd: \
+                                  <command>`.";
+                    check.insert(
+                        "error".into(),
+                        json!(format!("TEST-CHECK could not run: {reason}")),
+                    );
+                    check.insert("not_executed_reason".into(), json!(reason));
+                    return Err(());
+                }
+            }
+            Ok((
+                vec![
+                    opts.python.clone(),
+                    "-m".into(),
+                    "pytest".into(),
+                    stripped.to_string(),
+                    "-q".into(),
+                    "--tb=short".into(),
+                    "--no-header".into(),
+                ],
+                false,
+            ))
+        }
+    }
+}
+
+/// `_run_one_test_check(expr, project_root)`.
+pub fn run_test_check(expr: &str, project_root: Option<&Path>, opts: &Options) -> Check {
+    let mut check = base_check("TEST-CHECK", expr);
+    check.insert("executed".into(), json!(false));
+    check.insert("runner".into(), runner_identity());
+
+    let cwd = project_root.map(|p| p.display().to_string());
+    let stripped = pytext::strip(expr);
+    let Ok((argv, is_cmd)) = test_check_argv(stripped, project_root, opts, &mut check) else {
+        return check;
+    };
+
+    let mut command = Command::new(&argv[0]);
+    command.args(&argv[1..]);
+    if let Some(dir) = &cwd {
+        command.current_dir(dir);
+    }
+    let limits = ds_native::contain::Limits {
+        timeout: opts.timeout,
+        memory_bytes: None,
+        max_output_bytes: 8 << 20,
+    };
+    match ds_native::contain::run(command, &limits) {
+        Ok(outcome) if outcome.timed_out => {
+            check.insert(
+                "error".into(),
+                json!(format!(
+                    "TEST-CHECK timed out after {}s",
+                    opts.timeout.as_secs()
+                )),
+            );
+            check.insert("executed".into(), json!(false));
+            check.insert(
+                "not_executed_reason".into(),
+                json!("timed out before producing a verdict"),
+            );
+        }
+        Ok(outcome) => {
+            let text = decode(&outcome.stdout) + &decode(&outcome.stderr);
+            let code = i64::from(
+                outcome
+                    .exit_code
+                    .or(outcome.signal.map(|s| -s))
+                    .unwrap_or(-1),
+            );
+            check.insert(
+                "result".into(),
+                json!(text.chars().take(2000).collect::<String>()),
+            );
+            check.insert("passed".into(), json!(code == 0));
+            check.insert("exit_code".into(), json!(code));
+            check.insert("executed".into(), json!(true));
+            if code != 0 {
+                check.insert(
+                    "error".into(),
+                    json!(test_check_failure_reason(code, !is_cmd)),
+                );
+                check.insert("unaddressed".into(), json!(is_unaddressed(code) && !is_cmd));
+            }
+        }
+        Err(err) => {
+            let missing_dir = cwd.as_deref().is_some_and(|d| !Path::new(d).is_dir());
+            let classified = if err.kind() == std::io::ErrorKind::NotFound || missing_dir {
+                spawn_error_text(
+                    cfg!(windows),
+                    &argv[0],
+                    if missing_dir { cwd.as_deref() } else { None },
+                )
+            } else {
+                SpawnError::Other(err.to_string(), "OSError")
+            };
+            check.insert("executed".into(), json!(false));
+            match classified {
+                SpawnError::NotFound(text) => {
+                    check.insert(
+                        "error".into(),
+                        json!(format!(
+                            "TEST-CHECK command not found (cwd={}) \u{2014} {text}",
+                            cwd.as_deref().unwrap_or(".")
+                        )),
+                    );
+                    check.insert(
+                        "not_executed_reason".into(),
+                        json!("the command does not exist here"),
+                    );
+                }
+                SpawnError::Other(text, class) => {
+                    check.insert("error".into(), json!(text));
+                    check.insert(
+                        "not_executed_reason".into(),
+                        json!(format!("{class} before the check produced a verdict")),
+                    );
+                }
+            }
+        }
+    }
+    check
+}
+
+/// `_execution_context(kind, project_root, db_path)`.
+fn execution_context(kind: &str, project_root: Option<&Path>, db_path: &Path) -> String {
+    match kind {
+        "TEST-CHECK" => match project_root {
+            None => "the current process directory (the Dream Studio repo) -- no project root \
+                     was resolved, so this did NOT run in the work order's own repo"
+                .to_string(),
+            Some(root) => root.display().to_string(),
+        },
+        "SQL-CHECK" => format!(
+            "the authority database at {} (not a repository root)",
+            db_path.display()
+        ),
+        _ => "unknown -- the check kind was not recognised, so nothing was executed".to_string(),
+    }
+}
+
+/// `run_executable_checks(tasks, db_path, project_root)`.
+pub fn run_executable_checks(
+    tasks: &[Task],
+    db_path: &Path,
+    project_root: Option<&Path>,
+    opts: &Options,
+) -> Results {
+    let mut results: Results = Vec::new();
+    for task in tasks {
+        let mut checks = Vec::new();
+        for (token, expr) in check_lines(&task.acceptance_criteria) {
+            let mut check = match token.as_str() {
+                "SQL-CHECK" => run_sql_check(&expr, db_path),
+                "TEST-CHECK" => run_test_check(&expr, project_root, opts),
+                _ => {
+                    let mut c = base_check(&token, &expr);
+                    c.insert(
+                        "error".into(),
+                        json!(format!(
+                            "Unknown check kind: {} \u{2014} fail-closed",
+                            pytext::repr_str(&token)
+                        )),
+                    );
+                    c
+                }
+            };
+            let kind = check
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or(&token)
+                .to_string();
+            check.insert(
+                "ran_in".into(),
+                json!(execution_context(&kind, project_root, db_path)),
+            );
+            checks.push(check);
+        }
+        if checks.is_empty() {
+            continue;
+        }
+        match results.iter_mut().find(|(t, _)| *t == task.title) {
+            Some(slot) => slot.1 = checks,
+            None => results.push((task.title.clone(), checks)),
+        }
+    }
+    results
+}
+
+/// The results as the JSON object Python builds: `{title: [check, ...]}`.
+pub fn results_json(results: &Results) -> Value {
+    let mut map = Map::new();
+    for (title, checks) in results {
+        let key = match title {
+            Sql::Text(t) => t.clone(),
+            Sql::Null => "null".to_string(),
+            Sql::Integer(i) => i.to_string(),
+            Sql::Real(f) => pytext::repr_float(*f),
+            Sql::Blob(_) => "<blob>".to_string(),
+        };
+        map.insert(
+            key,
+            Value::Array(checks.iter().cloned().map(Value::Object).collect()),
+        );
+    }
+    Value::Object(map)
+}
