@@ -28,6 +28,14 @@ fn the_normalizer_hides_only_what_it_names() {
     assert_ne!(normalize("resolved", home), normalize("unresolved", home));
     assert_eq!(normalize("2026-01-02 03:04:05", home), "<TS>");
     assert_eq!(normalize("a\r\nb", home), "a\nb");
+    // A uuid's first eight characters count only as a line's first column.
+    assert_eq!(
+        normalize(
+            "59fa8c46  blank\nx 59fa8c46  y\n59fa8c46 z\n59fa8c4  z",
+            home
+        ),
+        "<ID8>  blank\nx 59fa8c46  y\n59fa8c46 z\n59fa8c4  z"
+    );
     // Separators after the home are the platform's: a fixture recorded on Windows replays on Linux.
     assert_eq!(
         normalize("/tmp/h\\state\\x.db and /tmp/h/y", home),
@@ -359,4 +367,161 @@ fn restore_check_and_backup_plan() {
             json!({"kind": "ds", "args": ["restore-check", "--backup-path", "x"], "home": false, "declines": true}),
         ]),
     );
+}
+
+/// `declines` for a line whose Python answer writes state: the scenario puts these last.
+fn files(args: &[&str]) -> Value {
+    let mut line = vec!["files"];
+    line.extend_from_slice(args);
+    ds(&line)
+}
+
+fn files_declined(args: &[&str]) -> Value {
+    let mut line = vec!["files"];
+    line.extend_from_slice(args);
+    ds_declines(&line)
+}
+
+#[test]
+fn files_commands() {
+    let long_name = "n".repeat(45);
+    check(
+        "files",
+        &scenario(vec![
+            files(&["list"]),
+            files(&["write", "notes", "--content", "hello"]),
+            files(&["write", "notes", "--content", "hello again"]),
+            files(&[
+                "write",
+                "notes",
+                "--content",
+                "scoped",
+                "--project-id",
+                "p1",
+                "--category",
+                "handoff",
+                "--work-order",
+                "WO-1",
+            ]),
+            files(&[
+                "write",
+                "\u{fc}n\u{ef}/n\u{f6}te",
+                "--content",
+                "caf\u{e9} \u{2014} \u{1F600}\nline2",
+            ]),
+            files(&[
+                "write",
+                &long_name,
+                "--content",
+                "long",
+                "--category",
+                "release",
+            ]),
+            files(&[
+                "write",
+                "tagged.v1",
+                "--content",
+                "x",
+                "--content-type",
+                "text/x-foo",
+            ]),
+            files(&["write", "blank", "--content", "", "--allow-empty"]),
+            files(&["write", "blank2", "--content", ""]),
+            files(&["list"]),
+            files(&["list", "--category", "handoff"]),
+            files(&["list", "--project-id", "p1"]),
+            files(&["list", "--work-order", "WO-1"]),
+            files(&["list", "--category", "export"]),
+            files(&["list", "--category=handoff", "--project-id=p1"]),
+            files(&["read", "notes"]),
+            files(&["read", "notes", "--version", "1"]),
+            files(&["read", "notes", "--project-id", "p1"]),
+            files(&["read", "\u{fc}n\u{ef}/n\u{f6}te"]),
+            files(&["read", "blank"]),
+            files(&["read", "missing"]),
+            files(&["read", "notes", "--version", "9"]),
+            files(&["read", "notes", "--project-id", "nobody"]),
+            write("plain", "file body\nsecond line\n"),
+            write("docs/inner", "inner"),
+            write("docs/empty", ""),
+            write("data.bin", "no extension rules apply to this"),
+            files(&["add", "plain"]),
+            files(&[
+                "add",
+                "plain",
+                "--name",
+                "x/y",
+                "--category",
+                "release",
+                "--project-id",
+                "p1",
+            ]),
+            files(&[
+                "add",
+                "docs/inner",
+                "--work-order",
+                "WO-2",
+                "--content-type",
+                "text/plain",
+            ]),
+            files(&["add", "docs/empty"]),
+            files(&["add", "{HOME}/plain", "--name", "abs"]),
+            files(&["add", "missing"]),
+            files(&["add", "docs"]),
+            files(&["list", "--work-order", "WO-2"]),
+            files(&["read", "plain"]),
+            files(&["read", "x/y", "--project-id", "p1"]),
+            // Left to Python.
+            files_declined(&["write", "from-stdin"]),
+            files_declined(&["write", "a.md", "--content", "x"]),
+            files_declined(&["add", "data.bin", "--name", "has.dot"]),
+            files_declined(&["write", "n", "--content", "-x"]),
+            files_declined(&["write", "n", "--content", "a", "--content", "b"]),
+            files_declined(&["write", "n", "--contents", "a"]),
+            files_declined(&["write", "n", "--content", "a", "--category", "nope"]),
+            files_declined(&["list", "--categ", "handoff"]),
+            files_declined(&["list", "--category", "nope"]),
+            files_declined(&["list", "extra"]),
+            files_declined(&["read"]),
+            files_declined(&["read", "notes", "--version", "-1"]),
+            files_declined(&["read", "notes", "--version", "1_0"]),
+            files_declined(&["read", "notes", "--version", "x"]),
+            files_declined(&["add"]),
+            files_declined(&["add", "plain", "other"]),
+            files_declined(&["write", "--content", "x"]),
+        ]),
+    );
+}
+
+/// A files.db whose table predates the category list or the work-order column is rebuilt or
+/// altered by Python; the port must leave it untouched and decline.
+#[test]
+fn a_stale_files_db_is_left_to_python() {
+    let h = common::new_home();
+    let home = h.home.to_string_lossy().into_owned();
+    let db = h.home.join("state").join("files.db");
+    let var = |_: &str| None;
+    let stdin = Vec::new;
+    let ctx = ds_cmds::Ctx {
+        var: &var,
+        cwd: h.home.clone(),
+        now: &ds_cmds::live::now,
+        new_id: &ds_cmds::live::new_id,
+        stdin: &stdin,
+    };
+    let list = ["--home", &home, "files", "list"].map(String::from);
+    for old in [
+        // No work_order_id column.
+        "CREATE TABLE ds_files (file_id TEXT NOT NULL PRIMARY KEY, project_id TEXT, category TEXT NOT NULL CHECK (category IN ('handoff','evidence','release','rollback','export','planning')), name TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1, content_type TEXT NOT NULL, content BLOB NOT NULL, correlation_id TEXT, created_at TEXT NOT NULL, created_by TEXT, expires_at TEXT, checksum TEXT)",
+        // A category list that lacks one.
+        "CREATE TABLE ds_files (file_id TEXT NOT NULL PRIMARY KEY, project_id TEXT, work_order_id TEXT, category TEXT NOT NULL CHECK (category IN ('handoff','evidence','release')), name TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1, content_type TEXT NOT NULL, content BLOB NOT NULL, correlation_id TEXT, created_at TEXT NOT NULL, created_by TEXT, expires_at TEXT, checksum TEXT)",
+    ] {
+        let _ = std::fs::remove_file(&db);
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute(old, []).unwrap();
+        drop(conn);
+        let before = std::fs::read(&db).unwrap();
+        assert_eq!(ds_cmds::answer(&list, &ctx), None, "{old}");
+        assert_eq!(std::fs::read(&db).unwrap(), before, "the file is untouched");
+    }
 }

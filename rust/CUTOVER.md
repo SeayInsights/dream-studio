@@ -135,6 +135,7 @@ line is declined, the test asserts exit 78, no output and no write.
 | `ds escalation list [--all] [--json]`, `status WORK_ORDER_ID [--json]`, `resolve WORK_ORDER_ID [--type T] [--note N] [--json]` | the `escalation` artifacts of `business_work_order_artifacts`, through `ds-authority` `artifacts`. Text and JSON output as Python prints them, `resolve` writes the same rewritten document and exits 1 when nothing was found. Declines a stored field that is not text or null (Python would print it as it is) and a malformed document it cannot read as `json.loads` does (a lone surrogate) |
 | `ds status` | `installed_runtime_model` printed sorted. Answers only when `DREAM_STUDIO_SOURCE_ROOT` names the source root (otherwise it is the directory the Python packages were installed into, which only Python can see) and both it and the home exist (`Path.resolve()` of a missing path is not reproduced) |
 | `ds restore-check --backup-path P` | needs `--home` (Python raises without it); resolves both paths as `Path.resolve()` does for paths that need not exist |
+| `ds files list [--project-id P] [--category C] [--work-order W]`, `read NAME [--project-id P] [--version N]`, `write NAME --content TEXT [--allow-empty] [--category C] [--project-id P] [--content-type T] [--work-order W]`, `add PATH [--name N] [--category C] [--project-id P] [--content-type T] [--work-order W]` | the versioned docstore `<home>/state/files.db`, created on first use as Python's `ensure_files_schema` does (WAL, the same tables and indexes; a table that predates the category list or the `work_order_id` column is Python's to rebuild, so it is declined before it is touched). Table, JSON and KeyError-repr output as Python prints them; `write` reads the stored row back and compares checksum and bytes as Python does. Declines `write` without `--content` (it reads standard input in the platform's text encoding), a name with an extension and no `--content-type` (`mimetypes` reads the machine's registry or `mime.types`), and a stored value that is not UTF-8 on `read`. A files home needs no authority, so these answer in a home with no `studio.db` |
 | `ds backup [--backup-dir D]` | the plan only. `--execute` writes a manifest carrying `latest_migration_version()`, counted from the migrations shipped beside the Python code, so it is declined |
 
 Every one of these declines (78) in a home with no authority schema where Python's lost-authority
@@ -213,7 +214,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `version`, `doctor`, `repair`, `update`, `validate` (5) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
 | `migrate status`, `migrate activate` (2) | see `migrate init` above and "Stay on Python, and why" |
 | `restore` (1), `backup --execute` | see "Stay on Python, and why" |
-| `files list/add/write/read` (4), `usage record` (1), `gate record` (1) | |
+| `usage record` (1), `gate record` (1) | |
 | `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported |
 | `work-order` (35) | the status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review); nothing routes to it, because a close writes ids and timestamps that differ run to run |
 | `pulse` (1), `grader profiles` (1), `prove` (1), `ci watch` (1), `analyze intake` (1) | |
@@ -223,8 +224,8 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 14 routable commands of 150 (`spool ingest`, the four queries above; `config` 2, `diagnostics` 2, `escalation` 3, `status`,
-`restore-check`), and `backup` for its plan. `spool` has the exact-route command (and four unported ones), `work-order` and `task`
+Counts: 18 routable commands of 150 (`spool ingest`, the four queries above; `config` 2, `diagnostics` 2, `escalation` 3, `status`,
+`restore-check`, `files` 4), and `backup` for its plan. `spool` has the exact-route command (and four unported ones), `work-order` and `task`
 have the reads above (and the rest not routed), `migrate`, `projection` and `analyze` have a differing or library-only Rust
 counterpart for part of the group, `config`, `diagnostics`, `escalation` are routed whole, and the other groups have nothing.
 

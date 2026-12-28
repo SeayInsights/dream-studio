@@ -16,6 +16,7 @@ ds-projections = { path = "../ds-projections" }
 ds-spool = { path = "../ds-spool" }
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
