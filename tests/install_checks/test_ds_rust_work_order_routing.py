@@ -1280,7 +1280,8 @@ def test_the_router_reads_the_two_words_and_home_where_argparse_does():
     assert arg(["work-order", "start", "w1", "--in-sequence"]) == (None, ("work-order", "start"))
     assert arg(["--home", "H", "work-order", "create", "p1"]) == ("H", ("work-order", "create"))
     assert arg(["--home=H", "work-order", "add-task", "w1"]) == ("H", ("work-order", "add-task"))
-    assert arg(["work-order", "close", "w1"]) is None
+    assert arg(["work-order", "close", "w1"]) == (None, ("work-order", "close"))
+    assert arg(["work-order", "list"]) is None  # a query: another route's
     assert arg(["work-order"]) is None
     assert arg(["--debug", "work-order", "start", "w1"]) is None
     assert arg(["spool", "ingest"]) is None
