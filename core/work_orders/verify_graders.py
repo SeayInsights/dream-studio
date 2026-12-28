@@ -323,6 +323,38 @@ def collect_grader_with_retry(
     return result
 
 
+def _probe_unreachable_providers(
+    profiles: dict[str, dict[str, Any] | None],
+) -> dict[str, dict[str, Any]]:
+    """Role -> probe outcome for every role whose provider failed the liveness probe.
+
+    Each distinct provider is asked once, concurrently, however many roles share it.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from core.adapters.grader_runner import probe_enabled, probe_grader
+
+    if not probe_enabled():
+        return {}
+    by_provider: dict[str, list[str]] = {}
+    for role, profile in profiles.items():
+        if profile is not None:
+            by_provider.setdefault(json.dumps(profile, sort_keys=True, default=str), []).append(
+                role
+            )
+    if not by_provider:
+        return {}
+    keys = list(by_provider)
+    with ThreadPoolExecutor(max_workers=len(keys)) as pool:
+        outcomes = list(pool.map(lambda k: probe_grader(profiles[by_provider[k][0]]), keys))
+    return {
+        role: outcome
+        for key, outcome in zip(keys, outcomes)
+        if not outcome["ok"]
+        for role in by_provider[key]
+    }
+
+
 def _run_graders_parallel(
     prompts: dict[str, str],
 ) -> dict[str, dict[str, Any]]:
@@ -351,15 +383,38 @@ def _run_graders_parallel(
 
     procs: dict[str, subprocess.Popen[str] | None] = {}
     profiles: dict[str, dict[str, Any] | None] = {}
-    for name, prompt in prompts.items():
+    for name in prompts:
         try:
             profiles[name] = resolve_grader_profile(name)
+        except UnresolvableGraderProfile:
+            profiles[name] = None
+    # One short question per distinct provider BEFORE the long run: a provider that never
+    # answers otherwise costs the full collect budget on every attempt, then reports a bare
+    # timeout. A role whose provider fails the probe is unreviewable now, with the cause.
+    unreachable = _probe_unreachable_providers(profiles)
+    for name, prompt in prompts.items():
+        if profiles[name] is None or name in unreachable:
+            procs[name] = None
+            continue
+        try:
             procs[name] = _spawn_grader(prompt, profiles[name])
-        except (FileNotFoundError, UnresolvableGraderProfile):
+        except FileNotFoundError:
             procs[name] = None
             profiles[name] = None
     results: dict[str, dict[str, Any]] = {}
     for name, proc in procs.items():
+        if name in unreachable:
+            outcome = unreachable[name]
+            results[name] = {
+                "unreviewable": True,
+                "reason": (
+                    "grader_cli_unavailable"
+                    if outcome["cause"] == "not_installed"
+                    else "grader_probe_failed"
+                ),
+                "_grader_error": outcome["message"],
+            }
+            continue
         if proc is None:
             results[name] = {
                 "unreviewable": True,
