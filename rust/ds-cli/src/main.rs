@@ -9,9 +9,16 @@
 //! ds-rs repo-map ROOT [--cache FILE]
 //! ds-rs egress --allow HOST... [--port N]... [--trace FILE] [--allow-private]
 //! ds-rs context ROOT FILE SYMBOL [--cache FILE] [--max-source-lines N] ...
+//! ds-rs ds [--home DIR] spool ingest      the Python `ds` invocation, answered as Python answers it
+//! ds-rs ds --routes                       which `ds` commands that is (JSON list of command words)
 //! ```
 //!
-//! Every command prints one JSON document on stdout; an error goes to stderr with exit code 1.
+//! Every command above `ds` prints one JSON document on stdout; an error goes to stderr with exit
+//! code 1. `ds-rs ds` is the exception: it exists so the `ds` launcher can hand a command to Rust
+//! without changing what it prints, and it prints what the Python command prints (see
+//! `compat.rs`). It exits 78 and prints nothing when the invocation is not one it answers.
+
+mod compat;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -483,7 +490,44 @@ fn egress(allow: Vec<String>, ports: Vec<u16>, trace: Option<PathBuf>, allow_pri
     Ok(Value::Null)
 }
 
+/// `ds-rs ds ...`: the Python `ds` surface (see `compat.rs`). Handled before clap, whose usage
+/// errors (exit 2) and `--help` must never stand in for "run Python".
+fn ds_surface(args: &[String]) -> ExitCode {
+    use std::io::Write;
+    if args == ["--routes"] {
+        let routes: Vec<_> = compat::ROUTES.iter().map(|r| json!(r)).collect();
+        println!("{}", json!(routes));
+        return ExitCode::SUCCESS;
+    }
+    let env = compat::Env {
+        var: &|name| std::env::var(name).ok(),
+        cwd: std::env::current_dir().unwrap_or_default(),
+    };
+    match compat::run(args, &env) {
+        None => ExitCode::from(compat::NOT_ROUTED),
+        Some(out) => {
+            let mut stdout = std::io::stdout();
+            let wrote = stdout
+                .write_all(out.stdout.as_bytes())
+                .and_then(|()| stdout.flush());
+            ExitCode::from(if wrote.is_err() { 1 } else { out.code })
+        }
+    }
+}
+
 fn main() -> ExitCode {
+    let argv: Option<Vec<String>> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.into_string().ok())
+        .collect();
+    match argv.as_deref() {
+        Some([first, rest @ ..]) if first == "ds" => return ds_surface(rest),
+        None if std::env::args_os().nth(1).is_some_and(|a| a == "ds") => {
+            // A non-Unicode argument: nothing here can answer it identically.
+            return ExitCode::from(compat::NOT_ROUTED);
+        }
+        _ => {}
+    }
     let out = match Cli::parse().command {
         Command::Db(c) => db(c),
         Command::Events(c) => events(c),

@@ -30,7 +30,7 @@ dependencies = [
 ]
 
 [project.scripts]
-ds = "interfaces.cli.ds:main"
+ds = "interfaces.cli.ds_route:main"
 
 [build-system]
 requires = ["setuptools>=68.0", "wheel"]
