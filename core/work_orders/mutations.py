@@ -1360,6 +1360,26 @@ def create_work_order(
     }
 
 
+def _admission_project_root(
+    work_order_id: str, source_root: Path, dream_studio_home: Path | None
+) -> Path | None:
+    """The work order's own project root, for resolving a task's TEST-CHECK file.
+
+    None when nothing resolves (no authority, no registered path), in which case admission
+    falls back to the process's working directory exactly as it always did.
+    """
+    try:
+        from core.work_orders.verify_executor import resolve_project_root
+        from interfaces.cli.ds import resolve_installed_runtime_paths as _resolve_paths
+
+        db_path = _resolve_paths(
+            source_root=source_root, dream_studio_home=dream_studio_home
+        ).sqlite_path
+        return resolve_project_root(work_order_id, db_path)
+    except Exception:  # noqa: BLE001 - admission must degrade to the old behaviour, never break
+        return None
+
+
 def create_task(
     *,
     work_order_id: str,
@@ -1418,7 +1438,12 @@ def create_task(
     if carried_from is None:
         from core.work_orders.admission import compose_declared_reason, criterion_refusal
 
-        _refusal = criterion_refusal(acceptance_criteria, why=why, description=description)
+        _refusal = criterion_refusal(
+            acceptance_criteria,
+            why=why,
+            description=description,
+            project_root=_admission_project_root(work_order_id, source_root, dream_studio_home),
+        )
         if _refusal is not None:
             return {
                 "ok": False,
@@ -1600,6 +1625,7 @@ def add_task(
         existing_titles=existing_titles,
         existing_criteria=existing_criteria,
         target_paths=paths_named(f"{title} {description}", repo_root=source_root),
+        project_root=_admission_project_root(work_order_id, source_root, dream_studio_home),
     )
     if not verdict["admitted"]:
         return {
