@@ -122,11 +122,36 @@ def cmd_files_add(args) -> int:
     return 0
 
 
+def _verify_stored(file_id: str, supplied: bytes) -> None:
+    """Raise ValueError unless the row just written holds exactly the bytes supplied.
+
+    A write that reports ok:true for content that is not what the caller sent is worse
+    than a failed write: the operator believes the note exists. Reading the row back
+    makes the success line a statement about what is in the store.
+    """
+    import hashlib
+
+    from core.files.store import read_file
+
+    row = read_file(file_id)
+    stored = row["content"]
+    stored = stored if isinstance(stored, bytes) else str(stored).encode("utf-8")
+    if stored != supplied or row.get("checksum") != hashlib.sha256(supplied).hexdigest():
+        raise ValueError(
+            f"stored content does not match what was supplied "
+            f"(supplied {len(supplied)} bytes, stored {len(stored)} bytes)"
+        )
+
+
 def cmd_files_write(args) -> int:
     """Entry point for `ds files write` — author artifact content directly into files.db.
 
     Content comes from --content or, if omitted, stdin. Unlike `add`, no disk file is
     involved: this is how a working note is "created" straight in the docstore.
+
+    Empty content is refused (an empty pipe, or a launcher that dropped stdin, looks
+    identical to a deliberate empty note) unless --allow-empty is given, and the stored
+    row is read back and compared with what was supplied before success is reported.
     """
     import json
     import mimetypes
@@ -138,6 +163,21 @@ def cmd_files_write(args) -> int:
         content: str = args.content
     else:
         content = sys.stdin.read()
+
+    if not content and not getattr(args, "allow_empty", False):
+        source = "--content" if args.content is not None else "stdin"
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": (
+                        f"refusing to store empty content (from {source}); nothing was "
+                        "written. Pass --allow-empty if an empty artifact is intended."
+                    ),
+                }
+            )
+        )
+        return 1
 
     content_type = args.content_type or mimetypes.guess_type(args.name)[0] or "text/markdown"
 
@@ -152,7 +192,8 @@ def cmd_files_write(args) -> int:
             correlation_id=str(uuid.uuid4()),
             created_by="cli",
         )
-    except (OSError, ValueError) as exc:
+        _verify_stored(file_id, content.encode("utf-8"))
+    except (OSError, ValueError, KeyError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 1
 
@@ -269,6 +310,12 @@ def add_files_subcommand(subparsers) -> None:
         "--content",
         default=None,
         help="Content to store (if omitted, read from stdin)",
+    )
+    write_parser.add_argument(
+        "--allow-empty",
+        action="store_true",
+        dest="allow_empty",
+        help="Store the artifact even if the content is empty (default: refuse)",
     )
     write_parser.add_argument(
         "--category",

@@ -3,7 +3,7 @@
 WO-GF-PROJECTION-ENGINE: split from ``core/projections/framework.py``. The
 723-line ``ProjectionEngine`` class is decomposed into four private mixins
 (each in its own ``framework_engine_<group>.py`` sibling); this module keeps
-``__init__``, ``analytics_conn``, ``register``, ``register_without_setup``,
+``__init__``, ``register``, ``register_without_setup``,
 ``_ensure_projection_state``, and ``run_cycle``, and composes the mixins onto
 the concrete ``ProjectionEngine`` class. Method bodies on the mixins call each
 other and ``Projection`` ABC methods via ``self`` — resolved at runtime, no
@@ -16,8 +16,6 @@ in that module. Do not make this import lazy; do not make that one eager.
 """
 
 from __future__ import annotations
-
-from typing import Any
 
 from core.config.database import transaction
 from core.config.paths import state_dir
@@ -61,22 +59,12 @@ class ProjectionEngine(
       table is kept and still written for legacy projections.
     """
 
-    def __init__(
-        self,
-        db_path: str | None = None,
-        analytics_conn: Any | None = None,
-    ) -> None:
+    def __init__(self, db_path: str | None = None) -> None:
         self.db_path = db_path or str(state_dir() / "studio.db")
-        self._analytics_conn = analytics_conn  # DuckDB conn; None until WO-TS3 wires projections
         self._registry = ProjectionRegistry()
         # Legacy dict for backward compat with apply_incremental / rebuild
         self._projections: dict[str, Projection] = {}
         self._ensure_meta_tables()
-
-    @property
-    def analytics_conn(self) -> Any | None:
-        """DuckDB analytics connection, or None if not yet wired (see WO-TS3)."""
-        return self._analytics_conn
 
     # ── Registration ──────────────────────────────────────────────────────────
 

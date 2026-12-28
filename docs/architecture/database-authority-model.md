@@ -64,8 +64,8 @@ This document covers the authority contract.
 - Must be a DuckDB file, not SQLite — `sqlite3.connect()` must never target this file
 - Write access restricted to `core/projections/runner.py` only (enforced by `authority-boundary` pre-push gate)
 - API routes open read-only connections only (`read_only=True`)
-- `framework.py._analytics_conn` is the wiring point; currently `None` — DuckDB projection
-  dispatch is a future milestone (WO-TS3)
+- `ProjectionEngine` does not write DuckDB; `core/projections/runner.py` alone holds the
+  connection and derives `events_fact` from it
 
 ---
 

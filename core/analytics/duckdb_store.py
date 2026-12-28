@@ -7,8 +7,6 @@ studio.db (read model for analytics queries).
 DECISION (WO-SCHEMA-TRUTH-DEBT): Keep DuckDB as the analytics store.
   - aggregate_metrics.db must be a DuckDB file. Delete any legacy SQLite file
     at that path before connecting if one exists from pre-DuckDB versions.
-  - dispatch_to_duckdb (framework.py) requires _analytics_conn to be set
-    (currently None — future wiring point, not wired yet).
   - aggregate_metrics.py reads studio.db (SQLite) and writes aggregate_metrics.db
     (DuckDB) via this module. These are distinct stores; no module should open
     aggregate_metrics.db with sqlite3.connect().
@@ -174,27 +172,6 @@ _ROLLUP_TABLES_DDL = """
     CREATE TABLE IF NOT EXISTS _aggregate_meta (
         key TEXT NOT NULL PRIMARY KEY,
         value TEXT NOT NULL
-    );
-"""
-
-_ANALYTICS_TABLES_DDL = """
-    CREATE TABLE IF NOT EXISTS duckdb_execution_events (
-        event_id TEXT NOT NULL PRIMARY KEY,
-        event_type TEXT NOT NULL,
-        event_name TEXT,
-        project_id TEXT,
-        milestone_id TEXT,
-        task_id TEXT,
-        session_id TEXT,
-        skill_id TEXT,
-        workflow_id TEXT,
-        agent_id TEXT,
-        hook_id TEXT,
-        tool_id TEXT,
-        model_id TEXT,
-        adapter_id TEXT,
-        outcome_status TEXT,
-        created_at TEXT NOT NULL
     );
 """
 
@@ -548,7 +525,6 @@ def ensure_analytics_schema(
 ) -> None:
     """Create all analytics tables + read-model views (idempotent)."""
     conn.execute(_ROLLUP_TABLES_DDL)
-    conn.execute(_ANALYTICS_TABLES_DDL)
     conn.execute(_EVENTS_FACT_DDL)
     _refresh_pricing_table(conn)  # before the views: token_usage_records joins it
     conn.execute(_PROJECTION_VIEWS_DDL)  # views over events_fact (after it exists)
