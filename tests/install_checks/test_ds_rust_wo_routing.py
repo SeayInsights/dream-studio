@@ -32,11 +32,17 @@ from tests.install_checks.test_ds_rust_routing import (
     REPO_ROOT,
     _ds,
     _env,
-    real_rs,  # noqa: F401  (fixture)
+    _real_binary,
     recording_wrapper,
 )
 
 pytestmark = pytest.mark.install_check
+
+
+@pytest.fixture
+def real_rs() -> Path:
+    return _real_binary()
+
 
 MIGRATIONS = REPO_ROOT / "core" / "event_store" / "migrations"
 
