@@ -157,10 +157,16 @@ def test_the_two_routed_lists_agree(real_rs):
     assert {tuple(r) for r in json.loads(listed)} == set(ds_route.ROUTED)
 
 
-#: The spool commands this file checks against an inbox; the read-only queries and the
-#: work-order commands have their own files (`test_ds_rust_query_routing.py`,
-#: `test_ds_rust_wo_routing.py`) because they need a seeded authority, not an inbox.
-SPOOL_COMMANDS = sorted(ds_route.ROUTED - set(ds_route.QUERY_SHAPES) - set(ds_route.COMMAND_SHAPES))
+#: The spool commands this file checks against an inbox; the read-only queries, the work-order
+#: commands and the local reads have their own files (`test_ds_rust_query_routing.py`,
+#: `test_ds_rust_wo_routing.py`, `test_ds_rust_routing_local_reads.py`) because they need a
+#: seeded authority or a home state, not an inbox.
+SPOOL_COMMANDS = sorted(
+    ds_route.ROUTED
+    - set(ds_route.QUERY_SHAPES)
+    - set(ds_route.COMMAND_SHAPES)
+    - ds_route.LOCAL_READS
+)
 
 
 @pytest.mark.parametrize("words", SPOOL_COMMANDS, ids=" ".join)
