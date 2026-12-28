@@ -106,6 +106,17 @@ on:
       - "tests/install_checks/test_native_ds_rs.py"
       - "tests/install_checks/test_native_contain.py"
       - "tests/install_checks/test_ds_rust_routing.py"
+      - "tests/install_checks/test_ds_rust_routing_local_reads.py"
+      - "interfaces/cli/commands/pulse.py"
+      - "interfaces/cli/commands/grader.py"
+      - "interfaces/cli/commands/eval.py"
+      - "interfaces/cli/commands/mcp.py"
+      - "interfaces/cli/commands/verified_run.py"
+      - "interfaces/cli/pulse_collector.py"
+      - "config/grader_profiles.py"
+      - "core/eval/baseline.py"
+      - "core/config/state.py"
+      - "integrations/mcp/auth.py"
       - "tests/install_checks/test_ds_rust_query_routing.py"
       - "core/work_orders/queries.py"
       - "tests/install_checks/test_ds_rs_launchers.py"
@@ -191,6 +202,8 @@ jobs:
         run: |
           DS_GOLDEN=check cargo test -p ds-events -p ds-spool -p ds-authority -p ds-doors -p ds-cmds -p ds-queries -p ds-store -p ds-projections -p ds-analytics --tests -- --test-threads=4
           DS_GOLDEN=check cargo test -p ds-checks --test main_ci_parity
+          DS_GOLDEN=check cargo test -p ds-cli --test local_reads_parity
+          DS_GOLDEN=check cargo test -p ds-cli --bin ds-rs pulse
         env:
           DS_PYTHON: python
 
@@ -223,4 +236,4 @@ jobs:
           if [ ! -f "$bin" ]; then bin="$bin.exe"; fi
           # Git Bash on Windows says /d/a/...; Python wants D:\a\...
           if command -v cygpath >/dev/null; then bin="$(cygpath -w "$bin")"; fi
-          DS_RS_BIN="$bin" python -m pytest -m install_check tests/install_checks/test_native_ds_rs.py tests/install_checks/test_native_contain.py tests/install_checks/test_ds_rust_routing.py tests/install_checks/test_ds_rust_query_routing.py tests/install_checks/test_ds_rs_launchers.py -q
+          DS_RS_BIN="$bin" python -m pytest -m install_check tests/install_checks/test_native_ds_rs.py tests/install_checks/test_native_contain.py tests/install_checks/test_ds_rust_routing.py tests/install_checks/test_ds_rust_routing_local_reads.py tests/install_checks/test_ds_rust_query_routing.py tests/install_checks/test_ds_rs_launchers.py -q

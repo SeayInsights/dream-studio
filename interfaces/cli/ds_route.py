@@ -65,6 +65,17 @@ QUERY_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]
     ("design-brief", "show"): (1, (), ()),
 }
 
+#: Local reads that take no flag and no operand: the words are the whole line (`--home` aside).
+LOCAL_READS: frozenset[tuple[str, ...]] = frozenset(
+    {
+        ("pulse",),
+        ("grader", "profiles"),
+        ("eval", "baseline"),
+        ("mcp", "token"),
+        ("mcp", "client", "list"),
+        ("verified-run", "capabilities"),
+    }
+)
 
 #: The `ds work-order` commands that change the authority and print a document with no id or
 #: timestamp in it (`rust/ds-cli/src/compat_wo.rs`): command words -> (operand count, options
@@ -86,7 +97,13 @@ COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...
 
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
 ROUTED: frozenset[tuple[str, ...]] = frozenset(
-    {("spool", "ingest"), *QUERY_SHAPES, *COMMAND_SHAPES}
+    {
+        ("spool", "ingest"),
+        *QUERY_SHAPES,
+        *COMMAND_SHAPES,
+        # Local reads that need neither a flag nor a positional (only `--home` is carried).
+        *LOCAL_READS,
+    }
 )
 
 #: Command prefixes whose remaining arguments `ds-rs ds` parses itself (exact argparse spellings
