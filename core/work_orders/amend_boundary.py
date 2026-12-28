@@ -117,16 +117,47 @@ def amend_module_boundary(
     # VALIDATED, LIKE `repoint_ac` VALIDATES A CRITERION RESOLVES. A boundary naming paths
     # that do not exist would let anyone widen scope to admit whatever was refused, which
     # is exactly the dodge this command exists to remove.
-    root = Path(source_root)
-    missing = [p for p in parts if not (root / p).exists()]
-    if missing:
+    #
+    # AGAINST THE WORK ORDER'S OWN PROJECT, not whatever directory `source_root` happens to
+    # be. This judged `Path(source_root)`, so amending a work order of another project from
+    # inside that project's repository refused paths that exist there ("these paths do not
+    # exist") and passed only once --source-root was pointed at the repository -- an error
+    # that told the operator something false. The roots come from `resolve_project_roots`,
+    # the resolver review and verify already use; a container holds several repositories,
+    # and a path counts when it exists under any of them.
+    from .project_roots import resolve_project_roots
+
+    project = resolve_project_roots(work_order_id, db_path)
+    searched: list[dict[str, str]] = []
+    if project.roots:
+        search = list(project.roots)
+        if project.is_container and project.declared is not None:
+            search.append(project.declared)
+        searched = [{"path": str(r), "source": "project_path"} for r in search]
+    elif project.declared is None:
+        # No registered path: nothing to judge against but the root the caller named.
+        searched = [{"path": str(Path(source_root)), "source": "source_root fallback"}]
+    else:
         return {
             "ok": False,
             "error": (
-                f"Refused — these paths do not exist: {', '.join(missing)}. A boundary may"
-                " only name files or directories that are actually here; otherwise this"
-                " becomes a way to widen scope until a refused task is admitted. Create the"
-                " path first, or name the directory that will contain it."
+                f"The project's registered path {project.declared} could not be resolved"
+                f" ({project.reason}), so the boundary cannot be checked against it. Fix the"
+                " project path; --source-root is only used for a project with no path."
+            ),
+        }
+    missing = [p for p in parts if not any((Path(r["path"]) / p).exists() for r in searched)]
+    if missing:
+        where = "; ".join(f"{r['path']} ({r['source']})" for r in searched)
+        return {
+            "ok": False,
+            "searched_roots": searched,
+            "error": (
+                f"Refused — these paths do not exist under any searched root: {', '.join(missing)}."
+                f" Searched: {where}. A boundary may only name files or directories that"
+                " already exist; otherwise this becomes a way to widen scope until a refused"
+                " task is admitted. A file that does not exist yet can only be named by its"
+                " directory, which widens the boundary to everything in it."
             ),
         }
 
@@ -202,6 +233,7 @@ def amend_module_boundary(
         "module_boundary": usable,
         "previous": previous,
         "reason": text,
+        "searched_roots": searched,
         # SAID OUT LOUD when the event did not land: the row is then rebuild-fragile, which
         # is WO 17466550's class, and a caller reading `ok: true` should know which.
         "event_emitted": emitted,
