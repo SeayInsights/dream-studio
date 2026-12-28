@@ -734,3 +734,105 @@ def test_dry_run_lists_the_repointed_launchers_record(
     assert result["ok"], result
     assert Path(record).is_file()
     assert all(item["saved"] in saved[0]["detail"] for item in result["repointed_launchers"])
+
+
+# --- the PATH launchers keep what the caller sent (WO 431e0ef6) -----------------------
+
+
+def _stub_ds_exe(path: Path) -> None:
+    """A real ds.exe on Windows (a distlib launcher over a zipapp) that prints the argv it
+    received and how many bytes of stdin: what a launcher chain must not alter."""
+    import io
+    import sys
+    import zipfile
+
+    from pip._vendor import distlib
+
+    main = (
+        "import json, sys\n"
+        "data = sys.stdin.buffer.read()\n"
+        "print(json.dumps({'argv': sys.argv[1:], 'stdin': data.decode('utf-8')}))\n"
+        "sys.exit(7)\n"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("__main__.py", main)
+    stub = Path(distlib.__file__).parent / "t64.exe"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(stub.read_bytes() + b"#!" + sys.executable.encode() + b"\r\n" + buf.getvalue())
+
+
+def _powershell() -> str | None:
+    import shutil
+
+    return shutil.which("pwsh") or shutil.which("powershell")
+
+
+def test_the_powershell_launcher_never_goes_through_cmd_and_forwards_stdin(si, home, monkeypatch):
+    monkeypatch.setattr(si, "IS_WINDOWS", True)
+    ps1 = si.delegating_launchers(home)["ds.ps1"]
+    assert ".cmd" not in ps1 and "cmd.exe" not in ps1
+    assert str(si.venv_ds(home / "app" / "current" / "venv")) in ps1
+    assert "ExpectingInput" in ps1 and "$input |" in ps1
+    assert "exit $LASTEXITCODE" in ps1
+
+
+@pytest.mark.skipif(os.name != "nt" or _powershell() is None, reason="Windows PowerShell launcher")
+def test_ds_ps1_delivers_multiline_arguments_stdin_and_exit_code_unchanged(si, home, tmp_path):
+    """The reproduction: ds.ps1 -> ds.cmd -> ds.exe cut a multi-line argument at its first
+    newline and lost piped input."""
+    _stub_ds_exe(si.venv_ds(home / "app" / "current" / "venv"))
+    ps1 = tmp_path / "ds.ps1"
+    ps1.write_text(si.delegating_launchers(home)["ds.ps1"], encoding="utf-8", newline="")
+    script = (
+        f"$r = & {ps1.as_posix()!r} files write n.md --content ('line one' + [char]10 + 'line two');"
+        " $r; 'EXIT=' + $LASTEXITCODE;"
+        f" $s = 'piped caf' + [char]0xe9 | & {ps1.as_posix()!r} files write n.md; $s; 'EXIT=' + $LASTEXITCODE"
+    )
+    out = subprocess.run(
+        [_powershell(), "-NoProfile", "-NonInteractive", "-Command", script],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+    ).stdout.splitlines()
+    first, exit1, second, exit2 = (
+        json.loads(out[0]),
+        out[1],
+        json.loads(out[2]),
+        out[3],
+    )
+    assert first["argv"] == [
+        "--home",
+        str(home),
+        "files",
+        "write",
+        "n.md",
+        "--content",
+        "line one\nline two",
+    ]
+    assert second["stdin"].strip() == "piped caf\u00e9"
+    assert exit1 == exit2 == "EXIT=7"
+
+
+def test_an_older_delegating_launcher_is_rewritten_and_the_current_one_is_not(
+    si, home, tmp_path, monkeypatch
+):
+    """A launcher fix must reach machines that already have a delegating launcher: one for
+    this home that is not what this version writes is stale; one that is, is left alone."""
+    monkeypatch.setattr(si, "IS_WINDOWS", True)
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "userhome"))
+    local_bin = tmp_path / "userhome" / ".local" / "bin"
+    local_bin.mkdir(parents=True)
+    old = local_bin / "ds.ps1"
+    old.write_text(
+        f'& "{si.launcher_path(home)}" @args\r\nexit $LASTEXITCODE\r\n', encoding="utf-8"
+    )
+    cmd = local_bin / "ds.cmd"
+    cmd.write_text(si.delegating_launchers(home)["ds.cmd"], encoding="utf-8", newline="")
+
+    assert si.stale_path_launchers(home) == [old]
+
+    old.write_text(si.delegating_launchers(home)["ds.ps1"], encoding="utf-8", newline="")
+    assert si.stale_path_launchers(home) == []

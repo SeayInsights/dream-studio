@@ -91,14 +91,46 @@ def launcher_content(home: Path) -> str:
     return f'#!/bin/sh\nexec "{ds}" --home "{home}" "$@"\n'
 
 
+def _ps_quote(text: str) -> str:
+    """*text* as a PowerShell single-quoted literal (nothing in it is interpolated)."""
+    return "'" + text.replace("'", "''") + "'"
+
+
+def _powershell_launcher(home: Path) -> str:
+    """The ds.ps1 launcher: runs the installed ds.exe itself, never through cmd.exe.
+
+    Going ds.ps1 -> ds.cmd -> ds.exe hands the arguments to cmd.exe, which ends the
+    command line at the first newline (a multi-line --content arrived as its first
+    line), and a script does not forward its own pipeline input to the native command it
+    calls (piped stdin arrived empty). Both were then stored as if they were the whole
+    input. Calling ds.exe directly keeps every argument; stdin is forwarded explicitly,
+    as UTF-8 because Windows PowerShell 5.1 would otherwise pipe it as ASCII.
+    """
+    ds = _ps_quote(str(venv_ds(home / APP_DIRNAME / CURRENT / "venv")))
+    h = _ps_quote(str(home))
+    return (
+        "$OutputEncoding = [System.Text.UTF8Encoding]::new($false)\r\n"
+        f"if ($MyInvocation.ExpectingInput) {{ $input | & {ds} --home {h} @args }}"
+        f" else {{ & {ds} --home {h} @args }}\r\n"
+        "exit $LASTEXITCODE\r\n"
+    )
+
+
 def delegating_launchers(home: Path) -> dict[str, str]:
-    """Launchers that hand every call to <home>/bin/ds.cmd (or ds): a launcher elsewhere
-    on PATH must never pin a checkout or one app version."""
+    """Launchers that run <home>'s current app: a launcher elsewhere on PATH must never
+    pin a checkout or one app version.
+
+    ds.cmd (and the POSIX ds) hand the call to <home>/bin; ds.ps1 runs the app's ds.exe
+    directly (see _powershell_launcher). A .cmd launcher cannot carry a newline inside an
+    argument at all -- cmd.exe has cut the command line before the batch file runs, and
+    nothing in it can tell -- so multi-line content must come from stdin, which a .cmd
+    launcher does pass, or through ds.ps1 or ds.exe.
+    """
     target = launcher_path(home)
     if IS_WINDOWS:
         return {
             "ds.cmd": f'@echo off\r\ncall "{target}" %*\r\n',
-            "ds.ps1": f'& "{target}" @args\r\nexit $LASTEXITCODE\r\n',
+            "ds.ps1": _powershell_launcher(home),
         }
     return {"ds": f'#!/bin/sh\nexec "{target}" "$@"\n'}
 
@@ -151,7 +183,17 @@ def _path_launchers(home: Path) -> tuple[list[Path], list[dict[str, str]]]:
             or "ds_entry.py" in text
             or ("interfaces" in text and "ds.py" in text)
         )
-        if not owned or target in text:
+        expected = delegating_launchers(home).get(name)
+        if expected is not None and text.replace("\r\n", "\n") == expected.replace("\r\n", "\n"):
+            continue  # already the launcher this version writes
+        if target in text:
+            # An earlier delegating launcher for this home. Left alone when this platform
+            # writes none of that name; otherwise rewritten, so a launcher fix reaches
+            # machines that already have one (the previous file is saved first).
+            if expected is not None:
+                stale.append(path)
+            continue
+        if not owned:
             continue
         pinned = _launcher_home(text)
         if _same_path(pinned, home):
@@ -159,19 +201,6 @@ def _path_launchers(home: Path) -> tuple[list[Path], list[dict[str, str]]]:
         else:
             left.append({"path": str(path), "home": str(pinned)})
     return stale, left
-
-
-def launcher_belongs_to(text: str, home: Path) -> bool:
-    """Whether a `ds` launcher's *text* is Dream Studio's, for *home*: a checkout
-    launcher pinned to it, or one that hands every call to <home>/bin."""
-    if str(launcher_path(home)) in text:
-        return True
-    owned = (
-        "DREAM_STUDIO_SOURCE_ROOT" in text
-        or "ds_entry.py" in text
-        or ("interfaces" in text and "ds.py" in text)
-    )
-    return owned and _same_path(_launcher_home(text), home)
 
 
 def stale_path_launchers(home: Path) -> list[Path]:
