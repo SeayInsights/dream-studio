@@ -655,6 +655,7 @@ name = "ds-authority"
 version = "0.1.0"
 dependencies = [
  "ds-events",
+ "ds-golden",
  "ds-store",
  "regex",
  "rusqlite",
@@ -665,11 +666,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "ds-checks"
+version = "0.1.0"
+dependencies = [
+ "ds-authority",
+ "ds-native",
+ "ds-store",
+ "regex",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ds-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
  "ds-authority",
+ "ds-checks",
  "ds-events",
  "ds-native",
  "ds-projections",
@@ -684,6 +699,7 @@ dependencies = [
 name = "ds-events"
 version = "0.1.0"
 dependencies = [
+ "ds-golden",
  "ds-store",
  "jsonschema",
  "rusqlite",
@@ -692,6 +708,14 @@ dependencies = [
  "tempfile",
  "thiserror",
  "uuid",
+]
+
+[[package]]
+name = "ds-golden"
+version = "0.1.0"
+dependencies = [
+ "ds-store",
+ "serde_json",
 ]
 
 [[package]]
@@ -731,6 +755,7 @@ version = "0.1.0"
 dependencies = [
  "ds-authority",
  "ds-events",
+ "ds-golden",
  "libc",
  "rusqlite",
  "serde_json",

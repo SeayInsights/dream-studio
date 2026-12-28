@@ -2,10 +2,12 @@
 //!
 //! ```text
 //! ds-rs db migrate|schema-version|schema-dump --db FILE
+//! ds-rs db rollback --db FILE (--to VERSION | --steps N) --confirm-schema-rollback
 //! ds-rs events write|submit|query --db FILE
 //! ds-rs spool write|ingest --root DIR
 //! ds-rs projections list|run|rebuild --db FILE
 //! ds-rs work-order gates|tasks-done --db FILE ID | work-order artifact get|set|list --db FILE ...
+//! ds-rs work-order run-checks --db FILE ID [--project-root DIR] [--gate executable_ac|all_tests_pass]
 //! ds-rs ast functions FILE | ast diff BEFORE AFTER
 //! ds-rs repo-map ROOT [--cache FILE]
 //! ds-rs egress --allow HOST... [--port N]... [--trace FILE] [--allow-private]
@@ -130,6 +132,31 @@ enum Db {
         #[arg(long)]
         target: Option<i64>,
     },
+    /// Revert the newest migrations with the paired reverse files in `<migrations>/rollback`.
+    ///
+    /// Refuses without `--confirm-schema-rollback`, and on a database that is the installed
+    /// authority, looks in use, does not exist or is not a migrated authority; reverse files
+    /// exist from migration 154 on, so nothing can be rolled back past 153. All or nothing.
+    Rollback {
+        #[command(flatten)]
+        db: DbPath,
+        #[arg(
+            long,
+            env = "DS_MIGRATIONS_DIR",
+            default_value = "core/event_store/migrations"
+        )]
+        migrations: PathBuf,
+        /// Revert every migration above this version.
+        #[arg(long, conflicts_with = "steps", required_unless_present = "steps")]
+        to: Option<i64>,
+        /// Revert the newest N migrations.
+        #[arg(long)]
+        steps: Option<usize>,
+        /// Say that the schema of this database may change and that data in what a reverse
+        /// drops is lost.
+        #[arg(long)]
+        confirm_schema_rollback: bool,
+    },
     /// The highest migration the database has applied.
     SchemaVersion(DbPath),
     /// Every table, index, view and trigger, with its SQL.
@@ -221,6 +248,29 @@ enum WorkOrder {
         /// Exit with an error unless every gate passed.
         #[arg(long)]
         strict: bool,
+    },
+    /// EXECUTE the work order's TEST-CHECK and SQL-CHECK acceptance criteria, as `ds work-order
+    /// verify` does: TEST-CHECKs run as commands in the project root (a bare target under
+    /// `--python -m pytest`), SQL-CHECKs run on a read-only connection to this database. With
+    /// `--gate`, print that close gate's verdict instead of the raw results. Writes nothing and
+    /// emits no event; the exit code is 0 whatever the verdict (it is in the output).
+    RunChecks {
+        #[command(flatten)]
+        db: DbPath,
+        work_order_id: String,
+        /// Where TEST-CHECKs run (the work order's project root; Python resolves it from the
+        /// project record, here it is named). Default: the current directory.
+        #[arg(long)]
+        project_root: Option<PathBuf>,
+        /// The interpreter a bare pytest node id runs under.
+        #[arg(long, env = "DS_PYTHON", default_value = "python3")]
+        python: String,
+        /// Seconds a TEST-CHECK may run before its process tree is killed.
+        #[arg(long, default_value_t = 300)]
+        timeout: u64,
+        /// Print one gate's verdict instead of the results.
+        #[arg(long, value_parser = ["executable_ac", "all_tests_pass"])]
+        gate: Option<String>,
     },
     /// The tasks that are neither complete nor cancelled (the `tasks_done` gate). Read-only.
     TasksDone {
@@ -342,6 +392,92 @@ fn results_json(results: &[ds_projections::ProjectionResult]) -> Value {
         .collect::<Vec<_>>())
 }
 
+/// The paths the installed authority lives at, from the environment the way Python resolves it:
+/// `DREAM_STUDIO_DB_PATH`, `$DREAM_STUDIO_HOME/state/studio.db` and `~/.dream-studio/state/studio.db`.
+fn live_authority_paths() -> Vec<PathBuf> {
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    let mut paths = Vec::new();
+    if let Some(db) = var("DREAM_STUDIO_DB_PATH") {
+        paths.push(PathBuf::from(db));
+    }
+    if let Some(home) = var("DREAM_STUDIO_HOME") {
+        paths.push(PathBuf::from(home).join("state").join("studio.db"));
+    }
+    if let Some(user) = var("USERPROFILE").or_else(|| var("HOME")) {
+        paths.push(PathBuf::from(user).join(".dream-studio/state/studio.db"));
+    }
+    paths
+}
+
+fn db_rollback(
+    db: &Path,
+    migrations: &Path,
+    to: Option<i64>,
+    steps: Option<usize>,
+    confirmed: bool,
+) -> Out {
+    if !db.is_file() {
+        return Err(format!(
+            "{}: no such database file (a rollback never creates one)",
+            db.display()
+        ));
+    }
+    let canonical = db
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", db.display()))?;
+    if live_authority_paths()
+        .iter()
+        .filter_map(|p| p.canonicalize().ok())
+        .any(|p| p == canonical)
+    {
+        return Err(format!(
+            "{}: this is the installed authority; refusing to roll back a live database \
+             (roll back a copy, or restore a backup)",
+            db.display()
+        ));
+    }
+    let mut wal = canonical.clone().into_os_string();
+    wal.push("-wal");
+    if std::fs::metadata(&wal)
+        .map(|m| m.len() > 0)
+        .unwrap_or(false)
+    {
+        return Err(format!(
+            "{}: a write-ahead log is present, so another process may have the database open; \
+             refusing to roll it back",
+            db.display()
+        ));
+    }
+
+    // Open without creating, and read before changing: the plan is the same check the run makes.
+    let conn = Connection::open_with_flags(
+        &canonical,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_URI,
+    )
+    .map_err(|e| e.to_string())?;
+    conn.busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(|e| e.to_string())?;
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .map_err(|e| e.to_string())?;
+    let current = ds_store::applied_schema_version(&conn);
+    let target = match (to, steps) {
+        (Some(to), _) => to,
+        (None, Some(n)) => ds_store::target_for_steps(&conn, n).map_err(|e| e.to_string())?,
+        (None, None) => unreachable!("clap requires --to or --steps"),
+    };
+    let plan = ds_store::plan_rollback(&conn, migrations, target).map_err(|e| e.to_string())?;
+    if !confirmed {
+        let versions: Vec<i64> = plan.iter().map(|m| m.version).collect();
+        return Err(format!(
+            "{}: at v{current}; this would revert versions {versions:?} and leave v{target}. \
+             Nothing was changed: pass --confirm-schema-rollback to do it",
+            db.display()
+        ));
+    }
+    let report = ds_store::rollback_to(&conn, migrations, target).map_err(|e| e.to_string())?;
+    Ok(json!(report))
+}
+
 fn db(cmd: Db) -> Out {
     match cmd {
         Db::Migrate {
@@ -353,6 +489,13 @@ fn db(cmd: Db) -> Out {
                 .map_err(|e| e.to_string())?;
             Ok(json!({ "schema_version": version }))
         }
+        Db::Rollback {
+            db,
+            migrations,
+            to,
+            steps,
+            confirm_schema_rollback,
+        } => db_rollback(&db.db, &migrations, to, steps, confirm_schema_rollback),
         Db::SchemaVersion(db) => Ok(json!({
             "schema_version": ds_store::applied_schema_version(&read_only(&db.db)?)
         })),
@@ -467,6 +610,23 @@ fn work_order(cmd: WorkOrder) -> Out {
             }
             Ok(preview)
         }
+        WorkOrder::RunChecks {
+            db,
+            work_order_id,
+            project_root,
+            python,
+            timeout,
+            gate,
+        } => run_checks(
+            &db.db,
+            &work_order_id,
+            project_root.as_deref(),
+            ds_checks::Options {
+                python,
+                timeout: std::time::Duration::from_secs(timeout),
+            },
+            gate.as_deref(),
+        ),
         WorkOrder::TasksDone { db, work_order_id } => {
             let failures =
                 ds_authority::close_gates::check_tasks_done(&read_only(&db.db)?, &work_order_id)
@@ -474,6 +634,49 @@ fn work_order(cmd: WorkOrder) -> Out {
             Ok(json!({ "work_order_id": work_order_id, "failures": failures }))
         }
         WorkOrder::Artifact(cmd) => artifact(cmd),
+    }
+}
+
+fn run_checks(
+    db: &Path,
+    work_order_id: &str,
+    project_root: Option<&Path>,
+    opts: ds_checks::Options,
+    gate: Option<&str>,
+) -> Out {
+    let conn = read_only(db)?;
+    let wo = work_order_id;
+    match gate {
+        Some("executable_ac") => {
+            let out = ds_checks::executable_ac(&conn, wo, db, project_root, &opts)
+                .map_err(|e| e.to_string())?;
+            Ok(json!({
+                "work_order_id": wo,
+                "gate": "executable_ac",
+                "passed": out.failures.is_empty(),
+                "failures": out.failures,
+                "test_checks_executed": out.test_checks_executed,
+            }))
+        }
+        Some(_) => {
+            let (passed, reason) = ds_checks::all_tests_pass(&conn, wo, db, project_root, &opts)
+                .map_err(|e| e.to_string())?;
+            Ok(json!({
+                "work_order_id": wo,
+                "gate": "all_tests_pass",
+                "passed": passed,
+                "reason": reason,
+            }))
+        }
+        None => {
+            let tasks =
+                ds_authority::close_gates::read_wo_tasks(&conn, wo).map_err(|e| e.to_string())?;
+            let results = ds_checks::run_executable_checks(&tasks, db, project_root, &opts);
+            Ok(json!({
+                "work_order_id": wo,
+                "checks": ds_checks::results_json(&results),
+            }))
+        }
     }
 }
 
@@ -620,7 +823,7 @@ fn function_json(f: &ds_native::ast::Function) -> Value {
         "path": f.path, "qualname": f.qualname,
         "start_line": f.start_line, "end_line": f.end_line, "params": f.params,
         "full_hash": f.full_hash, "body_hash": f.body_hash, "fingerprint": f.fingerprint,
-        "nodes": f.nodes,
+        "nodes": f.nodes, "grams": f.grams,
     })
 }
 

@@ -263,6 +263,25 @@ def test_the_prompt_carries_the_output_section_only_when_there_is_one():
     assert with_output.replace("Output of the failing checks:\nSUMMARY-TEXT\n", "") == plain
 
 
+def test_the_output_section_composes_with_the_delta_and_the_hunks():
+    before = _verdict()
+    now = decide(
+        [
+            Gate("provider_run", "pass"),
+            Gate("checks", "fail", "checks that did not pass: unit (exit 1)"),
+            Gate("contracts", "fail", "contract-gap-new"),
+        ],
+        "t" * 40,
+        "r1",
+    )
+    prompt = retry_prompt(
+        "do it", now, 3, previous=before, hunks="+changed", failure_output="SUMMARY-TEXT"
+    )
+    assert "contracts: contract-gap-new" in prompt and "Still outstanding, unchanged" in prompt
+    assert "+changed" in prompt and "Output of the failing checks:\nSUMMARY-TEXT\n" in prompt
+    assert "Output of the failing checks" not in retry_prompt("do it", now, 3, previous=before)
+
+
 def test_the_output_section_is_bounded():
     prompt = retry_prompt("do it", _verdict(), 2, failure_output="y" * 9000)
     assert len(prompt) < 2000 + 600 and "[truncated]" in prompt
