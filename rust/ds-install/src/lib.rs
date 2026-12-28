@@ -2,12 +2,13 @@
 //!
 //! Today: `ds backup`, `ds restore-check` and `ds restore` ([`backup`]), `ds update` and `ds repair`
 //! over the installed-version marker ([`runtime`]), the file-reading checks of `ds doctor`
-//! ([`doctor`]), with the Python
+//! ([`doctor`]), the activation step of `ds self-install` ([`app`]), with the Python
 //! `Path.resolve()` they print paths through ([`pypath`]) and the `json.dumps(indent=2,
 //! sort_keys=True)` they print documents with ([`pyfmt`]). The Python reference is
 //! `core/installed_productization_backup.py`; `tests/golden/` holds answers recorded from it
 //! (`rust/tools/regen-golden.sh`).
 
+pub mod app;
 pub mod backup;
 pub mod doctor;
 pub mod pyfmt;

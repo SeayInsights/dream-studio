@@ -1,4 +1,7 @@
 //! Helpers the parity tests share: a canonical temp root, a tree built from JSON, `@`-paths.
+//! Each test binary uses some of them.
+
+#![allow(dead_code)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
