@@ -38,6 +38,11 @@ pub const ROUTES: &[&[&str]] = &[&["spool", "ingest"]];
 /// `compat_work_order.rs` reads those, and `ds_route.ROUTED_WITH_ARGUMENTS` lists the same.
 pub use crate::compat_work_order::VERB_ROUTES;
 
+/// Every command answered here: [`ROUTES`] and the query commands of `ds-queries`.
+pub fn all_routes() -> Vec<&'static [&'static str]> {
+    ROUTES.iter().chain(ds_queries::ROUTES).copied().collect()
+}
+
 /// What a routed command produced: its stdout and stderr text and its exit code.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Outcome {
@@ -173,6 +178,18 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
     if crate::compat_work_order::claims(args) {
         return crate::compat_work_order::run(args, env);
+    }
+    // The read-only query commands (`ds-queries`): their own argument contract and gates.
+    let queries_env = ds_queries::Env {
+        var: env.var,
+        cwd: env.cwd.clone(),
+    };
+    if let Some(out) = ds_queries::run(args, &queries_env) {
+        return Some(Outcome {
+            stdout: out.stdout,
+            stderr: String::new(),
+            code: out.code,
+        });
     }
     let (home, words) = parse(args)?;
     if !ROUTES.iter().any(|route| route[..] == words[..]) {
