@@ -34,10 +34,15 @@ pub const NOT_ROUTED: u8 = 78;
 /// `interfaces/cli/ds_route.py`); a test fails when the two differ.
 pub const ROUTES: &[&[&str]] = &[&["spool", "ingest"]];
 
-/// What a routed command produced: its stdout text and its exit code.
+/// The route prefixes answered with their own arguments (`work-order start ID --in-sequence`):
+/// `compat_work_order.rs` reads those, and `ds_route.ROUTED_WITH_ARGUMENTS` lists the same.
+pub use crate::compat_work_order::VERB_ROUTES;
+
+/// What a routed command produced: its stdout and stderr text and its exit code.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub stdout: String,
+    pub stderr: String,
     pub code: u8,
 }
 
@@ -120,7 +125,7 @@ fn locations(home: Option<&str>, env: &Env) -> Option<(PathBuf, PathBuf)> {
 
 /// True when the file is a database the migrations ran on (it has `_schema_version`), which
 /// is the one case Python's creation guard cannot refuse.
-fn has_authority_schema(db: &Path) -> bool {
+pub(crate) fn has_authority_schema(db: &Path) -> bool {
     let Ok(meta) = std::fs::metadata(db) else {
         return false;
     };
@@ -143,6 +148,7 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
     match ds_spool::ingest_pending(root, db) {
         Ok(r) if r.processed == 0 && r.failed == 0 => Outcome {
             stdout: format!("no events to ingest{NEWLINE}"),
+            stderr: String::new(),
             code: 0,
         },
         Ok(r) => Outcome {
@@ -150,11 +156,13 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
                 "ingested: processed={} failed={} skipped={}{NEWLINE}",
                 r.processed, r.failed, r.skipped
             ),
+            stderr: String::new(),
             code: 0,
         },
         // Python raises here (a traceback, exit 1, nothing on stdout).
         Err(_) => Outcome {
             stdout: String::new(),
+            stderr: String::new(),
             code: 1,
         },
     }
@@ -163,6 +171,9 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
 /// Answer one `ds` invocation (the arguments after the program name), or `None` when it is
 /// not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+    if crate::compat_work_order::claims(args) {
+        return crate::compat_work_order::run(args, env);
+    }
     let (home, words) = parse(args)?;
     if !ROUTES.iter().any(|route| route[..] == words[..]) {
         return None;
