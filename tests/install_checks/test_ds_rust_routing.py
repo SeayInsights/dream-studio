@@ -32,6 +32,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DS_PY = REPO_ROOT / "interfaces" / "cli" / "ds.py"
 
 
+#: The routed commands that take no operand and no option: the ones this file runs. The shaped
+#: commands (`ds_route.COMMAND_SHAPES`) take operands and are run by test_ds_rust_wo_routing.py.
+WORDS_ONLY = ds_route.ROUTED - set(ds_route.COMMAND_SHAPES)
+
+
 def _real_binary() -> Path:
     named = os.environ.get("DS_RS_BIN")
     assert named and Path(named).is_file(), "ds-rs is not built: set DS_RS_BIN to the binary"
@@ -152,13 +157,13 @@ def test_the_two_routed_lists_agree(real_rs):
     assert {tuple(r) for r in json.loads(listed)} == set(ds_route.ROUTED)
 
 
-@pytest.mark.parametrize("words", sorted(ds_route.ROUTED), ids=" ".join)
+@pytest.mark.parametrize("words", sorted(WORDS_ONLY), ids=" ".join)
 @pytest.mark.parametrize("inbox_name", INBOXES)
 def test_a_routed_command_answers_as_python_does(tmp_path, real_rs, words, inbox_name):
     compare(tmp_path, words, INBOXES[inbox_name], real_rs)
 
 
-@pytest.mark.parametrize("words", sorted(ds_route.ROUTED), ids=" ".join)
+@pytest.mark.parametrize("words", sorted(WORDS_ONLY), ids=" ".join)
 def test_a_routed_command_through_the_launcher_runs_rust_and_prints_what_python_prints(
     tmp_path, real_rs, words
 ):

@@ -28,10 +28,12 @@ pub mod close;
 pub mod create;
 pub mod emit;
 pub mod gitx;
+pub mod ordering;
 pub mod probe;
 pub mod pyfmt;
 pub mod roots;
 pub mod start;
+pub mod status;
 pub mod symptom;
 pub mod tasks;
 
@@ -142,6 +144,8 @@ pub fn open(env: &Env) -> Result<rusqlite::Connection> {
     )?;
     conn.busy_timeout(std::time::Duration::from_secs(30))?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
+    // Python's `_connect` also puts the file in WAL mode (a no-op once it is).
+    conn.pragma_update(None, "journal_mode", "WAL")?;
     Ok(conn)
 }
 

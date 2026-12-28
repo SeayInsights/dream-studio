@@ -1,0 +1,405 @@
+"""The `ds work-order` status and ordering commands the launcher hands to Rust, run through both
+implementations.
+
+Machine-specific, like `test_ds_rust_routing.py` (marked install_check, never collected by
+default, FAILS when `DS_RS_BIN` is not set):
+
+    DS_RS_BIN=rust/target/debug/ds-rs py -m pytest -m install_check tests/install_checks/test_ds_rust_wo_routing.py
+
+One authority, migrated by Python and seeded with work orders in every phase, is copied to a
+second home. Each command line runs in Python (`DS_FORCE_PYTHON=1`) on one and through `ds-rs
+ds` on the other: standard output (byte for byte, line endings included), standard error and the
+exit code must be equal, and so must what the command left behind: the work-order rows, the
+dependency edges and the events in the spool, with the ids and times a run makes normalised
+(they differ between any two runs, Python against Python included). A line Rust declines (exit
+78, nothing printed, nothing written) must leave the home exactly as it found it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import sqlite3
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from interfaces.cli import ds_route
+from tests.install_checks.test_ds_rust_routing import (
+    REPO_ROOT,
+    _ds,
+    _env,
+    real_rs,  # noqa: F401  (fixture)
+    recording_wrapper,
+)
+
+pytestmark = pytest.mark.install_check
+
+MIGRATIONS = REPO_ROOT / "core" / "event_store" / "migrations"
+
+P1 = "p1"
+#: Work orders by phase; `blocked-pushed` was blocked from `pushed`, `blocked-old` from nothing.
+WORK_ORDERS = {
+    "w-created": ("created", None),
+    "w-progress": ("in_progress", None),
+    "w-review": ("in_review", None),
+    "w-pushed": ("pushed", None),
+    "w-ci": ("ci_issues", None),
+    "w-closed": ("closed", None),
+    "w-blocked-pushed": ("blocked", "pushed"),
+    "w-blocked-old": ("blocked", None),
+    "w-spare": ("in_progress", None),
+}
+
+#: Command lines (after `--home H`) Rust answers, and that must equal Python's answer. Success
+#: AND refusal paths of every command.
+ANSWERED = [
+    # block / unblock
+    ["work-order", "block", "w-created", "--reason", "waiting on the design"],
+    ["work-order", "block", "w-created", "--reason=waiting on the design"],
+    ["work-order", "block", "--reason", "x", "w-progress"],
+    ["work-order", "block", "w-pushed", "--reason", "needs 'quotes', \"double\" and \u00e9\u00e8"],
+    ["work-order", "block", "w-ci", "--reason", ""],
+    ["work-order", "block", "w-closed", "--reason", "x"],
+    ["work-order", "block", "w-blocked-pushed", "--reason", "x"],
+    ["work-order", "block", "nope", "--reason", "x"],
+    ["work-order", "unblock", "w-blocked-pushed"],
+    ["work-order", "unblock", "w-blocked-old"],
+    ["work-order", "unblock", "w-created"],
+    ["work-order", "unblock", "nope"],
+    # review / pushed / ci-failed
+    ["work-order", "review", "w-progress"],
+    ["work-order", "review", "w-progress", "--note", "handing over"],
+    ["work-order", "review", "w-review"],
+    ["work-order", "review", "w-created"],
+    ["work-order", "review", "w-closed"],
+    ["work-order", "review", "w-blocked-pushed"],
+    ["work-order", "review", "nope"],
+    ["work-order", "pushed", "w-review", "--note", "PR #12 on feat/x"],
+    ["work-order", "pushed", "w-review", "--note="],
+    ["work-order", "pushed", "w-pushed"],
+    ["work-order", "pushed", "w-progress"],
+    ["work-order", "pushed", "w-ci"],
+    ["work-order", "ci-failed", "w-pushed", "--note", "run 4421: unit shard 3"],
+    ["work-order", "ci-failed", "w-pushed"],
+    ["work-order", "ci-failed", "w-ci"],
+    ["work-order", "ci-failed", "w-review"],
+    ["work-order", "ci-failed", "w-closed"],
+    # set-order
+    ["work-order", "set-order", "w-created", "10"],
+    ["work-order", "set-order", "w-created", "0"],
+    ["work-order", "set-order", "w-created", "0070"],
+    ["work-order", "set-order", "w-closed", "9223372036854775807"],
+    ["work-order", "set-order", "nope", "10"],
+    # add-dep / remove-dep
+    ["work-order", "add-dep", "w-created", "w-progress"],
+    ["work-order", "add-dep", "w-progress", "w-closed"],  # already there
+    ["work-order", "add-dep", "w-created", "w-created"],
+    ["work-order", "add-dep", "nope", "w-created"],
+    ["work-order", "add-dep", "w-created", "nope"],
+    ["work-order", "remove-dep", "w-progress", "w-closed"],
+    ["work-order", "remove-dep", "w-progress", "w-created"],
+    ["work-order", "remove-dep", "nope", "w-created"],
+]
+
+#: Lines Rust must decline (exit 78, nothing printed, nothing written): argparse reads them
+#: differently or refuses them, so Python answers.
+DECLINED = [
+    ["work-order", "block", "w-created"],  # --reason is required (Python: usage error, exit 2)
+    ["work-order", "block", "w-created", "--rea", "x"],  # an abbreviation
+    ["work-order", "block", "w-created", "--reason", "a", "--reason", "b"],
+    ["work-order", "block", "w-created", "--reason", "-x"],  # a value that begins with a dash
+    ["work-order", "block", "w-created", "--reason"],
+    ["work-order", "block", "w-created", "--reason", "x", "--home", "elsewhere"],
+    ["work-order", "block", "--reason", "x"],
+    ["work-order", "unblock", "w-blocked-old", "--reason", "x"],
+    ["work-order", "unblock", "w-blocked-old", "w-created"],
+    ["work-order", "review", "w-progress", "-h"],
+    ["work-order", "review", "w-progress", "--note"],
+    ["work-order", "set-order", "w-created", "-5"],  # argparse reads it as a number
+    ["work-order", "set-order", "w-created", "+5"],
+    ["work-order", "set-order", "w-created", "5.0"],
+    ["work-order", "set-order", "w-created", "abc"],
+    ["work-order", "set-order", "w-created", "99999999999999999999"],
+    ["work-order", "set-order", "w-created"],
+    ["work-order", "add-dep", "w-created"],
+    ["work-order", "remove-dep", "w-created", "w-progress", "w-spare"],
+]
+
+
+def _timestamps(text: str) -> str:
+    return re.sub(
+        r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\.\d+)?(\+00:00|Z)?", "<time>", text, flags=re.ASCII
+    )
+
+
+def _template(root: Path) -> Path:
+    """A home migrated by Python and seeded with a work order in each phase."""
+    home = root / "template"
+    (home / "userprofile").mkdir(parents=True)
+    # Every shipped migration, released or not: Python leaves such a database alone and says
+    # nothing. (One behind by an unreleased migration makes every Python command warn on
+    # standard error, which Rust cannot print, so Rust declines it: see the migration test.)
+    created = _ds(
+        ["--home", str(home), "migrate", "init"],
+        home,
+        DS_FORCE_PYTHON="1",
+        DREAM_STUDIO_APPLY_UNRELEASED="1",
+    )
+    assert created.returncode == 0, created.stderr.decode()
+    stamp = "2029-12-01T00:00:00+00:00"
+    with sqlite3.connect(home / "state" / "studio.db") as conn:
+        conn.execute(
+            "INSERT INTO business_projects (project_id, name, description, status, created_at,"
+            " updated_at) VALUES (?, 'P', 'what it is for', 'active', ?, ?)",
+            (P1, stamp, stamp),
+        )
+        conn.execute(
+            "INSERT INTO business_milestones (milestone_id, project_id, title, description,"
+            " status, created_at, updated_at, order_index)"
+            " VALUES ('m1', ?, 'M', 'what it delivers', 'pending', ?, ?, 1)",
+            (P1, stamp, stamp),
+        )
+        for work_order_id, (status, blocked_from) in WORK_ORDERS.items():
+            conn.execute(
+                "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id,"
+                " title, status, created_at, description, work_order_type, updated_at,"
+                " last_updated_at, blocked_from_status)"
+                " VALUES (?, ?, 'm1', ?, ?, ?, 'a work order', 'feature', ?, ?, ?)",
+                (
+                    work_order_id,
+                    P1,
+                    f"Work order {work_order_id}",
+                    status,
+                    stamp,
+                    stamp,
+                    "2029-12-01 00:00:00",
+                    blocked_from,
+                ),
+            )
+        conn.execute(
+            "INSERT INTO work_order_dependencies (work_order_id, depends_on_id, created_at)"
+            " VALUES ('w-progress', 'w-closed', ?)",
+            (stamp,),
+        )
+    # Everything in the main file, nothing in a -wal beside it, before it is copied.
+    with sqlite3.connect(home / "state" / "studio.db") as conn:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    return home
+
+
+@pytest.fixture(scope="module")
+def template(tmp_path_factory) -> Path:
+    return _template(tmp_path_factory.mktemp("wo-template"))
+
+
+def _copy(template: Path, to: Path) -> Path:
+    shutil.copytree(template, to)
+    return to
+
+
+def _spool_files(home: Path) -> dict[str, list]:
+    """The events in the spool, ids and times normalised, in a stable order."""
+    out: dict[str, list] = {}
+    for state in ("spool", "processing", "processed", "failed"):
+        events = []
+        for path in sorted((home / "events" / state).glob("*.json")):
+            event = json.loads(path.read_text(encoding="utf-8"))
+            event.pop("event_id", None)
+            events.append(json.loads(_timestamps(json.dumps(event, sort_keys=True))))
+        out[state] = sorted(events, key=lambda e: json.dumps(e, sort_keys=True))
+    return out
+
+
+def left_behind(home: Path) -> dict:
+    """What a command leaves: the rows it may touch and the events in the spool."""
+    with sqlite3.connect(home / "state" / "studio.db") as conn:
+        conn.row_factory = sqlite3.Row
+        rows = {
+            table: [
+                {k: _timestamps(str(r[k])) for k in r.keys()}
+                for r in conn.execute(f"SELECT * FROM {table} ORDER BY {order}")
+            ]
+            for table, order in (
+                ("business_work_orders", "work_order_id"),
+                ("work_order_dependencies", "work_order_id, depends_on_id"),
+                ("business_canonical_events", "event_id"),
+            )
+        }
+    return {"rows": rows, "spool": _spool_files(home)}
+
+
+def fingerprint(home: Path) -> str:
+    """Every file under the home, by name and content: a declined line must leave it as it was.
+
+    Not counted: SQLite's `-shm` index, which any open of a WAL database (a read-only one too)
+    creates, and an EMPTY `-wal`; neither holds data."""
+    digest = hashlib.sha256()
+    for path in sorted(p for p in home.rglob("*") if p.is_file()):
+        if path.name.endswith("-shm") or (path.name.endswith("-wal") and path.stat().st_size == 0):
+            continue
+        digest.update(str(path.relative_to(home)).encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def _line(home: Path, words: list[str]) -> list[str]:
+    return ["--home", str(home), *words]
+
+
+def _rust(rs_bin: Path, home: Path, words: list[str]) -> subprocess.CompletedProcess[bytes]:
+    # Through `ds-rs ds` itself, so a refusal (exit 78, which the launcher would turn into
+    # Python) cannot pass for agreement.
+    return subprocess.run(
+        [str(rs_bin), "ds", *_line(home, words)],
+        env=_env(home),
+        capture_output=True,
+        timeout=300,
+        check=False,
+    )
+
+
+def compare(tmp_path: Path, template: Path, words: list[str], rs_bin: Path) -> None:
+    """Run `words` in Python and in Rust on identical homes; fail on any difference."""
+    python_home = _copy(template, tmp_path / "py")
+    rust_home = _copy(template, tmp_path / "rs")
+    expected = _ds(_line(python_home, words), python_home, DS_FORCE_PYTHON="1")
+    got = _rust(rs_bin, rust_home, words)
+    assert got.returncode != ds_route.NOT_ROUTED, (words, got.stderr.decode())
+    assert got.stdout == expected.stdout, (words, got.stdout, expected.stdout)
+    assert got.stderr == expected.stderr, (words, got.stderr, expected.stderr)
+    assert got.returncode == expected.returncode, words
+    assert left_behind(rust_home) == left_behind(python_home), words
+
+
+def test_the_routed_commands_are_exactly_the_shapes_the_router_knows():
+    assert {tuple(words[:2]) for words in ANSWERED} == set(ds_route.COMMAND_SHAPES)
+
+
+@pytest.mark.parametrize("words", ANSWERED, ids=lambda w: " ".join(w)[:60])
+def test_a_routed_command_answers_as_python_does(tmp_path, template, real_rs, words):
+    compare(tmp_path, template, words, real_rs)
+
+
+@pytest.mark.parametrize("words", DECLINED, ids=lambda w: " ".join(w)[:60])
+def test_a_line_argparse_reads_differently_is_declined_before_anything_is_written(
+    tmp_path, template, real_rs, words
+):
+    home = _copy(template, tmp_path / "h")
+    before = fingerprint(home)
+    got = _rust(real_rs, home, words)
+    assert got.returncode == ds_route.NOT_ROUTED, got.stdout
+    assert got.stdout == b""
+    assert fingerprint(home) == before, "a declined line must not touch the home"
+
+
+def test_a_declined_line_through_the_launcher_is_answered_by_python(tmp_path, template, real_rs):
+    words = ["work-order", "set-order", "w-created", "-5"]
+    python_home = _copy(template, tmp_path / "py")
+    rust_home = _copy(template, tmp_path / "rs")
+    wrapper, log = recording_wrapper(tmp_path, real_rs)
+    expected = _ds(_line(python_home, words), python_home, DS_FORCE_PYTHON="1")
+    routed = _ds(_line(rust_home, words), rust_home, DS_RS_BIN=str(wrapper))
+    assert (routed.stdout, routed.returncode) == (expected.stdout, expected.returncode)
+    assert left_behind(rust_home) == left_behind(python_home)
+    assert expected.returncode == 0 and b'"sequence_order": -5' in expected.stdout
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        ["work-order", "block", "w-created", "--reason", "x"],
+        ["work-order", "pushed", "w-review", "--note", "n"],
+        ["work-order", "add-dep", "w-created", "w-progress"],
+    ],
+    ids=lambda w: w[1],
+)
+def test_a_routed_command_through_the_launcher_runs_rust_and_prints_what_python_prints(
+    tmp_path, template, real_rs, words
+):
+    """`ds.py` itself: the Rust binary is called (a recording wrapper proves it) and the answer
+    equals the forced-Python answer."""
+    python_home = _copy(template, tmp_path / "py")
+    rust_home = _copy(template, tmp_path / "rs")
+    wrapper, log = recording_wrapper(tmp_path, real_rs)
+    expected = _ds(_line(python_home, words), python_home, DS_FORCE_PYTHON="1")
+    routed = _ds(_line(rust_home, words), rust_home, DS_RS_BIN=str(wrapper))
+    assert len(log.read_text().splitlines()) == 1, "the launcher did not call the Rust binary"
+    assert (routed.stdout, routed.returncode) == (expected.stdout, expected.returncode)
+    assert left_behind(rust_home) == left_behind(python_home)
+
+
+def test_a_home_with_no_authority_is_left_to_python(tmp_path, real_rs):
+    home = tmp_path / "bare"
+    (home / "userprofile").mkdir(parents=True)
+    got = _rust(real_rs, home, ["work-order", "unblock", "w"])
+    assert got.returncode == ds_route.NOT_ROUTED and got.stdout == b""
+    assert not (home / "state").exists(), "Rust must not create the authority"
+
+
+def _forget_migration(home: Path, version: int) -> None:
+    with sqlite3.connect(home / "state" / "studio.db") as conn:
+        conn.execute("DELETE FROM _schema_version WHERE version = ?", (version,))
+    with sqlite3.connect(home / "state" / "studio.db") as conn:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+
+def test_a_database_python_would_migrate_or_warn_about_is_left_to_python(
+    tmp_path, template, real_rs
+):
+    """Python on a database one migration behind either applies it (released) or skips it with a
+    RuntimeWarning on standard error (unreleased), naming its own source file and line: neither
+    can be reproduced, so Rust declines and leaves the file as it found it."""
+    latest = max(int(p.name.split("_", 1)[0]) for p in MIGRATIONS.glob("[0-9]*.sql"))
+    words = ["work-order", "unblock", "w-blocked-old"]
+
+    behind = _copy(template, tmp_path / "behind")
+    _forget_migration(behind, latest)
+    oracle = _copy(behind, tmp_path / "oracle")
+    said = _ds(_line(oracle, words), oracle, DS_FORCE_PYTHON="1")
+    with sqlite3.connect(oracle / "state" / "studio.db") as conn:
+        applied = conn.execute("SELECT MAX(version) FROM _schema_version").fetchone()[0]
+    assert (
+        applied == latest or b"Skipping live authority apply" in said.stderr
+    ), "Python neither applied the migration nor warned: the premise of the decline is gone"
+
+    before = fingerprint(behind)
+    got = _rust(real_rs, behind, words)
+    assert got.returncode == ds_route.NOT_ROUTED and got.stdout == b""
+    assert fingerprint(behind) == before
+
+    # Control: the same line on the intact authority is one Rust answers.
+    control = tmp_path / "control"
+    control.mkdir()
+    compare(control, template, words, real_rs)
+
+
+def test_a_changed_rust_answer_is_caught(tmp_path, template, real_rs):
+    """Mutation check: a binary that prints one extra line must fail the comparison."""
+    mutant, _log = recording_wrapper(tmp_path, real_rs, mutate=True)
+    with pytest.raises(AssertionError):
+        compare(tmp_path, template, ["work-order", "block", "w-created", "--reason", "x"], mutant)
+
+
+def test_a_changed_row_is_caught(tmp_path, template, real_rs):
+    """Mutation check: a command that is not the one Python ran leaves different rows."""
+    python_home = _copy(template, tmp_path / "py")
+    rust_home = _copy(template, tmp_path / "rs")
+    _ds(
+        _line(python_home, ["work-order", "block", "w-created", "--reason", "x"]),
+        python_home,
+        DS_FORCE_PYTHON="1",
+    )
+    got = _rust(real_rs, rust_home, ["work-order", "block", "w-created", "--reason", "y"])
+    assert got.returncode == 0
+    assert left_behind(rust_home) != left_behind(python_home)
+
+
+def test_which_impl_names_the_shaped_commands():
+    said = ds_route.resolve(["--home", "H", "work-order", "block", "w1", "--reason", "x"])
+    assert said["command"] == "work-order block"
+    shaped_wrong = ds_route.resolve(["work-order", "block", "w1", "--reason", "x", "--home", "H"])
+    assert shaped_wrong["implementation"] == "python"
