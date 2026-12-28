@@ -43,6 +43,7 @@ from interfaces.cli.commands.work_order_query import (
     _work_order_list,
     _work_order_next,
     _work_order_packet,
+    _work_order_show,
     _work_order_attest,
     _work_order_affirm_impact,
     _work_order_drain_gaps,
@@ -305,6 +306,17 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         required=True,
         help="Enough to tell a correction from a widening (30+ chars)",
     )
+
+    wo_show = work_order_sub.add_parser(
+        "show",
+        help=(
+            "Show one work order whole, in any status: description (and its stored length),"
+            " module boundary and amendment history, tasks with acceptance criteria and why,"
+            " dependencies in both directions, milestone. A task's full text is also in"
+            " `tasks --verbose`"
+        ),
+    )
+    wo_show.add_argument("work_order_id", help="Work order UUID (full id)")
 
     wo_list = work_order_sub.add_parser("list", help="List work orders")
     wo_list.add_argument("--project", default=None, dest="project_id", help="Filter by project_id")
@@ -600,7 +612,11 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     )
 
     wo_packet = work_order_sub.add_parser(
-        "packet", help="Render a WO execution packet on demand (prints to stdout, no disk cache)"
+        "packet",
+        help=(
+            "Render a WO execution packet on demand (prints to stdout, no disk cache);"
+            " a work order that was never started has no packet -- use `show`"
+        ),
     )
     wo_packet.add_argument("work_order_id", help="Work order UUID")
     wo_packet.add_argument(
@@ -700,6 +716,12 @@ def dispatch(
             work_order_id=args.work_order_id,
             module_boundary=args.module_boundary,
             reason=args.reason,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+    if args.work_order_command == "show":
+        return _work_order_show(
+            work_order_id=args.work_order_id,
             source_root=source_root,
             dream_studio_home=dream_studio_home,
         )
@@ -914,6 +936,8 @@ def dispatch(
             work_order_id=args.work_order_id,
             target=args.target,
             storage_root=storage_root,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
         )
     print(f"Unknown work-order command: {args.work_order_command}", file=sys.stderr)
     return 1
