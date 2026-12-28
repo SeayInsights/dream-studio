@@ -155,13 +155,18 @@ def test_the_two_routed_lists_agree(real_rs):
     assert {tuple(r) for r in json.loads(listed)} == set(ds_route.ROUTED)
 
 
-@pytest.mark.parametrize("words", sorted(ds_route.ROUTED), ids=" ".join)
+#: The spool commands this file checks against an inbox; the read-only queries have their own
+#: file (`test_ds_rust_query_routing.py`) because they need a seeded authority, not an inbox.
+SPOOL_COMMANDS = sorted(ds_route.ROUTED - set(ds_route.QUERY_SHAPES))
+
+
+@pytest.mark.parametrize("words", SPOOL_COMMANDS, ids=" ".join)
 @pytest.mark.parametrize("inbox_name", INBOXES)
 def test_a_routed_command_answers_as_python_does(tmp_path, real_rs, words, inbox_name):
     compare(tmp_path, words, INBOXES[inbox_name], real_rs)
 
 
-@pytest.mark.parametrize("words", sorted(ds_route.ROUTED), ids=" ".join)
+@pytest.mark.parametrize("words", SPOOL_COMMANDS, ids=" ".join)
 def test_a_routed_command_through_the_launcher_runs_rust_and_prints_what_python_prints(
     tmp_path, real_rs, words
 ):
@@ -670,11 +675,13 @@ PREFIX_CASES = [
     Case("backup, plan", ["backup"], seed_backup_dirs),
     Case("backup, plan into a directory", ["backup", "--backup-dir", "{HOME}/elsewhere"]),
     Case("backup, no authority yet", ["backup", "--backup-dir={HOME}/x/../y"]),
-    Case(
-        "backup --execute writes a manifest Rust does not build",
-        ["backup", "--execute"],
-        decline=True,
-    ),
+    # `backup --execute` writes ids and times of the clock: test_ds_rust_routing_install.py runs it
+    # on one directory through both implementations.
+    Case("backup, --backup-dir needs a value", ["backup", "--backup-dir"], decline=True),
+    Case("restore, dry run", ["restore", "{HOME}/bk-ready"], seed_backup_dirs),
+    Case("restore, nothing there", ["restore", "--force", "{HOME}/not/there"]),
+    Case("restore, the backup is required", ["restore"], decline=True),
+    Case("restore, an abbreviation", ["restore", "--exec", "{HOME}/bk-ready"], decline=True),
     Case("backup, no --home", ["backup"], decline=True, with_home=False),
     # --- status ---
     Case("status", ["status"], env=SOURCE_ENV),

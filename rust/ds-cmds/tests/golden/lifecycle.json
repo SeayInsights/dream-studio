@@ -1,6 +1,6 @@
 {
   "reference": "python",
-  "inputs_digest": "61204b6cf0318339",
+  "inputs_digest": "4026560f75c1e92e",
   "output": {
     "steps": [
       {
@@ -84,7 +84,7 @@
         }
       },
       {
-        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T162848Z\",\r\n  \"backup_path\": \"<HOME>\\\\backups\\\\backup-20261228T162848Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T172416Z\",\r\n  \"backup_path\": \"<HOME>\\\\backups\\\\backup-20261228T172416Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
         "stderr": "",
         "code": 0,
         "snapshot": {
@@ -100,7 +100,7 @@
         }
       },
       {
-        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T162849Z\",\r\n  \"backup_path\": \"<HOME>\\\\elsewhere\\\\backup-20261228T162849Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T172416Z\",\r\n  \"backup_path\": \"<HOME>\\\\elsewhere\\\\backup-20261228T172416Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
         "stderr": "",
         "code": 0,
         "snapshot": {
@@ -116,39 +116,7 @@
         }
       },
       {
-        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T162849Z\",\r\n  \"backup_path\": \"<HOME>\\\\y\\\\backup-20261228T162849Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
-        "stderr": "",
-        "code": 0,
-        "snapshot": {
-          "tables": {
-            "business_work_order_artifacts": [],
-            "ds_config": [],
-            "business_canonical_events": [],
-            "ai_canonical_events": []
-          },
-          "files_db": "absent",
-          "spool": {},
-          "diagnostics": null
-        }
-      },
-      {
-        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T162849Z\",\r\n  \"backup_path\": \"<HOME>\\\\backups\\\\backup-20261228T162849Z\",\r\n  \"destructive\": false,\r\n  \"execute\": true,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": true,\r\n  \"runtime_state_write\": true,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"created\"\r\n}\r\n",
-        "stderr": "",
-        "code": 0,
-        "snapshot": {
-          "tables": {
-            "business_work_order_artifacts": [],
-            "ds_config": [],
-            "business_canonical_events": [],
-            "ai_canonical_events": []
-          },
-          "files_db": "absent",
-          "spool": {},
-          "diagnostics": null
-        }
-      },
-      {
-        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T162849Z\",\r\n  \"backup_path\": \"<HOME>\\\\written\\\\backup-20261228T162849Z\",\r\n  \"destructive\": false,\r\n  \"execute\": true,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": true,\r\n  \"runtime_state_write\": true,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"created\"\r\n}\r\n",
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T172416Z\",\r\n  \"backup_path\": \"<HOME>\\\\y\\\\backup-20261228T172416Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
         "stderr": "",
         "code": 0,
         "snapshot": {
