@@ -87,6 +87,15 @@ fn sorted(value: &Value) -> Value {
 
 /// `json.dumps(value, indent=2, sort_keys=True)` (no trailing newline).
 pub fn dumps_sorted(value: &Value) -> String {
+    dumps_with(&sorted(value))
+}
+
+/// `json.dumps(value, indent=2)`: keys in the order the value holds them (no trailing newline).
+pub fn dumps_ordered(value: &Value) -> String {
+    dumps_with(value)
+}
+
+fn dumps_with(value: &Value) -> String {
     let mut out = Vec::new();
     let mut ser = serde_json::Serializer::with_formatter(
         &mut out,
@@ -94,7 +103,7 @@ pub fn dumps_sorted(value: &Value) -> String {
             inner: PrettyFormatter::with_indent(b"  "),
         },
     );
-    sorted(value)
+    value
         .serialize(&mut ser)
         .expect("a serde_json::Value always serialises");
     String::from_utf8(out).expect("the formatter writes valid UTF-8 only")
