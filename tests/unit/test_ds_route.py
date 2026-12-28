@@ -53,9 +53,35 @@ def test_a_listed_command_goes_to_rust_and_returns_its_exit_code(stub, monkeypat
 
 
 def test_an_unlisted_command_falls_back_to_python(stub):
-    for line in (["version"], ["spool", "archive"], ["spool", "ingest", "extra"], ["doctor"], []):
+    for line in (
+        ["version"],
+        ["spool", "archive"],
+        ["spool", "ingest", "extra"],
+        ["doctor"],
+        [],
+        # `projection list` and `projection status NAME` are listed; these are not.
+        ["projection"],
+        ["projection", "list", "extra"],
+        ["projection", "status"],
+        ["projection", "status", "a", "b"],
+        ["projection", "rebuild", "x"],
+        ["projection", "dead-letter", "list"],
+        ["projection", "daemon", "status"],
+        ["analyze", "aggregate"],
+    ):
         assert ds_route.route(line) is None, line
     assert calls(stub) == [], "an unlisted command must not even start the Rust binary"
+
+
+def test_a_name_entry_matches_any_one_word(stub):
+    assert ds_route.is_routed(("projection", "status", "work_order_projection"))
+    assert ds_route.is_routed(("projection", "status", ""))
+    assert not ds_route.is_routed(("projection", "status"))
+    assert not ds_route.is_routed(("projection", "status", "a", "b"))
+    assert not ds_route.is_routed(("projection", "other", "a"))
+    assert ds_route.route(["--home", "H", "projection", "status", "x"]) == 0
+    assert ds_route.route(["--home", "H", "projection", "list"]) == 0
+    assert calls(stub) == ["ds --home H projection status x", "ds --home H projection list"]
 
 
 def test_a_flag_the_router_does_not_carry_falls_back_to_python(stub):
