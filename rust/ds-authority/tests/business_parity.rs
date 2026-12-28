@@ -1,12 +1,13 @@
 //! Parity between `ProjectProjection` / `ClientProjection` / `DesignBriefProjection` (Python)
 //! and `ds_authority`. Same method as `projections_parity.rs`: the same events on the same
-//! clock into two head-schema databases with foreign keys on, every row and return compared.
+//! clock into a head-schema database with foreign keys on, every row and return compared with
+//! the recorded Python run in `tests/golden/`.
 
 mod common;
 
 use std::path::Path;
 
-use common::{assert_has_rejection, ev, usable_python};
+use common::{assert_has_rejection, ev};
 use ds_authority::{client, design_brief, project};
 use rusqlite::Connection;
 use serde_json::json;
@@ -32,7 +33,6 @@ fn seed(db: &Path) {
 
 #[test]
 fn project_projection_matches_python() {
-    let Some(exe) = usable_python() else { return };
     let top = |id: &str| json!({ "project_id": id });
     let evs = vec![
         ev(
@@ -132,7 +132,6 @@ fn project_projection_matches_python() {
         ),
     ];
     let results = common::run(
-        &exe,
         "core.projections.project_projection:ProjectProjection",
         "business_projects",
         "project_id",
@@ -145,7 +144,6 @@ fn project_projection_matches_python() {
 
 #[test]
 fn client_projection_matches_python() {
-    let Some(exe) = usable_python() else { return };
     let pay = |id: &str, name: &str| json!({"client_id": id, "name": name, "description": "d"});
     let evs = vec![
         ev("c1", "client.created", 1, json!({}), pay("c-new", "New")),
@@ -245,7 +243,6 @@ fn client_projection_matches_python() {
         ),
     ];
     common::run(
-        &exe,
         "core.projections.client_projection:ClientProjection",
         "business_clients",
         "client_id",
@@ -257,7 +254,6 @@ fn client_projection_matches_python() {
 
 #[test]
 fn design_brief_projection_matches_python() {
-    let Some(exe) = usable_python() else { return };
     let t =
         |brief: &str, project: &str| json!({"trace": {"brief_id": brief, "project_id": project}});
     let upd = |field: &str, value: serde_json::Value| json!({"field": field, "new_value": value});
@@ -457,7 +453,6 @@ fn design_brief_projection_matches_python() {
         ),
     ];
     let results = common::run(
-        &exe,
         "core.projections.design_brief_projection:DesignBriefProjection",
         "business_design_briefs",
         "brief_id",

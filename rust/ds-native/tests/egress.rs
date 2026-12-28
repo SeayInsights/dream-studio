@@ -430,8 +430,17 @@ fn the_connection_limit_refuses_the_one_over_it() {
     let proxy = Proxy::start(c).unwrap();
     // The first connection is held open without sending a head.
     let held = TcpStream::connect(proxy.addr()).unwrap();
-    std::thread::sleep(Duration::from_millis(300));
-    let reply = exchange(&proxy, "GET http://127.0.0.1:1/ HTTP/1.1\r\n\r\n");
+    // The proxy counts the held connection only once its accept loop has seen it, which on a
+    // loaded runner is later than a fixed sleep. A probe that arrives first is served and gives
+    // its slot back at once, so asking again until the refusal appears is sound; it must appear.
+    let mut reply = String::new();
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(250));
+        reply = exchange(&proxy, "GET http://127.0.0.1:1/ HTTP/1.1\r\n\r\n");
+        if reply.starts_with("HTTP/1.1 503") {
+            break;
+        }
+    }
     assert!(reply.starts_with("HTTP/1.1 503"), "{reply}");
     drop(held);
 }

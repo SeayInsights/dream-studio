@@ -14,7 +14,7 @@ from math import ceil
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path, PurePosixPath
 
-from core.verified_runs.proc import BoundedRun, kill_tree
+from core.verified_runs.proc import BoundedRun, OutputWindow, kill_tree, log_label
 from core.verified_runs.protected_checks import (
     IsolatedRun,
     IsolationUnavailable,
@@ -147,7 +147,7 @@ def _run_wsl_bounded(
     max_output: int,
     output_observer: Callable[[str], None] | None = None,
 ) -> BoundedRun:
-    """Stream a bounded tail; WSL's relay cannot start suspended in a Windows job object."""
+    """Stream a bounded head and tail; WSL's relay cannot start suspended in a Windows job object."""
     started = time.monotonic()
     proc = subprocess.Popen(
         list(argv),
@@ -159,18 +159,17 @@ def _run_wsl_bounded(
         encoding="utf-8",
         errors="replace",
     )
-    output_tail = ""
-    output_chars = 0
+    # Made here, in the calling thread: it reads the run's log sink, and the reader thread below only feeds it.
+    window = OutputWindow(max_output, log_label(argv))
     read_errors: list[OSError] = []
     observer_failed = False
 
     def drain_output() -> None:
-        nonlocal output_tail, output_chars, observer_failed
+        nonlocal observer_failed
         assert proc.stdout is not None
         try:
             while chunk := proc.stdout.read(4096):
-                output_chars += len(chunk)
-                output_tail = (output_tail + chunk)[-max_output:] if max_output else ""
+                window.feed(chunk)
                 if output_observer is not None and not observer_failed:
                     try:
                         output_observer(chunk)
@@ -204,8 +203,8 @@ def _run_wsl_bounded(
     return BoundedRun(
         None if timed_out else proc.returncode,
         timed_out,
-        output_tail,
-        output_chars,
+        window.text(),
+        window.chars,
         round(time.monotonic() - started, 3),
     )
 
