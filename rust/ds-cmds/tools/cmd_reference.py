@@ -127,6 +127,11 @@ for step in scenario["steps"]:
             timeout=300,
             check=False,
         )
+        if step.get("declines"):
+            # Python answers the line, but only the port's refusal is compared: what Python printed
+            # (a traceback, a usage text) carries this machine's paths and line endings.
+            results.append({"declined": True, "code": done.returncode})
+            continue
         results.append(
             {
                 "stdout": hide(done.stdout.decode("utf-8", "replace")),

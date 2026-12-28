@@ -100,36 +100,91 @@ fn activated_version(db: &Path) -> i64 {
     }
 }
 
-/// True when Python's `run_migrations` would do nothing to a database at `current`.
+/// What Python's `run_migrations` does to a database at `current`.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Migration {
+    /// Nothing is pending: the open is a plain open of the same schema, in silence.
+    Nothing,
+    /// Only unreleased migrations are pending: Python skips them, reads or writes as is, and
+    /// prints a `RuntimeWarning` on standard error that names its own source file and line
+    /// (which Rust cannot print identically).
+    SkipsWithWarning,
+    /// Python applies a migration (the file changes) or raises (a database newer than the code).
+    ChangesOrRefuses,
+}
+
+/// `run_migrations` for a database at `current`.
 ///
 /// The authority is "live" for the `unreleased` rule because it sits under the home in use,
 /// which is where it always is here. A pending migration at or below the released version
 /// (the shipped sentinel, or what `ds migrate activate` recorded beside this database) is
 /// applied by Python; above it, skipped with a warning unless
 /// `DREAM_STUDIO_APPLY_UNRELEASED` is set. A database newer than the code raises.
-fn leaves_database_alone(current: i64, db: &Path, env: &Env) -> bool {
+pub fn migration_effect(current: i64, db: &Path, env: &Env) -> Migration {
     let Some(latest) = VERSIONS.last().copied() else {
-        return false; // no migrations recorded in this build: cannot tell
+        return Migration::ChangesOrRefuses; // no migrations recorded in this build: cannot tell
     };
     if current > latest {
-        return false;
+        return Migration::ChangesOrRefuses;
+    }
+    let mut pending = VERSIONS
+        .iter()
+        .filter(|v| **v > current && **v <= latest)
+        .peekable();
+    if pending.peek().is_none() {
+        return Migration::Nothing;
     }
     let released = SHIPPED_RELEASED.max(activated_version(db));
     let apply_unreleased = set(env, "DREAM_STUDIO_APPLY_UNRELEASED").is_some();
-    VERSIONS
-        .iter()
-        .filter(|v| **v > current && **v <= latest)
-        .all(|v| !apply_unreleased && *v > released)
+    if pending.all(|v| !apply_unreleased && *v > released) {
+        Migration::SkipsWithWarning
+    } else {
+        Migration::ChangesOrRefuses
+    }
+}
+
+/// True when Python's `run_migrations` would not change a database at `current`.
+fn leaves_database_alone(current: i64, db: &Path, env: &Env) -> bool {
+    migration_effect(current, db, env) != Migration::ChangesOrRefuses
+}
+
+/// How a routed command treats Python's standard-error warning about skipped migrations.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Stderr {
+    /// The read commands: standard output and the exit code are the contract, so a database
+    /// that makes Python warn is answered (without the warning).
+    Tolerated,
+    /// The write commands: standard error is compared byte for byte too, so only a database
+    /// Python opens in silence is answered.
+    Exact,
 }
 
 /// A read-only connection to the authority, only when Python's own open of it would be a
-/// plain read of the same schema.
-pub fn open(db: &Path, env: &Env) -> Option<Connection> {
+/// plain open of the same schema (see [`Stderr`] for the one case the caller decides).
+pub fn open_with(db: &Path, env: &Env, stderr: Stderr) -> Option<Connection> {
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
     conn.busy_timeout(Duration::from_secs(30)).ok()?;
     // No `_schema_version` table is a failed query here: the same refusal as `has_schema`.
     let current = applied_version(&conn)?;
-    leaves_database_alone(current, db, env).then_some(conn)
+    let answers = match stderr {
+        Stderr::Tolerated => leaves_database_alone(current, db, env),
+        Stderr::Exact => migration_effect(current, db, env) == Migration::Nothing,
+    };
+    answers.then_some(conn)
+}
+
+/// [`open_with`] for the read commands.
+pub fn open(db: &Path, env: &Env) -> Option<Connection> {
+    open_with(db, env, Stderr::Tolerated)
+}
+
+/// The spool a command writes: `<home>/events`, or `DS_SPOOL_ROOT` when no `--home` was given
+/// and it is set (`--home` sets `DS_SPOOL_ROOT` itself, to `<home>/events`).
+pub fn spool_root(home_arg: Option<&str>, home: &Path, env: &Env) -> PathBuf {
+    match (home_arg, set(env, "DS_SPOOL_ROOT")) {
+        (None, Some(s)) => absolute(&s, &env.cwd),
+        _ => home.join("events"),
+    }
 }
 
 /// A read-only connection for the commands that open the file with a bare
@@ -221,6 +276,70 @@ mod tests {
             std::fs::write(dir.path().join("migrations-activated-version"), "999\n").unwrap();
             assert!(!leaves_database_alone(SHIPPED_RELEASED, &db, &env));
         }
+    }
+
+    #[test]
+    fn the_migration_effect_names_what_python_does() {
+        let none = |_: &str| None;
+        let env = env_with(&none);
+        let latest = *VERSIONS.last().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("studio.db");
+        assert_eq!(migration_effect(latest, &db, &env), Migration::Nothing);
+        assert_eq!(
+            migration_effect(latest + 1, &db, &env),
+            Migration::ChangesOrRefuses
+        );
+        if SHIPPED_RELEASED < latest {
+            assert_eq!(
+                migration_effect(SHIPPED_RELEASED, &db, &env),
+                Migration::SkipsWithWarning
+            );
+        }
+    }
+
+    #[test]
+    fn a_write_command_answers_only_where_python_is_silent() {
+        let none = |_: &str| None;
+        let env = env_with(&none);
+        let latest = *VERSIONS.last().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let db = database_at(dir.path(), &[latest]);
+        assert!(open_with(&db, &env, Stderr::Exact).is_some());
+        assert!(open_with(&db, &env, Stderr::Tolerated).is_some());
+        if SHIPPED_RELEASED < latest {
+            // Behind only by unreleased migrations: Python warns on standard error.
+            std::fs::remove_file(&db).unwrap();
+            let db = database_at(dir.path(), &[SHIPPED_RELEASED]);
+            assert!(open_with(&db, &env, Stderr::Exact).is_none());
+            assert!(open_with(&db, &env, Stderr::Tolerated).is_some());
+        }
+        // Nothing applied, newer than the code, no `_schema_version`: never.
+        for versions in [vec![], vec![latest + 1]] {
+            std::fs::remove_file(dir.path().join("studio.db")).unwrap();
+            let db = database_at(dir.path(), &versions);
+            assert!(
+                open_with(&db, &env, Stderr::Exact).is_none(),
+                "{versions:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_spool_follows_the_home_flag_or_the_environment() {
+        let var = |n: &str| (n == "DS_SPOOL_ROOT").then(|| "/s".to_string());
+        let env = env_with(&var);
+        // `--home` sets DS_SPOOL_ROOT to its own events directory, so the flag wins.
+        assert_eq!(
+            spool_root(Some("/h"), Path::new("/h"), &env),
+            Path::new("/h/events")
+        );
+        assert_eq!(spool_root(None, Path::new("/h"), &env), Path::new("/s"));
+        let none = |_: &str| None;
+        assert_eq!(
+            spool_root(None, Path::new("/h"), &env_with(&none)),
+            Path::new("/h/events")
+        );
     }
 
     /// A database file whose `_schema_version` holds exactly `versions`.

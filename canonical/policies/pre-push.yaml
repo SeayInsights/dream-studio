@@ -181,12 +181,13 @@ gates:
       Migration risk classifier. Detects SQL/migration-file changes and
       requires explicit matrix-watch confirmation before merge. Migration
       changes have historically passed local tests but failed on macOS/Windows
-      in the remote 3-platform matrix. Skip with
+      in the remote 3-platform matrix (which now runs on main after the merge, or on demand). Skip with
       MIGRATION_RISK_ACKNOWLEDGED=1 git push after confirming matrix is running
       (the value must be exactly 1; any other value does not bypass).
     command: [py, -m, core.gates.migration_risk]
     fail_hint: >
-      SQL/migration files changed. Run `gh pr checks <N> --watch` and confirm
+      SQL/migration files changed. A pull request's Rust CI is ubuntu only: run the full
+      matrix first (`gh workflow run rust.yml --ref <branch>`, then `gh run watch`) and confirm
       all three platforms (ubuntu, macos, windows) are green before merging.
       To bypass: MIGRATION_RISK_ACKNOWLEDGED=1 git push (exactly 1)
 
@@ -282,3 +283,16 @@ gates:
     command: [py, -m, core.gates.dependency_rules, rule4]
     fail_hint: "Rule 4 violation — INSERT INTO canonical_events found outside spool/ingestor.py. Use the spool/emitter path instead."
 
+  - id: rust-local
+    tier: blocking
+    description: >
+      The Rust workspace checks (cargo fmt --check, clippy with warnings denied, workspace
+      tests) run on the pushing machine, only when the branch changes a path the Rust workflow
+      watches (the list is read from .github/workflows/rust.yml). A pull request's Rust CI runs
+      on ubuntu alone; macOS, Windows and the release build run after the merge, on main, so
+      this gate is what checks the pushing machine's own platform before the merge. Skips the
+      ds-native test that resolves a name no offline machine can resolve.
+    command: [py, -m, core.gates.rust_local]
+    fail_hint: >
+      Fix what cargo printed (cd rust; cargo fmt, cargo clippy --workspace --all-targets,
+      cargo test --workspace). cargo missing means install rustup.
