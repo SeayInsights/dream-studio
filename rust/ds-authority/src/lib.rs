@@ -10,6 +10,7 @@
 
 pub mod artifacts;
 pub mod client;
+pub mod close_advisories;
 pub mod close_gates;
 pub mod common;
 pub mod design_brief;

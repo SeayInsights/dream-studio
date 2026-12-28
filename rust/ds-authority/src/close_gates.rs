@@ -154,7 +154,7 @@ fn sql_json(v: &Sql) -> Result<Value> {
 }
 
 /// `str(value)` of a column.
-fn sql_str(v: &Sql) -> Result<String> {
+pub(crate) fn sql_str(v: &Sql) -> Result<String> {
     Ok(match v {
         Sql::Null => "None".into(),
         Sql::Integer(i) => i.to_string(),
@@ -173,7 +173,7 @@ fn sql_repr(v: &Sql) -> Result<String> {
 }
 
 /// Python truthiness of a column.
-fn sql_truthy(v: &Sql) -> bool {
+pub(crate) fn sql_truthy(v: &Sql) -> bool {
     match v {
         Sql::Null => false,
         Sql::Integer(i) => *i != 0,
@@ -1028,7 +1028,7 @@ fn stripped_text(part: &PyJson, key: &str) -> Result<String> {
 }
 
 /// `verdict_evidence`: `(summary, findings)`.
-fn verdict_evidence(verdict: &PyJson) -> Result<(String, Vec<PyJson>)> {
+pub(crate) fn verdict_evidence(verdict: &PyJson) -> Result<(String, Vec<PyJson>)> {
     let mut summary = stripped_text(verdict, "summary")?;
     if summary.is_empty() {
         let scores = verdict.get("scores").filter(|s| s.is_dict());
