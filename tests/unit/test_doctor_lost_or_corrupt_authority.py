@@ -100,7 +100,7 @@ def test_a_corrupt_authority_routes_every_surface_to_restore(tmp_path):
     for args in (
         ("project", "state"),
         ("validate",),
-        ("self-install", "--dry-run", "--repo", str(repo)),
+        ("self-install", "--dry-run", "--no-ds-rs", "--repo", str(repo)),
     ):
         proc = _ds(tmp_path, *args)
         out = proc.stdout + proc.stderr

@@ -147,7 +147,11 @@ it up and migrates it with the new app before anything switches. Run it with `--
 instead of `--execute` to see every write first. Upgrade the same way after `git pull`;
 `ds self-install --rollback --execute` returns to the previous app.
 
-`self-install` writes the one launcher, `~/.dream-studio/bin/ds.cmd`. Put it on PATH:
+`self-install` writes the one launcher, `~/.dream-studio/bin/ds.cmd`, and installs the Rust
+`ds-rs` binary beside it, which the launcher tries first (and falls back from, to Python, when
+`ds-rs` says only Python can answer). It refuses to install without a binary: pass `--ds-rs <path>`,
+`--build-ds-rs` (needs `cargo`), or `--no-ds-rs` to install without one on purpose; `INSTALL.md`
+has the details. Put the launcher on PATH:
 
 ```powershell
 $env:PATH = "$env:USERPROFILE\.dream-studio\bin;" + $env:PATH
