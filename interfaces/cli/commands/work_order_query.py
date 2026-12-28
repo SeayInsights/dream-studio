@@ -216,17 +216,38 @@ def _in_authority(work_order_id: str, source_root: Path, dream_studio_home: Path
 
 def _work_order_show(
     *,
-    work_order_id: str,
+    work_order_id: str | None,
     source_root: Path,
     dream_studio_home: Path | None,
+    graph: bool = False,
+    project_id: str | None = None,
+    include_closed: bool = False,
 ) -> int:
-    from core.work_orders.queries import get_work_order
+    """Show one work order whole, or with ``--graph`` the dependency graph of many."""
+    from core.work_orders.queries import dependency_graph, get_work_order
 
-    result = get_work_order(
-        work_order_id=work_order_id,
-        source_root=source_root,
-        dream_studio_home=dream_studio_home,
-    )
+    if graph and work_order_id:
+        print("show takes either a work order id or --graph, not both.", file=sys.stderr)
+        return 1
+    if not graph and (project_id or include_closed):
+        print("--project and --include-closed apply to --graph only.", file=sys.stderr)
+        return 1
+    if not graph and not work_order_id:
+        print("show needs a work order id, or --graph for the dependency graph.", file=sys.stderr)
+        return 1
+    if graph:
+        result = dependency_graph(
+            project_id=project_id,
+            include_closed=include_closed,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+    else:
+        result = get_work_order(
+            work_order_id=work_order_id,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
     print(json.dumps(result, indent=2))
     return 0 if result.get("ok") else 1
 
