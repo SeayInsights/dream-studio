@@ -74,9 +74,11 @@ from core.verified_runs.providers.base import (
     WorkspacePolicy,
 )
 from core.verified_runs.pyfunctions import analyze_capture, decode_source
+from core.verified_runs.probe import ProbeSpec, run_probe
 from core.verified_runs.review import ReviewView, build_view, record_review_inputs
 from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
+from core.verified_runs.telemetry import record_telemetry
 from core.verified_runs.verdict import (
     Gate,
     Verdict,
@@ -91,6 +93,7 @@ from core.verified_runs.verdict import (
     gate_duplicates,
     gate_effectiveness,
     gate_evidence,
+    gate_probe,
     gate_provider,
     gate_ignored,
     gate_reference_integrity,
@@ -134,11 +137,15 @@ class TaskSpec:
     check_backend: str = DEFAULT_ISOLATION_BACKEND
     wsl_distro: str = "Ubuntu"
     target_branch: str | None = None
+    #: Build the run's clone from a copy-on-write copy of the target's objects where the file system allows it.
+    fast_clone: bool = False
     contracts_path: str = CONTRACTS_PATH
     require_contracts: bool = True
     #: Run pyright, tsc and cargo check (those that are installed) on the base and final trees and fail the run on
     #: an unresolved import or name it introduced.
     diagnostics: bool = True
+    #: Start the app in a throwaway no-network worker and send planned requests to it (see ``probe``).
+    probe: ProbeSpec | None = None
     #: {function key: {candidate key: reason}} -- the agent's recorded reasons for keeping a near duplicate.
     justifications: dict[str, dict[str, str]] = field(default_factory=dict)
     prices_per_million: dict[str, float] | None = None
@@ -310,7 +317,11 @@ def run_verified_task(
                 f"no attempt was started: the checks cannot run behind the required boundary ({exc})"
             ) from exc
     workspace = create_run_workspace(
-        target_repo, home / "runs", run_id, target_branch=spec.target_branch
+        target_repo,
+        home / "runs",
+        run_id,
+        target_branch=spec.target_branch,
+        fast_clone=spec.fast_clone,
     )
     if (spec.checks or spec.require_contracts) and spec.check_backend != "docker":
         # Check the selected boundary before starting a paid provider attempt.
@@ -345,6 +356,8 @@ def run_verified_task(
             "prompt": spec.request,
             "target_branch": workspace.target_branch,
             "target_repo": str(workspace.target_repo),
+            "clone_method": workspace.clone_method,
+            "probe": [p.id for p in spec.probe.probes] if spec.probe is not None else None,
         },
     )
     store.append("criteria", list(spec.criteria))
@@ -358,7 +371,9 @@ def run_verified_task(
         store.append("note", packet.evidence_payload())
 
     def evaluate(number: int, outcome: RunOutcome, cap: Capture) -> Verdict:
-        log_raw_lines(store, outcome.raw_lines, name=f"raw-events-{number}.jsonl")
+        log_name = f"raw-events-{number}.jsonl"
+        log_raw_lines(store, outcome.raw_lines, name=log_name)
+        record_telemetry(store, number, outcome.raw_lines, log_name)
         requested = {
             e.data["request_id"]: e.data.get("input")
             for e in outcome.events
@@ -444,6 +459,15 @@ def run_verified_task(
             )
             record_review_inputs(store, number, verdict=early, changes=changes)
             return early
+        if spec.probe is not None:
+            try:
+                probed = run_probe(
+                    workspace.path, spec.probe, cap.tree_hash, image=spec.check_image
+                )
+            finally:
+                # The app ran in a copy of the tree; whatever it left here is not part of the captured tree.
+                restore(workspace, cap.commit)
+            store.append("probe", probed)
         contracts, parse_gaps = _contracts(spec, workspace, cap)
         report = check_contracts(changes, contracts, lambda rel: _show(workspace, cap.commit, rel))
         report.gaps = [*parse_gaps, *report.gaps]
@@ -518,6 +542,9 @@ def run_verified_task(
         ]
         if spec.require_contracts:
             gates.append(gate_contracts(report, extra_gaps))
+        probe_gate = gate_probe(record)
+        if probe_gate is not None:
+            gates.append(probe_gate)
         gates.append(gate_evidence(record))
         verdict = decide(gates, cap.tree_hash, run_id, exceptions, owner)
         record_review_inputs(

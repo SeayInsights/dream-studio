@@ -88,6 +88,20 @@ ds verified-run start --repo path/to/repo --branch main \
   `-q`, `-v` and colour options are dropped, because the runner reads pytest's closing summary line and needs the
   quiet form without colour. An absolute path to a host program is refused, on every platform. A repository that holds a symbolic link (or, on
   Windows, a junction) is refused before the provider is started: the isolated checks do not accept a source with one.
+* `--fast-clone` builds the run's clone from a copy-on-write (reflink) copy of the repository's objects instead of a byte
+  copy, where the file system supports it (btrfs, XFS with reflink, APFS; implemented for Linux and macOS, not Windows,
+  where the ordinary clone is used). It is off by default and falls back to the ordinary clone on any failure. The
+  clone is the same: no shared inode with the target (checked), no remote, no hardlink. The request entry of the record
+  says which method built it (`clone_method`).
+* `--probe-spec FILE` (Docker checks only) runs a live probe of a web or API change. The file is JSON:
+  `{"start": ["python", "app.py"], "port": 8000, "probes": [{"id": "home", "path": "/"}, {"id": "admin", "path":
+  "/admin", "requires_auth": true}]}`; a probe may also set `method`, `headers`, `body`, `expect_status` (a list) and
+  `ready_timeout_s`, `request_timeout_s`, `timeout_s` at the top. The captured tree is copied into the same no-network,
+  read-only, non-root container the checks use; the app is started there by your command (never the provider's) and the
+  requests go to it over the container's loopback, so it can reach nothing. A planned request answered 5xx, a
+  `requires_auth` request (sent with no credentials) answered 2xx, a status outside `expect_status`, an app that does not
+  come up, or a worker that does not run fails the `live_probe` gate, which no owner exception can waive. It sends only
+  the requests you list, so it shows those paths behave, not that the app has no other hole.
 * Contracts are required for new or changed Python functions unless you pass `--no-contracts`. The provider is told
   to write `studio-contracts.json` (summary, behaviors mapped to tests, a plan naming each check and its oracle). A
   test is named `path::test_name`, or `path::Class::test_name` (`path::Class.test_name` is read the same way). Tests
@@ -135,6 +149,10 @@ with content hashes and, for Python, the functions added, changed, renamed and r
 contract and test-effectiveness results; every check that ran with its exit status; completion claims and why any is
 unresolved; approvals (each denied tool call by name, a count of allowed ones, gate exceptions, duplicate overrides);
 attempts and the reason a task stopped; spend; the verdict; and what the view does not show.
+
+Besides the view, each attempt's record holds a `telemetry` entry: per model turn the token usage and the tool calls (with
+whether each failed), and the API retries the CLI made before that turn. It is derived from the raw event log, and the
+`evidence_record` gate fails if the entry is not what the log yields.
 
 Read the gates, not just the verdict:
 

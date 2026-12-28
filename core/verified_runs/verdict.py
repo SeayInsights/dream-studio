@@ -33,7 +33,9 @@ from core.verified_runs.evidence import (
 )
 from core.verified_runs.isolation import PromotionRequest
 from core.verified_runs.mutation import Effectiveness
+from core.verified_runs.probe import probe_problem, probe_requested
 from core.verified_runs.pyfunctions import ChangeSet
+from core.verified_runs.telemetry import verify_telemetry
 
 PASS, PASS_BY_EXCEPTION, FAIL, UNVERIFIED = "PASS", "PASS_BY_EXCEPTION", "FAIL", "UNVERIFIED"
 
@@ -138,6 +140,7 @@ def gate_evidence(record: RunRecord) -> Gate:
     problem = (
         verify_event_log(record) if record.payloads("event_log") else None
     ) or verify_log_artifacts(record)
+    problem = problem or verify_telemetry(record)
     if problem:
         return Gate("evidence_record", "fail", problem)
     if record.status == "incomplete":
@@ -148,6 +151,24 @@ def gate_evidence(record: RunRecord) -> Gate:
             True,
         )
     return Gate("evidence_record", "pass", record.chain.statement())
+
+
+def gate_probe(record: RunRecord) -> Gate | None:
+    """The live probe: None when none was planned; otherwise fail on a server error, an auth bypass or a probe that did not run.
+
+    Not waivable: an app that answers 5xx, or lets an unauthenticated request through where the plan says it must be
+    refused, is the defect the probe exists to find, and an owner exception cannot make the response not have happened.
+    """
+    if not probe_requested(record):
+        return None
+    problem = probe_problem(record)
+    if problem is not None:
+        return Gate("live_probe", problem[0], problem[1])
+    return Gate(
+        "live_probe",
+        "pass",
+        "every planned request got an acceptable answer from the app on this tree",
+    )
 
 
 def gate_tree(record: RunRecord, tree_hash: str) -> Gate:
