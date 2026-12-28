@@ -29,6 +29,7 @@ from core.verified_runs.evidence import (
     evaluate_claims,
     require_tree,
     verify_event_log,
+    verify_log_artifacts,
 )
 from core.verified_runs.isolation import PromotionRequest
 from core.verified_runs.mutation import Effectiveness
@@ -134,7 +135,9 @@ def gate_provider(record: RunRecord) -> Gate:
 def gate_evidence(record: RunRecord) -> Gate:
     if record.status == "tampered":
         return Gate("evidence_record", "fail", record.chain.statement())
-    problem = verify_event_log(record) if record.payloads("event_log") else None
+    problem = (
+        verify_event_log(record) if record.payloads("event_log") else None
+    ) or verify_log_artifacts(record)
     if problem:
         return Gate("evidence_record", "fail", problem)
     if record.status == "incomplete":
