@@ -246,5 +246,5 @@ parser refuses one that overflows its recursion limit.
 ## Next
 
 In order: the DuckDB mirror and the token attribution, the session
-harvester, then the rest of the CLI surface (`work-order close`, `project`) and the PyO3 bindings. Each gets its own crate (or module) and its own parity test
+harvester, then the rest of the CLI surface (`work-order close`, `project`); there are no PyO3 bindings (`CUTOVER.md`: command routing replaces them). Each gets its own crate (or module) and its own parity test
 before the Python module it replaces is removed.
