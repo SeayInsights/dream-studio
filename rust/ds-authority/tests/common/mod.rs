@@ -11,7 +11,7 @@ use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 
-fn repo_root() -> PathBuf {
+pub fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -35,7 +35,7 @@ fn python() -> Option<String> {
     })
 }
 
-fn py(exe: &str, code: &str, args: &[&str]) -> Result<String, String> {
+pub fn py(exe: &str, code: &str, args: &[&str]) -> Result<String, String> {
     let out = Command::new(exe)
         .current_dir(repo_root())
         .env("PYTHONPATH", repo_root())
@@ -102,7 +102,7 @@ fn clock(i: usize) -> String {
     format!("2030-01-01T00:{:02}:{:02}+00:00", i / 60, i % 60)
 }
 
-fn dump(db: &Path, table: &str, order: &str) -> Vec<Vec<String>> {
+pub fn dump(db: &Path, table: &str, order: &str) -> Vec<Vec<String>> {
     let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     let mut stmt = conn
         .prepare(&format!("SELECT * FROM {table} ORDER BY {order}"))
