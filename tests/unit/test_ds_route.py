@@ -53,9 +53,35 @@ def test_a_listed_command_goes_to_rust_and_returns_its_exit_code(stub, monkeypat
 
 
 def test_an_unlisted_command_falls_back_to_python(stub):
-    for line in (["version"], ["spool", "archive"], ["spool", "ingest", "extra"], ["doctor"], []):
+    for line in (
+        ["version"],
+        ["spool", "archive"],
+        ["spool", "ingest", "extra"],
+        ["doctor"],
+        [],
+        # `projection list` and `projection status NAME` are listed; these are not.
+        ["projection"],
+        ["projection", "list", "extra"],
+        ["projection", "status"],
+        ["projection", "status", "a", "b"],
+        ["projection", "rebuild", "x"],
+        ["projection", "dead-letter", "list"],
+        ["projection", "daemon", "status"],
+        ["analyze", "aggregate"],
+    ):
         assert ds_route.route(line) is None, line
     assert calls(stub) == [], "an unlisted command must not even start the Rust binary"
+
+
+def test_a_name_entry_matches_any_one_word(stub):
+    assert ds_route.is_routed(("projection", "status", "work_order_projection"))
+    assert ds_route.is_routed(("projection", "status", ""))
+    assert not ds_route.is_routed(("projection", "status"))
+    assert not ds_route.is_routed(("projection", "status", "a", "b"))
+    assert not ds_route.is_routed(("projection", "other", "a"))
+    assert ds_route.route(["--home", "H", "projection", "status", "x"]) == 0
+    assert ds_route.route(["--home", "H", "projection", "list"]) == 0
+    assert calls(stub) == ["ds --home H projection status x", "ds --home H projection list"]
 
 
 def test_a_flag_the_router_does_not_carry_falls_back_to_python(stub):
@@ -152,6 +178,53 @@ def test_the_router_imports_nothing_from_dream_studio():
     for line in source.splitlines():
         if line.startswith(("import ", "from ")) and "__future__" not in line:
             assert not line.startswith(("from core", "from interfaces", "import core")), line
+
+
+PREFIX_LINE = ["--home", "H", "escalation", "resolve", "WO", "--type", "outcome", "--json"]
+
+
+def test_a_prefix_command_hands_the_whole_line_to_rust(stub, monkeypatch):
+    """`ROUTED_ARGS` entries take their own options: the router forwards every word as given."""
+    monkeypatch.setenv("STUB_EXIT", "1")
+    assert ds_route.route(PREFIX_LINE) == 1
+    assert calls(stub) == ["ds " + " ".join(PREFIX_LINE)]
+    assert ds_route.route(["--home=H", "config", "show"]) == 1
+    assert ds_route.route(["status"]) == 1
+
+
+def test_a_prefix_command_that_rust_declines_goes_to_python(stub, monkeypatch):
+    for code in ds_route.FALLBACK_CODES:
+        monkeypatch.setenv("STUB_EXIT", str(code))
+        assert ds_route.route(PREFIX_LINE) is None
+    assert len(calls(stub)) == len(ds_route.FALLBACK_CODES)
+
+
+def test_a_prefix_command_respects_ds_force_python(stub, monkeypatch):
+    monkeypatch.setenv("DS_FORCE_PYTHON", "1")
+    assert ds_route.route(PREFIX_LINE) is None
+    assert calls(stub) == []
+
+
+def test_only_a_leading_home_is_carried_to_a_prefix_command(stub):
+    # Global options belong in front of the command; two of them, or a different global option,
+    # are for argparse to rule on.
+    for line in (
+        ["--home", "A", "--home", "B", "config", "show"],
+        ["--debug", "config", "show"],
+        ["--source-root", "x", "config", "show"],
+        ["config"],
+        ["escalation"],
+        ["--home"],
+    ):
+        assert ds_route.route(line) is None, line
+    assert calls(stub) == []
+
+
+def test_which_impl_names_a_prefix_command(stub, capsys):
+    assert ds_route.route(["--which-impl", *PREFIX_LINE]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["implementation"] == "rust" and said["command"] == "escalation resolve"
+    assert calls(stub) == []
 
 
 # --- the read-only queries (QUERY_SHAPES): exact spellings only -----------------------------
@@ -257,6 +330,11 @@ SHAPED_LINES = [
     ["--home", "H", "work-order", "set-order", "w1", "10"],
     ["--home", "H", "work-order", "add-dep", "w1", "w2"],
     ["--home", "H", "work-order", "remove-dep", "w1", "w2"],
+    ["--home", "H", "work-order", "delete", "w1", "--reason", "wrongrepo"],
+    ["--home", "H", "work-order", "affirm-impact", "w1"],
+    ["--home", "H", "work-order", "affirm-impact", "--auth", "w1", "--note=x", "--changelog"],
+    ["--home", "H", "work-order", "artifact", "w1", "api_contract"],
+    ["--home", "H", "work-order", "artifact", "w1", "eval", "--instance", "unit"],
     ["work-order", "unblock", "w1"],
 ]
 
@@ -275,6 +353,11 @@ UNSHAPED_LINES = [
     ["--home", "H", "work-order", "unblock", "--", "w1"],
     ["--debug", "work-order", "unblock", "w1"],
     ["--home", "H", "work-order", "review", "w1", "--note=x=y", "--note", "z"],
+    ["--home", "H", "work-order", "affirm-impact", "w1", "--auth", "--auth"],  # repeated switch
+    ["--home", "H", "work-order", "affirm-impact", "w1", "--auth=1"],  # a switch given a value
+    ["--home", "H", "work-order", "affirm-impact", "w1", "--chan"],  # abbreviation
+    ["--home", "H", "work-order", "artifact", "w1"],  # kind missing
+    ["--home", "H", "work-order", "artifact", "w1", "eval", "--instance"],  # dangling
 ]
 
 

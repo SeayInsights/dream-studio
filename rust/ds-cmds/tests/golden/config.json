@@ -1,0 +1,233 @@
+{
+  "reference": "python",
+  "inputs_digest": "88dcefaf32f2a9a6",
+  "output": {
+    "steps": [
+      {
+        "stdout": "{\n  \"config\": [],\n  \"count\": 0,\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"config\": [\n    {\n      \"key\": \"a.first\",\n      \"updated_at\": \"<TS>\",\n      \"value\": \"caf\\u00e9 \\u2014 \\ud83d\\ude00\"\n    },\n    {\n      \"key\": \"empty\",\n      \"updated_at\": \"<TS>\",\n      \"value\": \"\"\n    },\n    {\n      \"key\": \"eval.friction_threshold\",\n      \"updated_at\": \"<TS>\",\n      \"value\": \"3\"\n    }\n  ],\n  \"count\": 3,\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "<TS>"
+              ],
+              [
+                "empty",
+                "",
+                "<TS>"
+              ],
+              [
+                "eval.friction_threshold",
+                "3",
+                "<TS>"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"key\": \"eval.friction_threshold\",\n  \"ok\": true,\n  \"value\": \"5\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "<TS>"
+              ],
+              [
+                "empty",
+                "",
+                "<TS>"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "<TS>"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"key\": \"k.new\",\n  \"ok\": true,\n  \"value\": \"caf\\u00e9 \\ud83d\\ude00\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "<TS>"
+              ],
+              [
+                "empty",
+                "",
+                "<TS>"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "<TS>"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "<TS>"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"key\": \"k.empty\",\n  \"ok\": true,\n  \"value\": \"\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "<TS>"
+              ],
+              [
+                "empty",
+                "",
+                "<TS>"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "<TS>"
+              ],
+              [
+                "k.empty",
+                "",
+                "<TS>"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "<TS>"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"config\": [\n    {\n      \"key\": \"a.first\",\n      \"updated_at\": \"<TS>\",\n      \"value\": \"caf\\u00e9 \\u2014 \\ud83d\\ude00\"\n    },\n    {\n      \"key\": \"empty\",\n      \"updated_at\": \"<TS>\",\n      \"value\": \"\"\n    },\n    {\n      \"key\": \"eval.friction_threshold\",\n      \"updated_at\": \"<TS>\",\n      \"value\": \"5\"\n    },\n    {\n      \"key\": \"k.empty\",\n      \"updated_at\": \"<TS>\",\n      \"value\": \"\"\n    },\n    {\n      \"key\": \"k.new\",\n      \"updated_at\": \"<TS>\",\n      \"value\": \"caf\\u00e9 \\ud83d\\ude00\"\n    }\n  ],\n  \"count\": 5,\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [
+              [
+                "a.first",
+                "café — 😀",
+                "<TS>"
+              ],
+              [
+                "empty",
+                "",
+                "<TS>"
+              ],
+              [
+                "eval.friction_threshold",
+                "5",
+                "<TS>"
+              ],
+              [
+                "k.empty",
+                "",
+                "<TS>"
+              ],
+              [
+                "k.new",
+                "café 😀",
+                "<TS>"
+              ]
+            ],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "declined": true,
+        "code": 2
+      },
+      {
+        "declined": true,
+        "code": 2
+      },
+      {
+        "declined": true,
+        "code": 2
+      },
+      {
+        "declined": true,
+        "code": 2
+      },
+      {
+        "declined": true,
+        "code": 0
+      },
+      {
+        "declined": true,
+        "code": 0
+      }
+    ]
+  }
+}

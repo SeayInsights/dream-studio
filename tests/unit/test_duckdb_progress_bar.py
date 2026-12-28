@@ -70,3 +70,19 @@ def test_every_duckdb_connection_in_the_product_goes_through_connect_analytics()
             if re.search(r"\bduckdb\s*\.\s*connect\s*\(", text):
                 offenders.append(path.relative_to(REPO).as_posix())
     assert offenders == []
+
+
+def test_python_embedded_in_the_rust_tests_opens_duckdb_through_the_store():
+    """The Rust parity tests run Python that talks to DuckDB; they must not bypass the setting.
+
+    A bare ``duckdb.connect`` there once let a progress-bar "100%" reach stdout,
+    which the Rust test parsed as JSON, so it failed only under load.
+    """
+    offenders = []
+    for path in (REPO / "rust").rglob("*"):
+        if path.suffix not in {".rs", ".py"} or "target" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if re.search(r"\bduckdb\s*\.\s*connect\s*\(", text):
+            offenders.append(path.relative_to(REPO).as_posix())
+    assert offenders == []

@@ -1,0 +1,32 @@
+{
+  "reference": "python",
+  "inputs_digest": "dfdd4d577b4fa086",
+  "output": {
+    "steps": [
+      {
+        "stdout": "{\n  \"backup\": \"ds backup\",\n  \"canonical_sqlite_path\": \"<HOME>/state/studio.db\",\n  \"derived_view\": true,\n  \"global_command_surface\": [\n    \"ds status\",\n    \"ds validate\",\n    \"ds doctor\",\n    \"ds backup\",\n    \"ds restore-check\",\n    \"ds restore\"\n  ],\n  \"live_db_write_authorized\": false,\n  \"model_name\": \"dream_studio_installed_runtime_model\",\n  \"primary_authority\": false,\n  \"restore\": \"ds restore <backup> --execute\",\n  \"restore_check\": \"ds restore-check\",\n  \"source_build_location\": \"<HOME>\",\n  \"source_state_separation\": true,\n  \"user_local_state_location\": \"<HOME>\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "declined": true,
+        "code": 0
+      },
+      {
+        "declined": true,
+        "code": 2
+      }
+    ]
+  }
+}

@@ -30,6 +30,8 @@ mod verified;
 
 use std::path::{Path, PathBuf};
 
+use ds_cmds::absolute;
+pub(crate) use ds_cmds::has_authority_schema;
 use rusqlite::{Connection, OpenFlags};
 
 /// Exit code for "this invocation is not one `ds-rs ds` answers; run Python". Chosen so that
@@ -39,8 +41,13 @@ pub const NOT_ROUTED: u8 = 78;
 
 /// The Python command paths answered here. The launcher keeps its own list (`ROUTED` in
 /// `interfaces/cli/ds_route.py`); a test fails when the two differ.
+///
+/// A word spelled `<name>` stands for any one word of the invocation (a projection's name); the
+/// others must match exactly. `interfaces/cli/ds_route.py` reads the same convention.
 pub const ROUTES: &[&[&str]] = &[
     &["spool", "ingest"],
+    &["projection", "list"],
+    &["projection", "status", "<name>"],
     // The commands that need neither a flag nor a positional (the router carries only `--home`).
     &["pulse"],
     &["grader", "profiles"],
@@ -74,6 +81,15 @@ pub fn all_routes() -> Vec<Vec<&'static str>> {
         .map(|r| r.to_vec())
         .chain(crate::compat_doors::routes())
         .collect()
+}
+
+/// Does the invocation's words match a route (`<name>` matching any one word)?
+fn matches(route: &[&str], words: &[&str]) -> bool {
+    route.len() == words.len()
+        && route
+            .iter()
+            .zip(words)
+            .all(|(r, w)| (r.starts_with('<') && r.ends_with('>')) || r == w)
 }
 
 /// What a routed command produced: its stdout and stderr text and its exit code.
@@ -130,15 +146,6 @@ fn parse(args: &[String]) -> Option<(Option<String>, Vec<&str>)> {
     Some((home, words))
 }
 
-fn absolute(path: &str, cwd: &Path) -> PathBuf {
-    let p = Path::new(path);
-    if p.is_absolute() {
-        p.to_path_buf()
-    } else {
-        cwd.join(p)
-    }
-}
-
 /// Where Python's `spool ingest` reads and writes: the spool root and the authority file.
 /// `--home` wins over the environment (`_home_environment` overwrites it); otherwise each
 /// variable names its own location, and the home is needed only for one that is unset.
@@ -166,26 +173,6 @@ fn locations(home: Option<&str>, env: &Env) -> Option<(PathBuf, PathBuf)> {
     ))
 }
 
-/// True when the file is a database the migrations ran on (it has `_schema_version`), which
-/// is the one case Python's creation guard cannot refuse.
-pub(crate) fn has_authority_schema(db: &Path) -> bool {
-    let Ok(meta) = std::fs::metadata(db) else {
-        return false;
-    };
-    if !meta.is_file() || meta.len() == 0 {
-        return false;
-    }
-    let Ok(conn) = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
-        return false;
-    };
-    conn.query_row(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_schema_version'",
-        [],
-        |_| Ok(()),
-    )
-    .is_ok()
-}
-
 /// `ds spool ingest`: Python's `cmd_ingest`.
 fn spool_ingest(root: &Path, db: &Path) -> Outcome {
     match ds_spool::ingest_pending(root, db) {
@@ -211,6 +198,92 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
     }
 }
 
+// ---- `ds projection list` and `ds projection status NAME` --------------------------------------
+//
+// Python's `_cmd_list` and `_cmd_status` (`interfaces/cli/projection_cli.py`) read `projection_state`
+// through a read-only connection and print. But once they have a row to show they build the
+// projection engine (`_get_engine`), and that is not a read: `DatabaseRuntime` sets WAL mode and
+// runs the pending migrations, and registering the six projections inserts their
+// `projection_state` rows. A Rust answer would have to reproduce all of that to leave the same
+// authority behind, and cannot know whether the migrations Python would run are pending, so Rust
+// answers only the two paths on which Python never reaches the engine:
+//
+// * `list` over an empty `projection_state`: `No projections registered.`, exit 0;
+// * `status NAME` where `projection_state` has no such row: nothing on stdout, a sentence on
+//   stderr, exit 1.
+//
+// Everything else (a row to show, an error reading the table, no database file) is Python's.
+
+/// The authority file `ds projection ...` reads: `--home` wins, then `DREAM_STUDIO_DB_PATH`, then
+/// `DREAM_STUDIO_HOME` (`core.config.database._default_db_path`). The home recorded in an
+/// installed app's venv, and a `~`, are Python's to resolve.
+fn db_location(home: Option<&str>, env: &Env) -> Option<PathBuf> {
+    if let Some(h) = home {
+        if h.is_empty() {
+            return None; // Python: `Path(args.home) if args.home else None`
+        }
+        return Some(absolute(h, &env.cwd).join("state").join("studio.db"));
+    }
+    if let Some(db) = set(env, "DREAM_STUDIO_DB_PATH") {
+        return Some(absolute(&db, &env.cwd));
+    }
+    let home = set(env, "DREAM_STUDIO_HOME")?;
+    if home.starts_with('~') {
+        return None;
+    }
+    Some(absolute(&home, &env.cwd).join("state").join("studio.db"))
+}
+
+/// The columns and order Python's `list` selects, so a table that lacks one fails here as there.
+const LIST_SQL: &str = "SELECT projection_name, last_processed_business_event_id, \
+    last_processed_ai_event_id, events_processed_total, events_failed_total, last_run_at \
+    FROM projection_state ORDER BY projection_name";
+
+/// The columns Python's `status` selects.
+const STATUS_SQL: &str = "SELECT projection_name, last_processed_business_event_id, \
+    last_processed_ai_event_id, last_run_at, events_processed_total, events_failed_total \
+    FROM projection_state WHERE projection_name = ?";
+
+/// A read-only connection, as Python's `get_connection(read_only=True)`: the file must exist.
+fn open_read_only(db: &Path) -> Option<Connection> {
+    if !std::fs::metadata(db).ok()?.is_file() {
+        return None;
+    }
+    Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()
+}
+
+fn projection_list(db: &Path) -> Option<Outcome> {
+    let conn = open_read_only(db)?;
+    let mut stmt = conn.prepare(LIST_SQL).ok()?;
+    let mut rows = stmt.query([]).ok()?;
+    if rows.next().ok()?.is_some() {
+        return None; // a table to print, then the engine: Python's
+    }
+    Some(Outcome {
+        stdout: format!("No projections registered.{NEWLINE}"),
+        stderr: String::new(),
+        code: 0,
+    })
+}
+
+fn projection_status(db: &Path, name: &str) -> Option<Outcome> {
+    // Python interpolates the name into a sentence on stderr; its encoding is Python's to judge.
+    if !name.bytes().all(|b| (0x20..0x7f).contains(&b)) {
+        return None;
+    }
+    let conn = open_read_only(db)?;
+    let mut stmt = conn.prepare(STATUS_SQL).ok()?;
+    let mut rows = stmt.query([name]).ok()?;
+    if rows.next().ok()?.is_some() {
+        return None; // a status to print, then the engine: Python's
+    }
+    Some(Outcome {
+        stdout: String::new(),
+        stderr: format!("Projection '{name}' not found in projection_state.{NEWLINE}"),
+        code: 1,
+    })
+}
+
 /// Answer one `ds` invocation (the arguments after the program name), or `None` when it is
 /// not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
@@ -232,8 +305,11 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
             code: out.code,
         });
     }
+    if ds_cmds::handles(args) {
+        return run_cmds(args, env);
+    }
     let (home, words) = parse(args)?;
-    if !ROUTES.iter().any(|route| route[..] == words[..]) {
+    if !ROUTES.iter().any(|route| matches(route, &words)) {
         return None;
     }
     match words[..] {
@@ -243,6 +319,10 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
                 return None;
             }
             Some(spool_ingest(&root, &db))
+        }
+        ["projection", "list"] => projection_list(&db_location(home.as_deref(), env)?),
+        ["projection", "status", name] => {
+            projection_status(&db_location(home.as_deref(), env)?, name)
         }
         ["pulse"] => pulse::run(home.as_deref(), env),
         ["grader", "profiles"] => grader::run(env),
@@ -254,9 +334,27 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
     }
 }
 
+/// The command groups of `ds-cmds`: they carry their own argparse contract, so the line goes to
+/// them whole (`--home` included) and what they decline is declined here.
+fn run_cmds(args: &[String], env: &Env) -> Option<Outcome> {
+    let ctx = ds_cmds::Ctx {
+        var: env.var,
+        cwd: env.cwd.clone(),
+        now: &ds_cmds::live::now,
+        new_id: &ds_cmds::live::new_id,
+        stdin: &ds_cmds::live::stdin,
+    };
+    ds_cmds::answer(args, &ctx).map(|a| Outcome {
+        stdout: a.stdout,
+        stderr: a.stderr,
+        code: a.code,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::Connection;
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
@@ -297,7 +395,12 @@ mod tests {
             &["spool", "archive"][..],
             &["spool", "ingest", "extra"],
             &["spool"],
-            &["projection", "list"],
+            &["projection", "list", "extra"],
+            &["projection", "status"],
+            &["projection", "status", "a", "b"],
+            &["projection", "rebuild", "x"],
+            &["projection", "dead-letter", "list"],
+            &["analyze", "aggregate"],
             &["doctor"],
             &[],
         ] {
@@ -395,5 +498,151 @@ mod tests {
         let out = run(&args(&["--home", &home, "spool", "ingest"]), &env).unwrap();
         assert_eq!(out.stdout, format!("no events to ingest{NEWLINE}"));
         assert_eq!(out.code, 0);
+    }
+
+    fn state_home(rows: &[&str]) -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("state")).unwrap();
+        let conn = Connection::open(dir.path().join("state").join("studio.db")).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE projection_state (projection_name TEXT PRIMARY KEY,
+               last_processed_business_event_id TEXT, last_processed_ai_event_id TEXT,
+               last_run_at TEXT, events_processed_total INTEGER DEFAULT 0,
+               events_failed_total INTEGER DEFAULT 0)",
+        )
+        .unwrap();
+        for name in rows {
+            conn.execute(
+                "INSERT INTO projection_state (projection_name) VALUES (?)",
+                [name],
+            )
+            .unwrap();
+        }
+        drop(conn);
+        let home = dir.path().to_str().unwrap().to_string();
+        (dir, home)
+    }
+
+    fn invoke(home: &str, words: &[&str]) -> Option<Outcome> {
+        let var = |_: &str| None;
+        let env = Env {
+            var: &var,
+            cwd: PathBuf::from("/nowhere"),
+        };
+        let mut list = vec!["--home", home];
+        list.extend_from_slice(words);
+        run(&args(&list), &env)
+    }
+
+    #[test]
+    fn an_empty_projection_list_says_so() {
+        let (_dir, home) = state_home(&[]);
+        let out = invoke(&home, &["projection", "list"]).unwrap();
+        assert_eq!(out.stdout, format!("No projections registered.{NEWLINE}"));
+        assert_eq!((out.stderr.as_str(), out.code), ("", 0));
+    }
+
+    #[test]
+    fn a_list_with_rows_is_left_to_python_because_it_then_builds_the_engine() {
+        let (_dir, home) = state_home(&["work_order_projection"]);
+        assert_eq!(invoke(&home, &["projection", "list"]), None);
+    }
+
+    #[test]
+    fn an_unknown_projection_is_refused_as_python_refuses_it() {
+        let (_dir, home) = state_home(&["work_order_projection"]);
+        let out = invoke(&home, &["projection", "status", "nope"]).unwrap();
+        assert_eq!(out.stdout, "");
+        assert_eq!(
+            out.stderr,
+            format!("Projection 'nope' not found in projection_state.{NEWLINE}")
+        );
+        assert_eq!(out.code, 1);
+        // The name is bound, not interpolated into SQL.
+        let out = invoke(&home, &["projection", "status", "x' OR '1'='1"]).unwrap();
+        assert_eq!(out.code, 1);
+        // A known one is Python's.
+        assert_eq!(
+            invoke(&home, &["projection", "status", "work_order_projection"]),
+            None
+        );
+    }
+
+    #[test]
+    fn a_name_python_might_not_print_is_left_to_it() {
+        let (_dir, home) = state_home(&[]);
+        for name in ["caf\u{e9}", "tab\there", "nul\u{0}"] {
+            assert_eq!(
+                invoke(&home, &["projection", "status", name]),
+                None,
+                "{name:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_database_or_no_table_is_left_to_python() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().to_str().unwrap().to_string();
+        assert_eq!(invoke(&home, &["projection", "list"]), None, "no file");
+        std::fs::create_dir_all(dir.path().join("state")).unwrap();
+        let db = dir.path().join("state").join("studio.db");
+        std::fs::write(&db, b"").unwrap();
+        assert_eq!(
+            invoke(&home, &["projection", "list"]),
+            None,
+            "an empty file"
+        );
+        Connection::open(&db)
+            .unwrap()
+            .execute("CREATE TABLE other (a)", [])
+            .unwrap();
+        assert_eq!(invoke(&home, &["projection", "list"]), None, "no table");
+        assert_eq!(
+            invoke(&home, &["projection", "status", "x"]),
+            None,
+            "no table"
+        );
+    }
+
+    #[test]
+    fn the_database_is_found_as_python_finds_it() {
+        let var = |name: &str| match name {
+            "DREAM_STUDIO_DB_PATH" => Some("rel.db".to_string()),
+            "DREAM_STUDIO_HOME" => Some("/h".to_string()),
+            _ => None,
+        };
+        let env = Env {
+            var: &var,
+            cwd: PathBuf::from("/w"),
+        };
+        assert_eq!(db_location(None, &env), Some(PathBuf::from("/w/rel.db")));
+        assert_eq!(
+            db_location(Some("/x"), &env),
+            Some(PathBuf::from("/x/state/studio.db"))
+        );
+        assert_eq!(db_location(Some(""), &env), None);
+        let var = |name: &str| (name == "DREAM_STUDIO_HOME").then(|| "~/h".to_string());
+        let env = Env {
+            var: &var,
+            cwd: PathBuf::from("/w"),
+        };
+        assert_eq!(db_location(None, &env), None);
+        let var = |_: &str| None;
+        let env = Env {
+            var: &var,
+            cwd: PathBuf::from("/w"),
+        };
+        assert_eq!(db_location(None, &env), None);
+    }
+
+    #[test]
+    fn a_name_placeholder_matches_exactly_one_word() {
+        let route = ["projection", "status", "<name>"];
+        assert!(matches(&route, &["projection", "status", "x"]));
+        assert!(matches(&route, &["projection", "status", ""]));
+        assert!(!matches(&route, &["projection", "status"]));
+        assert!(!matches(&route, &["projection", "status", "a", "b"]));
+        assert!(!matches(&route, &["projection", "list", "x"]));
     }
 }

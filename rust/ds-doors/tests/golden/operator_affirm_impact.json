@@ -1,0 +1,519 @@
+{
+  "reference": "python",
+  "inputs_digest": "02b2fa79dc6c2351",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "w1",
+            "touched": [],
+            "note": ""
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:w1",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order w1",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:a work order",
+                "work_order_type=text:feature",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [
+              [
+                "work_order_id=text:w1",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:# Change-Impact Affirmation\n\n- [ ] auth\n- [ ] contract\n- [ ] migration\n- [ ] changelog\n",
+                "created_at=text:2030-01-01T00:00:01+00:00",
+                "updated_at=text:2030-01-01T00:00:01+00:00"
+              ]
+            ],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-p1",
+                "project_id=text:p1",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "w1",
+            "touched": [
+              "auth"
+            ],
+            "note": "touches the session token"
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:w1",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order w1",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:a work order",
+                "work_order_type=text:feature",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [
+              [
+                "work_order_id=text:w1",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:# Change-Impact Affirmation\n\n- [x] auth\n- [ ] contract\n- [ ] migration\n- [ ] changelog\n\nNote: touches the session token\n",
+                "created_at=text:2030-01-01T00:00:01+00:00",
+                "updated_at=text:2030-01-01T00:00:02+00:00"
+              ]
+            ],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-p1",
+                "project_id=text:p1",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "w1",
+            "touched": [
+              "auth",
+              "contract",
+              "migration",
+              "changelog"
+            ],
+            "note": "  padded é 😀  "
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:w1",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order w1",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:a work order",
+                "work_order_type=text:feature",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [
+              [
+                "work_order_id=text:w1",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:# Change-Impact Affirmation\n\n- [x] auth\n- [x] contract\n- [x] migration\n- [x] changelog\n\nNote: padded é 😀\n",
+                "created_at=text:2030-01-01T00:00:01+00:00",
+                "updated_at=text:2030-01-01T00:00:03+00:00"
+              ]
+            ],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-p1",
+                "project_id=text:p1",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "w1",
+            "touched": [
+              "migration",
+              "changelog"
+            ],
+            "note": "   "
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:w1",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order w1",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:a work order",
+                "work_order_type=text:feature",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [
+              [
+                "work_order_id=text:w1",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:# Change-Impact Affirmation\n\n- [ ] auth\n- [ ] contract\n- [x] migration\n- [x] changelog\n",
+                "created_at=text:2030-01-01T00:00:01+00:00",
+                "updated_at=text:2030-01-01T00:00:04+00:00"
+              ]
+            ],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-p1",
+                "project_id=text:p1",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "nope",
+            "touched": [
+              "contract"
+            ],
+            "note": "x"
+          }
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:w1",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order w1",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:a work order",
+                "work_order_type=text:feature",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [
+              [
+                "work_order_id=text:nope",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:# Change-Impact Affirmation\n\n- [ ] auth\n- [x] contract\n- [ ] migration\n- [ ] changelog\n\nNote: x\n",
+                "created_at=text:2030-01-01T00:00:05+00:00",
+                "updated_at=text:2030-01-01T00:00:05+00:00"
+              ],
+              [
+                "work_order_id=text:w1",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:# Change-Impact Affirmation\n\n- [ ] auth\n- [ ] contract\n- [x] migration\n- [x] changelog\n",
+                "created_at=text:2030-01-01T00:00:01+00:00",
+                "updated_at=text:2030-01-01T00:00:04+00:00"
+              ]
+            ],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-p1",
+                "project_id=text:p1",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": false,
+            "work_order_id": "w1",
+            "touched": [
+              "auth"
+            ],
+            "note": "n",
+            "error": "impact affirmation not stored (artifact table absent?)"
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:w1",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order w1",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:a work order",
+                "work_order_type=text:feature",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-p1",
+                "project_id=text:p1",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      }
+    ]
+  }
+}

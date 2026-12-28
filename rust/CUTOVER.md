@@ -40,6 +40,21 @@ A command goes to Rust only when all of these hold:
 Otherwise Python runs exactly as before. `ds --which-impl COMMAND...` prints which implementation a
 command resolves to and why, and runs nothing.
 
+### Command prefixes with arguments (`ROUTED_ARGS`)
+
+`ROUTED` entries take no arguments: the router forwards only `--home`. A command with options or
+positionals is listed in `ROUTED_ARGS` instead, by its command prefix (`escalation resolve`). The
+router forwards the whole line (a `--home` only in front of the command, where argparse takes global
+options) and `ds-rs ds` parses the rest itself in crate `ds-cmds` (`args.rs`), taking exactly: `--name
+value` and `--name=value` for a declared option in its full spelling, declared flags on their own,
+and the declared number of positionals. Everything argparse would interpret is declined with exit 78
+before standard input was read or anything was written or printed, so Python prints its own usage and
+error: abbreviated options, `-h`, an option-looking value, `--`, a repeated option, an `int` with a
+sign, space or underscore, a value outside `choices`, a missing required argument, an unknown option,
+an extra positional. The launchers already give `ds-rs ds` every line, so they needed no change.
+`ds-rs ds --prefix-routes` prints the prefix list and a test fails when it differs from `ROUTED_ARGS`.
+
+
 A second list, `ROUTED_WITH_ARGUMENTS`, holds commands whose arguments Rust reads itself
 (`work-order start ID --in-sequence`): the router checks the two words, that no pack catalog is
 importable, and hands over its own code root (see "Appendix: lifecycle doors"). `ds-rs ds
@@ -90,6 +105,23 @@ no Python `ds` command to replace.
 |---|---|---|
 | `ds [--home H] spool ingest` | no other flags; locations from `--home` (else `DS_SPOOL_ROOT`, `DREAM_STUDIO_DB_PATH`, `DREAM_STUDIO_HOME`); stdout `no events to ingest` when nothing was processed or failed, else `ingested: processed=N failed=N skipped=N`; exit 0 | `ds-rs ds ...` prints the same two lines (with `\r\n` on Windows, as Python's text mode does), exit 0 |
 
+| `ds [--home H] projection list` | no other flags; the authority from `--home`, else `DREAM_STUDIO_DB_PATH`, else `DREAM_STUDIO_HOME`; stdout `No projections registered.` when `projection_state` is empty, exit 0 | the same line, exit 0, through a read-only connection |
+| `ds [--home H] projection status NAME` | as above; a name with no `projection_state` row: nothing on stdout, `Projection 'NAME' not found in projection_state.` on stderr, exit 1 | the same sentence on stderr, exit 1 |
+
+(A `<name>` word in a route stands for any one word: `ROUTED` in `ds_route.py` and `ROUTES` in
+`compat.rs` spell it the same way, and the route-list test compares them.)
+
+Why `projection list` and `status` answer only those two paths: as soon as Python has a row to show it
+builds the projection engine (`_get_engine`), and that is not a read. `DatabaseRuntime` sets WAL mode
+and runs the pending migrations, and registering the six projections inserts their `projection_state`
+rows, so `ds projection list` leaves a different authority behind than it found. Rust cannot know
+whether the migrations Python would run are pending, so it does not claim those. It declines (exit 78,
+before opening anything for writing) when there is a row to show, when `status` names a row that
+exists, when there is no database file, no table, or a name Python might not print, and Python answers.
+`tests/install_checks/test_ds_rust_routing.py` runs each answered case through both implementations
+(stdout, stderr and exit code equal, the database file byte for byte unchanged on both sides) and each
+declined case (Rust exits 78, prints nothing, touches nothing; through the launcher Python answers).
+
 `ds [--home H] work-order start | task-start | task-done | create | add-task | close ...` also route, with
 their own rules; see "Appendix: lifecycle doors".
 
@@ -134,6 +166,41 @@ Known, deliberate differences that are not contract: an unusable spool root make
 (traceback on stderr, exit 1) and Rust print nothing on stdout and exit 1; the text of a failure
 reason written under `failed/reasons/` differs where the two JSON parsers word an error
 (`rust/README.md`). Neither reaches stdout.
+
+### Routable now: command prefixes with arguments (`ds-cmds`)
+
+Parity: `ds-cmds/tests/cli_parity.rs` (scenarios compared with the recorded Python CLI, golden
+fixtures) and `tests/install_checks/test_ds_rust_routing.py` (every case run through both
+implementations on identical homes: stdout and stderr byte for byte, the exit code, and the tables,
+spool and diagnostics left behind; success, refusal and decline cases for every command). Where a
+line is declined, the test asserts exit 78, no output and no write.
+
+| Command | Notes |
+|---|---|
+| `ds config show`, `ds config set KEY VALUE` | `<home>/state/studio.db` `ds_config`. `show` prints sorted JSON and, like Python, an empty list when the file, the table or the read is not there. `set` upserts with the same SQL; it declines when the file is missing or the write fails (Python raises and prints the error) |
+| `ds diagnostics list [--source S] [--category C] [--limit N]`, `ds diagnostics clear [--source S]` | `DS_DIAGNOSTICS_DIR`, else `<home>/state/diagnostics`. `list` reads each `*.jsonl` in `sorted(Path)` order, keeps lines that parse to an object, sorts newest `ts` first (stable) and cuts to the limit; a bad line ends that file, as Python's `except` does. Declines a log whose `ts` is not text. `clear` truncates in directory order, as `glob` yields them |
+| `ds escalation list [--all] [--json]`, `status WORK_ORDER_ID [--json]`, `resolve WORK_ORDER_ID [--type T] [--note N] [--json]` | the `escalation` artifacts of `business_work_order_artifacts`, through `ds-authority` `artifacts`. Text and JSON output as Python prints them, `resolve` writes the same rewritten document and exits 1 when nothing was found. Declines a stored field that is not text or null (Python would print it as it is) and a malformed document it cannot read as `json.loads` does (a lone surrogate) |
+| `ds status` | `installed_runtime_model` printed sorted. Answers only when `DREAM_STUDIO_SOURCE_ROOT` names the source root (otherwise it is the directory the Python packages were installed into, which only Python can see) and both it and the home exist (`Path.resolve()` of a missing path is not reproduced) |
+| `ds restore-check --backup-path P` | needs `--home` (Python raises without it); resolves both paths as `Path.resolve()` does for paths that need not exist |
+| `ds files list [--project-id P] [--category C] [--work-order W]`, `read NAME [--project-id P] [--version N]`, `write NAME --content TEXT [--allow-empty] [--category C] [--project-id P] [--content-type T] [--work-order W]`, `add PATH [--name N] [--category C] [--project-id P] [--content-type T] [--work-order W]` | the versioned docstore `<home>/state/files.db`, created on first use as Python's `ensure_files_schema` does (WAL, the same tables and indexes; a table that predates the category list or the `work_order_id` column is Python's to rebuild, so it is declined before it is touched). Table, JSON and KeyError-repr output as Python prints them; `write` reads the stored row back and compares checksum and bytes as Python does. Declines `write` without `--content` (it reads standard input in the platform's text encoding), a name with an extension and no `--content-type` (`mimetypes` reads the machine's registry or `mime.types`), and a stored value that is not UTF-8 on `read`. A files home needs no authority, so these answer in a home with no `studio.db` |
+| `ds backup [--backup-dir D]` | the plan only. `--execute` writes a manifest carrying `latest_migration_version()`, counted from the migrations shipped beside the Python code, so it is declined |
+
+Every one of these declines (78) in a home with no authority schema where Python's lost-authority
+guard applies (`status`, `escalation`), with no home at all (no `--home` and no `DREAM_STUDIO_HOME`,
+or a home spelled with `~`), and for every spelling listed under "Command prefixes with arguments".
+`escalation` and `config` also need `DREAM_STUDIO_DB_PATH` to be unset or to name `<home>/state/studio.db`
+(Python's artifact store and guard would otherwise open two different files).
+
+### Stay on Python, and why
+
+Surveyed for this series and NOT ported, because the answer is not a function of the home:
+
+| Command | Why |
+|---|---|
+| `ds version`, `ds validate`, `ds migrate status` | print or compare `latest_migration_version()` and the pending-migration list, both read from `core/event_store/migrations/` beside the Python code (`code_root()`), and `version`/`validate` print the Python source root. Rust has no way to see which migrations that Python ships |
+| `ds migrate activate`, `ds migrate init` | run the migrations, take a backup, apply the released-version gate and the creation guard |
+| `ds backup --execute`, `ds restore` | the manifest and the restore flow depend on the same shipped migration count (and `restore --execute` replaces the live databases); `restore`'s dry run is not carried either |
+| `ds doctor`, `ds repair`, `ds update` | doctor runs a roster of installed-runtime checks (hooks, versions, subprocesses); `update` stamps the version marker from the source checkout |
 
 ### Read-only queries (`ds-queries`)
 
@@ -195,11 +262,12 @@ router test compares them are in "Appendix: authority doors" below.
 | Python command | Rust command | Exact differences |
 |---|---|---|
 | `ds migrate init` | `ds-rs db migrate --db F --migrations D [--target N]` | Python: `--db-path`, guards (released-version gate, pre-migration backup, refusal to create over a lost authority), stdout `{ok, created, schema_version, next}`. Rust: runs the migrations only (`rust/README.md`, "What `ds-store` does not do yet"), prints `{schema_version}`. `migrate status` and `migrate activate` have no Rust side |
-| `ds projection list` | `ds-rs projections list` | Python prints a fixed-width table of `projection_state` rows (name, source, tables, counts, last run, last event ids). Rust prints a JSON list of the static registry (name, consumed types, tables, max retries) and reads no database |
-| `ds projection rebuild NAME` | `ds-rs projections rebuild --db F --projection NAME \| --all` | Python: positional name, prints a progress line and `Done.  events_processed=N  rows_written=N  duration_ms=X` (wall-clock, so never byte-equal), exit 1 with the available names for an unknown projection. Rust: flags, `--all`, a JSON list of results, no duration |
-| `ds projection status NAME`, `ds projection dead-letter list/retry/resolve`, `ds projection daemon status/start/stop` | none (`projections run` is the engine cycle the daemon loops over; there is no dead-letter or daemon command) | not ported |
+| `ds projection list` with rows in `projection_state` | `ds-rs projections list` | Routed only for an empty table (above). With rows Python prints a fixed-width table of them (name, source, tables, counts, last run, last event ids) and, before that is over, builds the engine, which changes the authority (WAL mode, migrations, six `projection_state` rows). Rust prints a JSON list of the static registry and reads no database. Declined |
+| `ds projection rebuild NAME` | `ds-rs projections rebuild --db F --projection NAME \| --all` | Never byte-equal: Python prints `Rebuilding projection 'NAME' from canonical events ...`, builds the engine (the side effects above, even for an unknown name), and on success `Done.  events_processed=N  rows_written=N  duration_ms=X` with a wall-clock duration. Rust: flags, `--all`, a JSON list of results, no duration. Not routed, and `ds-rs ds` exits 78 for it |
+| `ds projection status NAME` for a projection that has a row | none | Python prints the row, the dead-letter and retry counts and the row count of each target table, after building the engine. Declined; the unknown-name refusal is routed (above) |
+| `ds projection dead-letter list/retry/resolve`, `ds projection daemon status/start/stop` | none (`projections run` is the engine cycle the daemon loops over; there is no dead-letter or daemon command) | not ported |
 | `ds spool archive`, `consolidate-year`, `archives list`, `archives inspect` | none | `spool/lifecycle.py` is not ported |
-| `ds analyze aggregate` | none on the command line (the library is ported: `ds-analytics::run_aggregation`, parity-tested in `ds-analytics/tests/aggregate.rs`) | the nearest candidate for the next route: `ds-cli` does not depend on `ds-analytics` (DuckDB, about 3.5 minutes of build), and the command must resolve the analytics path and state label from the environment as Python does, take the lost-authority refusal (`reads_authority`), print `json.dumps(indent=2, sort_keys=True)`, and take the clock |
+| `ds analyze aggregate` | none on the command line (the library is ported: `ds-analytics::run_aggregation`, parity-tested against golden fixtures in `ds-analytics/tests/aggregate.rs`) | Not routable byte for byte, whatever the dependency costs: the success document ends in `"timestamp": <datetime.now(UTC).isoformat()>`, a wall-clock reading, and the rows it writes carry the same stamp. The only document without a clock is the `Could not connect to studio.db` error, which a command that has passed the `reads_authority` lost-authority check cannot normally reach. So `ds-cli` does not depend on `ds-analytics` (see "What the DuckDB dependency would cost"), and `ds-rs ds analyze aggregate` exits 78 |
 
 ### No Rust side
 
@@ -207,23 +275,22 @@ Every command in these groups has none; the Python modules are the only implemen
 
 | Group (leaf commands) | Notes |
 |---|---|
-| `status`, `version`, `doctor`, `repair`, `update`, `validate` (6) | read the installed-runtime model, the doctor checks and the version marker; `ds-rs db schema-version` is one number inside `status` |
-| `migrate status`, `migrate activate` (2) | see `migrate init` above |
-| `backup`, `restore-check`, `restore` (3) | |
-| `files list/add/write/read` (4) | |
-| `escalation list/status/resolve` (3) | |
+| `version`, `doctor`, `repair`, `update`, `validate` (5) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
+| `migrate status`, `migrate activate` (2) | see `migrate init` above and "Stay on Python, and why" |
+| `restore` (1), `backup --execute` | see "Stay on Python, and why" |
 | `project` (7 of 15), `client` (3 of 10), `milestone` (1 of 5), `design-brief` (1 of 6), `prd` (2 of 2) | the number is the leaf commands with no Rust side; the other leaf commands of these groups are routed: see "Appendix: authority doors" for the 30 that are and why these 14 stay on Python |
-| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
+| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
 | `pulse --refresh`, `grader probe`, `prove` (1), `ci watch` (1), `analyze intake` (1) | `pulse` (cached read) and `grader profiles` are routed; see "Plan: the remaining groups" below for why each of these is not |
-| `eval` (9; `baseline` is routed), `config` (2), `diagnostics` (2), `self-install` (1) | `eval` is classified in the plan below |
+| `eval` (9; `baseline` is routed), `self-install` (1) | `eval` is classified in the plan below |
 | `mcp` (6; `token` and `client list` are routed), `verified-run` (8; `capabilities` is routed) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`). The rest is classified in the plan below |
 
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 56 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors" and six `work-order` doors). Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp` and `verified-run` each have a routable command (and
-unported others), `migrate`, `projection` and `analyze` have a differing or library-only Rust
-counterpart for part of the group, and the other 19 have nothing.
+Counts: 74 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
+`restore-check`, `files` 4), and `backup` for its plan. Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp`, `verified-run` and `projection` each have a routable command (and
+unported others), `config`, `diagnostics` and `escalation` are routed whole, `migrate` and `analyze` have a differing or library-only Rust
+counterpart for part of the group, and the other groups have nothing.
 
 ## Routed: work-order status and ordering
 
@@ -273,7 +340,48 @@ the integer spellings, the migration-effect rule, the opt-in, an empty or `~` ho
 write path using the tolerant gate or none): 21 run, 20 killed, 1 equivalent (non-ASCII digits are also
 rejected by the `i64` parse behind them).
 
-Routed commands in total: 44 of 150 (`spool ingest`, the 13 `ds-queries` reads, these 8 and the 22 authority doors).
+Routed commands in total: 61 of 150 (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the six `work-order` doors, the three of the next section and the two `projection` paths above).
+
+### What the DuckDB dependency would cost
+
+Measured on Windows 11, release profile (fat LTO, stripped), `cargo build --release -p ds-cli` in a
+clean target directory, then the same with `ds-cli` depending on `ds-analytics` and a reachable call
+to `run_aggregation` (so the linker keeps it):
+
+| | build | `ds-rs` |
+|---|---|---|
+| today | 3 m 32 s from clean | 16.2 MiB |
+| with `ds-analytics` (bundled DuckDB) | +8 m 14 s on top (compiling DuckDB, then the LTO relink) | 54.6 MiB (+38.4 MiB, 3.4 times) |
+
+Decision: do not add it. `analyze aggregate` is not routable byte for byte (its output carries a
+wall-clock timestamp, above), so the cost would buy nothing today, and `ds-rs` is the binary every
+launcher starts for every command (about 8 ms now): a 55 MiB executable is a worse cold start and a
+larger download for 149 commands that never touch DuckDB. If a later change makes the command
+routable (a normalised comparison the operator accepts, or a clock injected through the environment),
+add `ds-analytics` behind a cargo feature (`analytics`, off by default, on in the release build the
+installer ships only if the size is accepted) rather than unconditionally.
+
+## Routed: delete, affirm-impact and artifact
+
+`ds work-order delete ID --reason R`, `affirm-impact ID [--auth] [--contract] [--migration] [--changelog] [--note N]`
+and `artifact ID KIND [--instance KEY]`, under the same argument contract, home rules and decline rules as the
+section above (`tests/install_checks/test_ds_rust_wo_routing.py`, 105 cases in all).
+
+- `delete` (`ds-doors/src/delete.rs`, parity `operator_parity.rs`): the tasks and the work order get status
+  `deleted` and the operator's words an `operator_decision` artifact in one transaction; the events follow
+  (`task.deleted` for each task not already deleted, then `work_order.deleted`). A failed spool write is the
+  document's `event_write_error` (`ok` false, rows kept); a failed artifact write its `artifact_error`. Same
+  migration gate as the status commands.
+- `affirm-impact` (`ds-doors/src/impact.rs`): Python opens the authority with `connect_existing` (no migration, no
+  WAL or foreign-key pragma, a two-second wait), so only the schema check applies, not the migration level. A work
+  order that does not exist is not checked for, as in Python. The document echoes the raw note; the artifact holds it
+  stripped.
+- `artifact`: prints the stored text (a provenance envelope is unwrapped) and a newline, through the platform's
+  newline translation. The two answers Python gives on standard error (an unknown kind, no such artifact) are not
+  carried: they exit 78 and Python prints them. Content that is not UTF-8 text declines.
+
+Hand mutants of the two doors and of the three routes: 29 run, 28 killed, 1 equivalent (the kind check in `artifact`:
+an unknown kind is never stored, so the lookup declines anyway).
 
 ## What blocks deleting a Python module
 

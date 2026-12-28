@@ -31,7 +31,7 @@ if [ "$mode" = record ]; then
 fi
 
 DS_GOLDEN="$mode" DS_PYTHON="$python" cargo test \
-  -p ds-events -p ds-spool -p ds-authority -p ds-doors -p ds-queries -p ds-store -p ds-projections -p ds-analytics \
+  -p ds-events -p ds-spool -p ds-authority -p ds-doors -p ds-cmds -p ds-queries -p ds-store -p ds-projections -p ds-analytics \
   --tests -- --test-threads=4
 
 # ds-checks' other parity tests run the live Python themselves; only the main-CI one is golden.
