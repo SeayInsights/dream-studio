@@ -1,85 +1,21 @@
 //! Parity between the Python event store and this crate.
 //!
-//! The same envelopes go through Python's `_write_to_dual_canonical` and through
-//! `write_dual_canonical`, into two databases, and every row is compared, column by column
-//! and by SQLite storage class. The reader is compared to `EventStore.query_events` on the
-//! same database. Skipped, with a message, when no Python 3.11+ that can import `core` is
-//! found; set `DS_PYTHON` to choose one.
+//! The same envelopes go through `write_dual_canonical` into a database and every row is
+//! compared, column by column and by SQLite storage class, with what Python's
+//! `_write_to_dual_canonical` left, recorded once in `tests/golden/` (see `ds-golden`;
+//! `rust/tools/regen-golden.sh` re-records it from the Python reference). The reader is
+//! compared to `EventStore.query_events`'s recorded answers. No Python runs in a normal
+//! `cargo test`.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use ds_events::routes::{registered, Routes};
 use ds_events::validator::Validator;
 use ds_events::{query_events, write_dual_canonical_at, EventQuery, EventStore};
+use ds_golden::{assert_same, golden, repo_root, rust_bootstrap, Python};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
-
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("repo root")
-}
-
-fn python() -> Option<String> {
-    let candidates = std::env::var("DS_PYTHON")
-        .ok()
-        .into_iter()
-        .chain(["python3", "python", "py"].map(String::from));
-    candidates.into_iter().find(|exe| {
-        Command::new(exe)
-            .args([
-                "-c",
-                "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)",
-            ])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-    })
-}
-
-/// Run `code` with the repository importable; `Err` carries stderr.
-fn py(exe: &str, code: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(exe)
-        .current_dir(repo_root())
-        .env("PYTHONPATH", repo_root())
-        .env("DREAM_STUDIO_CREATE_AUTHORITY", "1")
-        .env("PYTHONIOENCODING", "utf-8")
-        .args(["-c", code])
-        .args(args)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// A usable Python, or `None` after saying why the test is being skipped.
-fn usable_python() -> Option<String> {
-    let Some(exe) = python() else {
-        eprintln!("skipped: no Python >= 3.11 on PATH (set DS_PYTHON)");
-        return None;
-    };
-    match py(
-        &exe,
-        "import core.event_store.event_store, spool.ingestor",
-        &[],
-    ) {
-        Ok(_) => Some(exe),
-        Err(e) if e.contains("ModuleNotFoundError") => {
-            eprintln!("skipped: {exe} cannot import the dream-studio packages: {e}");
-            None
-        }
-        Err(e) => panic!("python import failed: {e}"),
-    }
-}
-
-const BOOTSTRAP: &str = "import sys; from pathlib import Path; \
-    from core.config.sqlite_bootstrap import bootstrap_database; \
-    bootstrap_database(Path(sys.argv[1]))";
 
 const PY_WRITE: &str = "import json, sys; from pathlib import Path; \
     from spool.ingestor import _write_to_dual_canonical; \
@@ -216,87 +152,88 @@ fn rust_write_all(db: &Path) {
     }
 }
 
+/// What the writer left in the two canonical tables, plus (for a database it had to create
+/// tables in) the schema of the objects it created.
+fn observe(db: &Path, with_schema: bool) -> Value {
+    let mut out = json!({
+        "business_canonical_events": dump_table(db, "business_canonical_events"),
+        "ai_canonical_events": dump_table(db, "ai_canonical_events"),
+    });
+    if with_schema {
+        out["schema"] = json!(schema_objects(db));
+    }
+    out
+}
+
+fn python_write(py: &Python, db: &Path) {
+    let dir = tempfile::tempdir().unwrap();
+    let events = write_events_file(dir.path());
+    py.run(PY_WRITE, &[events.to_str().unwrap(), db.to_str().unwrap()]);
+}
+
 #[test]
 fn routes_json_matches_the_python_registry() {
-    let Some(exe) = usable_python() else { return };
-    let generated = Command::new(&exe)
-        .current_dir(repo_root())
-        .env("PYTHONIOENCODING", "utf-8")
-        .args(["rust/ds-events/tools/gen_routes.py", "--stdout"])
-        .output()
-        .expect("run gen_routes.py");
-    assert!(
-        generated.status.success(),
-        "{}",
-        String::from_utf8_lossy(&generated.stderr)
-    );
-    let fresh = String::from_utf8(generated.stdout)
-        .unwrap()
-        .replace("\r\n", "\n");
-    let checked_in =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("routes.json"))
-            .unwrap()
+    // `routes.json` is what the port reads; the Python registry it was generated from is
+    // compared only when `DS_GOLDEN=check`.
+    ds_golden::when_checking(|py| {
+        let fresh = py
+            .script("rust/ds-events/tools/gen_routes.py", &["--stdout"])
             .replace("\r\n", "\n");
-    assert_eq!(
-        checked_in, fresh,
-        "routes.json is stale: run `py rust/ds-events/tools/gen_routes.py` and commit it"
-    );
+        let checked_in =
+            std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("routes.json"))
+                .unwrap()
+                .replace("\r\n", "\n");
+        assert_eq!(
+            checked_in, fresh,
+            "routes.json is stale: run `py rust/ds-events/tools/gen_routes.py` and commit it"
+        );
+    });
 }
 
 #[test]
 fn writer_matches_python_on_a_migrated_database() {
-    let Some(exe) = usable_python() else { return };
+    let want = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "writer_migrated",
+        &json!(envelopes()),
+        |py| {
+            let dir = tempfile::tempdir().unwrap();
+            let db = dir.path().join("py.db");
+            py.bootstrap(&db);
+            python_write(py, &db);
+            observe(&db, false)
+        },
+    );
     let dir = tempfile::tempdir().unwrap();
-    let events = write_events_file(dir.path());
-    let (py_db, rs_db) = (dir.path().join("py.db"), dir.path().join("rs.db"));
-    py(&exe, BOOTSTRAP, &[py_db.to_str().unwrap()]).unwrap();
-    py(&exe, BOOTSTRAP, &[rs_db.to_str().unwrap()]).unwrap();
-
-    py(
-        &exe,
-        PY_WRITE,
-        &[events.to_str().unwrap(), py_db.to_str().unwrap()],
-    )
-    .unwrap();
-    rust_write_all(&rs_db);
-
+    let db = dir.path().join("rs.db");
+    rust_bootstrap(&db);
+    rust_write_all(&db);
     for table in ["business_canonical_events", "ai_canonical_events"] {
-        let (a, b) = (dump_table(&py_db, table), dump_table(&rs_db, table));
         assert!(
-            !a.is_empty(),
+            !want[table].as_array().unwrap().is_empty(),
             "{table}: python wrote nothing, the fixture is wrong"
         );
-        assert_eq!(a, b, "{table} differs between python and rust");
     }
+    assert_same(&observe(&db, false), &want, "writer on a migrated database");
 }
 
 #[test]
 fn writer_matches_python_on_an_empty_database_it_has_to_create_tables_in() {
-    let Some(exe) = usable_python() else { return };
-    let dir = tempfile::tempdir().unwrap();
-    let events = write_events_file(dir.path());
-    let (py_db, rs_db) = (dir.path().join("py.db"), dir.path().join("rs.db"));
-
-    py(
-        &exe,
-        PY_WRITE,
-        &[events.to_str().unwrap(), py_db.to_str().unwrap()],
-    )
-    .unwrap();
-    rust_write_all(&rs_db);
-
-    assert_eq!(
-        schema_objects(&py_db),
-        schema_objects(&rs_db),
-        "created schema differs"
+    let want = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "writer_empty",
+        &json!(envelopes()),
+        |py| {
+            let dir = tempfile::tempdir().unwrap();
+            let db = dir.path().join("py.db");
+            python_write(py, &db);
+            observe(&db, true)
+        },
     );
-    for table in ["business_canonical_events", "ai_canonical_events"] {
-        assert_eq!(
-            dump_table(&py_db, table),
-            dump_table(&rs_db, table),
-            "{table}"
-        );
-    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("rs.db");
+    rust_write_all(&db);
+    assert_same(&observe(&db, true), &want, "writer on an empty database");
 }
 
 #[test]
@@ -362,18 +299,6 @@ fn an_envelope_without_an_event_id_is_an_error_not_a_row() {
 
 #[test]
 fn reader_matches_python_query_events() {
-    let Some(exe) = usable_python() else { return };
-    let dir = tempfile::tempdir().unwrap();
-    let events = write_events_file(dir.path());
-    let db = dir.path().join("q.db");
-    py(&exe, BOOTSTRAP, &[db.to_str().unwrap()]).unwrap();
-    py(
-        &exe,
-        PY_WRITE,
-        &[events.to_str().unwrap(), db.to_str().unwrap()],
-    )
-    .unwrap();
-
     let business = route_class(Routes {
         business: true,
         ai: false,
@@ -421,20 +346,50 @@ fn reader_matches_python_query_events() {
             },
         ),
     ];
+    let kwargs: Vec<&Value> = cases.iter().map(|(k, _)| k).collect();
 
+    let want = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "reader",
+        &json!({"events": envelopes(), "queries": kwargs}),
+        |py| {
+            let dir = tempfile::tempdir().unwrap();
+            let db = dir.path().join("q.db");
+            py.bootstrap(&db);
+            python_write(py, &db);
+            Value::Array(
+                cases
+                    .iter()
+                    .map(|(k, _)| {
+                        serde_json::from_str(
+                            &py.run(PY_QUERY, &[db.to_str().unwrap(), &k.to_string()]),
+                        )
+                        .unwrap()
+                    })
+                    .collect(),
+            )
+        },
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("q.db");
+    rust_bootstrap(&db);
+    rust_write_all(&db);
     let conn = Connection::open_with_flags(&db, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-    for (kwargs, query) in cases {
-        let expected: Value = serde_json::from_str(
-            &py(&exe, PY_QUERY, &[db.to_str().unwrap(), &kwargs.to_string()]).unwrap(),
-        )
-        .unwrap();
-        let got = Value::Array(query_events(&conn, &query).unwrap());
+    let got = Value::Array(
+        cases
+            .iter()
+            .map(|(_, query)| Value::Array(query_events(&conn, query).unwrap()))
+            .collect(),
+    );
+    for (i, expected) in want.as_array().unwrap().iter().enumerate() {
         assert!(
             expected.as_array().map(|a| !a.is_empty()).unwrap_or(false),
-            "{kwargs}: python returned nothing"
+            "{}: python returned nothing",
+            cases[i].0
         );
-        assert_eq!(got, expected, "query {kwargs} differs");
     }
+    assert_same(&got, &want, "query_events");
 }
 
 #[test]
@@ -541,7 +496,6 @@ fn failure_events(db: &Path) -> Vec<Value> {
 }
 
 fn store_run(emit: bool) {
-    let Some(exe) = usable_python() else { return };
     let root = repo_root();
     let taxonomy = root.join("docs/canonical/event_taxonomy_v1.json");
     let schema = root.join("docs/canonical/canonical_event_v1_schema.json");
@@ -549,30 +503,70 @@ fn store_run(emit: bool) {
     let allowed = validator.allowed_event_types()[0].to_string();
     let events = store_events(&allowed);
 
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("events.json");
-    std::fs::write(&file, serde_json::to_vec(&events).unwrap()).unwrap();
-    let (py_db, rs_db) = (dir.path().join("py.db"), dir.path().join("rs.db"));
-    py(&exe, BOOTSTRAP, &[py_db.to_str().unwrap()]).unwrap();
-    py(&exe, BOOTSTRAP, &[rs_db.to_str().unwrap()]).unwrap();
+    // The comparable form of a store run: each write's verdict, the valid events as stored
+    // (emitted failure events carry a random id and the clock, so they are compared on
+    // everything else), and the failure events.
+    let observe_db = |db: &Path| -> Value {
+        let mut out = serde_json::Map::new();
+        for table in ["business_canonical_events", "ai_canonical_events"] {
+            let rows: Vec<Vec<String>> = dump_table(db, table)
+                .into_iter()
+                .filter(|row| {
+                    !row.iter()
+                        .any(|c| c.starts_with("payload=text:") && c.contains("invalid_event_type"))
+                })
+                .collect();
+            out.insert(table.into(), json!(rows));
+        }
+        out.insert("failure_events".into(), json!(failure_events(db)));
+        Value::Object(out)
+    };
 
-    let want: Vec<Value> = serde_json::from_str(
-        &py(
-            &exe,
-            PY_STORE_WRITE,
-            &[
-                taxonomy.to_str().unwrap(),
-                schema.to_str().unwrap(),
-                file.to_str().unwrap(),
-                py_db.to_str().unwrap(),
-                if emit { "1" } else { "0" },
-            ],
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    let store = EventStore::new(&rs_db, validator, emit);
-    let got: Vec<Value> = events
+    let want = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        if emit {
+            "store_emit_on"
+        } else {
+            "store_emit_off"
+        },
+        &json!({"events": events, "emit": emit}),
+        |py| {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("events.json");
+            std::fs::write(&file, serde_json::to_vec(&events).unwrap()).unwrap();
+            let db = dir.path().join("py.db");
+            py.bootstrap(&db);
+            let results: Vec<Value> = serde_json::from_str(&py.run(
+                PY_STORE_WRITE,
+                &[
+                    taxonomy.to_str().unwrap(),
+                    schema.to_str().unwrap(),
+                    file.to_str().unwrap(),
+                    db.to_str().unwrap(),
+                    if emit { "1" } else { "0" },
+                ],
+            ))
+            .unwrap();
+            // The port does not name Python's exception classes.
+            let results: Vec<Value> = results
+                .into_iter()
+                .map(|w| {
+                    if w.get("raised").is_some() {
+                        json!({"raised": "error"})
+                    } else {
+                        w
+                    }
+                })
+                .collect();
+            json!({"results": results, "db": observe_db(&db)})
+        },
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("rs.db");
+    rust_bootstrap(&db);
+    let store = EventStore::new(&db, validator, emit);
+    let results: Vec<Value> = events
         .iter()
         .enumerate()
         .map(|(i, e)| {
@@ -586,50 +580,24 @@ fn store_run(emit: bool) {
             }
         })
         .collect();
-    let want_norm: Vec<Value> = want
-        .iter()
-        .map(|w| {
-            if w.get("raised").is_some() {
-                json!({"raised": "error"})
-            } else {
-                w.clone()
-            }
-        })
-        .collect();
-    assert_eq!(got, want_norm, "write_event results differ");
     assert!(
-        got.iter().any(|g| g["written"] == json!(true))
-            && got.iter().any(|g| g["written"] == json!(false)),
+        results.iter().any(|g| g["written"] == json!(true))
+            && results.iter().any(|g| g["written"] == json!(false)),
         "the scenario must include a written and a refused event"
     );
-
-    // Valid events land identically. Emitted failure events carry a random id and the clock, so
-    // they are compared on everything else.
-    for table in ["business_canonical_events", "ai_canonical_events"] {
-        let strip = |db: &Path| -> Vec<Vec<String>> {
-            dump_table(db, table)
-                .into_iter()
-                .filter(|row| {
-                    !row.iter()
-                        .any(|c| c.starts_with("payload=text:") && c.contains("invalid_event_type"))
-                })
-                .collect()
-        };
-        assert_eq!(strip(&rs_db), strip(&py_db), "{table} differs");
-    }
-    let (want_fail, got_fail) = (failure_events(&py_db), failure_events(&rs_db));
-    assert_eq!(got_fail, want_fail, "emitted failure events differ");
+    assert_same(
+        &json!({"results": results, "db": observe_db(&db)}),
+        &want,
+        "store write_event",
+    );
+    let failures = want["db"]["failure_events"].as_array().unwrap().len();
     if emit {
         assert!(
-            want_fail.len() >= 4,
-            "expected failure events for the rejected events, got {}",
-            want_fail.len()
+            failures >= 4,
+            "expected failure events for the rejected events, got {failures}"
         );
     } else {
-        assert!(
-            want_fail.is_empty(),
-            "no failure events when emission is off"
-        );
+        assert!(failures == 0, "no failure events when emission is off");
     }
 }
 
