@@ -13,6 +13,8 @@
 //!   taken from the number before the first underscore.
 //! * The apply loop: for every migration newer than the recorded version, run each
 //!   statement, then record the version in `_schema_version`.
+//! * The rollback runner (`rollback.rs`), which applies the reverse files in
+//!   `migrations/rollback/`. Python has none; see that module for the contract.
 //! * The connection settings `bootstrap_database` applies (foreign keys on, WAL,
 //!   synchronous NORMAL, 30 s busy timeout).
 //!
@@ -27,6 +29,12 @@
 //! * The live-authority guards (released-version gate, pre-migration backup, refusal to
 //!   create an authority at a path that lost one). Those are policy on top of the runner,
 //!   not part of the schema contract, and stay in Python until the CLI is ported.
+
+mod rollback;
+
+pub use rollback::{
+    plan_rollback, rollback_dir, rollback_to, target_for_steps, Reverted, RollbackReport,
+};
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -61,6 +69,18 @@ pub enum StoreError {
         #[source]
         source: rusqlite::Error,
     },
+    #[error("the database has no _schema_version table, so it is not an authority this runner can roll back")]
+    NotAnAuthority,
+    #[error("cannot roll back to v{target}: {reason}")]
+    BadRollbackTarget { target: i64, reason: String },
+    #[error("applied versions {0:?} have no forward migration in this directory; refusing to roll back a database this code does not know")]
+    UnknownVersions(Vec<i64>),
+    #[error("no reverse migration for version(s) {0:?} (reverses exist from 154 on); nothing was changed")]
+    NoRollback(Vec<i64>),
+    #[error("more than one reverse migration for version {0}; nothing was changed")]
+    AmbiguousRollback(i64),
+    #[error("the rollback would leave foreign-key violations ({0:?}); it was not applied")]
+    ForeignKeyViolations(Vec<String>),
 }
 
 pub type Result<T> = std::result::Result<T, StoreError>;

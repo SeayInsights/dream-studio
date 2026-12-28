@@ -1,71 +1,16 @@
 //! Parity between `EventValidator` (Python) and `ds_events::validator`.
 //!
-//! The same events go through both and the verdict and the error list are compared, with
-//! the text of a JSON Schema failure normalised because the two libraries word it
-//! differently. A product of dates, separators, times and offsets, and a set of UUID
-//! spellings, are compared one string at a time against the exact Python expressions the
-//! validator evaluates. Skipped, with a message, when no Python 3.11+ that can import
-//! `core` is found; set `DS_PYTHON` to choose one.
-
-use std::path::{Path, PathBuf};
-use std::process::Command;
+//! The same events go through the port and the verdict and the error list are compared with
+//! what Python's validator answered, recorded once in `tests/golden/` (see `ds-golden`;
+//! `rust/tools/regen-golden.sh` re-records it from the Python reference), with the text of a
+//! JSON Schema failure normalised because the two libraries word it differently. A product of
+//! dates, separators, times and offsets, and a set of UUID spellings, are compared one string
+//! at a time against the recorded verdicts of the exact Python expressions the validator
+//! evaluates. No Python runs in a normal `cargo test`.
 
 use ds_events::validator::{fromisoformat_ok, uuid_ok, Validator};
+use ds_golden::{golden, repo_root};
 use serde_json::{json, Value};
-
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("repo root")
-}
-
-fn python() -> Option<String> {
-    let candidates = std::env::var("DS_PYTHON")
-        .ok()
-        .into_iter()
-        .chain(["python3", "python", "py"].map(String::from));
-    candidates.into_iter().find(|exe| {
-        Command::new(exe)
-            .args([
-                "-c",
-                "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)",
-            ])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-    })
-}
-
-fn py(exe: &str, code: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(exe)
-        .current_dir(repo_root())
-        .env("PYTHONPATH", repo_root())
-        .env("PYTHONIOENCODING", "utf-8")
-        .args(["-c", code])
-        .args(args)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-fn usable_python() -> Option<String> {
-    let Some(exe) = python() else {
-        eprintln!("skipped: no Python >= 3.11 on PATH (set DS_PYTHON)");
-        return None;
-    };
-    match py(&exe, "import core.validation.event_validator", &[]) {
-        Ok(_) => Some(exe),
-        Err(e) if e.contains("ModuleNotFoundError") => {
-            eprintln!("skipped: {exe} cannot import the dream-studio packages: {e}");
-            None
-        }
-        Err(e) => panic!("python import failed: {e}"),
-    }
-}
 
 const PY_VALIDATE: &str = r#"
 import json, sys
@@ -327,7 +272,6 @@ fn uuid_corpus() -> Vec<String> {
 
 #[test]
 fn validator_matches_python() {
-    let Some(exe) = usable_python() else { return };
     let root = repo_root();
     let taxonomy = root.join("docs/canonical/event_taxonomy_v1.json");
     let schema = root.join("docs/canonical/canonical_event_v1_schema.json");
@@ -335,50 +279,58 @@ fn validator_matches_python() {
     let allowed = rust.allowed_event_types()[0].to_string();
 
     let evs = events(&allowed);
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("events.json");
-    std::fs::write(&file, serde_json::to_vec(&evs).unwrap()).unwrap();
-    let want: Vec<Value> = serde_json::from_str(
-        &py(
-            &exe,
-            PY_VALIDATE,
-            &[
-                taxonomy.to_str().unwrap(),
-                schema.to_str().unwrap(),
-                file.to_str().unwrap(),
-            ],
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    let want = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "validator",
+        &json!({"events": evs}),
+        |py| {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("events.json");
+            std::fs::write(&file, serde_json::to_vec(&evs).unwrap()).unwrap();
+            let raw: Vec<Value> = serde_json::from_str(&py.run(
+                PY_VALIDATE,
+                &[
+                    taxonomy.to_str().unwrap(),
+                    schema.to_str().unwrap(),
+                    file.to_str().unwrap(),
+                ],
+            ))
+            .unwrap();
+            // Python's exception class and its schema-failure wording are not the port's.
+            Value::Array(
+                raw.iter()
+                    .map(|w| {
+                        if w.get("raised").is_some() {
+                            json!({"raised": "error"})
+                        } else {
+                            let errs: Vec<String> = w["errors"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .map(|s| s.as_str().unwrap().to_string())
+                                .collect();
+                            json!({"ok": w["ok"], "errors": normalise(&errs)})
+                        }
+                    })
+                    .collect(),
+            )
+        },
+    );
+    let want = want.as_array().unwrap();
     assert_eq!(want.len(), evs.len());
 
-    let mut valid = 0;
-    let mut raised = 0;
-    for (i, (e, w)) in evs.iter().zip(&want).enumerate() {
-        let got = match rust.validate(e) {
+    let got: Vec<Value> = evs
+        .iter()
+        .map(|e| match rust.validate(e) {
             Ok(v) => json!({"ok": v.is_valid, "errors": normalise(&v.errors)}),
             Err(_) => json!({"raised": "error"}),
-        };
-        let expect = if w.get("raised").is_some() {
-            json!({"raised": "error"})
-        } else {
-            let errs: Vec<String> = w["errors"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|s| s.as_str().unwrap().to_string())
-                .collect();
-            json!({"ok": w["ok"], "errors": normalise(&errs)})
-        };
-        assert_eq!(got, expect, "event #{i} differs: {e}");
-        if expect["ok"] == json!(true) {
-            valid += 1;
-        }
-        if expect.get("raised").is_some() {
-            raised += 1;
-        }
+        })
+        .collect();
+    for (i, (g, w)) in got.iter().zip(want).enumerate() {
+        assert_eq!(g, w, "event #{i} differs: {}", evs[i]);
     }
+    let valid = want.iter().filter(|w| w["ok"] == json!(true)).count();
+    let raised = want.iter().filter(|w| w.get("raised").is_some()).count();
     assert!(valid >= 1, "the corpus must include a valid event");
     assert!(
         evs.len() - valid - raised >= 25,
@@ -386,31 +338,58 @@ fn validator_matches_python() {
     );
 }
 
+/// `0`/`1` per string, in corpus order: 44,900 verdicts stay a 44,900-byte fixture.
+fn bits(verdicts: impl Iterator<Item = bool>) -> String {
+    verdicts.map(|b| if b { '1' } else { '0' }).collect()
+}
+
 #[test]
 fn uuid_and_timestamp_grammar_match_python() {
-    let Some(exe) = usable_python() else { return };
     let uuids = uuid_corpus();
     let isos = iso_corpus();
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("strings.json");
-    std::fs::write(
-        &file,
-        serde_json::to_vec(&json!({"uuid": uuids, "iso": isos})).unwrap(),
-    )
-    .unwrap();
-    let want: Value =
-        serde_json::from_str(&py(&exe, PY_STRINGS, &[file.to_str().unwrap()]).unwrap()).unwrap();
+    let want = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "string_grammar",
+        &json!({"uuid": uuids, "iso": isos}),
+        |py| {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("strings.json");
+            std::fs::write(
+                &file,
+                serde_json::to_vec(&json!({"uuid": uuids, "iso": isos})).unwrap(),
+            )
+            .unwrap();
+            let raw: Value =
+                serde_json::from_str(&py.run(PY_STRINGS, &[file.to_str().unwrap()])).unwrap();
+            let col = |k: &str| {
+                bits(
+                    raw[k]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|b| b.as_bool().unwrap()),
+                )
+            };
+            json!({"uuid": col("uuid"), "iso": col("iso")})
+        },
+    );
 
-    for (s, w) in uuids.iter().zip(want["uuid"].as_array().unwrap()) {
-        assert_eq!(uuid_ok(s), w.as_bool().unwrap(), "uuid {s:?}");
-    }
-    let mut accepted = 0;
+    let got_uuid = bits(uuids.iter().map(|s| uuid_ok(s)));
+    let want_uuid = want["uuid"].as_str().unwrap();
+    let diff: Vec<_> = uuids
+        .iter()
+        .zip(got_uuid.chars().zip(want_uuid.chars()))
+        .filter(|(_, (g, w))| g != w)
+        .map(|(s, (_, w))| format!("{s:?}: python {w}"))
+        .collect();
+    assert!(diff.is_empty(), "uuid spellings differ: {diff:?}");
+
+    let want_iso = want["iso"].as_str().unwrap();
+    assert_eq!(want_iso.len(), isos.len());
     let mut mismatches = Vec::new();
-    for (s, w) in isos.iter().zip(want["iso"].as_array().unwrap()) {
-        let w = w.as_bool().unwrap();
-        accepted += usize::from(w);
-        if fromisoformat_ok(&s.replace('Z', "+00:00")) != w {
-            mismatches.push(format!("{s:?}: python {w}"));
+    for (s, w) in isos.iter().zip(want_iso.chars()) {
+        if fromisoformat_ok(&s.replace('Z', "+00:00")) != (w == '1') {
+            mismatches.push(format!("{s:?}: python {}", w == '1'));
         }
     }
     assert!(
@@ -420,6 +399,7 @@ fn uuid_and_timestamp_grammar_match_python() {
         isos.len(),
         &mismatches[..mismatches.len().min(12)]
     );
+    let accepted = want_iso.chars().filter(|c| *c == '1').count();
     assert!(
         accepted > 500,
         "the corpus must exercise acceptance, got {accepted}"

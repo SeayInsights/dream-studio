@@ -20,6 +20,7 @@ from typing import Any, Sequence
 
 from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
 from core.verified_runs.check_runner import CheckError, not_run_payload, pytest_argv, run_check
+from core.verified_runs.context_packet import ContextTarget, build_context, cache_path
 from core.verified_runs.contract import (
     Contract,
     ContractReport,
@@ -28,12 +29,14 @@ from core.verified_runs.contract import (
     is_test_file,
     parse_contracts,
 )
+from core.verified_runs.diagnostics import check_diagnostics
 from core.verified_runs.duplicates import DuplicateReport, Registry, check_duplicates
 from core.verified_runs.evidence import (
     RecordRewrittenAfterPromotion,
     record_promotion,
     EvidenceTampered,
     EvidenceStore,
+    LogArtifacts,
     catalog_payload,
     log_raw_lines,
     observe_capture,
@@ -56,6 +59,7 @@ from core.verified_runs.mutation import (
     measure_effectiveness,
     passes_without_the_change,
 )
+from core.verified_runs.proc import keep_full_logs
 from core.verified_runs.property_checks import run_properties
 from core.verified_runs.protected_checks import (
     DEFAULT_IMAGE,
@@ -71,9 +75,11 @@ from core.verified_runs.providers.base import (
     WorkspacePolicy,
 )
 from core.verified_runs.pyfunctions import analyze_capture, decode_source
+from core.verified_runs.probe import ProbeSpec, run_probe
 from core.verified_runs.review import ReviewView, build_view, record_review_inputs
 from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
+from core.verified_runs.telemetry import record_telemetry
 from core.verified_runs.verdict import (
     Gate,
     Verdict,
@@ -84,11 +90,14 @@ from core.verified_runs.verdict import (
     gate_check_isolation,
     gate_claims,
     gate_contracts,
+    gate_diagnostics,
     gate_duplicates,
     gate_effectiveness,
     gate_evidence,
+    gate_probe,
     gate_provider,
     gate_ignored,
+    gate_reference_integrity,
     gate_tree,
 )
 
@@ -129,12 +138,22 @@ class TaskSpec:
     check_backend: str = DEFAULT_ISOLATION_BACKEND
     wsl_distro: str = "Ubuntu"
     target_branch: str | None = None
+    #: Build the run's clone from a copy-on-write copy of the target's objects where the file system allows it.
+    fast_clone: bool = False
     contracts_path: str = CONTRACTS_PATH
     require_contracts: bool = True
+    #: Run pyright, tsc and cargo check (those that are installed) on the base and final trees and fail the run on
+    #: an unresolved import or name it introduced.
+    diagnostics: bool = True
+    #: Start the app in a throwaway no-network worker and send planned requests to it (see ``probe``).
+    probe: ProbeSpec | None = None
     #: {function key: {candidate key: reason}} -- the agent's recorded reasons for keeping a near duplicate.
     justifications: dict[str, dict[str, str]] = field(default_factory=dict)
     prices_per_million: dict[str, float] | None = None
     catalog_versions: dict[str, str] | None = None
+    #: Symbols the task is about. When ``ds-rs`` is available the first prompt carries a bounded context packet for each
+    #: (their source, callees, callers, tests); with none, or without the binary, the prompt is the request alone.
+    context_targets: list[ContextTarget] = field(default_factory=list)
     #: OFF unless a model is named. When on, a retry prompt also carries a local model's summary of what the failing
     #: checks printed (see ``local_model``); it never touches a verdict.
     local_model: LocalModelSettings = field(default_factory=LocalModelSettings)
@@ -302,7 +321,11 @@ def run_verified_task(
                 f"no attempt was started: the checks cannot run behind the required boundary ({exc})"
             ) from exc
     workspace = create_run_workspace(
-        target_repo, home / "runs", run_id, target_branch=spec.target_branch
+        target_repo,
+        home / "runs",
+        run_id,
+        target_branch=spec.target_branch,
+        fast_clone=spec.fast_clone,
     )
     if (spec.checks or spec.require_contracts) and spec.check_backend != "docker":
         # Check the selected boundary before starting a paid provider attempt.
@@ -337,12 +360,19 @@ def run_verified_task(
             "prompt": spec.request,
             "target_branch": workspace.target_branch,
             "target_repo": str(workspace.target_repo),
+            "clone_method": workspace.clone_method,
+            "probe": [p.id for p in spec.probe.probes] if spec.probe is not None else None,
         },
     )
     store.append("criteria", list(spec.criteria))
     store.append("catalog", catalog_payload(spec.catalog_versions))
     if registry is not None:
         registry.refresh(target_repo, workspace.base_commit)
+    packet = build_context(
+        workspace.path, spec.context_targets, cache=cache_path(home, workspace.target_repo)
+    )
+    if packet is not None:
+        store.append("note", packet.evidence_payload())
 
     failing_output: dict[int, list[tuple[str, str]]] = {}
     summarizer = (
@@ -352,7 +382,9 @@ def run_verified_task(
     )
 
     def evaluate(number: int, outcome: RunOutcome, cap: Capture) -> Verdict:
-        log_raw_lines(store, outcome.raw_lines, name=f"raw-events-{number}.jsonl")
+        log_name = f"raw-events-{number}.jsonl"
+        log_raw_lines(store, outcome.raw_lines, name=log_name)
+        record_telemetry(store, number, outcome.raw_lines, log_name)
         requested = {
             e.data["request_id"]: e.data.get("input")
             for e in outcome.events
@@ -420,6 +452,37 @@ def run_verified_task(
                 },
             )
         changes = analyze_capture(workspace, cap, ignore_paths=[spec.contracts_path])
+        diagnostics = (
+            check_diagnostics(workspace.path, workspace.base_commit, cap.commit, cap.changed_files)
+            if spec.diagnostics
+            else None
+        )
+        if diagnostics is not None and diagnostics.new_references:
+            # A change that refers to something that is not there cannot pass, so the contracts, the mutation runs
+            # and the duplicate search are not paid for: the provider is told what to fix and tries again.
+            record = read_record(store.path)
+            early = decide(
+                [
+                    gate_provider(record),
+                    gate_tree(record, cap.tree_hash),
+                    gate_reference_integrity(diagnostics),
+                ],
+                cap.tree_hash,
+                run_id,
+                exceptions,
+                owner,
+            )
+            record_review_inputs(store, number, verdict=early, changes=changes)
+            return early
+        if spec.probe is not None:
+            try:
+                probed = run_probe(
+                    workspace.path, spec.probe, cap.tree_hash, image=spec.check_image
+                )
+            finally:
+                # The app ran in a copy of the tree; whatever it left here is not part of the captured tree.
+                restore(workspace, cap.commit)
+            store.append("probe", probed)
         contracts, parse_gaps = _contracts(spec, workspace, cap)
         report = check_contracts(changes, contracts, lambda rel: _show(workspace, cap.commit, rel))
         report.gaps = [*parse_gaps, *report.gaps]
@@ -484,11 +547,19 @@ def run_verified_task(
             gate_check_isolation(record),
             gate_claims(record),
             gate_analysis(changes),
+            *[
+                g
+                for g in (gate_reference_integrity(diagnostics), gate_diagnostics(diagnostics))
+                if g
+            ],
             gate_duplicates(duplicates),
             gate_effectiveness(effectiveness),
         ]
         if spec.require_contracts:
             gates.append(gate_contracts(report, extra_gaps))
+        probe_gate = gate_probe(record)
+        if probe_gate is not None:
+            gates.append(probe_gate)
         gates.append(gate_evidence(record))
         verdict = decide(gates, cap.tree_hash, run_id, exceptions, owner)
         record_review_inputs(
@@ -502,27 +573,29 @@ def run_verified_task(
         )
         return verdict
 
-    result = run_task(
-        adapter,
-        policy
-        or WorkspacePolicy(
-            workspace.path,
-            protected_names=getattr(adapter, "protected_names", DEFAULT_PROTECTED_NAMES),
-        ),
-        workspace,
-        spec.request + contract_instructions(spec),
-        spec.budget,
-        evaluate,
-        store=store,
-        model=spec.model,
-        task_id=run_id,
-        prices_per_million=spec.prices_per_million,
-        failure_output=(
-            (lambda number: summarizer.describe(failing_output.get(number, [])))
-            if summarizer is not None
-            else None
-        ),
-    )
+    with keep_full_logs(LogArtifacts(store)):
+        result = run_task(
+            adapter,
+            policy
+            or WorkspacePolicy(
+                workspace.path,
+                protected_names=getattr(adapter, "protected_names", DEFAULT_PROTECTED_NAMES),
+            ),
+            workspace,
+            spec.request + contract_instructions(spec),
+            spec.budget,
+            evaluate,
+            store=store,
+            model=spec.model,
+            task_id=run_id,
+            prices_per_million=spec.prices_per_million,
+            first_context=packet.text if packet is not None else "",
+            failure_output=(
+                (lambda number: summarizer.describe(failing_output.get(number, [])))
+                if summarizer is not None
+                else None
+            ),
+        )
     _require_anchored(store)  # a rewrite after the last append, before anything is promoted
     promoted: str | None = None
     refused: str | None = None

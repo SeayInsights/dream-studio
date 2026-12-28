@@ -1,4 +1,5 @@
-"""The Rust command line (``ds-rs``) as the harness uses it: function-level analysis of JavaScript, TypeScript and Rust.
+"""The Rust command line (``ds-rs``) as the harness uses it: function-level analysis of JavaScript, TypeScript and Rust,
+and the symbol context a run starts with (``context``; the caller is ``context_packet.py``).
 
 ``pyfunctions`` reads Python with the ``ast`` module. ``ds-rs ast`` reads the other languages with tree-sitter. It is an
 optional binary: when it is not found nothing here runs, and the files it would have analysed stay what they were
@@ -74,6 +75,21 @@ def _run(*args: str) -> Any:
         raise NativeError("ds-rs printed something that is not JSON") from exc
 
 
+def context(root: Path, file: str, symbol: str, cache: Path | None = None) -> dict[str, Any]:
+    """``ds-rs context``: the source of one function, what it calls and what calls it, as the binary printed it.
+
+    ``file`` is relative to ``root``. With a ``cache`` file the binary re-reads only the files whose size or mtime
+    changed since the cache was written. Raises ``NativeError`` when the binary is missing or refuses.
+    """
+    args = ["context", str(root), file, symbol]
+    if cache is not None:
+        args += ["--cache", str(cache)]
+    out = _run(*args)
+    if not isinstance(out, dict):
+        raise NativeError("ds-rs printed a context packet that is not an object")
+    return out
+
+
 def _info(rel: str, f: dict[str, Any]) -> FunctionInfo:
     return FunctionInfo(
         path=rel,
@@ -85,7 +101,26 @@ def _info(rel: str, f: dict[str, Any]) -> FunctionInfo:
         body_hash=f["body_hash"],
         fingerprint=f["fingerprint"],
         nodes=f["nodes"],
+        # An older binary prints no grams: such a function is matched exactly, never as a near copy.
+        grams=tuple(sorted((str(k), int(v)) for k, v in (f.get("grams") or {}).items())),
     )
+
+
+def functions_of_source(rel: str, text: str) -> list[FunctionInfo] | None:
+    """Every function of one file's text, or None when the file is not read (too large, or it does not parse).
+
+    This is what the duplicate registry indexes; it never raises, because one unreadable file must not stop the index.
+    """
+    if len(text.encode("utf-8", "replace")) > MAX_SOURCE_BYTES:
+        return None
+    with tempfile.TemporaryDirectory(prefix="ds-native-") as tmp:
+        p = Path(tmp) / f"source{Path(rel).suffix}"
+        p.write_text(text, encoding="utf-8", newline="")
+        try:
+            out = _run("ast", "functions", str(p))
+        except NativeError:
+            return None
+    return [_info(rel, f) for f in out]
 
 
 def diff_source(

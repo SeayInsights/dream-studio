@@ -20,6 +20,7 @@ from typing import Iterable
 
 from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
 from core.verified_runs.contract import ContractReport, Gap
+from core.verified_runs.diagnostics import Diagnostic, DiagnosticsReport
 from core.verified_runs.duplicates import DuplicateReport
 from core.verified_runs.evidence import (
     EvidenceTreeMismatch,
@@ -28,10 +29,13 @@ from core.verified_runs.evidence import (
     evaluate_claims,
     require_tree,
     verify_event_log,
+    verify_log_artifacts,
 )
 from core.verified_runs.isolation import PromotionRequest
 from core.verified_runs.mutation import Effectiveness
+from core.verified_runs.probe import probe_problem, probe_requested
 from core.verified_runs.pyfunctions import ChangeSet
+from core.verified_runs.telemetry import verify_telemetry
 
 PASS, PASS_BY_EXCEPTION, FAIL, UNVERIFIED = "PASS", "PASS_BY_EXCEPTION", "FAIL", "UNVERIFIED"
 
@@ -133,7 +137,10 @@ def gate_provider(record: RunRecord) -> Gate:
 def gate_evidence(record: RunRecord) -> Gate:
     if record.status == "tampered":
         return Gate("evidence_record", "fail", record.chain.statement())
-    problem = verify_event_log(record) if record.payloads("event_log") else None
+    problem = (
+        verify_event_log(record) if record.payloads("event_log") else None
+    ) or verify_log_artifacts(record)
+    problem = problem or verify_telemetry(record)
     if problem:
         return Gate("evidence_record", "fail", problem)
     if record.status == "incomplete":
@@ -144,6 +151,24 @@ def gate_evidence(record: RunRecord) -> Gate:
             True,
         )
     return Gate("evidence_record", "pass", record.chain.statement())
+
+
+def gate_probe(record: RunRecord) -> Gate | None:
+    """The live probe: None when none was planned; otherwise fail on a server error, an auth bypass or a probe that did not run.
+
+    Not waivable: an app that answers 5xx, or lets an unauthenticated request through where the plan says it must be
+    refused, is the defect the probe exists to find, and an owner exception cannot make the response not have happened.
+    """
+    if not probe_requested(record):
+        return None
+    problem = probe_problem(record)
+    if problem is not None:
+        return Gate("live_probe", problem[0], problem[1])
+    return Gate(
+        "live_probe",
+        "pass",
+        "every planned request got an acceptable answer from the app on this tree",
+    )
 
 
 def gate_tree(record: RunRecord, tree_hash: str) -> Gate:
@@ -300,6 +325,49 @@ def gate_duplicates(report: DuplicateReport | None) -> Gate:
         "no likely duplicate, or every flag resolved"
         + (f"; owner overrides: {', '.join(report.overrides)}" if report.overrides else ""),
     )
+
+
+def _shown(found: list[Diagnostic]) -> str:
+    return "; ".join(str(d) for d in found[:5]) + (
+        f"; and {len(found) - 5} more" if len(found) > 5 else ""
+    )
+
+
+def gate_reference_integrity(report: DiagnosticsReport | None) -> Gate | None:
+    """A change that refers to something that is not there (an import, a name, a member) fails at once.
+
+    None when no language tool ran: this evidence is added where a tool is installed and is not required.
+    """
+    if report is None or not report.ran:
+        return None  # a tool that did not finish is the ``diagnostics`` gate's to report
+    if report.new_references:
+        return Gate(
+            "reference_integrity",
+            "fail",
+            f"the change introduced {len(report.new_references)} unresolved import(s) or name(s): "
+            + _shown(report.new_references),
+        )
+    return Gate(
+        "reference_integrity",
+        "pass",
+        "no new unresolved import or name (" + ", ".join(report.ran) + ")",
+    )
+
+
+def gate_diagnostics(report: DiagnosticsReport | None) -> Gate | None:
+    """New type errors fail; a tool that could not answer for this change leaves the run unverified."""
+    if report is None or report.empty:
+        return None
+    if report.new_type_errors:
+        return Gate(
+            "diagnostics",
+            "fail",
+            f"the change introduced {len(report.new_type_errors)} error(s): "
+            + _shown(report.new_type_errors),
+        )
+    if report.problems:
+        return Gate("diagnostics", "unverified", "; ".join(report.problems[:3]), True)
+    return Gate("diagnostics", "pass", "no new error (" + ", ".join(report.ran) + ")")
 
 
 def gate_contracts(report: ContractReport | None, extra: Iterable[Gap] = ()) -> Gate:
