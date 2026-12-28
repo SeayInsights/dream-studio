@@ -40,11 +40,19 @@ def real_rs() -> Path:
     return _real_binary()
 
 
-SEED = REPO_ROOT / "rust" / "ds-queries" / "tests" / "seed.sql"
+SEEDS = [
+    REPO_ROOT / "rust" / "ds-queries" / "tests" / "seed.sql",
+    REPO_ROOT / "rust" / "ds-queries" / "tests" / "seed_projects.sql",
+]
 RELEASED = REPO_ROOT / "core" / "event_store" / "migrations" / ".released_version"
 
 P1 = "11111111-1111-4111-8111-111111111111"
 WO = "00000001-0000-4000-8000-0000000000{:02d}".format
+P2 = "22222222-2222-4222-8222-222222222222"
+P7 = "77777777-7777-4777-8777-777777777777"
+P8 = "88888888-8888-4888-8888-888888888888"
+PA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+PB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 NOPE = "00000000-dead-4000-8000-000000000000"
 
 #: Command lines (after `--home H`) Rust answers, and that must equal Python's answer.
@@ -72,7 +80,24 @@ ANSWERED = [
     ["task", "list", WO(8), "--verbose"],
     ["task", "list", WO(8), "-v"],
     ["task", "list", NOPE],
+    ["project", "list"],
+    ["project", "list", "--status", "paused"],
+    ["project", "list", "--status=all", "--include-deleted"],
+    ["project", "list", "--status", ""],
+    *(["project", "status", p] for p in (P1, P2, P7, NOPE)),
+    *(["project", "next", p] for p in (P1, P2, P7, P8, PA, PB, NOPE)),
+    *(["milestone", "list", p] for p in (P1, P7, NOPE)),
+    ["client", "list"],
+    ["client", "list", "--include-archived"],
+    *(["client", "show", c] for c in ("zoe-co", "old-co", "same-a", "seayinsights", NOPE)),
+    ["profile", "list"],
+    ["profile", "show"],
+    *(["design-brief", "show", p] for p in (P1, P2, P7, "44444444-4444-4444-8444-444444444444")),
+    ["design-brief", "show", "caf\u00e9 \U0001f600"],
 ]
+
+#: The query words the end-to-end and mutation checks below sample from.
+READS = {("work-order", "show"), ("project", "next"), ("client", "show"), ("profile", "show")}
 
 #: Command lines Rust must decline (exit 78, no output) because only Python answers them
 #: identically, with what Python does.
@@ -95,6 +120,18 @@ DECLINED = {
     "a bundled short flag": ["work-order", "tasks", WO(1), "-vv"],
     "--home after the command (Python exits 2)": ["work-order", "list", "--home", "x"],
     "the double dash": ["work-order", "tasks", "--", WO(1)],
+    "project list by client": ["project", "list", "--client", "zoe-co"],
+    "project list grouped by client": ["project", "list", "--by-client"],
+    "an abbreviated flag on project list": ["project", "list", "--stat", "paused"],
+    "a switch given a value": ["project", "list", "--include-deleted=1"],
+    "project status with no id": ["project", "status"],
+    "two project ids": ["project", "next", P1, P2],
+    "milestone list with no project": ["milestone", "list"],
+    "an abbreviated client flag": ["client", "list", "--include-archive"],
+    "client show with no id": ["client", "show"],
+    "an operand on profile list": ["profile", "list", "extra"],
+    "--home after profile show (Python exits 2)": ["profile", "show", "--home", "x"],
+    "design-brief show with no id": ["design-brief", "show"],
 }
 
 
@@ -115,7 +152,8 @@ def _build(root: Path) -> tuple[Path, Path]:
     )
     assert done.returncode == 0, done.stderr.decode()
     conn = sqlite3.connect(py / "state" / "studio.db")
-    conn.executescript(SEED.read_text(encoding="utf-8"))
+    for seed in SEEDS:
+        conn.executescript(seed.read_text(encoding="utf-8"))
     conn.commit()
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     conn.close()
@@ -168,7 +206,10 @@ def test_a_line_only_python_answers_is_declined_before_anything_is_read(homes, r
 
 
 @pytest.mark.parametrize(
-    "words", [w for w in ANSWERED if w[1] in {"list", "tasks", "show"}][::9], ids=" ".join
+    "words",
+    [w for w in ANSWERED if w[1] in {"list", "tasks", "show"}][::9]
+    + [w for w in ANSWERED if tuple(w[:2]) in READS][::7],
+    ids=" ".join,
 )
 def test_a_routed_query_through_ds_py_runs_rust_and_prints_what_python_prints(
     homes, tmp_path, real_rs, words
@@ -290,6 +331,49 @@ def test_the_environment_names_the_home_when_the_flag_does_not(homes, real_rs):
     got = _rust(LIST, rs, real_rs, DREAM_STUDIO_HOME=str(rs))
     assert (got.returncode, got.stdout) == (expected.returncode, expected.stdout)
     assert got.returncode == 0
+
+
+# --- the reads that open the authority without migrating it ----------------------------------
+
+#: `client` and `profile` reads use a bare `sqlite3.connect`: no migration, no refusal.
+UNMIGRATED = [
+    ["client", "list"],
+    ["client", "show", "zoe-co"],
+    ["profile", "list"],
+    ["profile", "show"],
+]
+
+
+@pytest.mark.parametrize("words", UNMIGRATED, ids=" ".join)
+def test_a_client_read_answers_from_a_database_python_would_have_migrated(
+    homes, tmp_path, real_rs, words
+):
+    released = int(RELEASED.read_text(encoding="utf-8").strip())
+    py, rs = _copy_home(homes, tmp_path, "behind-" + "-".join(words))
+    for home in (py, rs):
+        _edit(home, f"DELETE FROM _schema_version WHERE version >= {released};")
+    expected = _ds(_line(py, words), py, DS_FORCE_PYTHON="1")
+    got = _rust(_line(rs, words), rs, real_rs)
+    assert expected.returncode == 0 and expected.stdout
+    assert (got.returncode, got.stdout) == (expected.returncode, expected.stdout)
+
+
+def test_no_active_profile_is_what_python_prints(homes, tmp_path, real_rs):
+    py, rs = _copy_home(homes, tmp_path, "no-profile")
+    for home in (py, rs):
+        _edit(home, "DELETE FROM business_profiles;")
+    for words in (["profile", "show"], ["profile", "list"]):
+        expected = _ds(_line(py, words), py, DS_FORCE_PYTHON="1")
+        got = _rust(_line(rs, words), rs, real_rs)
+        assert (got.returncode, got.stdout) == (expected.returncode, expected.stdout), words
+    assert b"No active profile." in got.stdout or b'"profiles": []' in got.stdout
+
+
+def test_a_read_of_a_table_the_database_lacks_is_left_to_python(homes, tmp_path, real_rs):
+    _, rs = _copy_home(homes, tmp_path, "no-profile-table")
+    _edit(rs, "DROP TABLE business_profiles;")
+    got = _rust(_line(rs, ["profile", "show"]), rs, real_rs)
+    assert (got.returncode, got.stdout) == (ds_route.NOT_ROUTED, b"")
 
 
 # --- the comparison can fail ----------------------------------------------------------------
