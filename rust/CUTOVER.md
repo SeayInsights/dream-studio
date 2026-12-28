@@ -189,6 +189,12 @@ root, call the grader and write events, none of which is ported, so nothing rout
 module becomes deletable because of it. `rust/README.md` ("What `ds-checks` does not do yet") lists
 the differences.
 
+`ds_checks::main_ci` (`main_ci_status`, `main_ci_warning`, `main_ci_blocks_close`,
+`project_repo_root`) is the red-`main` read a close refuses on, over a `Subprocess` trait so `gh`
+and `git` can be scripted. It is a library: nothing calls it until `work-order close` is ported,
+so it routes nothing and makes no Python module deletable. Its parity test replays a golden
+fixture recorded from `core/health/main_ci.py` and `core/work_orders/close_main.py`.
+
 ## Appendix: the PyO3 bridge is superseded by command routing
 
 Work order 25f95cb5 listed "PyO3 native extension bridge" beside `ds-cli` as a strangler-fig step: Rust
