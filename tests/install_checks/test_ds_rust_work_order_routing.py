@@ -786,7 +786,7 @@ DECLINED = {
     "a repeated flag": (["work-order", "add-task", "w1", "--title", "A", "--title", "B"], {}),
     "help": (["work-order", "start", "-h"], {}),
     "a verb Rust does not carry": (["work-order", "close", "w1"], {}),
-    "a read-only verb": (["work-order", "tasks", "w1"], {}),
+    "a verb that is not ported": (["work-order", "verify", "w1"], {}),
     "a pack catalog named": (
         ["work-order", "task-start", "w6", "z1"],
         {"DREAM_STUDIO_CATALOG_ROOT": "/some/catalog"},
