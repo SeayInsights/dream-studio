@@ -136,6 +136,8 @@ class TaskSpec:
     check_backend: str = DEFAULT_ISOLATION_BACKEND
     wsl_distro: str = "Ubuntu"
     target_branch: str | None = None
+    #: Build the run's clone from a copy-on-write copy of the target's objects where the file system allows it.
+    fast_clone: bool = False
     contracts_path: str = CONTRACTS_PATH
     require_contracts: bool = True
     #: Run pyright, tsc and cargo check (those that are installed) on the base and final trees and fail the run on
@@ -311,7 +313,11 @@ def run_verified_task(
                 f"no attempt was started: the checks cannot run behind the required boundary ({exc})"
             ) from exc
     workspace = create_run_workspace(
-        target_repo, home / "runs", run_id, target_branch=spec.target_branch
+        target_repo,
+        home / "runs",
+        run_id,
+        target_branch=spec.target_branch,
+        fast_clone=spec.fast_clone,
     )
     if (spec.checks or spec.require_contracts) and spec.check_backend != "docker":
         # Check the selected boundary before starting a paid provider attempt.
@@ -346,6 +352,7 @@ def run_verified_task(
             "prompt": spec.request,
             "target_branch": workspace.target_branch,
             "target_repo": str(workspace.target_repo),
+            "clone_method": workspace.clone_method,
             "probe": [p.id for p in spec.probe.probes] if spec.probe is not None else None,
         },
     )
