@@ -53,6 +53,7 @@ from core.verified_runs.isolation import (
     remove_workspace,
     restore,
 )
+from core.verified_runs.local_model import LocalModelSettings, LocalSummarizer
 from core.verified_runs.mutation import (
     Effectiveness,
     measure_effectiveness,
@@ -155,6 +156,9 @@ class TaskSpec:
     #: Symbols the task is about. When ``ds-rs`` is available the first prompt carries a bounded context packet for each
     #: (their source, callees, callers, tests); with none, or without the binary, the prompt is the request alone.
     context_targets: list[ContextTarget] = field(default_factory=list)
+    #: OFF unless a model is named. When on, a retry prompt also carries a local model's summary of what the failing
+    #: checks printed (see ``local_model``); it never touches a verdict.
+    local_model: LocalModelSettings = field(default_factory=LocalModelSettings)
 
 
 @dataclass
@@ -375,6 +379,13 @@ def run_verified_task(
     if packet is not None:
         store.append("note", packet.evidence_payload())
 
+    failing_output: dict[int, list[tuple[str, str]]] = {}
+    summarizer = (
+        LocalSummarizer(spec.local_model, lambda payload: store.append("note", payload))
+        if spec.local_model.enabled
+        else None
+    )
+
     def evaluate(number: int, outcome: RunOutcome, cap: Capture) -> Verdict:
         log_name = f"raw-events-{number}.jsonl"
         log_raw_lines(store, outcome.raw_lines, name=log_name)
@@ -430,6 +441,10 @@ def run_verified_task(
                 # the promotion see the captured tree and nothing else.
                 restore(workspace, cap.commit)
             store.append("check", payload)
+            if summarizer is not None and not payload.get("passed"):
+                failing_output.setdefault(number, []).append(
+                    (check.check_id, str(payload.get("output_tail") or ""))
+                )
             if was_run:
                 ran.append(check.check_id)
         if outcome.final_text.strip():
@@ -585,6 +600,11 @@ def run_verified_task(
             task_id=run_id,
             prices_per_million=spec.prices_per_million,
             first_context=packet.text if packet is not None else "",
+            failure_output=(
+                (lambda number: summarizer.describe(failing_output.get(number, [])))
+                if summarizer is not None
+                else None
+            ),
         )
     _require_anchored(store)  # a rewrite after the last append, before anything is promoted
     promoted: str | None = None

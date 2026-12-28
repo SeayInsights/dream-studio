@@ -21,7 +21,9 @@ full (a changed detail only by the lines that are new), a gate that is outstandi
 and from the second retry on the hunks the last attempt changed follow. A provider session is a fresh process each attempt, so an unchanged
 failure is still named, never dropped. The symbol context a run starts with is sent on the first attempt only. The
 evidence, the raw event log and the other attempts stay in the record for the operator; they are not fed back to the
-provider.
+provider. The one exception is opt-in: when the owner names a local model (``local_model``), a summary of what the
+failing checks printed, with their last raw lines, is added to the retry prompt; with no local model the retry prompt
+carries no check output.
 """
 
 from __future__ import annotations
@@ -117,6 +119,8 @@ class TaskResult:
 
 #: Characters of the previous attempt's changed hunks a retry prompt carries.
 MAX_HUNK_CHARS = 2400
+#: The most characters of check output a retry prompt carries when the caller supplies some (a summary and a few raw lines).
+MAX_FAILURE_OUTPUT_CHARS = 2000
 #: Characters kept of an outstanding gate that has not changed since the attempt before.
 _UNCHANGED_LINE_CHARS = 160
 
@@ -157,11 +161,14 @@ def retry_prompt(
     max_chars: int = 1200,
     previous: Verdict | None = None,
     hunks: str = "",
+    failure_output: str = "",
 ) -> str:
     """The prompt for ``attempt`` after ``verdict`` failed attempt ``attempt - 1``.
 
     With the verdict of the attempt before that (``previous``) only the difference is described in full; see the module
-    docstring. ``hunks`` is what the last attempt changed; it is bounded here.
+    docstring. ``hunks`` is what the last attempt changed; it is bounded here. ``failure_output`` is what the caller
+    chose to say about the failing checks' output (a local model's summary); it is the only check output a prompt
+    carries, and only when given.
     """
     if previous is None:
         body = (
@@ -185,6 +192,10 @@ def retry_prompt(
         body += (
             f"What attempt {attempt - 1} changed in the files:\n{_bounded(hunks, MAX_HUNK_CHARS)}\n"
         )
+    if failure_output:
+        if len(failure_output) > MAX_FAILURE_OUTPUT_CHARS:
+            failure_output = failure_output[: MAX_FAILURE_OUTPUT_CHARS - 15] + "\n...[truncated]"
+        body += f"Output of the failing checks:\n{failure_output}\n"
     return f"{request}\n\n{body}Fix them in the existing files, then stop."
 
 
@@ -302,10 +313,13 @@ def run_task(
     task_id: str | None = None,
     prices_per_million: dict[str, float] | None = None,
     first_context: str = "",
+    failure_output: Callable[[int], str] | None = None,
 ) -> TaskResult:
     """Run ``request`` for up to ``budget.max_attempts`` attempts.
 
     ``first_context`` (the symbol packet of ``context_packet``) is appended to the first attempt's prompt only.
+    ``failure_output(n)``, when given, returns the text a retry prompt carries about what attempt ``n``'s failing checks
+    printed ("" for none). It never reaches a verdict: it is asked for only to build the next prompt.
     """
     task_id = task_id or uuid.uuid4().hex[:12]
     ledger = SpendLedger()
@@ -372,6 +386,7 @@ def run_task(
                     if before
                     else ""
                 ),
+                failure_output=failure_output(number - 1) if failure_output else "",
             )
         calls = 0
         capped_calls = False
