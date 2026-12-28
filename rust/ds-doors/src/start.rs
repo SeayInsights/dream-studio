@@ -23,7 +23,7 @@ use crate::roots::{self, py_path_str};
 use crate::{boundary, open, DoorError, Env, Result};
 
 const TERMINAL: &[&str] = &["closed", "cancelled", "deleted"];
-const BUILTIN_TYPES: &[&str] = &[
+pub const BUILTIN_TYPES: &[&str] = &[
     "api_endpoint",
     "authentication",
     "data_pipeline",

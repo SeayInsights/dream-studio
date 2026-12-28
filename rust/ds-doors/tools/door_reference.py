@@ -202,8 +202,15 @@ def _docs(text: str):
             i += 1
         if i >= len(text):
             break
-        doc, i = dec.raw_decode(text, i)
-        docs.append(doc)
+        if text[i] == "{":
+            doc, i = dec.raw_decode(text, i)
+            docs.append(doc)
+        else:
+            # A line of text a command prints between its documents, as a string.
+            end = text.find("\n", i)
+            end = len(text) if end < 0 else end
+            docs.append(text[i:end].rstrip())
+            i = end
     return docs
 
 
@@ -246,6 +253,35 @@ def _run_door(step):
                     in_sequence=bool(step.get("in_sequence")),
                     accept_structure=step.get("accept_structure"),
                 )
+            elif name == "create":
+                from interfaces.cli.commands.work_order_query import _work_order_create
+
+                code = _work_order_create(
+                    project_id=step["project"],
+                    milestone_id=step.get("milestone"),
+                    title=step["title"],
+                    description=step.get("description", ""),
+                    work_order_type=step.get("type"),
+                    priority=step.get("priority", "normal"),
+                    originating_symptom=step.get("symptom"),
+                    module_boundary=step.get("boundary"),
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                )
+            elif name == "add-task":
+                from interfaces.cli.commands.work_order_query import _work_order_add_task
+
+                code = _work_order_add_task(
+                    work_order_id=step["wo"],
+                    title=step["title"],
+                    description=step.get("description", ""),
+                    acceptance_criteria=step.get("acceptance"),
+                    project_id=step.get("project"),
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                    why=step.get("why"),
+                    scaffold_test=None,
+                )
             else:
                 raise SystemExit(f"unknown door {name}")
     except BaseException as exc:  # a traceback is Python's refusal
@@ -262,6 +298,14 @@ def _run_door(step):
 
 def main():
     import sqlite3
+
+    # NATIVE CODE WRITES TO FILE DESCRIPTOR 1, WHICH `redirect_stdout` DOES NOT COVER. DuckDB
+    # installs an extension on first use and prints a progress bar ("100% ...") there; on a fresh
+    # CI machine that landed in front of the JSON and the test could not parse it. Keep the real
+    # stdout for the one document this script prints and send everything else to stderr.
+    sys.stdout.flush()
+    real_stdout = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
 
     scenario = json.load(open(scenario_file, encoding="utf-8"))
     results = []
@@ -301,7 +345,8 @@ def main():
             results.append(res)
         else:
             raise SystemExit(f"unknown step {kind}")
-    print(json.dumps({"steps": results}))
+    real_stdout.write(json.dumps({"steps": results}))
+    real_stdout.flush()
 
 
 main()

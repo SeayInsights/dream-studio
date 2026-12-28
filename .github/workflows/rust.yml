@@ -120,8 +120,9 @@ jobs:
         env:
           DS_PYTHON: python
 
-      # The binary that would ship: fat LTO, stripped. The CLI smoke test runs against it as well
-      # as against the debug build above.
+      # The binary that would ship: fat LTO, stripped. The CLI smoke test, the check-execution tests
+      # and the verified-run style flow (migrate, spool, ingest, project, query, gates, run-checks,
+      # all with no Python on PATH) run against it as well as against the debug build above.
       - name: Release build
         run: cargo build --release -p ds-cli
 
@@ -130,7 +131,7 @@ jobs:
         run: |
           bin="$PWD/target/release/ds-rs"
           if [ ! -f "$bin" ]; then bin="$bin.exe"; fi
-          DS_CLI_BIN="$bin" cargo test -p ds-cli --test smoke -- --nocapture
+          DS_CLI_BIN="$bin" cargo test -p ds-cli --test smoke --test release_flow --test run_checks -- --nocapture
 
       # The Python harness calls the same binary for JavaScript, TypeScript and Rust change analysis,
       # and the `ds` router hands it the commands on interfaces/cli/ds_route.py's list.
