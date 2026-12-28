@@ -104,6 +104,27 @@ test against `spool/ingestor.py` (`ds-spool/tests/parity.rs`); the only differen
 shape and how the locations are named, so the compat layer fixes that on the Rust side. Python was
 not touched.
 
+Six more commands are routable, all of them local reads that need neither a flag nor a positional
+(the router carries only `--home`). They live in `rust/ds-cli/src/compat/`, share the Python-text
+helpers in `pyout.rs` (`json.dumps(indent=2, sort_keys=True)` over `ds-authority`'s `PyJson`, the
+platform newline, and the home and authority resolution `--home` implies) and are compared with the
+live Python by `tests/install_checks/test_ds_rust_routing_local_reads.py` (over 100 home states, the
+bytes, the exit code and everything left in the home) and with frozen Python answers by
+`ds-cli/tests/local_reads_parity.rs` (reference `ds-cli/tools/ds_reference.py`).
+
+| Command | What it prints | Where `ds-rs ds` declines (exit 78, nothing printed or written; Python answers) |
+|---|---|---|
+| `ds pulse` | the cached report from `<home>/meta/pulse-latest.json`, or `No pulse recorded yet. ...`; creates `<home>/meta` as Python does | no home, no authority schema; a pulse file that is not UTF-8, not an object, or has a `schema_version` newer than 1 or not an integer (a `SchemaVersionError` traceback); an `attempted_at` or `timestamp` outside `YYYY-MM-DDTHH:MM:SS[.f][Z\|+HH:MM]` (they decide "unfinished", and `datetime.fromisoformat` takes more spellings); non-ASCII text to print (Python encodes stdout with the locale codec). `--refresh` is never routed: it runs git and `gh` |
+| `ds grader profiles` | which provider grades each of the five roles, from `DS_GRADER_PROFILE_<ROLE>`, the config file named by `DS_GRADER_PROFILE_CONFIG`, then the built-in `claude-cli` | `DS_GRADER_STUB` (names Python's own `sys.executable`); an env value `shlex.split` rejects; a config that is not UTF-8, or whose entry is not an object |
+| `ds eval baseline` | every row of `ds_eval_baselines` in eval and version order (REAL values with Python's `float.__repr__`), `[]` for every error Python's `except` swallows | no authority file (Python creates an empty one); a BLOB value (`json.dumps` raises) |
+| `ds mcp token` | the stored root token, `"created": false` | no stored token (Python generates one with `secrets`, writes the file and prints it); a token file that is not UTF-8 |
+| `ds mcp client list` | the clients in `<home>/state/mcp-token.json` without their hashes | a file that is not UTF-8; `clients` or a client record that is not an object |
+| `ds verified-run capabilities` | the static interface description; the three fields that depend on the host (`default_provider_isolation`, `default_check_isolation`, `provider_capabilities.claude`) are `wsl` on Windows and `docker` elsewhere, as `os.name` decides in Python | never |
+
+None of these touches the authority except `eval baseline`, which reads it. `eval baseline` answers
+only when the file exists; the others need no database. `ds pulse` also needs an authority with a
+schema, the guard Python applies before it prints anything.
+
 Where `ds-rs ds spool ingest` declines (exit 78, Python answers) because only Python's answer is right:
 
 - no `--home` and no `DREAM_STUDIO_HOME`, or only one of `DS_SPOOL_ROOT` / `DREAM_STUDIO_DB_PATH`
@@ -229,15 +250,15 @@ Every command in these groups has none; the Python modules are the only implemen
 | `files list/add/write/read` (4) | |
 | `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported. Nine of the reads route (`ds-queries`: `project list/status/next`, `milestone list`, `client list/show`, `profile list/show`, `design-brief show`); every other read and every write does not |
 | `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below). The status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review); nothing routes to it, because a close writes ids and timestamps that differ run to run |
-| `pulse` (1), `grader profiles` (1), `prove` (1), `ci watch` (1), `analyze intake` (1) | |
-| `eval` (9), `self-install` (1) | |
-| `mcp` (6), `verified-run` (8) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`) |
+| `pulse --refresh`, `grader probe`, `prove` (1), `ci watch` (1), `analyze intake` (1) | `pulse` (cached read) and `grader profiles` are routed; see "Plan: the remaining groups" below for why each of these is not |
+| `eval` (9; `baseline` is routed), `self-install` (1) | `eval` is classified in the plan below |
+| `mcp` (6; `token` and `client list` are routed), `verified-run` (8; `capabilities` is routed) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`). The rest is classified in the plan below |
 
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 33 routable commands of 150 (`spool ingest`, the thirteen queries above and the eight work-order commands below; `config` 2, `diagnostics` 2, `escalation` 3, `status`, `restore-check`, `backup`, `restore`). Of the 35 groups, `spool` has a routable command (and four
-unported ones), `work-order`, `task`, `project`, `milestone`, `client`, `profile` and `design-brief` have the reads above (and the rest not routed), `migrate`, `projection` and `analyze` have a differing or library-only Rust
+Counts: 39 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands and the six local reads; `config` 2, `diagnostics` 2, `escalation` 3, `status`, `restore-check`, `backup`, `restore`). Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp` and `verified-run` each have a routable command (and
+unported others), `migrate`, `projection` and `analyze` have a differing or library-only Rust
 counterpart for part of the group, `config`, `diagnostics` and `escalation` are routed whole, and the other groups have nothing.
 
 ## Routed: work-order status and ordering
@@ -325,6 +346,117 @@ For `spool/ingestor.py` (the only routed component):
    have no Rust binary, so the Python ingestor cannot go while they are supported.
 
 Until then Python stays the reference for every component, and nothing is deleted.
+
+## Plan: the remaining groups (`eval`, `pulse`, `grader`, `prove`, `ci`, `analyze`, `mcp`, `verified-run`)
+
+The router carries exactly one flag (`--home`) and no positional, so the first constraint on every
+leaf is the argument shape: a command with `--refresh`, `--eval-id`, `--runs-home`, `TARGET_PATH`,
+`RUN_ID` or `NAME` cannot be routed however well Rust answers it, because the router would have to
+reproduce argparse (abbreviations, `--flag=value`, order). Most of the leaves below take one. The
+change that unlocks them is in the router, not in these groups: a per-route grammar in `ROUTED`
+(the flags and positionals one route accepts, each spelling Rust answers) checked by
+`test_ds_rust_routing.py` against argparse's own accepted set. Until it exists these leaves can be
+ported but not routed; none of them has been, because a port nothing calls is not a cutover step.
+
+Classes: (a) local logic over the authority, the docstore or files, portable and routable once the
+shape allows; (b) needs git, `gh`, the network, Docker, WSL or a model provider: only the pure parts
+are portable, the command declines; (c) too large for one change: a plan follows.
+
+### Leaf by leaf
+
+| Command | Class | Shape | Verdict |
+|---|---|---|---|
+| `pulse` | a | none | DONE, routed |
+| `pulse --refresh` | b | flag | `pulse_collector.py` (904 lines) runs git, `gh`, an HTTP memory search and writes the snapshot; the display half is ported |
+| `grader profiles` | a | none | DONE, routed |
+| `grader profiles --grader-profile X` | a | flag | the same resolution with a CLI override; needs the router grammar |
+| `grader probe` | b | flag | spawns each role's provider with one question; declines forever |
+| `eval baseline` | a | none | DONE, routed |
+| `eval baseline --live` | b | flag | spawns `claude`; declines forever |
+| `eval compare --eval-id X` | a | flag | one row of `ds_eval_baselines` (version `1.0.0`); needs the router grammar |
+| `eval list [--skill --evals-dir]` | a | flags | loads `<source_root>/evals/*.json` (`core/eval/schema.py`, 125 lines); the source root is wherever the Python package sits, which Rust cannot know, so it needs `--source-root`/`DREAM_STUDIO_SOURCE_ROOT` handling beside the grammar |
+| `eval registry list [--type]`, `eval registry show ID`, `eval queue show`, `eval queue aggregate` | a | none or flag | pure SQL over `eval_registry` and the canonical events, but Python reaches the authority through `DatabaseRuntime.get_instance()`, whose first use sets `journal_mode=WAL` and runs `run_migrations` (the released-version gate, the pre-migration backup, the lost-authority refusal). They are routable only after `ds-store` carries those guards (`rust/README.md`, "What `ds-store` does not do yet") or the port can prove the authority is already at the code's schema |
+| `eval run` (fixture mode), `eval run --live`, `eval queue run` | b/c | flags | fixture mode scores recorded events against a case with `core/eval/{runner_process,runner_outcome,matcher,schema,baseline}.py` (about 1,000 lines) and updates the baseline; `--live` and `queue run` spawn `claude` and decline forever |
+| `prove` | b | flag (`--json`, `--keep`) | builds a scratch home, runs Python's in-process close engine and prints the temporary directory it used, so its bytes differ run to run even in Python and no router test can compare them. It demonstrates two properties of the Python engines; once `ds-doors close` is the engine the demonstration is a Rust integration test (`ds-doors/tests/close_parity.rs` already runs the originating-symptom gate), and the command retires with the Python |
+| `ci watch` | b/c | flags | `gh run list/view` (the status half is ported: `ds_checks::main_ci`), then `core/health/main_ci_watch.py` (223 lines: `work_orders_awaiting_ci`, `failing_node_ids`, `runnable_nodes`, `remediation_task`, `nodes_already_filed`) and three doors: `close_work_order` and `create_task` are ported (`ds-doors`), `advance_work_order` to `ci_issues` is not |
+| `analyze intake PATH [--persistent]` | c | positional, flag | `core/projects/intake.py::register_project_for_intake` calls the project register door (`core/projects/mutations.py`, not ported), writes a `.dream-studio-project` marker and prompts on a terminal |
+| `mcp token`, `mcp client list` | a | none | DONE, routed (only when a token exists: Python mints one with `secrets`) |
+| `mcp token --rotate`, `mcp client add/revoke/rotate` | a | flags, positional | `auth.py` writers; output carries a random token and the clock, so the router test can compare only the shape; need the grammar and a random source (`getrandom`) |
+| `mcp serve [--host --port]` | c | flags | see "The MCP server" |
+| `verified-run capabilities` | a | none | DONE, routed |
+| `verified-run marker PATH [--json]` | a | positional, flag | `core/verified_runs/marker.py` (123 lines) |
+| `verified-run list`, `show RUN`, `approve RUN`, `promote RUN` | c | flags, positional | see "The verified-run record" |
+| `verified-run start ...` | b | flags | clones the repo, runs a provider in Docker or WSL, runs checks; declines forever. The pieces that are pure are already native (`ds-native`: containment, AST, repo map, context, egress) |
+| `verified-run serve` | c | flags | the run HTTP API, `integrations/run_api/app.py` (451 lines); same transport as the MCP server |
+
+### The MCP server (`mcp serve`)
+
+A Rust server is in scope, but it is the last step of the group, not the first. What is there:
+`integrations/mcp/auth.py` (286 lines: the token file, named clients, `authenticate`),
+`server.py` (254: JSON-RPC `initialize`, `ping`, `tools/list`, `tools/call`, argument validation with
+`jsonschema` Draft 2020-12, the error codes), `app.py` (69: `POST /mcp` with a bearer check, `GET
+/health`, the 401/400/202 answers) and `tools.py` (894: 17 tools). The tools are what block it. The
+contract (`docs/contracts/mcp-server-contract.md`) is the reason this is not "read-only" any more:
+`ds_project_create`, `ds_milestone_create`, `ds_work_order_start|task_start|task_done|create|add_task|close|advance|board_mutate`
+call Python's engines, and `ds_work_order_list|tasks`, `ds_gate_check`, `ds_project_list|state|status`
+and `ds_doctor` read models Rust has not ported (`ds-doors` and `ds-authority` cover the work-order
+ones; project, milestone, `doctor` and the board are not there). `tools/list` must return every
+schema, so a server that answered only some tools would break the contract; a half-Rust server would
+have to proxy the rest to Python, which is a new interface, not a port.
+
+Order, each step a separate change with its own test:
+
+1. DONE here: the auth reads (`mcp token`, `mcp client list`).
+2. `auth::authenticate`, the writers (`add_client`, `rotate_client`, `revoke_client`, `rotate_token`) over
+   a `getrandom`-backed `token_urlsafe`/`token_hex`, `_credential_hash` (SHA-256 over the UTF-8 bytes with
+   `surrogatepass`; `sha2` and `getrandom` are already in `Cargo.lock`). Parity: the
+   file documents compared as `json.dumps(indent=2, sort_keys=True)` with the token and clock masked.
+3. `server::handle_message` as a pure function over `serde_json::Value` with the tool table injected:
+   `initialize` (protocol `2026-03-26`, server name and the studio version), `ping`, `tools/list`, the
+   `tools/call` envelope (unknown tool, non-object arguments, schema problems worded as
+   `jsonschema` words them, capability refusal, the manifest-changed warning), and `-32601`/`-32600`.
+   Parity: a golden corpus of requests recorded from Python's `handle_message` (the function has no
+   transport dependency) with the identity and the tool handlers stubbed on both sides.
+4. The tool schemas and descriptions as data (`tools_manifest.json`, generated from `TOOLS` by a
+   `rust/tools` script and compared by `DS_GOLDEN=check`), so `tools/list` is byte-equal before any
+   handler exists.
+5. The handlers, in the order their libraries are ported: `ds_work_order_*` and `ds_gate_check` (the
+   doors exist), then the project, milestone and `doctor` reads and writes with their groups.
+6. The transport: `POST /mcp`, `GET /health`, `--host/--port`, the stderr token messages. A blocking HTTP
+   server on `std::net` is enough for a loopback listener (the `ds-native` egress proxy is one); `hyper`
+   or `axum` only if the HTTP surface grows. Contract test: start Python's `ds mcp serve` and `ds-rs`
+   on two ports against identical homes, replay one request corpus (no token, a bad token, root token,
+   a read-only client, a client with a capability, malformed JSON, a notification, every method, every
+   tool with valid and invalid arguments) and compare status, headers that matter (`WWW-Authenticate`,
+   content type) and body bytes.
+7. Only then add `("mcp", "serve")` to the launchers' list: a long-running server cannot decline
+   mid-request, so there is no per-request fallback to Python; the choice is made once, at start.
+
+### The verified-run record (`list`, `show`, `approve`, `promote`)
+
+All four read `<runs-home>/records/<run>/evidence.jsonl`, a hash-chained record. The chain and the
+view are one dependency stack, bottom first:
+
+1. `core/verified_runs/evidence.py` (566 lines): canonical JSON (`sort_keys`, `(",", ":")`,
+   `ensure_ascii=False`), SHA-256 chain from the genesis `0*64`, `read_record(path, expected_head)`
+   with its `tampered` and `unreadable` verdicts and the `ChainReport` wording. Parity: records
+   written by Python's `EvidenceStore` (intact, one byte changed, an entry removed, reordered,
+   truncated at the end with and without an anchor, an entry that is not JSON, a lone surrogate).
+2. `core/verified_runs/review.py` (515 lines): `build_view` (claim evaluation, the verdict section,
+   `LIMITS`) and `render`. Parity: `RunView.as_dict()` and `render()` over the same records.
+3. `ds verified-run list` (no flag) and `show RUN` over (1) and (2): the printed forms and the JSON
+   envelope (`_print_json`, `default=list`).
+4. `core/verified_runs/owner.py` (542 lines) for `approve` and `promote`: the owner-action refusals,
+   the approval records (`approvals.py`, 141) and the branch move, which runs git. Only the
+   refusal and listing halves are pure; moving the branch is class (b).
+
+Before step 3 the only routable case is `list` with no `records/` directory (it prints `no runs
+recorded`), which is not worth a route of its own.
+
+### What is not worth porting
+
+`prove` (above), the live halves of `eval` and `grader probe`, and `verified-run start` need a model, a
+container or a clone, and stay Python until the harness launches them. They decline; they do not diverge.
 
 ## Appendix: lifecycle doors
 

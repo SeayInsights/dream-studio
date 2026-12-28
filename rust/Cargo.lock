@@ -690,6 +690,7 @@ dependencies = [
  "ds-cmds",
  "ds-doors",
  "ds-events",
+ "ds-golden",
  "ds-native",
  "ds-projections",
  "ds-queries",
