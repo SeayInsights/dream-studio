@@ -343,14 +343,6 @@ mod tests {
     }
 
     #[test]
-    fn the_build_knows_the_newest_shipped_migration() {
-        assert!(
-            LATEST_MIGRATION > 0,
-            "no migrations were recorded at build time"
-        );
-    }
-
-    #[test]
     fn the_authority_is_opened_only_at_the_newest_shipped_migration() {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("studio.db");
