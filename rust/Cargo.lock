@@ -642,6 +642,7 @@ dependencies = [
 name = "ds-analytics"
 version = "0.1.0"
 dependencies = [
+ "ds-golden",
  "duckdb",
  "md5",
  "rusqlite",
@@ -766,6 +767,7 @@ version = "0.1.0"
 dependencies = [
  "ds-authority",
  "ds-events",
+ "ds-golden",
  "ds-store",
  "rusqlite",
  "serde_json",
@@ -806,9 +808,11 @@ dependencies = [
 name = "ds-store"
 version = "0.1.0"
 dependencies = [
+ "ds-golden",
  "regex",
  "rusqlite",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]

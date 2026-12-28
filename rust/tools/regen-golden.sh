@@ -27,10 +27,12 @@ if [ "$mode" = record ]; then
   # Generated tables the port reads at build time; the tests compare them in check mode.
   (cd "$repo" && "$python" rust/ds-events/tools/gen_routes.py)
   (cd "$repo" && "$python" rust/ds-spool/tools/gen_required_keys.py)
+  (cd "$repo" && "$python" rust/ds-analytics/tools/gen_analytics_ddl.py)
 fi
 
 DS_GOLDEN="$mode" DS_PYTHON="$python" cargo test \
-  -p ds-events -p ds-spool -p ds-authority -p ds-doors -p ds-queries --tests -- --test-threads=4
+  -p ds-events -p ds-spool -p ds-authority -p ds-doors -p ds-queries -p ds-store -p ds-projections -p ds-analytics \
+  --tests -- --test-threads=4
 
 # ds-checks' other parity tests run the live Python themselves; only the main-CI one is golden.
 DS_GOLDEN="$mode" DS_PYTHON="$python" cargo test -p ds-checks --test main_ci_parity
