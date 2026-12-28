@@ -612,10 +612,7 @@ LOCAL_READS = [
 
 
 def test_every_command_of_this_file_is_on_the_routed_list():
-    assert {s.words for s in LOCAL_READS} <= set(ds_route.ROUTED)
-    assert {words for words in ds_route.ROUTED if words != ("spool", "ingest")} == {
-        s.words for s in LOCAL_READS
-    }
+    assert {s.words for s in LOCAL_READS} == set(ds_route.LOCAL_READS) <= set(ds_route.ROUTED)
 
 
 @pytest.mark.parametrize("scenario", LOCAL_READS, ids=lambda s: " ".join(s.words))

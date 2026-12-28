@@ -127,6 +127,45 @@ Known, deliberate differences that are not contract: an unusable spool root make
 reason written under `failed/reasons/` differs where the two JSON parsers word an error
 (`rust/README.md`). Neither reaches stdout.
 
+### Read-only queries (`ds-queries`)
+
+| Command | Python | Contract carried |
+|---|---|---|
+| `ds work-order list [--project P] [--status S]` | `core/work_orders/queries.py` `list_work_orders` | one JSON document (`json.dumps(indent=2)`), priority then age, an empty filter value is no filter |
+| `ds work-order tasks ID [--verbose\|-v]`, `ds task list ID [--verbose\|-v]` | `list_tasks` | the same document; `--verbose` adds `description` and, when the column exists and holds one, `acceptance_criteria` |
+| `ds work-order show ID` | `get_work_order` | the whole work order: boundary, amendment history, tasks with `why`, dependencies both ways |
+
+These read `studio.db` and print; the crate opens it read-only and the router test asserts the file is
+byte-identical afterwards. What makes a read routable is not the SQL, which is copied text for text, but the
+three things Python does around it, each of which `ds-rs ds` reproduces or declines before reading a row:
+
+- **The command line.** `ds-queries/src/args.rs` accepts only `--home` first, the command words, then the
+  operands and options in full (`--flag value` or `--flag=value`, none repeated, no operand or value that
+  begins with `-`, no `--`). argparse accepts abbreviations, repeats and options ahead of operands, and exits 2
+  for `--home` after the command (`ds work-order list --home H` is an error in Python); every one of those is a
+  decline, never a reading. The router's own check (`QUERY_SHAPES` in `ds_route.py`) is the same grammar.
+- **The open.** Python reads through `_connect`, which applies any pending released migration first and refuses a
+  database newer than the code, so a read can write. `ds-queries/src/gate.rs` answers only where that open is a
+  plain read: the schema is at the newest shipped migration, or behind only by migrations above
+  `.released_version` (Python skips those with a stderr warning unless `DREAM_STUDIO_APPLY_UNRELEASED` is set;
+  an activation recorded in `migrations-activated-version` beside the database counts as released). The
+  shipped migration list and the sentinel are read at BUILD time (`build.rs`), so a `ds-rs` older or newer than
+  the Python beside it can disagree; the self-install copies both from one build.
+  A missing, empty or schema-less database is Python's (its creation and lost-authority guards).
+- **The home.** `--home`, else `DREAM_STUDIO_HOME`; with neither (an installed app defaults to the home recorded
+  in its own venv), a `~` home, or a `DREAM_STUDIO_DB_PATH` naming another file, the answer is Python's.
+
+A value Python cannot print or slice (a BLOB, text that is not UTF-8, a number where a string is sliced), a
+stored amendment that is valid JSON but not an object (Python raises `AttributeError`), and any SQL error are
+declines too. `show` declines `--graph` and its other options. Not carried: Python's standard error
+(the unreleased-migration `RuntimeWarning` on a live home) and its tracebacks, which are not contract.
+
+Evidence: `ds-queries/tests/parity.rs` compares every answered line with a frozen Python recording (a seeded
+authority with unicode, NULLs, a 18 KB description, ties in every ordering, an unreadable amendment) and
+asserts the declined lines are declined; `tests/install_checks/test_ds_rust_query_routing.py` runs both
+implementations on identical homes (stdout bytes, exit code, stderr, authority file untouched), the databases
+Python would migrate, refuse or not have, and `ds.py` end to end.
+
 ### Differs: Rust has something, the contract does not match
 
 | Python command | Rust command | Exact differences |
@@ -158,10 +197,10 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 7 routable commands of 150 (`spool ingest` and the six local reads above). Of the 35 groups,
-`spool`, `pulse`, `grader`, `eval`, `mcp` and `verified-run` each have a routable command (and
+Counts: 11 routable commands of 150 (`spool ingest`, the four work-order and task queries and the six local reads above). Of the 35 groups,
+`spool`, `work-order`, `task`, `pulse`, `grader`, `eval`, `mcp` and `verified-run` each have a routable command (and
 unported others), `migrate`, `projection` and `analyze` have a differing or library-only Rust
-counterpart for part of the group, and the other 26 have nothing.
+counterpart for part of the group, and the other 23 have nothing.
 
 ## What blocks deleting a Python module
 
