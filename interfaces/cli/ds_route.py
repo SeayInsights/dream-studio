@@ -50,6 +50,15 @@ QUERY_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]
     ("work-order", "tasks"): (1, (), ("--verbose", "-v")),
     ("work-order", "show"): (1, (), ()),
     ("task", "list"): (1, (), ("--verbose", "-v")),
+    ("project", "list"): (0, ("--status",), ("--include-deleted",)),
+    ("project", "status"): (1, (), ()),
+    ("project", "next"): (1, (), ()),
+    ("milestone", "list"): (1, (), ()),
+    ("client", "list"): (0, (), ("--include-archived",)),
+    ("client", "show"): (1, (), ()),
+    ("profile", "list"): (0, (), ()),
+    ("profile", "show"): (0, (), ()),
+    ("design-brief", "show"): (1, (), ()),
 }
 
 
@@ -58,8 +67,8 @@ QUERY_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]
 #: that take a value, options that take none). A line goes to Rust only in exactly these
 #: spellings: `--home` first, the words, then the operands and options in full (`--flag value`
 #: or `--flag=value`, none repeated, no value or operand beginning with `-`). `ds-rs` checks
-#: the same shapes (`rust/ds-cli/src/wo_args.rs`), the required options and the integer operand
-#: of `set-order`, and declines the rest.
+#: the same shapes with the one parser in `rust/ds-queries/src/args.rs` (`rust/ds-cli/src/wo_args.rs`
+#: adds the required options and the integer operand of `set-order`), and declines the rest.
 COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]] = {
     ("work-order", "block"): (1, ("--reason",), ()),
     ("work-order", "unblock"): (1, (), ()),
