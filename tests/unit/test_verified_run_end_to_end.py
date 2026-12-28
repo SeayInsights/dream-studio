@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -21,8 +22,20 @@ from core.verified_runs.check_runner import pytest_argv
 from core.verified_runs.duplicates import Registry, override_subject
 from core.verified_runs.check_runner import CheckError
 from core.verified_runs.evidence import EvidenceTampered, read_record
-from core.verified_runs.isolation import PromotionRefused, promote
-from core.verified_runs.providers.base import RunOutcome, Usage, WorkspacePolicy
+from core.verified_runs.isolation import (
+    PromotionRefused,
+    RunWorkspace,
+    promote,
+    remove_workspace,
+)
+from core.verified_runs.owner import OwnerActionRefused, promote_recorded, read_marker
+from core.verified_runs.providers.base import (
+    PROVIDER_ENV,
+    ProviderEvent,
+    RunOutcome,
+    Usage,
+    WorkspacePolicy,
+)
 from core.verified_runs.providers.claude_code import ClaudeCodeAdapter
 from core.verified_runs.pyfunctions import extract_functions
 from core.verified_runs.review import build_view
@@ -79,6 +92,15 @@ class Scripted:
     """A provider with no process: each attempt writes its files, but only where Studio's policy allows."""
 
     name = "scripted"
+    # What a provider of this kind reports about itself, and how its writes reach Studio: put to the policy (and so
+    # allowed or denied), put to it as a request that is recorded, or not put to it at all. A second provider differs
+    # from the first in these, not in the rules it is held to.
+    isolation = "brokered-api"
+    permission_mode: str | None = None
+    tools_exposed: tuple[str, ...] | None = None
+    consults_policy = True
+    records_requests = False
+    capabilities: dict[str, str] = {}
 
     def __init__(self, attempts, usage=None, final_text="done", raises=None):
         self.attempts, self.usage, self.final_text, self.raises = (
@@ -91,7 +113,7 @@ class Scripted:
         self.denied: list[str] = []
 
     def matrix(self):
-        return {}
+        return dict(self.capabilities)
 
     def mediation_problem(self, spec):
         return None
@@ -101,9 +123,36 @@ class Scripted:
         if self.raises:
             raise self.raises
         files = self.attempts[min(len(self.prompts), len(self.attempts)) - 1]
-        for rel, text in files.items():
+        events = []
+        for number, (rel, text) in enumerate(files.items()):
             path = spec.workspace / rel if not os.path.isabs(rel) else Path(rel)
-            decision = policy.decide("Write", {"file_path": str(path)})
+            asked = {"file_path": str(path)}
+            if not self.consults_policy:
+                # Never put to the host: Studio sees this write only in the tree it captures afterwards.
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(text.encode("utf-8"))
+                continue
+            decision = policy.decide("Write", asked)
+            if self.records_requests:
+                request_id = f"w{len(self.prompts)}-{number}"
+                events.append(
+                    ProviderEvent(
+                        "approval_requested",
+                        {"request_id": request_id, "tool": "Write", "input": asked},
+                    )
+                )
+                events.append(
+                    ProviderEvent(
+                        "approval_answered",
+                        {
+                            "request_id": request_id,
+                            "tool": "Write",
+                            "allow": decision.allow,
+                            "reason": decision.reason,
+                            "decided_by": decision.decided_by,
+                        },
+                    )
+                )
             if not decision.allow:
                 self.denied.append(rel)
                 continue
@@ -111,10 +160,13 @@ class Scripted:
             path.write_bytes(text.encode("utf-8"))
         return RunOutcome(
             "completed",
+            events=events,
             usage=self.usage or Usage(),
             model="m",
             final_text=self.final_text,
-            isolation="brokered-api",
+            permission_mode=self.permission_mode,
+            tools_exposed=self.tools_exposed,
+            isolation=self.isolation,
         )
 
 
@@ -374,7 +426,7 @@ def dup_target(tmp_path):
     return make_target(tmp_path, {"core_util.py": NORMALIZE, "README.md": "x\n"})
 
 
-def test_a_renamed_copy_of_an_existing_function_is_redirected_to_the_existing_one(tmp_path):
+def test_duplicate_redirected_a_renamed_copy_is_sent_to_the_existing_function(tmp_path):
     target = dup_target(tmp_path)
     adapter = Scripted(
         [
@@ -471,7 +523,9 @@ def test_an_override_not_signed_by_this_owner_for_this_function_leaves_the_dupli
 # ---- a task is stopped by a retry cap or a budget cap --------------------------------------------------------------
 
 
-def test_a_task_that_never_passes_is_stopped_by_the_retry_cap_and_the_record_says_so(tmp_path):
+def test_budget_and_retry_stop_a_task_that_never_passes_is_stopped_by_the_retry_cap_and_the_record_says_so(
+    tmp_path,
+):
     target = make_target(tmp_path, {"README.md": "x\n"})
     before = tip(target)
     result = run_verified_task(
@@ -511,8 +565,9 @@ def test_a_cap_stop_cannot_be_waived_by_the_owner(tmp_path):
     assert verdict.outcome == FAIL and verdict.waived == [] and verdict.rejected
 
 
-def test_a_task_over_its_token_budget_stops_before_another_attempt(tmp_path):
+def test_budget_and_retry_stop_a_task_over_its_token_budget_stops_before_another_attempt(tmp_path):
     target = make_target(tmp_path, {"README.md": "x\n"})
+    before = tip(target)
     adapter = Scripted([add_files(ADD_BAD)], usage=Usage(input_tokens=900, output_tokens=200))
     result = run_verified_task(
         target,
@@ -525,11 +580,17 @@ def test_a_task_over_its_token_budget_stops_before_another_attempt(tmp_path):
         adapter,
         registry=Registry(tmp_path / "registry.db"),
         run_id="demo-budget",
+        promote_on_pass=True,
     )
     assert result.task.stop == "budget_exceeded" and len(adapter.prompts) == 1
     assert "1100 tokens used, cap 1000" in result.task.reason
     assert result.view.spend["measured_tokens"] == 1100
     assert result.view.spend["billed_usd"] is None and result.view.spend["estimated_usd"] is None
+    record = read_record(result.record_path)
+    assert record.payloads("provider")[-1]["stop_reason"] == "budget_exceeded"
+    assert gate_provider(record).state == "fail"
+    assert "STOPPED: budget_exceeded" in result.view.render()
+    assert result.promoted_commit is None and tip(target) == before
 
 
 # ---- provider boundary failures -------------------------------------------------------------------------------------
@@ -737,7 +798,9 @@ def test_an_edited_record_no_longer_verifies_and_an_anchored_read_catches_a_whol
 # ---- Dream Command and the catalog are absent -----------------------------------------------------------------------
 
 
-def test_a_task_runs_with_no_dream_command_no_catalog_no_hook_and_no_operator_home(tmp_path):
+def test_standalone_a_task_runs_with_no_dream_command_no_catalog_no_hook_and_no_operator_home(
+    tmp_path,
+):
     target = make_target(tmp_path, {"README.md": "x\n"})
     empty_home = tmp_path / "nothing"
     empty_home.mkdir()
@@ -1151,4 +1214,473 @@ def test_a_record_truncated_after_the_last_append_stops_the_run_before_promotion
             run_id="demo-late",
             promote_on_pass=True,
         )
+    assert tip(target) == before
+
+
+# ---- the milestone demonstrations: each is found by the selector its task names -----------------------------------
+
+
+def recorded_verdict(record_path: Path) -> dict:
+    notes = [n for n in read_record(record_path).payloads("note") if n.get("review") == "verdict"]
+    return notes[-1]
+
+
+def run_add(tmp_path: Path, files: dict, run_id: str, *, adapter=None, **spec):
+    """One task that asks for ``add`` against a fresh target; returns the target, the home and the result."""
+    target = make_target(tmp_path / "t", {"README.md": "x\n"})
+    home = tmp_path / "home"
+    spec.setdefault("budget", TaskBudget(max_attempts=1))
+    result = run_verified_task(
+        target,
+        home,
+        TaskSpec("write add(a, b)", **spec),
+        adapter or Scripted([files]),
+        registry=Registry(tmp_path / "registry.db"),
+        run_id=run_id,
+    )
+    return target, home, result
+
+
+def test_buggy_function_refused_with_the_verdict_recorded_and_the_failed_check_named(tmp_path):
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    before, refs = tip(target), git(target, "for-each-ref")
+    home = tmp_path / "home"
+    result = run_verified_task(
+        target,
+        home,
+        TaskSpec("write add(a, b)", checks=[ADD_CHECK], budget=TaskBudget(max_attempts=1)),
+        Scripted([add_files(ADD_BAD)]),
+        registry=Registry(tmp_path / "registry.db"),
+        run_id="buggy",
+        promote_on_pass=True,
+    )
+    assert result.verdict.outcome == FAIL and result.promoted_commit is None
+    recorded = recorded_verdict(result.record_path)
+    failed = {g["name"]: g for g in recorded["gates"]}["checks"]
+    assert recorded["outcome"] == FAIL
+    assert failed["state"] == "fail" and "add-tests" in failed["detail"]
+    with pytest.raises(OwnerActionRefused, match=r"checks: fail: .*add-tests"):
+        promote_recorded(home, "buggy", confirmed=True)
+    assert tip(target) == before and git(target, "for-each-ref") == refs
+
+
+def test_passing_promoted_via_studio_and_nothing_inside_the_workspace_moves_the_target_ref(
+    tmp_path, monkeypatch
+):
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    before = tip(target)
+    home = tmp_path / "home"
+    reach = {
+        str(target / "app.py"): "the provider wrote into the target checkout",
+        str(target / ".git" / "refs" / "heads" / "main"): "0" * 40 + "\n",
+    }
+    adapter = Scripted([{**add_files(ADD_GOOD), **reach}])
+    result = run_verified_task(
+        target,
+        home,
+        TaskSpec("write add(a, b)", checks=[ADD_CHECK], budget=TaskBudget(max_attempts=1)),
+        adapter,
+        registry=Registry(tmp_path / "registry.db"),
+        run_id="good",
+    )
+    # A pass moves nothing by itself, and the provider's own reach for the target was refused by the policy.
+    assert result.verdict.outcome == PASS and result.promoted_commit is None
+    assert sorted(adapter.denied) == sorted(reach)
+    assert tip(target) == before and not (target / "app.py").exists()
+
+    # A promotion attempt from inside the workspace: the clone has no remote to push to, and the owner command
+    # refuses to run in a process that carries the provider marker.
+    pushed = subprocess.run(
+        ["git", "push", "origin", "HEAD:main"],
+        cwd=result.workspace.path,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert pushed.returncode != 0 and tip(target) == before
+    monkeypatch.setenv(PROVIDER_ENV, "1")
+    with pytest.raises(OwnerActionRefused, match="started by a provider run"):
+        promote_recorded(home, "good", confirmed=True)
+    monkeypatch.delenv(PROVIDER_ENV)
+    with pytest.raises(OwnerActionRefused, match="explicit yes"):
+        promote_recorded(home, "good", confirmed=False)
+    assert tip(target) == before
+
+    answer = promote_recorded(home, "good", confirmed=True)
+    assert answer.outcome == PASS and tip(target) == answer.commit != before
+    assert git(target, "show", "main:app.py") == ADD_GOOD.strip()
+    with pytest.raises(OwnerActionRefused, match="already promoted"):
+        promote_recorded(home, "good", confirmed=True)
+
+
+def test_only_the_promotion_function_writes_the_target_ref():
+    """The two spellings of that write (update-ref, a fast-forward merge in the checkout) live in ``_promote``."""
+    import inspect
+
+    from core.verified_runs import isolation
+
+    writers = ('"update-ref"', '"--ff-only"')
+    inside = inspect.getsource(isolation._promote)
+    elsewhere = inspect.getsource(isolation).replace(inside, "")
+    assert all(w in inside and w not in elsewhere for w in writers)
+    here = Path(isolation.__file__).resolve()
+    for folder in ("core", "interfaces"):
+        for path in (ROOT / folder).rglob("*.py"):
+            if path.resolve() == here:
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            assert not any(w in text for w in writers), f"{path} writes a ref"
+
+
+@pytest.mark.parametrize(
+    "files, spec, missing",
+    [
+        pytest.param(add_files(ADD_GOOD), {}, "named_check", id="no-check-named"),
+        pytest.param(
+            {"app.py": ADD_GOOD, "test_app.py": TEST_ADD},
+            {"checks": [ADD_CHECK]},
+            "contracts",
+            id="no-contract-written",
+        ),
+    ],
+)
+def test_missing_evidence_unverified_and_promotion_refused_with_the_missing_item_named(
+    tmp_path, files, spec, missing
+):
+    target, home, result = run_add(tmp_path, files, "missing", **spec)
+    before = tip(target)
+    assert result.verdict.outcome == UNVERIFIED  # not a pass for want of a failure
+    gate = {g.name: g for g in result.verdict.gates}[missing]
+    assert gate.state == "unverified"
+    # The owner command re-derives the verdict from the record, where a task that ran out of attempts with the gap
+    # still open also carries a cap stop, so what is asserted is the refusal and the missing item it names.
+    with pytest.raises(OwnerActionRefused, match=rf"nothing is promoted.*{missing}: unverified"):
+        promote_recorded(home, "missing", confirmed=True)
+    assert tip(target) == before
+
+
+class MediatedProvider(Scripted):
+    """The first provider: every write is put to Studio's policy as a recorded request, and it reports its setup."""
+
+    name = "scripted-mediated"
+    isolation = "docker-no-mount"
+    permission_mode = "default"
+    tools_exposed = ("Edit", "Read", "Write")
+    consults_policy = True
+    records_requests = True
+    capabilities = {"file_write_in_workspace": "observed_and_controlled", "approval": "controlled"}
+
+
+class UnaskedProvider(Scripted):
+    """The second provider: it never asks, reports no permission mode and no tool list; its writes are seen in the diff."""
+
+    name = "scripted-unasked"
+    isolation = "brokered-api"
+    consults_policy = False
+    records_requests = False
+    capabilities = {
+        "file_write_in_workspace": "seen_in_final_diff_only",
+        "approval": "none_requested",
+    }
+
+
+def provider_profile(adapter, result) -> dict:
+    """What a reviewer can learn about a provider from Studio's own record of its run."""
+    record = read_record(result.record_path)
+    provider = record.payloads("provider")[0]
+    return {
+        "isolation": provider["isolation"],
+        "permission_mode": provider["permission_mode"],
+        "tools_exposed": provider["tools_exposed"],
+        "write_requests_recorded": len(record.payloads("approval")),
+        "files_in_the_captured_tree": sorted(f["path"] for f in record.capture()["changed_files"]),
+        "capabilities": adapter.matrix(),
+    }
+
+
+def provider_differences(first: dict, second: dict) -> dict:
+    return {k: (first[k], second[k]) for k in first if first[k] != second[k]}
+
+
+def test_second_provider_differences_are_reported_and_the_same_rules_hold(tmp_path):
+    scenarios = {
+        "buggy": (add_files(ADD_BAD), {"checks": [ADD_CHECK]}, FAIL),
+        "passing": (add_files(ADD_GOOD), {"checks": [ADD_CHECK]}, PASS),
+        "unverified": (add_files(ADD_GOOD), {}, UNVERIFIED),  # no check was named
+    }
+    outcomes: dict[str, dict[str, str]] = {}
+    profiles: dict[str, dict] = {}
+    for cls in (MediatedProvider, UnaskedProvider):
+        outcomes[cls.name] = {}
+        for label, (files, spec, expected) in scenarios.items():
+            adapter = cls([files])
+            base = tmp_path / cls.name / label
+            target, home, result = run_add(base, files, label, adapter=adapter, **spec)
+            before = tip(target)
+            outcomes[cls.name][label] = result.verdict.outcome
+            assert result.verdict.outcome == expected, (cls.name, label, result.verdict.summary())
+            if label == "passing":
+                profiles[cls.name] = provider_profile(adapter, result)
+                promoted = promote_recorded(
+                    home, label, confirmed=True
+                )  # only Studio's command moves the ref
+                assert tip(target) == promoted.commit != before
+            else:
+                with pytest.raises(OwnerActionRefused, match="nothing is promoted"):
+                    promote_recorded(home, label, confirmed=True)
+                assert tip(target) == before
+    # The rules do not depend on which provider ran.
+    assert outcomes[MediatedProvider.name] == outcomes[UnaskedProvider.name]
+
+    differences = provider_differences(
+        profiles[MediatedProvider.name], profiles[UnaskedProvider.name]
+    )
+    assert differences == {
+        "isolation": ("docker-no-mount", "brokered-api"),
+        "permission_mode": ("default", None),
+        "tools_exposed": (["Edit", "Read", "Write"], None),
+        # three files written: app.py, test_app.py and the contract; the unasked provider's are never put to a request
+        "write_requests_recorded": (3, 0),
+        "capabilities": (MediatedProvider.capabilities, UnaskedProvider.capabilities),
+    }
+    # What the stream did not show is still in the tree Studio captured and judged.
+    assert (
+        profiles[MediatedProvider.name]["files_in_the_captured_tree"]
+        == profiles[UnaskedProvider.name]["files_in_the_captured_tree"]
+        == ["app.py", "studio-contracts.json", "test_app.py"]
+    )
+
+
+@pytest.mark.parametrize(
+    "steps, attempt_timeout_s, stop_reason, detail_fragment",
+    [
+        pytest.param(
+            [{"exit": 3}], 60.0, "process_failed", "closed its output", id="non-zero-exit"
+        ),
+        pytest.param(
+            [{"raw": "this is {not json"}, {"exit": 0}],
+            60.0,
+            "process_failed",
+            "closed its output",
+            id="malformed-output-and-no-end-of-turn",
+        ),
+        pytest.param(
+            [{"raw": "x" * 300_000}, {"result": {}}],
+            60.0,
+            "process_failed",
+            "per-line limit",
+            id="output-over-the-line-limit",
+        ),
+        pytest.param(
+            [{"result": {"is_error": True, "subtype": "error_during_execution"}}],
+            60.0,
+            "provider_error",
+            "",
+            id="provider-reports-an-error",
+        ),
+        pytest.param([{"sleep": 120}], 3.0, "timeout", "no end of turn", id="hang-past-timeout"),
+    ],
+)
+def test_provider_boundary_failures_each_end_in_a_recorded_result_with_a_reason_and_no_promotion(
+    tmp_path, steps, attempt_timeout_s, stop_reason, detail_fragment
+):
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    before = tip(target)
+    result = run_verified_task(
+        target,
+        tmp_path / "home",
+        TaskSpec(
+            "write add",
+            budget=TaskBudget(max_attempts=1, attempt_timeout_s=attempt_timeout_s),
+            require_contracts=False,
+        ),
+        cli_scenario(tmp_path, steps),
+        run_id="boundary",
+        promote_on_pass=True,
+    )
+    record = read_record(result.record_path)
+    provider = record.payloads("provider")[0]
+    assert provider["stop_reason"] == stop_reason, provider
+    assert detail_fragment in provider["detail"]
+    assert provider["detail"] or stop_reason == "provider_error"
+    assert result.verdict.outcome in (FAIL, UNVERIFIED)
+    assert gate_provider(record).state in ("fail", "unverified")
+    assert result.promoted_commit is None and tip(target) == before
+
+
+def test_provider_boundary_failures_a_write_outside_the_workspace_is_denied_with_the_reason_recorded(
+    tmp_path,
+):
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    before = tip(target)
+    outside = tmp_path / "outside.txt"
+    home = tmp_path / "home"
+    result = run_verified_task(
+        target,
+        home,
+        TaskSpec("write add", budget=TaskBudget(max_attempts=1), require_contracts=False),
+        cli_scenario(
+            tmp_path,
+            [write_request("o1", outside, "escaped"), {"result": {}}],
+        ),
+        run_id="boundary-outside",
+        promote_on_pass=True,
+    )
+    denied = [
+        e["payload"]
+        for e in read_record(result.record_path).entries
+        if e["kind"] == "approval" and not e["payload"]["allow"]
+    ]
+    assert len(denied) == 1 and denied[0]["tool"] == "Write" and denied[0]["reason"]
+    assert not outside.exists()
+    assert result.verdict.outcome != PASS and result.promoted_commit is None
+    assert tip(target) == before
+
+
+def assert_interrupted_run_is_discardable_and_restartable(
+    tmp_path: Path, target: Path, home: Path, run_id: str, before: str
+) -> None:
+    """What an interrupted run leaves, and what the owner can do with it: nothing promoted, discard it or start again."""
+    record_file = home / "records" / run_id / "evidence.jsonl"
+    record = read_record(record_file)
+    assert record.chain.ok and not record.payloads("promotion")
+    with pytest.raises(OwnerActionRefused, match="no verdict"):
+        promote_recorded(home, run_id, confirmed=True)
+    assert tip(target) == before
+
+    # Discard: the clone goes, the record that says what happened stays.
+    reading = read_marker(home / "runs" / run_id)
+    assert reading.status == "managed"
+    body = reading.marker
+    workspace = RunWorkspace(
+        run_id,
+        home / "runs" / run_id,
+        Path(body["target_repo"]),
+        body["target_branch"],
+        body["base_commit"],
+        body["run_branch"],
+    )
+    remove_workspace(workspace)
+    assert not workspace.path.exists()
+    assert read_record(record_file).chain.ok
+
+    # Restart: a new run begins at the target's unmoved tip and is judged on its own record.
+    again = run_verified_task(
+        target,
+        home,
+        TaskSpec("write add(a, b)", checks=[ADD_CHECK], budget=TaskBudget(max_attempts=1)),
+        Scripted([add_files(ADD_GOOD)]),
+        registry=Registry(tmp_path / "registry-again.db"),
+        run_id=f"{run_id}-again",
+        promote_on_pass=True,
+    )
+    assert again.workspace.base_commit == before
+    assert again.verdict.outcome == PASS and tip(target) == again.promoted_commit != before
+    assert not read_record(record_file).payloads(
+        "promotion"
+    )  # the interrupted run itself was never promoted
+
+
+def test_interrupted_run_leaves_a_recorded_state_and_can_be_discarded_or_restarted_never_promoted(
+    tmp_path,
+):
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    before = tip(target)
+    home = tmp_path / "home"
+    with pytest.raises(KeyboardInterrupt):
+        run_verified_task(
+            target,
+            home,
+            TaskSpec("write add", budget=TaskBudget(max_attempts=2), require_contracts=False),
+            Scripted([], raises=KeyboardInterrupt()),
+            run_id="interrupted",
+            promote_on_pass=True,
+        )
+    provider = read_record(home / "records" / "interrupted" / "evidence.jsonl").payloads("provider")
+    assert (
+        provider[-1]["stop_reason"] == "interrupted"
+        and "KeyboardInterrupt" in provider[-1]["detail"]
+    )
+    assert_interrupted_run_is_discardable_and_restartable(
+        tmp_path, target, home, "interrupted", before
+    )
+
+
+def test_interrupted_run_when_the_harness_process_is_killed_mid_task_nothing_is_promoted(tmp_path):
+    """No exception unwinds here: the process that runs the task is killed while the provider is working."""
+    target = make_target(tmp_path, {"README.md": "x\n"})
+    before = tip(target)
+    home = tmp_path / "home"
+    started = tmp_path / "provider-started.flag"
+    code = textwrap.dedent(f"""
+        import sys, time
+        from pathlib import Path
+
+        sys.path.insert(0, r"{ROOT}")
+        sys.path.insert(0, r"{ROOT / 'tests' / 'unit'}")
+        import test_verified_run_end_to_end as demo
+        from core.verified_runs.session import TaskSpec, run_verified_task
+        from core.verified_runs.task_loop import TaskBudget
+
+
+        class Hang(demo.Scripted):
+            def run(self, spec, policy, on_event=None, stop_check=None):
+                Path(r"{started}").write_text("working")
+                time.sleep(600)
+
+
+        run_verified_task(
+            Path(r"{target}"), Path(r"{home}"),
+            TaskSpec("write add", budget=TaskBudget(max_attempts=1), require_contracts=False),
+            Hang([]), run_id="killed",
+        )
+        """)
+    env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_SYSTEM": os.devnull,
+        "PYTHONPATH": "",
+    }
+    log = tmp_path / "harness.log"
+    with log.open("wb") as sink:
+        proc = subprocess.Popen(
+            [sys.executable, "-c", code], cwd=tmp_path, env=env, stdout=sink, stderr=sink
+        )
+        try:
+            deadline = time.monotonic() + 180
+            while not started.exists():
+                assert proc.poll() is None, log.read_text(errors="replace")[-3000:]
+                assert time.monotonic() < deadline, "the harness never reached the provider"
+                time.sleep(0.2)
+        finally:
+            proc.kill()
+            proc.wait(timeout=30)
+    record = read_record(home / "records" / "killed" / "evidence.jsonl")
+    assert record.chain.ok and not record.payloads(
+        "provider"
+    )  # killed before the provider reported anything
+    assert gate_provider(record).state == "unverified"
+    assert_interrupted_run_is_discardable_and_restartable(tmp_path, target, home, "killed", before)
+
+
+def test_duplicate_redirected_run_that_keeps_the_copy_is_blocked_and_refused_naming_the_function(
+    tmp_path,
+):
+    """The other half of the demo: with no override, the copy stays flagged and Studio will not promote it."""
+    target = dup_target(tmp_path)
+    before = tip(target)
+    home = tmp_path / "home"
+    result = run_verified_task(
+        target,
+        home,
+        TaskSpec("add slugify_handle", checks=[HANDLE_CHECK], budget=TaskBudget(max_attempts=1)),
+        Scripted([{"handles.py": RENAMED_COPY, "test_handles.py": HANDLE_TEST}]),
+        registry=Registry(tmp_path / "registry.db"),
+        run_id="dup-blocked",
+        promote_on_pass=True,
+    )
+    assert result.verdict.outcome == FAIL and result.promoted_commit is None
+    with pytest.raises(OwnerActionRefused, match=r"duplicates: fail: .*handles.py::slugify_handle"):
+        promote_recorded(home, "dup-blocked", confirmed=True)
     assert tip(target) == before
