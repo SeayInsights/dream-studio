@@ -24,6 +24,7 @@
 //! `compat.rs`). It exits 78 and prints nothing when the invocation is not one it answers.
 
 mod compat;
+mod compat_work_order;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -1203,6 +1204,11 @@ fn ds_surface(args: &[String]) -> ExitCode {
         println!("{}", json!(routes));
         return ExitCode::SUCCESS;
     }
+    if args == ["--verb-routes"] {
+        let routes: Vec<_> = compat::VERB_ROUTES.iter().map(|r| json!(r)).collect();
+        println!("{}", json!(routes));
+        return ExitCode::SUCCESS;
+    }
     let env = compat::Env {
         var: &|name| std::env::var(name).ok(),
         cwd: std::env::current_dir().unwrap_or_default(),
@@ -1211,9 +1217,12 @@ fn ds_surface(args: &[String]) -> ExitCode {
         None => ExitCode::from(compat::NOT_ROUTED),
         Some(out) => {
             let mut stdout = std::io::stdout();
+            let mut stderr = std::io::stderr();
             let wrote = stdout
                 .write_all(out.stdout.as_bytes())
-                .and_then(|()| stdout.flush());
+                .and_then(|()| stdout.flush())
+                .and_then(|()| stderr.write_all(out.stderr.as_bytes()))
+                .and_then(|()| stderr.flush());
             ExitCode::from(if wrote.is_err() { 1 } else { out.code })
         }
     }

@@ -111,9 +111,10 @@ parity harness treats the two as the same refusal.
 ### Lifecycle doors (`ds-doors`)
 
 `ds-rs work-order start|task-start|task-done|create|add-task --db FILE ...` write to the authority they are
-given and nothing routes to them: ids and timestamps differ run to run, so the router's
-byte-for-byte comparison cannot cover them, and `--home` resolution, the source root default and
-the installed packs are not part of the parity. Not ported, refused with nothing written:
+given. The native command takes `--db`; the `ds` command (`ds [--home H] work-order start|task-start|task-done|create|add-task`)
+is `ds-rs ds`, routed by `ds_route.ROUTED_WITH_ARGUMENTS` and `compat_work_order.rs`, and compared byte for
+byte with Python by `tests/install_checks/test_ds_rust_work_order_routing.py` (`rust/CUTOVER.md`, "Appendix:
+lifecycle doors"). Not ported, refused with nothing written (the `ds` command exits 78 and Python answers):
 `--checkout` and the implicit bound start (a run from another checkout of the registered
 repository), a work order type that is not one of the ten built-ins (pack manifests are not
 read), a locked design brief with a design system (the catalog is not read), and the interactive
@@ -257,7 +258,7 @@ parser refuses one that overflows its recursion limit.
 
 ## Cutover
 
-`CUTOVER.md` surveys every `ds` command against the Rust surface, describes the routing mechanism (`interfaces/cli/ds_route.py`, `DS_RS_BIN`, `DS_FORCE_PYTHON`, `ds --which-impl`) and lists what blocks deleting each Python module. One command routes today: `ds spool ingest`.
+`CUTOVER.md` surveys every `ds` command against the Rust surface, describes the routing mechanism (`interfaces/cli/ds_route.py`, `DS_RS_BIN`, `DS_FORCE_PYTHON`, `ds --which-impl`) and lists what blocks deleting each Python module. Routed today: `ds spool ingest` and the work-order doors `start`, `task-start`, `task-done`, `create`, `add-task`.
 
 ## Next
 
