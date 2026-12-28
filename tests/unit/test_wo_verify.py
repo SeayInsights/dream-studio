@@ -1090,3 +1090,60 @@ def test_run_graders_passes_resolved_per_role_profile_to_spawn() -> None:
     assert isinstance(profile, dict) and profile.get(
         "command"
     ), "spawn must receive the role's resolved provider profile, not None/default"
+
+
+def test_oversized_review_input_is_bounded_and_disclosed(tmp_path: Path, monkeypatch) -> None:
+    """A change larger than the review budget reaches the judgment graders bounded, says so
+    to them and in the verdict, keeps the newest commits, and the grader that refuses an
+    oversize prompt is reported as unreviewable with a remedy, never as a pass."""
+    from core.work_orders import verify_main
+    from core.work_orders.verify import verify_work_order
+
+    # The suite defaults to mock graders; this test is about the real unreviewable branch.
+    monkeypatch.delenv("DREAM_STUDIO_VERIFY_MOCK", raising=False)
+    db_path = _make_db(tmp_path)
+    project_id, milestone_id, work_order_id = (str(uuid.uuid4()) for _ in range(3))
+    _seed(db_path, project_id=project_id, milestone_id=milestone_id, work_order_id=work_order_id)
+    _add_task(db_path, work_order_id=work_order_id, project_id=project_id, title="T1", desc="do it")
+    old = "=== commit " + "a" * 40 + " ===\nOLDEST_HUNK" + "o" * 300_000 + "\n"
+    new = "=== commit " + "b" * 40 + " ===\nNEWEST_HUNK" + "n" * 1_000 + "\n"
+    prompts_seen: dict[str, str] = {}
+
+    def graders(prompts: dict[str, str]) -> dict[str, dict]:
+        prompts_seen.update(prompts)
+        too_long = {"_grader_error": "Grader returned non-JSON.\nRaw:\nPrompt is too long"}
+        return {"completion": too_long, "correctness": too_long, "quality": too_long}
+
+    with (
+        _patch_db(db_path),
+        patch(
+            "core.work_orders.verify_main._collect_git_commits", return_value=old + new, create=True
+        ),
+        patch(
+            "core.work_orders.delivery_boundary.boundary_diff_text", return_value=(old + new, None)
+        ),
+        patch("core.work_orders.verify_graders._run_graders_parallel", side_effect=graders),
+    ):
+        result = verify_work_order(
+            work_order_id=work_order_id,
+            source_root=REPO_ROOT,
+            dream_studio_home=tmp_path,
+            planning_root=tmp_path / "planning",
+        )
+
+    assert result["ok"] is True
+    for role in ("completion", "correctness", "quality"):
+        prompt = prompts_seen[role]
+        assert "REVIEW INPUT BOUNDED" in prompt
+        assert "NEWEST_HUNK" in prompt and "OLDEST_HUNK" not in prompt
+        assert len(prompt) < verify_main._REVIEW_DIFF_BUDGET + 40_000
+    assert result["review_diff_bounded"] and "NOT reviewed" in result["review_diff_bounded"]
+    assert result["passed"] is False and result["unreviewable"] is True
+    assert "bind-checkout" in result["summary"]
+
+
+def test_a_change_within_the_review_budget_is_handed_over_whole(tmp_path: Path) -> None:
+    from core.work_orders.verify_main import budget_falsification_diff
+
+    small = "=== commit " + "a" * 40 + " ===\nHUNK\n"
+    assert budget_falsification_diff(small, budget=250_000) == (small, False)
