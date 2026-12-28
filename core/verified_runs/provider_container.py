@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Mapping, Sequence
 
+from core.verified_runs.egress import verify_boundary
 from core.verified_runs.protected_checks import IsolationUnavailable, _docker
 from core.verified_runs.providers.base import _is_device_name
 
@@ -147,7 +148,7 @@ def _snapshot(source: Path, target: Path) -> None:
             raise IsolationUnavailable(f"provider workspace contains a special file: {relative}")
 
 
-def _inspect_boundary(container: str) -> None:
+def _inspect_boundary(container: str, network: str = "bridge") -> None:
     try:
         details = json.loads(_docker("inspect", "--format", "{{json .}}", container).stdout)
         host = details["HostConfig"]
@@ -161,7 +162,7 @@ def _inspect_boundary(container: str) -> None:
             and "ALL" in host.get("CapDrop", [])
             and "no-new-privileges" in host.get("SecurityOpt", [])
             and config["User"] == "65534:65534"
-            and host["NetworkMode"] == "bridge"
+            and host["NetworkMode"] == network
             and not host.get("Privileged")
             and (host.get("LogConfig") or {}).get("Type") == "none"
         )
@@ -169,6 +170,10 @@ def _inspect_boundary(container: str) -> None:
         secure = False
     if not secure:
         raise IsolationUnavailable("Docker did not apply the provider boundary")
+    if network != "bridge":
+        verify_boundary(
+            container, network
+        )  # an egress network: internal, and the provider on no other
 
 
 def _read_output(container: str, destination: Path) -> None:
@@ -326,6 +331,8 @@ class ProviderContainer:
     staging: str = ""
     snapshot_image: str = ""
     process: subprocess.Popen[str] | None = None
+    #: "bridge" reaches whatever the host reaches; an egress run names the internal network its sidecar is on.
+    network: str = "bridge"
 
     def start(self) -> subprocess.Popen[str]:
         image_id = ensure_provider_image(self.image)
@@ -363,7 +370,7 @@ class ProviderContainer:
             "none",
             "--interactive",
             "--network",
-            "bridge",
+            self.network,
             "--cap-drop",
             "ALL",
             "--security-opt",
@@ -388,7 +395,7 @@ class ProviderContainer:
         ).stdout.strip()
         if not _ID.fullmatch(self.container):
             raise IsolationUnavailable("Docker returned an invalid provider identifier")
-        _inspect_boundary(self.container)
+        _inspect_boundary(self.container, self.network)
         try:
             self.process = subprocess.Popen(
                 ["docker", "start", "--attach", "--interactive", self.container],

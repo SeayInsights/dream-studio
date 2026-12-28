@@ -71,6 +71,7 @@ from core.verified_runs.providers.base import (
     WorkspacePolicy,
 )
 from core.verified_runs.pyfunctions import analyze_capture, decode_source
+from core.verified_runs.egress import record_egress
 from core.verified_runs.review import ReviewView, build_view, record_review_inputs
 from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
@@ -87,6 +88,7 @@ from core.verified_runs.verdict import (
     gate_diagnostics,
     gate_duplicates,
     gate_effectiveness,
+    gate_egress,
     gate_evidence,
     gate_provider,
     gate_ignored,
@@ -339,6 +341,9 @@ def run_verified_task(
             "prompt": spec.request,
             "target_branch": workspace.target_branch,
             "target_repo": str(workspace.target_repo),
+            "egress_allow": (
+                list(adapter.egress.allow) if getattr(adapter, "egress", None) is not None else None
+            ),
         },
     )
     store.append("criteria", list(spec.criteria))
@@ -367,6 +372,8 @@ def run_verified_task(
                         "decided_by": event.data.get("decided_by"),
                     },
                 )
+        if outcome.egress_policy is not None:
+            record_egress(store, number, outcome.egress_policy, outcome.egress_trace or "")
         observed = observe_capture(workspace, cap)
         store.append("capture", observed)
         ran: list[str] = []
@@ -507,6 +514,9 @@ def run_verified_task(
         ]
         if spec.require_contracts:
             gates.append(gate_contracts(report, extra_gaps))
+        egress_gate = gate_egress(record)
+        if egress_gate is not None:
+            gates.append(egress_gate)
         gates.append(gate_evidence(record))
         verdict = decide(gates, cap.tree_hash, run_id, exceptions, owner)
         record_review_inputs(

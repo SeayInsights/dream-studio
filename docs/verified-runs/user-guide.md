@@ -160,7 +160,16 @@ billed.
   `--check-image` selects an image with a project's other test dependencies. A test the provider wrote may still be
   weak or forge pytest output, so a passing test is not proof that its assertions are useful.
 * The provider receives a staged copy inside a contained runtime and cannot access the Windows drive from WSL.
-  Provider network access is still needed for the model API and is not restricted to that destination.
+  Provider network access is still needed for the model API and, by default, is not restricted to that destination.
+* `--egress-allow HOST` (repeatable; `--egress-port N` for ports other than 80 and 443) restricts it, for Docker provider
+  runs only. The provider container is put on an internal Docker network (one with no route out) together with a
+  sidecar running `ds-rs egress`; the provider is given the proxy through `HTTP_PROXY`/`HTTPS_PROXY` and has no other
+  way out. The proxy reaches only the listed hosts and ports and never a loopback, private or link-local address, and
+  records each attempt (host, port, method, path without its query, status, bytes) in `egress-trace-N.jsonl` beside the
+  record, hashed into it. Any refused attempt fails the `egress` gate, which no owner exception can waive. HTTPS is a
+  tunnel, so its content is not recorded, and no header or query string is written. The sidecar image is built from
+  `rust/` on first use (minutes), so a checkout without `rust/` cannot use the option. The list must include the
+  model API host (for example `api.anthropic.com`) or the provider cannot work; off by default.
 * Token and spend caps are checked between attempts; a single long turn cannot be stopped by them. A cap with no usage
   reported stops the task. An attempt that passes but leaves the task over a cap (or with a cap that could not be
   measured) keeps its verdict, is printed as `OVER BUDGET`, and is not promoted by `--promote`; wall time spent judging

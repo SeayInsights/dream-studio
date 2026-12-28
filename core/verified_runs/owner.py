@@ -54,6 +54,7 @@ from core.verified_runs.verdict import (
     gate_checks,
     gate_check_isolation,
     gate_claims,
+    gate_egress,
     gate_evidence,
     gate_ignored,
     gate_provider,
@@ -289,8 +290,10 @@ def _decide_from_record(
             gate_checks(record),
             gate_check_isolation(record),
             gate_claims(record),
+            gate_egress(record),
             gate_evidence(record),
         )
+        if g is not None
     }
     gates: list[Gate] = []
     for item in recorded["gates"]:
@@ -300,6 +303,9 @@ def _decide_from_record(
     # A record produced before this gate existed is never grandfathered into promotion.
     if "check_isolation" in fresh:
         gates.append(fresh["check_isolation"])
+    # The record says this run was to be held to an egress scope; a verdict that left the gate out is not trusted.
+    if "egress" in fresh:
+        gates.append(fresh["egress"])
     verdict = decide(gates, tree, run_id, exceptions, owner)
     over = next(
         (

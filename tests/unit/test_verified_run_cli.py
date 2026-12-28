@@ -646,3 +646,66 @@ def test_runs_live_under_the_dream_studio_home_the_environment_names(tmp_path, m
     assert cmd.runs_home(args, None) == tmp_path / "named-home" / "verified-runs"
     explicit = parse("list", "--runs-home", str(tmp_path / "chosen"))
     assert cmd.runs_home(explicit, None) == tmp_path / "chosen"
+
+
+def _start_capturing_the_adapter(tmp_path, monkeypatch, capsys, *extra: str):
+    import core.verified_runs.session as session
+    from core.verified_runs.isolation import IsolationError
+
+    seen = []
+
+    def stop(_repo, _home, _spec, adapter, **_options):
+        seen.append(adapter.egress)
+        raise IsolationError("fixture stopped before provider execution")
+
+    monkeypatch.setattr(session, "run_verified_task", stop)
+    code = cmd.dispatch(
+        parse(
+            "start",
+            "--repo",
+            str(tmp_path),
+            "--request",
+            "make a change",
+            "--provider-isolation",
+            "docker",
+            "--no-duplicate-check",
+            "--runs-home",
+            str(tmp_path / "runs"),
+            *extra,
+        )
+    )
+    return code, seen, capsys.readouterr().err
+
+
+def test_start_holds_the_provider_to_the_egress_hosts_it_was_given(tmp_path, monkeypatch, capsys):
+    code, seen, _ = _start_capturing_the_adapter(tmp_path, monkeypatch, capsys)
+    assert seen == [None]  # no restriction unless asked for
+    code, seen, _ = _start_capturing_the_adapter(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        "--egress-allow",
+        "api.example.com",
+        "--egress-allow",
+        "*.example.org",
+        "--egress-port",
+        "8443",
+    )
+    assert code == 1 and seen[0].allow == ("api.example.com", "*.example.org")
+    assert seen[0].ports == (8443,) and seen[0].allow_private is False
+
+
+@pytest.mark.parametrize(
+    "extra, fragment",
+    [
+        (["--egress-allow", "*"], "not an allowed host pattern"),
+        (["--egress-allow", "a b"], "not an allowed host pattern"),
+        (["--egress-port", "443"], "at least one allowed host"),
+        (["--egress-allow", "ok.com", "--provider-isolation", "wsl"], "only for the Docker"),
+    ],
+)
+def test_an_egress_policy_that_cannot_be_honoured_is_refused_before_anything_runs(
+    tmp_path, monkeypatch, capsys, extra, fragment
+):
+    code, seen, err = _start_capturing_the_adapter(tmp_path, monkeypatch, capsys, *extra)
+    assert code == 2 and seen == [] and fragment in err

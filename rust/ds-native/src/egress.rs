@@ -32,6 +32,9 @@ const MAX_HEAD: usize = 16 * 1024;
 
 #[derive(Clone, Debug)]
 pub struct Config {
+    /// The address the proxy listens on. Loopback unless a sidecar must be reachable from another network
+    /// namespace (a container on an internal network); the port is always chosen by the system.
+    pub bind: IpAddr,
     /// Hosts that may be reached: `example.com`, or `*.example.com` for any subdomain of it (not
     /// the bare domain). A literal IP address must be listed as that address.
     pub allow: Vec<String>,
@@ -51,6 +54,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
+            bind: IpAddr::V4(Ipv4Addr::LOCALHOST),
             allow: Vec::new(),
             ports: vec![80, 443],
             allow_private: false,
@@ -162,10 +166,10 @@ fn validate(config: &Config) -> Result<(), EgressError> {
 }
 
 impl Proxy {
-    /// Listen on a free loopback port.
+    /// Listen on a free port of `config.bind` (loopback by default).
     pub fn start(config: Config) -> Result<Proxy, EgressError> {
         validate(&config)?;
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let listener = TcpListener::bind((config.bind, 0))?;
         let addr = listener.local_addr()?;
         let stop = Arc::new(AtomicBool::new(false));
         let shared = Arc::new(Shared {
@@ -214,8 +218,18 @@ impl Proxy {
     /// Stop accepting. Connections already open run to their end.
     pub fn stop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        // `accept` blocks; a connection from here wakes it so it sees the flag.
-        let _ = TcpStream::connect(self.addr);
+        // `accept` blocks; a connection from here wakes it so it sees the flag. An unspecified bind
+        // address (0.0.0.0, ::) is not one to connect to, so the wake-up goes to loopback.
+        let wake = if self.addr.ip().is_unspecified() {
+            let ip: IpAddr = match self.addr.ip() {
+                IpAddr::V4(_) => Ipv4Addr::LOCALHOST.into(),
+                IpAddr::V6(_) => Ipv6Addr::LOCALHOST.into(),
+            };
+            SocketAddr::new(ip, self.addr.port())
+        } else {
+            self.addr
+        };
+        let _ = TcpStream::connect(wake);
         if let Some(handle) = self.accept.take() {
             let _ = handle.join();
         }
