@@ -655,6 +655,7 @@ name = "ds-authority"
 version = "0.1.0"
 dependencies = [
  "ds-events",
+ "ds-golden",
  "ds-store",
  "rusqlite",
  "serde_json",
@@ -682,6 +683,7 @@ dependencies = [
 name = "ds-events"
 version = "0.1.0"
 dependencies = [
+ "ds-golden",
  "ds-store",
  "jsonschema",
  "rusqlite",
@@ -690,6 +692,14 @@ dependencies = [
  "tempfile",
  "thiserror",
  "uuid",
+]
+
+[[package]]
+name = "ds-golden"
+version = "0.1.0"
+dependencies = [
+ "ds-store",
+ "serde_json",
 ]
 
 [[package]]
@@ -729,6 +739,7 @@ version = "0.1.0"
 dependencies = [
  "ds-authority",
  "ds-events",
+ "ds-golden",
  "libc",
  "rusqlite",
  "serde_json",

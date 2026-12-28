@@ -92,6 +92,16 @@ jobs:
         env:
           DS_PYTHON: python
 
+      # The ds-events, ds-spool and ds-authority parity tests compare against golden fixtures
+      # recorded from the Python reference. Replay (the step above) proves the port still matches
+      # the fixtures; this proves the fixtures still match the live reference.
+      - name: Golden fixtures match the Python reference
+        shell: bash
+        run: |
+          DS_GOLDEN=check cargo test -p ds-events -p ds-spool -p ds-authority --tests -- --test-threads=4
+        env:
+          DS_PYTHON: python
+
       # The binary that would ship: fat LTO, stripped. The CLI smoke test runs against it as well
       # as against the debug build above.
       - name: Release build

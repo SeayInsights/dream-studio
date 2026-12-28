@@ -1,86 +1,22 @@
 //! Parity between `WorkOrderProjection` (Python) and this crate.
 //!
-//! The same canonical events, with the same clock, go through both into two databases
+//! The same canonical events, with the same clock, go through the port into a database
 //! bootstrapped at the head schema; every row of `business_work_orders` and
 //! `work_order_dependencies` is compared column by column and by storage class, and so is
-//! each event's return value. The transition table is compared for every pair of statuses,
-//! sentence included. Skipped, with a message, when no Python 3.11+ that can import `core`
-//! is found; set `DS_PYTHON` to choose one.
+//! each event's return value, with what the Python projection did, recorded once in
+//! `tests/golden/` (see `ds-golden`; `rust/tools/regen-golden.sh` re-records it from the
+//! Python reference). The transition table is compared for every pair of statuses, sentence
+//! included. No Python runs in a normal `cargo test`.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 use ds_authority::lifecycle::{transition_refusal, WORK_ORDER_TRANSITIONS};
 use ds_authority::{apply_event_at, AuthorityError};
+use ds_golden::{assert_same, golden, rust_bootstrap};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("repo root")
-}
-
-fn python() -> Option<String> {
-    let candidates = std::env::var("DS_PYTHON")
-        .ok()
-        .into_iter()
-        .chain(["python3", "python", "py"].map(String::from));
-    candidates.into_iter().find(|exe| {
-        Command::new(exe)
-            .args([
-                "-c",
-                "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)",
-            ])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-    })
-}
-
-fn py(exe: &str, code: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(exe)
-        .current_dir(repo_root())
-        .env("PYTHONPATH", repo_root())
-        .env("DREAM_STUDIO_CREATE_AUTHORITY", "1")
-        .env("PYTHONIOENCODING", "utf-8")
-        .args(["-c", code])
-        .args(args)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-fn usable_python() -> Option<String> {
-    let Some(exe) = python() else {
-        eprintln!("skipped: no Python >= 3.11 on PATH (set DS_PYTHON)");
-        return None;
-    };
-    match py(
-        &exe,
-        "import core.projections.work_order_projection, core.work_orders.task_status",
-        &[],
-    ) {
-        Ok(_) => Some(exe),
-        Err(e) if e.contains("ModuleNotFoundError") => {
-            eprintln!("skipped: {exe} cannot import the dream-studio packages: {e}");
-            None
-        }
-        Err(e) => panic!("python import failed: {e}"),
-    }
-}
-
-const BOOTSTRAP: &str = "import sys; from pathlib import Path; \
-    from core.config.sqlite_bootstrap import bootstrap_database; \
-    bootstrap_database(Path(sys.argv[1]))";
-
-/// Runs the Python projection over the events with a clock the test controls: event `i`
-/// is handled at `clock(i)`. Prints each event's return value as JSON.
 const PY_REPLAY: &str = r#"
 import datetime as d, json, sqlite3, sys
 import core.projections.work_order_projection as wop
@@ -380,31 +316,45 @@ fn dump(db: &Path, table: &str, order: &str) -> Vec<Vec<String>> {
 
 #[test]
 fn projection_matches_python() {
-    let Some(exe) = usable_python() else { return };
-    let dir = tempfile::tempdir().unwrap();
-    let py_db = dir.path().join("py.db");
-    let rs_db = dir.path().join("rs.db");
-    py(&exe, BOOTSTRAP, &[py_db.to_str().unwrap()]).unwrap();
-    py(&exe, BOOTSTRAP, &[rs_db.to_str().unwrap()]).unwrap();
-
     let evs = events();
-    let events_json = dir.path().join("events.json");
-    std::fs::write(&events_json, serde_json::to_vec(&evs).unwrap()).unwrap();
     let clocks: Vec<String> = (0..evs.len()).map(clock).collect();
-    let py_ret: Vec<Value> = serde_json::from_str(
-        &py(
-            &exe,
-            PY_REPLAY,
-            &[
-                events_json.to_str().unwrap(),
-                py_db.to_str().unwrap(),
-                &serde_json::to_string(&clocks).unwrap(),
-            ],
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    let tables = [
+        ("business_work_orders", "work_order_id"),
+        ("work_order_dependencies", "work_order_id, depends_on_id"),
+    ];
+    let observe = |db: &Path, returns: Value| -> Value {
+        let mut rows = serde_json::Map::new();
+        for (table, order) in tables {
+            rows.insert(table.into(), json!(dump(db, table, order)));
+        }
+        json!({"returns": returns, "rows": rows})
+    };
+    let want = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "work_order_projection",
+        &json!({"events": evs, "clocks": clocks}),
+        |py| {
+            let dir = tempfile::tempdir().unwrap();
+            let db = dir.path().join("py.db");
+            py.bootstrap(&db);
+            let events_json = dir.path().join("events.json");
+            std::fs::write(&events_json, serde_json::to_vec(&evs).unwrap()).unwrap();
+            let returns: Value = serde_json::from_str(&py.run(
+                PY_REPLAY,
+                &[
+                    events_json.to_str().unwrap(),
+                    db.to_str().unwrap(),
+                    &serde_json::to_string(&clocks).unwrap(),
+                ],
+            ))
+            .unwrap();
+            observe(&db, returns)
+        },
+    );
 
+    let dir = tempfile::tempdir().unwrap();
+    let rs_db = dir.path().join("rs.db");
+    rust_bootstrap(&rs_db);
     let conn = Connection::open(&rs_db).unwrap();
     let rs_ret: Vec<Value> = evs
         .iter()
@@ -417,37 +367,21 @@ fn projection_matches_python() {
         .collect();
     drop(conn);
 
-    assert_eq!(rs_ret, py_ret, "per-event return values differ");
-    assert_eq!(
-        dump(&rs_db, "business_work_orders", "work_order_id"),
-        dump(&py_db, "business_work_orders", "work_order_id"),
-        "business_work_orders differs"
-    );
-    assert_eq!(
-        dump(
-            &rs_db,
-            "work_order_dependencies",
-            "work_order_id, depends_on_id"
-        ),
-        dump(
-            &py_db,
-            "work_order_dependencies",
-            "work_order_id, depends_on_id"
-        ),
-        "work_order_dependencies differs"
+    assert_same(
+        &observe(&rs_db, json!(rs_ret)),
+        &want,
+        "work-order projection",
     );
     // The scenario must actually exercise the machine.
-    let rows = dump(&py_db, "business_work_orders", "work_order_id");
-    assert!(
-        rows.len() >= 10,
-        "scenario produced only {} rows",
-        rows.len()
-    );
+    let rows = want["rows"]["business_work_orders"]
+        .as_array()
+        .unwrap()
+        .len();
+    assert!(rows >= 10, "scenario produced only {rows} rows");
 }
 
 #[test]
 fn transition_table_and_refusals_match_python() {
-    let Some(exe) = usable_python() else { return };
     let names: Vec<&str> = [
         "created",
         "in_progress",
@@ -461,15 +395,15 @@ fn transition_table_and_refusals_match_python() {
         "weird",
     ]
     .to_vec();
-    let py_out: Value = serde_json::from_str(
-        &py(
-            &exe,
-            PY_REFUSALS,
-            &[&serde_json::to_string(&names).unwrap()],
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    let py_out = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "transition_table",
+        &json!({"names": names}),
+        |py| {
+            serde_json::from_str(&py.run(PY_REFUSALS, &[&serde_json::to_string(&names).unwrap()]))
+                .unwrap()
+        },
+    );
 
     for c in &names {
         for t in &names {

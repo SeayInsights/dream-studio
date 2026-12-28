@@ -1,15 +1,16 @@
 //! Parity between `MilestoneProjection` / `TaskProjection` (Python) and `ds_authority`.
 //!
 //! Same method as `parity.rs`: one scenario of canonical events per projection, the same
-//! clock, two head-schema databases with foreign keys on and the same projects and work orders
-//! seeded, every row and every return value compared. Skipped, with a message, when no
-//! Python 3.11+ that can import `core` is found; set `DS_PYTHON` to choose one.
+//! clock, a head-schema database with foreign keys on and the same projects and work orders
+//! seeded, every row and every return value compared with what the Python projection did,
+//! recorded once in `tests/golden/` (see `common/mod.rs`). No Python runs in a normal
+//! `cargo test`.
 
 mod common;
 
 use std::path::Path;
 
-use common::{assert_has_rejection, ev, usable_python};
+use common::{assert_has_rejection, ev};
 use ds_authority::{milestone, task};
 use rusqlite::Connection;
 use serde_json::json;
@@ -30,7 +31,6 @@ fn seed(db: &Path) {
 
 #[test]
 fn milestone_projection_matches_python() {
-    let Some(exe) = usable_python() else { return };
     let m = |id: &str| json!({"milestone_id": id, "project_id": "p-1"});
     let evs = vec![
         ev(
@@ -97,7 +97,6 @@ fn milestone_projection_matches_python() {
         ),
     ];
     let results = common::run(
-        &exe,
         "core.projections.milestone_projection:MilestoneProjection",
         "business_milestones",
         "milestone_id",
@@ -110,7 +109,6 @@ fn milestone_projection_matches_python() {
 
 #[test]
 fn task_projection_matches_python() {
-    let Some(exe) = usable_python() else { return };
     let t =
         |id: &str, wo: &str, p: &str| json!({"task_id": id, "work_order_id": wo, "project_id": p});
     let evs = vec![
@@ -290,7 +288,6 @@ fn task_projection_matches_python() {
         ),
     ];
     let results = common::run(
-        &exe,
         "core.projections.task_projection:TaskProjection",
         "business_tasks",
         "task_id",

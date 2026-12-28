@@ -1,79 +1,21 @@
 //! Parity between the Python spool (`spool.writer`, `spool.ingestor`) and this crate.
 //!
-//! The same files go into two spool roots; Python ingests one and Rust the other, into two
-//! databases; the resulting directory trees (names, bytes, failure reasons) and the rows of
-//! the raw and dual-canonical tables are compared. The writer is compared byte for byte.
-//! Skipped, with a message, when no Python 3.11+ that can import `core` is found; set
-//! `DS_PYTHON` to choose one.
+//! The same files go into a spool root; the Rust ingest runs over it into a database, and the
+//! resulting directory tree (names, bytes, failure reasons) and the rows of the raw and
+//! dual-canonical tables are compared with what Python's ingest left, recorded once in
+//! `tests/golden/` (see `ds-golden`; `rust/tools/regen-golden.sh` re-records it from the Python
+//! reference). The writer is compared byte for byte the same way. No Python runs in a normal
+//! `cargo test`.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 use ds_events::routes::{registered, Routes};
+use ds_golden::{assert_same, golden, rust_bootstrap, Python};
 use ds_spool::{ingest_pending, write_event};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
-
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("repo root")
-}
-
-fn python() -> Option<String> {
-    let candidates = std::env::var("DS_PYTHON")
-        .ok()
-        .into_iter()
-        .chain(["python3", "python", "py"].map(String::from));
-    candidates.into_iter().find(|exe| {
-        Command::new(exe)
-            .args([
-                "-c",
-                "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)",
-            ])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-    })
-}
-
-fn py(exe: &str, code: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(exe)
-        .current_dir(repo_root())
-        .env("PYTHONPATH", repo_root())
-        .env("DREAM_STUDIO_CREATE_AUTHORITY", "1")
-        .env("PYTHONIOENCODING", "utf-8")
-        .args(["-c", code])
-        .args(args)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-fn usable_python() -> Option<String> {
-    let Some(exe) = python() else {
-        eprintln!("skipped: no Python >= 3.11 on PATH (set DS_PYTHON)");
-        return None;
-    };
-    match py(&exe, "import spool.ingestor, spool.writer", &[]) {
-        Ok(_) => Some(exe),
-        Err(e) if e.contains("ModuleNotFoundError") => {
-            eprintln!("skipped: {exe} cannot import the dream-studio packages: {e}");
-            None
-        }
-        Err(e) => panic!("python import failed: {e}"),
-    }
-}
-
-const BOOTSTRAP: &str = "import sys; from pathlib import Path; \
-    from core.config.sqlite_bootstrap import bootstrap_database; \
-    bootstrap_database(Path(sys.argv[1]))";
 
 const PY_INGEST: &str = r#"
 import json, sys
@@ -403,72 +345,96 @@ fn schema(db: &Path) -> Vec<(String, Option<String>)> {
         .collect()
 }
 
-fn compare_dbs(a: &Path, b: &Path) {
-    for (table, order) in [
-        ("raw_claude_code_events", "event_id"),
-        ("business_canonical_events", "event_id"),
-        ("ai_canonical_events", "event_id"),
-    ] {
-        assert_eq!(
-            dump(a, table, order),
-            dump(b, table, order),
-            "{table} differs"
-        );
-    }
-    assert_eq!(schema(a), schema(b), "raw table schema differs");
-    // Only a migrated database has the table; an empty one has none, in both.
-    let has = |db: &Path| {
-        Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+/// What an ingest left behind, comparable between the Python reference and the port: the
+/// result, every file under the spool root, and (when there is a usable database) the rows of
+/// the raw and dual-canonical tables and the raw table's schema.
+fn observe(root: &Path, db: Option<&Path>, result: Value) -> Value {
+    let mut out = json!({"result": result, "tree": tree(root)});
+    if let Some(db) = db {
+        let mut tables = serde_json::Map::new();
+        for (table, order) in [
+            ("raw_claude_code_events", "event_id"),
+            ("business_canonical_events", "event_id"),
+            ("ai_canonical_events", "event_id"),
+        ] {
+            tables.insert(table.into(), json!(dump(db, table, order)));
+        }
+        out["tables"] = Value::Object(tables);
+        out["schema"] = json!(schema(db));
+        // Only a migrated database has the table; an empty one has none, in both.
+        let has = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .unwrap()
             .query_row(
                 "SELECT count(*) FROM sqlite_master WHERE name = 'execution_events'",
                 [],
                 |r| r.get::<_, i64>(0),
             )
-            .unwrap()
-    };
-    assert_eq!(has(a), has(b), "execution_events exists in only one");
-    if has(a) == 1 {
-        let (x, y) = (
-            dump(a, "execution_events", "_built_from_event_id"),
-            dump(b, "execution_events", "_built_from_event_id"),
-        );
-        assert_eq!(x, y, "execution_events differs");
+            .unwrap();
+        out["execution_events"] = if has == 1 {
+            json!(dump(db, "execution_events", "_built_from_event_id"))
+        } else {
+            Value::Null
+        };
     }
+    out
 }
 
-fn run_both(exe: &str, files: &[(String, Vec<u8>)], migrated: bool) -> (Value, Value) {
+fn result_json(r: &ds_spool::IngestResult) -> Value {
+    json!({"processed": r.processed, "failed": r.failed, "skipped": r.skipped,
+           "lock_error": r.lock_error})
+}
+
+fn py_result(py: &Python, root: &Path, db: &Path) -> Value {
+    serde_json::from_str(&py.run(PY_INGEST, &[root.to_str().unwrap(), db.to_str().unwrap()]))
+        .unwrap()
+}
+
+/// The inputs a fixture is recorded for: the inbox, byte for byte, and the database kind.
+fn inputs(files: &[(String, Vec<u8>)], kind: &str) -> Value {
+    json!({"kind": kind, "files": files.iter().map(|(n, b)| json!([n, b])).collect::<Vec<_>>()})
+}
+
+fn fixture(
+    name: &str,
+    files: &[(String, Vec<u8>)],
+    kind: &str,
+    py: impl FnOnce(&Python) -> Value,
+) -> Value {
+    golden(env!("CARGO_MANIFEST_DIR"), name, &inputs(files, kind), py)
+}
+
+fn ingest_scenario(name: &str, migrated: bool) -> Value {
+    let files = inbox();
+    let want = fixture(
+        name,
+        &files,
+        if migrated { "migrated" } else { "empty" },
+        |py| {
+            let dir = tempfile::tempdir().unwrap();
+            let (root, db) = (dir.path().join("root"), dir.path().join("py.db"));
+            populate(&root, &files);
+            if migrated {
+                py.bootstrap(&db);
+            }
+            let result = py_result(py, &root, &db);
+            observe(&root, Some(&db), result)
+        },
+    );
     let dir = tempfile::tempdir().unwrap();
-    let (py_root, rs_root) = (dir.path().join("py-root"), dir.path().join("rs-root"));
-    let (py_db, rs_db) = (dir.path().join("py.db"), dir.path().join("rs.db"));
-    populate(&py_root, files);
-    populate(&rs_root, files);
+    let (root, db) = (dir.path().join("root"), dir.path().join("rs.db"));
+    populate(&root, &files);
     if migrated {
-        py(exe, BOOTSTRAP, &[py_db.to_str().unwrap()]).unwrap();
-        py(exe, BOOTSTRAP, &[rs_db.to_str().unwrap()]).unwrap();
+        rust_bootstrap(&db);
     }
-    let py_res: Value = serde_json::from_str(
-        &py(
-            exe,
-            PY_INGEST,
-            &[py_root.to_str().unwrap(), py_db.to_str().unwrap()],
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    let r = ingest_pending(&rs_root, &rs_db).unwrap();
-    let rs_res = json!({"processed": r.processed, "failed": r.failed, "skipped": r.skipped,
-                        "lock_error": r.lock_error});
-    assert_eq!(rs_res, py_res, "IngestResult differs");
-    assert_eq!(tree(&rs_root), tree(&py_root), "spool trees differ");
-    compare_dbs(&rs_db, &py_db);
-    (rs_res, py_res)
+    let r = ingest_pending(&root, &db).unwrap();
+    let got = observe(&root, Some(&db), result_json(&r));
+    assert_same(&got, &want, name);
+    want["result"].clone()
 }
 
 #[test]
 fn ingest_matches_python_on_a_migrated_database() {
-    let Some(exe) = usable_python() else { return };
-    let (res, _) = run_both(&exe, &inbox(), true);
+    let res = ingest_scenario("ingest_migrated", true);
     // The scenario must exercise every outcome.
     assert!(res["processed"].as_u64().unwrap() >= 8, "{res}");
     assert!(res["failed"].as_u64().unwrap() >= 8, "{res}");
@@ -476,8 +442,7 @@ fn ingest_matches_python_on_a_migrated_database() {
 
 #[test]
 fn ingest_matches_python_on_an_empty_database() {
-    let Some(exe) = usable_python() else { return };
-    run_both(&exe, &inbox(), false);
+    ingest_scenario("ingest_empty", false);
 }
 
 /// A database that cannot be opened as one: Python raises `DatabaseError` for a file that is
@@ -485,15 +450,9 @@ fn ingest_matches_python_on_an_empty_database() {
 /// `sqlite_error:`); both must be filed the way Python files them.
 #[test]
 fn an_unusable_database_is_filed_the_way_python_files_it() {
-    let Some(exe) = usable_python() else { return };
     let files: Vec<_> = inbox().into_iter().take(2).collect();
     for kind in ["garbage", "directory"] {
-        let dir = tempfile::tempdir().unwrap();
-        let (py_root, rs_root) = (dir.path().join("py-root"), dir.path().join("rs-root"));
-        let (py_db, rs_db) = (dir.path().join("py.db"), dir.path().join("rs.db"));
-        populate(&py_root, &files);
-        populate(&rs_root, &files);
-        for db in [&py_db, &rs_db] {
+        let make = |db: &Path| {
             if kind == "garbage" {
                 std::fs::write(
                     db,
@@ -503,75 +462,69 @@ fn an_unusable_database_is_filed_the_way_python_files_it() {
             } else {
                 std::fs::create_dir(db).unwrap();
             }
-        }
-        let py_res: Value = serde_json::from_str(
-            &py(
-                &exe,
-                PY_INGEST,
-                &[py_root.to_str().unwrap(), py_db.to_str().unwrap()],
-            )
-            .unwrap(),
-        )
-        .unwrap();
-        let r = ingest_pending(&rs_root, &rs_db).unwrap();
-        let rs_res = json!({"processed": r.processed, "failed": r.failed, "skipped": r.skipped,
-                            "lock_error": r.lock_error});
-        assert_eq!(rs_res, py_res, "{kind}: IngestResult differs");
-        assert_eq!(tree(&rs_root), tree(&py_root), "{kind}: spool trees differ");
-        assert_eq!(py_res["failed"], json!(2), "{kind}: {py_res}");
+        };
+        let name = format!("unusable_db_{kind}");
+        let want = fixture(&name, &files, kind, |py| {
+            let dir = tempfile::tempdir().unwrap();
+            let (root, db) = (dir.path().join("root"), dir.path().join("py.db"));
+            populate(&root, &files);
+            make(&db);
+            let result = py_result(py, &root, &db);
+            observe(&root, None, result)
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let (root, db) = (dir.path().join("root"), dir.path().join("rs.db"));
+        populate(&root, &files);
+        make(&db);
+        let r = ingest_pending(&root, &db).unwrap();
+        assert_same(&observe(&root, None, result_json(&r)), &want, &name);
+        assert_eq!(want["result"]["failed"], json!(2), "{kind}: {want}");
     }
 }
 
 #[test]
 fn a_locked_database_skips_and_keeps_the_event() {
-    let Some(exe) = usable_python() else { return };
-    let dir = tempfile::tempdir().unwrap();
-    let (py_root, rs_root) = (dir.path().join("py-root"), dir.path().join("rs-root"));
-    let (py_db, rs_db) = (dir.path().join("py.db"), dir.path().join("rs.db"));
     let files: Vec<_> = inbox().into_iter().take(2).collect();
-    populate(&py_root, &files);
-    populate(&rs_root, &files);
-    py(&exe, BOOTSTRAP, &[py_db.to_str().unwrap()]).unwrap();
-    py(&exe, BOOTSTRAP, &[rs_db.to_str().unwrap()]).unwrap();
-
     let lock = |db: &Path| {
         let c = Connection::open(db).unwrap();
         c.execute_batch("BEGIN EXCLUSIVE").unwrap();
         c
     };
-    let held = lock(&py_db);
-    let py_res: Value = serde_json::from_str(
-        &py(
-            &exe,
-            PY_INGEST,
-            &[py_root.to_str().unwrap(), py_db.to_str().unwrap()],
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    let want = fixture("locked_db", &files, "locked", |py| {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, db) = (dir.path().join("root"), dir.path().join("py.db"));
+        populate(&root, &files);
+        py.bootstrap(&db);
+        let held = lock(&db);
+        let result = py_result(py, &root, &db);
+        drop(held);
+        observe(&root, Some(&db), result)
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let (root, db) = (dir.path().join("root"), dir.path().join("rs.db"));
+    populate(&root, &files);
+    rust_bootstrap(&db);
+    let held = lock(&db);
+    let r = ingest_pending(&root, &db).unwrap();
     drop(held);
-    let held = lock(&rs_db);
-    let r = ingest_pending(&rs_root, &rs_db).unwrap();
-    drop(held);
-    let rs_res = json!({"processed": r.processed, "failed": r.failed, "skipped": r.skipped,
-                        "lock_error": r.lock_error});
-    assert_eq!(rs_res, py_res);
-    assert_eq!(
-        py_res["lock_error"],
-        json!(true),
-        "the database was not locked: {py_res}"
+    assert_same(
+        &observe(&root, Some(&db), result_json(&r)),
+        &want,
+        "locked_db",
     );
-    assert_eq!(tree(&rs_root), tree(&py_root));
-    compare_dbs(&rs_db, &py_db);
+    assert_eq!(
+        want["result"]["lock_error"],
+        json!(true),
+        "the database was not locked: {want}"
+    );
 }
 
 #[test]
 fn stale_session_files_are_removed_like_python() {
-    let Some(exe) = usable_python() else { return };
-    let dir = tempfile::tempdir().unwrap();
-    let (py_root, rs_root) = (dir.path().join("py-root"), dir.path().join("rs-root"));
+    // The pid of the running test process stands for a live session: Python's ingest finds it
+    // alive. It is replaced by a placeholder, as the recording process had another pid.
     let me = std::process::id().to_string();
-    for root in [&py_root, &rs_root] {
+    let setup = |root: &Path| {
         let s = root.join(".sessions");
         std::fs::create_dir_all(&s).unwrap();
         for name in [
@@ -582,39 +535,58 @@ fn stale_session_files_are_removed_like_python() {
         ] {
             std::fs::write(s.join(name), b"{}").unwrap();
         }
-    }
-    let db = dir.path().join("empty.db");
-    py(&exe, BOOTSTRAP, &[db.to_str().unwrap()]).unwrap();
-    py(
-        &exe,
-        PY_INGEST,
-        &[py_root.to_str().unwrap(), db.to_str().unwrap()],
-    )
-    .unwrap();
-    ingest_pending(&rs_root, &db).unwrap();
+    };
     let kept = |r: &Path| -> Vec<String> {
         let mut v: Vec<String> = std::fs::read_dir(r.join(".sessions"))
             .unwrap()
             .flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned())
+            .map(|n| {
+                if n == format!("{me}.json") {
+                    "<live pid>.json".into()
+                } else {
+                    n
+                }
+            })
             .collect();
         v.sort();
         v
     };
-    assert_eq!(kept(&rs_root), kept(&py_root));
+    let want = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "stale_sessions",
+        &json!({"files": ["<live pid>.json", "3999999.json", "notapid.json", "7.txt"]}),
+        |py| {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().join("root");
+            setup(&root);
+            let db = dir.path().join("empty.db");
+            py.bootstrap(&db);
+            py_result(py, &root, &db);
+            json!(kept(&root))
+        },
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    setup(&root);
+    let db = dir.path().join("empty.db");
+    rust_bootstrap(&db);
+    ingest_pending(&root, &db).unwrap();
+    assert_same(&json!(kept(&root)), &want, "stale_sessions");
+    let want: Vec<&str> = want
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
     assert!(
-        kept(&py_root).contains(&format!("{me}.json")),
+        want.contains(&"<live pid>.json"),
         "a live pid file was removed"
     );
-    assert!(
-        !kept(&py_root).contains(&"3999999.json".to_string()),
-        "a dead pid file was kept"
-    );
+    assert!(!want.contains(&"3999999.json"), "a dead pid file was kept");
 }
 
-#[test]
-fn writer_matches_python_byte_for_byte() {
-    let Some(exe) = usable_python() else { return };
+fn writer_events() -> Vec<Value> {
     let business = route_class(Routes {
         business: true,
         ai: false,
@@ -650,32 +622,43 @@ fn writer_matches_python_byte_for_byte() {
     envs.push(
         json!({"event_id": "w5", "event_type": business, "schema_version": 3, "z": 1, "a": 2}),
     );
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("envs.json");
-    std::fs::write(&file, serde_json::to_vec(&envs).unwrap()).unwrap();
-    let (py_root, rs_root) = (dir.path().join("py-root"), dir.path().join("rs-root"));
-    let py_out: Vec<String> = serde_json::from_str(
-        &py(
-            &exe,
-            PY_WRITE,
-            &[file.to_str().unwrap(), py_root.to_str().unwrap()],
+    envs
+}
+
+#[test]
+fn writer_matches_python_byte_for_byte() {
+    let envs = writer_events();
+    let want = golden(env!("CARGO_MANIFEST_DIR"), "writer", &json!(envs), |py| {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("envs.json");
+        std::fs::write(&file, serde_json::to_vec(&envs).unwrap()).unwrap();
+        let root = dir.path().join("root");
+        let outcomes: Vec<String> = serde_json::from_str(
+            &py.run(PY_WRITE, &[file.to_str().unwrap(), root.to_str().unwrap()]),
         )
-        .unwrap(),
-    )
-    .unwrap();
-    let rs_out: Vec<String> = envs
+        .unwrap();
+        json!({"outcomes": outcomes, "tree": tree(&root)})
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    let outcomes: Vec<String> = envs
         .iter()
-        .map(|e| match write_event(e, &rs_root) {
+        .map(|e| match write_event(e, &root) {
             Ok(_) => "ok".to_string(),
             Err(err) => format!("ValueError: {err}"),
         })
         .collect();
-    assert_eq!(rs_out, py_out);
-    assert_eq!(tree(&rs_root), tree(&py_root), "written spool trees differ");
+    assert_same(
+        &json!({"outcomes": outcomes, "tree": tree(&root)}),
+        &want,
+        "writer",
+    );
     assert!(
-        py_out
+        want["outcomes"]
+            .as_array()
+            .unwrap()
             .iter()
-            .filter(|s| s.starts_with("ValueError"))
+            .filter(|s| s.as_str().unwrap().starts_with("ValueError"))
             .count()
             >= 2
     );
@@ -708,24 +691,19 @@ fn a_missing_event_id_becomes_a_uuid_and_schema_version_defaults_to_one() {
     );
 }
 
+/// `required_keys.json` is the file the port reads; the Python registry it was generated from
+/// is compared only when `DS_GOLDEN=check`.
 #[test]
 fn required_keys_json_matches_the_python_registry() {
-    let Some(exe) = usable_python() else { return };
-    let out = Command::new(&exe)
-        .current_dir(repo_root())
-        .env("PYTHONIOENCODING", "utf-8")
-        .args(["rust/ds-spool/tools/gen_required_keys.py", "--stdout"])
-        .output()
+    ds_golden::when_checking(|py| {
+        let want: Value = serde_json::from_str(
+            &py.script("rust/ds-spool/tools/gen_required_keys.py", &["--stdout"]),
+        )
         .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let want: Value = serde_json::from_slice(&out.stdout).unwrap();
-    let have: Value = serde_json::from_str(include_str!("../required_keys.json")).unwrap();
-    assert_eq!(
-        have, want,
-        "required_keys.json is stale: run `py rust/ds-spool/tools/gen_required_keys.py`"
-    );
+        let have: Value = serde_json::from_str(include_str!("../required_keys.json")).unwrap();
+        assert_eq!(
+            have, want,
+            "required_keys.json is stale: run `py rust/ds-spool/tools/gen_required_keys.py`"
+        );
+    });
 }
