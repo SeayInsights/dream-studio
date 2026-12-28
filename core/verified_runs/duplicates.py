@@ -1,9 +1,11 @@
 """The duplicate registry and the duplicate check (work order f4b0cb94).
 
 The registry is a SQLite file this harness owns. It is not studio.db and no Dream Studio migration touches it. It holds
-one row per Python function of the target repository at one recorded commit: location, the normalized-AST fingerprint
-(``pyfunctions``) and the structure grams used for near matches. ``refresh`` replaces its rows from a commit, so what it
-says always names the commit it was built from.
+one row per function of the target repository at one recorded commit: location, the normalized-AST fingerprint
+and the structure grams used for near matches. Python is read by ``pyfunctions``; JavaScript, TypeScript and Rust are
+read by ``ds-rs ast`` (``native``) when that binary is installed, and are otherwise not indexed, as before. A function
+is only ever compared with functions of its own language family: the fingerprints of two languages never meet.
+``refresh`` replaces its rows from a commit, so what it says always names the commit it was built from.
 
 WHAT IS FLAGGED. A function the run added, or changed beyond its docstring, is looked up:
   exact - an existing function with the same normalized fingerprint (strength 1.0);
@@ -35,6 +37,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Iterator
 
+from core.verified_runs import native
 from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
 from core.verified_runs.isolation import _git_env
 from core.verified_runs.pyfunctions import (
@@ -49,6 +52,8 @@ MIN_NODES = 40
 NEAR_THRESHOLD = 0.80
 MIN_JUSTIFICATION_CHARS = 20
 MIN_REASON_WORDS = 4  # distinct words that are not placeholders
+# Third-party and build trees whose JavaScript, TypeScript and Rust the registry does not index.
+_VENDORED = ("node_modules", "vendor", "dist", "target")
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS functions (
@@ -60,6 +65,19 @@ CREATE INDEX IF NOT EXISTS functions_fingerprint ON functions (fingerprint);
 CREATE INDEX IF NOT EXISTS functions_nodes ON functions (nodes);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
+
+
+def language_family(path: str) -> str:
+    """The family a file's functions are compared within: Python, JavaScript/TypeScript, or Rust."""
+    if path.endswith(".py"):
+        return "python"
+    if path.endswith(".rs"):
+        return "rust"
+    return "js" if native.handles(path) else ""
+
+
+def _vendored(rel: str) -> bool:
+    return any(part in _VENDORED for part in rel.split("/")[:-1])
 
 
 @dataclass(frozen=True)
@@ -118,16 +136,25 @@ class Registry:
         skip = tuple(exclude_prefixes)
         rows = []
         files = 0
+        read_native = native.available()
         for rel in names:
-            if not rel.endswith(".py") or rel.startswith(skip):
+            if rel.startswith(skip):
                 continue
-            source = decode_source(_git_bytes(repo, "show", f"{sha}:{rel}"))
-            try:
-                found = extract_functions(source, rel)
-            except UNREADABLE_SOURCE:
+            if rel.endswith(".py"):
+                source = decode_source(_git_bytes(repo, "show", f"{sha}:{rel}"))
+                try:
+                    found = list(extract_functions(source, rel).values())
+                except UNREADABLE_SOURCE:
+                    continue
+            elif read_native and native.handles(rel) and not _vendored(rel):
+                text = _git_bytes(repo, "show", f"{sha}:{rel}").decode("utf-8", errors="replace")
+                found = native.functions_of_source(rel, text)
+                if found is None:
+                    continue
+            else:
                 continue
             files += 1
-            for info in found.values():
+            for info in found:
                 rows.append(
                     (
                         info.path,
@@ -158,6 +185,7 @@ class Registry:
         if info.nodes < min_nodes:
             return []
         skip = set(exclude) | {info.key}
+        family = language_family(info.path)
         low, high = int(info.nodes * 0.6), int(info.nodes * 1.6) + 5
         out: list[Candidate] = []
         with self._connect() as conn:
@@ -166,7 +194,7 @@ class Registry:
             ).fetchall()
         mine = info.gram_counter()
         for row in rows:
-            if (row["path"], row["qualname"]) in skip:
+            if (row["path"], row["qualname"]) in skip or language_family(row["path"]) != family:
                 continue
             if row["fingerprint"] == info.fingerprint:
                 strength, kind = 1.0, "exact"
@@ -304,7 +332,13 @@ def check_duplicates(
             ),
         )
     gone = {r.key for r in changes.removed} | {r.before.key for r in changes.renamed}
-    subjects = [*changes.added, *[c.after for c in changes.changed if not c.docs_only]]
+    gone |= {r.key for r in changes.native.removed} | {r.before.key for r in changes.native.renamed}
+    subjects = [
+        *changes.added,
+        *[c.after for c in changes.changed if not c.docs_only],
+        *changes.native.added,
+        *[c.after for c in changes.native.changed if not c.docs_only],
+    ]
     flags = [
         Flag(info, found) for info in subjects if (found := registry.candidates(info, exclude=gone))
     ]

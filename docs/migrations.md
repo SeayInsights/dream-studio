@@ -14,7 +14,10 @@ Every forward migration must be **reversible**: it ships a paired reverse under
 what the forward migration did — drop what it created, recreate/restore what it
 dropped or altered. The reverse is authored by hand (SQLite has no automatic down
 migrations) and is not applied by the bootstrap runner; it is the reviewed,
-version-controlled recovery path for a schema change that must be backed out.
+version-controlled recovery path for a schema change that must be backed out. The Rust
+runner `ds-rs db rollback --db FILE (--to VERSION | --steps N) --confirm-schema-rollback`
+applies them (newest first, all or nothing); it refuses the installed authority, so roll
+back a copy.
 
 Guidelines for a reverse migration:
 
