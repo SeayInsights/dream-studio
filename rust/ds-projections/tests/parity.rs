@@ -1,84 +1,27 @@
 //! Parity between the Python `ProjectionEngine` and `ds_projections::Engine`.
 //!
-//! A scripted plan of canonical-event inserts, engine cycles and rebuilds runs through the
-//! Python engine and the Rust port, each on its own head-schema database with foreign keys on and
-//! a fixed clock per step. After every step the results the engine returned and every table the
-//! engine or a projection writes are compared. Skipped, with a message, when no Python 3.11+ that
-//! can import `core` is found; set `DS_PYTHON` to choose one.
+//! A scripted plan of canonical-event inserts, engine cycles and rebuilds ran through the Python
+//! engine on a head-schema database with foreign keys on and a fixed clock per step. After every
+//! step the results the engine returned and every table the engine or a projection writes were
+//! recorded in `tests/golden/engine.json` (see `ds-golden`; `rust/tools/regen-golden.sh`
+//! re-records it from the Python reference). The test runs the same plan through the Rust port
+//! on its own database and compares each step. No Python runs in a normal `cargo test`.
 //!
 //! `projection_dead_letter.error_traceback` is not compared: Python stores a traceback, the port
 //! stores the message again. It is checked to be set on both sides.
 
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
+use ds_golden::{golden, rust_bootstrap};
 use ds_projections::{builtin, Engine, Instant, Projection};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("repo root")
-}
-
-fn python() -> Option<String> {
-    let candidates = std::env::var("DS_PYTHON")
-        .ok()
-        .into_iter()
-        .chain(["python3", "python", "py"].map(String::from));
-    candidates.into_iter().find(|exe| {
-        Command::new(exe)
-            .args([
-                "-c",
-                "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)",
-            ])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-    })
-}
-
-fn py(exe: &str, code: &str, args: &[&str], db: Option<&Path>) -> Result<String, String> {
-    let mut cmd = Command::new(exe);
-    cmd.current_dir(repo_root())
-        .env("PYTHONPATH", repo_root())
-        .env("DREAM_STUDIO_CREATE_AUTHORITY", "1")
-        .env("PYTHONIOENCODING", "utf-8");
-    if let Some(db) = db {
-        cmd.env("DREAM_STUDIO_DB_PATH", db);
-    }
-    let out = cmd
-        .args(["-c", code])
-        .args(args)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-fn usable_python() -> Option<String> {
-    let Some(exe) = python() else {
-        eprintln!("skipped: no Python >= 3.11 on PATH (set DS_PYTHON)");
-        return None;
-    };
-    match py(&exe, "import core.projections.framework", &[], None) {
-        Ok(_) => Some(exe),
-        Err(e) if e.contains("ModuleNotFoundError") => {
-            eprintln!("skipped: {exe} cannot import the dream-studio packages: {e}");
-            None
-        }
-        Err(e) => panic!("python import failed: {e}"),
-    }
-}
-
-const BOOTSTRAP: &str = "import sys; from pathlib import Path; \
-    from core.config.sqlite_bootstrap import bootstrap_database; \
-    bootstrap_database(Path(sys.argv[1]))";
+/// The one client the engine tests start from (the migrations seed two others).
+const SEED: &str = "DELETE FROM business_clients;
+     INSERT INTO business_clients (client_id, name, status, created_at, updated_at)
+       VALUES ('c-seed', 'Seed', 'active', 't', 't');";
 
 /// Runs the plan with the Python engine and prints `{"results": [...], "snapshots": [...]}`.
 const PY_RUN: &str = r#"
@@ -540,37 +483,37 @@ fn instant_of(iso: &str) -> Instant {
 
 #[test]
 fn engine_matches_python() {
-    let Some(exe) = usable_python() else { return };
     let dir = tempfile::tempdir().unwrap();
-    let (py_db, rs_db) = (dir.path().join("py.db"), dir.path().join("rs.db"));
-    for db in [&py_db, &rs_db] {
-        py(&exe, BOOTSTRAP, &[db.to_str().unwrap()], None).unwrap();
-        let conn = Connection::open(db).unwrap();
-        conn.execute_batch(
-            "DELETE FROM business_clients;
-             INSERT INTO business_clients (client_id, name, status, created_at, updated_at)
-               VALUES ('c-seed', 'Seed', 'active', 't', 't');",
-        )
+    let rs_db = dir.path().join("rs.db");
+    rust_bootstrap(&rs_db);
+    Connection::open(&rs_db)
+        .unwrap()
+        .execute_batch(SEED)
         .unwrap();
-    }
     let steps = plan();
-    let plan_file = dir.path().join("plan.json");
     let plan_json: Vec<&Value> = steps.iter().map(|(_, s)| s).collect();
-    std::fs::write(&plan_file, serde_json::to_vec(&plan_json).unwrap()).unwrap();
-    let want: Value = serde_json::from_str(
-        &py(
-            &exe,
+    let tables = tables_arg();
+    let inputs = json!({"plan": plan_json, "tables": TABLES, "seed": SEED});
+    let want = golden(env!("CARGO_MANIFEST_DIR"), "engine", &inputs, |py| {
+        let py_db = dir.path().join("py.db");
+        py.bootstrap(&py_db);
+        Connection::open(&py_db)
+            .unwrap()
+            .execute_batch(SEED)
+            .unwrap();
+        let plan_file = dir.path().join("plan.json");
+        std::fs::write(&plan_file, serde_json::to_vec(&plan_json).unwrap()).unwrap();
+        serde_json::from_str(&py.run_env(
             PY_RUN,
             &[
                 plan_file.to_str().unwrap(),
                 py_db.to_str().unwrap(),
-                &tables_arg(),
+                &tables,
             ],
-            Some(&py_db),
-        )
-        .unwrap(),
-    )
-    .unwrap();
+            &[("DREAM_STUDIO_DB_PATH", py_db.to_str().unwrap())],
+        ))
+        .unwrap()
+    });
 
     let conn = Connection::open(&rs_db).unwrap();
     conn.pragma_update(None, "foreign_keys", "ON").unwrap();
@@ -640,10 +583,7 @@ fn engine_matches_python() {
     assert!(failures >= 3, "only {failures} cycles reported a failure");
 }
 
-#[test]
-fn declarations_match_python() {
-    let Some(exe) = usable_python() else { return };
-    let code = r#"
+const PY_DECLARATIONS: &str = r#"
 import json
 from core.projections.work_order_projection import WorkOrderProjection as W
 from core.projections.milestone_projection import MilestoneProjection as M
@@ -656,7 +596,18 @@ print(json.dumps([{"name": c.name, "source": c.source_canonical, "types": c.cons
     "base": c.retry_policy.base_delay_seconds, "factor": c.retry_policy.backoff_factor}
     for c in (W, T, M, P, C, D)]))
 "#;
-    let want: Vec<Value> = serde_json::from_str(&py(&exe, code, &[], None).unwrap()).unwrap();
+
+#[test]
+fn declarations_match_python() {
+    let inputs =
+        json!({"classes": ["WorkOrder", "Task", "Milestone", "Project", "Client", "DesignBrief"]});
+    let want: Vec<Value> = serde_json::from_value(golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "declarations",
+        &inputs,
+        |py| serde_json::from_str(&py.run(PY_DECLARATIONS, &[])).unwrap(),
+    ))
+    .unwrap();
     let got: Vec<Value> = builtin()
         .iter()
         .map(|p| {
