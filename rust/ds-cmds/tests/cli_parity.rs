@@ -34,6 +34,16 @@ fn the_normalizer_hides_only_what_it_names() {
         normalize(table, home),
         "ID        NAME  VER  CATEGORY\n-----\n<ID8>  blank  1  planning\n"
     );
+    // The table ends at the first line that is not a row, and only that header opens one.
+    assert_eq!(
+        normalize(
+            "ID        NAME  VER  CATEGORY\n-----\n59fa8c46  a  1  p\ndone\naaaaaaaa  x\n",
+            home
+        ),
+        "ID        NAME  VER  CATEGORY\n-----\n<ID8>  a  1  p\ndone\naaaaaaaa  x\n"
+    );
+    let other_header = "ID  OTHER\n-----\n59fa8c46  a\n";
+    assert_eq!(normalize(other_header, home), other_header);
     // Anywhere else (a work order id in another table) eight hex digits are left alone.
     for other in ["59fa8c46  blank\nx 59fa8c46  y\n", "aaaaaaaa    outcome\n"] {
         assert_eq!(normalize(other, home), other);

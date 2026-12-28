@@ -1035,6 +1035,13 @@ def test_the_normalizer_hides_only_what_it_names(tmp_path):
     assert prefix_normalize(table, home) == (
         "ID        NAME  VER  CATEGORY\n-----\n<ID8>  blank  1  planning\n"
     )
+    # The table ends at the first line that is not a row, and only that header opens one.
+    two = "ID        NAME  VER  CATEGORY\n-----\n59fa8c46  a  1  p\ndone\naaaaaaaa  x\n"
+    assert prefix_normalize(two, home) == (
+        "ID        NAME  VER  CATEGORY\n-----\n<ID8>  a  1  p\ndone\naaaaaaaa  x\n"
+    )
+    other_header = "ID  OTHER\n-----\n59fa8c46  a\n"
+    assert prefix_normalize(other_header, home) == other_header
     # Outside that table, eight hex digits at a line's start (a work order id) are not hidden.
     assert (
         prefix_normalize("59fa8c46  blank\nx 59fa8c46  y\n", home)
