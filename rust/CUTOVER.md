@@ -134,6 +134,17 @@ reason written under `failed/reasons/` differs where the two JSON parsers word a
 | `ds work-order list [--project P] [--status S]` | `core/work_orders/queries.py` `list_work_orders` | one JSON document (`json.dumps(indent=2)`), priority then age, an empty filter value is no filter |
 | `ds work-order tasks ID [--verbose\|-v]`, `ds task list ID [--verbose\|-v]` | `list_tasks` | the same document; `--verbose` adds `description` and, when the column exists and holds one, `acceptance_criteria` |
 | `ds work-order show ID` | `get_work_order` | the whole work order: boundary, amendment history, tasks with `why`, dependencies both ways |
+| `ds project list [--status S] [--include-deleted]` | `core/projects/queries.py` `get_project_list` | `--status` defaults to `active`; `all` is every non-deleted status; `--include-deleted` lists every row, newest first |
+| `ds project status ID` | `get_project_status` | the three counts (milestones, work orders, open work orders) or `Project not found: ID` (exit 1) |
+| `ds project next ID` | `get_next_work_order` | the in-progress work order, else the first `created` one whose dependencies are all closed: milestone order (NULL last), sequence order (NULL last), age; the `ds work-order start ID` command is part of the document |
+| `ds milestone list ID` | `core/milestones/queries.py` `list_milestones` | oldest first, the 8-character id beside the full one, the work-order count |
+| `ds client list [--include-archived]`, `ds client show ID` | `core/clients/queries.py` | by name; `show` adds the client's non-deleted projects |
+| `ds profile list`, `ds profile show` | `core/profiles/queries.py` | non-archived by recency; the newest active one, or `No active profile.` |
+| `ds design-brief show ID` | `core/design_briefs/queries.py` | the newest brief as a document (`raw_output` never printed); with no brief, or a brief whose id is NULL, one plain text line, exit 0 |
+
+The client and profile reads open the authority with a bare `sqlite3.connect` in Python (no migration, no
+refusal of a newer database), so the router test checks them against a database behind a released migration too.
+`project`, `milestone` and `design-brief` go through `_connect` and take the gate below.
 
 These read `studio.db` and print; the crate opens it read-only and the router test asserts the file is
 byte-identical afterwards. What makes a read routable is not the SQL, which is copied text for text, but the
@@ -157,10 +168,11 @@ three things Python does around it, each of which `ds-rs ds` reproduces or decli
 
 A value Python cannot print or slice (a BLOB, text that is not UTF-8, a number where a string is sliced), a
 stored amendment that is valid JSON but not an object (Python raises `AttributeError`), and any SQL error are
-declines too. `show` declines `--graph` and its other options. Not carried: Python's standard error
+declines too. `show` declines `--graph` and its other options; `project list` declines `--client` and `--by-client`
+(another query and another error path), and `project state`, `milestone status` and `prd show` are not ported. Not carried: Python's standard error
 (the unreleased-migration `RuntimeWarning` on a live home) and its tracebacks, which are not contract.
 
-Evidence: `ds-queries/tests/parity.rs` compares every answered line with a frozen Python recording (a seeded
+Evidence: `ds-queries/tests/parity.rs` and `parity_projects.rs` compare every answered line with a frozen Python recording (a seeded
 authority with unicode, NULLs, a 18 KB description, ties in every ordering, an unreadable amendment) and
 asserts the declined lines are declined; `tests/install_checks/test_ds_rust_query_routing.py` runs both
 implementations on identical homes (stdout bytes, exit code, stderr, authority file untouched), the databases
@@ -188,7 +200,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `backup`, `restore-check`, `restore` (3) | |
 | `files list/add/write/read` (4) | |
 | `escalation list/status/resolve` (3) | |
-| `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported |
+| `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported. Nine of the reads route (`ds-queries`: `project list/status/next`, `milestone list`, `client list/show`, `profile list/show`, `design-brief show`); every other read and every write does not |
 | `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below). The status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review); nothing routes to it, because a close writes ids and timestamps that differ run to run |
 | `pulse --refresh`, `grader probe`, `prove` (1), `ci watch` (1), `analyze intake` (1) | `pulse` (cached read) and `grader profiles` are routed; see "Plan: the remaining groups" below for why each of these is not |
 | `eval` (9; `baseline` is routed), `config` (2), `diagnostics` (2), `self-install` (1) | `eval` is classified in the plan below |
@@ -197,9 +209,9 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 19 routable commands of 150 (`spool ingest`, the four queries, the eight work-order commands and the six local reads). Of the 35 groups, `spool`, `work-order`, `task`, `pulse`, `grader`, `eval`, `mcp` and `verified-run` each have a routable command (and
+Counts: 28 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands and the six local reads). Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp` and `verified-run` each have a routable command (and
 unported others), `migrate`, `projection` and `analyze` have a differing or library-only Rust
-counterpart for part of the group, and the other 24 have nothing.
+counterpart for part of the group, and the other 19 have nothing.
 
 ## Routed: work-order status and ordering
 
