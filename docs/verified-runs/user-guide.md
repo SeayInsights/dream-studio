@@ -63,6 +63,11 @@ ds verified-run start --repo path/to/repo --branch main \
   --max-attempts 3 --max-usd 0.50 --max-tokens 200000
 ```
 
+* A check's output is bounded to 4,000 characters in the record. When it is longer, the record keeps its first and last
+  characters with a marker (`[... N characters omitted; full log kept as log-001-<program>.txt ...]`), and the whole
+  output is stored as that file beside the record, named and hashed in a `note` entry. `show` reports a log that was
+  removed or changed as a record problem. At most 40 logs of 2,000,000 characters are kept per run; past that the
+  marker says `full log not kept`.
 * `--max-attempts` is an upper bound. A task also ends early, as a retry limit, when an attempt fails with exactly what
   the one before it failed with: the retry prompt is built from what is outstanding, so another attempt would be asked
   the same thing. A change in what fails, even one gate, keeps it going.

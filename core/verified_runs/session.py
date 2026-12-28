@@ -35,6 +35,7 @@ from core.verified_runs.evidence import (
     record_promotion,
     EvidenceTampered,
     EvidenceStore,
+    LogArtifacts,
     catalog_payload,
     log_raw_lines,
     observe_capture,
@@ -56,6 +57,7 @@ from core.verified_runs.mutation import (
     measure_effectiveness,
     passes_without_the_change,
 )
+from core.verified_runs.proc import keep_full_logs
 from core.verified_runs.property_checks import run_properties
 from core.verified_runs.protected_checks import (
     DEFAULT_IMAGE,
@@ -520,22 +522,23 @@ def run_verified_task(
         )
         return verdict
 
-    result = run_task(
-        adapter,
-        policy
-        or WorkspacePolicy(
-            workspace.path,
-            protected_names=getattr(adapter, "protected_names", DEFAULT_PROTECTED_NAMES),
-        ),
-        workspace,
-        spec.request + contract_instructions(spec),
-        spec.budget,
-        evaluate,
-        store=store,
-        model=spec.model,
-        task_id=run_id,
-        prices_per_million=spec.prices_per_million,
-    )
+    with keep_full_logs(LogArtifacts(store)):
+        result = run_task(
+            adapter,
+            policy
+            or WorkspacePolicy(
+                workspace.path,
+                protected_names=getattr(adapter, "protected_names", DEFAULT_PROTECTED_NAMES),
+            ),
+            workspace,
+            spec.request + contract_instructions(spec),
+            spec.budget,
+            evaluate,
+            store=store,
+            model=spec.model,
+            task_id=run_id,
+            prices_per_million=spec.prices_per_million,
+        )
     _require_anchored(store)  # a rewrite after the last append, before anything is promoted
     promoted: str | None = None
     refused: str | None = None
