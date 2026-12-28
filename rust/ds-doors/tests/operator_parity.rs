@@ -8,7 +8,7 @@
 mod common;
 
 use common::{check, git_step, seed_project, sql_step, write_step, DoorRun, Home};
-use ds_doors::{amend, delete, impact, DoorError, Env};
+use ds_doors::{amend, carry, delete, impact, DoorError, Env};
 use serde_json::{json, Value};
 
 fn door(env: &Env, _h: &Home, step: &Value) -> Result<DoorRun, DoorError> {
@@ -28,6 +28,36 @@ fn door(env: &Env, _h: &Home, step: &Value) -> Result<DoorRun, DoorError> {
             step["boundary"].as_str().unwrap_or(""),
             step["reason"].as_str().unwrap_or(""),
         )?,
+        "carry-over" => {
+            let tasks: Vec<String> = step["tasks"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|t| t.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let doc = carry::carry_over(
+                env,
+                wo,
+                &tasks,
+                step["reason"].as_str().unwrap_or(""),
+                step["title"].as_str().unwrap_or(""),
+            )?;
+            let code = if ds_doors::is_ok(&doc) { 0 } else { 1 };
+            let mut docs = vec![doc.clone()];
+            if code == 0 {
+                // each non-blank line of text, trimmed, as the reference records it
+                docs.extend(
+                    carry::closing_note(&doc)
+                        .lines()
+                        .map(str::trim)
+                        .filter(|l| !l.is_empty())
+                        .map(|l| json!(l)),
+                );
+            }
+            return Ok((docs, vec![], code));
+        }
         other => panic!("unknown door {other}"),
     };
     let code = if ds_doors::is_ok(&doc) { 0 } else { 1 };
@@ -330,7 +360,7 @@ fn amending_a_boundary_replaces_the_clause() {
     check("operator_amend_boundary", &json!({"steps": steps}), door);
 }
 
-fn seeded_home(boundary_row: &[&str]) -> common::Home {
+fn seeded_home() -> common::Home {
     let h = common::new_home();
     let conn = rusqlite::Connection::open(h.db()).unwrap();
     for statement in [
@@ -345,15 +375,12 @@ fn seeded_home(boundary_row: &[&str]) -> common::Home {
     ] {
         conn.execute(statement, []).unwrap();
     }
-    for statement in boundary_row {
-        conn.execute(statement, []).unwrap();
-    }
     h
 }
 
 #[test]
 fn a_project_with_no_path_or_a_bound_checkout_is_left_to_python() {
-    let h = seeded_home(&[]);
+    let h = seeded_home();
     let env = common::port_env(&h);
     let err = amend::amend_module_boundary(&env, "w1", "b.py", WHY).unwrap_err();
     assert!(matches!(err, DoorError::Refused(_)), "{err}");
@@ -387,7 +414,7 @@ fn a_project_with_no_path_or_a_bound_checkout_is_left_to_python() {
 
 #[test]
 fn a_spool_that_cannot_be_written_is_reported_and_the_row_is_still_rewritten() {
-    let h = seeded_home(&[]);
+    let h = seeded_home();
     let dir = h.root.join("proj");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("b.py"), b"x").unwrap();
@@ -416,4 +443,173 @@ fn a_spool_that_cannot_be_written_is_reported_and_the_row_is_still_rewritten() {
         )
         .unwrap();
     assert_eq!(text, "Module boundary: b.py.");
+}
+
+fn carry_step(n: u32, wo: &str, tasks: &[&str], title: &str, reason: &str) -> Value {
+    with(
+        with(
+            with(
+                with(step("carry-over", n, wo), "tasks", json!(tasks)),
+                "title",
+                json!(title),
+            ),
+            "reason",
+            json!(reason),
+        ),
+        "reason",
+        json!(reason),
+    )
+}
+
+const CARRY_WHY: &str = "the remaining tasks belong to the reporting rewrite";
+
+/// A task with its own title, description and criterion (`None` stores NULL).
+fn task_of(
+    id: &str,
+    wo: &str,
+    status: &str,
+    description: Option<&str>,
+    criterion: Option<&str>,
+) -> Value {
+    sql_step(
+        "INSERT INTO business_tasks (task_id, work_order_id, project_id, title, description, \
+         status, created_at, updated_at, acceptance_criteria) VALUES (?, ?, 'p1', ?, ?, ?, ?, ?, ?)",
+        vec![
+            json!(id),
+            json!(wo),
+            json!(format!("Task {id} \u{e9}")),
+            json!(description.unwrap_or("")),
+            json!(status),
+            json!("2029-12-02T00:00:00+00:00"),
+            json!("2029-12-02T00:00:00+00:00"),
+            criterion.map(|c| json!(c)).unwrap_or(Value::Null),
+        ],
+    )
+}
+
+#[test]
+fn carrying_tasks_over_moves_them_and_records_the_split() {
+    let scenario = seeded(vec![
+        work_order("w1", "in_progress"),
+        work_order("w2", "in_progress"),
+        work_order("w3", "in_progress"),
+        sql_step(
+            "UPDATE business_work_orders SET work_order_type = 'documentation' \
+             WHERE work_order_id IN ('w1', 'w2', 'w3')",
+            vec![],
+        ),
+        task_of(
+            "t1",
+            "w1",
+            "pending",
+            Some("do the first thing"),
+            Some("TEST-CHECK: tests/x.py::a"),
+        ),
+        task_of("t2", "w1", "in_progress", None, None),
+        task_of("t3", "w1", "complete", Some("finished"), Some("it works")),
+        task_of("t4", "w1", "deleted", Some("gone"), None),
+        task_of(
+            "t5",
+            "w1",
+            "pending",
+            Some("fifth \u{1F600}"),
+            Some("SQL-CHECK: SELECT 1"),
+        ),
+        task_of("t6", "w1", "pending", Some("sixth"), None),
+        task_of("t7", "w1", "cancelled", Some("cancelled"), None),
+        task_of("t8", "w1", "pending", Some("eighth"), Some("it works")),
+        task_of("t9", "w2", "pending", Some("only one"), Some("it works")),
+        task_of("t10", "w3", "pending", Some("a"), Some("it works")),
+        task_of("t11", "w3", "pending", Some("b"), Some("it works")),
+        carry_step(1, "w1", &["t1"], "Carried", "short"),
+        carry_step(2, "nope", &["t1"], "Carried", CARRY_WHY),
+        carry_step(3, "w1", &["t3"], "Carried", CARRY_WHY),
+        carry_step(
+            4,
+            "w1",
+            &["t1", "t3", "t4", "t7", "zz"],
+            "Carried",
+            CARRY_WHY,
+        ),
+        carry_step(5, "w2", &["t9"], "Carried", CARRY_WHY),
+        carry_step(
+            6,
+            "w1",
+            &["t1"],
+            "Reporting rewrite",
+            &format!("  {CARRY_WHY}  "),
+        ),
+        carry_step(7, "w1", &["t1"], "Again", CARRY_WHY),
+        carry_step(
+            8,
+            "w1",
+            &["t2", "t5", "t6"],
+            "Reporting \u{e9} \u{1F600} 'two'",
+            "caf\u{e9} \u{2014} the scope moved elsewhere",
+        ),
+        carry_step(9, "w1", &["t8", "t8"], "Duplicated", CARRY_WHY),
+        carry_step(10, "w3", &["t10"], "Third", &"\u{e9}".repeat(19)),
+        carry_step(11, "w3", &["t10"], "Third", &"\u{e9}".repeat(20)),
+        // with no artifact table the split cannot be recorded
+        sql_step("DROP TABLE business_work_order_artifacts", vec![]),
+        carry_step(12, "w1", &["t6"], "No table", CARRY_WHY),
+        carry_step(13, "w1", &[], "Empty", CARRY_WHY),
+    ]);
+    check("operator_carry_over", &scenario, door);
+}
+
+fn carry_home(work_order_type: &str) -> common::Home {
+    let h = seeded_home();
+    let conn = rusqlite::Connection::open(h.db()).unwrap();
+    conn.execute(
+        "UPDATE business_work_orders SET work_order_type = ? WHERE work_order_id = 'w1'",
+        [work_order_type],
+    )
+    .unwrap();
+    for id in ["t1", "t2"] {
+        conn.execute(
+            "INSERT INTO business_tasks (task_id, work_order_id, project_id, title, description, \
+             status, created_at, updated_at, acceptance_criteria) VALUES (?, 'w1', 'p1', 'T', 'd', \
+             'pending', 'x', 'x', 'it works')",
+            [id],
+        )
+        .unwrap();
+    }
+    h
+}
+
+fn count(h: &common::Home, table: &str) -> i64 {
+    rusqlite::Connection::open(h.db())
+        .unwrap()
+        .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+        .unwrap()
+}
+
+#[test]
+fn a_work_order_type_only_a_pack_can_declare_is_left_to_python_before_anything_is_written() {
+    let h = carry_home("feature");
+    let env = common::port_env(&h);
+    let tasks = vec!["t1".to_string()];
+    let err = carry::carry_over(&env, "w1", &tasks, CARRY_WHY, "Moved").unwrap_err();
+    assert!(matches!(err, DoorError::Refused(_)), "{err}");
+    assert_eq!(count(&h, "business_work_orders"), 1);
+    assert_eq!(count(&h, "business_tasks"), 2);
+    assert!(!h.spool().exists(), "no event was written");
+}
+
+/// With no writable spool every event is lost, and Python (checked by hand with the CLI on such a
+/// home) still reports the carry as done, with the unrecorded deletions as a warning.
+#[test]
+fn a_spool_that_cannot_be_written_is_a_warning_not_a_failure() {
+    let h = carry_home("documentation");
+    std::fs::write(h.spool(), b"not a directory").unwrap();
+    let env = common::port_env(&h);
+    let tasks = vec!["t1".to_string()];
+    let doc = carry::carry_over(&env, "w1", &tasks, CARRY_WHY, "Moved").unwrap();
+    assert_eq!(doc["ok"], json!(true), "{doc}");
+    assert_eq!(doc["unrecorded_deletions"], json!(["t1"]));
+    assert!(doc["warnings"][0]
+        .as_str()
+        .unwrap()
+        .starts_with("task.deleted could not be recorded for 1 moved task(s) (t1);"));
 }
