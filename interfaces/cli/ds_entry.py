@@ -34,7 +34,7 @@ def main() -> None:
     repo_root = here.parent.parent
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))
-    from interfaces.cli.ds import main as ds_main
+    from interfaces.cli.ds_route import main as ds_main
 
     raise SystemExit(ds_main())
 
