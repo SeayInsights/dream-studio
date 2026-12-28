@@ -299,6 +299,14 @@ def _run_door(step):
 def main():
     import sqlite3
 
+    # NATIVE CODE WRITES TO FILE DESCRIPTOR 1, WHICH `redirect_stdout` DOES NOT COVER. DuckDB
+    # installs an extension on first use and prints a progress bar ("100% ...") there; on a fresh
+    # CI machine that landed in front of the JSON and the test could not parse it. Keep the real
+    # stdout for the one document this script prints and send everything else to stderr.
+    sys.stdout.flush()
+    real_stdout = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    os.dup2(2, 1)
+
     scenario = json.load(open(scenario_file, encoding="utf-8"))
     results = []
     for step in scenario["steps"]:
@@ -337,7 +345,8 @@ def main():
             results.append(res)
         else:
             raise SystemExit(f"unknown step {kind}")
-    print(json.dumps({"steps": results}))
+    real_stdout.write(json.dumps({"steps": results}))
+    real_stdout.flush()
 
 
 main()
