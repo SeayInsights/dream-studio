@@ -50,6 +50,10 @@ pub const ROUTES: &[&[&str]] = &[
     &["verified-run", "capabilities"],
 ];
 
+/// The route prefixes answered with their own arguments (`work-order start ID --in-sequence`):
+/// `compat_work_order.rs` reads those, and `ds_route.ROUTED_WITH_ARGUMENTS` lists the same.
+pub use crate::compat_work_order::VERB_ROUTES;
+
 /// The same environment, as `ds-queries` (parser, home and migration gate shared by every routed
 /// command) takes it.
 pub fn queries_env<'a>(env: &Env<'a>) -> ds_queries::Env<'a> {
@@ -210,6 +214,9 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
 /// Answer one `ds` invocation (the arguments after the program name), or `None` when it is
 /// not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+    if crate::compat_work_order::claims(args) {
+        return crate::compat_work_order::run(args, env);
+    }
     if let Some(claimed) = crate::compat_doors::run(args, env) {
         return claimed;
     }
