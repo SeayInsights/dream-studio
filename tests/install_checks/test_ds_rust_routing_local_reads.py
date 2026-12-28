@@ -681,7 +681,12 @@ def test_a_command_that_is_not_a_flag_free_read_is_not_routed(line):
 def test_the_binary_names_exactly_the_routed_list(real_rs):
     listed = json.loads(
         subprocess.run(
-            [str(real_rs), "ds", "--routes"], capture_output=True, text=True, check=True
+            [str(real_rs), "ds", "--routes"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=True,
         ).stdout
     )
     assert {tuple(r) for r in listed} == set(ds_route.ROUTED)
