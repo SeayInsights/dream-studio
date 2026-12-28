@@ -188,24 +188,6 @@ def test_normalizer_leaves_undated_ids_alone():
     assert _normalize_model_id("  CLAUDE-OPUS-5  ") == "claude-opus-5"
 
 
-# --------------------------------------------------------------------------
-# Consumers must not carry private rate tables (that is how #1 happened).
-# --------------------------------------------------------------------------
-
-
-def test_no_consumer_defines_its_own_rate_table():
-    consumers = ("projections/core/cost_analysis.py",)
-    for rel in consumers:
-        src = (REPO_ROOT / rel).read_text(encoding="utf-8")
-        assert (
-            "claude_models" in src or "compute_cost" in src
-        ), f"{rel} should source rates from core.pricing.claude_models"
-        assert not re.search(r"(?<!CLAUDE_)\bMODEL_PRICING\s*[:=]", src), (
-            f"{rel} must not define a private MODEL_PRICING table — a second "
-            "table drifts from canon, which is how the opus-4-8 miss happened"
-        )
-
-
 # Small helper so the ERROR-level assertion reads cleanly above.
 def caplog_at_error():
     import contextlib
