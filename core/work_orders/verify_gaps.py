@@ -984,7 +984,10 @@ def drain_fanned_out_categories(
                     },
                     trace={
                         "project_id": project_id,
-                        "work_order_id": item["keep"],
+                        # THE CANCELLED TASK'S OWN work order. `keep` is the surviving TASK
+                        # id, so using it here put a task id in a work-order field and a
+                        # replay that had lost the skeleton rebuilt the task under it.
+                        "work_order_id": item["cancel_work_orders"][task_id],
                         "task_id": task_id,
                     },
                     now=now,
@@ -1058,6 +1061,7 @@ def _attached_drain_plan(conn: Any, project_id: str) -> list[dict[str, Any]]:
                 "keep_work_order": survivor_wo,
                 "title": survivor_title,
                 "cancel": [task_id for task_id, _wo, _t in members[1:]],
+                "cancel_work_orders": {task_id: wo for task_id, wo, _t in members[1:]},
                 "work_orders": sorted({wo for _t, wo, _ti in members}),
             }
         )

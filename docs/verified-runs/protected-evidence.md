@@ -22,10 +22,13 @@ ordinary workspace files into a contained provider runtime, runs the CLI there,
 and imports validated regular files after it exits. On Windows, that runtime
 defaults to WSL bubblewrap; Docker remains an explicit option. The default Docker
 provider recipe pins Claude Code 2.1.331. Studio rebuilds a
-locally tagged default image unless its recipe label matches the shipped recipe;
-this detects a stale tag, while the local Docker image store remains a trusted
-prerequisite. The run fails closed if the boundary cannot start or cleanup
-cannot be confirmed.
+locally tagged default image unless its recipe label matches the shipped recipe,
+then resolves the tag once to an image ID, runs `claude --version` in that image
+and refuses any other version, because a label is only a claim a local image
+can carry. Every later container is created from that ID, so retagging after
+validation cannot change what runs. The local Docker image store remains a
+trusted prerequisite. The run fails closed if the boundary cannot start or
+cleanup cannot be confirmed.
 Provider stdout capture is capped at 4 MiB, 10,000 lines, and 256 KiB per
 line; exceeding a cap stops the run. Stderr is held to that same 4 MiB
 budget and then the run stops. The record keeps at most the final 3,500
