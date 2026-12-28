@@ -82,6 +82,91 @@ def _work_order_artifact(
     return 0
 
 
+def _confirm_ratification(prompt: str) -> bool:
+    """Ask the owner at a terminal. Isolated so a test can answer without a TTY."""
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return False
+    return input(prompt).strip() == "RATIFY"
+
+
+def _work_order_store_artifact(
+    *,
+    work_order_id: str,
+    kind: str,
+    from_file: str | None,
+    ratify: bool,
+    ratified_by: str | None,
+    base_ref: str | None,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    """Store a work order's security_scan or api_contract in a provenance envelope.
+
+    security_scan is MEASURED here (the scanner runs in the work order's repository; no
+    content is accepted); api_contract is the operator's text, and ratifying it needs the
+    owner at a terminal. See core/work_orders/store_artifact.py.
+    """
+    import getpass
+
+    from core.installed_runtime import resolve_installed_runtime_paths
+    from core.work_orders import store_artifact
+    from core.work_orders.verify_executor import resolve_project_root
+
+    db_path = resolve_installed_runtime_paths(
+        source_root=source_root, dream_studio_home=dream_studio_home
+    ).sqlite_path
+    project_root = resolve_project_root(work_order_id, db_path)
+
+    if kind == "security_scan":
+        if from_file or ratify:
+            result = {
+                "ok": False,
+                "error": "a security_scan is measured, not supplied: --from-file and"
+                " --ratify do not apply to it",
+            }
+        else:
+            result = store_artifact.store_security_scan(
+                work_order_id, db_path=db_path, project_root=project_root, base_ref=base_ref
+            )
+    else:
+        result = None
+        content = ""
+        if not from_file:
+            result = {"ok": False, "error": "an api_contract needs --from-file <contract.md>"}
+        else:
+            try:
+                content = Path(from_file).read_text(encoding="utf-8")
+            except OSError as exc:
+                result = {"ok": False, "error": f"cannot read {from_file}: {exc}"}
+        who = ratified_by or getpass.getuser()
+        if result is None and ratify:
+            print(
+                "Ratifying makes this contract the one the work order is held to. This stops"
+                " an agent that skips the instruction; it is not a security boundary (a"
+                " program running as you can supply a terminal)."
+            )
+            if not _confirm_ratification(
+                f"Type RATIFY to ratify this contract for work order {work_order_id[:8]}"
+                f" as {who}: "
+            ):
+                result = {
+                    "ok": False,
+                    "error": "ratification needs the owner at a terminal typing RATIFY;"
+                    " nothing was stored",
+                }
+        if result is None:
+            result = store_artifact.store_api_contract(
+                work_order_id,
+                content=content,
+                db_path=db_path,
+                project_root=project_root,
+                ratify=ratify,
+                ratified_by=who if ratify else None,
+            )
+    print(json.dumps(result, indent=2))
+    return 0 if result.get("ok") and result.get("verdict") != "FAIL" else 1
+
+
 def _work_order_backfill_artifacts(
     *,
     planning_root: Path | None,
