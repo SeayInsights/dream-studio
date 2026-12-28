@@ -27,6 +27,7 @@ pub mod claims;
 pub mod close;
 pub mod create;
 pub mod emit;
+pub mod gate;
 pub mod gitx;
 pub mod probe;
 pub mod pyfmt;
@@ -34,6 +35,7 @@ pub mod roots;
 pub mod start;
 pub mod symptom;
 pub mod tasks;
+pub mod usage;
 
 /// Where a door's time comes from.
 pub enum Clock {
