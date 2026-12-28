@@ -64,14 +64,16 @@ pub fn queries_env<'a>(env: &Env<'a>) -> ds_queries::Env<'a> {
     }
 }
 
-/// Every command answered here: [`ROUTES`], the query commands of `ds-queries` and the
-/// `ds work-order` commands of `compat_wo`.
-pub fn all_routes() -> Vec<&'static [&'static str]> {
+/// Every command answered here: [`ROUTES`], the query commands of `ds-queries`, the
+/// `ds work-order` commands of `compat_wo` and the authority doors of `compat_doors.rs`.
+pub fn all_routes() -> Vec<Vec<&'static str>> {
     ROUTES
         .iter()
         .chain(ds_queries::ROUTES)
         .chain(crate::compat_wo::ROUTES)
         .copied()
+        .map(|r| r.to_vec())
+        .chain(crate::compat_doors::routes())
         .collect()
 }
 
@@ -84,7 +86,7 @@ fn matches(route: &[&str], words: &[&str]) -> bool {
             .all(|(r, w)| (r.starts_with('<') && r.ends_with('>')) || r == w)
 }
 
-/// What a routed command produced: its stdout text, its stderr text and its exit code.
+/// What a routed command produced: its stdout and stderr text and its exit code.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub stdout: String,
@@ -100,6 +102,11 @@ pub struct Env<'a> {
 
 /// Python's `print` ends a line with `\r\n` on Windows (text mode), `\n` elsewhere.
 const NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
+/// Text as Python's text-mode standard streams write it: every `\n` is the platform's newline.
+pub(crate) fn text_mode(text: &str) -> String {
+    text.replace('\n', NEWLINE)
+}
 
 /// An environment variable as Python's `if os.environ.get(name):` sees it: empty is unset.
 fn set(env: &Env, name: &str) -> Option<String> {
@@ -171,7 +178,7 @@ fn locations(home: Option<&str>, env: &Env) -> Option<(PathBuf, PathBuf)> {
 
 /// True when the file is a database the migrations ran on (it has `_schema_version`), which
 /// is the one case Python's creation guard cannot refuse.
-fn has_authority_schema(db: &Path) -> bool {
+pub(crate) fn has_authority_schema(db: &Path) -> bool {
     let Ok(meta) = std::fs::metadata(db) else {
         return false;
     };
@@ -303,6 +310,9 @@ fn projection_status(db: &Path, name: &str) -> Option<Outcome> {
 /// Answer one `ds` invocation (the arguments after the program name), or `None` when it is
 /// not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+    if let Some(claimed) = crate::compat_doors::run(args, env) {
+        return claimed;
+    }
     // The `ds work-order` commands: their own argument contract and gates.
     if let Some(out) = crate::compat_wo::run(args, env) {
         return Some(out);
