@@ -7,8 +7,8 @@
 
 mod common;
 
-use common::{check, seed_project, sql_step, DoorRun, Home};
-use ds_doors::{delete, impact, DoorError, Env};
+use common::{check, git_step, seed_project, sql_step, write_step, DoorRun, Home};
+use ds_doors::{amend, delete, impact, DoorError, Env};
 use serde_json::{json, Value};
 
 fn door(env: &Env, _h: &Home, step: &Value) -> Result<DoorRun, DoorError> {
@@ -22,6 +22,12 @@ fn door(env: &Env, _h: &Home, step: &Value) -> Result<DoorRun, DoorError> {
                 .unwrap_or_default();
             impact::affirm_impact(env, wo, &touched, step["note"].as_str().unwrap_or(""))?
         }
+        "amend-boundary" => amend::amend_module_boundary(
+            env,
+            wo,
+            step["boundary"].as_str().unwrap_or(""),
+            step["reason"].as_str().unwrap_or(""),
+        )?,
         other => panic!("unknown door {other}"),
     };
     let code = if ds_doors::is_ok(&doc) { 0 } else { 1 };
@@ -228,4 +234,186 @@ fn a_spool_that_cannot_be_written_is_reported_and_the_rows_stay_written() {
         )
         .unwrap();
     assert_eq!(words, 1);
+}
+
+/// A work order in `project` whose description is `description`.
+fn described(id: &str, project: &str, description: &str) -> Value {
+    sql_step(
+        "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title, \
+         status, created_at, description, work_order_type, updated_at, last_updated_at) \
+         VALUES (?, ?, ?, ?, 'in_progress', ?, ?, 'feature', ?, ?)",
+        vec![
+            json!(id),
+            json!(project),
+            json!(format!("m-{project}")),
+            json!(format!("Work order {id}")),
+            json!("2029-12-02T00:00:00+00:00"),
+            json!(description),
+            json!("2029-12-02T00:00:00+00:00"),
+            json!("2029-12-02 00:00:00"),
+        ],
+    )
+}
+
+fn amend_step(n: u32, wo: &str, boundary: &str, reason: &str) -> Value {
+    with(
+        with(step("amend-boundary", n, wo), "boundary", json!(boundary)),
+        "reason",
+        json!(reason),
+    )
+}
+
+const WHY: &str = "the scope grew to cover the new module";
+
+#[test]
+fn amending_a_boundary_replaces_the_clause() {
+    let mut steps = seed_project("p1", Some("{ROOT}/proj"));
+    steps.extend(seed_project("p3", Some("{ROOT}/proj/core/a.py")));
+    steps.extend(seed_project("p4", Some("{ROOT}/box")));
+    steps.extend(vec![
+        write_step("proj/core/a.py", "x = 1\n"),
+        write_step("proj/core/b.py", "y = 2\n"),
+        write_step("proj/docs/readme.md", "# docs\n"),
+        write_step("proj/my dir/f.txt", "f\n"),
+        write_step("proj/tests/t.py", "def test(): pass\n"),
+        write_step("proj/docs/caf\u{e9} menu.md", "menu\n"),
+        git_step("box/r1", &["init", "-q"]),
+        git_step("box/r2", &["init", "-q"]),
+        write_step("box/r1/lib/x.py", "x\n"),
+        write_step("box/r2/other/y.py", "y\n"),
+        write_step("box/loose/z.py", "z\n"),
+        described(
+            "w1",
+            "p1",
+            "Do the thing.\n\nModule boundary: core/a.py, docs.",
+        ),
+        described("w2", "p1", "a work order with no clause"),
+        described(
+            "w3",
+            "p1",
+            "Intro. Module boundary: core/a.py. After the clause.",
+        ),
+        described("w4", "p4", "Box.\n\nModule boundary: lib/x.py."),
+        described("w5", "p3", "Module boundary: core/a.py."),
+        described("w6", "p1", ""),
+        described(
+            "w8",
+            "p1",
+            "Intro.\n\nModule boundary: core/a.py\nAfter the clause.",
+        ),
+        described(
+            "w7",
+            "p1",
+            "Two clauses. Module boundary: docs.\nModule boundary: tests.",
+        ),
+        amend_step(1, "w1", "core/b.py", "short"),
+        amend_step(2, "w1", "   ", WHY),
+        amend_step(3, "nope", "core/b.py", WHY),
+        amend_step(4, "w1", "core/zzz.py, core/a.py, nothere", WHY),
+        amend_step(5, "w1", "core/a.py, tests", WHY),
+        amend_step(6, "w1", "tests, core/a.py", WHY),
+        amend_step(7, "w2", "docs, core", &format!("  {WHY}  ")),
+        amend_step(8, "w1", ", ,  ,", WHY),
+        amend_step(9, "w3", "docs/caf\u{e9} menu.md.", WHY),
+        amend_step(10, "w1", "tests,  tests , core.", WHY),
+        amend_step(11, "w4", "r1/lib/x.py, loose", WHY),
+        amend_step(12, "w4", "lib/x.py, other/y.py", WHY),
+        amend_step(13, "w4", "lib/x.py", WHY),
+        amend_step(14, "w5", "core/a.py", WHY),
+        amend_step(15, "w6", "docs", WHY),
+        amend_step(16, "w7", "core/a.py", WHY),
+        amend_step(17, "w1", "docs", &"\u{e9}".repeat(29)),
+        amend_step(18, "w1", "docs", &"\u{e9}".repeat(30)),
+        amend_step(19, "w8", "docs", WHY),
+        amend_step(20, "w1", "my dir, core/b.py", WHY),
+    ]);
+    check("operator_amend_boundary", &json!({"steps": steps}), door);
+}
+
+fn seeded_home(boundary_row: &[&str]) -> common::Home {
+    let h = common::new_home();
+    let conn = rusqlite::Connection::open(h.db()).unwrap();
+    for statement in [
+        "INSERT INTO business_projects (project_id, name, description, status, created_at, \
+         updated_at, project_path) VALUES ('p1', 'P', 'd', 'active', 'x', 'x', NULL)",
+        "INSERT INTO business_milestones (milestone_id, project_id, title, description, status, \
+         created_at, updated_at, order_index) VALUES ('m-p1', 'p1', 't', 'd', 'pending', 'x', \
+         'x', 1)",
+        "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title, \
+         status, created_at, description, work_order_type, updated_at, last_updated_at) VALUES \
+         ('w1', 'p1', 'm-p1', 't', 'in_progress', 'x', 'Module boundary: a.', 'feature', 'x', 'x')",
+    ] {
+        conn.execute(statement, []).unwrap();
+    }
+    for statement in boundary_row {
+        conn.execute(statement, []).unwrap();
+    }
+    h
+}
+
+#[test]
+fn a_project_with_no_path_or_a_bound_checkout_is_left_to_python() {
+    let h = seeded_home(&[]);
+    let env = common::port_env(&h);
+    let err = amend::amend_module_boundary(&env, "w1", "b.py", WHY).unwrap_err();
+    assert!(matches!(err, DoorError::Refused(_)), "{err}");
+
+    let dir = h.root.join("proj");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("b.py"), b"x").unwrap();
+    let conn = rusqlite::Connection::open(h.db()).unwrap();
+    conn.execute(
+        "UPDATE business_projects SET project_path = ? WHERE project_id = 'p1'",
+        [dir.to_string_lossy().as_ref()],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO business_work_order_artifacts (work_order_id, kind, instance_key, content, \
+         created_at, updated_at) VALUES ('w1', 'report', 'checkout_binding_marker', '{}', 'x', 'x')",
+        [],
+    )
+    .unwrap();
+    let err = amend::amend_module_boundary(&env, "w1", "b.py", WHY).unwrap_err();
+    assert!(matches!(err, DoorError::Refused(_)), "{err}");
+    let kept: String = conn
+        .query_row(
+            "SELECT description FROM business_work_orders WHERE work_order_id = 'w1'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, "Module boundary: a.", "nothing was written");
+}
+
+#[test]
+fn a_spool_that_cannot_be_written_is_reported_and_the_row_is_still_rewritten() {
+    let h = seeded_home(&[]);
+    let dir = h.root.join("proj");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("b.py"), b"x").unwrap();
+    rusqlite::Connection::open(h.db())
+        .unwrap()
+        .execute(
+            "UPDATE business_projects SET project_path = ? WHERE project_id = 'p1'",
+            [dir.to_string_lossy().as_ref()],
+        )
+        .unwrap();
+    std::fs::write(h.spool(), b"not a directory").unwrap();
+    let env = common::port_env(&h);
+    let doc = amend::amend_module_boundary(&env, "w1", "b.py", WHY).unwrap();
+    assert_eq!(doc["ok"], json!(true), "{doc}");
+    assert_eq!(doc["event_emitted"], json!(false));
+    assert!(doc["event_error"]
+        .as_str()
+        .unwrap()
+        .starts_with("OSError: "));
+    let conn = rusqlite::Connection::open(h.db()).unwrap();
+    let text: String = conn
+        .query_row(
+            "SELECT description FROM business_work_orders WHERE work_order_id = 'w1'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(text, "Module boundary: b.py.");
 }

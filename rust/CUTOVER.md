@@ -301,7 +301,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `version`, `doctor`, `validate` (3) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
 | `migrate status`, `migrate activate` (2) | see `migrate init` above and "Stay on Python, and why" |
 | `project` (7 of 15), `client` (3 of 10), `milestone` (1 of 5), `design-brief` (1 of 6), `prd` (2 of 2) | the number is the leaf commands with no Rust side; the other leaf commands of these groups are routed: see "Appendix: authority doors" for the 30 that are and why these 14 stay on Python |
-| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
+| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact") and `amend-boundary` ("Routed: amend-boundary"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
 | `pulse --refresh`, `grader probe`, `prove` (1), `ci watch` (1), `analyze intake` (1) | `pulse` (cached read) and `grader profiles` are routed; see "Plan: the remaining groups" below for why each of these is not |
 | `eval` (9; `baseline` is routed) | `eval` is classified in the plan below |
 | `self-install` (1) | not portable as it is, because it builds a Python application; the survey and the Python-free replacement are in "Appendix: installing and updating without Python", and its activation step is ported (`ds-install::app`) |
@@ -451,6 +451,25 @@ section above (`tests/install_checks/test_ds_rust_wo_routing.py`, 105 cases in a
 
 Hand mutants of the two doors and of the three routes: 29 run, 28 killed, 1 equivalent (the kind check in `artifact`:
 an unknown kind is never stored, so the lookup declines anyway).
+
+## Routed: amend-boundary
+
+`ds work-order amend-boundary ID --module-boundary PATHS --reason R` (both options required), same
+argument contract and decline rules as above (`ds-doors/src/amend.rs`, parity `operator_parity.rs`, 20 scenario
+steps; install check cases in `test_ds_rust_wo_routing.py`).
+
+Python records `work_order.boundary_amended` and then writes the rebuilt description (`description`, `updated_at`)
+straight onto the row with a bare connect: no migration, no projection tick, so the event waits in the spool and
+only the schema check applies (`open_unmigrated`). A spool write that fails is the document's `event_emitted: false`
+with `event_error` (untruncated, unlike `delete`); the row is still rewritten. Every new path must exist under the
+work order's own project path (any repository under a container), checked by `ds-doors` `roots::resolve`.
+
+Left to Python, before anything is written: a work order bound to a checkout (resolving it revalidates the checkout
+against git history), and a project with no registered path (Python then judges the paths against its own
+`--source-root`, which only it knows and which appears in the document).
+
+Hand mutants: 27 run, 26 killed, 1 equivalent (empty parts of the comma list kept: an empty part is never missing
+and never a boundary path, so it cannot reach the result).
 
 ## What blocks deleting a Python module
 
