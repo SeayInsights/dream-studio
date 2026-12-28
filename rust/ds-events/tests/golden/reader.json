@@ -1,0 +1,352 @@
+{
+  "reference": "python",
+  "inputs_digest": "0e49058376730589",
+  "output": [
+    [
+      {
+        "event_id": "e12",
+        "event_type": "55",
+        "timestamp": "2026-01-01T00:00:12Z",
+        "trace": {},
+        "severity": "info",
+        "payload": {}
+      },
+      {
+        "event_id": "e10",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:10Z",
+        "trace": {
+          "project_id": "from-trace"
+        },
+        "severity": "info",
+        "payload": {}
+      },
+      {
+        "event_id": "e9",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:09Z",
+        "trace": {},
+        "severity": "info",
+        "payload": "{\"session_id\": \"from-text\"}"
+      },
+      {
+        "event_id": "e8",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:08Z",
+        "trace": {},
+        "severity": "info",
+        "payload": {
+          "session_id": "ps",
+          "agent_id": "pa"
+        }
+      },
+      {
+        "event_id": "e7",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:07Z",
+        "trace": {
+          "session_id": 42,
+          "project_id": 0,
+          "agent_id": false
+        },
+        "severity": "info",
+        "payload": {}
+      },
+      {
+        "event_id": "e5",
+        "event_type": "zz.not.registered",
+        "timestamp": "2026-01-01T00:00:05Z",
+        "trace": {
+          "session_id": "s3"
+        },
+        "severity": "info",
+        "payload": {}
+      },
+      {
+        "event_id": "e3",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:03Z",
+        "trace": {
+          "session_id": "s2",
+          "project_id": "p2"
+        },
+        "severity": "warn",
+        "payload": {
+          "a": {
+            "b": {
+              "c": "d"
+            }
+          }
+        }
+      },
+      {
+        "event_id": "e2",
+        "event_type": "agent.execution.completed",
+        "timestamp": "2026-01-01T00:00:02Z",
+        "trace": {
+          "session_id": "s1",
+          "skill_id": "ds-scan",
+          "agent_id": "a1",
+          "hook_id": "h1",
+          "tool_id": "Read",
+          "stream_id": "wf1"
+        },
+        "severity": "info",
+        "payload": {
+          "model": "claude-x"
+        }
+      },
+      {
+        "event_id": "e1",
+        "event_type": "client.archived",
+        "timestamp": "2026-01-01T00:00:01Z",
+        "trace": {
+          "project_id": "p1",
+          "milestone_id": "m1",
+          "work_order_id": "w1",
+          "task_id": "t1"
+        },
+        "severity": "info",
+        "payload": {
+          "note": "café 😀",
+          "n": [
+            1,
+            2.5,
+            null,
+            true
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "event_id": "e1",
+        "event_type": "client.archived",
+        "timestamp": "2026-01-01T00:00:01Z",
+        "trace": {
+          "project_id": "p1",
+          "milestone_id": "m1",
+          "work_order_id": "w1",
+          "task_id": "t1"
+        },
+        "severity": "info",
+        "payload": {
+          "note": "café 😀",
+          "n": [
+            1,
+            2.5,
+            null,
+            true
+          ]
+        }
+      }
+    ],
+    [
+      {
+        "event_id": "e8",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:08Z",
+        "trace": {},
+        "severity": "info",
+        "payload": {
+          "session_id": "ps",
+          "agent_id": "pa"
+        }
+      },
+      {
+        "event_id": "e7",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:07Z",
+        "trace": {
+          "session_id": 42,
+          "project_id": 0,
+          "agent_id": false
+        },
+        "severity": "info",
+        "payload": {}
+      },
+      {
+        "event_id": "e5",
+        "event_type": "zz.not.registered",
+        "timestamp": "2026-01-01T00:00:05Z",
+        "trace": {
+          "session_id": "s3"
+        },
+        "severity": "info",
+        "payload": {}
+      },
+      {
+        "event_id": "e3",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:03Z",
+        "trace": {
+          "session_id": "s2",
+          "project_id": "p2"
+        },
+        "severity": "warn",
+        "payload": {
+          "a": {
+            "b": {
+              "c": "d"
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "event_id": "e2",
+        "event_type": "agent.execution.completed",
+        "timestamp": "2026-01-01T00:00:02Z",
+        "trace": {
+          "session_id": "s1",
+          "skill_id": "ds-scan",
+          "agent_id": "a1",
+          "hook_id": "h1",
+          "tool_id": "Read",
+          "stream_id": "wf1"
+        },
+        "severity": "info",
+        "payload": {
+          "model": "claude-x"
+        }
+      }
+    ],
+    [
+      {
+        "event_id": "e12",
+        "event_type": "55",
+        "timestamp": "2026-01-01T00:00:12Z",
+        "trace": {},
+        "severity": "info",
+        "payload": {}
+      },
+      {
+        "event_id": "e10",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:10Z",
+        "trace": {
+          "project_id": "from-trace"
+        },
+        "severity": "info",
+        "payload": {}
+      }
+    ],
+    [
+      {
+        "event_id": "e12",
+        "event_type": "55",
+        "timestamp": "2026-01-01T00:00:12Z",
+        "trace": {},
+        "severity": "info",
+        "payload": {}
+      },
+      {
+        "event_id": "e10",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:10Z",
+        "trace": {
+          "project_id": "from-trace"
+        },
+        "severity": "info",
+        "payload": {}
+      },
+      {
+        "event_id": "e9",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:09Z",
+        "trace": {},
+        "severity": "info",
+        "payload": "{\"session_id\": \"from-text\"}"
+      },
+      {
+        "event_id": "e8",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:08Z",
+        "trace": {},
+        "severity": "info",
+        "payload": {
+          "session_id": "ps",
+          "agent_id": "pa"
+        }
+      },
+      {
+        "event_id": "e7",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:07Z",
+        "trace": {
+          "session_id": 42,
+          "project_id": 0,
+          "agent_id": false
+        },
+        "severity": "info",
+        "payload": {}
+      },
+      {
+        "event_id": "e5",
+        "event_type": "zz.not.registered",
+        "timestamp": "2026-01-01T00:00:05Z",
+        "trace": {
+          "session_id": "s3"
+        },
+        "severity": "info",
+        "payload": {}
+      },
+      {
+        "event_id": "e3",
+        "event_type": "audit.improvement_found",
+        "timestamp": "2026-01-01T00:00:03Z",
+        "trace": {
+          "session_id": "s2",
+          "project_id": "p2"
+        },
+        "severity": "warn",
+        "payload": {
+          "a": {
+            "b": {
+              "c": "d"
+            }
+          }
+        }
+      },
+      {
+        "event_id": "e2",
+        "event_type": "agent.execution.completed",
+        "timestamp": "2026-01-01T00:00:02Z",
+        "trace": {
+          "session_id": "s1",
+          "skill_id": "ds-scan",
+          "agent_id": "a1",
+          "hook_id": "h1",
+          "tool_id": "Read",
+          "stream_id": "wf1"
+        },
+        "severity": "info",
+        "payload": {
+          "model": "claude-x"
+        }
+      },
+      {
+        "event_id": "e1",
+        "event_type": "client.archived",
+        "timestamp": "2026-01-01T00:00:01Z",
+        "trace": {
+          "project_id": "p1",
+          "milestone_id": "m1",
+          "work_order_id": "w1",
+          "task_id": "t1"
+        },
+        "severity": "info",
+        "payload": {
+          "note": "café 😀",
+          "n": [
+            1,
+            2.5,
+            null,
+            true
+          ]
+        }
+      }
+    ]
+  ]
+}
