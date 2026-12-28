@@ -8,4 +8,5 @@
 pub mod ast;
 pub mod contain;
 pub mod context;
+pub mod egress;
 pub mod repo_map;
