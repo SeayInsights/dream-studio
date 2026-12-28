@@ -24,6 +24,7 @@
 //! `compat.rs`). It exits 78 and prints nothing when the invocation is not one it answers.
 
 mod compat;
+mod compat_doors;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -1280,7 +1281,7 @@ fn egress(
 fn ds_surface(args: &[String]) -> ExitCode {
     use std::io::Write;
     if args == ["--routes"] {
-        let routes: Vec<_> = compat::ROUTES.iter().map(|r| json!(r)).collect();
+        let routes: Vec<_> = compat::routes().iter().map(|r| json!(r)).collect();
         println!("{}", json!(routes));
         return ExitCode::SUCCESS;
     }
@@ -1295,6 +1296,9 @@ fn ds_surface(args: &[String]) -> ExitCode {
             let wrote = stdout
                 .write_all(out.stdout.as_bytes())
                 .and_then(|()| stdout.flush());
+            if !out.stderr.is_empty() {
+                let _ = std::io::stderr().write_all(out.stderr.as_bytes());
+            }
             ExitCode::from(if wrote.is_err() { 1 } else { out.code })
         }
     }

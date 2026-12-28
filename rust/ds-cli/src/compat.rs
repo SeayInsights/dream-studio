@@ -34,10 +34,20 @@ pub const NOT_ROUTED: u8 = 78;
 /// `interfaces/cli/ds_route.py`); a test fails when the two differ.
 pub const ROUTES: &[&[&str]] = &[&["spool", "ingest"]];
 
-/// What a routed command produced: its stdout text and its exit code.
+/// Every route: [`ROUTES`] and the authority doors of `compat_doors.rs`.
+pub fn routes() -> Vec<Vec<&'static str>> {
+    ROUTES
+        .iter()
+        .map(|r| r.to_vec())
+        .chain(crate::compat_doors::routes())
+        .collect()
+}
+
+/// What a routed command produced: its stdout and stderr text and its exit code.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub stdout: String,
+    pub stderr: String,
     pub code: u8,
 }
 
@@ -49,6 +59,11 @@ pub struct Env<'a> {
 
 /// Python's `print` ends a line with `\r\n` on Windows (text mode), `\n` elsewhere.
 const NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
+/// Text as Python's text-mode standard streams write it: every `\n` is the platform's newline.
+pub(crate) fn text_mode(text: &str) -> String {
+    text.replace('\n', NEWLINE)
+}
 
 /// An environment variable as Python's `if os.environ.get(name):` sees it: empty is unset.
 fn set(env: &Env, name: &str) -> Option<String> {
@@ -120,7 +135,7 @@ fn locations(home: Option<&str>, env: &Env) -> Option<(PathBuf, PathBuf)> {
 
 /// True when the file is a database the migrations ran on (it has `_schema_version`), which
 /// is the one case Python's creation guard cannot refuse.
-fn has_authority_schema(db: &Path) -> bool {
+pub(crate) fn has_authority_schema(db: &Path) -> bool {
     let Ok(meta) = std::fs::metadata(db) else {
         return false;
     };
@@ -143,6 +158,7 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
     match ds_spool::ingest_pending(root, db) {
         Ok(r) if r.processed == 0 && r.failed == 0 => Outcome {
             stdout: format!("no events to ingest{NEWLINE}"),
+            stderr: String::new(),
             code: 0,
         },
         Ok(r) => Outcome {
@@ -150,11 +166,13 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
                 "ingested: processed={} failed={} skipped={}{NEWLINE}",
                 r.processed, r.failed, r.skipped
             ),
+            stderr: String::new(),
             code: 0,
         },
         // Python raises here (a traceback, exit 1, nothing on stdout).
         Err(_) => Outcome {
             stdout: String::new(),
+            stderr: String::new(),
             code: 1,
         },
     }
@@ -163,6 +181,9 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
 /// Answer one `ds` invocation (the arguments after the program name), or `None` when it is
 /// not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+    if let Some(claimed) = crate::compat_doors::run(args, env) {
+        return claimed;
+    }
     let (home, words) = parse(args)?;
     if !ROUTES.iter().any(|route| route[..] == words[..]) {
         return None;

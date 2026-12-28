@@ -11,7 +11,11 @@ A command goes to Rust only when ALL of these hold:
 1. its words (the arguments with `--home` removed) are exactly one entry of `ROUTED`;
 2. nothing else is on the line: argparse accepts abbreviations, `--flag=value` and any
    order, and a routed command is one whose every accepted spelling Rust answers
-   identically, so the only flag the router lets through is `--home`;
+   identically, so the only flag the router lets through is `--home`. The exception is
+   the authority doors (`DOOR_COMMANDS`: `client create --name X`, `project register
+   --path D`, ...), which have flags of their own: a line that STARTS with `--home DIR`
+   and then names one of them goes to Rust whole, and Rust, which reads the grammar
+   exactly (rust/ds-doors/src/cli.rs), declines every spelling it does not carry;
 3. `DS_FORCE_PYTHON` is not set to a true value;
 4. a `ds-rs` binary exists: `DS_RS_BIN`, else one in `<home>/bin`, next to the launcher
    or console script, or next to the interpreter (a venv's `Scripts`/`bin`);
@@ -37,8 +41,46 @@ import subprocess
 import sys
 from pathlib import Path
 
+#: The authority doors: `ds-rs ds` answers a line that starts with `--home DIR` and names one of
+#: these, with the flags the command takes (`rust/ds-doors/src/cli.rs` is the grammar and
+#: declines anything else). `ds-rs ds --routes` lists them; a test fails when the lists differ.
+DOOR_COMMANDS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("client", "create"),
+        ("client", "list"),
+        ("client", "show"),
+        ("client", "archive"),
+        ("client", "delete"),
+        ("client", "attach"),
+        ("client", "detach"),
+        ("profile", "create"),
+        ("profile", "list"),
+        ("profile", "switch"),
+        ("profile", "show"),
+        ("project", "register"),
+        ("project", "onboard"),
+        ("project", "list"),
+        ("project", "status"),
+        ("project", "set-active"),
+        ("project", "deactivate"),
+        ("project", "delete"),
+        ("milestone", "create"),
+        ("milestone", "list"),
+        ("milestone", "close"),
+        ("milestone", "delete"),
+        ("design-brief", "show"),
+        ("design-brief", "create"),
+        ("design-brief", "lock"),
+        ("design-brief", "update"),
+        ("design-brief", "set-system"),
+        ("task", "set-active"),
+        ("task", "active"),
+        ("task", "clear-active"),
+    }
+)
+
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
-ROUTED: frozenset[tuple[str, ...]] = frozenset({("spool", "ingest")})
+ROUTED: frozenset[tuple[str, ...]] = frozenset({("spool", "ingest"), *DOOR_COMMANDS})
 
 #: What `ds-rs ds` exits with, printing nothing, when it does not answer an invocation.
 NOT_ROUTED = 78
@@ -78,6 +120,20 @@ def _words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
     return home, tuple(words)
 
 
+def _door_line(argv: list[str]) -> tuple[str, tuple[str, ...]] | None:
+    """(`--home` value, (group, command)) for a line that starts with `--home DIR` and names a
+    door command, whatever flags follow; None for any other line. The flags are Rust's to read."""
+    if argv[:1] == ["--home"] and len(argv) >= 2:
+        home, rest = argv[1], argv[2:]
+    elif argv and argv[0].startswith("--home="):
+        home, rest = argv[0].split("=", 1)[1], argv[1:]
+    else:
+        return None
+    if len(rest) >= 2 and (rest[0], rest[1]) in DOOR_COMMANDS:
+        return home, (rest[0], rest[1])
+    return None
+
+
 def find_binary(home: str | None) -> tuple[Path | None, str]:
     """The `ds-rs` binary and a sentence saying where it came from, or why there is none."""
     named = os.environ.get(BIN_ENV)
@@ -108,6 +164,9 @@ def find_binary(home: str | None) -> tuple[Path | None, str]:
 def resolve(argv: list[str]) -> dict[str, object]:
     """What `ds <argv>` would run, and why. Starts nothing."""
     parsed = _words(argv)
+    if parsed is None or parsed[1] not in ROUTED:
+        # `--home DIR client show X`: X is an argument, not a word of the command.
+        parsed = _door_line(argv) or parsed
     command = " ".join(parsed[1]) if parsed else None
     report: dict[str, object] = {"command": command, "implementation": "python", "binary": None}
     if parsed is None:
