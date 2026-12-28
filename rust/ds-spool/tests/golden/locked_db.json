@@ -1,0 +1,98 @@
+{
+  "reference": "python",
+  "inputs_digest": "c4bfe87738027e3f",
+  "output": {
+    "result": {
+      "processed": 0,
+      "failed": 0,
+      "skipped": 2,
+      "lock_error": true
+    },
+    "tree": {
+      ".sessions/": "",
+      "archives/": "",
+      "failed/": "",
+      "processed/": "",
+      "processing/": "",
+      "spool/": "",
+      "spool/01-business.json": "{\"event_id\":\"e-business\",\"event_type\":\"client.archived\",\"timestamp\":\"2026-02-01T10:00:01Z\",\"schema_version\":1,\"trace\":{\"session_id\":\"s1\",\"project_id\":\"p1\"},\"payload\":{\"k\":\"v\"}}",
+      "spool/02-ai.json": "{\"event_id\":\"e-ai\",\"event_type\":\"agent.execution.completed\",\"timestamp\":\"2026-02-01T10:00:02Z\",\"schema_version\":1,\"trace\":{\"session_id\":\"s1\",\"project_id\":\"p1\"},\"payload\":{\"k\":\"v\"}}"
+    },
+    "tables": {
+      "raw_claude_code_events": [],
+      "business_canonical_events": [],
+      "ai_canonical_events": []
+    },
+    "schema": [
+      [
+        "idx_raw_cce_agent_id",
+        "CREATE INDEX idx_raw_cce_agent_id     ON raw_claude_code_events(agent_id)"
+      ],
+      [
+        "idx_raw_cce_correlation_id",
+        "CREATE INDEX idx_raw_cce_correlation_id ON raw_claude_code_events(correlation_id)"
+      ],
+      [
+        "idx_raw_cce_event_timestamp",
+        "CREATE INDEX idx_raw_cce_event_timestamp ON raw_claude_code_events(event_timestamp)"
+      ],
+      [
+        "idx_raw_cce_event_type",
+        "CREATE INDEX idx_raw_cce_event_type    ON raw_claude_code_events(event_type)"
+      ],
+      [
+        "idx_raw_cce_hook_id",
+        "CREATE INDEX idx_raw_cce_hook_id      ON raw_claude_code_events(hook_id)"
+      ],
+      [
+        "idx_raw_cce_project_id",
+        "CREATE INDEX idx_raw_cce_project_id   ON raw_claude_code_events(project_id)"
+      ],
+      [
+        "idx_raw_cce_project_time",
+        "CREATE INDEX idx_raw_cce_project_time ON raw_claude_code_events(project_id, received_at)"
+      ],
+      [
+        "idx_raw_cce_received_at",
+        "CREATE INDEX idx_raw_cce_received_at   ON raw_claude_code_events(received_at)"
+      ],
+      [
+        "idx_raw_cce_session_id",
+        "CREATE INDEX idx_raw_cce_session_id   ON raw_claude_code_events(session_id)"
+      ],
+      [
+        "idx_raw_cce_session_type",
+        "CREATE INDEX idx_raw_cce_session_type ON raw_claude_code_events(session_id, event_type)"
+      ],
+      [
+        "idx_raw_cce_skill_id",
+        "CREATE INDEX idx_raw_cce_skill_id     ON raw_claude_code_events(skill_id)"
+      ],
+      [
+        "idx_raw_cce_tool_id",
+        "CREATE INDEX idx_raw_cce_tool_id      ON raw_claude_code_events(tool_id)"
+      ],
+      [
+        "idx_raw_cce_type_time",
+        "CREATE INDEX idx_raw_cce_type_time ON raw_claude_code_events(event_type, received_at)"
+      ],
+      [
+        "idx_raw_cce_workflow_id",
+        "CREATE INDEX idx_raw_cce_workflow_id  ON raw_claude_code_events(workflow_id)"
+      ],
+      [
+        "idx_raw_claude_code_events_adapter_id",
+        "CREATE INDEX idx_raw_claude_code_events_adapter_id ON raw_claude_code_events(adapter_id) WHERE adapter_id IS NOT NULL"
+      ],
+      [
+        "raw_claude_code_events",
+        "CREATE TABLE raw_claude_code_events (\n    event_id TEXT PRIMARY KEY,\n    received_at TEXT NOT NULL DEFAULT (datetime('now', 'utc')),\n    event_type TEXT NOT NULL,\n    event_timestamp TEXT NOT NULL,\n    schema_version INTEGER NOT NULL DEFAULT 1,\n    source_payload TEXT NOT NULL DEFAULT '{}',\n    session_id TEXT,\n    project_id TEXT,\n    workflow_id TEXT,\n    skill_id TEXT,\n    agent_id TEXT,\n    hook_id TEXT,\n    tool_id TEXT,\n    model_id TEXT,\n    adapter_id TEXT,\n    correlation_id TEXT\n)"
+      ],
+      [
+        "sqlite_autoindex_raw_claude_code_events_1",
+        null
+      ]
+    ],
+    "execution_events": []
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "reference": "python",
+  "inputs_digest": "1a55852f6f1dee0b",
+  "output": {
+    "results": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "rows": [
+      [
+        "client_id=text:c-1",
+        "name=text:Seeded Client",
+        "description=null",
+        "status=text:archived",
+        "created_at=text:t",
+        "updated_at=text:2030-01-01T00:00:13+00:00"
+      ],
+      [
+        "client_id=text:c-2",
+        "name=text:Second",
+        "description=null",
+        "status=text:active",
+        "created_at=text:t",
+        "updated_at=text:t"
+      ],
+      [
+        "client_id=text:c-bare",
+        "name=text:",
+        "description=text:",
+        "status=text:deleted",
+        "created_at=text:2026-02-01T10:00:03Z",
+        "updated_at=text:2030-01-01T00:00:06+00:00"
+      ],
+      [
+        "client_id=text:c-empty-ts",
+        "name=text:",
+        "description=text:",
+        "status=text:active",
+        "created_at=text:2030-01-01T00:00:12+00:00",
+        "updated_at=text:2030-01-01T00:00:12+00:00"
+      ],
+      [
+        "client_id=text:c-from-project",
+        "name=text:FromProject",
+        "description=text:",
+        "status=text:active",
+        "created_at=text:2026-02-01T10:00:04Z",
+        "updated_at=text:2030-01-01T00:00:03+00:00"
+      ],
+      [
+        "client_id=text:c-new",
+        "name=text:New",
+        "description=text:d",
+        "status=text:archived",
+        "created_at=text:2026-02-01T10:00:01Z",
+        "updated_at=text:2030-01-01T00:00:05+00:00"
+      ],
+      [
+        "client_id=text:c-no-ts",
+        "name=text:NoTs",
+        "description=text:",
+        "status=text:active",
+        "created_at=text:2030-01-01T00:00:11+00:00",
+        "updated_at=text:2030-01-01T00:00:11+00:00"
+      ],
+      [
+        "client_id=text:c-payload-wins",
+        "name=text:Wins",
+        "description=text:d",
+        "status=text:active",
+        "created_at=text:2026-02-01T10:00:05Z",
+        "updated_at=text:2030-01-01T00:00:04+00:00"
+      ],
+      [
+        "client_id=text:c-uni",
+        "name=text:café 日本",
+        "description=text:",
+        "status=text:deleted",
+        "created_at=text:2026-02-01T10:00:15Z",
+        "updated_at=text:2030-01-01T00:00:15+00:00"
+      ]
+    ]
+  }
+}
