@@ -1,0 +1,521 @@
+{
+  "reference": "python",
+  "inputs_digest": "399453080e8fd6f7",
+  "output": [
+    {
+      "args": [
+        "work-order",
+        "list"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000002\",\n      \"title\": \"Blocker registered later\",\n      \"type\": \"defect\",\n      \"status\": \"created\",\n      \"priority\": \"blocker\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000003\",\n      \"title\": \"In progress defect\",\n      \"type\": \"defect\",\n      \"status\": \"in_progress\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000009\",\n      \"title\": null,\n      \"type\": \"docs\",\n      \"status\": \"in_review\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000006\",\n      \"title\": \"Already closed\",\n      \"type\": \"feature\",\n      \"status\": \"closed\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000007\",\n      \"title\": \"Ties with the plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000008\",\n      \"title\": \"Caf\\u00e9 \\ud83d\\ude00 \\\"quoted\\\" \\\\ slash\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000010\",\n      \"title\": \"Has an unreadable amendment event\",\n      \"type\": \"feature\",\n      \"status\": \"blocked\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000011\",\n      \"title\": \"Other project\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Only milestone of Beta\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000005\",\n      \"title\": \"Backlog item with no milestone\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"backlog\",\n      \"milestone\": \"\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--project",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000002\",\n      \"title\": \"Blocker registered later\",\n      \"type\": \"defect\",\n      \"status\": \"created\",\n      \"priority\": \"blocker\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000003\",\n      \"title\": \"In progress defect\",\n      \"type\": \"defect\",\n      \"status\": \"in_progress\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000009\",\n      \"title\": null,\n      \"type\": \"docs\",\n      \"status\": \"in_review\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000006\",\n      \"title\": \"Already closed\",\n      \"type\": \"feature\",\n      \"status\": \"closed\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000007\",\n      \"title\": \"Ties with the plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000008\",\n      \"title\": \"Caf\\u00e9 \\ud83d\\ude00 \\\"quoted\\\" \\\\ slash\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000010\",\n      \"title\": \"Has an unreadable amendment event\",\n      \"type\": \"feature\",\n      \"status\": \"blocked\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000005\",\n      \"title\": \"Backlog item with no milestone\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"backlog\",\n      \"milestone\": \"\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--status",
+        "created"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000002\",\n      \"title\": \"Blocker registered later\",\n      \"type\": \"defect\",\n      \"status\": \"created\",\n      \"priority\": \"blocker\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000007\",\n      \"title\": \"Ties with the plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000008\",\n      \"title\": \"Caf\\u00e9 \\ud83d\\ude00 \\\"quoted\\\" \\\\ slash\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000011\",\n      \"title\": \"Other project\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Only milestone of Beta\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000005\",\n      \"title\": \"Backlog item with no milestone\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"backlog\",\n      \"milestone\": \"\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--project",
+        "11111111-1111-4111-8111-111111111111",
+        "--status",
+        "created"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000002\",\n      \"title\": \"Blocker registered later\",\n      \"type\": \"defect\",\n      \"status\": \"created\",\n      \"priority\": \"blocker\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000007\",\n      \"title\": \"Ties with the plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000008\",\n      \"title\": \"Caf\\u00e9 \\ud83d\\ude00 \\\"quoted\\\" \\\\ slash\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000005\",\n      \"title\": \"Backlog item with no milestone\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"backlog\",\n      \"milestone\": \"\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--status",
+        "created",
+        "--project",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000002\",\n      \"title\": \"Blocker registered later\",\n      \"type\": \"defect\",\n      \"status\": \"created\",\n      \"priority\": \"blocker\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000007\",\n      \"title\": \"Ties with the plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000008\",\n      \"title\": \"Caf\\u00e9 \\ud83d\\ude00 \\\"quoted\\\" \\\\ slash\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000005\",\n      \"title\": \"Backlog item with no milestone\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"backlog\",\n      \"milestone\": \"\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--status=closed"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000006\",\n      \"title\": \"Already closed\",\n      \"type\": \"feature\",\n      \"status\": \"closed\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--project=11111111-1111-4111-8111-111111111111"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000002\",\n      \"title\": \"Blocker registered later\",\n      \"type\": \"defect\",\n      \"status\": \"created\",\n      \"priority\": \"blocker\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000003\",\n      \"title\": \"In progress defect\",\n      \"type\": \"defect\",\n      \"status\": \"in_progress\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000009\",\n      \"title\": null,\n      \"type\": \"docs\",\n      \"status\": \"in_review\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000006\",\n      \"title\": \"Already closed\",\n      \"type\": \"feature\",\n      \"status\": \"closed\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000007\",\n      \"title\": \"Ties with the plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000008\",\n      \"title\": \"Caf\\u00e9 \\ud83d\\ude00 \\\"quoted\\\" \\\\ slash\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000010\",\n      \"title\": \"Has an unreadable amendment event\",\n      \"type\": \"feature\",\n      \"status\": \"blocked\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000005\",\n      \"title\": \"Backlog item with no milestone\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"backlog\",\n      \"milestone\": \"\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--project",
+        "00000000-dead-4000-8000-000000000000"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--status",
+        ""
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000002\",\n      \"title\": \"Blocker registered later\",\n      \"type\": \"defect\",\n      \"status\": \"created\",\n      \"priority\": \"blocker\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000003\",\n      \"title\": \"In progress defect\",\n      \"type\": \"defect\",\n      \"status\": \"in_progress\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000009\",\n      \"title\": null,\n      \"type\": \"docs\",\n      \"status\": \"in_review\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000006\",\n      \"title\": \"Already closed\",\n      \"type\": \"feature\",\n      \"status\": \"closed\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000007\",\n      \"title\": \"Ties with the plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000008\",\n      \"title\": \"Caf\\u00e9 \\ud83d\\ude00 \\\"quoted\\\" \\\\ slash\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000010\",\n      \"title\": \"Has an unreadable amendment event\",\n      \"type\": \"feature\",\n      \"status\": \"blocked\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000011\",\n      \"title\": \"Other project\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Only milestone of Beta\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000005\",\n      \"title\": \"Backlog item with no milestone\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"backlog\",\n      \"milestone\": \"\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--project="
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000002\",\n      \"title\": \"Blocker registered later\",\n      \"type\": \"defect\",\n      \"status\": \"created\",\n      \"priority\": \"blocker\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000003\",\n      \"title\": \"In progress defect\",\n      \"type\": \"defect\",\n      \"status\": \"in_progress\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000009\",\n      \"title\": null,\n      \"type\": \"docs\",\n      \"status\": \"in_review\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000006\",\n      \"title\": \"Already closed\",\n      \"type\": \"feature\",\n      \"status\": \"closed\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000007\",\n      \"title\": \"Ties with the plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000008\",\n      \"title\": \"Caf\\u00e9 \\ud83d\\ude00 \\\"quoted\\\" \\\\ slash\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000010\",\n      \"title\": \"Has an unreadable amendment event\",\n      \"type\": \"feature\",\n      \"status\": \"blocked\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000011\",\n      \"title\": \"Other project\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Only milestone of Beta\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000005\",\n      \"title\": \"Backlog item with no milestone\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"backlog\",\n      \"milestone\": \"\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--project",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000011\",\n      \"title\": \"Other project\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Only milestone of Beta\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000001"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000001\",\n      \"title\": \"Write the failing test\",\n      \"status\": \"complete\",\n      \"indicator\": \"[x]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000002\",\n      \"title\": \"Make it pass\",\n      \"status\": \"in_progress\",\n      \"indicator\": \"[~]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000003\",\n      \"title\": \"Tie with the second task\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000004\",\n      \"title\": \"Another tie, unicode \\u2026 \\ud83d\\ude80\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000005\",\n      \"title\": \"A task in an odd state\",\n      \"status\": \"abandoned\",\n      \"indicator\": \"[ ]\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000001",
+        "-v"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000001\",\n      \"title\": \"Write the failing test\",\n      \"status\": \"complete\",\n      \"indicator\": \"[x]\",\n      \"description\": \"Description of the first task.\",\n      \"acceptance_criteria\": \"TEST-CHECK tests/unit/test_a.py::test_a\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000002\",\n      \"title\": \"Make it pass\",\n      \"status\": \"in_progress\",\n      \"indicator\": \"[~]\",\n      \"description\": null\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000003\",\n      \"title\": \"Tie with the second task\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000004\",\n      \"title\": \"Another tie, unicode \\u2026 \\ud83d\\ude80\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"Long: task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text \",\n      \"acceptance_criteria\": \"SQL-CHECK SELECT 1\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000005\",\n      \"title\": \"A task in an odd state\",\n      \"status\": \"abandoned\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"status the indicator does not know\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000002"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000002\",\n  \"tasks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000002",
+        "-v"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000002\",\n  \"tasks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000003"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000003\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000008\",\n      \"title\": \"Only task of the defect\",\n      \"status\": \"complete\",\n      \"indicator\": \"[x]\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000003",
+        "-v"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000003\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000008\",\n      \"title\": \"Only task of the defect\",\n      \"status\": \"complete\",\n      \"indicator\": \"[x]\",\n      \"description\": \"d\",\n      \"acceptance_criteria\": \"TEST-CHECK y\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000008"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000008\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000006\",\n      \"title\": \"Filed on a declared reason\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000007\",\n      \"title\": \"Filed with the prefix twice\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000008",
+        "-v"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000008\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000006\",\n      \"title\": \"Filed on a declared reason\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"Body of the task.\\nFiled with no executable criterion, on a declared reason:  nothing to execute here \\u00e9\\n\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000007\",\n      \"title\": \"Filed with the prefix twice\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"Filed with no executable criterion, on a declared reason: first. Filed with no executable criterion, on a declared reason: second\",\n      \"acceptance_criteria\": \"TEST-CHECK x\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000011"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000011\",\n  \"tasks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000011",
+        "-v"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000011\",\n  \"tasks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "--verbose",
+        "00000001-0000-4000-8000-000000000001"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000001\",\n      \"title\": \"Write the failing test\",\n      \"status\": \"complete\",\n      \"indicator\": \"[x]\",\n      \"description\": \"Description of the first task.\",\n      \"acceptance_criteria\": \"TEST-CHECK tests/unit/test_a.py::test_a\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000002\",\n      \"title\": \"Make it pass\",\n      \"status\": \"in_progress\",\n      \"indicator\": \"[~]\",\n      \"description\": null\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000003\",\n      \"title\": \"Tie with the second task\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000004\",\n      \"title\": \"Another tie, unicode \\u2026 \\ud83d\\ude80\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"Long: task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text \",\n      \"acceptance_criteria\": \"SQL-CHECK SELECT 1\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000005\",\n      \"title\": \"A task in an odd state\",\n      \"status\": \"abandoned\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"status the indicator does not know\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000000-dead-4000-8000-000000000000"
+      ],
+      "stdout": "{\n  \"ok\": false,\n  \"error\": \"Work order not found: 00000000-dead-4000-8000-000000000000\"\n}\n",
+      "code": 1
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000000-dead-4000-8000-000000000000",
+        "--verbose"
+      ],
+      "stdout": "{\n  \"ok\": false,\n  \"error\": \"Work order not found: 00000000-dead-4000-8000-000000000000\"\n}\n",
+      "code": 1
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        ""
+      ],
+      "stdout": "{\n  \"ok\": false,\n  \"error\": \"Work order not found: \"\n}\n",
+      "code": 1
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000001"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n  \"title\": \"Plain feature\",\n  \"description\": \"A short description.\",\n  \"description_length\": 20,\n  \"type\": \"feature\",\n  \"priority\": \"normal\",\n  \"status\": \"created\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"milestone\": {\n    \"id\": \"aaaaaaaa-0000-4000-8000-000000000001\",\n    \"title\": \"Foundations\"\n  },\n  \"originating_symptom\": null,\n  \"sequence_order\": 10,\n  \"module_boundary\": [],\n  \"boundary_amendments\": [\n    {\n      \"at\": \"2026-03-01T00:00:00Z\",\n      \"error\": \"payload could not be parsed\"\n    },\n    {\n      \"at\": \"2026-03-02T00:00:00Z\",\n      \"previous\": null,\n      \"module_boundary\": \"core/c.py\",\n      \"reason\": 12345678901234567890\n    },\n    {\n      \"at\": \"2026-03-02T00:00:00Z\",\n      \"previous\": [\n        \"core/a.py\"\n      ],\n      \"module_boundary\": [\n        \"core/b.py\",\n        \"docs\"\n      ],\n      \"reason\": \"the work moved \\u00e9\"\n    }\n  ],\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000001\",\n      \"title\": \"Write the failing test\",\n      \"status\": \"complete\",\n      \"description\": \"Description of the first task.\",\n      \"acceptance_criteria\": \"TEST-CHECK tests/unit/test_a.py::test_a\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000002\",\n      \"title\": \"Make it pass\",\n      \"status\": \"in_progress\",\n      \"description\": null,\n      \"acceptance_criteria\": null\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000003\",\n      \"title\": \"Tie with the second task\",\n      \"status\": \"pending\",\n      \"description\": \"\",\n      \"acceptance_criteria\": \"\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000004\",\n      \"title\": \"Another tie, unicode \\u2026 \\ud83d\\ude80\",\n      \"status\": \"pending\",\n      \"description\": \"Long: task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text \",\n      \"acceptance_criteria\": \"SQL-CHECK SELECT 1\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000005\",\n      \"title\": \"A task in an odd state\",\n      \"status\": \"abandoned\",\n      \"description\": \"status the indicator does not know\",\n      \"acceptance_criteria\": null\n    }\n  ],\n  \"depends_on\": [],\n  \"blocks\": [\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"status\": \"created\"\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000005\",\n      \"title\": \"Backlog item with no milestone\",\n      \"status\": \"created\"\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"status\": \"created\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000002"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000002\",\n  \"title\": \"Blocker registered later\",\n  \"description\": \"Module boundary: core/blocker.py, docs.\",\n  \"description_length\": 39,\n  \"type\": \"defect\",\n  \"priority\": \"blocker\",\n  \"status\": \"created\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"milestone\": {\n    \"id\": \"aaaaaaaa-0000-4000-8000-000000000001\",\n    \"title\": \"Foundations\"\n  },\n  \"originating_symptom\": \"The build fails on a fresh checkout.\",\n  \"sequence_order\": 20,\n  \"module_boundary\": [\n    \"core/blocker.py\",\n    \"docs\"\n  ],\n  \"boundary_amendments\": [\n    {\n      \"at\": \"2026-03-05T00:00:00Z\",\n      \"previous\": null,\n      \"module_boundary\": null,\n      \"reason\": null\n    },\n    {\n      \"at\": \"2026-03-05T00:00:01Z\",\n      \"error\": \"payload could not be parsed\"\n    },\n    {\n      \"at\": \"2026-03-05T00:00:02Z\",\n      \"previous\": null,\n      \"module_boundary\": null,\n      \"reason\": null\n    },\n    {\n      \"at\": \"2026-03-05T00:00:03Z\",\n      \"previous\": {\n        \"nested\": [\n          1,\n          2.0,\n          true,\n          null,\n          \"x\"\n        ]\n      },\n      \"module_boundary\": [],\n      \"reason\": \"\"\n    }\n  ],\n  \"tasks\": [],\n  \"depends_on\": [\n    {\n      \"work_order_id\": \"ffffffff-ffff-4fff-8fff-ffffffffffff\",\n      \"title\": null,\n      \"status\": \"missing\"\n    }\n  ],\n  \"blocks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000003"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000003\",\n  \"title\": \"In progress defect\",\n  \"description\": \"Working on it.\",\n  \"description_length\": 14,\n  \"type\": \"defect\",\n  \"priority\": \"defect\",\n  \"status\": \"in_progress\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"milestone\": {\n    \"id\": \"aaaaaaaa-0000-4000-8000-000000000002\",\n    \"title\": \"Core \\u2014 engine\"\n  },\n  \"originating_symptom\": null,\n  \"sequence_order\": 10,\n  \"module_boundary\": [],\n  \"boundary_amendments\": [],\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000008\",\n      \"title\": \"Only task of the defect\",\n      \"status\": \"complete\",\n      \"description\": \"d\",\n      \"acceptance_criteria\": \"TEST-CHECK y\"\n    }\n  ],\n  \"depends_on\": [],\n  \"blocks\": [\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"status\": \"created\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000004"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000004\",\n  \"title\": \"No sequence order\",\n  \"description\": \"\",\n  \"description_length\": 0,\n  \"type\": \"feature\",\n  \"priority\": \"normal\",\n  \"status\": \"created\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"milestone\": {\n    \"id\": \"aaaaaaaa-0000-4000-8000-000000000002\",\n    \"title\": \"Core \\u2014 engine\"\n  },\n  \"originating_symptom\": null,\n  \"sequence_order\": null,\n  \"module_boundary\": [],\n  \"boundary_amendments\": [],\n  \"tasks\": [],\n  \"depends_on\": [\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"status\": \"created\"\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000006\",\n      \"title\": \"Already closed\",\n      \"status\": \"closed\"\n    }\n  ],\n  \"blocks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000005"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000005\",\n  \"title\": \"Backlog item with no milestone\",\n  \"description\": \"\",\n  \"description_length\": 0,\n  \"type\": \"\",\n  \"priority\": \"backlog\",\n  \"status\": \"created\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"milestone\": {\n    \"id\": null,\n    \"title\": \"\"\n  },\n  \"originating_symptom\": null,\n  \"sequence_order\": null,\n  \"module_boundary\": [],\n  \"boundary_amendments\": [],\n  \"tasks\": [],\n  \"depends_on\": [\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"status\": \"created\"\n    }\n  ],\n  \"blocks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000006"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000006\",\n  \"title\": \"Already closed\",\n  \"description\": \"Done long ago.\",\n  \"description_length\": 14,\n  \"type\": \"feature\",\n  \"priority\": \"normal\",\n  \"status\": \"closed\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"milestone\": {\n    \"id\": \"aaaaaaaa-0000-4000-8000-000000000001\",\n    \"title\": \"Foundations\"\n  },\n  \"originating_symptom\": null,\n  \"sequence_order\": 5,\n  \"module_boundary\": [],\n  \"boundary_amendments\": [],\n  \"tasks\": [],\n  \"depends_on\": [],\n  \"blocks\": [\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"status\": \"created\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000007"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000007\",\n  \"title\": \"Ties with the plain feature\",\n  \"description\": \"Same created_at, priority and sequence order as the first.\",\n  \"description_length\": 58,\n  \"type\": \"feature\",\n  \"priority\": \"normal\",\n  \"status\": \"created\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"milestone\": {\n    \"id\": \"aaaaaaaa-0000-4000-8000-000000000001\",\n    \"title\": \"Foundations\"\n  },\n  \"originating_symptom\": null,\n  \"sequence_order\": 10,\n  \"module_boundary\": [],\n  \"boundary_amendments\": [],\n  \"tasks\": [],\n  \"depends_on\": [],\n  \"blocks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000008"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000008\",\n  \"title\": \"Caf\\u00e9 \\ud83d\\ude00 \\\"quoted\\\" \\\\ slash\",\n  \"description\": \"Module boundary: rust/ds-queries, tests/install_checks/test_x.py.\\n\\nlorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum \\nLast line: caf\\u00e9 \\ud83d\\ude00 \\u007f\",\n  \"description_length\": 18087,\n  \"type\": \"\",\n  \"priority\": \"normal\",\n  \"status\": \"created\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"milestone\": {\n    \"id\": \"aaaaaaaa-0000-4000-8000-000000000002\",\n    \"title\": \"Core \\u2014 engine\"\n  },\n  \"originating_symptom\": \"Symptom with \\u00e9 and a tab\\tinside.\",\n  \"sequence_order\": 30,\n  \"module_boundary\": [\n    \"rust/ds-queries\",\n    \"tests/install_checks/test_x.py\"\n  ],\n  \"boundary_amendments\": [],\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000006\",\n      \"title\": \"Filed on a declared reason\",\n      \"status\": \"pending\",\n      \"description\": \"Body of the task.\\nFiled with no executable criterion, on a declared reason:  nothing to execute here \\u00e9\\n\",\n      \"acceptance_criteria\": null,\n      \"why\": \"nothing to execute here \\u00e9\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000007\",\n      \"title\": \"Filed with the prefix twice\",\n      \"status\": \"pending\",\n      \"description\": \"Filed with no executable criterion, on a declared reason: first. Filed with no executable criterion, on a declared reason: second\",\n      \"acceptance_criteria\": \"TEST-CHECK x\",\n      \"why\": \"first. Filed with no executable criterion, on a declared reason: second\"\n    }\n  ],\n  \"depends_on\": [],\n  \"blocks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000009"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000009\",\n  \"title\": null,\n  \"description\": \"Title is NULL.\",\n  \"description_length\": 14,\n  \"type\": \"docs\",\n  \"priority\": \"defect\",\n  \"status\": \"in_review\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"milestone\": {\n    \"id\": \"aaaaaaaa-0000-4000-8000-000000000003\",\n    \"title\": \"Polish\"\n  },\n  \"originating_symptom\": null,\n  \"sequence_order\": 40,\n  \"module_boundary\": [],\n  \"boundary_amendments\": [],\n  \"tasks\": [],\n  \"depends_on\": [],\n  \"blocks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000011"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000011\",\n  \"title\": \"Other project\",\n  \"description\": \"Belongs to Beta.\",\n  \"description_length\": 16,\n  \"type\": \"feature\",\n  \"priority\": \"normal\",\n  \"status\": \"created\",\n  \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n  \"milestone\": {\n    \"id\": \"bbbbbbbb-0000-4000-8000-000000000001\",\n    \"title\": \"Only milestone of Beta\"\n  },\n  \"originating_symptom\": null,\n  \"sequence_order\": 10,\n  \"module_boundary\": [],\n  \"boundary_amendments\": [],\n  \"tasks\": [],\n  \"depends_on\": [],\n  \"blocks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000012"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000012\",\n  \"title\": \"Dependency ties and a missing end\",\n  \"description\": \"Boundary with no path: Module boundary: just some prose, core/real.py.\",\n  \"description_length\": 70,\n  \"type\": \"feature\",\n  \"priority\": \"normal\",\n  \"status\": \"created\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"milestone\": {\n    \"id\": \"aaaaaaaa-0000-4000-8000-000000000003\",\n    \"title\": \"Polish\"\n  },\n  \"originating_symptom\": null,\n  \"sequence_order\": 60,\n  \"module_boundary\": [\n    \"core/real.py\"\n  ],\n  \"boundary_amendments\": [],\n  \"tasks\": [],\n  \"depends_on\": [\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000003\",\n      \"title\": \"In progress defect\",\n      \"status\": \"in_progress\"\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"status\": \"created\"\n    }\n  ],\n  \"blocks\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000000-dead-4000-8000-000000000000"
+      ],
+      "stdout": "{\n  \"ok\": false,\n  \"error\": \"Work order not found: 00000000-dead-4000-8000-000000000000\"\n}\n",
+      "code": 1
+    },
+    {
+      "args": [
+        "task",
+        "list",
+        "00000001-0000-4000-8000-000000000001"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000001\",\n      \"title\": \"Write the failing test\",\n      \"status\": \"complete\",\n      \"indicator\": \"[x]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000002\",\n      \"title\": \"Make it pass\",\n      \"status\": \"in_progress\",\n      \"indicator\": \"[~]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000003\",\n      \"title\": \"Tie with the second task\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000004\",\n      \"title\": \"Another tie, unicode \\u2026 \\ud83d\\ude80\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000005\",\n      \"title\": \"A task in an odd state\",\n      \"status\": \"abandoned\",\n      \"indicator\": \"[ ]\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "task",
+        "list",
+        "00000001-0000-4000-8000-000000000008",
+        "--verbose"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000008\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000006\",\n      \"title\": \"Filed on a declared reason\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"Body of the task.\\nFiled with no executable criterion, on a declared reason:  nothing to execute here \\u00e9\\n\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000007\",\n      \"title\": \"Filed with the prefix twice\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"Filed with no executable criterion, on a declared reason: first. Filed with no executable criterion, on a declared reason: second\",\n      \"acceptance_criteria\": \"TEST-CHECK x\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "task",
+        "list",
+        "00000001-0000-4000-8000-000000000008",
+        "-v"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000008\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000006\",\n      \"title\": \"Filed on a declared reason\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"Body of the task.\\nFiled with no executable criterion, on a declared reason:  nothing to execute here \\u00e9\\n\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000007\",\n      \"title\": \"Filed with the prefix twice\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"Filed with no executable criterion, on a declared reason: first. Filed with no executable criterion, on a declared reason: second\",\n      \"acceptance_criteria\": \"TEST-CHECK x\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "task",
+        "list",
+        "00000000-dead-4000-8000-000000000000"
+      ],
+      "stdout": "{\n  \"ok\": false,\n  \"error\": \"Work order not found: 00000000-dead-4000-8000-000000000000\"\n}\n",
+      "code": 1
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000010"
+      ],
+      "stdout": "",
+      "code": 1
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--proj",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000002\",\n      \"title\": \"Blocker registered later\",\n      \"type\": \"defect\",\n      \"status\": \"created\",\n      \"priority\": \"blocker\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000003\",\n      \"title\": \"In progress defect\",\n      \"type\": \"defect\",\n      \"status\": \"in_progress\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000009\",\n      \"title\": null,\n      \"type\": \"docs\",\n      \"status\": \"in_review\",\n      \"priority\": \"defect\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000006\",\n      \"title\": \"Already closed\",\n      \"type\": \"feature\",\n      \"status\": \"closed\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000007\",\n      \"title\": \"Ties with the plain feature\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000008\",\n      \"title\": \"Caf\\u00e9 \\ud83d\\ude00 \\\"quoted\\\" \\\\ slash\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Core \\u2014 engine\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000010\",\n      \"title\": \"Has an unreadable amendment event\",\n      \"type\": \"feature\",\n      \"status\": \"blocked\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"type\": \"feature\",\n      \"status\": \"created\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Polish\"\n    },\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000005\",\n      \"title\": \"Backlog item with no milestone\",\n      \"type\": \"\",\n      \"status\": \"created\",\n      \"priority\": \"backlog\",\n      \"milestone\": \"\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--status",
+        "created",
+        "--status",
+        "closed"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"id\": \"00000001-0000-4000-8000-000000000006\",\n      \"title\": \"Already closed\",\n      \"type\": \"feature\",\n      \"status\": \"closed\",\n      \"priority\": \"normal\",\n      \"milestone\": \"Foundations\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--status"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--status",
+        "-x"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "00000001-0000-4000-8000-000000000001"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000001",
+        "00000001-0000-4000-8000-000000000002"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "--graph"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_orders\": [\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n      \"title\": \"Plain feature\",\n      \"status\": \"created\",\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"sequence_order\": 10,\n      \"depends_on\": [],\n      \"blocks\": [\n        {\n          \"work_order_id\": \"00000001-0000-4000-8000-000000000004\",\n          \"title\": \"No sequence order\",\n          \"status\": \"created\"\n        },\n        {\n          \"work_order_id\": \"00000001-0000-4000-8000-000000000005\",\n          \"title\": \"Backlog item with no milestone\",\n          \"status\": \"created\"\n        },\n        {\n          \"work_order_id\": \"00000001-0000-4000-8000-000000000012\",\n          \"title\": \"Dependency ties and a missing end\",\n          \"status\": \"created\"\n        }\n      ],\n      \"blocked\": false,\n      \"ready\": true\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000007\",\n      \"title\": \"Ties with the plain feature\",\n      \"status\": \"created\",\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"sequence_order\": 10,\n      \"depends_on\": [],\n      \"blocks\": [],\n      \"blocked\": false,\n      \"ready\": true\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000003\",\n      \"title\": \"In progress defect\",\n      \"status\": \"in_progress\",\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"sequence_order\": 10,\n      \"depends_on\": [],\n      \"blocks\": [\n        {\n          \"work_order_id\": \"00000001-0000-4000-8000-000000000012\",\n          \"title\": \"Dependency ties and a missing end\",\n          \"status\": \"created\"\n        }\n      ],\n      \"blocked\": false,\n      \"ready\": true\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000002\",\n      \"title\": \"Blocker registered later\",\n      \"status\": \"created\",\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"sequence_order\": 20,\n      \"depends_on\": [\n        {\n          \"work_order_id\": \"ffffffff-ffff-4fff-8fff-ffffffffffff\",\n          \"title\": null,\n          \"status\": \"missing\"\n        }\n      ],\n      \"blocks\": [],\n      \"blocked\": true,\n      \"ready\": true\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000008\",\n      \"title\": \"Caf\\u00e9 \\ud83d\\ude00 \\\"quoted\\\" \\\\ slash\",\n      \"status\": \"created\",\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"sequence_order\": 30,\n      \"depends_on\": [],\n      \"blocks\": [],\n      \"blocked\": false,\n      \"ready\": true\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000009\",\n      \"title\": null,\n      \"status\": \"in_review\",\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"sequence_order\": 40,\n      \"depends_on\": [],\n      \"blocks\": [],\n      \"blocked\": false,\n      \"ready\": false\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000010\",\n      \"title\": \"Has an unreadable amendment event\",\n      \"status\": \"blocked\",\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"sequence_order\": 50,\n      \"depends_on\": [],\n      \"blocks\": [],\n      \"blocked\": false,\n      \"ready\": false\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000012\",\n      \"title\": \"Dependency ties and a missing end\",\n      \"status\": \"created\",\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"sequence_order\": 60,\n      \"depends_on\": [\n        {\n          \"work_order_id\": \"00000001-0000-4000-8000-000000000003\",\n          \"title\": \"In progress defect\",\n          \"status\": \"in_progress\"\n        },\n        {\n          \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n          \"title\": \"Plain feature\",\n          \"status\": \"created\"\n        }\n      ],\n      \"blocks\": [],\n      \"blocked\": true,\n      \"ready\": false\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000004\",\n      \"title\": \"No sequence order\",\n      \"status\": \"created\",\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"sequence_order\": null,\n      \"depends_on\": [\n        {\n          \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n          \"title\": \"Plain feature\",\n          \"status\": \"created\"\n        },\n        {\n          \"work_order_id\": \"00000001-0000-4000-8000-000000000006\",\n          \"title\": \"Already closed\",\n          \"status\": \"closed\"\n        }\n      ],\n      \"blocks\": [],\n      \"blocked\": true,\n      \"ready\": false\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000005\",\n      \"title\": \"Backlog item with no milestone\",\n      \"status\": \"created\",\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"sequence_order\": null,\n      \"depends_on\": [\n        {\n          \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n          \"title\": \"Plain feature\",\n          \"status\": \"created\"\n        }\n      ],\n      \"blocks\": [],\n      \"blocked\": true,\n      \"ready\": false\n    },\n    {\n      \"work_order_id\": \"00000001-0000-4000-8000-000000000011\",\n      \"title\": \"Other project\",\n      \"status\": \"created\",\n      \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n      \"sequence_order\": 10,\n      \"depends_on\": [],\n      \"blocks\": [],\n      \"blocked\": false,\n      \"ready\": true\n    }\n  ],\n  \"ready_count\": 6,\n  \"edge_count\": 6\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "show",
+        "00000001-0000-4000-8000-000000000001",
+        "--project",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "stdout": "",
+      "code": 1
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "00000001-0000-4000-8000-000000000001",
+        "-vv"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000001\",\n      \"title\": \"Write the failing test\",\n      \"status\": \"complete\",\n      \"indicator\": \"[x]\",\n      \"description\": \"Description of the first task.\",\n      \"acceptance_criteria\": \"TEST-CHECK tests/unit/test_a.py::test_a\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000002\",\n      \"title\": \"Make it pass\",\n      \"status\": \"in_progress\",\n      \"indicator\": \"[~]\",\n      \"description\": null\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000003\",\n      \"title\": \"Tie with the second task\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000004\",\n      \"title\": \"Another tie, unicode \\u2026 \\ud83d\\ude80\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"Long: task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text task text \",\n      \"acceptance_criteria\": \"SQL-CHECK SELECT 1\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000005\",\n      \"title\": \"A task in an odd state\",\n      \"status\": \"abandoned\",\n      \"indicator\": \"[ ]\",\n      \"description\": \"status the indicator does not know\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "work-order",
+        "list",
+        "--home",
+        "x"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "work-order",
+        "tasks",
+        "--",
+        "00000001-0000-4000-8000-000000000001"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order_id\": \"00000001-0000-4000-8000-000000000001\",\n  \"tasks\": [\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000001\",\n      \"title\": \"Write the failing test\",\n      \"status\": \"complete\",\n      \"indicator\": \"[x]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000002\",\n      \"title\": \"Make it pass\",\n      \"status\": \"in_progress\",\n      \"indicator\": \"[~]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000003\",\n      \"title\": \"Tie with the second task\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000004\",\n      \"title\": \"Another tie, unicode \\u2026 \\ud83d\\ude80\",\n      \"status\": \"pending\",\n      \"indicator\": \"[ ]\"\n    },\n    {\n      \"task_id\": \"t0000001-0000-4000-8000-000000000005\",\n      \"title\": \"A task in an odd state\",\n      \"status\": \"abandoned\",\n      \"indicator\": \"[ ]\"\n    }\n  ]\n}\n",
+      "code": 0
+    }
+  ]
+}
