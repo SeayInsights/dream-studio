@@ -1112,7 +1112,7 @@ fn verdict_execution_note(verdict: &PyJson) -> String {
 
 /// `carried_task_ids`: task ids this work order recorded as carried elsewhere. Any failure
 /// to read the record exempts nothing, as the callers' `except Exception` does.
-fn carried_task_ids(conn: &Connection, work_order_id: &str) -> HashSet<String> {
+pub fn carried_task_ids(conn: &Connection, work_order_id: &str) -> HashSet<String> {
     let Ok(Some(raw)) = get_wo_artifact(conn, work_order_id, "report", "carry_over") else {
         return HashSet::new();
     };
@@ -1144,7 +1144,7 @@ fn carried_task_ids(conn: &Connection, work_order_id: &str) -> HashSet<String> {
 }
 
 /// `_is_operator_attested`.
-fn is_operator_attested(conn: &Connection, work_order_id: &str) -> Result<bool> {
+pub fn is_operator_attested(conn: &Connection, work_order_id: &str) -> Result<bool> {
     let Some(raw) = get_wo_artifact(conn, work_order_id, "review_verdict", "")? else {
         return Ok(false);
     };
