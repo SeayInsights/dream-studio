@@ -1,0 +1,209 @@
+{
+  "reference": "python",
+  "inputs_digest": "e9be69799837d2cb",
+  "output": {
+    "docs": [
+      {
+        "doc": {
+          "model_name": "dream_studio_runtime_restore",
+          "backup_path": "<ROOT>/b",
+          "target_home": "<ROOT>/h",
+          "execute": false,
+          "force": false,
+          "restore_check": {
+            "model_name": "dream_studio_runtime_restore_check",
+            "backup_path": "<ROOT>/b",
+            "target_home": "<ROOT>/h",
+            "backup_exists": true,
+            "sqlite_backup_exists": true,
+            "manifest_exists": true,
+            "restore_ready": true,
+            "restore_executed": false,
+            "destructive": false,
+            "requires_operator_approval": true
+          },
+          "restore_ready": true,
+          "restorable_files": [
+            "studio.db",
+            "files.db"
+          ],
+          "pre_restore_backup_path": null,
+          "restored_files": [],
+          "restore_executed": false,
+          "requires_operator_approval": true,
+          "status": "planned"
+        }
+      },
+      {
+        "doc": {
+          "model_name": "dream_studio_runtime_restore",
+          "backup_path": "<ROOT>/missing",
+          "target_home": "<ROOT>/h",
+          "execute": false,
+          "force": false,
+          "restore_check": {
+            "model_name": "dream_studio_runtime_restore_check",
+            "backup_path": "<ROOT>/missing",
+            "target_home": "<ROOT>/h",
+            "backup_exists": false,
+            "sqlite_backup_exists": false,
+            "manifest_exists": false,
+            "restore_ready": false,
+            "restore_executed": false,
+            "destructive": false,
+            "requires_operator_approval": true
+          },
+          "restore_ready": false,
+          "restorable_files": [],
+          "pre_restore_backup_path": null,
+          "restored_files": [],
+          "restore_executed": false,
+          "requires_operator_approval": true,
+          "status": "refused",
+          "error": "Backup is not restore-ready (missing backup dir or studio.db). Use --force to override."
+        }
+      },
+      {
+        "doc": {
+          "model_name": "dream_studio_runtime_restore",
+          "backup_path": "<ROOT>/missing",
+          "target_home": "<ROOT>/h",
+          "execute": false,
+          "force": true,
+          "restore_check": {
+            "model_name": "dream_studio_runtime_restore_check",
+            "backup_path": "<ROOT>/missing",
+            "target_home": "<ROOT>/h",
+            "backup_exists": false,
+            "sqlite_backup_exists": false,
+            "manifest_exists": false,
+            "restore_ready": false,
+            "restore_executed": false,
+            "destructive": false,
+            "requires_operator_approval": true
+          },
+          "restore_ready": false,
+          "restorable_files": [],
+          "pre_restore_backup_path": null,
+          "restored_files": [],
+          "restore_executed": false,
+          "requires_operator_approval": true,
+          "status": "planned"
+        }
+      },
+      {
+        "doc": {
+          "model_name": "dream_studio_runtime_restore",
+          "backup_path": "<ROOT>/nodb",
+          "target_home": "<ROOT>/h",
+          "execute": false,
+          "force": true,
+          "restore_check": {
+            "model_name": "dream_studio_runtime_restore_check",
+            "backup_path": "<ROOT>/nodb",
+            "target_home": "<ROOT>/h",
+            "backup_exists": true,
+            "sqlite_backup_exists": false,
+            "manifest_exists": false,
+            "restore_ready": false,
+            "restore_executed": false,
+            "destructive": false,
+            "requires_operator_approval": true
+          },
+          "restore_ready": false,
+          "restorable_files": [
+            "files.db"
+          ],
+          "pre_restore_backup_path": null,
+          "restored_files": [],
+          "restore_executed": false,
+          "requires_operator_approval": true,
+          "status": "planned"
+        }
+      },
+      {
+        "doc": {
+          "model_name": "dream_studio_runtime_restore",
+          "backup_path": "<ROOT>/nodb",
+          "target_home": "<ROOT>/h",
+          "execute": true,
+          "force": false,
+          "restore_check": {
+            "model_name": "dream_studio_runtime_restore_check",
+            "backup_path": "<ROOT>/nodb",
+            "target_home": "<ROOT>/h",
+            "backup_exists": true,
+            "sqlite_backup_exists": false,
+            "manifest_exists": false,
+            "restore_ready": false,
+            "restore_executed": false,
+            "destructive": false,
+            "requires_operator_approval": true
+          },
+          "restore_ready": false,
+          "restorable_files": [
+            "files.db"
+          ],
+          "pre_restore_backup_path": null,
+          "restored_files": [],
+          "restore_executed": false,
+          "requires_operator_approval": true,
+          "status": "refused",
+          "error": "Backup is not restore-ready (missing backup dir or studio.db). Use --force to override."
+        }
+      }
+    ],
+    "tree": {
+      "b": {
+        "kind": "dir"
+      },
+      "b/backup-manifest.json": {
+        "kind": "file",
+        "size": 18,
+        "mtime": 1700000028,
+        "content": {
+          "backup_id": "x"
+        }
+      },
+      "b/files.db": {
+        "kind": "file",
+        "size": 15,
+        "mtime": 1700000021,
+        "content": "files.db-from-b"
+      },
+      "b/studio.db": {
+        "kind": "file",
+        "size": 16,
+        "mtime": 1700000014,
+        "content": "studio.db-from-b"
+      },
+      "h": {
+        "kind": "dir"
+      },
+      "h/state": {
+        "kind": "dir"
+      },
+      "h/state/files.db": {
+        "kind": "file",
+        "size": 8,
+        "mtime": 1700000007,
+        "content": "FILES-v1"
+      },
+      "h/state/studio.db": {
+        "kind": "file",
+        "size": 12,
+        "mtime": 1700000000,
+        "content": "AUTHORITY-v1"
+      },
+      "nodb": {
+        "kind": "dir"
+      },
+      "nodb/files.db": {
+        "kind": "file",
+        "size": 18,
+        "mtime": 1700000035,
+        "content": "files.db-from-nodb"
+      }
+    }
+  }
+}

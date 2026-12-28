@@ -1,0 +1,16 @@
+//! Rust port of the installed-runtime commands of `ds` that need no Python.
+//!
+//! Today: `ds backup`, `ds restore-check` and `ds restore` ([`backup`]), with the Python
+//! `Path.resolve()` they print paths through ([`pypath`]) and the `json.dumps(indent=2,
+//! sort_keys=True)` they print documents with ([`pyfmt`]). The Python reference is
+//! `core/installed_productization_backup.py`; `tests/golden/` holds answers recorded from it
+//! (`rust/tools/regen-golden.sh`).
+
+pub mod backup;
+pub mod pyfmt;
+pub mod pypath;
+
+pub use backup::{
+    backup_runtime, restore_runtime, restore_runtime_check, Clock, Declined, Failed, Unanswered,
+};
+pub use pyfmt::dumps_sorted;

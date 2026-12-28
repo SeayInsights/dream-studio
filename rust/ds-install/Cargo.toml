@@ -1,0 +1,20 @@
+[package]
+name = "ds-install"
+version = "0.1.0"
+edition.workspace = true
+description = "Rust port of the installed-runtime commands of `ds` that need no Python: the runtime backup, restore-check and restore of the local state (core/installed_productization_backup.py) and the path and version-marker reads they stand on."
+publish = false
+build = "build.rs"
+
+[lib]
+name = "ds_install"
+path = "src/lib.rs"
+
+[dependencies]
+ds-events = { path = "../ds-events" }
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+ds-golden = { path = "../ds-golden" }
+tempfile = "3"

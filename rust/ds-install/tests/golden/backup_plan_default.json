@@ -1,0 +1,42 @@
+{
+  "reference": "python",
+  "inputs_digest": "acacddf2654108bb",
+  "output": {
+    "docs": [
+      {
+        "doc": {
+          "model_name": "dream_studio_runtime_backup",
+          "status": "planned",
+          "backup_id": "backup-20261228T123456Z",
+          "backup_path": "<ROOT>/h/backups/backup-20261228T123456Z",
+          "sqlite_exists": true,
+          "execute": false,
+          "destructive": false,
+          "runtime_state_write": false,
+          "live_state_mutation": false,
+          "requires_operator_approval_for_live_home": false
+        }
+      }
+    ],
+    "tree": {
+      "h": {
+        "kind": "dir"
+      },
+      "h/state": {
+        "kind": "dir"
+      },
+      "h/state/files.db": {
+        "kind": "file",
+        "size": 8,
+        "mtime": 1700000007,
+        "content": "FILES-v1"
+      },
+      "h/state/studio.db": {
+        "kind": "file",
+        "size": 12,
+        "mtime": 1700000000,
+        "content": "AUTHORITY-v1"
+      }
+    }
+  }
+}

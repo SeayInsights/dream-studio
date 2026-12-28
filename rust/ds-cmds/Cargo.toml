@@ -12,6 +12,7 @@ path = "src/lib.rs"
 [dependencies]
 ds-authority = { path = "../ds-authority" }
 ds-doors = { path = "../ds-doors" }
+ds-install = { path = "../ds-install" }
 ds-projections = { path = "../ds-projections" }
 ds-spool = { path = "../ds-spool" }
 rusqlite = { version = "0.32", features = ["bundled"] }

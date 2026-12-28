@@ -1,0 +1,28 @@
+{
+  "reference": "python",
+  "inputs_digest": "01fd3924532a8f98",
+  "output": {
+    "docs": [
+      {
+        "raised": "PermissionError"
+      }
+    ],
+    "tree": {
+      "h": {
+        "kind": "dir"
+      },
+      "h/backups": {
+        "kind": "dir"
+      },
+      "h/backups/backup-20261228T123456Z": {
+        "kind": "dir"
+      },
+      "h/state": {
+        "kind": "dir"
+      },
+      "h/state/studio.db": {
+        "kind": "dir"
+      }
+    }
+  }
+}
