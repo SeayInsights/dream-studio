@@ -1,0 +1,128 @@
+{
+  "reference": "python",
+  "inputs_digest": "d5f7f7b0f39e2061",
+  "output": {
+    "steps": [
+      {
+        "stdout": "{\n  \"backup_exists\": true,\n  \"backup_path\": \"<HOME>/bk-ready\",\n  \"destructive\": false,\n  \"manifest_exists\": true,\n  \"model_name\": \"dream_studio_runtime_restore_check\",\n  \"requires_operator_approval\": true,\n  \"restore_executed\": false,\n  \"restore_ready\": true,\n  \"sqlite_backup_exists\": true,\n  \"target_home\": \"<HOME>\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"backup_exists\": true,\n  \"backup_path\": \"<HOME>/bk-partial\",\n  \"destructive\": false,\n  \"manifest_exists\": true,\n  \"model_name\": \"dream_studio_runtime_restore_check\",\n  \"requires_operator_approval\": true,\n  \"restore_executed\": false,\n  \"restore_ready\": false,\n  \"sqlite_backup_exists\": false,\n  \"target_home\": \"<HOME>\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"backup_exists\": false,\n  \"backup_path\": \"<HOME>/not/here\",\n  \"destructive\": false,\n  \"manifest_exists\": false,\n  \"model_name\": \"dream_studio_runtime_restore_check\",\n  \"requires_operator_approval\": true,\n  \"restore_executed\": false,\n  \"restore_ready\": false,\n  \"sqlite_backup_exists\": false,\n  \"target_home\": \"<HOME>\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "declined": true,
+        "code": 2
+      },
+      {
+        "declined": true,
+        "code": 0
+      },
+      {
+        "stdout": "{\n  \"backup_id\": \"backup-<SLUG>\",\n  \"backup_path\": \"<HOME>/backups/backup-<SLUG>\",\n  \"destructive\": false,\n  \"execute\": false,\n  \"live_state_mutation\": false,\n  \"model_name\": \"dream_studio_runtime_backup\",\n  \"requires_operator_approval_for_live_home\": false,\n  \"runtime_state_write\": false,\n  \"sqlite_exists\": true,\n  \"status\": \"planned\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"backup_id\": \"backup-<SLUG>\",\n  \"backup_path\": \"<HOME>/elsewhere/backup-<SLUG>\",\n  \"destructive\": false,\n  \"execute\": false,\n  \"live_state_mutation\": false,\n  \"model_name\": \"dream_studio_runtime_backup\",\n  \"requires_operator_approval_for_live_home\": false,\n  \"runtime_state_write\": false,\n  \"sqlite_exists\": true,\n  \"status\": \"planned\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"backup_id\": \"backup-<SLUG>\",\n  \"backup_path\": \"<HOME>/y/backup-<SLUG>\",\n  \"destructive\": false,\n  \"execute\": false,\n  \"live_state_mutation\": false,\n  \"model_name\": \"dream_studio_runtime_backup\",\n  \"requires_operator_approval_for_live_home\": false,\n  \"runtime_state_write\": false,\n  \"sqlite_exists\": true,\n  \"status\": \"planned\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "declined": true,
+        "code": 0
+      },
+      {
+        "declined": true,
+        "code": 2
+      },
+      {
+        "declined": true,
+        "code": 1
+      },
+      {
+        "declined": true,
+        "code": 1
+      }
+    ]
+  }
+}

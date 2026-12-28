@@ -40,6 +40,21 @@ A command goes to Rust only when all of these hold:
 Otherwise Python runs exactly as before. `ds --which-impl COMMAND...` prints which implementation a
 command resolves to and why, and runs nothing.
 
+### Command prefixes with arguments (`ROUTED_ARGS`)
+
+`ROUTED` entries take no arguments: the router forwards only `--home`. A command with options or
+positionals is listed in `ROUTED_ARGS` instead, by its command prefix (`escalation resolve`). The
+router forwards the whole line (a `--home` only in front of the command, where argparse takes global
+options) and `ds-rs ds` parses the rest itself in crate `ds-cmds` (`args.rs`), taking exactly: `--name
+value` and `--name=value` for a declared option in its full spelling, declared flags on their own,
+and the declared number of positionals. Everything argparse would interpret is declined with exit 78
+before standard input was read or anything was written or printed, so Python prints its own usage and
+error: abbreviated options, `-h`, an option-looking value, `--`, a repeated option, an `int` with a
+sign, space or underscore, a value outside `choices`, a missing required argument, an unknown option,
+an extra positional. The launchers already give `ds-rs ds` every line, so they needed no change.
+`ds-rs ds --prefix-routes` prints the prefix list and a test fails when it differs from `ROUTED_ARGS`.
+
+
 A second list, `ROUTED_WITH_ARGUMENTS`, holds commands whose arguments Rust reads itself
 (`work-order start ID --in-sequence`): the router checks the two words, that no pack catalog is
 importable, and hands over its own code root (see "Appendix: lifecycle doors"). `ds-rs ds
@@ -152,6 +167,40 @@ Known, deliberate differences that are not contract: an unusable spool root make
 reason written under `failed/reasons/` differs where the two JSON parsers word an error
 (`rust/README.md`). Neither reaches stdout.
 
+### Routable now: command prefixes with arguments (`ds-cmds`)
+
+Parity: `ds-cmds/tests/cli_parity.rs` (scenarios compared with the recorded Python CLI, golden
+fixtures) and `tests/install_checks/test_ds_rust_routing.py` (every case run through both
+implementations on identical homes: stdout and stderr byte for byte, the exit code, and the tables,
+spool and diagnostics left behind; success, refusal and decline cases for every command). Where a
+line is declined, the test asserts exit 78, no output and no write.
+
+| Command | Notes |
+|---|---|
+| `ds config show`, `ds config set KEY VALUE` | `<home>/state/studio.db` `ds_config`. `show` prints sorted JSON and, like Python, an empty list when the file, the table or the read is not there. `set` upserts with the same SQL; it declines when the file is missing or the write fails (Python raises and prints the error) |
+| `ds diagnostics list [--source S] [--category C] [--limit N]`, `ds diagnostics clear [--source S]` | `DS_DIAGNOSTICS_DIR`, else `<home>/state/diagnostics`. `list` reads each `*.jsonl` in `sorted(Path)` order, keeps lines that parse to an object, sorts newest `ts` first (stable) and cuts to the limit; a bad line ends that file, as Python's `except` does. Declines a log whose `ts` is not text. `clear` truncates in directory order, as `glob` yields them |
+| `ds escalation list [--all] [--json]`, `status WORK_ORDER_ID [--json]`, `resolve WORK_ORDER_ID [--type T] [--note N] [--json]` | the `escalation` artifacts of `business_work_order_artifacts`, through `ds-authority` `artifacts`. Text and JSON output as Python prints them, `resolve` writes the same rewritten document and exits 1 when nothing was found. Declines a stored field that is not text or null (Python would print it as it is) and a malformed document it cannot read as `json.loads` does (a lone surrogate) |
+| `ds status` | `installed_runtime_model` printed sorted. Answers only when `DREAM_STUDIO_SOURCE_ROOT` names the source root (otherwise it is the directory the Python packages were installed into, which only Python can see) and both it and the home exist (`Path.resolve()` of a missing path is not reproduced) |
+| `ds restore-check --backup-path P` | needs `--home` (Python raises without it); resolves both paths as `Path.resolve()` does for paths that need not exist |
+| `ds backup [--backup-dir D]` | the plan only. `--execute` writes a manifest carrying `latest_migration_version()`, counted from the migrations shipped beside the Python code, so it is declined |
+
+Every one of these declines (78) in a home with no authority schema where Python's lost-authority
+guard applies (`status`, `escalation`), with no home at all (no `--home` and no `DREAM_STUDIO_HOME`,
+or a home spelled with `~`), and for every spelling listed under "Command prefixes with arguments".
+`escalation` and `config` also need `DREAM_STUDIO_DB_PATH` to be unset or to name `<home>/state/studio.db`
+(Python's artifact store and guard would otherwise open two different files).
+
+### Stay on Python, and why
+
+Surveyed for this series and NOT ported, because the answer is not a function of the home:
+
+| Command | Why |
+|---|---|
+| `ds version`, `ds validate`, `ds migrate status` | print or compare `latest_migration_version()` and the pending-migration list, both read from `core/event_store/migrations/` beside the Python code (`code_root()`), and `version`/`validate` print the Python source root. Rust has no way to see which migrations that Python ships |
+| `ds migrate activate`, `ds migrate init` | run the migrations, take a backup, apply the released-version gate and the creation guard |
+| `ds backup --execute`, `ds restore` | the manifest and the restore flow depend on the same shipped migration count (and `restore --execute` replaces the live databases); `restore`'s dry run is not carried either |
+| `ds doctor`, `ds repair`, `ds update` | doctor runs a roster of installed-runtime checks (hooks, versions, subprocesses); `update` stamps the version marker from the source checkout |
+
 ### Read-only queries (`ds-queries`)
 
 | Command | Python | Contract carried |
@@ -225,23 +274,23 @@ Every command in these groups has none; the Python modules are the only implemen
 
 | Group (leaf commands) | Notes |
 |---|---|
-| `status`, `version`, `doctor`, `repair`, `update`, `validate` (6) | read the installed-runtime model, the doctor checks and the version marker; `ds-rs db schema-version` is one number inside `status` |
-| `migrate status`, `migrate activate` (2) | see `migrate init` above |
-| `backup`, `restore-check`, `restore` (3) | |
+| `version`, `doctor`, `repair`, `update`, `validate` (5) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
+| `migrate status`, `migrate activate` (2) | see `migrate init` above and "Stay on Python, and why" |
+| `restore` (1), `backup --execute` | see "Stay on Python, and why" |
 | `files list/add/write/read` (4) | |
-| `escalation list/status/resolve` (3) | |
 | `project` (7 of 15), `client` (3 of 10), `milestone` (1 of 5), `design-brief` (1 of 6), `prd` (2 of 2) | the number is the leaf commands with no Rust side; the other leaf commands of these groups are routed: see "Appendix: authority doors" for the 30 that are and why these 14 stay on Python |
 | `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create` and `add-task` (crate `ds-doors`) are routed (see the appendix below); `close` is ported in `ds-doors` and not routed; every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
 | `pulse --refresh`, `grader probe`, `prove` (1), `ci watch` (1), `analyze intake` (1) | `pulse` (cached read) and `grader profiles` are routed; see "Plan: the remaining groups" below for why each of these is not |
-| `eval` (9; `baseline` is routed), `config` (2), `diagnostics` (2), `self-install` (1) | `eval` is classified in the plan below |
+| `eval` (9; `baseline` is routed), `self-install` (1) | `eval` is classified in the plan below |
 | `mcp` (6; `token` and `client list` are routed), `verified-run` (8; `capabilities` is routed) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`). The rest is classified in the plan below |
 
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 60 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", five `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", and `projection list` and `projection status NAME` on the paths above). Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp`, `verified-run` and `projection` each have a routable command (and
-unported others), `migrate` and `analyze` have a differing or library-only Rust
-counterpart for part of the group, and the other 19 have nothing.
+Counts: 69 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", five `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
+`restore-check`), and `backup` for its plan. Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp`, `verified-run` and `projection` each have a routable command (and
+unported others), `config`, `diagnostics` and `escalation` are routed whole, `migrate` and `analyze` have a differing or library-only Rust
+counterpart for part of the group, and the other groups have nothing.
 
 ## Routed: work-order status and ordering
 

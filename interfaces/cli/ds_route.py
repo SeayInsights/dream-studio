@@ -34,6 +34,11 @@ it checks the two words and that no pack catalog is importable, hands Rust its o
 decides, declining with exit 78 before it reads or writes anything for every spelling and every
 situation it does not answer exactly (`rust/ds-cli/src/compat_work_order.rs` lists them).
 
+A third kind, `ROUTED_ARGS`, holds command PREFIXES whose own arguments (options and
+positionals) the Rust side parses with Python's exact argparse contract; the router forwards
+the whole line (only a leading `--home` is allowed before the command) and `ds-rs ds` declines
+with exit 78, before reading or writing anything, every spelling it does not carry exactly.
+
 Anything else is Python exactly as before. `ds --which-impl <command...>` prints which
 implementation a command resolves to, and why, without running it.
 
@@ -170,6 +175,24 @@ ROUTED_WITH_ARGUMENTS: frozenset[tuple[str, ...]] = frozenset(
     }
 )
 
+#: Command prefixes whose remaining arguments `ds-rs ds` parses itself (exact argparse spellings
+#: only; anything else it declines with 78 and Python answers). `ds-rs ds --prefix-routes` prints
+#: the same list and a test fails when they differ.
+ROUTED_ARGS: frozenset[tuple[str, ...]] = frozenset(
+    {
+        ("config", "show"),
+        ("config", "set"),
+        ("diagnostics", "list"),
+        ("diagnostics", "clear"),
+        ("escalation", "list"),
+        ("escalation", "status"),
+        ("escalation", "resolve"),
+        ("status",),
+        ("restore-check",),
+        ("backup",),
+    }
+)
+
 #: Set for the child of an argument route: where this interpreter's `core` package is (the code
 #: root Python resolves packs, migrations and the default source root from).
 CODE_ROOT_ENV = "DS_ROUTER_CODE_ROOT"
@@ -227,6 +250,26 @@ def _argument_route(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | Non
         home, rest = rest[0].split("=", 1)[1], rest[1:]
     if len(rest) >= 2 and (rest[0], rest[1]) in ROUTED_WITH_ARGUMENTS:
         return home, (rest[0], rest[1])
+    return None
+
+
+def _prefix_command(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
+    """(`--home` value, the `ROUTED_ARGS` entry the line starts with), or None.
+
+    Only a `--home` in front of the command is carried: argparse takes global options there
+    and nowhere else.
+    """
+    home: str | None = None
+    rest = list(argv)
+    if rest and rest[0] == "--home":
+        if len(rest) < 2:
+            return None
+        home, rest = rest[1], rest[2:]
+    elif rest and rest[0].startswith("--home="):
+        home, rest = rest[0].split("=", 1)[1], rest[1:]
+    for entry in sorted(ROUTED_ARGS, key=len, reverse=True):
+        if tuple(rest[: len(entry)]) == entry:
+            return home, entry
     return None
 
 
@@ -359,8 +402,31 @@ def resolve(argv: list[str]) -> dict[str, object]:
     if query is None and with_arguments is None and (parsed is None or not is_routed(parsed[1])):
         # `--home DIR client show X`: X is an argument, not a word of the command.
         parsed = _door_line(argv) or parsed
-    command = " ".join(parsed[1]) if parsed else None
+    prefix = None
+    if with_arguments is None and (parsed is None or not is_routed(parsed[1])):
+        prefix = _prefix_command(argv)
+    if prefix is not None:
+        command = " ".join(prefix[1])
+    else:
+        command = " ".join(parsed[1]) if parsed else None
     report: dict[str, object] = {"command": command, "implementation": "python", "binary": None}
+    if prefix is not None:
+        if _forced():
+            report["reason"] = f"{FORCE_ENV} is set"
+        else:
+            binary, why = find_binary(prefix[0])
+            if binary is None:
+                report["reason"] = why
+            else:
+                report.update(
+                    implementation="rust",
+                    binary=str(binary),
+                    reason=(
+                        f"routed command prefix; binary: {why}. ds-rs parses the arguments itself "
+                        "and may still decline at run time (exit 78: only Python can answer)"
+                    ),
+                )
+        return report
     if with_arguments is not None:
         catalog = pack_catalog_reason()
         if _forced():
