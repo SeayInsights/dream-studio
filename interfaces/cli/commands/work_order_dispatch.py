@@ -40,6 +40,7 @@ from interfaces.cli.commands.work_order_query import (
     _work_order_add_task,
     _work_order_create,
     _work_order_artifact,
+    _work_order_store_artifact,
     _work_order_backfill_artifacts,
     _work_order_executor,
     _work_order_merge_check,
@@ -698,6 +699,33 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="instance_key for multi-instance kinds (e.g. the eval_type); default '' (singleton)",
     )
 
+    wo_store = work_order_sub.add_parser(
+        "store-artifact",
+        help=(
+            "Store a security_scan (measured by running the scanner) or an api_contract"
+            " (operator text; --ratify to ratify) with real provenance"
+        ),
+    )
+    wo_store.add_argument("work_order_id", help="Work order UUID")
+    wo_store.add_argument("kind", choices=["security_scan", "api_contract"])
+    wo_store.add_argument(
+        "--from-file", dest="from_file", default=None, help="api_contract: the contract text"
+    )
+    wo_store.add_argument(
+        "--ratify",
+        action="store_true",
+        help="api_contract: ratify it. Asks the owner to type RATIFY at a terminal",
+    )
+    wo_store.add_argument(
+        "--ratified-by", dest="ratified_by", default=None, help="Who ratifies (default: you)"
+    )
+    wo_store.add_argument(
+        "--base",
+        dest="base_ref",
+        default=None,
+        help="security_scan: diff base for the scan (default: origin/main)",
+    )
+
     wo_backfill = work_order_sub.add_parser(
         "backfill-artifacts",
         help="Copy .planning ceremony artifacts into the authority (idempotent upsert)",
@@ -1020,6 +1048,17 @@ def dispatch(
             source_root=source_root,
             dream_studio_home=dream_studio_home,
             owner_answer=args.owner_answer,
+        )
+    if args.work_order_command == "store-artifact":
+        return _work_order_store_artifact(
+            work_order_id=args.work_order_id,
+            kind=args.kind,
+            from_file=args.from_file,
+            ratify=args.ratify,
+            ratified_by=args.ratified_by,
+            base_ref=args.base_ref,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
         )
     if args.work_order_command == "affirm-impact":
         _touched = [

@@ -32,6 +32,8 @@ command surface.
 | `ds work-order block <id> --reason "..."` | Block a work order |
 | `ds work-order unblock <id>` | Unblock a work order |
 | `ds work-order affirm-impact <id> [--auth\|--contract\|--migration\|--changelog\|--note]` | Record the change-impact affirmation the close gate requires |
+| `ds work-order store-artifact <id> security_scan [--base REF]` | Run the diff-scoped security scanner in the work order's repository and store the result (a finding is a `BLOCKED:` line that blocks close) inside a provenance envelope naming this command and the repository's HEAD. The content is measured, never supplied |
+| `ds work-order store-artifact <id> api_contract --from-file F [--ratify [--ratified-by NAME]]` | Store the operator's contract text with the same provenance. A contract that already says `Status: Ratified` is refused; `--ratify` sets it and records who, and asks the owner to type `RATIFY` at a terminal (no terminal, nothing stored). A tripwire for an agent that skips the instruction, not a security boundary |
 
 When `start` runs from a linked checkout of the registered repository, Studio records that
 checkout automatically. Use `--checkout` to select it explicitly from another directory.
