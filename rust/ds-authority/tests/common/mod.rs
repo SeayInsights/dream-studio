@@ -1,5 +1,7 @@
-//! Shared harness for the projection parity tests: a Python reference run and a Rust run of
-//! the same events on the same clock, compared row by row and return by return.
+//! Shared harness for the projection parity tests: the same events on the same clock into a
+//! head-schema database by the port, compared row by row and return by return with what the
+//! Python projection did, recorded once in `tests/golden/` (see `ds-golden`;
+//! `rust/tools/regen-golden.sh` re-records it from the Python reference).
 
 #![allow(dead_code)]
 
@@ -7,10 +9,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ds_authority::AuthorityError;
+use ds_golden::{assert_same, golden, rust_bootstrap};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 
+// Live-Python helpers kept for the parity tests that still compare against the running reference
+// (`close_gates_parity`, `artifacts_parity`, `pytext_parity`); the projection tests above use fixtures.
 pub fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
@@ -65,10 +70,6 @@ pub fn usable_python() -> Option<String> {
         Err(e) => panic!("python import failed: {e}"),
     }
 }
-
-const BOOTSTRAP: &str = "import sys; from pathlib import Path; \
-    from core.config.sqlite_bootstrap import bootstrap_database; \
-    bootstrap_database(Path(sys.argv[1]))";
 
 const PY_REPLAY: &str = r#"
 import datetime as d, importlib, json, sqlite3, sys
@@ -133,8 +134,10 @@ pub fn dump(db: &Path, table: &str, order: &str) -> Vec<Vec<String>> {
 
 pub type Apply = fn(&Connection, &Value, &str) -> ds_authority::Result<usize>;
 
+/// Run `evs` through the port into a seeded head-schema database and compare the per-event
+/// return values and every row of `table` with the recorded Python run (the fixture is named
+/// after `table`). Returns the recorded return values.
 pub fn run(
-    exe: &str,
     class: &str,
     table: &str,
     key: &str,
@@ -143,17 +146,21 @@ pub fn run(
     seed: fn(&Path),
 ) -> Vec<Value> {
     let dir = tempfile::tempdir().unwrap();
-    let (py_db, rs_db) = (dir.path().join("py.db"), dir.path().join("rs.db"));
-    for db in [&py_db, &rs_db] {
-        py(exe, BOOTSTRAP, &[db.to_str().unwrap()]).unwrap();
-        seed(db);
-    }
-    let file = dir.path().join("events.json");
-    std::fs::write(&file, serde_json::to_vec(evs).unwrap()).unwrap();
+    let rs_db = dir.path().join("rs.db");
+    rust_bootstrap(&rs_db);
+    seed(&rs_db);
     let clocks: Vec<String> = (0..evs.len()).map(clock).collect();
-    let want: Vec<Value> = serde_json::from_str(
-        &py(
-            exe,
+
+    // The seed is part of the scenario: a change to it must re-record the fixture.
+    let inputs = json!({"class": class, "table": table, "events": evs, "clocks": clocks,
+                        "seeded": dump(&rs_db, table, key)});
+    let want = golden(env!("CARGO_MANIFEST_DIR"), table, &inputs, |py| {
+        let py_db = dir.path().join("py.db");
+        py.bootstrap(&py_db);
+        seed(&py_db);
+        let file = dir.path().join("events.json");
+        std::fs::write(&file, serde_json::to_vec(evs).unwrap()).unwrap();
+        let results: Value = serde_json::from_str(&py.run(
             PY_REPLAY,
             &[
                 class,
@@ -161,10 +168,10 @@ pub fn run(
                 py_db.to_str().unwrap(),
                 &serde_json::to_string(&clocks).unwrap(),
             ],
-        )
-        .unwrap(),
-    )
-    .unwrap();
+        ))
+        .unwrap();
+        json!({"results": results, "rows": dump(&py_db, table, key)})
+    });
 
     let conn = Connection::open(&rs_db).unwrap();
     conn.pragma_update(None, "foreign_keys", "ON").unwrap();
@@ -184,19 +191,11 @@ pub fn run(
         .collect();
     drop(conn);
 
-    assert_eq!(got, want, "per-event return values differ");
-    assert_eq!(
-        dump(&rs_db, table, key),
-        dump(&py_db, table, key),
-        "{table} differs"
-    );
-    let rows = dump(&py_db, table, key);
-    assert!(
-        rows.len() >= 5,
-        "scenario produced only {} rows",
-        rows.len()
-    );
-    want
+    assert_same(&json!(got), &want["results"], "per-event return values");
+    assert_same(&json!(dump(&rs_db, table, key)), &want["rows"], table);
+    let rows = want["rows"].as_array().unwrap().len();
+    assert!(rows >= 5, "scenario produced only {rows} rows");
+    want["results"].as_array().unwrap().clone()
 }
 
 /// The scenario must include an event the database refuses, or a refusal could be lost.

@@ -141,6 +141,11 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--no-contracts", action="store_true", help="Do not require behavior contracts"
     )
     start.add_argument(
+        "--no-diagnostics",
+        action="store_true",
+        help="Do not run pyright, tsc or cargo check on the base and final trees",
+    )
+    start.add_argument(
         "--no-duplicate-check",
         action="store_true",
         help="Skip the duplicate search (the run is then unverified)",
@@ -150,6 +155,13 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         action="store_true",
         help="Build the run's clone from a copy-on-write copy of the repository's objects where the "
         "file system supports it (btrfs, XFS, APFS); otherwise the ordinary isolated clone is used",
+    )
+    start.add_argument(
+        "--probe-spec",
+        metavar="FILE",
+        help="A JSON file naming how to start the app and the requests to send it (see the user guide). The "
+        "app runs on the captured tree in a throwaway no-network Docker worker; a 5xx, an auth bypass or an "
+        "app that does not come up fails the run",
     )
     start.add_argument(
         "--promote",
@@ -395,6 +407,31 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         )
     from core.verified_runs.protected_checks import DEFAULT_IMAGE
 
+    probe = None
+    if args.probe_spec:
+        from core.verified_runs.probe import ProbeSpec
+
+        try:
+            probe = ProbeSpec.from_json(
+                json.loads(Path(args.probe_spec).read_text(encoding="utf-8"))
+            )
+        except (OSError, ValueError) as exc:
+            return _fail(
+                "start",
+                "invalid_probe",
+                f"the probe spec {args.probe_spec} is not usable: {exc}",
+                as_json=args.as_json,
+                status=2,
+            )
+        if args.check_isolation != "docker":
+            return _fail(
+                "start",
+                "invalid_probe",
+                "the live probe runs in a Docker worker (use --check-isolation docker)",
+                as_json=args.as_json,
+                status=2,
+            )
+
     spec = TaskSpec(
         request=args.request,
         criteria=list(args.criterion),
@@ -414,6 +451,8 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         target_branch=args.branch,
         require_contracts=not args.no_contracts,
         fast_clone=args.fast_clone,
+        diagnostics=not args.no_diagnostics,
+        probe=probe,
     )
     try:
         result = run_verified_task(

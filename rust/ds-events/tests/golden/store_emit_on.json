@@ -1,0 +1,149 @@
+{
+  "reference": "python",
+  "inputs_digest": "cda7fb7f3e3fafc1",
+  "output": {
+    "results": [
+      {
+        "written": true
+      },
+      {
+        "written": true
+      },
+      {
+        "written": true
+      },
+      {
+        "written": false
+      },
+      {
+        "written": false
+      },
+      {
+        "written": false
+      },
+      {
+        "written": false
+      },
+      {
+        "written": false
+      },
+      {
+        "written": true
+      }
+    ],
+    "db": {
+      "business_canonical_events": [],
+      "ai_canonical_events": [
+        [
+          "event_id=text:123e4567-e89b-12d3-a456-426614174001",
+          "<received_at>",
+          "event_type=text:agent.execution.completed",
+          "event_timestamp=text:2026-02-01T10:00:00Z",
+          "schema_version=int:1",
+          "trace=text:{\"project_id\": \"p1\"}",
+          "payload=text:{\"k\": 1}",
+          "correlation_id=null",
+          "session_id=null",
+          "skill_id=null",
+          "workflow_id=null",
+          "agent_id=null",
+          "hook_id=null",
+          "model_id=null",
+          "severity=text:info",
+          "source=text:ingestor",
+          "project_id=text:p1"
+        ],
+        [
+          "event_id=text:123e4567-e89b-12d3-a456-426614174002",
+          "<received_at>",
+          "event_type=text:agent.execution.completed",
+          "event_timestamp=text:2026-02-01T10:00:00Z",
+          "schema_version=int:1",
+          "trace=text:{\"project_id\": \"p1\"}",
+          "payload=text:{\"k\": 1}",
+          "correlation_id=null",
+          "session_id=null",
+          "skill_id=null",
+          "workflow_id=null",
+          "agent_id=null",
+          "hook_id=null",
+          "model_id=null",
+          "severity=text:info",
+          "source=text:ingestor",
+          "project_id=text:p1"
+        ],
+        [
+          "event_id=text:123e4567-e89b-12d3-a456-426614174003",
+          "<received_at>",
+          "event_type=text:event.validation.failed",
+          "event_timestamp=text:2026-02-01T10:00:00Z",
+          "schema_version=int:1",
+          "trace=text:{\"project_id\": \"p1\"}",
+          "payload=text:{\"k\": 1}",
+          "correlation_id=null",
+          "session_id=null",
+          "skill_id=null",
+          "workflow_id=null",
+          "agent_id=null",
+          "hook_id=null",
+          "model_id=null",
+          "severity=text:info",
+          "source=text:ingestor",
+          "project_id=text:p1"
+        ]
+      ],
+      "failure_events": [
+        {
+          "table": "ai_canonical_events",
+          "event_type": "event.validation.failed",
+          "trace": "{\"project_id\": \"p1\"}",
+          "severity": "high",
+          "invalid_event_type": "UNKNOWN",
+          "errors": [
+            "Missing required field: event_type",
+            "Schema validation failed:"
+          ],
+          "z_stamp": true
+        },
+        {
+          "table": "ai_canonical_events",
+          "event_type": "event.validation.failed",
+          "trace": "{\"project_id\": \"p1\"}",
+          "severity": "high",
+          "invalid_event_type": "agent.execution.completed",
+          "errors": [
+            "Schema validation failed:",
+            "Invalid severity: 'fatal'. Must be one of: info, low, medium, high, critical"
+          ],
+          "z_stamp": true
+        },
+        {
+          "table": "ai_canonical_events",
+          "event_type": "event.validation.failed",
+          "trace": "{}",
+          "severity": "high",
+          "invalid_event_type": "not.in.taxonomy",
+          "errors": [
+            "Unknown event_type: 'not.in.taxonomy'. Not in taxonomy. Valid types: ['agent.execution.completed', 'agent.execution.failed', 'agent.execution.started', 'alert.acknowledged', 'alert.created', 'alert.resolved', 'analysis.completed', 'analysis.started', 'backfill.completed', 'backfill.started', 'business.intent.created', 'business.requirement.stated', 'contract.breaking_change.detected', 'contract.generated', 'contract.validated', 'database.merged', 'decision.pending_review', 'decision.prd.approved', 'decision.proposed', 'decision.research.approved', 'decision.translation.approved', 'event.validation.failed', 'execution.completed', 'execution.failed', 'execution.retrying', 'execution.started', 'finding.created', 'finding.resolved', 'hook.completed', 'hook.failed', 'hook.triggered', 'ingestion.event.normalized', 'ingestion.session.created', 'ingestion.source.detected', 'memory.retrieved', 'memory.stored', 'migration.applied', 'model.invoked', 'model.response.received', 'model.selected', 'phase.completed', 'phase.failed', 'phase.skipped', 'phase.started', 'plan.abandoned', 'plan.activated', 'plan.completed', 'plan.created', 'plan.paused', 'plan.resumed', 'plan.updated', 'prd.approved', 'prd.architecture.defined', 'prd.created', 'prd.requirement.approved', 'prd.requirement.proposed', 'prd.scope.modified', 'prd.updated', 'reconstruction.event.inferred', 'reconstruction.graph.built', 'repo.analyzed', 'repo.building_block.extracted', 'repo.extraction.stored', 'repo.pattern.extracted', 'research.query.created', 'research.source.fetched', 'research.source.ranked', 'scan.completed', 'scan.started', 'security.cve.detected', 'security.dependency.outdated', 'security.finding.created', 'security.finding.detected', 'security.scan.completed', 'security.scan.failed', 'security.scan.started', 'session.compacted', 'session.ended', 'session.resumed', 'session.started', 'skill.execution.completed', 'skill.execution.failed', 'skill.execution.started', 'system.error', 'system.health_check', 'system.shutdown', 'system.startup', 'system.warning', 'task.completed', 'task.created', 'task.decomposition.suggested', 'task.updated', 'test.completed', 'test.failed', 'test.runtime_verification', 'test.started', 'test.write_audit', 'tool.completed', 'tool.failed', 'tool.invoked', 'usage.cost', 'usage.tokens.input', 'usage.tokens.output', 'validation.result_recorded', 'vulnerability.found', 'vulnerability.mitigated', 'wave.completed', 'wave.created', 'wave.failed', 'wave.started', 'workflow.execution.completed', 'workflow.execution.failed', 'workflow.execution.started']",
+            "Schema validation failed:",
+            "Trace must be an object"
+          ],
+          "z_stamp": true
+        },
+        {
+          "table": "ai_canonical_events",
+          "event_type": "event.validation.failed",
+          "trace": "{}",
+          "severity": "high",
+          "invalid_event_type": "not.in.taxonomy",
+          "errors": [
+            "Unknown event_type: 'not.in.taxonomy'. Not in taxonomy. Valid types: ['agent.execution.completed', 'agent.execution.failed', 'agent.execution.started', 'alert.acknowledged', 'alert.created', 'alert.resolved', 'analysis.completed', 'analysis.started', 'backfill.completed', 'backfill.started', 'business.intent.created', 'business.requirement.stated', 'contract.breaking_change.detected', 'contract.generated', 'contract.validated', 'database.merged', 'decision.pending_review', 'decision.prd.approved', 'decision.proposed', 'decision.research.approved', 'decision.translation.approved', 'event.validation.failed', 'execution.completed', 'execution.failed', 'execution.retrying', 'execution.started', 'finding.created', 'finding.resolved', 'hook.completed', 'hook.failed', 'hook.triggered', 'ingestion.event.normalized', 'ingestion.session.created', 'ingestion.source.detected', 'memory.retrieved', 'memory.stored', 'migration.applied', 'model.invoked', 'model.response.received', 'model.selected', 'phase.completed', 'phase.failed', 'phase.skipped', 'phase.started', 'plan.abandoned', 'plan.activated', 'plan.completed', 'plan.created', 'plan.paused', 'plan.resumed', 'plan.updated', 'prd.approved', 'prd.architecture.defined', 'prd.created', 'prd.requirement.approved', 'prd.requirement.proposed', 'prd.scope.modified', 'prd.updated', 'reconstruction.event.inferred', 'reconstruction.graph.built', 'repo.analyzed', 'repo.building_block.extracted', 'repo.extraction.stored', 'repo.pattern.extracted', 'research.query.created', 'research.source.fetched', 'research.source.ranked', 'scan.completed', 'scan.started', 'security.cve.detected', 'security.dependency.outdated', 'security.finding.created', 'security.finding.detected', 'security.scan.completed', 'security.scan.failed', 'security.scan.started', 'session.compacted', 'session.ended', 'session.resumed', 'session.started', 'skill.execution.completed', 'skill.execution.failed', 'skill.execution.started', 'system.error', 'system.health_check', 'system.shutdown', 'system.startup', 'system.warning', 'task.completed', 'task.created', 'task.decomposition.suggested', 'task.updated', 'test.completed', 'test.failed', 'test.runtime_verification', 'test.started', 'test.write_audit', 'tool.completed', 'tool.failed', 'tool.invoked', 'usage.cost', 'usage.tokens.input', 'usage.tokens.output', 'validation.result_recorded', 'vulnerability.found', 'vulnerability.mitigated', 'wave.completed', 'wave.created', 'wave.failed', 'wave.started', 'workflow.execution.completed', 'workflow.execution.failed', 'workflow.execution.started']",
+            "Schema validation failed:",
+            "Trace must contain at least one ID (project_id, prd_id, task_id, agent_id, workflow_id, execution_id)"
+          ],
+          "z_stamp": true
+        }
+      ]
+    }
+  }
+}

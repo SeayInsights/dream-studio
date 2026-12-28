@@ -334,9 +334,9 @@ class NativeChanges:
     """Function changes in the files ``ds-rs`` reads (JavaScript, TypeScript, Rust; see ``native``).
 
     They are kept apart from the Python ones on purpose. A new or changed function in ``ChangeSet.added`` and
-    ``ChangeSet.changed`` needs a pytest-backed behavior contract and is searched for in the Python duplicate registry;
-    neither means anything for another language, so these feed the change-analysis gate and the claim review, and
-    nothing else.
+    ``ChangeSet.changed`` needs a pytest-backed behavior contract, which means nothing for another language, so these
+    feed the change-analysis gate, the claim review and the duplicate check (against functions of their own language
+    family, see ``duplicates``), and nothing else.
     """
 
     added: list[FunctionInfo] = field(default_factory=list)

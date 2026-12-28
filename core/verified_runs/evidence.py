@@ -46,6 +46,7 @@ KINDS = (
     "approval",
     "capture",
     "check",
+    "probe",
     "usage",
     "claim",
     "catalog",
@@ -368,6 +369,65 @@ def verify_event_log(record: RunRecord) -> str | None:
             return f"the raw event log {target.name} is missing"
         if hashlib.sha256(target.read_bytes()).hexdigest() != log["sha256"]:
             return f"the raw event log {target.name} is not the one the record hashed"
+    return None
+
+
+class LogArtifacts:
+    """A sink for ``proc.keep_full_logs``: the whole of an output that was cut, kept beside the record and named in it.
+
+    Each log becomes one file (``log-001-<program>.txt``) and one ``note`` entry carrying the file name, the length and
+    the sha256 of the bytes written, so the marker in a cut output (``full log kept as log-001-pytest.txt``) is a
+    reference the record vouches for, and ``verify_log_artifacts`` can tell if the file was removed or changed. At most
+    ``MAX_FILES`` are kept per run; past that the marker says the log was not kept. A log that cannot be written is
+    reported as not kept and the run goes on.
+    """
+
+    MAX_FILES = 40
+
+    def __init__(self, store: EvidenceStore) -> None:
+        self.store = store
+        self.kept = 0
+
+    def __call__(self, text: str, label: str) -> str | None:
+        if self.kept >= self.MAX_FILES:
+            return None
+        data = text.encode("utf-8", "replace")
+        name = f"log-{self.kept + 1:03d}-{label}.txt"
+        target = self.store.path.with_name(name)
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            if target.read_bytes() != data:
+                return None
+        except OSError:
+            return None
+        self.kept += 1
+        self.store.append(
+            "note",
+            {
+                "truncated_output": {
+                    "file": name,
+                    "label": label,
+                    "chars": len(text),
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                }
+            },
+        )
+        return name
+
+
+def verify_log_artifacts(record: RunRecord) -> str | None:
+    """None when every cut-output log the record names is beside it and is the one it hashed; else the reason it is not."""
+    for note in record.payloads("note"):
+        # A note is free text or an object; only an object can name a log.
+        log = note.get("truncated_output") if isinstance(note, dict) else None
+        if not isinstance(log, dict):
+            continue
+        target = record.path.with_name(str(log.get("file", "")))
+        if not target.is_file():
+            return f"the output log {target.name} is missing"
+        if hashlib.sha256(target.read_bytes()).hexdigest() != log.get("sha256"):
+            return f"the output log {target.name} is not the one the record hashed"
     return None
 
 
