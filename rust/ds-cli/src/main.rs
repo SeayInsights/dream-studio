@@ -620,7 +620,7 @@ fn function_json(f: &ds_native::ast::Function) -> Value {
         "path": f.path, "qualname": f.qualname,
         "start_line": f.start_line, "end_line": f.end_line, "params": f.params,
         "full_hash": f.full_hash, "body_hash": f.body_hash, "fingerprint": f.fingerprint,
-        "nodes": f.nodes,
+        "nodes": f.nodes, "grams": f.grams,
     })
 }
 

@@ -201,6 +201,10 @@ fn the_command_line_analyses_source_files_and_maps_a_tree() {
     assert_eq!(names, ["keep", "gone", "old_name"]);
     assert_eq!(functions[0]["params"], json!(["a"]));
     assert_eq!(functions[0]["start_line"], 1);
+    // The duplicate registry matches near copies by these; a function with none could only match exactly.
+    assert!(functions[0]["grams"]
+        .as_object()
+        .is_some_and(|g| !g.is_empty()));
 
     let diff = ok(&["ast", "diff", path(&before), path(&after)]);
     let q = |key: &str| -> Vec<String> {
