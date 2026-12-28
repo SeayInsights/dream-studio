@@ -163,6 +163,17 @@ Surveyed for this series and NOT ported, because the answer is not a function of
 | `ds work-order list [--project P] [--status S]` | `core/work_orders/queries.py` `list_work_orders` | one JSON document (`json.dumps(indent=2)`), priority then age, an empty filter value is no filter |
 | `ds work-order tasks ID [--verbose\|-v]`, `ds task list ID [--verbose\|-v]` | `list_tasks` | the same document; `--verbose` adds `description` and, when the column exists and holds one, `acceptance_criteria` |
 | `ds work-order show ID` | `get_work_order` | the whole work order: boundary, amendment history, tasks with `why`, dependencies both ways |
+| `ds project list [--status S] [--include-deleted]` | `core/projects/queries.py` `get_project_list` | `--status` defaults to `active`; `all` is every non-deleted status; `--include-deleted` lists every row, newest first |
+| `ds project status ID` | `get_project_status` | the three counts (milestones, work orders, open work orders) or `Project not found: ID` (exit 1) |
+| `ds project next ID` | `get_next_work_order` | the in-progress work order, else the first `created` one whose dependencies are all closed: milestone order (NULL last), sequence order (NULL last), age; the `ds work-order start ID` command is part of the document |
+| `ds milestone list ID` | `core/milestones/queries.py` `list_milestones` | oldest first, the 8-character id beside the full one, the work-order count |
+| `ds client list [--include-archived]`, `ds client show ID` | `core/clients/queries.py` | by name; `show` adds the client's non-deleted projects |
+| `ds profile list`, `ds profile show` | `core/profiles/queries.py` | non-archived by recency; the newest active one, or `No active profile.` |
+| `ds design-brief show ID` | `core/design_briefs/queries.py` | the newest brief as a document (`raw_output` never printed); with no brief, or a brief whose id is NULL, one plain text line, exit 0 |
+
+The client and profile reads open the authority with a bare `sqlite3.connect` in Python (no migration, no
+refusal of a newer database), so the router test checks them against a database behind a released migration too.
+`project`, `milestone` and `design-brief` go through `_connect` and take the gate below.
 
 These read `studio.db` and print; the crate opens it read-only and the router test asserts the file is
 byte-identical afterwards. What makes a read routable is not the SQL, which is copied text for text, but the
@@ -186,10 +197,11 @@ three things Python does around it, each of which `ds-rs ds` reproduces or decli
 
 A value Python cannot print or slice (a BLOB, text that is not UTF-8, a number where a string is sliced), a
 stored amendment that is valid JSON but not an object (Python raises `AttributeError`), and any SQL error are
-declines too. `show` declines `--graph` and its other options. Not carried: Python's standard error
+declines too. `show` declines `--graph` and its other options; `project list` declines `--client` and `--by-client`
+(another query and another error path), and `project state`, `milestone status` and `prd show` are not ported. Not carried: Python's standard error
 (the unreleased-migration `RuntimeWarning` on a live home) and its tracebacks, which are not contract.
 
-Evidence: `ds-queries/tests/parity.rs` compares every answered line with a frozen Python recording (a seeded
+Evidence: `ds-queries/tests/parity.rs` and `parity_projects.rs` compare every answered line with a frozen Python recording (a seeded
 authority with unicode, NULLs, a 18 KB description, ties in every ordering, an unreadable amendment) and
 asserts the declined lines are declined; `tests/install_checks/test_ds_rust_query_routing.py` runs both
 implementations on identical homes (stdout bytes, exit code, stderr, authority file untouched), the databases
@@ -214,9 +226,9 @@ Every command in these groups has none; the Python modules are the only implemen
 |---|---|
 | `version`, `doctor`, `repair`, `update`, `validate` (5) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
 | `migrate status`, `migrate activate` (2) | see `migrate init` above and "Stay on Python, and why" |
-| `files list/add/write/read` (4), `usage record` (1), `gate record` (1) | |
-| `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported |
-| `work-order` (35) | the status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review); nothing routes to it, because a close writes ids and timestamps that differ run to run |
+| `files list/add/write/read` (4) | |
+| `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported. Nine of the reads route (`ds-queries`: `project list/status/next`, `milestone list`, `client list/show`, `profile list/show`, `design-brief show`); every other read and every write does not |
+| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below). The status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review); nothing routes to it, because a close writes ids and timestamps that differ run to run |
 | `pulse` (1), `grader profiles` (1), `prove` (1), `ci watch` (1), `analyze intake` (1) | |
 | `eval` (9), `self-install` (1) | |
 | `mcp` (6), `verified-run` (8) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`) |
@@ -224,10 +236,59 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 16 routable commands of 150 (`spool ingest`, the four queries above; `config` 2, `diagnostics` 2, `escalation` 3, `status`,
-`restore-check`, `backup`, `restore`). `spool` has the exact-route command (and four unported ones), `work-order` and `task`
-have the reads above (and the rest not routed), `migrate`, `projection` and `analyze` have a differing or library-only Rust
-counterpart for part of the group, `config`, `diagnostics`, `escalation` are routed whole, and the other groups have nothing.
+Counts: 33 routable commands of 150 (`spool ingest`, the thirteen queries above and the eight work-order commands below; `config` 2, `diagnostics` 2, `escalation` 3, `status`, `restore-check`, `backup`, `restore`). Of the 35 groups, `spool` has a routable command (and four
+unported ones), `work-order`, `task`, `project`, `milestone`, `client`, `profile` and `design-brief` have the reads above (and the rest not routed), `migrate`, `projection` and `analyze` have a differing or library-only Rust
+counterpart for part of the group, `config`, `diagnostics` and `escalation` are routed whole, and the other groups have nothing.
+
+## Routed: work-order status and ordering
+
+`ds [--home H] work-order block|unblock|review|pushed|ci-failed|set-order|add-dep|remove-dep ...`
+(`rust/ds-cli/src/compat_wo.rs`, doors in `ds-doors`: `status.rs`, `ordering.rs`). Each prints one
+document with no id or timestamp in it, so `tests/install_checks/test_ds_rust_wo_routing.py` can run
+both implementations on identical homes and compare stdout, stderr and the exit code byte for byte,
+and the rows and spool events they leave behind (ids and times normalised, since two runs of Python
+differ in them too). Success and refusal paths of every command are in that list.
+
+The contract is argparse's, taken strictly. One parser serves every routed command (`ds-queries/src/args.rs`;
+`ds-cli/src/wo_args.rs` adds required options, `choices=` and `type=int` operands on top of it), and the
+router's `_query_words` in `ds_route.py` reads one table per kind (`QUERY_SHAPES`, `COMMAND_SHAPES`): `--home` only before the command; every option in full (`--reason`, `--note`),
+`--flag value` or `--flag=value`, none repeated; no operand or value that begins with a dash, no
+`--`; exactly the operands the command has; `block` needs `--reason`; `set-order`'s number is ASCII
+digits within a signed 64-bit integer. Anything else (an abbreviation, `-5`, `+5`, `5.0`, a missing
+`--reason`, `-h`, a second `--home`, any other global option) exits 78 before the authority is
+opened and Python answers, including Python's own usage error (exit 2).
+
+`ds-rs ds` also declines (78, nothing read past a read-only look, nothing written) when:
+
+- there is no home to resolve (`--home` or `DREAM_STUDIO_HOME`), the home is spelled with `~`, or
+  `DREAM_STUDIO_DB_PATH` names another file than `<home>/state/studio.db`;
+- the authority is missing, empty, not a database, has no `_schema_version`, or is not AT the newest
+  migration this binary was built with (`ds_queries::gate::open_with(.., Stderr::Exact)`, the gate the
+  reads use too, which differs only in answering a database that is behind by unreleased migrations only,
+  where Python warns on standard error: the reads compare standard output and the exit code there, the
+  writes compare standard error as well, so they decline). Python's `_connect` runs `run_migrations` first: a pending
+  released migration is applied (the file changes), an unreleased one is skipped with a
+  `RuntimeWarning` on standard error that names Python's own source file and line (so Rust cannot
+  print it identically; a database in that state makes every Python command warn), and a database
+  newer than the code raises. Only an authority at the newest shipped migration is answered, and
+  that is checked by `test_a_database_python_would_migrate_or_warn_about_is_left_to_python`, whose
+  oracle is Python itself;
+- a door fails (`Err`): Python raises there too, and has written nothing the door had not.
+
+What is the same as Python and proved by the golden parity scenarios: the refusal sentences, the
+row writes (`blocked_from_status` when migration 158 is there, `priority = 'blocker'` on
+`ci-failed`), the events (type, severity, payload key order, trace) left in the spool, no projection
+tick, and an unwritable spool: `review`/`pushed`/`ci-failed` report `event_write_error` in the
+document, `block`/`unblock`/`set-order`/`add-dep`/`remove-dep` swallow it, the row already written.
+
+One parser and one gate: the work-order commands used to carry their own copies of both. Hand mutants of
+every declining rule in the shared code (repeated `--home` or option, `=value` on a switch, an extra or
+missing operand, an abbreviation, a dashed value, wrong command words, a missing required option, `choices=`,
+the integer spellings, the migration-effect rule, the opt-in, an empty or `~` home, `DS_SPOOL_ROOT`, and the
+write path using the tolerant gate or none): 21 run, 20 killed, 1 equivalent (non-ASCII digits are also
+rejected by the `i64` parse behind them).
+
+Routed commands in total: 13 of 150 (`spool ingest`, the four `ds-queries` reads and these 8).
 
 ## What blocks deleting a Python module
 
@@ -277,6 +338,10 @@ than port) the bound-checkout start and pack-declared work order types; `close` 
 run (Python would run the LLM graders inline). A run Python would route
 to a bound checkout or a pack type must therefore stay on Python, and the router cannot tell which
 before it has read the database. No Python module becomes deletable because of them.
+
+## Appendix: usage and gate records
+
+`ds-rs usage record` and `ds-rs gate record` (crate `ds-doors`, `usage.rs` and `gate.rs`) answer `ds usage record` and `ds gate record`: the same validation sentences and exit codes (0, 2 for a rejected report), the same event in the spool and the same rows after ingest (`ds-doors/tests/telemetry_parity.rs`, golden fixtures recorded from `cmd_usage_record` / `cmd_gate_record`). They are not in the router's allowlist: the router carries no flag but `--home`, and both commands are all flags. Adding them means teaching the router to carry a flag set for a command, which is a change to its contract (every accepted spelling, abbreviation and `--flag=value` form must answer identically). The port declines, writing nothing, a report token that is not a plain file name, a count above `i64::MAX`, a decision text Python would fail on with a traceback, and an authority that does not exist; a launcher that routed them would fall back to Python on exit 78 as for `spool ingest`. No Python module becomes deletable because of them: `core/telemetry/session_usage.py` and `session_gate.py` are still imported by `ds_usage.py` and `ds_gate.py`.
 
 ## Appendix: executing close gates
 
