@@ -215,7 +215,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `restore` (1), `backup --execute` | see "Stay on Python, and why" |
 | `files list/add/write/read` (4) | |
 | `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported |
-| `work-order` (35) | the status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review); nothing routes to it, because a close writes ids and timestamps that differ run to run |
+| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below). The status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review); nothing routes to it, because a close writes ids and timestamps that differ run to run |
 | `pulse` (1), `grader profiles` (1), `prove` (1), `ci watch` (1), `analyze intake` (1) | |
 | `eval` (9), `self-install` (1) | |
 | `mcp` (6), `verified-run` (8) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`) |
@@ -223,10 +223,48 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 14 routable commands of 150 (`spool ingest`, the four queries above; `config` 2, `diagnostics` 2, `escalation` 3, `status`,
-`restore-check`), and `backup` for its plan. `spool` has the exact-route command (and four unported ones), `work-order` and `task`
-have the reads above (and the rest not routed), `migrate`, `projection` and `analyze` have a differing or library-only Rust
-counterpart for part of the group, `config`, `diagnostics`, `escalation` are routed whole, and the other groups have nothing.
+Counts: 22 routable commands of 150 (`spool ingest`, the four queries above, the eight work-order commands below, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
+`restore-check`), and `backup` for its plan. `spool` has a routable command (and four unported ones), `work-order` and `task` have the commands above (and the rest not routed), `migrate`, `projection` and `analyze` have a differing or library-only Rust
+counterpart for part of the group, `config`, `diagnostics` and `escalation` are routed whole, and the other groups have nothing.
+
+## Routed: work-order status and ordering
+
+`ds [--home H] work-order block|unblock|review|pushed|ci-failed|set-order|add-dep|remove-dep ...`
+(`rust/ds-cli/src/compat_wo.rs`, doors in `ds-doors`: `status.rs`, `ordering.rs`). Each prints one
+document with no id or timestamp in it, so `tests/install_checks/test_ds_rust_wo_routing.py` can run
+both implementations on identical homes and compare stdout, stderr and the exit code byte for byte,
+and the rows and spool events they leave behind (ids and times normalised, since two runs of Python
+differ in them too). Success and refusal paths of every command are in that list.
+
+The contract is argparse's, taken strictly (`rust/ds-cli/src/wo_args.rs`, `COMMAND_SHAPES` in
+`ds_route.py`): `--home` only before the command; every option in full (`--reason`, `--note`),
+`--flag value` or `--flag=value`, none repeated; no operand or value that begins with a dash, no
+`--`; exactly the operands the command has; `block` needs `--reason`; `set-order`'s number is ASCII
+digits within a signed 64-bit integer. Anything else (an abbreviation, `-5`, `+5`, `5.0`, a missing
+`--reason`, `-h`, a second `--home`, any other global option) exits 78 before the authority is
+opened and Python answers, including Python's own usage error (exit 2).
+
+`ds-rs ds` also declines (78, nothing read past a read-only look, nothing written) when:
+
+- there is no home to resolve (`--home` or `DREAM_STUDIO_HOME`), the home is spelled with `~`, or
+  `DREAM_STUDIO_DB_PATH` names another file than `<home>/state/studio.db`;
+- the authority is missing, empty, not a database, has no `_schema_version`, or is not AT the newest
+  migration this binary was built with. Python's `_connect` runs `run_migrations` first: a pending
+  released migration is applied (the file changes), an unreleased one is skipped with a
+  `RuntimeWarning` on standard error that names Python's own source file and line (so Rust cannot
+  print it identically; a database in that state makes every Python command warn), and a database
+  newer than the code raises. Only an authority at the newest shipped migration is answered, and
+  that is checked by `test_a_database_python_would_migrate_or_warn_about_is_left_to_python`, whose
+  oracle is Python itself;
+- a door fails (`Err`): Python raises there too, and has written nothing the door had not.
+
+What is the same as Python and proved by the golden parity scenarios: the refusal sentences, the
+row writes (`blocked_from_status` when migration 158 is there, `priority = 'blocker'` on
+`ci-failed`), the events (type, severity, payload key order, trace) left in the spool, no projection
+tick, and an unwritable spool: `review`/`pushed`/`ci-failed` report `event_write_error` in the
+document, `block`/`unblock`/`set-order`/`add-dep`/`remove-dep` swallow it, the row already written.
+
+Routed commands in total: 13 of 150 (`spool ingest`, the four `ds-queries` reads and these 8).
 
 ## What blocks deleting a Python module
 
