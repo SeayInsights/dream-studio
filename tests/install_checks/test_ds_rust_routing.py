@@ -976,6 +976,7 @@ def test_a_changed_projection_answer_is_caught(tmp_path, real_rs):
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:\+00:00|Z)")
 _SQLITE_NOW = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
 _SLUG = re.compile(r"\d{8}T\d{6}Z")
+_ID8 = re.compile(r"[0-9a-f]{8}  ")
 #: `ds diagnostics clear` lists the files in the directory's own order, which differs between
 #: filesystems (both implementations enumerate it the same way on one machine, but a test must
 #: not depend on that); only the order of this list is ignored.
@@ -992,6 +993,20 @@ def _sort_cleared(text: str) -> str:
     return _CLEARED.sub(ordered, text)
 
 
+def _mask_listed_ids(text: str) -> str:
+    """The first eight characters of a uuid4 in the ID column of `ds files list`: only the rows of
+    that table (its header names the columns), never another table that starts with eight hex
+    digits, such as a work order id."""
+    out, in_table = [], False
+    for line in text.splitlines(keepends=True):
+        if line.startswith("ID        NAME ") and "CATEGORY" in line:
+            in_table = True
+        elif in_table and not line.startswith("-") and not _ID8.match(line):
+            in_table = False
+        out.append("<ID8>  " + line[10:] if in_table and _ID8.match(line) else line)
+    return "".join(out)
+
+
 def prefix_normalize(text: str, *homes: Path) -> str:
     for home in homes:
         shown = str(home.resolve())
@@ -1000,6 +1015,7 @@ def prefix_normalize(text: str, *homes: Path) -> str:
     text = _ISO.sub("<TS>", text)
     text = _SQLITE_NOW.sub("<TS>", text)
     text = _SLUG.sub("<SLUG>", text)
+    text = _mask_listed_ids(text)
     return _UUID4.sub("<UUID>", text)
 
 
@@ -1014,6 +1030,24 @@ def test_the_normalizer_hides_only_what_it_names(tmp_path):
     assert prefix_normalize("2026-01-02 03:04:05", home) == "<TS>"
     assert prefix_normalize("backup-20260102T030405Z", home) == "backup-<SLUG>"
     assert prefix_normalize("backup-20260102T030405", home) == "backup-20260102T030405"
+    # A uuid's first eight characters count only as a line's first column (`ds files list`).
+    table = "ID        NAME  VER  CATEGORY\n-----\n59fa8c46  blank  1  planning\n"
+    assert prefix_normalize(table, home) == (
+        "ID        NAME  VER  CATEGORY\n-----\n<ID8>  blank  1  planning\n"
+    )
+    # The table ends at the first line that is not a row, and only that header opens one.
+    two = "ID        NAME  VER  CATEGORY\n-----\n59fa8c46  a  1  p\ndone\naaaaaaaa  x\n"
+    assert prefix_normalize(two, home) == (
+        "ID        NAME  VER  CATEGORY\n-----\n<ID8>  a  1  p\ndone\naaaaaaaa  x\n"
+    )
+    other_header = "ID  OTHER\n-----\n59fa8c46  a\n"
+    assert prefix_normalize(other_header, home) == other_header
+    # Outside that table, eight hex digits at a line's start (a work order id) are not hidden.
+    assert (
+        prefix_normalize("59fa8c46  blank\nx 59fa8c46  y\n", home)
+        == "59fa8c46  blank\nx 59fa8c46  y\n"
+    )
+    assert prefix_normalize("aaaaaaaa    outcome\n", home) == "aaaaaaaa    outcome\n"
 
 
 def _cleared_doc(*names: str) -> str:
@@ -1241,6 +1275,24 @@ WO1 = "aaaaaaaa-1111-4111-8111-000000000001"
 WO2 = "bbbbbbbb-2222-4222-8222-000000000002"
 SOURCE_ENV = {"DREAM_STUDIO_SOURCE_ROOT": str(REPO_ROOT)}
 
+
+def _ds_in(home: Path, *words: str) -> None:
+    done = _ds(command_line(home, words), home, DS_FORCE_PYTHON="1")
+    assert done.returncode == 0, done.stderr.decode(errors="replace")
+
+
+def seed_files(home: Path) -> None:
+    _ds_in(home, "files", "write", "notes", "--content", "one")
+    _ds_in(home, "files", "write", "notes", "--content", "two \u2014 caf\u00e9\nsecond")
+    _ds_in(
+        home,
+        *["files", "write", "scoped", "--content", "x", "--project-id", "p1"],
+        *["--category", "handoff", "--work-order", "WO-1"],
+    )
+    for name in ("plain", "plain.txt"):
+        (home / name).write_text("file body\n", encoding="utf-8", newline="")
+
+
 PREFIX_CASES = [
     # --- config ---
     Case("config show, empty", ["config", "show"]),
@@ -1416,6 +1468,62 @@ PREFIX_CASES = [
         decline=True,
     ),
     Case("backup, no --home", ["backup"], decline=True, with_home=False),
+    # --- files ---
+    Case("files list, nothing yet", ["files", "list"]),
+    Case("files list", ["files", "list"], seed_files),
+    Case(
+        "files list, filters",
+        ["files", "list", "--category", "handoff", "--project-id=p1"],
+        seed_files,
+    ),
+    Case("files list, work order", ["files", "list", "--work-order", "WO-1"], seed_files),
+    Case("files read, latest", ["files", "read", "notes"], seed_files),
+    Case("files read, a version", ["files", "read", "notes", "--version", "1"], seed_files),
+    Case(
+        "files read, scoped to a project",
+        ["files", "read", "scoped", "--project-id", "p1"],
+        seed_files,
+    ),
+    Case("files read, no such file", ["files", "read", "nothing"], seed_files),
+    Case("files write, content", ["files", "write", "n/ote", "--content", "caf\u00e9"], seed_files),
+    Case(
+        "files write, a new version", ["files", "write", "notes", "--content", "three"], seed_files
+    ),
+    Case("files write, empty content is refused", ["files", "write", "n", "--content", ""]),
+    Case(
+        "files write, empty content allowed",
+        ["files", "write", "n", "--content", "", "--allow-empty"],
+    ),
+    Case("files add", ["files", "add", "{HOME}/plain", "--category", "release"], seed_files),
+    Case("files add, not a file", ["files", "add", "{HOME}/nothing"], seed_files),
+    Case("files write, standard input is Python's", ["files", "write", "n"], decline=True),
+    Case(
+        "files write, a name with an extension is Python's",
+        ["files", "write", "a.md", "--content", "x"],
+        decline=True,
+    ),
+    Case(
+        "files add, a file name with an extension is Python's",
+        ["files", "add", "{HOME}/plain.txt"],
+        seed_files,
+        decline=True,
+    ),
+    Case(
+        "files list, abbreviated option is argparse's",
+        ["files", "list", "--categ", "handoff"],
+        decline=True,
+    ),
+    Case(
+        "files list, unknown category is a usage error",
+        ["files", "list", "--category", "nope"],
+        decline=True,
+    ),
+    Case(
+        "files read, negative version is Python's",
+        ["files", "read", "notes", "--version", "-1"],
+        decline=True,
+    ),
+    Case("files, no home at all", ["files", "list"], decline=True, with_home=False),
     # --- status ---
     Case("status", ["status"], env=SOURCE_ENV),
     Case("status, source root is Python's code root", ["status"], decline=True),
@@ -1440,6 +1548,15 @@ def _prefix_snapshot(home: Path) -> dict:
                 [prefix_normalize(str(c), home) for c in row]
                 for row in conn.execute(f"SELECT * FROM {table} ORDER BY {order}")
             ]
+    files_db = home / "state" / "files.db"
+    if files_db.exists():
+        with sqlite3.connect(files_db) as conn:
+            out["files_db"] = [
+                [prefix_normalize(str(c), home) for c in row]
+                for row in conn.execute("SELECT * FROM ds_files ORDER BY name, version")
+            ]
+    else:
+        out["files_db"] = "absent"
     diagnostics = home / "state" / "diagnostics"
     out["diagnostics"] = (
         {p.name: p.read_bytes().decode("utf-8", "replace") for p in sorted(diagnostics.glob("*"))}

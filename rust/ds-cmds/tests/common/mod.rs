@@ -9,7 +9,8 @@
 //! directories, so [`normalize`] rewrites (on both sides, identically) the home path to
 //! `<HOME>`, `\r\n` to `\n` (Python's text stream translates on Windows only), ISO-8601 instants
 //! and SQLite `datetime('now')` text to `<TS>`, `strftime('%Y%m%dT%H%M%SZ')` slugs to `<SLUG>`, and
-//! uuid4s to `<UUID>`, and sorts the items of a `"cleared": [...]` list (`ds diagnostics clear`
+//! uuid4s to `<UUID>`, the first eight characters of one at the start of a line (`ds files list`'s ID
+//! column) to `<ID8>`, and sorts the items of a `"cleared": [...]` list (`ds diagnostics clear`
 //! prints them in the directory's order, which differs between systems; [`sort_cleared`]). The
 //! recording is stored already normalized, so a fixture made on one system holds on another, and
 //! the lines a test says the port must decline are recorded as a bare `declined` marker (what
@@ -108,7 +109,31 @@ pub fn normalize(text: &str, home: &Path) -> String {
         .unwrap()
         .replace_all(&out, "<SLUG>")
         .into_owned();
+    let out = mask_listed_ids(&out);
     uuid.replace_all(&out, "<UUID>").into_owned()
+}
+
+/// The first eight characters of a uuid4 that `ds files list` prints in the ID column. Only the rows
+/// of that table are touched (the header names the columns), so another table whose first column
+/// happens to look like eight hex digits, such as a work order id, is left alone.
+fn mask_listed_ids(text: &str) -> String {
+    let row = Regex::new(r"^[0-9a-f]{8}  ").unwrap();
+    let mut in_table = false;
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        if line.starts_with("ID        NAME ") && line.contains("CATEGORY") {
+            in_table = true;
+        } else if in_table && !line.starts_with('-') && !row.is_match(line) {
+            in_table = false;
+        }
+        if in_table && row.is_match(line) {
+            out.push_str("<ID8>  ");
+            out.push_str(&line[10..]);
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
 }
 
 pub fn normalize_value(v: &Value, home: &Path) -> Value {
