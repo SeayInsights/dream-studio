@@ -2,10 +2,12 @@
 //!
 //! Python has no runner for `core/event_store/migrations/rollback/*.sql`, so the reference for
 //! "what the files do" is Python's own `split_statements` executing them, newest first, with
-//! `sqlite3` on a database `bootstrap_database` migrated (`python_reverts`). The parity test
-//! seeds one such database, copies it, reverts one copy with Python and one with the port, and
-//! compares every `sqlite_master` row and every row of every table. Skipped, with a message,
-//! when no Python that can import `core` is found (`DS_PYTHON` selects one).
+//! `sqlite3` on a database `bootstrap_database` migrated (`PY_REVERTS`). The parity test seeds
+//! one such database, reverts a copy to each target, and records every `sqlite_master` row,
+//! the versions left and every row of every table in `tests/golden/rollback_reverts.json` (see
+//! `ds-golden`; `rust/tools/regen-golden.sh` re-records it). It builds the same seeded database
+//! with the port, reverts copies with `rollback_to` and compares. No Python runs in a normal
+//! `cargo test`.
 //!
 //! The Python-free tests carry the rest: each reverse file, applied from the head down, leaves
 //! the schema a fresh database migrated to the version below it has; and every refusal leaves
@@ -14,13 +16,14 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
+use ds_golden::{assert_same, golden};
 use ds_store::{
     applied_schema_version, bootstrap_database, plan_rollback, rollback_to, schema_dump,
     target_for_steps, StoreError,
 };
 use rusqlite::{Connection, OpenFlags};
+use serde_json::{json, Value};
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -475,47 +478,10 @@ fn a_violation_that_was_already_there_does_not_block_a_rollback() {
 
 // ---- parity with Python executing the same files ------------------------------------------------
 
-fn python() -> Option<String> {
-    let candidates = std::env::var("DS_PYTHON")
-        .ok()
-        .into_iter()
-        .chain(["python3", "python", "py"].map(String::from));
-    candidates.into_iter().find(|exe| {
-        Command::new(exe)
-            .args([
-                "-c",
-                "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)",
-            ])
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
-    })
-}
-
-fn python_bootstrap(exe: &str, db: &Path) -> Result<(), String> {
-    let code = "import sys; from pathlib import Path; \
-                from core.config.sqlite_bootstrap import bootstrap_database; \
-                bootstrap_database(Path(sys.argv[1]))";
-    let out = Command::new(exe)
-        .current_dir(repo_root())
-        .env("PYTHONPATH", repo_root())
-        .env("DREAM_STUDIO_CREATE_AUTHORITY", "1")
-        .args(["-c", code])
-        .arg(db)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).into_owned())
-    }
-}
-
 /// What the reverse files do in Python: every file above `target`, newest first, statement by
 /// statement through `split_statements`, in autocommit with foreign keys on (as the files'
 /// own PRAGMA lines assume), then the version row deleted.
-fn python_reverts(exe: &str, db: &Path, target: i64) -> Result<(), String> {
-    let code = r#"
+const PY_REVERTS: &str = r#"
 import sys, sqlite3
 from pathlib import Path
 from core.config.sqlite_bootstrap import split_statements
@@ -533,44 +499,55 @@ for f in files:
     conn.execute('DELETE FROM _schema_version WHERE version = ?', (v,))
 conn.close()
 "#;
-    let out = Command::new(exe)
-        .current_dir(repo_root())
-        .env("PYTHONPATH", repo_root())
-        .args(["-c", code])
-        .arg(db)
-        .arg(target.to_string())
-        .output()
-        .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).into_owned())
-    }
-}
 
 /// Rows the reverse files must carry through or drop, in tables they rebuild or alter.
+const SEED: &str = "
+INSERT INTO business_projects(project_id, name, status, created_at, updated_at, client_id)
+   SELECT 'p1', 'one', 'active', 't', 't', client_id FROM business_clients LIMIT 1;
+INSERT INTO business_projects(project_id, name, status, created_at, updated_at)
+   VALUES ('p2', 'two', 'active', 't', 't');
+INSERT INTO business_work_orders(work_order_id, project_id, title, status, priority)
+   VALUES ('w1', 'p1', 'first', 'created', 'blocker');
+INSERT INTO business_work_orders(work_order_id, project_id, title, status, blocked_from_status)
+   VALUES ('w2', 'p2', 'second', 'blocked', 'in_progress');
+INSERT INTO business_work_order_artifacts(work_order_id, kind, instance_key, content)
+   VALUES ('w1', 'security_scan', '', '{\"a\": 1}'),
+          ('w1', 'impact_affirmation', '', '{\"b\": 2}'),
+          ('w2', 'report', 'x', '{\"c\": 3}');
+INSERT INTO business_profiles(profile_id, client_id, name, created_at, updated_at)
+   SELECT 'pr1', client_id, 'profile', 't', 't' FROM business_clients LIMIT 1;
+";
+
+const TARGETS: [i64; 7] = [162, 160, 158, 156, 155, 154, 153];
+
 fn seed(db: &Path) {
     let conn = open(db);
-    conn.execute_batch(
-        "INSERT INTO business_projects(project_id, name, status, created_at, updated_at, client_id)
-            SELECT 'p1', 'one', 'active', 't', 't', client_id FROM business_clients LIMIT 1;
-         INSERT INTO business_projects(project_id, name, status, created_at, updated_at)
-            VALUES ('p2', 'two', 'active', 't', 't');
-         INSERT INTO business_work_orders(work_order_id, project_id, title, status, priority)
-            VALUES ('w1', 'p1', 'first', 'created', 'blocker');
-         INSERT INTO business_work_orders(work_order_id, project_id, title, status, blocked_from_status)
-            VALUES ('w2', 'p2', 'second', 'blocked', 'in_progress');
-         INSERT INTO business_work_order_artifacts(work_order_id, kind, instance_key, content)
-            VALUES ('w1', 'security_scan', '', '{\"a\": 1}'),
-                   ('w1', 'impact_affirmation', '', '{\"b\": 2}'),
-                   ('w2', 'report', 'x', '{\"c\": 3}');
-         INSERT INTO business_profiles(profile_id, client_id, name, created_at, updated_at)
-            SELECT 'pr1', client_id, 'profile', 't', 't' FROM business_clients LIMIT 1;",
-    )
-    .unwrap();
+    conn.execute_batch(SEED).unwrap();
     conn.pragma_update(None, "journal_mode", "DELETE").unwrap();
 }
 
+/// A stamp SQLite's column defaults write: `datetime('now')` (`YYYY-MM-DD HH:MM:SS`) or
+/// `strftime('%Y-%m-%dT%H:%M:%SZ','now')`: digits and the fixed separators, nothing else.
+fn is_default_stamp(v: &[u8]) -> bool {
+    let shape = |sep: u8, zulu: bool| {
+        v.len() == 19 + usize::from(zulu)
+            && v.iter().enumerate().all(|(i, b)| match i {
+                4 | 7 => *b == b'-',
+                10 => *b == sep,
+                13 | 16 => *b == b':',
+                19 => *b == b'Z',
+                _ => b.is_ascii_digit(),
+            })
+    };
+    shape(b' ', false) || shape(b'T', true)
+}
+
+/// Every row of every table. Wall-clock stamps are replaced by a marker, because the recorded
+/// database and the one the port builds were built at different times: the stamps the migrations
+/// wrote (`_schema_version.applied_at`, which has microseconds and an offset), and the ones column
+/// defaults wrote when the seed inserted a row (`business_clients` of the migrations and
+/// `created_at` of seeded rows: every text cell in the default format). The seed's own values
+/// (`'t'`, `'first'`, ...) are never in that form, so nothing the rollback must preserve is lost.
 fn tables(conn: &Connection) -> BTreeMap<String, Vec<Vec<String>>> {
     let names: Vec<String> = schema_dump(conn)
         .unwrap()
@@ -583,14 +560,23 @@ fn tables(conn: &Connection) -> BTreeMap<String, Vec<Vec<String>>> {
         .map(|t| {
             let mut stmt = conn.prepare(&format!("SELECT * FROM \"{t}\"")).unwrap();
             let n = stmt.column_count();
+            let volatile: Vec<bool> = stmt
+                .column_names()
+                .iter()
+                .map(|c| t == "_schema_version" && *c == "applied_at")
+                .collect();
             let mut rows: Vec<Vec<String>> = stmt
                 .query_map([], |r| {
                     (0..n)
                         .map(|i| {
                             Ok(match r.get_ref(i)? {
+                                _ if volatile[i] => "<stamp>".to_string(),
                                 rusqlite::types::ValueRef::Null => "NULL".to_string(),
                                 rusqlite::types::ValueRef::Integer(v) => format!("i{v}"),
                                 rusqlite::types::ValueRef::Real(v) => format!("r{v}"),
+                                rusqlite::types::ValueRef::Text(v) if is_default_stamp(v) => {
+                                    "<stamp>".to_string()
+                                }
                                 rusqlite::types::ValueRef::Text(v) => {
                                     format!("t{}", String::from_utf8_lossy(v))
                                 }
@@ -608,48 +594,72 @@ fn tables(conn: &Connection) -> BTreeMap<String, Vec<Vec<String>>> {
         .collect()
 }
 
+/// What is compared after reverting to one target: `sqlite_master` as it stands, the versions
+/// still applied, and every row.
+fn state(db: &Path) -> Value {
+    let conn = open(db);
+    json!({
+        "schema": schema_dump(&conn).unwrap().into_iter()
+            .map(|o| json!([o.kind, o.name, o.tbl_name, o.sql])).collect::<Vec<_>>(),
+        "versions": versions(&conn),
+        "tables": tables(&conn),
+    })
+}
+
 #[test]
 fn the_port_leaves_what_python_executing_the_files_leaves() {
-    let Some(exe) = python() else {
-        eprintln!("skipped: no Python >= 3.11 on PATH (set DS_PYTHON)");
-        return;
-    };
+    let inputs = json!({"head": HEAD, "targets": TARGETS, "seed": SEED});
+    let want = golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "rollback_reverts",
+        &inputs,
+        |py| {
+            let dir = tempfile::tempdir().unwrap();
+            let base = dir.path().join("base.db");
+            py.bootstrap(&base);
+            seed(&base);
+            let mut out = serde_json::Map::new();
+            for target in TARGETS {
+                let copy = dir.path().join(format!("py{target}.db"));
+                fs::copy(&base, &copy).unwrap();
+                py.run(PY_REVERTS, &[copy.to_str().unwrap(), &target.to_string()]);
+                out.insert(target.to_string(), state(&copy));
+            }
+            Value::Object(out)
+        },
+    );
+
     let dir = tempfile::tempdir().unwrap();
-    let base = dir.path().join("base.db");
-    match python_bootstrap(&exe, &base) {
-        Ok(()) => {}
-        Err(e) if e.contains("ModuleNotFoundError") => {
-            eprintln!("skipped: {exe} cannot import the dream-studio core package: {e}");
-            return;
-        }
-        Err(e) => panic!("python bootstrap failed: {e}"),
-    }
+    let base = migrated(dir.path(), "base.db", HEAD);
     seed(&base);
     assert_eq!(applied_schema_version(&open(&base)), HEAD);
 
-    for target in [162, 160, 158, 156, 155, 154, 153] {
-        let (py_db, rs_db) = (
-            dir.path().join(format!("py{target}.db")),
-            dir.path().join(format!("rs{target}.db")),
-        );
-        fs::copy(&base, &py_db).unwrap();
+    for target in TARGETS {
+        let rs_db = dir.path().join(format!("rs{target}.db"));
         fs::copy(&base, &rs_db).unwrap();
-        python_reverts(&exe, &py_db, target).unwrap();
         {
             let conn = open(&rs_db);
             let report = rollback_to(&conn, &migrations(), target).unwrap();
             assert_eq!(report.to_version, target);
         }
-
-        let (py, rs) = (open(&py_db), open(&rs_db));
-        assert_eq!(
-            schema_dump(&rs).unwrap(),
-            schema_dump(&py).unwrap(),
-            "sqlite_master differs at {target}"
+        let got = state(&rs_db);
+        let want = &want[target.to_string()];
+        assert_same(
+            &got["schema"],
+            &want["schema"],
+            &format!("sqlite_master at {target}"),
         );
-        assert_eq!(versions(&rs), versions(&py), "versions differ at {target}");
-        assert_eq!(tables(&rs), tables(&py), "rows differ at {target}");
-        assert_eq!(applied_schema_version(&rs), target);
+        assert_same(
+            &got["versions"],
+            &want["versions"],
+            &format!("versions at {target}"),
+        );
+        assert_same(
+            &got["tables"],
+            &want["tables"],
+            &format!("rows at {target}"),
+        );
+        assert_eq!(applied_schema_version(&open(&rs_db)), target);
     }
 }
 
