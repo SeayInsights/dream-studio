@@ -153,9 +153,12 @@ For `spool/ingestor.py` (the only routed component):
    would read its exit 2 as "run Python"). It is copied before `app/current` moves and before the
    launcher is written, staged beside the destination and swapped in whole; a running `ds-rs.exe`
    on Windows makes the install stop with nothing switched.
-2. `ds-spool/tests/parity.rs` (and the `ds-events`, `ds-authority` parity tests it builds on) run
-   live Python as the reference. Each must be converted to frozen golden fixtures: record Python's
-   output for the scenarios once, commit the fixtures, and compare Rust against them.
+2. DONE for the spool, event and authority components. `ds-spool`, `ds-events` and `ds-authority`
+   parity tests compare against frozen golden fixtures under each crate's `tests/golden/`, recorded
+   once from the Python reference by `rust/tools/regen-golden.sh` (mechanism: the `ds-golden` crate;
+   `rust/README.md`, "Golden fixtures"). A normal `cargo test` starts no Python; CI runs
+   `DS_GOLDEN=check` to prove the fixtures still equal the live reference until the Python is
+   deleted. Still live Python: the `ds-store`, `ds-projections` and `ds-analytics` parity tests.
 3. The creation guard (`assert_may_create_database`) is Python's. Either Rust ports it (then the
    "no authority" decline goes away) or the ingest in a fresh home stays a Python path.
 4. Other Python code imports `spool.ingestor` directly, not through `ds` (for example
