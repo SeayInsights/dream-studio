@@ -30,9 +30,11 @@ from core.verified_runs.evidence import (
     evaluate_claims,
     require_tree,
     verify_event_log,
+    verify_log_artifacts,
 )
 from core.verified_runs.isolation import PromotionRequest
 from core.verified_runs.mutation import Effectiveness
+from core.verified_runs.probe import probe_problem, probe_requested
 from core.verified_runs.pyfunctions import ChangeSet
 
 PASS, PASS_BY_EXCEPTION, FAIL, UNVERIFIED = "PASS", "PASS_BY_EXCEPTION", "FAIL", "UNVERIFIED"
@@ -135,7 +137,9 @@ def gate_provider(record: RunRecord) -> Gate:
 def gate_evidence(record: RunRecord) -> Gate:
     if record.status == "tampered":
         return Gate("evidence_record", "fail", record.chain.statement())
-    problem = verify_event_log(record) if record.payloads("event_log") else None
+    problem = (
+        verify_event_log(record) if record.payloads("event_log") else None
+    ) or verify_log_artifacts(record)
     if problem:
         return Gate("evidence_record", "fail", problem)
     if record.status == "incomplete":
@@ -161,6 +165,24 @@ def gate_egress(record: RunRecord) -> Gate | None:
         return Gate("egress", problem[0], problem[1])
     return Gate(
         "egress", "pass", "every network attempt of the provider was inside its allowed scope"
+    )
+
+
+def gate_probe(record: RunRecord) -> Gate | None:
+    """The live probe: None when none was planned; otherwise fail on a server error, an auth bypass or a probe that did not run.
+
+    Not waivable: an app that answers 5xx, or lets an unauthenticated request through where the plan says it must be
+    refused, is the defect the probe exists to find, and an owner exception cannot make the response not have happened.
+    """
+    if not probe_requested(record):
+        return None
+    problem = probe_problem(record)
+    if problem is not None:
+        return Gate("live_probe", problem[0], problem[1])
+    return Gate(
+        "live_probe",
+        "pass",
+        "every planned request got an acceptable answer from the app on this tree",
     )
 
 

@@ -57,6 +57,7 @@ from core.verified_runs.verdict import (
     gate_egress,
     gate_evidence,
     gate_ignored,
+    gate_probe,
     gate_provider,
     gate_tree,
 )
@@ -291,6 +292,7 @@ def _decide_from_record(
             gate_check_isolation(record),
             gate_claims(record),
             gate_egress(record),
+            gate_probe(record),
             gate_evidence(record),
         )
         if g is not None
@@ -306,6 +308,9 @@ def _decide_from_record(
     # The record says this run was to be held to an egress scope; a verdict that left the gate out is not trusted.
     if "egress" in fresh:
         gates.append(fresh["egress"])
+    # The record says a probe was planned; a verdict that left the gate out is not trusted.
+    if "live_probe" in fresh:
+        gates.append(fresh["live_probe"])
     verdict = decide(gates, tree, run_id, exceptions, owner)
     over = next(
         (

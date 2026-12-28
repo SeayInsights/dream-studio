@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import os
+import re
 import signal
 import subprocess
 import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -16,6 +19,91 @@ _CREATE_SUSPENDED = 0x00000004
 _CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
 _JobObjectExtendedLimitInformation = 9
+
+
+# ---- bounded output: head, tail, and a marker that points at the whole log ---------------------------------------------
+
+#: Takes the whole text of an output that was cut and its label; returns the name the full log is kept under, or None
+#: when it could not be kept. Set for the length of a run by ``keep_full_logs``.
+LogSink = Callable[[str, str], "str | None"]
+_log_sink: contextvars.ContextVar[LogSink | None] = contextvars.ContextVar(
+    "verified_run_log_sink", default=None
+)
+#: The most characters of one output handed to the sink. A longer one is kept up to here, and its file says so.
+FULL_LOG_CHARS = 2_000_000
+_HEAD_SHARE = 4  # the head is a quarter of the bounded text, the tail the rest
+_MARKER_RESERVE = 140  # room for the truncation marker inside ``max_output``
+
+
+@contextlib.contextmanager
+def keep_full_logs(sink: LogSink) -> Iterator[None]:
+    """For the length of the block, an output that has to be cut is first handed to ``sink`` (in the calling thread)."""
+    token = _log_sink.set(sink)
+    try:
+        yield
+    finally:
+        _log_sink.reset(token)
+
+
+def log_label(argv: Sequence[str]) -> str:
+    """A short file-name-safe label for a command: its program name."""
+    name = Path(str(argv[0])).name if argv else "command"
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-.")[:40] or "command"
+
+
+class OutputWindow:
+    """What the bound on a process's output keeps: the first characters and the last, never just the last.
+
+    A failing run's cause is as often at the top (the first error, an import that failed) as at the bottom (the pytest
+    summary), so a bound that keeps only the end loses half of it. When the output is longer than ``max_output`` the
+    text is the head, a marker that says how much is missing and where the whole log was kept, and the tail. When it
+    fits, the text is exactly the output. The whole output is kept only when a sink is set.
+    """
+
+    def __init__(self, max_output: int, label: str = "command") -> None:
+        self.max_output = max(max_output, 0)
+        reserve = min(_MARKER_RESERVE, self.max_output // 4)
+        self._head_n = self.max_output // _HEAD_SHARE
+        self._tail_n = self.max_output - self._head_n - reserve
+        self._label = label
+        self._sink = _log_sink.get() if self.max_output else None
+        self._first = ""  # the first ``max_output`` characters: the whole output while it fits
+        self._tail = ""
+        self.chars = 0
+        self._whole: list[str] = []
+        self._whole_chars = 0
+
+    def feed(self, chunk: str) -> None:
+        self.chars += len(chunk)
+        if self.max_output == 0:
+            return
+        if len(self._first) < self.max_output:
+            self._first += chunk[: self.max_output - len(self._first)]
+        self._tail = (self._tail + chunk)[-self._tail_n :] if self._tail_n else ""
+        if self._sink is not None and self._whole_chars < FULL_LOG_CHARS:
+            kept = chunk[: FULL_LOG_CHARS - self._whole_chars]
+            self._whole.append(kept)
+            self._whole_chars += len(kept)
+
+    def text(self) -> str:
+        """The bounded text. Calling it hands a cut output to the sink, so call it once, when the output has ended."""
+        if self.max_output == 0:
+            return ""
+        if self.chars <= self.max_output:
+            return self._first
+        omitted = self.chars - self._head_n - len(self._tail)
+        kept = None
+        if self._sink is not None:
+            whole = "".join(self._whole)
+            if self._whole_chars < self.chars:
+                whole += f"\n[... the log was longer than {FULL_LOG_CHARS} characters; the rest is not kept ...]\n"
+            try:
+                kept = self._sink(whole, self._label)
+            except OSError:
+                kept = None  # the log could not be stored; the marker says so, the run goes on
+        where = f"full log kept as {kept}" if kept else "full log not kept"
+        marker = f"\n[... {omitted} characters omitted; {where} ...]\n"
+        return self._first[: self._head_n] + marker + self._tail
 
 
 def kill_tree(proc: subprocess.Popen) -> None:
@@ -188,8 +276,10 @@ def _end_group(proc: subprocess.Popen) -> None:
 class BoundedRun:
     exit_code: int | None  # None when the process was killed on the timeout
     timed_out: bool
-    output_tail: str  # stdout and stderr together, last ``max_output`` characters
-    output_chars: int
+    # stdout and stderr together. Within ``max_output`` characters the whole output; beyond it the head, a marker that
+    # says how much was omitted and where the full log is kept, and the tail (see ``OutputWindow``).
+    output_tail: str
+    output_chars: int  # the length of the whole output
     duration_s: float
 
 
@@ -259,10 +349,12 @@ def run_bounded(
         elif os.name != "nt" and proc is not None:
             _end_group(proc)
     output = output or ""
+    window = OutputWindow(max_output, log_label(argv))
+    window.feed(output)
     return BoundedRun(
         None if timed_out else proc.returncode,
         timed_out,
-        output[-max_output:],
-        len(output),
+        window.text(),
+        window.chars,
         round(time.monotonic() - started, 3),
     )

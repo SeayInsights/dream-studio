@@ -35,6 +35,7 @@ from core.verified_runs.evidence import (
     record_promotion,
     EvidenceTampered,
     EvidenceStore,
+    LogArtifacts,
     catalog_payload,
     log_raw_lines,
     observe_capture,
@@ -56,6 +57,7 @@ from core.verified_runs.mutation import (
     measure_effectiveness,
     passes_without_the_change,
 )
+from core.verified_runs.proc import keep_full_logs
 from core.verified_runs.property_checks import run_properties
 from core.verified_runs.protected_checks import (
     DEFAULT_IMAGE,
@@ -72,6 +74,7 @@ from core.verified_runs.providers.base import (
 )
 from core.verified_runs.pyfunctions import analyze_capture, decode_source
 from core.verified_runs.egress import record_egress
+from core.verified_runs.probe import ProbeSpec, run_probe
 from core.verified_runs.review import ReviewView, build_view, record_review_inputs
 from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 from core.verified_runs.task_loop import TaskBudget, TaskResult, run_task
@@ -90,6 +93,7 @@ from core.verified_runs.verdict import (
     gate_effectiveness,
     gate_egress,
     gate_evidence,
+    gate_probe,
     gate_provider,
     gate_ignored,
     gate_reference_integrity,
@@ -138,6 +142,8 @@ class TaskSpec:
     #: Run pyright, tsc and cargo check (those that are installed) on the base and final trees and fail the run on
     #: an unresolved import or name it introduced.
     diagnostics: bool = True
+    #: Start the app in a throwaway no-network worker and send planned requests to it (see ``probe``).
+    probe: ProbeSpec | None = None
     #: {function key: {candidate key: reason}} -- the agent's recorded reasons for keeping a near duplicate.
     justifications: dict[str, dict[str, str]] = field(default_factory=dict)
     prices_per_million: dict[str, float] | None = None
@@ -344,6 +350,7 @@ def run_verified_task(
             "egress_allow": (
                 list(adapter.egress.allow) if getattr(adapter, "egress", None) is not None else None
             ),
+            "probe": [p.id for p in spec.probe.probes] if spec.probe is not None else None,
         },
     )
     store.append("criteria", list(spec.criteria))
@@ -440,6 +447,15 @@ def run_verified_task(
             )
             record_review_inputs(store, number, verdict=early, changes=changes)
             return early
+        if spec.probe is not None:
+            try:
+                probed = run_probe(
+                    workspace.path, spec.probe, cap.tree_hash, image=spec.check_image
+                )
+            finally:
+                # The app ran in a copy of the tree; whatever it left here is not part of the captured tree.
+                restore(workspace, cap.commit)
+            store.append("probe", probed)
         contracts, parse_gaps = _contracts(spec, workspace, cap)
         report = check_contracts(changes, contracts, lambda rel: _show(workspace, cap.commit, rel))
         report.gaps = [*parse_gaps, *report.gaps]
@@ -517,6 +533,9 @@ def run_verified_task(
         egress_gate = gate_egress(record)
         if egress_gate is not None:
             gates.append(egress_gate)
+        probe_gate = gate_probe(record)
+        if probe_gate is not None:
+            gates.append(probe_gate)
         gates.append(gate_evidence(record))
         verdict = decide(gates, cap.tree_hash, run_id, exceptions, owner)
         record_review_inputs(
@@ -530,22 +549,23 @@ def run_verified_task(
         )
         return verdict
 
-    result = run_task(
-        adapter,
-        policy
-        or WorkspacePolicy(
-            workspace.path,
-            protected_names=getattr(adapter, "protected_names", DEFAULT_PROTECTED_NAMES),
-        ),
-        workspace,
-        spec.request + contract_instructions(spec),
-        spec.budget,
-        evaluate,
-        store=store,
-        model=spec.model,
-        task_id=run_id,
-        prices_per_million=spec.prices_per_million,
-    )
+    with keep_full_logs(LogArtifacts(store)):
+        result = run_task(
+            adapter,
+            policy
+            or WorkspacePolicy(
+                workspace.path,
+                protected_names=getattr(adapter, "protected_names", DEFAULT_PROTECTED_NAMES),
+            ),
+            workspace,
+            spec.request + contract_instructions(spec),
+            spec.budget,
+            evaluate,
+            store=store,
+            model=spec.model,
+            task_id=run_id,
+            prices_per_million=spec.prices_per_million,
+        )
     _require_anchored(store)  # a rewrite after the last append, before anything is promoted
     promoted: str | None = None
     refused: str | None = None

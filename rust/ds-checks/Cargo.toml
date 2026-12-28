@@ -1,0 +1,21 @@
+[package]
+name = "ds-checks"
+version = "0.1.0"
+edition.workspace = true
+description = "Rust port of the executing close gates of a work order: TEST-CHECK and SQL-CHECK execution (core/work_orders/verify_executor.py) and the executable_ac and all_tests_pass gates over their results."
+publish = false
+
+[lib]
+name = "ds_checks"
+path = "src/lib.rs"
+
+[dependencies]
+ds-authority = { path = "../ds-authority" }
+ds-native = { path = "../ds-native" }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+ds-store = { path = "../ds-store" }
+tempfile = "3"
+regex = "1"
