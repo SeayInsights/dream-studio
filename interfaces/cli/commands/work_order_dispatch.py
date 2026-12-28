@@ -195,7 +195,9 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
             "REQUIRED. Comma-separated paths this work order owns "
             "(e.g. 'core/work_orders, interfaces/cli/commands'). Edit attribution "
             "matches against these; without them every edit in the project is "
-            "attributed by recency, which is a guess."
+            "attributed by recency, which is a guess. create does not check that the "
+            "paths exist (a boundary is authored before the files of new work do); "
+            "amend-boundary does, against the work order's project."
         ),
     )
 
@@ -293,6 +295,17 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     wo_amend_boundary = work_order_sub.add_parser(
         "amend-boundary",
         help="Correct a work order's module boundary, recording the prior value and why",
+        description=(
+            "Correct a work order's module boundary, recording the prior value and why."
+            " Every path must already exist: it is checked against the work order's own"
+            " project path (any repository under it, for a container project), and"
+            " against the global --source-root only when the project has no registered"
+            " path. The result's searched_roots lists where it looked. A boundary cannot"
+            " be widened to admit what a gate refused, so a file that does not exist yet"
+            " can only be named by its directory, which widens the boundary to everything"
+            " in it. `create` does not check paths, so a boundary it accepted can still be"
+            " refused here."
+        ),
     )
     wo_amend_boundary.add_argument("work_order_id", help="Work order UUID")
     wo_amend_boundary.add_argument(
