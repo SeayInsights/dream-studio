@@ -33,6 +33,7 @@ pub fn run(home: Option<&str>, env: &Env) -> Option<Outcome> {
         Some(stats) => render(&stats)?,
         None => Outcome {
             stdout: text("No pulse recorded yet. Run `ds pulse --refresh`."),
+            stderr: String::new(),
             code: 0,
         },
     };
@@ -91,6 +92,7 @@ fn render(stats: &PyJson) -> Option<Outcome> {
                 "No completed pulse yet: the last run (started {started}) did not finish. \
                  Run `ds pulse --refresh`."
             )),
+            stderr: String::new(),
             code: 0,
         });
     }
@@ -124,6 +126,7 @@ fn render(stats: &PyJson) -> Option<Outcome> {
     out.push_str("\n  Full report: raw_operational_snapshots.report_body in the authority.");
     Some(Outcome {
         stdout: text(&out),
+        stderr: String::new(),
         code: 0,
     })
 }

@@ -55,6 +55,7 @@ pub fn run(env: &Env) -> Option<Outcome> {
     ]);
     Some(Outcome {
         stdout: print_json(&doc),
+        stderr: String::new(),
         code: 0,
     })
 }
