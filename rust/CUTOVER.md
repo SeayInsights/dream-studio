@@ -159,6 +159,25 @@ Counts: 3 routable commands of 150 (`spool ingest`, `projection list` and `proje
 unported ones), `migrate`, `projection` and `analyze` have a differing or library-only Rust
 counterpart for part of the group, and the other 31 have nothing.
 
+### What the DuckDB dependency would cost
+
+Measured on Windows 11, release profile (fat LTO, stripped), `cargo build --release -p ds-cli` in a
+clean target directory, then the same with `ds-cli` depending on `ds-analytics` and a reachable call
+to `run_aggregation` (so the linker keeps it):
+
+| | build | `ds-rs` |
+|---|---|---|
+| today | 3 m 32 s from clean | 16.2 MiB |
+| with `ds-analytics` (bundled DuckDB) | +8 m 14 s on top (compiling DuckDB, then the LTO relink) | 54.6 MiB (+38.4 MiB, 3.4 times) |
+
+Decision: do not add it. `analyze aggregate` is not routable byte for byte (its output carries a
+wall-clock timestamp, above), so the cost would buy nothing today, and `ds-rs` is the binary every
+launcher starts for every command (about 8 ms now): a 55 MiB executable is a worse cold start and a
+larger download for 149 commands that never touch DuckDB. If a later change makes the command
+routable (a normalised comparison the operator accepts, or a clock injected through the environment),
+add `ds-analytics` behind a cargo feature (`analytics`, off by default, on in the release build the
+installer ships only if the size is accepted) rather than unconditionally.
+
 ## What blocks deleting a Python module
 
 For `spool/ingestor.py` (the only routed component):
