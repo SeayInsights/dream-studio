@@ -16,6 +16,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 
 [dev-dependencies]
+ds-golden = { path = "../ds-golden" }
 ds-store = { path = "../ds-store" }
 tempfile = "3"
 regex = "1"
