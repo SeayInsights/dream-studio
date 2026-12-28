@@ -8,7 +8,7 @@
 //! that is not a file, a restore over itself) is declined here before anything is written, and
 //! Python answers.
 
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use ds_install::{
     backup_runtime, dumps_sorted, restore_runtime, restore_runtime_check, Clock, Unanswered,
@@ -17,7 +17,53 @@ use serde_json::Value;
 
 use crate::args::{flag, parse, value};
 use crate::pyout::printed;
-use crate::{Answer, Ctx};
+use crate::{absolute, Answer, Ctx};
+
+/// Kept for `files.rs`; the three commands of this module resolve through `ds_install::pypath`.
+///
+/// `Path(p).resolve()` for a path that may not exist (`strict=False`): made absolute, `.` and
+/// `..` collapsed, and the part that exists resolved through links (no `\\?\` prefix), the
+/// rest kept as written. Links before a `..` are not followed first, as Python would.
+pub fn resolve_lenient(p: &Path, cwd: &Path) -> PathBuf {
+    let abs = absolute(&p.to_string_lossy(), cwd);
+    let mut normal = PathBuf::new();
+    for component in abs.components() {
+        match component {
+            Component::ParentDir => {
+                normal.pop();
+            }
+            Component::CurDir => {}
+            other => normal.push(other.as_os_str()),
+        }
+    }
+    // The longest ancestor that exists, resolved; the remainder appended as written.
+    let mut existing = normal.clone();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    while !existing.exists() {
+        match (
+            existing.file_name().map(|n| n.to_owned()),
+            existing.parent(),
+        ) {
+            (Some(name), Some(parent)) => {
+                tail.push(name);
+                existing = parent.to_path_buf();
+            }
+            _ => return normal,
+        }
+    }
+    let mut resolved = std::fs::canonicalize(&existing).unwrap_or(existing);
+    let text = resolved.to_string_lossy().into_owned();
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        resolved = match rest.strip_prefix(r"UNC\") {
+            Some(unc) => PathBuf::from(format!(r"\\{unc}")),
+            None => PathBuf::from(rest),
+        };
+    }
+    for name in tail.into_iter().rev() {
+        resolved.push(name);
+    }
+    resolved
+}
 
 fn clock(ctx: &Ctx) -> Clock {
     let now = (ctx.now)();

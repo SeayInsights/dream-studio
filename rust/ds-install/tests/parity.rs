@@ -56,6 +56,16 @@ fn norm_text(text: &str, root: &Path) -> String {
         .replace('\\', "/")
 }
 
+/// A file's text as every platform writes it: `\n` line ends, `<ROOT>` for the temporary
+/// directory, `/` for a path separator (JSON escapes a Windows `\` as `\\`).
+fn norm_file_text(text: &str, root: &Path) -> String {
+    let root = root.to_string_lossy();
+    text.replace("\r\n", "\n")
+        .replace(&*root.replace('\\', "\\\\"), "<ROOT>")
+        .replace(&*root, "<ROOT>")
+        .replace("\\\\", "/")
+}
+
 fn norm(value: &Value, root: &Path) -> Value {
     match value {
         Value::String(s) => Value::String(norm_text(s, root)),
@@ -110,10 +120,12 @@ fn dump(root: &Path) -> Value {
                             // Python wrote it as text: `\r\n` on Windows and only there.
                             assert_eq!(bytes.contains(&b'\r'), cfg!(windows), "{rel}");
                         }
-                        bytes = String::from_utf8(bytes)
-                            .unwrap()
-                            .replace("\r\n", "\n")
-                            .into_bytes();
+                        // The size is of the text with the platform and the temporary
+                        // directory taken out (line ends, the root's spelling in the JSON
+                        // escaping, separators), so it is the same on every machine yet still
+                        // moves with any other byte: indentation, key order, a field.
+                        bytes =
+                            norm_file_text(&String::from_utf8(bytes).unwrap(), root).into_bytes();
                         norm(&v, root)
                     }
                     _ => json!(String::from_utf8_lossy(&bytes)),

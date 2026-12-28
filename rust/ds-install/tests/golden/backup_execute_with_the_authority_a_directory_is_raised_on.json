@@ -4,7 +4,7 @@
   "output": {
     "docs": [
       {
-        "raised": "PermissionError"
+        "raised": "IsADirectoryError"
       }
     ],
     "tree": {

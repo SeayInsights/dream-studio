@@ -1,0 +1,11 @@
+{
+  "reference": "python",
+  "inputs_digest": "857f32305ad82f03",
+  "output": {
+    "absent": "ok false",
+    "empty": "ok true",
+    "sqlite": "ok false",
+    "duckdb": "ok true",
+    "garbage": "refused true"
+  }
+}
