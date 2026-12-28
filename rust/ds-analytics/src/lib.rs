@@ -80,7 +80,6 @@ pub fn ensure_native_duckdb(path: &Path) -> Result<()> {
 pub fn ensure_schema(conn: &Connection) -> Result<()> {
     let ddl = ddl();
     conn.execute_batch(&text(&ddl, "rollup_tables_ddl"))?;
-    conn.execute_batch(&text(&ddl, "analytics_tables_ddl"))?;
     conn.execute_batch(&text(&ddl, "events_fact_ddl"))?;
     refresh_pricing_table(conn, &ddl)?;
     conn.execute_batch(&text(&ddl, "projection_views_ddl"))?;

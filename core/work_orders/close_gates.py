@@ -49,6 +49,11 @@ _PROVENANCE_CUTOVER = "2026-08-19"
 #: Nothing was being skipped when this was written -- all ten gate names seeded by
 #: migration 142 are handled. That is the point: the hole was reachable only by a future
 #: edit, which is exactly the kind this repo keeps finding after the fact.
+#: How the ``independent_review`` gate opens its refusal when the STORED verdict is an
+#: unreviewable one (a grader that could not produce a judgment). ``close_work_order`` keys
+#: its stored-verdict waiver on this, so both read the one constant.
+UNREVIEWABLE_VERDICT_PREFIX = "independent_review: unreviewable —"
+
 KNOWN_GATES = frozenset(
     {
         "all_tests_pass",
@@ -631,7 +636,7 @@ def run_gate_check(
                     "no commit evidence found; "
                     "review manually or ensure commits carry the WO id / Work-Order: trailer"
                 )
-                reason = f"independent_review: unreviewable — {inner}"
+                reason = f"{UNREVIEWABLE_VERDICT_PREFIX} {inner}"
                 return False, reason
             gap_ids = [w.get("work_order_id", "") for w in verdict.get("spawned_work_orders", [])]
             gap_msg = f" Gap WOs: {', '.join(gap_ids)}" if gap_ids else ""
