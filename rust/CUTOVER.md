@@ -156,7 +156,7 @@ Surveyed for this series and NOT ported, because the answer is not a function of
 |---|---|
 | `ds version`, `ds validate`, `ds migrate status` | print or compare `latest_migration_version()` and the pending-migration list, both read from `core/event_store/migrations/` beside the Python code (`code_root()`), and `version`/`validate` print the Python source root. Rust has no way to see which migrations that Python ships |
 | `ds migrate activate`, `ds migrate init` | run the migrations, take a backup, apply the released-version gate and the creation guard |
-| `ds doctor` | runs a roster of installed-runtime checks, several of which audit the Python source tree itself (schema coherence over Python source, overhead, pack work-order types, `installed_app.code_root`, `is_source_checkout`) and ask `gh` about main; a byte-identical document needs that tree, which Rust cannot see |
+| `ds doctor` | runs a roster of installed-runtime checks, several of which audit the Python source tree itself (schema coherence over Python source, overhead, pack work-order types, `installed_app.code_root`, `is_source_checkout`) and ask `gh` about main; a byte-identical document needs that tree, which Rust cannot see. The checks that read only files are ported as a library (`ds-install` `doctor.rs`, below), ready for a Rust doctor that reports what it can see |
 
 ### Read-only queries (`ds-queries`)
 
@@ -196,6 +196,25 @@ authority with unicode, NULLs, a 18 KB description, ties in every ordering, an u
 asserts the declined lines are declined; `tests/install_checks/test_ds_rust_query_routing.py` runs both
 implementations on identical homes (stdout bytes, exit code, stderr, authority file untouched), the databases
 Python would migrate, refuse or not have, and `ds.py` end to end.
+
+### Ported as a library, not routed: the file-reading checks of `ds doctor`
+
+`ds-install::doctor` answers, as the same JSON values `core/health/doctor_checks.py` returns:
+
+| Python | Rust | Declines where Python and Rust would read the file differently |
+|---|---|---|
+| `_check_failed_events` | `failed_events` (`*.json` files by `Path.suffix`, not recursive) | |
+| `_check_stale_dbs` | `stale_dbs` (`rglob("*.db")`, depth-first, links not followed) | a name that is not UTF-8; on Windows any link or junction (`DirEntry` and `std` classify them differently) |
+| `_check_dispatcher_hooks` | `dispatcher_hooks_present` (every failure is `false`, as there) | JSON only Python reads: `NaN`/`Infinity`, a lone surrogate escape, nesting beyond serde's limit, `1e999`, integers of thousands of digits |
+| `retire_studio_hooks` | `retire_studio_hooks` (rewrites `settings.json` as `json.dumps(indent=2) + "\n"`, CRLF on Windows, only when a group was removed) | every shape on which Python raises (it has written nothing by then), floats and integers beyond 64 bits (Python's repr), a command that is a list or object (`str()` of it is a `repr`) |
+| `_check_version_current` with `_code_sha` | `version_current`, `code_sha` (the nearest `app.json` above the code) | a checkout, where the sha comes from `git rev-parse HEAD`; `VERSION` or `installed-version` with `U+001C..U+001F` or invalid UTF-8 |
+
+Not ported, with the reason: `schema_coherence`, `pack_work_order_types` and `overhead` audit the
+Python source tree and its pack manifests; `installed_app` and `main_ci` need `code_root()`,
+`is_source_checkout()` and `gh`; `authority_data` and `bypass_audit` read the authority and print
+text built by `core/config/sqlite_bootstrap.py`. `ds doctor` itself therefore stays on Python; a
+Rust doctor can report these checks (and say which it did not run) once it is wanted as its own
+command with its own document, rather than as a byte-identical stand-in.
 
 ### Differs: Rust has something, the contract does not match
 

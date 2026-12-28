@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "a5340c6cd4ef6e27",
+  "output": [
+    {
+      "settings": "[]",
+      "raised": "AttributeError"
+    }
+  ]
+}
