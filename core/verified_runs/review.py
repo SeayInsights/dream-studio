@@ -24,6 +24,7 @@ from core.verified_runs.evidence import (
     capture_files,
     evaluate_claims,
     verify_event_log,
+    verify_log_artifacts,
 )
 
 SECTIONS = ("verdict", "duplicates", "contracts", "effectiveness", "changes")
@@ -488,7 +489,7 @@ def _build_view(record: RunRecord) -> ReviewView:
         head=record.chain.head,
         missing_kinds=record.missing,
         event_log=(
-            verify_event_log(record)
+            (verify_event_log(record) or verify_log_artifacts(record))
             if record.status != "tampered"
             else "not checked: the record is tampered"
         ),
