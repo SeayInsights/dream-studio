@@ -128,7 +128,9 @@ def has_executable_criterion(acceptance_criteria: str | None) -> bool:
     )
 
 
-def unrunnable_target(acceptance_criteria: str | None) -> str | None:
+def unrunnable_target(
+    acceptance_criteria: str | None, *, project_root: "Path | None" = None
+) -> str | None:
     """The first TEST-CHECK target that names a file which does not exist, if any.
 
     `has_executable_criterion` above answers "does a line carry a check TOKEN". It
@@ -145,6 +147,11 @@ def unrunnable_target(acceptance_criteria: str | None) -> str | None:
     close either blocks or passes for a reason about the CRITERION, telling the
     author nothing about the code. A criterion written against a file that does
     not exist can never fail for the right reason.
+
+    A relative target is resolved against ``project_root`` -- the work order's own project --
+    and against the process's working directory only when no project root is known. It was
+    always the working directory, so a task for any project other than the one `ds` happened
+    to run from was refused for a test file that exists in its own repository.
 
     Returns the offending target (for the message) or None when every TEST-CHECK
     resolves. Deliberately only TEST-CHECK: SQL-CHECK names a query, which is
@@ -188,7 +195,8 @@ def unrunnable_target(acceptance_criteria: str | None) -> str | None:
             # Not a path and not a node id. The live corpus holds `a`, `cargo` and
             # `cmd:` in this position -- words that name nothing the executor can run.
             return target
-        if not _Path(target).is_file():
+        base = _Path(project_root) if project_root else _Path()
+        if not (base / target).is_file():
             return target
     return None
 
@@ -214,6 +222,7 @@ def criterion_refusal(
     *,
     why: str | None = None,
     description: str | None = None,
+    project_root: "Path | None" = None,
 ) -> dict[str, Any] | None:
     """The criterion check, asked of ANY door rather than only the one the CLI opens.
 
@@ -228,10 +237,14 @@ def criterion_refusal(
     EARLIER was folded by `compose_declared_reason`, which is how a task already admitted
     on a declared reason stays admitted when its row is re-read.
     """
-    return _criterion_check(acceptance_criteria, why or declared_reason(description))
+    return _criterion_check(acceptance_criteria, why or declared_reason(description), project_root)
 
 
-def _criterion_check(acceptance_criteria: str | None, why: str | None) -> dict[str, Any] | None:
+def _criterion_check(
+    acceptance_criteria: str | None,
+    why: str | None,
+    project_root: "Path | None" = None,
+) -> dict[str, Any] | None:
     """Enforce-or-declare, the contract `canonical/rules.yml` already runs on."""
     if has_executable_criterion(acceptance_criteria):
         # A TOKEN IS NOT A CHECK. The criterion carries TEST-CHECK, so the door used
@@ -246,7 +259,7 @@ def _criterion_check(acceptance_criteria: str | None, why: str | None) -> dict[s
         # Refused at the WRITE door, which is the only place it is cheap: at close
         # time the author has finished the work and the criterion is someone else's
         # mistake from weeks ago.
-        bad = unrunnable_target(acceptance_criteria)
+        bad = unrunnable_target(acceptance_criteria, project_root=project_root)
         if bad:
             return {
                 "check": "a-criterion-nobody-can-run",
@@ -443,6 +456,7 @@ def admit_task(
     existing_titles: Iterable[str] = (),
     existing_criteria: Iterable[str] | Mapping[str, str] = (),
     target_paths: Iterable[str] = (),
+    project_root: "Path | None" = None,
 ) -> dict[str, Any]:
     """Decide whether one proposed task may be filed. Never files, never deletes.
 
@@ -464,7 +478,7 @@ def admit_task(
     refusals: list[dict[str, Any]] = []
     unknowns: list[dict[str, Any]] = []
 
-    if criterion := _criterion_check(acceptance_criteria, why):
+    if criterion := _criterion_check(acceptance_criteria, why, project_root):
         refusals.append(criterion)
 
     for refusal, unknown in (
