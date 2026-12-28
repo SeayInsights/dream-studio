@@ -96,6 +96,7 @@ ARTIFACTS = [
 ]
 
 AMEND_WHY = "the scope grew to cover the new module"
+CARRY_WHY = "the remaining tasks belong to the reporting rewrite"
 
 #: Command lines (after `--home H`) Rust answers, and that must equal Python's answer. Success
 #: AND refusal paths of every command.
@@ -230,6 +231,93 @@ ANSWERED = [
     ],
     ["work-order", "amend-boundary", "w-amend", "--module-boundary", " ", "--reason", AMEND_WHY],
     ["work-order", "amend-boundary", "nope", "--module-boundary", "docs", "--reason", AMEND_WHY],
+    # carry-over (w-carry is a "documentation" work order: the type Rust can create a work order of;
+    # the ids it creates differ between runs, so these compare with the ids normalised)
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--title",
+        "Moved",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--task=c2",
+        "--title=Two",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--reason",
+        CARRY_WHY,
+        "--title",
+        "Caf\u00e9 \u2014 'x'",
+        "--task",
+        "c3",
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--task",
+        "c2",
+        "--task",
+        "c3",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--title",
+        "T",
+        "--reason",
+        "too short",
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--task",
+        "nope",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c-done",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    ["work-order", "carry-over", "nope", "--task", "c1", "--title", "T", "--reason", CARRY_WHY],
+    ["work-order", "carry-over", "w-created", "--task", "x", "--title", "T", "--reason", CARRY_WHY],
     # artifact: the ones that are stored (the answers that go to standard error are Python's)
     ["work-order", "artifact", "w-created", "api_contract"],
     ["work-order", "artifact", "w-created", "eval", "--instance", "unit"],
@@ -274,6 +362,44 @@ DECLINED = [
     ["work-order", "amend-boundary", "w-amend", "--module-boundary", "docs"],  # so is the reason
     ["work-order", "amend-boundary", "w-amend", "--module", "docs", "--reason", AMEND_WHY],
     ["work-order", "amend-boundary", "w-amend", "--module-boundary", "-x", "--reason", AMEND_WHY],
+    # carry-over: argparse reads these differently, and a "feature" work order cannot be created here
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],  # --task is required
+    ["work-order", "carry-over", "w-carry", "--task", "c1", "--reason", CARRY_WHY],
+    ["work-order", "carry-over", "w-carry", "--task", "c1", "--title", "T"],
+    ["work-order", "carry-over", "w-carry", "--tas", "c1", "--title", "T", "--reason", CARRY_WHY],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--title",
+        "T",
+        "--title",
+        "U",
+        "--reason",
+        CARRY_WHY,
+    ],
+    ["work-order", "carry-over", "w-carry", "--task", "-c1", "--title", "T", "--reason", CARRY_WHY],
+    [
+        "work-order",
+        "carry-over",
+        "w-progress",
+        "--task",
+        "t-pending",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
     # a project with no registered path: Python judges against its own source root
     [
         "work-order",
@@ -390,6 +516,27 @@ def _template(root: Path) -> Path:
                 " ?, ?)",
                 (work_order_id, work_order_id, stamp, description, stamp, "2029-12-01 00:00:00"),
             )
+    with sqlite3.connect(home / "state" / "studio.db") as conn:
+        conn.execute(
+            "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title,"
+            " status, created_at, description, work_order_type, updated_at, last_updated_at)"
+            " VALUES ('w-carry', ?, 'm1', 'Work order w-carry', 'in_progress', ?, 'a work order',"
+            " 'documentation', ?, ?)",
+            (P1, stamp, stamp, "2029-12-01 00:00:00"),
+        )
+        for task_id, status in (
+            ("c1", "pending"),
+            ("c2", "in_progress"),
+            ("c3", "pending"),
+            ("c4", "pending"),
+            ("c-done", "complete"),
+        ):
+            conn.execute(
+                "INSERT INTO business_tasks (task_id, work_order_id, project_id, title,"
+                " description, status, created_at, updated_at, acceptance_criteria)"
+                " VALUES (?, 'w-carry', ?, ?, 'a task', ?, ?, ?, 'it works')",
+                (task_id, P1, f"Task {task_id} \u00e9", status, stamp, stamp),
+            )
     # Everything in the main file, nothing in a -wal beside it, before it is copied.
     with sqlite3.connect(home / "state" / "studio.db") as conn:
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -439,6 +586,26 @@ def left_behind(home: Path) -> dict:
     return {"rows": rows, "spool": _spool_files(home)}
 
 
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def _anon_text(data: bytes) -> str:
+    """Output with the ids a run mints (and the eight-character prefix it prints) hidden."""
+    text = _UUID.sub("<id>", data.decode("utf-8"))
+    return re.sub(r"to [0-9a-f]{8};", "to <id>;", text)
+
+
+def _stable(state: dict) -> dict:
+    """`left_behind` with the minted ids hidden and the rows put in an order that does not
+    depend on them."""
+    out = json.loads(_UUID.sub("<id>", json.dumps(state, sort_keys=True)))
+    for rows in out["rows"].values():
+        rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
+    for events in out["spool"].values():
+        events.sort(key=lambda r: json.dumps(r, sort_keys=True))
+    return out
+
+
 def fingerprint(home: Path) -> str:
     """Every file under the home, by name and content: a declined line must leave it as it was.
 
@@ -476,9 +643,14 @@ def compare(tmp_path: Path, template: Path, words: list[str], rs_bin: Path) -> N
     expected = _ds(_line(python_home, words), python_home, DS_FORCE_PYTHON="1")
     got = _rust(rs_bin, rust_home, words)
     assert got.returncode != ds_route.NOT_ROUTED, (words, got.stderr.decode())
-    assert got.stdout == expected.stdout, (words, got.stdout, expected.stdout)
     assert got.stderr == expected.stderr, (words, got.stderr, expected.stderr)
     assert got.returncode == expected.returncode, words
+    if words[1] == "carry-over":
+        # It creates a work order and tasks, whose ids differ between any two runs.
+        assert _anon_text(got.stdout) == _anon_text(expected.stdout), (words, got.stdout)
+        assert _stable(left_behind(rust_home)) == _stable(left_behind(python_home)), words
+        return
+    assert got.stdout == expected.stdout, (words, got.stdout, expected.stdout)
     assert left_behind(rust_home) == left_behind(python_home), words
 
 

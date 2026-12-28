@@ -416,6 +416,17 @@ def _run_door(step):
                     source_root=SOURCE_ROOT,
                     dream_studio_home=HOME,
                 )
+            elif name == "carry-over":
+                from interfaces.cli.commands.work_order_query import _work_order_carry_over
+
+                code = _work_order_carry_over(
+                    work_order_id=step["wo"],
+                    task_ids=step["tasks"],
+                    title=step["title"],
+                    reason=step["reason"],
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                )
             elif name in ("review", "pushed", "ci-failed"):
                 # The dispatch of `ds work-order review|pushed|ci-failed`, inline in Python.
                 from core.work_orders.mutations import advance_work_order
