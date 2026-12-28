@@ -333,3 +333,287 @@ fn the_command_line_runs_the_egress_proxy_until_its_input_closes() {
     // No allow list is an error, not an open proxy.
     assert!(!run(&["egress"]).status.success());
 }
+
+#[test]
+fn work_order_commands_preview_gates_and_store_artifacts() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("studio.db");
+    let migrations = repo_root().join("core/event_store/migrations");
+    ok(&[
+        "db",
+        "migrate",
+        "--db",
+        path(&db),
+        "--migrations",
+        path(&migrations),
+    ]);
+
+    // A work order of a declared type, two tasks (one open), no events: read straight into the
+    // tables the gates read.
+    let conn = Connection::open(&db).unwrap();
+    conn.pragma_update(None, "foreign_keys", "OFF").unwrap();
+    conn.execute(
+        "INSERT INTO business_work_orders (work_order_id, project_id, title, status, created_at, \
+         work_order_type) VALUES ('wo-1', 'p', 'smoke', 'pushed', '2026-01-01T00:00:00+00:00', \
+         'data_pipeline')",
+        [],
+    )
+    .unwrap();
+    for (id, status, ac) in [
+        ("t1", "complete", "TEST-CHECK: tests/test_x.py::test_a"),
+        ("t2", "pending", "prose"),
+    ] {
+        conn.execute(
+            "INSERT INTO business_tasks (task_id, work_order_id, project_id, title, status, \
+             created_at, updated_at, acceptance_criteria) \
+             VALUES (?, 'wo-1', 'p', ?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?)",
+            rusqlite::params![id, format!("task {id}"), status, ac],
+        )
+        .unwrap();
+    }
+    drop(conn);
+
+    // No security-scan artifact yet: the gate has nothing to judge and says it did not look.
+    let before = ok(&["work-order", "gates", "--db", path(&db), "wo-1"]);
+    assert_eq!(before["ok"], true);
+    assert_eq!(before["checks_run"], false);
+    assert_eq!(before["overall"], "not_run");
+    assert_eq!(before["gates_pass"], false);
+    let gates = before["gates"].as_array().unwrap();
+    let names: Vec<&str> = gates.iter().map(|g| g["gate"].as_str().unwrap()).collect();
+    assert_eq!(
+        names,
+        [
+            "security_scan",
+            "executable_ac",
+            "change_impact_affirmed",
+            "structural_invariants",
+            "phase"
+        ]
+    );
+    assert_eq!(gates[0]["status"], "not_run");
+    assert_eq!(gates[1]["status"], "not_run"); // the TEST-CHECK is registered and not run
+
+    // Store a scan with provenance, then a BLOCKED one: the same gate now objects.
+    let stored = ok(&[
+        "work-order",
+        "artifact",
+        "set",
+        "--db",
+        path(&db),
+        "wo-1",
+        "security_scan",
+        "--content",
+        "All clear.",
+        "--generator",
+        "ds-rs smoke",
+        "--commit",
+        "abc123",
+    ]);
+    assert_eq!(stored["stored"], true);
+    let got = ok(&[
+        "work-order",
+        "artifact",
+        "get",
+        "--db",
+        path(&db),
+        "wo-1",
+        "security_scan",
+    ]);
+    assert_eq!(got["content"], "All clear.");
+    assert_eq!(got["envelope"]["generator"], "ds-rs smoke");
+    assert_eq!(got["envelope"]["head_commit_sha"], "abc123");
+    let mid = ok(&["work-order", "gates", "--db", path(&db), "wo-1"]);
+    assert_eq!(mid["gates"][0]["status"], "not_run"); // the commit comparison needs git
+    ok(&[
+        "work-order",
+        "artifact",
+        "set",
+        "--db",
+        path(&db),
+        "wo-1",
+        "security_scan",
+        "--content",
+        "Status: BLOCKED",
+        "--generator",
+        "ds-rs smoke",
+    ]);
+    let after = ok(&["work-order", "gates", "--db", path(&db), "wo-1"]);
+    assert_eq!(after["gates"][0]["status"], "fail");
+    assert_eq!(after["overall"], "fail");
+    assert_eq!(
+        after["gate_failures"][0],
+        "security_scan: security-scan.md reports a BLOCKED finding"
+    );
+    let strict = run(&["work-order", "gates", "--strict", "--db", path(&db), "wo-1"]);
+    assert!(!strict.status.success());
+
+    let listed = ok(&[
+        "work-order",
+        "artifact",
+        "list",
+        "--db",
+        path(&db),
+        "wo-1",
+        "security_scan",
+    ]);
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(listed[0]["instance_key"], "");
+    assert_eq!(listed[0]["content"], "Status: BLOCKED");
+
+    // A second instance, read from a file, under its own key.
+    let file = dir.path().join("scan.txt");
+    std::fs::write(&file, "from a file").unwrap();
+    let stored = ok(&[
+        "work-order",
+        "artifact",
+        "set",
+        "--db",
+        path(&db),
+        "wo-1",
+        "security_scan",
+        "--key",
+        "second",
+        "--file",
+        path(&file),
+    ]);
+    assert_eq!(stored["stored"], true);
+    let second = ok(&[
+        "work-order",
+        "artifact",
+        "get",
+        "--db",
+        path(&db),
+        "wo-1",
+        "security_scan",
+        "--key",
+        "second",
+    ]);
+    assert_eq!(second["content"], "from a file");
+    assert_eq!(second["envelope"], Value::Null);
+    let listed = ok(&[
+        "work-order",
+        "artifact",
+        "list",
+        "--db",
+        path(&db),
+        "wo-1",
+        "security_scan",
+    ]);
+    assert_eq!(listed[1]["instance_key"], "second");
+
+    let open = ok(&["work-order", "tasks-done", "--db", path(&db), "wo-1"]);
+    assert_eq!(
+        open["failures"][0],
+        "tasks_done: 1 task(s) not marked done \u{2014} 'task t2' [pending]"
+    );
+    let missing = ok(&["work-order", "gates", "--db", path(&db), "nope"]);
+    assert_eq!(missing["ok"], false);
+
+    // A work order every previewed gate passes, so `--strict` lets it through: a type with no
+    // gates, an operator-attested verdict standing in for executable checks.
+    let conn = Connection::open(&db).unwrap();
+    conn.pragma_update(None, "foreign_keys", "OFF").unwrap();
+    conn.execute(
+        "INSERT INTO business_work_order_types (type_id, label, pre_build_gate, post_build_gate) \
+         VALUES ('bare', 'bare', NULL, NULL)",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO business_work_orders (work_order_id, project_id, title, status, created_at, \
+         work_order_type) VALUES ('wo-ok', 'p', 'clean', 'pushed', '2026-01-01T00:00:00+00:00', 'bare')",
+        [],
+    )
+    .unwrap();
+    // A locked brief, then a work order of a type the built-ins do not treat as UI work
+    // closing after it: only a declared staling type makes the brief stale.
+    conn.execute(
+        "INSERT INTO business_design_briefs (brief_id, project_id, status, created_at, updated_at) \
+         VALUES ('b1', 'pb', 'locked', '2026-03-01T00:00:00Z', '2026-03-02T00:00:00Z')",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO business_work_orders (work_order_id, project_id, title, status, created_at, \
+         closed_at, work_order_type) VALUES ('moved', 'pb', 'moved', 'closed', \
+         '2026-01-01T00:00:00+00:00', '2026-04-01T00:00:00Z', 'custom_ui')",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO business_work_orders (work_order_id, project_id, title, status, created_at, \
+         work_order_type) VALUES ('wo-ui', 'pb', 'ui', 'pushed', '2026-01-01T00:00:00+00:00', \
+         'ui_page')",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    ok(&[
+        "work-order",
+        "artifact",
+        "set",
+        "--db",
+        path(&db),
+        "wo-ok",
+        "review_verdict",
+        "--content",
+        "{\"passed\": true, \"certification_basis\": \"operator_attested\"}",
+    ]);
+    // A database older than the artifact write: the command reports that nothing was stored.
+    let old_migrations = dir.path().join("old-migrations");
+    std::fs::create_dir(&old_migrations).unwrap();
+    std::fs::copy(
+        migrations.join("144_wo_artifacts.sql"),
+        old_migrations.join("144_wo_artifacts.sql"),
+    )
+    .unwrap();
+    let old_db = dir.path().join("old.db");
+    ok(&[
+        "db",
+        "migrate",
+        "--db",
+        path(&old_db),
+        "--migrations",
+        path(&old_migrations),
+    ]);
+    let refused = ok(&[
+        "work-order",
+        "artifact",
+        "set",
+        "--db",
+        path(&old_db),
+        "wo-1",
+        "security_scan",
+        "--content",
+        "x",
+    ]);
+    assert_eq!(refused["stored"], false);
+    let clean = ok(&[
+        "work-order",
+        "gates",
+        "--strict",
+        "--db",
+        path(&db),
+        "wo-ok",
+    ]);
+    assert_eq!(clean["gates_pass"], true);
+    assert_eq!(clean["overall"], "pass");
+    let by_default = ok(&["work-order", "gates", "--db", path(&db), "wo-ui"]);
+    assert_eq!(by_default["gates"][0]["gate"], "design_brief_locked");
+    assert_eq!(by_default["gates"][0]["status"], "pass");
+    let declared = ok(&[
+        "work-order",
+        "gates",
+        "--db",
+        path(&db),
+        "--staling-types",
+        "custom_ui,ui_page",
+        "wo-ui",
+    ]);
+    assert_eq!(declared["gates"][0]["status"], "fail");
+    assert!(declared["gate_failures"][0]
+        .as_str()
+        .unwrap()
+        .contains("Only custom_ui, ui_page work stales a brief"));
+}

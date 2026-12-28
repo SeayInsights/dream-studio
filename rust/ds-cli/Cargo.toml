@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { version = "4", features = ["derive", "env"] }
+ds-authority = { path = "../ds-authority" }
 ds-events = { path = "../ds-events" }
 ds-native = { path = "../ds-native" }
 ds-projections = { path = "../ds-projections" }
