@@ -96,7 +96,7 @@ fn norm_variants(root: &Path) -> Vec<String> {
     v
 }
 
-fn norm_text(text: &str, root: &Path) -> String {
+pub fn norm_text(text: &str, root: &Path) -> String {
     let mut out = text.to_string();
     for v in norm_variants(root) {
         out = out.replace(&v, "<ROOT>");
@@ -132,14 +132,23 @@ fn cell(v: ValueRef<'_>, root: &Path) -> String {
 }
 
 pub fn snapshot(h: &Home) -> Value {
+    snapshot_with(h, &[])
+}
+
+/// The default tables, then `extra` (a scenario's `tables_extra`), each `(table, order by)`.
+pub fn snapshot_with(h: &Home, extra: &[(String, String)]) -> Value {
     let conn = Connection::open(h.db()).unwrap();
     let mut tables = Map::new();
-    for (table, order) in TABLES {
+    let wanted = TABLES
+        .iter()
+        .map(|(t, o)| ((*t).to_string(), (*o).to_string()))
+        .chain(extra.iter().cloned());
+    for (table, order) in wanted {
         // A table a scenario dropped is simply absent from the snapshot.
         let exists: bool = conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
-                [table],
+                [&table],
                 |r| r.get::<_, i64>(0),
             )
             .unwrap()
@@ -159,7 +168,7 @@ pub fn snapshot(h: &Home) -> Value {
                     .iter()
                     .enumerate()
                     .map(|(i, n)| {
-                        let c = if (*table, n.as_str())
+                        let c = if (table.as_str(), n.as_str())
                             == ("business_canonical_events", "received_at")
                         {
                             "<volatile>".to_string()
@@ -171,7 +180,7 @@ pub fn snapshot(h: &Home) -> Value {
                     .collect(),
             ));
         }
-        tables.insert((*table).to_string(), Value::Array(out));
+        tables.insert(table, Value::Array(out));
     }
     let mut spool = Map::new();
     for state in ["spool", "processing", "processed", "failed"] {
@@ -276,7 +285,13 @@ pub fn port_env(h: &Home) -> Env {
     }
 }
 
-fn run_step(h: &Home, step: &Value, counter: &mut u128, door: DoorFn) -> Value {
+fn run_step(
+    h: &Home,
+    step: &Value,
+    counter: &mut u128,
+    door: DoorFn,
+    extra: &[(String, String)],
+) -> Value {
     let env = Env {
         db: h.db(),
         spool_root: h.spool(),
@@ -297,7 +312,7 @@ fn run_step(h: &Home, step: &Value, counter: &mut u128, door: DoorFn) -> Value {
         "docs": norm_value(&Value::Array(docs), &h.root),
         "stderr": stderr.iter().map(|l| norm_text(l, &h.root)).collect::<Vec<_>>(),
         "code": code,
-        "snapshot": snapshot(h),
+        "snapshot": snapshot_with(h, extra),
     })
 }
 
@@ -306,6 +321,19 @@ pub fn rust_run(h: &Home, scenario: &Value, door: DoorFn) -> Value {
     pin_environment();
     let mut counter: u128 = 1;
     let mut results = Vec::new();
+    let extra: Vec<(String, String)> = scenario["tables_extra"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|t| {
+                    (
+                        t[0].as_str().unwrap().to_string(),
+                        t[1].as_str().unwrap().to_string(),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     for step in scenario["steps"].as_array().unwrap() {
         match step["kind"].as_str().unwrap() {
             "sql" => {
@@ -336,7 +364,7 @@ pub fn rust_run(h: &Home, scenario: &Value, door: DoorFn) -> Value {
                 )
                 .unwrap();
             }
-            "door" => results.push(run_step(h, step, &mut counter, door)),
+            "door" => results.push(run_step(h, step, &mut counter, door, &extra)),
             other => panic!("unknown step {other}"),
         }
     }
