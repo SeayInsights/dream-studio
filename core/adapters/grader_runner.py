@@ -35,10 +35,15 @@ import shlex
 import subprocess
 import sys
 import threading
+import time
 from typing import Any
 
 _STUB_ENV = "DS_GRADER_STUB"
 _ARGV_ENV = "DS_GRADER_ARGV"
+_PROBE_ENV = "DS_GRADER_PROBE"
+_PROBE_TIMEOUT_ENV = "DS_GRADER_PROBE_TIMEOUT"
+_PROBE_PROMPT = "Reply with the single word OK."
+DEFAULT_PROBE_TIMEOUT = 45
 
 # The historical default: the claude CLI, prompt fed on stdin for the WO graders.
 _DEFAULT_PROFILE: dict[str, Any] = {
@@ -179,3 +184,79 @@ def grader_provider_available(profile: dict[str, Any] | None = None) -> bool:
     if os.path.isabs(probe):
         return os.path.exists(probe)
     return shutil.which(probe) is not None
+
+
+def probe_enabled() -> bool:
+    """False when the operator turned the liveness probe off (``DS_GRADER_PROBE=off``)."""
+    return os.environ.get(_PROBE_ENV, "").strip().lower() not in ("off", "0", "false", "no")
+
+
+def probe_timeout() -> int:
+    """Seconds the probe waits for a trivial answer (``DS_GRADER_PROBE_TIMEOUT`` overrides)."""
+    raw = os.environ.get(_PROBE_TIMEOUT_ENV, "").strip()
+    return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_PROBE_TIMEOUT
+
+
+def _how_to_choose() -> str:
+    return (
+        "Choose another provider with the DS_GRADER_PROFILE_<ROLE> env var, DS_GRADER_ARGV, or "
+        f"the config file named by DS_GRADER_PROFILE_CONFIG (`ds grader profiles` shows the "
+        f"current choice), or set {_PROBE_ENV}=off to skip this check."
+    )
+
+
+def probe_grader(
+    profile: dict[str, Any] | None = None, *, timeout: int | None = None
+) -> dict[str, Any]:
+    """Ask the provider one trivial question and report whether it answered, and if not why.
+
+    A grader that never answers used to surface only after the full collect budget and every
+    retry (up to half an hour per role), as a bare timeout with no cause. This costs one short
+    call up front. Returns ``{"ok": True, "elapsed_s": ...}`` or ``{"ok": False, "cause":
+    <not_installed|no_answer|exited|empty_output>, "message": <what to do about it>}``.
+    A stub profile is local and deterministic, so it is not probed.
+    """
+    p = resolve_profile(profile)
+    if p.get("is_stub"):
+        return {"ok": True, "elapsed_s": 0.0, "skipped": "stub"}
+    budget = timeout if timeout is not None else probe_timeout()
+    name = p["command"]
+    started = time.monotonic()
+    try:
+        proc = run_generation(_PROBE_PROMPT, timeout=budget, profile={**p, "prompt_via": "stdin"})
+    except FileNotFoundError:
+        return {
+            "ok": False,
+            "cause": "not_installed",
+            "message": f"grader provider {name!r} is not installed or not on PATH. {_how_to_choose()}",
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "ok": False,
+            "cause": "no_answer",
+            "message": (
+                f"grader provider {name!r} gave no answer to a trivial prompt within {budget}s, "
+                "so verify was not started. Likely causes: the provider is signed out or waiting "
+                f"on an interactive prompt (run `{name}` once by hand), the network or a proxy is "
+                f"blocking it, or the provider is down. {_how_to_choose()}"
+            ),
+        }
+    elapsed = round(time.monotonic() - started, 1)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+        first = detail[0][:200] if detail else "no output"
+        return {
+            "ok": False,
+            "cause": "exited",
+            "message": (
+                f"grader provider {name!r} exited {proc.returncode} on a trivial prompt: {first}. "
+                f"{_how_to_choose()}"
+            ),
+        }
+    if not (proc.stdout or "").strip():
+        return {
+            "ok": False,
+            "cause": "empty_output",
+            "message": f"grader provider {name!r} returned nothing for a trivial prompt. {_how_to_choose()}",
+        }
+    return {"ok": True, "elapsed_s": elapsed}
