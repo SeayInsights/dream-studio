@@ -57,6 +57,7 @@ ROUTED_WITH_ARGUMENTS: frozenset[tuple[str, ...]] = frozenset(
         ("work-order", "task-done"),
         ("work-order", "create"),
         ("work-order", "add-task"),
+        ("work-order", "close"),
     }
 )
 
@@ -64,6 +65,9 @@ ROUTED_WITH_ARGUMENTS: frozenset[tuple[str, ...]] = frozenset(
 #: root Python resolves packs, migrations and the default source root from).
 CODE_ROOT_ENV = "DS_ROUTER_CODE_ROOT"
 CODE_ROOT = Path(__file__).resolve().parents[2]
+#: Also set: this interpreter, which a `work-order close` runs each TEST-CHECK under (as Python's
+#: `verify_executor` does with `sys.executable`).
+PYTHON_ENV = "DS_ROUTER_PYTHON"
 
 #: What `ds-rs ds` exits with, printing nothing, when it does not answer an invocation.
 NOT_ROUTED = 78
@@ -230,7 +234,7 @@ def route(argv: list[str]) -> int | None:
         return None
     child_env = None
     if _argument_route(argv) is not None:
-        child_env = {**os.environ, CODE_ROOT_ENV: str(CODE_ROOT)}
+        child_env = {**os.environ, CODE_ROOT_ENV: str(CODE_ROOT), PYTHON_ENV: sys.executable}
     try:
         done = subprocess.run([str(report["binary"]), "ds", *argv], check=False, env=child_env)
     except OSError:
