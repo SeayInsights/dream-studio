@@ -330,6 +330,22 @@ class Changed:
 
 
 @dataclass
+class NativeChanges:
+    """Function changes in the files ``ds-rs`` reads (JavaScript, TypeScript, Rust; see ``native``).
+
+    They are kept apart from the Python ones on purpose. A new or changed function in ``ChangeSet.added`` and
+    ``ChangeSet.changed`` needs a pytest-backed behavior contract and is searched for in the Python duplicate registry;
+    neither means anything for another language, so these feed the change-analysis gate and the claim review, and
+    nothing else.
+    """
+
+    added: list[FunctionInfo] = field(default_factory=list)
+    changed: list[Changed] = field(default_factory=list)
+    removed: list[FunctionInfo] = field(default_factory=list)
+    renamed: list[Rename] = field(default_factory=list)
+
+
+@dataclass
 class ChangeSet:
     added: list[FunctionInfo] = field(default_factory=list)
     changed: list[Changed] = field(default_factory=list)
@@ -338,7 +354,8 @@ class ChangeSet:
     unsupported: list[str] = field(default_factory=list)  # changed files in a language not analysed
     unparsable: list[str] = field(
         default_factory=list
-    )  # changed Python files that do not parse after the change
+    )  # changed files (Python, or a language ds-rs reads) that do not parse after the change
+    native: NativeChanges = field(default_factory=NativeChanges)
 
     @property
     def verified(self) -> bool:
@@ -348,7 +365,7 @@ class ChangeSet:
     def names(self, kinds: Iterable[str] = ("added", "changed", "renamed")) -> set[str]:
         out: set[str] = set()
         for kind in kinds:
-            for item in getattr(self, kind):
+            for item in [*getattr(self, kind), *getattr(self.native, kind)]:
                 info = item.after if hasattr(item, "after") else item
                 out.add(f"{info.path}::{info.qualname}")
         return out
@@ -409,11 +426,13 @@ def analyze_capture(
     after: dict[str, dict[str, FunctionInfo]] = {}
     unsupported: list[str] = []
     unparsable: list[str] = []
+    native_changes = NativeChanges()
     for rel in cap.changed_files:
         if rel in ignored:
             continue
         if not rel.endswith(SUPPORTED_SUFFIXES):
-            unsupported.append(rel)
+            if not _analyse_natively(workspace, cap, rel, native_changes, unparsable):
+                unsupported.append(rel)
             continue
         old_src, new_src = _show(workspace, workspace.base_commit, rel), _show(
             workspace, cap.commit, rel
@@ -431,7 +450,29 @@ def analyze_capture(
     # A file that no longer parses has no functions after, which would read as every function removed.
     result.removed = [r for r in result.removed if r.path not in unparsable]
     result.unsupported, result.unparsable = unsupported, unparsable
+    result.native = native_changes
     return result
+
+
+def _analyse_natively(
+    workspace: RunWorkspace, cap: Capture, rel: str, into: NativeChanges, unparsable: list[str]
+) -> bool:
+    """Analyse a file in a language ``ds-rs`` reads. False when it cannot be (no binary, or another language)."""
+    from core.verified_runs import native  # imported here: ``native`` imports this module
+
+    if not (native.handles(rel) and native.available()):
+        return False
+    added, changed, removed, renamed, problem = native.diff_source(
+        rel, _show(workspace, workspace.base_commit, rel), _show(workspace, cap.commit, rel)
+    )
+    if problem is not None:
+        unparsable.append(rel)
+        return True
+    into.added.extend(added)
+    into.changed.extend(changed)
+    into.removed.extend(removed)
+    into.renamed.extend(renamed)
+    return True
 
 
 # ---- what the agent said it did, against what it did -----------------------------------------------------------
