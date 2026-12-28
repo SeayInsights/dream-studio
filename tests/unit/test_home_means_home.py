@@ -259,10 +259,6 @@ _MAY_SPELL_THE_HOME = {
     ): "project",
     ("core/projects/standards.py", '(".dream-studio", "pre-push.yaml"),'): "project",
     (
-        "core/telemetry/processor.py",
-        'db_path=str(repo_root / ".dream-studio" / "data" / "studio.db"),',
-    ): "project",
-    (
         "interfaces/cli/ds_analytics/main.py",
         'output = project_roots[0] / ".dream-studio" / "analytics" / "dashboard.html"',
     ): "project",
