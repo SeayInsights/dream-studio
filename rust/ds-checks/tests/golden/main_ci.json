@@ -1,0 +1,4811 @@
+{
+  "reference": "python",
+  "inputs_digest": "014dca6f13a62393",
+  "output": [
+    {
+      "name": "success",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "success",
+        "conclusion": "success",
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "success_uppercase_and_null_title",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "success",
+        "conclusion": "success",
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": null,
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "failure_0_failure_included",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "deadbeef01",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "deadbeef01",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": true,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "failure_1_timed_out_included",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "deadbeef01",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "timed_out",
+        "head_sha": "deadbeef01",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": true,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "failure_2_startup_failure_included",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "deadbeef01",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "startup_failure",
+        "head_sha": "deadbeef01",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": true,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "failure_3_FAILURE_included",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "deadbeef01",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "deadbeef01",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": true,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "running_0_queued",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "running",
+        "conclusion": null,
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "running_1_in_progress",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "running",
+        "conclusion": null,
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "running_2_waiting",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "running",
+        "conclusion": null,
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "running_3_pending",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "running",
+        "conclusion": null,
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "running_4_requested",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "running",
+        "conclusion": null,
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "running_5_IN_PROGRESS",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "running",
+        "conclusion": null,
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "running_wins_over_a_conclusion",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "running",
+        "conclusion": "failure",
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "unknown_0_cancelled",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": "cancelled",
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": "cancelled",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "unknown_1_skipped",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": "skipped",
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": "skipped",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "unknown_2_neutral",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": "neutral",
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": "neutral",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "unknown_3_stale",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": "stale",
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": "stale",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "unknown_4_action_required",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": "action_required",
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": "action_required",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "unknown_5_mystery",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": "mystery",
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": "mystery",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "unknown_6_Cancelled",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": "cancelled",
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": "cancelled",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "completed_without_a_conclusion",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "a_run_with_no_fields",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "falsy_non_string_fields_read_as_empty",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": 0,
+        "run_url": 0,
+        "title": null,
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "extra_runs_are_ignored",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "success",
+        "conclusion": "success",
+        "head_sha": "a",
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "unicode_title_and_url",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "success",
+        "conclusion": "success",
+        "head_sha": "éabc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "中文 T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "red_included",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": true,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "red_predates",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": false,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "red_git_declines_with_a_reason",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "fatal: Not a valid object name a1b2c3d4e5f6"
+      }
+    },
+    {
+      "name": "red_git_declines_long_reason",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "fatal: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word..."
+      }
+    },
+    {
+      "name": "red_git_declines_without_a_reason",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "git merge-base exited 128"
+      }
+    },
+    {
+      "name": "red_git_declines_blank_reason",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "git merge-base exited 2"
+      }
+    },
+    {
+      "name": "red_git_exit_code_not_an_int",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "git merge-base exited None"
+      }
+    },
+    {
+      "name": "red_git_stderr_not_text",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "git merge-base exited 128"
+      }
+    },
+    {
+      "name": "red_git_not_installed",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "git not installed"
+      }
+    },
+    {
+      "name": "red_git_timeout",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "git merge-base timed out"
+      }
+    },
+    {
+      "name": "red_git_oserror",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "git could not run: denied"
+      }
+    },
+    {
+      "name": "red_without_a_sha_asks_git_nothing",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": null,
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "red_with_an_empty_sha_asks_git_nothing",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "red_with_a_numeric_sha_is_an_exception",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": "TypeError",
+      "doc": null
+    },
+    {
+      "name": "green_with_a_sha_is_not_applicable",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "success",
+        "conclusion": "success",
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "running_with_a_sha_is_not_applicable",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "running",
+        "conclusion": null,
+        "head_sha": "abc",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "no_runs_0",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "no_runs_1",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "no_runs_2",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "no_runs_3",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "no_runs_4",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "no_runs_5",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "no_runs_6",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "no_runs_7",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "no_runs_8",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "no_runs_stdout_absent",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "stdout_not_text",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned non-text output",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "wrong_shape_0",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned JSON that is not a list of Full CI runs (dict)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "wrong_shape_1",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned JSON that is not a list of Full CI runs (int)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "wrong_shape_2",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned JSON that is not a list of Full CI runs (str)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "wrong_shape_3",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned JSON that is not a list of Full CI runs (bool)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "wrong_shape_4",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned JSON that is not a list of Full CI runs (float)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "wrong_shape_5",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned JSON that is not a list of Full CI runs (list)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "wrong_shape_6",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned JSON that is not a list of Full CI runs (list)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "wrong_shape_7",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned JSON that is not a list of Full CI runs (list)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "wrong_shape_8",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned JSON that is not a list of Full CI runs (list)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "wrong_shape_9",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned JSON that is not a list of Full CI runs (dict)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "malformed_0",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned non-JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "malformed_1",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned non-JSON: Expecting value: line 1 column 4 (char 3)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "malformed_2",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned non-JSON: Expecting value: line 1 column 1 (char 0)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "malformed_3",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned non-JSON: Expecting value: line 1 column 8 (char 7)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "malformed_4",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned non-JSON: Invalid \\escape: line 1 column 3 (char 2)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "malformed_5",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned non-JSON: Extra data: line 1 column 5 (char 4)",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "status_is_a_number",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": "AttributeError",
+      "doc": null
+    },
+    {
+      "name": "conclusion_is_a_list",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": "AttributeError",
+      "doc": null
+    },
+    {
+      "name": "other_fields_of_any_type_are_carried",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "success",
+        "conclusion": "success",
+        "head_sha": [
+          1,
+          {
+            "a": null
+          }
+        ],
+        "run_url": 1.5,
+        "title": true,
+        "red": false,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": "not applicable"
+      }
+    },
+    {
+      "name": "gh_not_installed",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh CLI not installed",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_times_out",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh timed out after 25s",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_cannot_run",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh could not run: [Errno 13] Permission denied: 'gh'",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_exit_code_not_an_int",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh returned no usable exit status",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_fails_with_stderr",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "HTTP 403: rate limit exceeded",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_fails_with_only_stdout",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "not logged in  ",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_fails_blank_stderr_hides_stdout",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh exited 1",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_fails_silently",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "gh exited 4",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_fails_stderr_not_text",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "from stdout",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_of_150_characters",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "eab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_of_197_characters",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "eab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab a",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_of_198_characters",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "eab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_of_199_characters",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "eab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_of_200_characters",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "eab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab a",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_of_201_characters",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "eab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab...",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_of_202_characters",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "eab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab...",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_of_260_characters",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "eab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab...",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_one_long_word",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_leading_space_word",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "a...",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_unicode",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été été...",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "gh_failure_reason_crlf_and_separators",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "first",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "no_repository",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": null,
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "a_different_limit",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "3",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "unknown",
+        "conclusion": null,
+        "head_sha": null,
+        "run_url": null,
+        "title": null,
+        "red": false,
+        "reason": "no Full CI runs found for main",
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": null,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "red_without_a_repository",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": null,
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": null,
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "doc": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": true,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "warning_none",
+      "calls": [],
+      "raised": null,
+      "warning": null
+    },
+    {
+      "name": "warning_empty",
+      "calls": [],
+      "raised": null,
+      "warning": null
+    },
+    {
+      "name": "warning_not_red",
+      "calls": [],
+      "raised": null,
+      "warning": null
+    },
+    {
+      "name": "warning_red_key_missing",
+      "calls": [],
+      "raised": null,
+      "warning": null
+    },
+    {
+      "name": "warning_minimal",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at . pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_full_live",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_0",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_1",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_2",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). (cached, under 2 min old) See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_3",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). (cached, under 2 min old) See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_4",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). (cached, under 2 min old) See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_5",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). (cached, 2 min old) See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_6",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). (cached, 2 min old) See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_7",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). (cached, 59 min old) See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_8",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). (cached, 60 min old) See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_9",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). (cached, 1440 min old) See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_10",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_11",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). (cached, under 2 min old) See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_12",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). (cached, 2 min old) See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_13",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_14",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_15",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_16",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). (cached, 2 min old) See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_age_17",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_includes_true",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). That run INCLUDES your local HEAD — your own work is in it. See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_includes_false",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). That run PREDATES your local HEAD — it is not your change. See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_unknown_reason_0",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). Whether it includes your HEAD is unknown (shallow clone). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_unknown_reason_1",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_unknown_reason_2",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_unknown_reason_3",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_unknown_reason_4",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_includes_not_a_bool",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (Merge #5). Whether it includes your HEAD is unknown (r). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_long_title",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567 (tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_unicode_title_and_sha",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at éééééééé (中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中中). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_blank_title",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at 01234567. See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_no_title_no_url_no_sha",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at . pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_short_sha",
+      "calls": [],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at abc (Merge #5). See https://x/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "warning_numeric_sha",
+      "calls": [],
+      "raised": "TypeError",
+      "warning": null
+    },
+    {
+      "name": "warning_numeric_title",
+      "calls": [],
+      "raised": "AttributeError",
+      "warning": null
+    },
+    {
+      "name": "chain_red_included",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at a1b2c3d4 (Merge #5 (x)). That run INCLUDES your local HEAD — your own work is in it. See https://github.com/o/r/actions/runs/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "chain_red_predates",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at a1b2c3d4 (Merge #5 (x)). That run PREDATES your local HEAD — it is not your change. See https://github.com/o/r/actions/runs/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "chain_red_unknown",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "warning": "main is RED: the latest Full CI run failed at a1b2c3d4 (Merge #5 (x)). Whether it includes your HEAD is unknown (fatal: bad object). See https://github.com/o/r/actions/runs/1 pr-smoke green is merge authorization, not proof main is green."
+    },
+    {
+      "name": "chain_green",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "warning": null
+    },
+    {
+      "name": "chain_unknown",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "warning": null
+    },
+    {
+      "name": "blocks_on_a_known_failure",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "blocked": {
+        "status": "failure",
+        "conclusion": "failure",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "Merge #5 (x)",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": true,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "blocks_on_timed_out",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        },
+        {
+          "argv": [
+            "git",
+            "merge-base",
+            "--is-ancestor",
+            "a1b2c3d4e5f6",
+            "HEAD"
+          ],
+          "cwd": "repo",
+          "timeout": 10,
+          "env": null
+        }
+      ],
+      "raised": null,
+      "blocked": {
+        "status": "failure",
+        "conclusion": "timed_out",
+        "head_sha": "a1b2c3d4e5f6",
+        "run_url": "https://github.com/o/r/actions/runs/1",
+        "title": "T",
+        "red": true,
+        "reason": null,
+        "as_of": "2026-12-28T12:00:00+00:00",
+        "age_seconds": 0,
+        "local_head_includes_run": false,
+        "local_head_reason": null
+      }
+    },
+    {
+      "name": "force_bypasses_a_failure",
+      "calls": [],
+      "raised": null,
+      "blocked": null
+    },
+    {
+      "name": "success_does_not_block",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "blocked": null
+    },
+    {
+      "name": "running_does_not_block",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "blocked": null
+    },
+    {
+      "name": "cancelled_does_not_block",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "blocked": null
+    },
+    {
+      "name": "no_gh_does_not_block",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "blocked": null
+    },
+    {
+      "name": "gh_timeout_does_not_block",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "blocked": null
+    },
+    {
+      "name": "no_runs_does_not_block",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "blocked": null
+    },
+    {
+      "name": "wrong_shape_does_not_block",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "blocked": null
+    },
+    {
+      "name": "an_exception_does_not_block",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "blocked": null
+    },
+    {
+      "name": "an_exception_in_the_sha_probe_does_not_block",
+      "calls": [
+        {
+          "argv": [
+            "gh",
+            "run",
+            "list",
+            "--branch",
+            "main",
+            "--workflow",
+            "Full CI",
+            "--limit",
+            "5",
+            "--json",
+            "conclusion,status,headSha,url,displayTitle"
+          ],
+          "cwd": "repo",
+          "timeout": 25,
+          "env": {
+            "GH_TELEMETRY": "0",
+            "GH_NO_UPDATE_NOTIFIER": "1"
+          }
+        }
+      ],
+      "raised": null,
+      "blocked": null
+    },
+    {
+      "name": "repo_root_checkout",
+      "calls": [],
+      "raised": null,
+      "path": "with_git"
+    },
+    {
+      "name": "repo_root_worktree_git_file",
+      "calls": [],
+      "raised": null,
+      "path": "with_git_file"
+    },
+    {
+      "name": "repo_root_not_a_checkout",
+      "calls": [],
+      "raised": null,
+      "path": null
+    },
+    {
+      "name": "repo_root_path_missing",
+      "calls": [],
+      "raised": null,
+      "path": null
+    },
+    {
+      "name": "repo_root_empty_path",
+      "calls": [],
+      "raised": null,
+      "path": null
+    },
+    {
+      "name": "repo_root_null_path",
+      "calls": [],
+      "raised": null,
+      "path": null
+    },
+    {
+      "name": "repo_root_unknown_project",
+      "calls": [],
+      "raised": null,
+      "path": null
+    },
+    {
+      "name": "repo_root_empty_project_id",
+      "calls": [],
+      "raised": null,
+      "path": null
+    },
+    {
+      "name": "repo_root_no_project_id",
+      "calls": [],
+      "raised": null,
+      "path": null
+    },
+    {
+      "name": "repo_root_table_missing",
+      "calls": [],
+      "raised": null,
+      "path": null
+    },
+    {
+      "name": "repo_root_database_missing",
+      "calls": [],
+      "raised": null,
+      "path": null
+    },
+    {
+      "name": "repo_root_no_database",
+      "calls": [],
+      "raised": null,
+      "path": null
+    }
+  ]
+}

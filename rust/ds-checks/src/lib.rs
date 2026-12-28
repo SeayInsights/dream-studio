@@ -7,14 +7,16 @@
 //!   in the work order's project root, under a wall-clock limit that kills the whole process
 //!   tree) and `run_executable_checks` over a work order's tasks;
 //! * `gates`: `executable_ac` and `all_tests_pass` over those results, with Python's wording;
-//! * `shlex`: `shlex.split`, which `cmd:` targets are parsed with.
+//! * `shlex`: `shlex.split`, which `cmd:` targets are parsed with;
+//! * `main_ci`: the red-`main` read a close refuses on (`gh run list`, behind a trait).
 //!
 //! Not ported: project-root resolution (`project_roots.py`: git, checkout binding, container
 //! discovery; the caller names the root), the telemetry event per check, the originating-symptom
-//! re-run, the gates that read `.planning` or call GitHub, the LLM grader, and the close itself.
+//! re-run, the gates that read `.planning`, the LLM grader, and the close itself.
 
 pub mod executor;
 pub mod gates;
+pub mod main_ci;
 pub mod shlex;
 
 pub use executor::{
@@ -22,3 +24,7 @@ pub use executor::{
     Options, Results,
 };
 pub use gates::{all_tests_pass, executable_ac, AcOutcome};
+pub use main_ci::{
+    main_ci_blocks_close, main_ci_status, main_ci_warning, project_repo_root, RealRunner,
+    Subprocess,
+};
