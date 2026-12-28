@@ -20,6 +20,7 @@ from typing import Iterable
 
 from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
 from core.verified_runs.contract import ContractReport, Gap
+from core.verified_runs.diagnostics import Diagnostic, DiagnosticsReport
 from core.verified_runs.duplicates import DuplicateReport
 from core.verified_runs.evidence import (
     EvidenceTreeMismatch,
@@ -300,6 +301,49 @@ def gate_duplicates(report: DuplicateReport | None) -> Gate:
         "no likely duplicate, or every flag resolved"
         + (f"; owner overrides: {', '.join(report.overrides)}" if report.overrides else ""),
     )
+
+
+def _shown(found: list[Diagnostic]) -> str:
+    return "; ".join(str(d) for d in found[:5]) + (
+        f"; and {len(found) - 5} more" if len(found) > 5 else ""
+    )
+
+
+def gate_reference_integrity(report: DiagnosticsReport | None) -> Gate | None:
+    """A change that refers to something that is not there (an import, a name, a member) fails at once.
+
+    None when no language tool ran: this evidence is added where a tool is installed and is not required.
+    """
+    if report is None or not report.ran:
+        return None  # a tool that did not finish is the ``diagnostics`` gate's to report
+    if report.new_references:
+        return Gate(
+            "reference_integrity",
+            "fail",
+            f"the change introduced {len(report.new_references)} unresolved import(s) or name(s): "
+            + _shown(report.new_references),
+        )
+    return Gate(
+        "reference_integrity",
+        "pass",
+        "no new unresolved import or name (" + ", ".join(report.ran) + ")",
+    )
+
+
+def gate_diagnostics(report: DiagnosticsReport | None) -> Gate | None:
+    """New type errors fail; a tool that could not answer for this change leaves the run unverified."""
+    if report is None or report.empty:
+        return None
+    if report.new_type_errors:
+        return Gate(
+            "diagnostics",
+            "fail",
+            f"the change introduced {len(report.new_type_errors)} error(s): "
+            + _shown(report.new_type_errors),
+        )
+    if report.problems:
+        return Gate("diagnostics", "unverified", "; ".join(report.problems[:3]), True)
+    return Gate("diagnostics", "pass", "no new error (" + ", ".join(report.ran) + ")")
 
 
 def gate_contracts(report: ContractReport | None, extra: Iterable[Gap] = ()) -> Gate:

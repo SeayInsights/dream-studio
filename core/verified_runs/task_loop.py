@@ -49,6 +49,8 @@ AGENT_FIXABLE = frozenset(
         "claims",
         "change_analysis",
         "duplicates",
+        "reference_integrity",
+        "diagnostics",
         "contracts",
         "test_effectiveness",
         "ignored_files",
@@ -131,10 +133,11 @@ def _agent_can_fix(gate: Gate) -> bool:
 
     An unverified duplicates gate says the duplicate check did not run (no registry, or it could not index): that is
     Studio's configuration, so retrying only spends the cap and ends in a non-waivable ``retry_limit``. A *flagged*
-    duplicate is a failure the agent fixes by reusing the existing function.
+    duplicate is a failure the agent fixes by reusing the existing function. The same holds for diagnostics: a new
+    error is the agent's to fix, a language tool that timed out is not.
     """
-    if gate.name == "duplicates" and gate.state == "unverified":
-        return False
+    if gate.name in ("duplicates", "diagnostics") and gate.state == "unverified":
+        return False  # a tool that did not finish is Studio's to sort out, not a change the agent can make
     return gate.state != "pass" and gate.name in AGENT_FIXABLE
 
 
