@@ -441,10 +441,25 @@ def connect_analytics(
                 f"pipeline (core/projections/runner.py) has not built it yet. "
                 f"Refusing to fabricate an empty store on a read-only connection."
             )
-        return duckdb.connect(str(path), read_only=True)
+        return _quiet(duckdb.connect(str(path), read_only=True))
     # Write path (aggregation pipeline / projection runner): create the store.
     path.parent.mkdir(parents=True, exist_ok=True)
-    return duckdb.connect(str(path), read_only=False)
+    return _quiet(duckdb.connect(str(path), read_only=False))
+
+
+def _quiet(conn: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyConnection:
+    """Turn off DuckDB's progress bar on a new connection.
+
+    A query that runs longer than about two seconds makes DuckDB print a progress
+    bar to the stdout handle it cached when it started. If the process has since
+    closed or redirected stdout (``os.dup2`` on Windows frees the original handle
+    number), the next file the process opens inherits that number, and the bar's
+    bytes land inside ``studio.db`` or its WAL: the database is then "malformed"
+    or silently loses committed frames. No caller wants the bar, so no connection
+    gets it.
+    """
+    conn.execute("SET enable_progress_bar = false")
+    return conn
 
 
 def _refresh_pricing_table(conn: duckdb.DuckDBPyConnection) -> None:
