@@ -146,6 +146,12 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="Skip the duplicate search (the run is then unverified)",
     )
     start.add_argument(
+        "--fast-clone",
+        action="store_true",
+        help="Build the run's clone from a copy-on-write copy of the repository's objects where the "
+        "file system supports it (btrfs, XFS, APFS); otherwise the ordinary isolated clone is used",
+    )
+    start.add_argument(
         "--promote",
         action="store_true",
         help="Move the target branch if the verdict is a pass for this tree",
@@ -407,6 +413,7 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         wsl_distro=args.wsl_distro,
         target_branch=args.branch,
         require_contracts=not args.no_contracts,
+        fast_clone=args.fast_clone,
     )
     try:
         result = run_verified_task(
