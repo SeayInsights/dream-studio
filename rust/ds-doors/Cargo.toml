@@ -15,6 +15,7 @@ ds-checks = { path = "../ds-checks" }
 ds-events = { path = "../ds-events" }
 ds-projections = { path = "../ds-projections" }
 ds-spool = { path = "../ds-spool" }
+ds-store = { path = "../ds-store" }
 regex = "1"
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = "1"
@@ -24,5 +25,4 @@ uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 ds-golden = { path = "../ds-golden" }
-ds-store = { path = "../ds-store" }
 tempfile = "3"
