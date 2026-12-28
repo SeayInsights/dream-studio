@@ -61,6 +61,31 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("task", "clear-active"),
 ];
 
+/// The read verbs of [`COMMANDS`] that the router does not hand to this module: `ds-queries`
+/// owns them (its grammar, its migration gate, `ds_route.QUERY_SHAPES`), and no verb may be on
+/// two routes. They stay answerable through [`answer`] so the parity scenarios keep checking
+/// both implementations against Python, and `project list --client|--by-client`, which the
+/// query shape does not carry, is exercised here and answered by Python when routed.
+pub const READS_ROUTED_ELSEWHERE: &[(&str, &str)] = &[
+    ("client", "list"),
+    ("client", "show"),
+    ("profile", "list"),
+    ("profile", "show"),
+    ("project", "list"),
+    ("project", "status"),
+    ("milestone", "list"),
+    ("design-brief", "show"),
+];
+
+/// The commands `ds-rs ds` claims for this module: [`COMMANDS`] without
+/// [`READS_ROUTED_ELSEWHERE`].
+pub fn routes() -> impl Iterator<Item = (&'static str, &'static str)> {
+    COMMANDS
+        .iter()
+        .copied()
+        .filter(|pair| !READS_ROUTED_ELSEWHERE.contains(pair))
+}
+
 /// What `ds` printed and returned.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Answer {

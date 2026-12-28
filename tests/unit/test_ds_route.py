@@ -178,6 +178,20 @@ WO = "00000001-0000-4000-8000-000000000001"
         (["work-order", "tasks", WO, "--verbose"], None, ("work-order", "tasks")),
         (["work-order", "show", WO], None, ("work-order", "show")),
         (["task", "list", WO, "-v"], None, ("task", "list")),
+        (["project", "list"], None, ("project", "list")),
+        (
+            ["project", "list", "--include-deleted", "--status=paused"],
+            None,
+            ("project", "list"),
+        ),
+        (["project", "status", "P"], None, ("project", "status")),
+        (["project", "next", "P"], None, ("project", "next")),
+        (["milestone", "list", "P"], None, ("milestone", "list")),
+        (["client", "list", "--include-archived"], None, ("client", "list")),
+        (["client", "show", "c"], None, ("client", "show")),
+        (["profile", "list"], None, ("profile", "list")),
+        (["--home", "H", "profile", "show"], "H", ("profile", "show")),
+        (["design-brief", "show", "P"], None, ("design-brief", "show")),
     ],
 )
 def test_a_query_line_in_an_exact_spelling_is_routed(stub, line, home, words):
@@ -205,6 +219,16 @@ def test_a_query_line_in_an_exact_spelling_is_routed(stub, line, home, words):
         ["--home", "A", "--home", "B", "work-order", "list"],
         ["--home", "work-order", "list"],  # --home swallowing a command word
         ["--debug", "work-order", "list"],
+        ["project", "list", "--client", "C"],  # carried by another query in Python
+        ["project", "list", "--by-client"],
+        ["project", "list", "--include-deleted=1"],
+        ["project", "status"],
+        ["project", "next", "P", "Q"],
+        ["milestone", "list"],
+        ["client", "list", "--include-archive"],
+        ["profile", "list", "extra"],
+        ["profile", "show", "--home", "H"],
+        ["design-brief", "show"],
         ["work-order"],
         ["work-order", "board-state", WO, "--project", "P"],  # a Python command not on the list
     ],
@@ -220,3 +244,92 @@ def test_every_query_shape_is_routed_and_nothing_else_carries_operands():
     assert ("spool", "ingest") in ds_route.ROUTED
     # The older, operand-free check still holds for the spool command.
     assert ds_route._query_words(["spool", "ingest"]) is None
+
+
+#: Lines the router carries to Rust: `--home` first, then a shaped command in full spellings.
+SHAPED_LINES = [
+    ["--home", "H", "work-order", "block", "w1", "--reason", "why"],
+    ["--home=H", "work-order", "block", "--reason=why", "w1"],
+    ["--home", "H", "work-order", "unblock", "w1"],
+    ["--home", "H", "work-order", "review", "w1"],
+    ["--home", "H", "work-order", "pushed", "w1", "--note", "PR12"],
+    ["--home", "H", "work-order", "ci-failed", "--note=run4", "w1"],
+    ["--home", "H", "work-order", "set-order", "w1", "10"],
+    ["--home", "H", "work-order", "add-dep", "w1", "w2"],
+    ["--home", "H", "work-order", "remove-dep", "w1", "w2"],
+    ["work-order", "unblock", "w1"],
+]
+
+#: Lines the router never carries: argparse reads them differently or refuses them.
+UNSHAPED_LINES = [
+    ["--home", "H", "work-order", "block", "w1", "--rea", "x"],  # abbreviation
+    ["--home", "H", "work-order", "block", "w1", "--reason", "a", "--reason", "b"],
+    ["--home", "H", "work-order", "block", "w1", "--reason", "-x"],
+    ["--home", "H", "work-order", "block", "w1", "--reason"],
+    ["--home", "H", "work-order", "block", "w1", "--reason", "x", "--home", "H"],
+    ["work-order", "block", "w1", "--reason", "x", "--home", "H"],  # --home after the command
+    ["--home", "H", "work-order", "unblock"],  # operand missing
+    ["--home", "H", "work-order", "unblock", "w1", "w2"],  # operand extra
+    ["--home", "H", "work-order", "unblock", "w1", "--reason", "x"],  # option it does not have
+    ["--home", "H", "work-order", "unblock", "-h"],
+    ["--home", "H", "work-order", "unblock", "--", "w1"],
+    ["--debug", "work-order", "unblock", "w1"],
+    ["--home", "H", "work-order", "review", "w1", "--note=x=y", "--note", "z"],
+]
+
+
+@pytest.mark.parametrize("line", SHAPED_LINES, ids=" ".join)
+def test_a_shaped_command_in_full_spellings_goes_to_rust(stub, line):
+    assert ds_route.route(line) == 0
+    assert calls(stub) == ["ds " + " ".join(line)]
+
+
+def test_an_empty_option_value_is_a_value(stub):
+    assert ds_route.route(["--home", "H", "work-order", "block", "w1", "--reason", ""]) == 0
+    assert len(calls(stub)) == 1
+
+
+@pytest.mark.parametrize("line", UNSHAPED_LINES, ids=" ".join)
+def test_a_shaped_command_in_any_other_spelling_falls_back_to_python(stub, line):
+    assert ds_route.route(line) is None
+    assert calls(stub) == [], "the Rust binary must not even be started"
+
+
+def test_every_shaped_command_is_routed_and_every_shape_names_a_command():
+    assert set(ds_route.COMMAND_SHAPES) <= ds_route.ROUTED
+    for words, (operands, with_value, without_value) in ds_route.COMMAND_SHAPES.items():
+        assert words[0] == "work-order" and operands in (1, 2)
+        assert all(f.startswith("--") for f in (*with_value, *without_value))
+    tried = {tuple(line[line.index("work-order") :][:2]) for line in SHAPED_LINES}
+    assert tried == set(ds_route.COMMAND_SHAPES), "every shaped command needs a line above"
+
+
+def test_which_impl_reports_a_shaped_command(stub, capsys):
+    assert ds_route.route(["--which-impl", *SHAPED_LINES[0]]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["implementation"] == "rust" and said["command"] == "work-order block"
+    assert ds_route.route(["--which-impl", *UNSHAPED_LINES[0]]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["implementation"] == "python"
+    assert calls(stub) == []
+
+
+def test_no_verb_is_on_two_routes():
+    """The three families answer different lines: a verb claimed twice would be answered by
+    whichever Rust module runs first, under a grammar the other never checked."""
+    queries, commands, doors = (
+        set(ds_route.QUERY_SHAPES),
+        set(ds_route.COMMAND_SHAPES),
+        set(ds_route.DOOR_COMMANDS),
+    )
+    assert not queries & commands
+    assert not queries & doors
+    assert not commands & doors
+
+
+def test_a_door_line_is_routed_with_its_flags_and_a_query_keeps_its_own_route():
+    door = ["--home", "H", "client", "create", "--name", "X"]
+    assert ds_route.resolve(door)["command"] == "client create"
+    # `client list` is a query: it is the query grammar that decides, not the door's.
+    assert ds_route.resolve(["--home", "H", "client", "list"])["command"] == "client list"
+    assert ds_route.resolve(["client", "create", "--name", "X"])["implementation"] == "python"

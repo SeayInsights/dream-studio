@@ -8,6 +8,7 @@
 //! ds-rs projections list|run|rebuild --db FILE
 //! ds-rs work-order gates|tasks-done --db FILE ID | work-order artifact get|set|list --db FILE ...
 //! ds-rs work-order start|task-start|task-done|create|add-task --db FILE ...   the lifecycle doors (events + rows)
+//! ds-rs usage record|gate record --db FILE ...   the session usage and gate reports (event + ingest)
 //! ds-rs work-order run-checks --db FILE ID [--project-root DIR] [--gate executable_ac|all_tests_pass]
 //! ds-rs ast functions FILE | ast diff BEFORE AFTER
 //! ds-rs repo-map ROOT [--cache FILE]
@@ -25,6 +26,8 @@
 
 mod compat;
 mod compat_doors;
+mod compat_wo;
+mod wo_args;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -58,6 +61,12 @@ enum Command {
     /// Work orders: the non-executing close-gate preview, the task gate, stored artifacts.
     #[command(subcommand)]
     WorkOrder(WorkOrder),
+    /// Token counts a session reported: `ds usage record`.
+    #[command(subcommand)]
+    Usage(Usage),
+    /// Gate decisions a session made: `ds gate record`.
+    #[command(subcommand)]
+    Gate(Gate),
     /// Function-level analysis of source files (Python, JavaScript, TypeScript, Rust).
     #[command(subcommand)]
     Ast(Ast),
@@ -443,6 +452,132 @@ impl DoorArgs {
         self.source_root
             .clone()
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+    }
+}
+
+#[derive(Subcommand)]
+enum Usage {
+    /// `ds usage record`: price one turn that reported its own token counts, write a
+    /// `token.consumed` event under the report token and ingest it. Exit 2 with the sentence
+    /// Python gives for a report it rejects. Refused, with nothing written: a report token that
+    /// is not a plain file name, a count above i64::MAX, an authority that does not exist.
+    Record {
+        #[command(flatten)]
+        door: DoorArgs,
+        #[arg(long)]
+        provider: String,
+        #[arg(long)]
+        model: String,
+        #[arg(long = "session")]
+        session_id: String,
+        #[arg(long)]
+        report_token: String,
+        #[arg(long = "input", allow_hyphen_values = true)]
+        input_tokens: i64,
+        #[arg(long = "output", allow_hyphen_values = true)]
+        output_tokens: i64,
+        #[arg(long = "cache-write", default_value_t = 0, allow_hyphen_values = true)]
+        cache_write: i64,
+        #[arg(long = "cache-read", default_value_t = 0, allow_hyphen_values = true)]
+        cache_read: i64,
+        #[arg(long = "project")]
+        project_id: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum Gate {
+    /// `ds gate record`: count one turn's gate decisions, write a `session.gate.summary` event
+    /// under the report token and ingest it. Exit 2 with Python's sentence for a report it
+    /// rejects. Refused, with nothing written: the same as `usage record`, and a decision text
+    /// Python's parser would fail on in a way that is not a `JSONDecodeError`.
+    Record {
+        #[command(flatten)]
+        door: DoorArgs,
+        #[arg(long = "session")]
+        session_id: String,
+        #[arg(long)]
+        report_token: String,
+        /// JSON list of tool, argument_shape, decision and owner_confirmed.
+        #[arg(long, allow_hyphen_values = true)]
+        decisions: String,
+        #[arg(long)]
+        profile: Option<String>,
+        #[arg(long = "project")]
+        project_id: Option<String>,
+    },
+}
+
+/// Print what a one-line door ended with and ask for the exit code Python returns.
+fn print_outcome(outcome: ds_doors::usage::Outcome) -> Out {
+    use ds_doors::usage::Outcome;
+    let code = match outcome {
+        Outcome::Recorded(text) => {
+            println!("{text}");
+            0
+        }
+        Outcome::Rejected(msg) => {
+            eprintln!("{msg}");
+            2
+        }
+    };
+    DOOR_EXIT.store(code, std::sync::atomic::Ordering::Relaxed);
+    Ok(Value::Null)
+}
+
+fn usage(cmd: Usage) -> Out {
+    match cmd {
+        Usage::Record {
+            door,
+            provider,
+            model,
+            session_id,
+            report_token,
+            input_tokens,
+            output_tokens,
+            cache_write,
+            cache_read,
+            project_id,
+        } => {
+            let report = ds_doors::usage::UsageReport {
+                provider: &provider,
+                model: &model,
+                session_id: &session_id,
+                report_token: &report_token,
+                input_tokens,
+                output_tokens,
+                cache_creation_tokens: cache_write,
+                cache_read_tokens: cache_read,
+                project_id: project_id.as_deref(),
+            };
+            let outcome =
+                ds_doors::usage::record(&door.env(), &report).map_err(|e| e.to_string())?;
+            print_outcome(outcome)
+        }
+    }
+}
+
+fn gate(cmd: Gate) -> Out {
+    match cmd {
+        Gate::Record {
+            door,
+            session_id,
+            report_token,
+            decisions,
+            profile,
+            project_id,
+        } => {
+            let report = ds_doors::gate::GateReport {
+                session_id: &session_id,
+                report_token: &report_token,
+                decisions: &decisions,
+                profile: profile.as_deref(),
+                project_id: project_id.as_deref(),
+            };
+            let outcome =
+                ds_doors::gate::record(&door.env(), &report).map_err(|e| e.to_string())?;
+            print_outcome(outcome)
+        }
     }
 }
 
@@ -1323,6 +1458,8 @@ fn main() -> ExitCode {
         Command::Spool(c) => spool(c),
         Command::Projections(c) => projections(c),
         Command::WorkOrder(c) => work_order(c),
+        Command::Usage(c) => usage(c),
+        Command::Gate(c) => gate(c),
         Command::Ast(c) => ast(c),
         Command::Egress {
             allow,
