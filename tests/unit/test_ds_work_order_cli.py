@@ -737,3 +737,85 @@ def test_packet_unstarted_unknown_id_keeps_the_not_found_message(authority, tmp_
 
     assert code == 1
     assert "Work Order not found: wo-nope" in err
+
+
+# -- ds work-order show --graph: which work orders wait on which -----------------------
+
+
+def _graph(authority, **kwargs) -> dict:
+    from core.work_orders.queries import dependency_graph
+
+    home = authority.parent.parent
+    return dependency_graph(source_root=home, dream_studio_home=home, **kwargs)
+
+
+def _by_id(graph: dict) -> dict:
+    return {w["work_order_id"]: w for w in graph["work_orders"]}
+
+
+def test_dependency_graph_lists_blockers_unblocks_and_the_ready_set(authority):
+    _insert_wo(authority, "wo-done", "Done", status="closed")
+    _insert_wo(authority, "wo-open", "Still open")
+    _insert_wo(authority, "wo-waits-open", "Waits on the open one")
+    _insert_wo(authority, "wo-waits-done", "Waits on the closed one")
+    _insert_dep(authority, "wo-waits-open", "wo-open")
+    _insert_dep(authority, "wo-waits-done", "wo-done")
+
+    graph = _graph(authority)
+    nodes = _by_id(graph)
+
+    assert "wo-done" not in nodes  # closed work orders are left out by default
+    assert nodes["wo-open"]["ready"] is True
+    assert nodes["wo-open"]["blocked"] is False
+    assert [e["work_order_id"] for e in nodes["wo-open"]["blocks"]] == ["wo-waits-open"]
+    assert nodes["wo-waits-open"]["ready"] is False
+    assert nodes["wo-waits-open"]["blocked"] is True
+    assert nodes["wo-waits-open"]["depends_on"] == [
+        {"work_order_id": "wo-open", "title": "Still open", "status": "created"}
+    ]
+    # An edge to a closed work order is shown, with its status, and does not block.
+    assert nodes["wo-waits-done"]["depends_on"][0]["status"] == "closed"
+    assert nodes["wo-waits-done"]["blocked"] is False
+    assert nodes["wo-waits-done"]["ready"] is True
+    assert graph["edge_count"] == 2
+    assert graph["ready_count"] == 2
+
+
+def test_dependency_graph_agrees_with_show_about_every_edge(authority):
+    _insert_wo(authority, "wo-a", "A")
+    _insert_wo(authority, "wo-b", "B")
+    _insert_dep(authority, "wo-b", "wo-a")
+
+    nodes = _by_id(_graph(authority))
+
+    for wid in ("wo-a", "wo-b"):
+        shown = _show(authority, wid)
+        assert nodes[wid]["depends_on"] == shown["depends_on"]
+        assert nodes[wid]["blocks"] == shown["blocks"]
+
+
+def test_dependency_graph_include_closed_and_project_filter(authority):
+    _insert_wo(authority, "wo-done", "Done", status="closed")
+    _insert_wo(authority, "wo-open", "Open")
+    assert "wo-done" in _by_id(_graph(authority, include_closed=True))
+    assert _graph(authority, project_id="no-such-project")["work_orders"] == []
+    assert "wo-open" in _by_id(_graph(authority, project_id="p1"))
+
+
+def test_graph_cli_prints_the_graph_and_refuses_misuse(authority):
+    import json
+
+    _insert_wo(authority, "wo-a", "A")
+    _insert_wo(authority, "wo-b", "B")
+    _insert_dep(authority, "wo-b", "wo-a")
+
+    code, out, _err = _drive(["show", "--graph"], authority)
+    assert code == 0
+    printed = json.loads(out)
+    assert {w["work_order_id"] for w in printed["work_orders"]} == {"wo-a", "wo-b"}
+
+    for argv in (["show"], ["show", "wo-a", "--graph"], ["show", "wo-a", "--include-closed"]):
+        code, out, err = _drive(argv, authority)
+        assert code == 1, argv
+        assert out == ""
+        assert err
