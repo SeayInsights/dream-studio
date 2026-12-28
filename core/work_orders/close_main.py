@@ -341,7 +341,9 @@ def unverified_risk_fields(
     try:
         from core.work_orders.verify_persist import read_unverified_ledger
 
-        _ledger = read_unverified_ledger(work_order_id, planning_root=planning_root, db_path=db_path)
+        _ledger = read_unverified_ledger(
+            work_order_id, planning_root=planning_root, db_path=db_path
+        )
         if _ledger and _ledger.get("unreadable"):
             # A ledger that exists but cannot be read is NOT zero residual risk.
             fields["unverified_risks_note"] = (
