@@ -200,10 +200,19 @@ For `spool/ingestor.py` (the only routed component):
    deleted. Still live Python: the `ds-store`, `ds-projections` and `ds-analytics` parity tests.
 3. The creation guard (`assert_may_create_database`) is Python's. Either Rust ports it (then the
    "no authority" decline goes away) or the ingest in a fresh home stays a Python path.
-4. Other Python code imports `spool.ingestor` directly, not through `ds` (for example
-   `core/event_store/event_store.py`, `core/projections/runner.py`, `emitters/claude_code/emitter.py`,
-   `core/telemetry/session_gate.py`); routing `ds spool ingest` does not retire it, and those callers
-   must move to the Rust path first.
+4. Other Python code imports `spool.ingestor` directly, not through `ds`; routing `ds spool ingest`
+   does not retire it, and those callers must move to the Rust path first. The importers (a grep of
+   `from spool.ingestor import` outside `tests/` and `rust/`):
+   - `ingest` / `ingest_pending`: `core/projections/runner.py` (the projection tick flushes the spool
+     first), `core/telemetry/session_gate.py`, `core/telemetry/session_usage.py`,
+     `emitters/claude_code/run.py`, `interfaces/cli/ds_spool.py` (the `ds spool ingest` command the
+     router answers), `scripts/spool_restore.py`;
+   - `_write_to_dual_canonical`, a private writer: `core/event_store/event_store.py` (two call sites).
+   `emitters/claude_code/emitter.py` only mentions the ingestor in comments, and
+   `core/work_orders/backfill_creation_events.py` records that it stopped importing the private
+   writer. The gate `rule4-ingestor-sole-event-writer` also names `spool/ingestor.py` by path, so
+   deleting the file means changing that gate in the same change. Installs made with `--no-ds-rs`
+   have no Rust binary, so the Python ingestor cannot go while they are supported.
 
 Until then Python stays the reference for every component, and nothing is deleted.
 
