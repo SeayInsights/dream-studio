@@ -167,3 +167,13 @@ For `spool/ingestor.py` (the only routed component):
    must move to the Rust path first.
 
 Until then Python stays the reference for every component, and nothing is deleted.
+
+## Appendix: executing close gates
+
+`ds-rs work-order run-checks` (crate `ds-checks`) executes a work order's TEST-CHECK and SQL-CHECK
+acceptance criteria and prints either the results or the verdict of `executable_ac` /
+`all_tests_pass`. It is native surface, not a replacement for a `ds` command: Python's
+`ds work-order verify` and `close` run these checks as part of flows that also resolve the project
+root, call the grader and write events, none of which is ported, so nothing routes to it and no Python
+module becomes deletable because of it. `rust/README.md` ("What `ds-checks` does not do yet") lists
+the differences.
