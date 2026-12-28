@@ -1421,6 +1421,11 @@ fn ds_surface(args: &[String]) -> ExitCode {
         println!("{}", json!(routes));
         return ExitCode::SUCCESS;
     }
+    if args == ["--prefix-routes"] {
+        let routes: Vec<_> = ds_cmds::ROUTES.iter().map(|r| json!(r)).collect();
+        println!("{}", json!(routes));
+        return ExitCode::SUCCESS;
+    }
     if args == ["--verb-routes"] {
         let routes: Vec<_> = compat::VERB_ROUTES.iter().map(|r| json!(r)).collect();
         println!("{}", json!(routes));

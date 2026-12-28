@@ -144,6 +144,18 @@ pub fn snapshot_with(h: &Home, extra: &[(String, String)]) -> Value {
         .map(|(t, o)| ((*t).to_string(), (*o).to_string()))
         .chain(extra.iter().cloned());
     for (table, order) in wanted {
+        // A table a scenario dropped is simply absent from the snapshot.
+        let exists: bool = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?",
+                [&table],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap()
+            > 0;
+        if !exists {
+            continue;
+        }
         let mut stmt = conn
             .prepare(&format!("SELECT * FROM {table} ORDER BY {order}"))
             .unwrap();

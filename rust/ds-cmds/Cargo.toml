@@ -1,0 +1,26 @@
+[package]
+name = "ds-cmds"
+version = "0.1.0"
+edition.workspace = true
+description = "The small self-contained `ds` command groups (config, diagnostics, escalation, status, ...) in Rust, with Python's argparse contract and output."
+publish = false
+
+[lib]
+name = "ds_cmds"
+path = "src/lib.rs"
+
+[dependencies]
+ds-authority = { path = "../ds-authority" }
+ds-doors = { path = "../ds-doors" }
+ds-projections = { path = "../ds-projections" }
+ds-spool = { path = "../ds-spool" }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+ds-golden = { path = "../ds-golden" }
+ds-store = { path = "../ds-store" }
+tempfile = "3"
+regex = "1"
