@@ -229,8 +229,10 @@ def test_the_report_does_not_block_a_close():
     # deterministic-first: structural assertion — driving close_work_order needs a
     # seeded authority and every gate; the advisory placement is what is under test.
     source = inspect.getsource(close_main.close_work_order)
-    assert 'result["prose_only_criteria"]' in source
-    assert "gate_failures.append" not in source.split("_criteria_report")[1].split("result[")[0]
+    assert "result.update(criteria_result_fields(_criteria_report))" in source
+    assert 'fields["prose_only_criteria"]' in inspect.getsource(close_main.criteria_result_fields)
+    for helper in (close_main.criteria_report_for, close_main.criteria_result_fields):
+        assert "gate_failures" not in inspect.getsource(helper)
 
 
 def test_an_untitled_task_still_appears_in_the_report():
