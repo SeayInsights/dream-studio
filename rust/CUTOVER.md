@@ -239,7 +239,8 @@ Every command in these groups has none; the Python modules are the only implemen
 | `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported |
 | `work-order` (35) | the status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review); nothing routes to it, because a close writes ids and timestamps that differ run to run |
 | `pulse` (1), `grader profiles` (1), `prove` (1), `ci watch` (1), `analyze intake` (1) | |
-| `eval` (9), `self-install` (1) | |
+| `eval` (9) | |
+| `self-install` (1) | not portable as it is, because it builds a Python application; the survey and the Python-free replacement are in "Appendix: installing and updating without Python", and its activation step is ported (`ds-install::app`) |
 | `mcp` (6), `verified-run` (8) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`) |
 
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
@@ -338,3 +339,85 @@ direction this document describes replaces it.
 
 If a Python-side caller ever needs a call that a child process makes too slow, that is a reason to route
 the command it serves (or to move that caller to Rust), not to add a binding.
+
+## Appendix: installing and updating without Python
+
+`ds self-install` (`core/self_install.py`) is the one installed-runtime command that cannot be a
+byte-identical port, because what it builds is a Python application. This is the survey of what it
+does, which steps need Python, and the replacement that needs none.
+
+### What `ds self-install` does today
+
+| Step | Done by | Needs Python |
+|---|---|---|
+| Resolve the plan: `git rev-parse` the ref, read `VERSION` at that commit (`git show`), name the app `<version>-<sha10>` | `git` | no (the port would call `git` too) |
+| Guards: the authority-creation guard, the replaced-authority and dropped-counts refusals, the live-app refusal | `sqlite_bootstrap`, `authority_data` | the logic is Python; the facts are SQLite reads (`doctor.rs` ports the file checks; the counts are the next piece) |
+| Export the commit: `git archive <sha>` into a build directory | `git` | no |
+| Build a wheel: `python -m pip wheel --no-deps` over the export | pip, setuptools | **yes** |
+| Create the environment: `python -m venv H/app/<id>/venv` | the venv module | **yes** |
+| Install: `venv/python -m pip install -r requirements.lock <wheel>` | pip, network or a wheel cache | **yes** |
+| Write `app.json` last (an app directory without it is an interrupted build), and the app-home marker in the venv | Python | no (a JSON file) |
+| Smoke test: run `venv/ds --help` | the new app | **yes** (it runs the Python app) |
+| Back up the authority: `VACUUM INTO` a consistent copy, kept (newest 5) | `sqlite3` | no (SQLite) |
+| Migrate: the NEW app's `-I -c` probe applies the migrations to the authority | the new app's Python | **yes**, but the migrations are SQL files |
+| Install `ds-rs` to `H/bin/ds-rs` (staged, hashed, swapped in whole) | copy | no |
+| Switch `H/app/current` (junction on Windows, symlink elsewhere, new link built first), write `H/app/previous`, write `state/installed-version` = `<version> <sha>`, write the launcher `H/bin/ds(.cmd)` | `os`, `_winapi` | no |
+| Record the authority counts as the baseline, prune old backups, re-point stale PATH launchers | Python | no |
+| `rollback`: the previous app id from `app/previous`, a schema probe by the previous app's Python, switch back | Python | the probe |
+
+Every step that needs Python is one of three things: building the Python application (wheel, venv,
+pip), running it to prove it starts, and running its migrations. The rest is file and SQLite work.
+
+### The replacement
+
+Once `ds` is Rust, the application IS the binary, so the three Python-only things disappear:
+
+1. **The app is a directory holding the binary.** `H/app/<version>-<sha10>/ds-rs(.exe)` and
+   `app.json` (written last, as now). No wheel, no venv, no pip, no network, no
+   `requirements.lock`. The binary is the one built from `<sha>` by CI (a release artifact) or by
+   `cargo build --release` in a checkout; `ds-rs install --binary PATH` copies it in, staged and
+   hashed as `_install_ds_rs` does today.
+2. **The smoke test runs the staged binary.** `ds-rs --version` and a read-only command
+   (`ds-rs ds version`) against the new directory, before anything the running system reads is
+   touched. Same order as today: everything that can fail runs before `current` moves.
+3. **Migrations travel with the binary.** `ds-store`'s runner (`ds-rs db migrate`) reads the
+   migration files from a directory it is given, and `ds-install` already reads the newest version
+   at build time (`build.rs`, `LATEST_MIGRATION_VERSION`); embedding the files in the binary the
+   same way (a build script that includes them) is the one new piece of build work, and removes the
+   need for a source tree at install time. The "migrate by the NEW app" step becomes "migrate with
+   the staged binary", after a `VACUUM INTO` backup made through `rusqlite` (the same SQL).
+4. **The switch is unchanged** and needs no Python: build `current.new` as a junction or symlink,
+   swap it in, write `previous`, write `installed-version`. `ds-install::app` ports this step
+   (below). The launcher becomes a two-line script that runs `H/app/current/ds-rs ds "$@"` (the
+   Python launcher already tries `ds-rs` first and falls back to the venv `ds`; the fallback is
+   what goes away).
+5. **Rollback** moves `current` back to the app named in `previous` after the staged
+   schema check (the highest applied migration is not newer than the previous binary's embedded
+   `LATEST_MIGRATION_VERSION`), with no probe through Python.
+6. **Update** is `install --binary` of a newer build followed by the switch; `ds update` today only
+   stamps the marker and that is the whole of what the Python version can do without a build.
+
+What the port keeps: the refusals (a drop in the business counts, a replaced authority, the live app
+that is not a link), because they protect data and are SQLite reads, ported with `doctor`'s counts.
+
+What it removes: a Python interpreter on the machine, pip, network access for installing, and the
+`-I -c` probes. The install is then a copy, a hash comparison, a SQLite backup, migrations and one
+link swap, all of which can be tested in an isolated temporary home.
+
+### What is implemented
+
+`ds-install::app` ports the activation step: `switch_current` (a new link staged beside `current`,
+swapped in, the old one put back if the swap fails), `previous` and `installed-version`, and
+`read_current`. The link is a junction made with `mklink /J` on Windows (no privilege; it needs an
+existing target, as `_winapi.CreateJunction` does) and a symlink elsewhere. `tests/app_parity.rs`
+runs 9 scenarios through Python's `_activate` and through the port on the same tree and compares
+the whole tree after every step (apps, links and where they point, `previous`, the marker's bytes;
+a real or empty directory where `current` should be is refused by both and leaves the same
+staged link behind); the launcher write is not part of it, because its content names the Python
+environment this replacement removes. 12 hand mutants: 10 killed, 2 equivalent on Windows
+(`fs::rename` already replaces a junction, so removing the old link first is a precaution Python
+needs; and refusing a real directory is also what the failing rename does). Nothing routes to it
+yet: there is no `self-install` command in Rust. The rest is a design: the
+installer needs the Rust migrations runner wired to `ds-install`, the authority-counts reads
+(`authority_data`) and the refusals built on them, and a decision on where release binaries come
+from (a CI artifact per commit).

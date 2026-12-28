@@ -1,0 +1,33 @@
+{
+  "reference": "python",
+  "inputs_digest": "8b2ba686af0504ea",
+  "output": [
+    {
+      "tree": {
+        "app": "dir",
+        "app/155-aaaaaaaaaa": "dir",
+        "app/155-aaaaaaaaaa/ds-rs": {
+          "file": "binary"
+        },
+        "app/156-bbbbbbbbbb": "dir",
+        "app/156-bbbbbbbbbb/ds-rs": {
+          "file": "binary"
+        },
+        "app/157-cccccccccc": "dir",
+        "app/157-cccccccccc/ds-rs": {
+          "file": "binary"
+        },
+        "app/current": {
+          "link": "156-bbbbbbbbbb"
+        },
+        "app/previous": {
+          "file": "155-aaaaaaaaaa\n"
+        },
+        "state": "dir",
+        "state/installed-version": {
+          "file": "156 bbbbbbbbbb0123456789abcdef0123456789abcdef\n"
+        }
+      }
+    }
+  ]
+}
