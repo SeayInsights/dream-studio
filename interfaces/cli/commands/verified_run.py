@@ -160,6 +160,23 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="Skip the duplicate search (the run is then unverified)",
     )
     start.add_argument(
+        "--egress-allow",
+        action="append",
+        default=[],
+        metavar="HOST",
+        help="Hold the provider's network to this host (repeatable; example.com or *.example.com). The "
+        "provider runs on an internal Docker network and reaches only these hosts through a proxy "
+        "sidecar; an attempt on any other host fails the run. Default: the Docker bridge, unrestricted",
+    )
+    start.add_argument(
+        "--egress-port",
+        action="append",
+        type=_whole,
+        default=[],
+        metavar="PORT",
+        help="A port the egress proxy may reach (repeatable; default 80 and 443)",
+    )
+    start.add_argument(
         "--fast-clone",
         action="store_true",
         help="Build the run's clone from a copy-on-write copy of the repository's objects where the "
@@ -422,6 +439,27 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         )
     from core.verified_runs.protected_checks import DEFAULT_IMAGE
 
+    egress = None
+    if args.egress_allow or args.egress_port:
+        from core.verified_runs.egress import EgressPolicy
+
+        try:
+            egress = EgressPolicy(
+                allow=tuple(args.egress_allow),
+                **({"ports": tuple(args.egress_port)} if args.egress_port else {}),
+            )
+        except ValueError as exc:
+            return _fail("start", "invalid_egress", str(exc), as_json=args.as_json, status=2)
+        if args.provider_isolation != "docker":
+            return _fail(
+                "start",
+                "invalid_egress",
+                "an egress policy is enforced only for the Docker provider container "
+                "(use --provider-isolation docker)",
+                as_json=args.as_json,
+                status=2,
+            )
+
     probe = None
     if args.probe_spec:
         from core.verified_runs.probe import ProbeSpec
@@ -476,7 +514,9 @@ def _start(args: argparse.Namespace, home: Path) -> int:
             home,
             spec,
             ClaudeCodeAdapter(
-                isolation_backend=args.provider_isolation, wsl_distro=args.wsl_distro
+                isolation_backend=args.provider_isolation,
+                wsl_distro=args.wsl_distro,
+                egress=egress,
             ),
             registry=None if args.no_duplicate_check else Registry(home / "registry.db"),
             owner=OwnerApprovals(home),

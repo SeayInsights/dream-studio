@@ -217,6 +217,9 @@ class RunOutcome:
     env_names_passed: tuple[str, ...] = ()
     command: tuple[str, ...] = ()
     isolation: str = "uncontained"
+    #: The egress policy the run was held to and the proxy's trace of it (None: the run had no egress policy).
+    egress_policy: Any = None
+    egress_trace: str | None = None
 
 
 class Policy(Protocol):

@@ -677,14 +677,17 @@ def test_runs_live_under_the_dream_studio_home_the_environment_names(tmp_path, m
     assert cmd.runs_home(explicit, None) == tmp_path / "chosen"
 
 
-def _start_capturing_the_spec(tmp_path, monkeypatch, capsys, *extra: str):
+def _start_capturing_the_task(tmp_path, monkeypatch, capsys, *extra: str):
+    """Run ``start`` up to the provider call; return (code, adapter.egress seen, spec.probe seen, stderr)."""
     import core.verified_runs.session as session
     from core.verified_runs.isolation import IsolationError
 
-    seen = []
+    egress_seen = []
+    probe_seen = []
 
-    def stop(_repo, _home, spec, _adapter, **_options):
-        seen.append(spec.probe)
+    def stop(_repo, _home, spec, adapter, **_options):
+        egress_seen.append(adapter.egress)
+        probe_seen.append(spec.probe)
         raise IsolationError("fixture stopped before provider execution")
 
     monkeypatch.setattr(session, "run_verified_task", stop)
@@ -695,6 +698,8 @@ def _start_capturing_the_spec(tmp_path, monkeypatch, capsys, *extra: str):
             str(tmp_path),
             "--request",
             "make a change",
+            "--provider-isolation",
+            "docker",
             "--check-isolation",
             "docker",
             "--no-duplicate-check",
@@ -703,11 +708,45 @@ def _start_capturing_the_spec(tmp_path, monkeypatch, capsys, *extra: str):
             *extra,
         )
     )
-    return code, seen, capsys.readouterr().err
+    return code, egress_seen, probe_seen, capsys.readouterr().err
+
+
+def test_start_holds_the_provider_to_the_egress_hosts_it_was_given(tmp_path, monkeypatch, capsys):
+    code, seen, _, _ = _start_capturing_the_task(tmp_path, monkeypatch, capsys)
+    assert seen == [None]  # no restriction unless asked for
+    code, seen, _, _ = _start_capturing_the_task(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        "--egress-allow",
+        "api.example.com",
+        "--egress-allow",
+        "*.example.org",
+        "--egress-port",
+        "8443",
+    )
+    assert code == 1 and seen[0].allow == ("api.example.com", "*.example.org")
+    assert seen[0].ports == (8443,) and seen[0].allow_private is False
+
+
+@pytest.mark.parametrize(
+    "extra, fragment",
+    [
+        (["--egress-allow", "*"], "not an allowed host pattern"),
+        (["--egress-allow", "a b"], "not an allowed host pattern"),
+        (["--egress-port", "443"], "at least one allowed host"),
+        (["--egress-allow", "ok.com", "--provider-isolation", "wsl"], "only for the Docker"),
+    ],
+)
+def test_an_egress_policy_that_cannot_be_honoured_is_refused_before_anything_runs(
+    tmp_path, monkeypatch, capsys, extra, fragment
+):
+    code, seen, _, err = _start_capturing_the_task(tmp_path, monkeypatch, capsys, *extra)
+    assert code == 2 and seen == [] and fragment in err
 
 
 def test_start_hands_the_probe_spec_file_to_the_task(tmp_path, monkeypatch, capsys):
-    code, seen, _ = _start_capturing_the_spec(tmp_path, monkeypatch, capsys)
+    code, _, seen, _ = _start_capturing_the_task(tmp_path, monkeypatch, capsys)
     assert seen == [None]  # no probe unless asked for
     plan = tmp_path / "probe.json"
     plan.write_text(
@@ -723,7 +762,7 @@ def test_start_hands_the_probe_spec_file_to_the_task(tmp_path, monkeypatch, caps
         ),
         encoding="utf-8",
     )
-    code, seen, _ = _start_capturing_the_spec(
+    code, _, seen, _ = _start_capturing_the_task(
         tmp_path, monkeypatch, capsys, "--probe-spec", str(plan)
     )
     assert code == 1 and [p.id for p in seen[0].probes] == ["home", "a"] and seen[0].port == 8000
@@ -748,7 +787,7 @@ def test_a_probe_spec_that_cannot_run_is_refused_before_anything_runs(
     plan = tmp_path / "probe.json"
     if content is not None:
         plan.write_text(content, encoding="utf-8")
-    code, seen, err = _start_capturing_the_spec(
+    code, _, seen, err = _start_capturing_the_task(
         tmp_path, monkeypatch, capsys, "--probe-spec", str(plan), *extra
     )
     assert code == 2 and seen == [] and fragment in err
