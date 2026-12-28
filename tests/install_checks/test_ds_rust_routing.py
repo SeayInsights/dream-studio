@@ -506,6 +506,10 @@ WO1 = "aaaaaaaa-1111-4111-8111-000000000001"
 WO2 = "bbbbbbbb-2222-4222-8222-000000000002"
 SOURCE_ENV = {"DREAM_STUDIO_SOURCE_ROOT": str(REPO_ROOT)}
 
+#: `repair` runs Python's whole doctor, which asks `gh` and `git` about main: with neither on PATH
+#: both implementations answer at once.
+NO_GH = {"PATH": str(Path(sys.executable).parent)}
+
 PREFIX_CASES = [
     # --- config ---
     Case("config show, empty", ["config", "show"]),
@@ -683,6 +687,11 @@ PREFIX_CASES = [
     Case("restore, the backup is required", ["restore"], decline=True),
     Case("restore, an abbreviation", ["restore", "--exec", "{HOME}/bk-ready"], decline=True),
     Case("backup, no --home", ["backup"], decline=True, with_home=False),
+    # --- update and repair (install_checks/test_ds_rust_routing_install.py has the rest) ---
+    Case("update --dry-run", ["update", "--dry-run"], env=SOURCE_ENV),
+    Case("update, no source root named", ["update", "--dry-run"], decline=True),
+    Case("repair", ["repair"], env=NO_GH),
+    Case("repair, a stray word is a usage error", ["repair", "x"], env=NO_GH, decline=True),
     # --- status ---
     Case("status", ["status"], env=SOURCE_ENV),
     Case("status, source root is Python's code root", ["status"], decline=True),
