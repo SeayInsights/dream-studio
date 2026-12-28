@@ -66,7 +66,9 @@ def tree(root: Path) -> dict[str, bytes | None]:
         relative = path.relative_to(root).as_posix()
         if relative.endswith(("-wal", "-shm")):
             continue
-        out[relative + "/" if path.is_dir() else relative] = None if path.is_dir() else path.read_bytes()
+        out[relative + "/" if path.is_dir() else relative] = (
+            None if path.is_dir() else path.read_bytes()
+        )
     return out
 
 
