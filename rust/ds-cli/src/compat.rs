@@ -34,9 +34,15 @@ pub const NOT_ROUTED: u8 = 78;
 /// `interfaces/cli/ds_route.py`); a test fails when the two differ.
 pub const ROUTES: &[&[&str]] = &[&["spool", "ingest"]];
 
-/// Every command answered here: [`ROUTES`] and the query commands of `ds-queries`.
+/// Every command answered here: [`ROUTES`], the query commands of `ds-queries` and the
+/// `ds work-order` commands of `compat_wo`.
 pub fn all_routes() -> Vec<&'static [&'static str]> {
-    ROUTES.iter().chain(ds_queries::ROUTES).copied().collect()
+    ROUTES
+        .iter()
+        .chain(ds_queries::ROUTES)
+        .chain(crate::compat_wo::ROUTES)
+        .copied()
+        .collect()
 }
 
 /// What a routed command produced: its stdout text and its exit code.
@@ -168,6 +174,10 @@ fn spool_ingest(root: &Path, db: &Path) -> Outcome {
 /// Answer one `ds` invocation (the arguments after the program name), or `None` when it is
 /// not one this module answers identically.
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
+    // The `ds work-order` commands: their own argument contract and gates.
+    if let Some(out) = crate::compat_wo::run(args, env) {
+        return Some(out);
+    }
     // The read-only query commands (`ds-queries`): their own argument contract and gates.
     let queries_env = ds_queries::Env {
         var: env.var,
