@@ -149,6 +149,7 @@ COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...
         ("--auth", "--contract", "--migration", "--changelog"),
     ),
     ("work-order", "artifact"): (2, ("--instance",), ()),
+    ("work-order", "amend-boundary"): (1, ("--module-boundary", "--reason"), ()),
 }
 
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.

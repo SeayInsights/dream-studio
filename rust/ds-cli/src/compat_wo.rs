@@ -23,7 +23,7 @@
 //! `<home>/events`, or `DS_SPOOL_ROOT` when no `--home` was given and it is set.
 
 use ds_authority::artifacts;
-use ds_doors::{delete, impact, ordering, status};
+use ds_doors::{amend, delete, impact, ordering, status};
 use ds_queries::args::Shape as Core;
 use ds_queries::gate::{self, Stderr};
 use serde_json::Value;
@@ -132,6 +132,27 @@ const ARTIFACT: Shape = plain(
         value: true,
     }],
 );
+const AMEND_BOUNDARY: Shape = Shape {
+    core: Core {
+        words: &["work-order", "amend-boundary"],
+        operands: 1,
+        options: &[
+            Opt {
+                name: "module_boundary",
+                spellings: &["--module-boundary"],
+                value: true,
+            },
+            Opt {
+                name: "reason",
+                spellings: &["--reason"],
+                value: true,
+            },
+        ],
+    },
+    required: &["module_boundary", "reason"],
+    choices: &[],
+    int_operands: &[],
+};
 const ADD_DEP: Shape = plain(&["work-order", "add-dep"], 2, &[]);
 const REMOVE_DEP: Shape = plain(&["work-order", "remove-dep"], 2, &[]);
 
@@ -148,6 +169,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["work-order", "delete"],
     &["work-order", "affirm-impact"],
     &["work-order", "artifact"],
+    &["work-order", "amend-boundary"],
 ];
 
 #[derive(Clone, Copy)]
@@ -163,6 +185,7 @@ enum Command {
     Delete,
     AffirmImpact,
     Artifact,
+    AmendBoundary,
 }
 
 fn command_of(args: &[String]) -> Option<(Command, Parsed)> {
@@ -178,6 +201,7 @@ fn command_of(args: &[String]) -> Option<(Command, Parsed)> {
         (&DELETE, Command::Delete),
         (&AFFIRM_IMPACT, Command::AffirmImpact),
         (&ARTIFACT, Command::Artifact),
+        (&AMEND_BOUNDARY, Command::AmendBoundary),
     ] {
         if let Some(parsed) = parse(args, shape) {
             return Some((command, parsed));
@@ -231,7 +255,7 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
     let (home, db) = gate::locate(parsed.home.as_deref(), &qenv)?;
     match command {
         // `connect_existing`: no migration runs, so no migration level to match.
-        Command::AffirmImpact => {
+        Command::AffirmImpact | Command::AmendBoundary => {
             gate::open_unmigrated(&db)?;
         }
         _ => {
@@ -270,6 +294,12 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
                 .collect();
             impact::affirm_impact(&door_env, id, &touched, parsed.value("note").unwrap_or(""))
         }
+        Command::AmendBoundary => amend::amend_module_boundary(
+            &door_env,
+            id,
+            parsed.value("module_boundary").unwrap_or(""),
+            parsed.value("reason").unwrap_or(""),
+        ),
         Command::Artifact => unreachable!("answered above"),
     };
     doc.ok().map(|doc| answer(&doc))
@@ -305,6 +335,7 @@ mod tests {
             &DELETE,
             &AFFIRM_IMPACT,
             &ARTIFACT,
+            &AMEND_BOUNDARY,
         ];
         let words: Vec<&[&str]> = shapes.iter().map(|s| s.core.words).collect();
         assert_eq!(words, ROUTES.to_vec());

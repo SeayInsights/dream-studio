@@ -95,6 +95,8 @@ ARTIFACTS = [
     ("w-created", "context", "", "no trailing newline"),
 ]
 
+AMEND_WHY = "the scope grew to cover the new module"
+
 #: Command lines (after `--home H`) Rust answers, and that must equal Python's answer. Success
 #: AND refusal paths of every command.
 ANSWERED = [
@@ -169,6 +171,65 @@ ANSWERED = [
     ["work-order", "affirm-impact", "w-created", "--note", "  \u00e9 padded  "],
     ["work-order", "affirm-impact", "w-created", "--note="],
     ["work-order", "affirm-impact", "nope", "--contract"],
+    # amend-boundary (the project of w-amend* has a path with files in it)
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend",
+        "--module-boundary",
+        "core/a.py, tests",
+        "--reason",
+        AMEND_WHY,
+    ],
+    ["work-order", "amend-boundary", "w-amend", "--reason", AMEND_WHY, "--module-boundary=tests"],
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend-bare",
+        "--module-boundary",
+        "docs, core",
+        "--reason",
+        AMEND_WHY,
+    ],
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend",
+        "--module-boundary",
+        "docs, core/a.py",
+        "--reason",
+        AMEND_WHY,
+    ],
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend",
+        "--module-boundary",
+        "core/zzz.py",
+        "--reason",
+        AMEND_WHY,
+    ],
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend",
+        "--module-boundary",
+        "docs/caf\u00e9 menu.md.",
+        "--reason",
+        AMEND_WHY,
+    ],
+    ["work-order", "amend-boundary", "w-amend", "--module-boundary", ", ,", "--reason", AMEND_WHY],
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend",
+        "--module-boundary",
+        "docs",
+        "--reason",
+        "too short",
+    ],
+    ["work-order", "amend-boundary", "w-amend", "--module-boundary", " ", "--reason", AMEND_WHY],
+    ["work-order", "amend-boundary", "nope", "--module-boundary", "docs", "--reason", AMEND_WHY],
     # artifact: the ones that are stored (the answers that go to standard error are Python's)
     ["work-order", "artifact", "w-created", "api_contract"],
     ["work-order", "artifact", "w-created", "eval", "--instance", "unit"],
@@ -209,6 +270,20 @@ DECLINED = [
     ["work-order", "affirm-impact", "w-created", "--note", "-x"],
     ["work-order", "artifact", "w-created"],
     ["work-order", "artifact", "w-created", "eval", "--instance"],
+    ["work-order", "amend-boundary", "w-amend", "--reason", AMEND_WHY],  # boundary is required
+    ["work-order", "amend-boundary", "w-amend", "--module-boundary", "docs"],  # so is the reason
+    ["work-order", "amend-boundary", "w-amend", "--module", "docs", "--reason", AMEND_WHY],
+    ["work-order", "amend-boundary", "w-amend", "--module-boundary", "-x", "--reason", AMEND_WHY],
+    # a project with no registered path: Python judges against its own source root
+    [
+        "work-order",
+        "amend-boundary",
+        "w-created",
+        "--module-boundary",
+        "docs",
+        "--reason",
+        AMEND_WHY,
+    ],
     # the answers Python gives on standard error or by raising
     ["work-order", "artifact", "w-created", "bogus_kind"],
     ["work-order", "artifact", "w-created", "eval"],  # only the "unit" instance is stored
@@ -284,6 +359,36 @@ def _template(root: Path) -> Path:
                 "INSERT INTO business_work_order_artifacts (work_order_id, kind, instance_key,"
                 " content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (work_order_id, kind, instance, content, stamp, stamp),
+            )
+    # A project with a path that holds files, for amend-boundary (the path is shared by the two
+    # homes the comparison copies: amend-boundary only reads it).
+    project_dir = root / "project"
+    for rel in ("core/a.py", "core/b.py", "docs/readme.md", "docs/caf\u00e9 menu.md", "tests/t.py"):
+        target = project_dir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("x\n", encoding="utf-8")
+    with sqlite3.connect(home / "state" / "studio.db") as conn:
+        conn.execute(
+            "INSERT INTO business_projects (project_id, name, description, status, created_at,"
+            " updated_at, project_path) VALUES ('p2', 'P2', 'with a path', 'active', ?, ?, ?)",
+            (stamp, stamp, str(project_dir)),
+        )
+        conn.execute(
+            "INSERT INTO business_milestones (milestone_id, project_id, title, description,"
+            " status, created_at, updated_at, order_index)"
+            " VALUES ('m2', 'p2', 'M', 'what it delivers', 'pending', ?, ?, 1)",
+            (stamp, stamp),
+        )
+        for work_order_id, description in (
+            ("w-amend", "Do it.\n\nModule boundary: core/a.py, docs."),
+            ("w-amend-bare", "a work order with no clause"),
+        ):
+            conn.execute(
+                "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id,"
+                " title, status, created_at, description, work_order_type, updated_at,"
+                " last_updated_at) VALUES (?, 'p2', 'm2', ?, 'in_progress', ?, ?, 'feature',"
+                " ?, ?)",
+                (work_order_id, work_order_id, stamp, description, stamp, "2029-12-01 00:00:00"),
             )
     # Everything in the main file, nothing in a -wal beside it, before it is copied.
     with sqlite3.connect(home / "state" / "studio.db") as conn:

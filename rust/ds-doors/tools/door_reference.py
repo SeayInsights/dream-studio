@@ -406,6 +406,16 @@ def _run_door(step):
                     source_root=SOURCE_ROOT,
                     dream_studio_home=HOME,
                 )
+            elif name == "amend-boundary":
+                from interfaces.cli.commands.work_order_query import _work_order_amend_boundary
+
+                code = _work_order_amend_boundary(
+                    work_order_id=step["wo"],
+                    module_boundary=step["boundary"],
+                    reason=step["reason"],
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                )
             elif name in ("review", "pushed", "ci-failed"):
                 # The dispatch of `ds work-order review|pushed|ci-failed`, inline in Python.
                 from core.work_orders.mutations import advance_work_order
