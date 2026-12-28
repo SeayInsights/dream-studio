@@ -1,0 +1,3811 @@
+{
+  "reference": "python",
+  "inputs_digest": "b0c50df9ebd9ce4d",
+  "output": {
+    "v-passed": {
+      "verdict_state": {
+        "work_order_id": "v-passed",
+        "state": "passed",
+        "summary": "all good",
+        "reason": null,
+        "generator": "ds work-order verify",
+        "execution": {
+          "basis": "executed",
+          "registered": 3,
+          "executed": 3
+        }
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-passed-none-registered": {
+      "verdict_state": {
+        "work_order_id": "v-passed-none-registered",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify",
+        "execution": {
+          "basis": "none_registered",
+          "registered": 0
+        }
+      },
+      "caveat_not_run_here": "This work order registers no TEST-CHECK, so its review certified by reading the code, not by running it. Nothing was executed.",
+      "caveat_ran_here": "This work order registers no TEST-CHECK, so its review certified by reading the code, not by running it. Nothing was executed.",
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-passed-not-run": {
+      "verdict_state": {
+        "work_order_id": "v-passed-not-run",
+        "state": "passed",
+        "summary": "s",
+        "reason": null,
+        "generator": "ds work-order verify",
+        "execution": {
+          "basis": "not_run_at_verify",
+          "registered": 4
+        }
+      },
+      "caveat_not_run_here": "4 TEST-CHECK(s) are registered but none ran during verify, so the review is not execution-backed yet.",
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-passed-not-run-no-count": {
+      "verdict_state": {
+        "work_order_id": "v-passed-not-run-no-count",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify",
+        "execution": {
+          "basis": "not_run_at_verify"
+        }
+      },
+      "caveat_not_run_here": "None TEST-CHECK(s) are registered but none ran during verify, so the review is not execution-backed yet.",
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-passed-not-run-odd-count": {
+      "verdict_state": {
+        "work_order_id": "v-passed-not-run-odd-count",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify",
+        "execution": {
+          "basis": "not_run_at_verify",
+          "registered": 1.5
+        }
+      },
+      "caveat_not_run_here": "1.5 TEST-CHECK(s) are registered but none ran during verify, so the review is not execution-backed yet.",
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-passed-not-run-text-count": {
+      "verdict_state": {
+        "work_order_id": "v-passed-not-run-text-count",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify",
+        "execution": {
+          "basis": "not_run_at_verify",
+          "registered": "two",
+          "extra": [
+            1,
+            {
+              "a": null
+            }
+          ]
+        }
+      },
+      "caveat_not_run_here": "two TEST-CHECK(s) are registered but none ran during verify, so the review is not execution-backed yet.",
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-passed-execution-list": {
+      "verdict_state": {
+        "work_order_id": "v-passed-execution-list",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-passed-other-basis": {
+      "verdict_state": {
+        "work_order_id": "v-passed-other-basis",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify",
+        "execution": {
+          "basis": "something_else"
+        }
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-attachment-text": {
+      "verdict_state": {
+        "work_order_id": "v-attachment-text",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify",
+        "attachment_pressure": "split this work order"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": "split this work order",
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-attachment-dict": {
+      "verdict_state": {
+        "work_order_id": "v-attachment-dict",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify",
+        "attachment_pressure": {
+          "rounds": 3,
+          "bound": 2.5,
+          "why": "café"
+        }
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": "{'rounds': 3, 'bound': 2.5, 'why': 'café'}",
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-attachment-falsy": {
+      "verdict_state": {
+        "work_order_id": "v-attachment-falsy",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify",
+        "execution": {}
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-failed-summary": {
+      "verdict_state": {
+        "work_order_id": "v-failed-summary",
+        "state": "failed",
+        "summary": "two gaps found",
+        "reason": "two gaps found",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-failed-findings-only": {
+      "verdict_state": {
+        "work_order_id": "v-failed-findings-only",
+        "state": "failed",
+        "summary": null,
+        "reason": "first; {'title': 'a gap'}; plain; 3; None",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-failed-role-summary": {
+      "verdict_state": {
+        "work_order_id": "v-failed-role-summary",
+        "state": "failed",
+        "summary": "quality is not",
+        "reason": "quality is not",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-failed-violations": {
+      "verdict_state": {
+        "work_order_id": "v-failed-violations",
+        "state": "failed",
+        "summary": null,
+        "reason": "{'rule': 'r1', 'file': 'a.py', 'line': 3}",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-failed-long": {
+      "verdict_state": {
+        "work_order_id": "v-failed-long",
+        "state": "failed",
+        "summary": null,
+        "reason": "{'detail': 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'}; {'detail': 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-failed-spawned": {
+      "verdict_state": {
+        "work_order_id": "v-failed-spawned",
+        "state": "failed",
+        "summary": "s",
+        "reason": "s",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-passed-truthy-string": {
+      "verdict_state": {
+        "work_order_id": "v-passed-truthy-string",
+        "state": "failed",
+        "summary": "x",
+        "reason": "x",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-passed-one": {
+      "verdict_state": {
+        "work_order_id": "v-passed-one",
+        "state": "failed",
+        "summary": null,
+        "reason": "g",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-empty-record": {
+      "verdict_state": {
+        "work_order_id": "v-empty-record",
+        "state": "unreviewable",
+        "summary": null,
+        "reason": "verdict says passed=False but carries no summary and no reasons",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-empty-record-empty-lists": {
+      "verdict_state": {
+        "work_order_id": "v-empty-record-empty-lists",
+        "state": "unreviewable",
+        "summary": null,
+        "reason": "verdict says passed=False but carries no summary and no reasons",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-unreviewable-key": {
+      "verdict_state": {
+        "work_order_id": "v-unreviewable-key",
+        "state": "unreviewable",
+        "summary": "grader outage",
+        "reason": "grader outage",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-unreviewable-no-summary": {
+      "verdict_state": {
+        "work_order_id": "v-unreviewable-no-summary",
+        "state": "unreviewable",
+        "summary": null,
+        "reason": "verify could not judge the work",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-unreviewable-prefix": {
+      "verdict_state": {
+        "work_order_id": "v-unreviewable-prefix",
+        "state": "unreviewable",
+        "summary": "Independent Review UNREVIEWABLE: no commits",
+        "reason": "Independent Review UNREVIEWABLE: no commits",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-prefix-not-at-start": {
+      "verdict_state": {
+        "work_order_id": "v-prefix-not-at-start",
+        "state": "failed",
+        "summary": "it says independent review unreviewable in the middle",
+        "reason": "it says independent review unreviewable in the middle",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-summary-not-text": {
+      "verdict_state": {
+        "__error__": "AttributeError"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-role-summary-not-text": {
+      "verdict_state": {
+        "__error__": "AttributeError"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-no-envelope": {
+      "verdict_state": {
+        "work_order_id": "v-no-envelope",
+        "state": "absent",
+        "summary": null,
+        "reason": "stored verdict carries no provenance envelope (hand-written or legacy)",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-envelope-empty-generator": {
+      "verdict_state": {
+        "work_order_id": "v-envelope-empty-generator",
+        "state": "absent",
+        "summary": null,
+        "reason": "stored verdict carries no provenance envelope (hand-written or legacy)",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-envelope-number-generator": {
+      "verdict_state": {
+        "work_order_id": "v-envelope-number-generator",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": 5
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-envelope-object-generator": {
+      "verdict_state": {
+        "work_order_id": "v-envelope-object-generator",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": {
+          "name": "g",
+          "n": [
+            1,
+            2.5
+          ]
+        }
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-not-json": {
+      "verdict_state": {
+        "work_order_id": "v-not-json",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "stored verdict is not valid JSON: Expecting value: line 1 column 1 (char 0)",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-empty-content": {
+      "verdict_state": {
+        "work_order_id": "v-empty-content",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "stored verdict is not valid JSON: Expecting value: line 1 column 1 (char 0)",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-bad-json-position": {
+      "verdict_state": {
+        "work_order_id": "v-bad-json-position",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "stored verdict is not valid JSON: Expecting value: line 1 column 7 (char 6)",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-long-bad-json": {
+      "verdict_state": {
+        "work_order_id": "v-long-bad-json",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "stored verdict is not valid JSON: Expecting value: line 1 column 242 (char 241)",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-not-object": {
+      "verdict_state": {
+        "work_order_id": "v-not-object",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "stored verdict is not a JSON object",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-scalar": {
+      "verdict_state": {
+        "work_order_id": "v-scalar",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "stored verdict is not a JSON object",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-null-json": {
+      "verdict_state": {
+        "work_order_id": "v-null-json",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "stored verdict is not a JSON object",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-disk-enveloped": {
+      "verdict_state": {
+        "work_order_id": "v-disk-enveloped",
+        "state": "failed",
+        "summary": "from disk",
+        "reason": "from disk",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-disk-bare": {
+      "verdict_state": {
+        "work_order_id": "v-disk-bare",
+        "state": "absent",
+        "summary": null,
+        "reason": "stored verdict carries no provenance envelope (hand-written or legacy)",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-both-stores": {
+      "verdict_state": {
+        "work_order_id": "v-both-stores",
+        "state": "passed",
+        "summary": "authority",
+        "reason": null,
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "v-nothing": {
+      "verdict_state": {
+        "work_order_id": "v-nothing",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "l-empty": {
+      "verdict_state": {
+        "work_order_id": "l-empty",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [],
+        "count": 0
+      },
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-items": {
+      "verdict_state": {
+        "work_order_id": "l-items",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "count": 2
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-truncated": {
+      "verdict_state": {
+        "work_order_id": "l-truncated",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "truncated": true
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved. The analysis was PARTIAL (diff truncated), so this list may be incomplete."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-truncated-falsy": {
+      "verdict_state": {
+        "work_order_id": "l-truncated-falsy",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "truncated": 0
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-bare": {
+      "verdict_state": {
+        "work_order_id": "l-bare",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "one"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "one"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-unverified-string": {
+      "verdict_state": {
+        "work_order_id": "l-unverified-string",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": "abc"
+      },
+      "risk_fields": {
+        "unverified_risks": "abc",
+        "unverified_risks_note": "3 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-unverified-string-unicode": {
+      "verdict_state": {
+        "work_order_id": "l-unverified-string-unicode",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": "café😀"
+      },
+      "risk_fields": {
+        "unverified_risks": "café😀",
+        "unverified_risks_note": "5 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-unverified-dict": {
+      "verdict_state": {
+        "work_order_id": "l-unverified-dict",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": {
+          "a": 1,
+          "b": 2
+        }
+      },
+      "risk_fields": {
+        "unverified_risks": {
+          "a": 1,
+          "b": 2
+        },
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-unverified-int": {
+      "verdict_state": {
+        "work_order_id": "l-unverified-int",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": 5
+      },
+      "risk_fields": {
+        "unverified_risks": 5,
+        "unverified_risks_note": "residual-risk ledger surfacing failed: TypeError: object of type 'int' has no len()"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-unverified-float": {
+      "verdict_state": {
+        "work_order_id": "l-unverified-float",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": 2.5
+      },
+      "risk_fields": {
+        "unverified_risks": 2.5,
+        "unverified_risks_note": "residual-risk ledger surfacing failed: TypeError: object of type 'float' has no len()"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-unverified-true": {
+      "verdict_state": {
+        "work_order_id": "l-unverified-true",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": true
+      },
+      "risk_fields": {
+        "unverified_risks": true,
+        "unverified_risks_note": "residual-risk ledger surfacing failed: TypeError: object of type 'bool' has no len()"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-unverified-zero": {
+      "verdict_state": {
+        "work_order_id": "l-unverified-zero",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": 0
+      },
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-unverified-missing": {
+      "verdict_state": {
+        "work_order_id": "l-unverified-missing",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "count": 1
+      },
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-not-json": {
+      "verdict_state": {
+        "work_order_id": "l-not-json",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "unreadable": "authority ledger is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+        "unverified": []
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger could not be read — authority ledger is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1). Re-run: ds work-order verify l-not-json"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-not-json-empty": {
+      "verdict_state": {
+        "work_order_id": "l-not-json-empty",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "unreadable": "authority ledger is not valid JSON: Expecting value: line 1 column 1 (char 0)",
+        "unverified": []
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger could not be read — authority ledger is not valid JSON: Expecting value: line 1 column 1 (char 0). Re-run: ds work-order verify l-not-json-empty"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-not-object": {
+      "verdict_state": {
+        "work_order_id": "l-not-object",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "unreadable": "authority ledger is not a JSON object",
+        "unverified": []
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger could not be read — authority ledger is not a JSON object. Re-run: ds work-order verify l-not-object"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "l-null": {
+      "verdict_state": {
+        "work_order_id": "l-null",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "unreadable": "authority ledger is not a JSON object",
+        "unverified": []
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger could not be read — authority ledger is not a JSON object. Re-run: ds work-order verify l-null"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-match-completed": {
+      "verdict_state": {
+        "work_order_id": "p-match-completed",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-mismatch-completed": {
+      "verdict_state": {
+        "work_order_id": "p-mismatch-completed",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved. NOTE: this residual-risk list is from a different verify run than the stored verdict (ledger 2026-05-01T10:00:00+00:00, verdict 2026-05-01T10:00:09+00:00) — one of the two writes did not complete. Re-run `ds work-order verify` so both describe the same run."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": " NOTE: this residual-risk list is from a different verify run than the stored verdict (ledger 2026-05-01T10:00:00+00:00, verdict 2026-05-01T10:00:09+00:00) — one of the two writes did not complete. Re-run `ds work-order verify` so both describe the same run.",
+      "criteria_fields": {}
+    },
+    "p-mismatch-verified": {
+      "verdict_state": {
+        "work_order_id": "p-mismatch-verified",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved. NOTE: this residual-risk list is from a different verify run than the stored verdict (ledger 2026-05-01T10:00:00+00:00, verdict 2026-05-01T10:00:09+00:00) — one of the two writes did not complete. Re-run `ds work-order verify` so both describe the same run."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": " NOTE: this residual-risk list is from a different verify run than the stored verdict (ledger 2026-05-01T10:00:00+00:00, verdict 2026-05-01T10:00:09+00:00) — one of the two writes did not complete. Re-run `ds work-order verify` so both describe the same run.",
+      "criteria_fields": {}
+    },
+    "p-completed-wins-over-verified": {
+      "verdict_state": {
+        "work_order_id": "p-completed-wins-over-verified",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-empty-completed-falls-to-verified": {
+      "verdict_state": {
+        "work_order_id": "p-empty-completed-falls-to-verified",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved. NOTE: this residual-risk list is from a different verify run than the stored verdict (ledger 2026-05-01T10:00:00+00:00, verdict 2026-05-01T10:00:09+00:00) — one of the two writes did not complete. Re-run `ds work-order verify` so both describe the same run."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": " NOTE: this residual-risk list is from a different verify run than the stored verdict (ledger 2026-05-01T10:00:00+00:00, verdict 2026-05-01T10:00:09+00:00) — one of the two writes did not complete. Re-run `ds work-order verify` so both describe the same run.",
+      "criteria_fields": {}
+    },
+    "p-verdict-stamp-not-text": {
+      "verdict_state": {
+        "work_order_id": "p-verdict-stamp-not-text",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-verdict-no-stamp": {
+      "verdict_state": {
+        "work_order_id": "p-verdict-no-stamp",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-ledger-no-stamp": {
+      "verdict_state": {
+        "work_order_id": "p-ledger-no-stamp",
+        "state": "unreviewable",
+        "summary": null,
+        "reason": "verdict says passed=False but carries no summary and no reasons",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-ledger-stamp-not-text": {
+      "verdict_state": {
+        "work_order_id": "p-ledger-stamp-not-text",
+        "state": "unreviewable",
+        "summary": null,
+        "reason": "verdict says passed=False but carries no summary and no reasons",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": 5
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-ledger-stamp-empty": {
+      "verdict_state": {
+        "work_order_id": "p-ledger-stamp-empty",
+        "state": "unreviewable",
+        "summary": null,
+        "reason": "verdict says passed=False but carries no summary and no reasons",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": ""
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-no-verdict": {
+      "verdict_state": {
+        "work_order_id": "p-no-verdict",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-verdict-not-json": {
+      "verdict_state": {
+        "work_order_id": "p-verdict-not-json",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "stored verdict is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-verdict-not-object": {
+      "verdict_state": {
+        "work_order_id": "p-verdict-not-object",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "stored verdict is not a JSON object",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-verdict-empty": {
+      "verdict_state": {
+        "work_order_id": "p-verdict-empty",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "stored verdict is not valid JSON: Expecting value: line 1 column 1 (char 0)",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-disk-verdict-enveloped-mismatch": {
+      "verdict_state": {
+        "work_order_id": "p-disk-verdict-enveloped-mismatch",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved. NOTE: this residual-risk list is from a different verify run than the stored verdict (ledger 2026-05-01T10:00:00+00:00, verdict 2026-05-01T10:00:09+00:00) — one of the two writes did not complete. Re-run `ds work-order verify` so both describe the same run."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": " NOTE: this residual-risk list is from a different verify run than the stored verdict (ledger 2026-05-01T10:00:00+00:00, verdict 2026-05-01T10:00:09+00:00) — one of the two writes did not complete. Re-run `ds work-order verify` so both describe the same run.",
+      "criteria_fields": {}
+    },
+    "p-disk-verdict-enveloped-match": {
+      "verdict_state": {
+        "work_order_id": "p-disk-verdict-enveloped-match",
+        "state": "passed",
+        "summary": null,
+        "reason": null,
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-disk-verdict-bare-mismatch": {
+      "verdict_state": {
+        "work_order_id": "p-disk-verdict-bare-mismatch",
+        "state": "absent",
+        "summary": null,
+        "reason": "stored verdict carries no provenance envelope (hand-written or legacy)",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved. NOTE: this residual-risk list is from a different verify run than the stored verdict (ledger 2026-05-01T10:00:00+00:00, verdict 2026-05-01T10:00:09+00:00) — one of the two writes did not complete. Re-run `ds work-order verify` so both describe the same run."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": " NOTE: this residual-risk list is from a different verify run than the stored verdict (ledger 2026-05-01T10:00:00+00:00, verdict 2026-05-01T10:00:09+00:00) — one of the two writes did not complete. Re-run `ds work-order verify` so both describe the same run.",
+      "criteria_fields": {}
+    },
+    "p-disk-verdict-bad-content": {
+      "verdict_state": {
+        "work_order_id": "p-disk-verdict-bad-content",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "stored verdict is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-disk-verdict-non-utf8": {
+      "verdict_state": {
+        "work_order_id": "p-disk-verdict-non-utf8",
+        "state": "unreadable",
+        "summary": null,
+        "reason": "verdict unreadable: UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "p-authority-verdict-wins-over-disk": {
+      "verdict_state": {
+        "work_order_id": "p-authority-verdict-wins-over-disk",
+        "state": "unreviewable",
+        "summary": null,
+        "reason": "verdict says passed=False but carries no summary and no reasons",
+        "generator": "ds work-order verify"
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "verified_at": "2026-05-01T10:00:00+00:00"
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "no way to test the timeout",
+          {
+            "risk": "clock skew",
+            "detail": "café"
+          }
+        ],
+        "unverified_risks_note": "2 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-only": {
+      "verdict_state": {
+        "work_order_id": "d-only",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "from disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "from disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-only-not-json": {
+      "verdict_state": {
+        "work_order_id": "d-only-not-json",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "unreadable": "disk ledger is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+        "unverified": []
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger could not be read — disk ledger is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1). Re-run: ds work-order verify d-only-not-json"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-only-empty": {
+      "verdict_state": {
+        "work_order_id": "d-only-empty",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "unreadable": "disk ledger is not valid JSON: Expecting value: line 1 column 1 (char 0)",
+        "unverified": []
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger could not be read — disk ledger is not valid JSON: Expecting value: line 1 column 1 (char 0). Re-run: ds work-order verify d-only-empty"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-only-not-object": {
+      "verdict_state": {
+        "work_order_id": "d-only-not-object",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "unreadable": "disk ledger is not a JSON object",
+        "unverified": []
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger could not be read — disk ledger is not a JSON object. Re-run: ds work-order verify d-only-not-object"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-only-crlf": {
+      "verdict_state": {
+        "work_order_id": "d-only-crlf",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "unverified": [
+          "a"
+        ],
+        "truncated": true
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "a"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved. The analysis was PARTIAL (diff truncated), so this list may be incomplete."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-only-crlf-bad-json": {
+      "verdict_state": {
+        "work_order_id": "d-only-crlf-bad-json",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "unreadable": "disk ledger is not valid JSON: Expecting value: line 2 column 6 (char 7)",
+        "unverified": []
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger could not be read — disk ledger is not valid JSON: Expecting value: line 2 column 6 (char 7). Re-run: ds work-order verify d-only-crlf-bad-json"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-only-cr-bad-json": {
+      "verdict_state": {
+        "work_order_id": "d-only-cr-bad-json",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "unreadable": "disk ledger is not valid JSON: Expecting value: line 3 column 1 (char 7)",
+        "unverified": []
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger could not be read — disk ledger is not valid JSON: Expecting value: line 3 column 1 (char 7). Re-run: ds work-order verify d-only-cr-bad-json"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-only-enveloped-text": {
+      "verdict_state": {
+        "work_order_id": "d-only-enveloped-text",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "__ds_envelope__": 1,
+        "generator": "ds work-order verify",
+        "created_at": "2026-03-01T00:00:00+00:00",
+        "head_commit_sha": null,
+        "content": "{\"work_order_id\":\"w\",\"unverified\":[\"inner\"]}"
+      },
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-non-utf8-start": {
+      "verdict_state": {
+        "work_order_id": "d-non-utf8-start",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "__error__": "UnicodeDecodeError"
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger surfacing failed: UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 4: invalid start byte"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "d-non-utf8-continuation": {
+      "verdict_state": {
+        "work_order_id": "d-non-utf8-continuation",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "__error__": "UnicodeDecodeError"
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger surfacing failed: UnicodeDecodeError: 'utf-8' codec can't decode bytes in position 0-1: invalid continuation byte"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "d-non-utf8-truncated": {
+      "verdict_state": {
+        "work_order_id": "d-non-utf8-truncated",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "__error__": "UnicodeDecodeError"
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger surfacing failed: UnicodeDecodeError: 'utf-8' codec can't decode bytes in position 2-3: unexpected end of data"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "d-newer-than-authority": {
+      "verdict_state": {
+        "work_order_id": "d-newer-than-authority",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-older-than-authority": {
+      "verdict_state": {
+        "work_order_id": "d-older-than-authority",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "authority"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "authority"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-no-created-at": {
+      "verdict_state": {
+        "work_order_id": "d-authority-no-created-at",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-empty-created-at": {
+      "verdict_state": {
+        "work_order_id": "d-authority-empty-created-at",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-garbage-created-at": {
+      "verdict_state": {
+        "work_order_id": "d-authority-garbage-created-at",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-number-created-at": {
+      "verdict_state": {
+        "work_order_id": "d-authority-number-created-at",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-naive-created-at": {
+      "verdict_state": {
+        "work_order_id": "d-authority-naive-created-at",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-date-created-at": {
+      "verdict_state": {
+        "work_order_id": "d-authority-date-created-at",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-z-created-at": {
+      "verdict_state": {
+        "work_order_id": "d-authority-z-created-at",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-offset-ahead": {
+      "verdict_state": {
+        "work_order_id": "d-authority-offset-ahead",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-offset-behind": {
+      "verdict_state": {
+        "work_order_id": "d-authority-offset-behind",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "authority"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "authority"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-fraction": {
+      "verdict_state": {
+        "work_order_id": "d-authority-fraction",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "authority"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "authority"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-equal-time": {
+      "verdict_state": {
+        "work_order_id": "d-authority-equal-time",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "authority"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "authority"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-space-separator": {
+      "verdict_state": {
+        "work_order_id": "d-authority-space-separator",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-authority-bare-text": {
+      "verdict_state": {
+        "work_order_id": "d-authority-bare-text",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "disk"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "disk"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-newer-disk-unreadable": {
+      "verdict_state": {
+        "work_order_id": "d-newer-disk-unreadable",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "unreadable": "disk ledger is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+        "unverified": []
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger could not be read — disk ledger is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1). Re-run: ds work-order verify d-newer-disk-unreadable"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "d-newer-disk-non-utf8": {
+      "verdict_state": {
+        "work_order_id": "d-newer-disk-non-utf8",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "__error__": "UnicodeDecodeError"
+      },
+      "risk_fields": {
+        "unverified_risks_note": "residual-risk ledger surfacing failed: UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte"
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "d-older-disk-non-utf8-is-never-read": {
+      "verdict_state": {
+        "work_order_id": "d-older-disk-non-utf8-is-never-read",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": {
+        "work_order_id": "w",
+        "unverified": [
+          "authority"
+        ]
+      },
+      "risk_fields": {
+        "unverified_risks": [
+          "authority"
+        ],
+        "unverified_risks_note": "1 worst-case scenario(s) remain UNVERIFIED for this work order — residual risk recorded, not resolved."
+      },
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "ledger_mismatch": "",
+      "criteria_fields": {}
+    },
+    "c-none": {
+      "verdict_state": {
+        "work_order_id": "c-none",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 0,
+        "executable": 0,
+        "prose_only": [],
+        "coverage": null
+      },
+      "criteria_fields": {}
+    },
+    "c-all-executable": {
+      "verdict_state": {
+        "work_order_id": "c-all-executable",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 2,
+        "executable": 2,
+        "prose_only": [],
+        "coverage": 1.0
+      },
+      "criteria_fields": {}
+    },
+    "c-mixed": {
+      "verdict_state": {
+        "work_order_id": "c-mixed",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 12,
+        "executable": 5,
+        "prose_only": [
+          "t prose",
+          "t empty",
+          "t null",
+          "t malformed",
+          "(untitled task)",
+          "café 😀",
+          "0"
+        ],
+        "coverage": 0.417
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "t prose",
+          "t empty",
+          "t null",
+          "t malformed",
+          "(untitled task)",
+          "café 😀",
+          "0"
+        ],
+        "criteria_coverage": 0.417
+      }
+    },
+    "c-all-prose": {
+      "verdict_state": {
+        "work_order_id": "c-all-prose",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 2,
+        "executable": 0,
+        "prose_only": [
+          "a",
+          "b"
+        ],
+        "coverage": 0.0
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "a",
+          "b"
+        ],
+        "criteria_coverage": 0.0
+      }
+    },
+    "c-third": {
+      "verdict_state": {
+        "work_order_id": "c-third",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 3,
+        "executable": 1,
+        "prose_only": [
+          "task 1",
+          "task 2"
+        ],
+        "coverage": 0.333
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "task 1",
+          "task 2"
+        ],
+        "criteria_coverage": 0.333
+      }
+    },
+    "c-two-thirds": {
+      "verdict_state": {
+        "work_order_id": "c-two-thirds",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 3,
+        "executable": 2,
+        "prose_only": [
+          "task 2"
+        ],
+        "coverage": 0.667
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "task 2"
+        ],
+        "criteria_coverage": 0.667
+      }
+    },
+    "c-1-16": {
+      "verdict_state": {
+        "work_order_id": "c-1-16",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 16,
+        "executable": 1,
+        "prose_only": [
+          "task 1",
+          "task 2",
+          "task 3",
+          "task 4",
+          "task 5",
+          "task 6",
+          "task 7",
+          "task 8",
+          "task 9",
+          "task 10",
+          "task 11",
+          "task 12",
+          "task 13",
+          "task 14",
+          "task 15"
+        ],
+        "coverage": 0.062
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "task 1",
+          "task 2",
+          "task 3",
+          "task 4",
+          "task 5",
+          "task 6",
+          "task 7",
+          "task 8",
+          "task 9",
+          "task 10",
+          "task 11",
+          "task 12",
+          "task 13",
+          "task 14",
+          "task 15"
+        ],
+        "criteria_coverage": 0.062
+      }
+    },
+    "c-3-16": {
+      "verdict_state": {
+        "work_order_id": "c-3-16",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 16,
+        "executable": 3,
+        "prose_only": [
+          "task 3",
+          "task 4",
+          "task 5",
+          "task 6",
+          "task 7",
+          "task 8",
+          "task 9",
+          "task 10",
+          "task 11",
+          "task 12",
+          "task 13",
+          "task 14",
+          "task 15"
+        ],
+        "coverage": 0.188
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "task 3",
+          "task 4",
+          "task 5",
+          "task 6",
+          "task 7",
+          "task 8",
+          "task 9",
+          "task 10",
+          "task 11",
+          "task 12",
+          "task 13",
+          "task 14",
+          "task 15"
+        ],
+        "criteria_coverage": 0.188
+      }
+    },
+    "c-5-16": {
+      "verdict_state": {
+        "work_order_id": "c-5-16",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 16,
+        "executable": 5,
+        "prose_only": [
+          "task 5",
+          "task 6",
+          "task 7",
+          "task 8",
+          "task 9",
+          "task 10",
+          "task 11",
+          "task 12",
+          "task 13",
+          "task 14",
+          "task 15"
+        ],
+        "coverage": 0.312
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "task 5",
+          "task 6",
+          "task 7",
+          "task 8",
+          "task 9",
+          "task 10",
+          "task 11",
+          "task 12",
+          "task 13",
+          "task 14",
+          "task 15"
+        ],
+        "criteria_coverage": 0.312
+      }
+    },
+    "c-7-16": {
+      "verdict_state": {
+        "work_order_id": "c-7-16",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 16,
+        "executable": 7,
+        "prose_only": [
+          "task 7",
+          "task 8",
+          "task 9",
+          "task 10",
+          "task 11",
+          "task 12",
+          "task 13",
+          "task 14",
+          "task 15"
+        ],
+        "coverage": 0.438
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "task 7",
+          "task 8",
+          "task 9",
+          "task 10",
+          "task 11",
+          "task 12",
+          "task 13",
+          "task 14",
+          "task 15"
+        ],
+        "criteria_coverage": 0.438
+      }
+    },
+    "c-1-8": {
+      "verdict_state": {
+        "work_order_id": "c-1-8",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 8,
+        "executable": 1,
+        "prose_only": [
+          "task 1",
+          "task 2",
+          "task 3",
+          "task 4",
+          "task 5",
+          "task 6",
+          "task 7"
+        ],
+        "coverage": 0.125
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "task 1",
+          "task 2",
+          "task 3",
+          "task 4",
+          "task 5",
+          "task 6",
+          "task 7"
+        ],
+        "criteria_coverage": 0.125
+      }
+    },
+    "c-1-80": {
+      "verdict_state": {
+        "work_order_id": "c-1-80",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 80,
+        "executable": 1,
+        "prose_only": [
+          "task 1",
+          "task 2",
+          "task 3",
+          "task 4",
+          "task 5",
+          "task 6",
+          "task 7",
+          "task 8",
+          "task 9",
+          "task 10",
+          "task 11",
+          "task 12",
+          "task 13",
+          "task 14",
+          "task 15",
+          "task 16",
+          "task 17",
+          "task 18",
+          "task 19",
+          "task 20",
+          "task 21",
+          "task 22",
+          "task 23",
+          "task 24",
+          "task 25",
+          "task 26",
+          "task 27",
+          "task 28",
+          "task 29",
+          "task 30",
+          "task 31",
+          "task 32",
+          "task 33",
+          "task 34",
+          "task 35",
+          "task 36",
+          "task 37",
+          "task 38",
+          "task 39",
+          "task 40",
+          "task 41",
+          "task 42",
+          "task 43",
+          "task 44",
+          "task 45",
+          "task 46",
+          "task 47",
+          "task 48",
+          "task 49",
+          "task 50",
+          "task 51",
+          "task 52",
+          "task 53",
+          "task 54",
+          "task 55",
+          "task 56",
+          "task 57",
+          "task 58",
+          "task 59",
+          "task 60",
+          "task 61",
+          "task 62",
+          "task 63",
+          "task 64",
+          "task 65",
+          "task 66",
+          "task 67",
+          "task 68",
+          "task 69",
+          "task 70",
+          "task 71",
+          "task 72",
+          "task 73",
+          "task 74",
+          "task 75",
+          "task 76",
+          "task 77",
+          "task 78",
+          "task 79"
+        ],
+        "coverage": 0.013
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "task 1",
+          "task 2",
+          "task 3",
+          "task 4",
+          "task 5",
+          "task 6",
+          "task 7",
+          "task 8",
+          "task 9",
+          "task 10",
+          "task 11",
+          "task 12",
+          "task 13",
+          "task 14",
+          "task 15",
+          "task 16",
+          "task 17",
+          "task 18",
+          "task 19",
+          "task 20",
+          "task 21",
+          "task 22",
+          "task 23",
+          "task 24",
+          "task 25",
+          "task 26",
+          "task 27",
+          "task 28",
+          "task 29",
+          "task 30",
+          "task 31",
+          "task 32",
+          "task 33",
+          "task 34",
+          "task 35",
+          "task 36",
+          "task 37",
+          "task 38",
+          "task 39",
+          "task 40",
+          "task 41",
+          "task 42",
+          "task 43",
+          "task 44",
+          "task 45",
+          "task 46",
+          "task 47",
+          "task 48",
+          "task 49",
+          "task 50",
+          "task 51",
+          "task 52",
+          "task 53",
+          "task 54",
+          "task 55",
+          "task 56",
+          "task 57",
+          "task 58",
+          "task 59",
+          "task 60",
+          "task 61",
+          "task 62",
+          "task 63",
+          "task 64",
+          "task 65",
+          "task 66",
+          "task 67",
+          "task 68",
+          "task 69",
+          "task 70",
+          "task 71",
+          "task 72",
+          "task 73",
+          "task 74",
+          "task 75",
+          "task 76",
+          "task 77",
+          "task 78",
+          "task 79"
+        ],
+        "criteria_coverage": 0.013
+      }
+    },
+    "c-1-7": {
+      "verdict_state": {
+        "work_order_id": "c-1-7",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 7,
+        "executable": 1,
+        "prose_only": [
+          "task 1",
+          "task 2",
+          "task 3",
+          "task 4",
+          "task 5",
+          "task 6"
+        ],
+        "coverage": 0.143
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "task 1",
+          "task 2",
+          "task 3",
+          "task 4",
+          "task 5",
+          "task 6"
+        ],
+        "criteria_coverage": 0.143
+      }
+    },
+    "c-6-7": {
+      "verdict_state": {
+        "work_order_id": "c-6-7",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 7,
+        "executable": 6,
+        "prose_only": [
+          "task 6"
+        ],
+        "coverage": 0.857
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "task 6"
+        ],
+        "criteria_coverage": 0.857
+      }
+    },
+    "c-duplicate-titles": {
+      "verdict_state": {
+        "work_order_id": "c-duplicate-titles",
+        "state": "absent",
+        "summary": null,
+        "reason": "no review verdict stored — verify has not run for this work order",
+        "generator": null
+      },
+      "caveat_not_run_here": null,
+      "caveat_ran_here": null,
+      "attachment_pressure": null,
+      "ledger": null,
+      "risk_fields": {},
+      "criteria_report": {
+        "total": 2,
+        "executable": 1,
+        "prose_only": [
+          "same"
+        ],
+        "coverage": 0.5
+      },
+      "criteria_fields": {
+        "prose_only_criteria": [
+          "same"
+        ],
+        "criteria_coverage": 0.5
+      }
+    }
+  }
+}
