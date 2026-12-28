@@ -36,3 +36,8 @@ DS_GOLDEN="$mode" DS_PYTHON="$python" cargo test \
 
 # ds-checks' other parity tests run the live Python themselves; only the main-CI one is golden.
 DS_GOLDEN="$mode" DS_PYTHON="$python" cargo test -p ds-checks --test main_ci_parity
+
+# ds-cli: the flag-free `ds-rs ds` reads (pulse, grader profiles, eval baseline, mcp, verified-run
+# capabilities) and the ISO-time reader of `pulse`.
+DS_GOLDEN="$mode" DS_PYTHON="$python" cargo test -p ds-cli --test local_reads_parity
+DS_GOLDEN="$mode" DS_PYTHON="$python" cargo test -p ds-cli --bin ds-rs pulse
