@@ -63,6 +63,14 @@ ds verified-run start --repo path/to/repo --branch main \
   --max-attempts 3 --max-usd 0.50 --max-tokens 200000
 ```
 
+* `--context PATH::SYMBOL` (repeatable) names a function the task is about. The first prompt then carries a packet of
+  at most 12,000 characters: the function's source, the definitions of what it calls, what calls it, and the tests
+  among those callers, read from the run's clone by `ds-rs context`. It is optional: without the `ds-rs` binary, or for
+  a symbol it cannot find, the prompt is the request alone and the record's `note` entry says which. A retry prompt
+  does not repeat the packet. Calls are matched by name, so the packet can be wrong where two functions share a name.
+* A retry prompt is a delta: a gate that is new, or whose detail changed, is described in full (a changed detail by its
+  new lines), a gate outstanding exactly as before is one short line, and from the second retry on the hunks the last attempt changed
+  follow.
 * `--max-attempts` is an upper bound. A task also ends early, as a retry limit, when an attempt fails with exactly what
   the one before it failed with: the retry prompt is built from what is outstanding, so another attempt would be asked
   the same thing. A change in what fails, even one gate, keeps it going.

@@ -20,6 +20,7 @@ from typing import Any, Sequence
 
 from core.verified_runs.approvals import OwnerApproval, OwnerApprovals
 from core.verified_runs.check_runner import CheckError, not_run_payload, pytest_argv, run_check
+from core.verified_runs.context_packet import ContextTarget, build_context, cache_path
 from core.verified_runs.contract import (
     Contract,
     ContractReport,
@@ -134,6 +135,9 @@ class TaskSpec:
     justifications: dict[str, dict[str, str]] = field(default_factory=dict)
     prices_per_million: dict[str, float] | None = None
     catalog_versions: dict[str, str] | None = None
+    #: Symbols the task is about. When ``ds-rs`` is available the first prompt carries a bounded context packet for each
+    #: (their source, callees, callers, tests); with none, or without the binary, the prompt is the request alone.
+    context_targets: list[ContextTarget] = field(default_factory=list)
 
 
 @dataclass
@@ -339,6 +343,11 @@ def run_verified_task(
     store.append("catalog", catalog_payload(spec.catalog_versions))
     if registry is not None:
         registry.refresh(target_repo, workspace.base_commit)
+    packet = build_context(
+        workspace.path, spec.context_targets, cache=cache_path(home, workspace.target_repo)
+    )
+    if packet is not None:
+        store.append("note", packet.evidence_payload())
 
     def evaluate(number: int, outcome: RunOutcome, cap: Capture) -> Verdict:
         log_raw_lines(store, outcome.raw_lines, name=f"raw-events-{number}.jsonl")
@@ -502,6 +511,7 @@ def run_verified_task(
         model=spec.model,
         task_id=run_id,
         prices_per_million=spec.prices_per_million,
+        first_context=packet.text if packet is not None else "",
     )
     _require_anchored(store)  # a rewrite after the last append, before anything is promoted
     promoted: str | None = None

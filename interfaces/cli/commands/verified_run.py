@@ -138,6 +138,15 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     start.add_argument("--attempt-timeout", type=_amount, default=600.0)
     start.add_argument("--max-wall", type=_amount, help="Cap on the whole task, in seconds")
     start.add_argument(
+        "--context",
+        action="append",
+        default=[],
+        metavar="PATH::SYMBOL",
+        help="A function the task is about, e.g. core/handles.py::slugify_handle. The first prompt then carries its "
+        "source, what it calls, what calls it and its tests, cut to a size cap (needs the optional ds-rs binary; "
+        "without it the prompt is unchanged). Repeatable.",
+    )
+    start.add_argument(
         "--no-contracts", action="store_true", help="Do not require behavior contracts"
     )
     start.add_argument(
@@ -379,6 +388,12 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         checks = [parse_check(c) for c in args.check]
     except ValueError as exc:
         return _fail("start", "invalid_check", str(exc), as_json=args.as_json, status=2)
+    from core.verified_runs.context_packet import ContextTargetError, parse_target
+
+    try:
+        context_targets = [parse_target(c) for c in args.context]
+    except ContextTargetError as exc:
+        return _fail("start", "invalid_context", str(exc), as_json=args.as_json, status=2)
     if args.check_isolation == "wsl" and args.check_image:
         return _fail(
             "start",
@@ -407,6 +422,7 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         wsl_distro=args.wsl_distro,
         target_branch=args.branch,
         require_contracts=not args.no_contracts,
+        context_targets=context_targets,
     )
     try:
         result = run_verified_task(
