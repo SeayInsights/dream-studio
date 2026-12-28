@@ -52,7 +52,16 @@ if ($LASTEXITCODE -ne 0) {
 $DsHome = if ($env:DREAM_STUDIO_HOME) { $env:DREAM_STUDIO_HOME } else { "$env:USERPROFILE\.dream-studio" }
 Write-Host ""
 Write-Host "Installing Dream Studio into $DsHome..."
-& $Python -m interfaces.cli.ds --home "$DsHome" self-install --execute
+# self-install refuses to install without the Rust ds-rs binary the launcher tries first. This
+# script must work before anyone has a Rust toolchain, so with no binary named (DS_RS_BIN) or
+# built (rust\target\release) it opts out, aloud: every command then runs in Python. Build one
+# (cargo build --release -p ds-cli, in rust\) and run this again to install it.
+$DsRsFlag = @()
+if (-not $env:DS_RS_BIN -and -not (Test-Path (Join-Path $RepoDir "rust\target\release\ds-rs.exe"))) {
+    $DsRsFlag = @("--no-ds-rs")
+    Write-Host "Note: no ds-rs binary found (set DS_RS_BIN or build rust\); installing without it."
+}
+& $Python -m interfaces.cli.ds --home "$DsHome" self-install --execute @DsRsFlag
 if ($LASTEXITCODE -ne 0) {
     Write-Host "ERROR: ds self-install failed. See output above." -ForegroundColor Red
     exit 1

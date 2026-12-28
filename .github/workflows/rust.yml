@@ -33,6 +33,11 @@ on:
       - "core/verified_runs/native.py"
       - "tests/install_checks/test_native_ds_rs.py"
       - "tests/install_checks/test_ds_rust_routing.py"
+      - "tests/install_checks/test_ds_rs_launchers.py"
+      - "tests/unit/test_launcher_ds_rs_first.py"
+      - "core/self_install.py"
+      - "ds.cmd"
+      - "ds.ps1"
       - "interfaces/cli/ds_route.py"
       - ".github/workflows/rust.yml"
   workflow_dispatch:
@@ -124,4 +129,4 @@ jobs:
           if [ ! -f "$bin" ]; then bin="$bin.exe"; fi
           # Git Bash on Windows says /d/a/...; Python wants D:\a\...
           if command -v cygpath >/dev/null; then bin="$(cygpath -w "$bin")"; fi
-          DS_RS_BIN="$bin" python -m pytest -m install_check tests/install_checks/test_native_ds_rs.py tests/install_checks/test_ds_rust_routing.py -q
+          DS_RS_BIN="$bin" python -m pytest -m install_check tests/install_checks/test_native_ds_rs.py tests/install_checks/test_ds_rust_routing.py tests/install_checks/test_ds_rs_launchers.py -q

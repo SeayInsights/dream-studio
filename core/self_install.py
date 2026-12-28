@@ -12,7 +12,8 @@ Layout under the home (H):
     H/app/current                       junction (Windows) or symlink to the live app
     H/app/previous                      text: the app id `current` replaced (rollback)
     H/state/installed-version           "<version> <full sha>"
-    H/bin/ds.cmd (H/bin/ds elsewhere)   the ONE launcher: current app's ds --home H
+    H/bin/ds.cmd (H/bin/ds elsewhere)   the ONE launcher: ds-rs first, then current app's ds --home H
+    H/bin/ds-rs(.exe)                   the Rust binary the launcher tries first (see below)
 
 The order is what makes it safe. Everything that can fail runs BEFORE anything the
 running system reads is touched: the wheel is built from `git archive <ref>` (never
@@ -25,6 +26,7 @@ H/app/current, so a switch or a rollback moves them too.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
@@ -84,11 +86,75 @@ def launcher_path(home: Path) -> Path:
     return home / "bin" / ("ds.cmd" if IS_WINDOWS else "ds")
 
 
+def ds_rs_name() -> str:
+    return "ds-rs.exe" if IS_WINDOWS else "ds-rs"
+
+
+def ds_rs_path(home: Path) -> Path:
+    """Where self-install puts the Rust binary the launchers try first."""
+    return home / "bin" / ds_rs_name()
+
+
+#: What `ds-rs ds ARGS` exits with, before it has read stdin, written a file or printed a byte,
+#: when only Python can answer; and the code of a binary too old to know the `ds` subcommand.
+#: Both mean "Rust did not run this": the launcher runs Python. The same two codes as
+#: `FALLBACK_CODES` in interfaces/cli/ds_route.py (a test holds them equal).
+RS_NOT_ROUTED = 78
+RS_TOO_OLD = 2
+
+#: `DS_FORCE_PYTHON` values that turn the Rust attempt off, as ds_route.py reads them.
+FORCE_PYTHON_VALUES = ("1", "true", "yes", "on")
+
+
 def launcher_content(home: Path) -> str:
+    """The launcher in <home>/bin: try ds-rs first, else the current app's ds.
+
+    `ds-rs ds ARGS` answers the few commands Rust has (`rust/CUTOVER.md`) with Python's exact
+    output, and exits 78 (or 2, a binary too old to know `ds`) before it has read standard
+    input or printed anything for everything else; the launcher then runs Python with the
+    same arguments and the same, untouched, stdin. Asking Rust first costs an unrouted
+    command one short process start and saves a routed one the Python start-up.
+    DS_FORCE_PYTHON turns the attempt off; DS_RS_BIN names another binary.
+    """
     ds = venv_ds(home / APP_DIRNAME / CURRENT / "venv")
+    rs = ds_rs_path(home)
     if IS_WINDOWS:
-        return f'@echo off\r\n"{ds}" --home "{home}" %*\r\n'
-    return f'#!/bin/sh\nexec "{ds}" --home "{home}" "$@"\n'
+        force = "".join(
+            f'if /i "%DS_FORCE_PYTHON%"=="{v}" goto python\r\n' for v in FORCE_PYTHON_VALUES
+        )
+        return (
+            "@echo off\r\n"
+            "setlocal\r\n"
+            f"{force}"
+            'set "DS_RS=%DS_RS_BIN%"\r\n'
+            f'if not defined DS_RS set "DS_RS={rs}"\r\n'
+            'if not exist "%DS_RS%" goto python\r\n'
+            f'"%DS_RS%" ds --home "{home}" %*\r\n'
+            f"if %ERRORLEVEL% EQU {RS_NOT_ROUTED} goto python\r\n"
+            f"if %ERRORLEVEL% EQU {RS_TOO_OLD} goto python\r\n"
+            "exit /b %ERRORLEVEL%\r\n"
+            ":python\r\n"
+            f'"{ds}" --home "{home}" %*\r\n'
+            "exit /b %ERRORLEVEL%\r\n"
+        )
+    forced = "|".join(
+        "".join(f"[{c.upper()}{c}]" if c.isalpha() else c for c in v) for v in FORCE_PYTHON_VALUES
+    )
+    return (
+        "#!/bin/sh\n"
+        f'rs="${{DS_RS_BIN:-{rs}}}"\n'
+        'case "${DS_FORCE_PYTHON:-}" in\n'
+        f"  {forced}) ;;\n"
+        "  *)\n"
+        '    if [ -f "$rs" ] && [ -x "$rs" ]; then\n'
+        f'      "$rs" ds --home "{home}" "$@"\n'
+        "      rc=$?\n"
+        f'      if [ "$rc" -ne {RS_NOT_ROUTED} ] && [ "$rc" -ne {RS_TOO_OLD} ]; then exit "$rc"; fi\n'
+        "    fi\n"
+        "    ;;\n"
+        "esac\n"
+        f'exec "{ds}" --home "{home}" "$@"\n'
+    )
 
 
 def _ps_quote(text: str) -> str:
@@ -97,7 +163,7 @@ def _ps_quote(text: str) -> str:
 
 
 def _powershell_launcher(home: Path) -> str:
-    """The ds.ps1 launcher: runs the installed ds.exe itself, never through cmd.exe.
+    """The ds.ps1 launcher: ds-rs first, then the installed ds.exe itself, never through cmd.exe.
 
     Going ds.ps1 -> ds.cmd -> ds.exe hands the arguments to cmd.exe, which ends the
     command line at the first newline (a multi-line --content arrived as its first
@@ -105,11 +171,28 @@ def _powershell_launcher(home: Path) -> str:
     calls (piped stdin arrived empty). Both were then stored as if they were the whole
     input. Calling ds.exe directly keeps every argument; stdin is forwarded explicitly,
     as UTF-8 because Windows PowerShell 5.1 would otherwise pipe it as ASCII.
+
+    ds-rs is tried even when input is piped in (PowerShell says input is expected whenever
+    stdin is redirected, which is every hook and CI call): it is not given the pipeline, no
+    command it answers reads standard input, and a declined call has consumed none of it, so
+    the Python leg below still gets all of it.
     """
     ds = _ps_quote(str(venv_ds(home / APP_DIRNAME / CURRENT / "venv")))
     h = _ps_quote(str(home))
+    rs = _ps_quote(str(ds_rs_path(home)))
+    force = ", ".join(_ps_quote(v) for v in FORCE_PYTHON_VALUES)
     return (
         "$OutputEncoding = [System.Text.UTF8Encoding]::new($false)\r\n"
+        f"$rs = if ($env:DS_RS_BIN) {{ $env:DS_RS_BIN }} else {{ {rs} }}\r\n"
+        f'$forced = @({force}) -contains "$env:DS_FORCE_PYTHON".Trim().ToLowerInvariant()\r\n'
+        "if (-not $forced -and (Test-Path -LiteralPath $rs -PathType Leaf)) {\r\n"
+        "    try { & $rs ds --home "
+        + h
+        + " @args; $code = $LASTEXITCODE } catch { $code = "
+        + str(RS_NOT_ROUTED)
+        + " }\r\n"
+        f"    if ($code -ne {RS_NOT_ROUTED} -and $code -ne {RS_TOO_OLD}) {{ exit $code }}\r\n"
+        "}\r\n"
         f"if ($MyInvocation.ExpectingInput) {{ $input | & {ds} --home {h} @args }}"
         f" else {{ & {ds} --home {h} @args }}\r\n"
         "exit $LASTEXITCODE\r\n"
@@ -528,6 +611,9 @@ class SelfInstallPlan:
     sha: str
     version: str
     stamp: str = field(default_factory=lambda: _stamp())
+    #: The `ds-rs` binary to install into <home>/bin (None: install without one; the
+    #: launchers then run Python for everything). Set by the command, from `locate_ds_rs`.
+    ds_rs: Path | None = None
 
     @property
     def app_id(self) -> str:
@@ -584,6 +670,18 @@ class SelfInstallPlan:
                 }
             )
         return steps
+
+    def _ds_rs_steps(self) -> list[dict]:
+        if self.ds_rs is None:
+            return []
+        return [
+            {
+                "step": "install-ds-rs",
+                "path": str(ds_rs_path(self.home)),
+                "detail": f"copy of {self.ds_rs} (sha256 {_sha256(self.ds_rs)}), staged beside it "
+                "and swapped in whole, before the launcher that calls it is written",
+            }
+        ]
 
     def writes(self, *, reuse: bool, db_exists: bool, current: str | None) -> list[dict]:
         """Every write the install makes, in order -- what --dry-run prints."""
@@ -675,6 +773,7 @@ class SelfInstallPlan:
                 "path": str(self.home / "state" / "installed-version"),
                 "content": f"{self.version} {self.sha}",
             },
+            *self._ds_rs_steps(),
             {
                 "step": "launcher",
                 "path": str(launcher_path(self.home)),
@@ -800,6 +899,111 @@ def _relative_or_name(target: Path, root: Path) -> str:
         return target.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
         return target.name
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _check_ds_rs(binary: Path) -> None:
+    """The binary must be a `ds-rs` that knows the `ds` surface: `ds-rs ds --routes` exits 0
+    and prints a JSON list. A binary built before that surface existed exits 2, which every
+    launcher treats as "run Python", so installing it would be a silent no-op."""
+    try:
+        proc = subprocess.run(
+            [str(binary), "ds", "--routes"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SelfInstallError(f"{binary} cannot be run: {exc}") from exc
+    try:
+        routes = json.loads(proc.stdout)
+    except ValueError:
+        routes = None
+    if proc.returncode != 0 or not isinstance(routes, list):
+        raise SelfInstallError(
+            f"{binary} is not a ds-rs this install can use: `ds-rs ds --routes` exited "
+            f"{proc.returncode} and printed {proc.stdout.strip()[:200]!r}. It is built from a "
+            "source older than the `ds` surface (rust/ds-cli/src/compat.rs); rebuild it with "
+            "`cargo build --release -p ds-cli` in rust/."
+        )
+
+
+def locate_ds_rs(
+    repo: Path, *, sha: str, explicit: Path | None = None, build: bool = False
+) -> Path:
+    """The `ds-rs` binary to install, or SelfInstallError saying where it looked.
+
+    In order: the path given, `DS_RS_BIN`, `<repo>/rust/target/release/ds-rs`. With *build*,
+    that release binary is built first (`cargo build --release -p ds-cli` in `<repo>/rust`);
+    the checkout is built, so a build is refused when the commit being installed is not the
+    one checked out. Whatever is found must pass `_check_ds_rs`.
+    """
+    name = ds_rs_name()
+    release = repo / "rust" / "target" / "release" / name
+    if build:
+        head = _git(repo, "rev-parse", "HEAD").strip()
+        if head != sha:
+            raise SelfInstallError(
+                f"--build-ds-rs builds the checkout at {head[:10]}, but the commit being "
+                f"installed is {sha[:10]}: check that commit out, or build it yourself and "
+                "pass --ds-rs <binary>."
+            )
+        cargo = shutil.which("cargo")
+        if cargo is None:
+            raise SelfInstallError(
+                "--build-ds-rs needs `cargo` on PATH (install Rust from https://rustup.rs), "
+                "or pass --ds-rs <binary>."
+            )
+        _run([cargo, "build", "--release", "-p", "ds-cli"], cwd=repo / "rust")
+    if explicit is not None:
+        found: Path | None = explicit if explicit.is_file() else None
+        looked = [str(explicit)]
+    else:
+        named = os.environ.get("DS_RS_BIN")
+        candidates = ([Path(named)] if named else []) + [release]
+        found = next((c for c in candidates if c.is_file()), None)
+        looked = [str(c) for c in candidates]
+    if found is None:
+        raise SelfInstallError(
+            "refusing to install without the Rust `ds-rs` binary: none found (looked at "
+            + ", ".join(looked)
+            + "). Build it (`ds self-install --build-ds-rs ...`, or `cargo build --release "
+            "-p ds-cli` in rust/), point at one (`--ds-rs <binary>` or DS_RS_BIN), or install "
+            "without it on purpose (`--no-ds-rs`: every command then runs in Python)."
+        )
+    found = found.resolve()
+    _check_ds_rs(found)
+    return found
+
+
+def _install_ds_rs(plan: SelfInstallPlan, log: list[str]) -> dict[str, str]:
+    """Copy plan.ds_rs to <home>/bin/ds-rs, staged beside it and swapped in whole."""
+    assert plan.ds_rs is not None
+    dest = ds_rs_path(plan.home)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    staged = dest.with_name(dest.name + ".new")
+    shutil.copy2(plan.ds_rs, staged)
+    if not IS_WINDOWS:
+        staged.chmod(0o755)
+    digest = _sha256(plan.ds_rs)
+    try:
+        if _sha256(staged) != digest:
+            raise SelfInstallError(f"the copy of {plan.ds_rs} at {staged} differs from it")
+        os.replace(staged, dest)
+    except PermissionError as exc:
+        raise SelfInstallError(
+            f"cannot replace {dest}: it is in use ({exc}). Stop the `ds-rs` process running it, "
+            "then install again."
+        ) from exc
+    finally:
+        staged.unlink(missing_ok=True)
+    log.append(f"ds-rs {dest} (sha256 {digest})")
+    return {"path": str(dest), "source": str(plan.ds_rs), "sha256": digest}
 
 
 def resolve_plan(*, home: Path, repo: Path, ref: str) -> SelfInstallPlan:
@@ -1062,6 +1266,7 @@ def self_install(plan: SelfInstallPlan, *, dry_run: bool) -> dict[str, Any]:
         return {**base, "ok": True, "dry_run": True, "writes": writes}
 
     log: list[str] = []
+    installed_rs: dict[str, str] | None = None
     try:
         if not reuse:
             _build_app(plan, log)
@@ -1092,6 +1297,10 @@ def self_install(plan: SelfInstallPlan, *, dry_run: bool) -> dict[str, Any]:
                 else ""
             )
         )
+        # Before the launcher that calls it is written, and before `current` moves: a failure
+        # here still switches nothing.
+        if plan.ds_rs is not None:
+            installed_rs = _install_ds_rs(plan, log)
     except Exception as exc:
         return {
             **base,
@@ -1136,6 +1345,7 @@ def self_install(plan: SelfInstallPlan, *, dry_run: bool) -> dict[str, Any]:
         "backup": str(backup) if backup else None,
         "migration": migrated,
         "authority_data": authority,
+        "ds_rs": installed_rs,
         "repointed_launchers": repointed,
         "left_launchers": left,
         "pruned_backups": pruned,
