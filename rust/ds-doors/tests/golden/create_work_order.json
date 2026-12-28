@@ -1,0 +1,2330 @@
+{
+  "reference": "python",
+  "inputs_digest": "30f7ac4eac9e10b3",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          {
+            "ok": false,
+            "error": "milestone_id is required: every work order must belong to a milestone"
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": false,
+            "error": "priority 'urgent' is not one the platform declares. Valid: blocker, defect, normal, backlog. The queue sorts on this, so an unrecognised value is not a label that reads oddly -- it decides when the work is picked up."
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": false,
+            "error": "description is required: a work order is the prompt for the tasks under it, so it must say what is being done and why (at least 60 characters; got 9). The module boundary is composed in separately and does not count."
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": false,
+            "error": "Project not found: nope"
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": false,
+            "error": "Milestone not found: nope"
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "00000000-0000-0000-0000-000000000003",
+            "project_id": "p1",
+            "milestone_id": "m1",
+            "title": "First",
+            "status": "created"
+          },
+          "Work order created: 00000000",
+          "A work order carries MORE THAN ONE task. Add them with:",
+          "ds work-order add-task 00000000-0000-0000-0000-000000000003 --title ... --acceptance TEST-CHECK:..."
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:First",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:06+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_updated_at=text:2030-01-01T00:00:06+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests.",
+                "work_order_type=text:infrastructure",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:defect",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000003\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"First\", \"status\": \"created\", \"type\": \"infrastructure\", \"priority\": \"defect\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: core/gates, docs, tests.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000003",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "First",
+                  "status": "created",
+                  "type": "infrastructure",
+                  "priority": "defect",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "00000000-0000-0000-0000-000000000005",
+            "project_id": "p1",
+            "milestone_id": "m1",
+            "title": "Second",
+            "status": "created",
+            "unverified_claims": "1 asserted absence(s) cite nothing (there is no). These are claims about the existing system -- run the check and paste what it said, or the claim reads as fact and nothing downstream questions it."
+          },
+          "UNVERIFIED CLAIM: 1 asserted absence(s) cite nothing (there is no). These are claims about the existing system -- run the check and paste what it said, or the claim reads as fact and nothing downstream questions it.",
+          "Work order created: 00000000",
+          "A work order carries MORE THAN ONE task. Add them with:",
+          "ds work-order add-task 00000000-0000-0000-0000-000000000005 --title ... --acceptance TEST-CHECK:..."
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:First",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:06+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_updated_at=text:2030-01-01T00:00:06+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests.",
+                "work_order_type=text:infrastructure",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:defect",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Second",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:07+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_updated_at=text:2030-01-01T00:00:07+00:00",
+                "description=text:There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=text:the symptom, as the operator saw it",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000003\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"First\", \"status\": \"created\", \"type\": \"infrastructure\", \"priority\": \"defect\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: core/gates, docs, tests.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000006",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:07+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000005\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Second\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"originating_symptom\": \"the symptom, as the operator saw it\", \"description\": \"There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000003",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "First",
+                  "status": "created",
+                  "type": "infrastructure",
+                  "priority": "defect",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000006.json": {
+                "event_id": "00000000-0000-0000-0000-000000000006",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:07+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000005",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Second",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "originating_symptom": "the symptom, as the operator saw it",
+                  "description": "There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "00000000-0000-0000-0000-000000000007",
+            "project_id": "p1",
+            "milestone_id": "m1",
+            "title": "Third",
+            "status": "created"
+          },
+          "Work order created: 00000000",
+          "A work order carries MORE THAN ONE task. Add them with:",
+          "ds work-order add-task 00000000-0000-0000-0000-000000000007 --title ... --acceptance TEST-CHECK:..."
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:First",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:06+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_updated_at=text:2030-01-01T00:00:06+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests.",
+                "work_order_type=text:infrastructure",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:defect",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Second",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:07+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_updated_at=text:2030-01-01T00:00:07+00:00",
+                "description=text:There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=text:the symptom, as the operator saw it",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000007",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Third",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:08+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000008",
+                "last_event_id=text:00000000-0000-0000-0000-000000000008",
+                "last_updated_at=text:2030-01-01T00:00:08+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: a/b.py.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000003\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"First\", \"status\": \"created\", \"type\": \"infrastructure\", \"priority\": \"defect\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: core/gates, docs, tests.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000006",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:07+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000005\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Second\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"originating_symptom\": \"the symptom, as the operator saw it\", \"description\": \"There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000008",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:08+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000007\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Third\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: a/b.py.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000007",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000003",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "First",
+                  "status": "created",
+                  "type": "infrastructure",
+                  "priority": "defect",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000006.json": {
+                "event_id": "00000000-0000-0000-0000-000000000006",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:07+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000005",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Second",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "originating_symptom": "the symptom, as the operator saw it",
+                  "description": "There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000008.json": {
+                "event_id": "00000000-0000-0000-0000-000000000008",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:08+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000007",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Third",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: a/b.py."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "00000000-0000-0000-0000-000000000009",
+            "project_id": "p1",
+            "milestone_id": "m1",
+            "title": "Fourth",
+            "status": "created"
+          },
+          "Work order created: 00000000",
+          "A work order carries MORE THAN ONE task. Add them with:",
+          "ds work-order add-task 00000000-0000-0000-0000-000000000009 --title ... --acceptance TEST-CHECK:..."
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:First",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:06+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_updated_at=text:2030-01-01T00:00:06+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests.",
+                "work_order_type=text:infrastructure",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:defect",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Second",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:07+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_updated_at=text:2030-01-01T00:00:07+00:00",
+                "description=text:There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=text:the symptom, as the operator saw it",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000007",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Third",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:08+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000008",
+                "last_event_id=text:00000000-0000-0000-0000-000000000008",
+                "last_updated_at=text:2030-01-01T00:00:08+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: a/b.py.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000009",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Fourth",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:09+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-00000000000a",
+                "last_event_id=text:00000000-0000-0000-0000-00000000000a",
+                "last_updated_at=text:2030-01-01T00:00:09+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000003\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"First\", \"status\": \"created\", \"type\": \"infrastructure\", \"priority\": \"defect\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: core/gates, docs, tests.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000006",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:07+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000005\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Second\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"originating_symptom\": \"the symptom, as the operator saw it\", \"description\": \"There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000008",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:08+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000007\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Third\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: a/b.py.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000007",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-00000000000a",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:09+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000009\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Fourth\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"A work order that is described at some length so that it reads like one.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000009",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000003",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "First",
+                  "status": "created",
+                  "type": "infrastructure",
+                  "priority": "defect",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000006.json": {
+                "event_id": "00000000-0000-0000-0000-000000000006",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:07+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000005",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Second",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "originating_symptom": "the symptom, as the operator saw it",
+                  "description": "There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000008.json": {
+                "event_id": "00000000-0000-0000-0000-000000000008",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:08+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000007",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Third",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: a/b.py."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-00000000000a.json": {
+                "event_id": "00000000-0000-0000-0000-00000000000a",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:09+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000009",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Fourth",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "A work order that is described at some length so that it reads like one."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": false,
+            "error": "description is required: a work order is the prompt for the tasks under it, so it must say what is being done and why (at least 60 characters; got 59). The module boundary is composed in separately and does not count."
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:First",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:06+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_updated_at=text:2030-01-01T00:00:06+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests.",
+                "work_order_type=text:infrastructure",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:defect",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Second",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:07+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_updated_at=text:2030-01-01T00:00:07+00:00",
+                "description=text:There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=text:the symptom, as the operator saw it",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000007",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Third",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:08+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000008",
+                "last_event_id=text:00000000-0000-0000-0000-000000000008",
+                "last_updated_at=text:2030-01-01T00:00:08+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: a/b.py.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000009",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Fourth",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:09+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-00000000000a",
+                "last_event_id=text:00000000-0000-0000-0000-00000000000a",
+                "last_updated_at=text:2030-01-01T00:00:09+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000003\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"First\", \"status\": \"created\", \"type\": \"infrastructure\", \"priority\": \"defect\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: core/gates, docs, tests.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000006",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:07+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000005\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Second\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"originating_symptom\": \"the symptom, as the operator saw it\", \"description\": \"There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000008",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:08+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000007\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Third\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: a/b.py.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000007",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-00000000000a",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:09+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000009\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Fourth\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"A work order that is described at some length so that it reads like one.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000009",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000003",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "First",
+                  "status": "created",
+                  "type": "infrastructure",
+                  "priority": "defect",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000006.json": {
+                "event_id": "00000000-0000-0000-0000-000000000006",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:07+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000005",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Second",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "originating_symptom": "the symptom, as the operator saw it",
+                  "description": "There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000008.json": {
+                "event_id": "00000000-0000-0000-0000-000000000008",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:08+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000007",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Third",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: a/b.py."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-00000000000a.json": {
+                "event_id": "00000000-0000-0000-0000-00000000000a",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:09+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000009",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Fourth",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "A work order that is described at some length so that it reads like one."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "00000000-0000-0000-0000-00000000000b",
+            "project_id": "p1",
+            "milestone_id": "m1",
+            "title": "60",
+            "status": "created"
+          },
+          "Work order created: 00000000",
+          "A work order carries MORE THAN ONE task. Add them with:",
+          "ds work-order add-task 00000000-0000-0000-0000-00000000000b --title ... --acceptance TEST-CHECK:..."
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:First",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:06+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_updated_at=text:2030-01-01T00:00:06+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests.",
+                "work_order_type=text:infrastructure",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:defect",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Second",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:07+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_updated_at=text:2030-01-01T00:00:07+00:00",
+                "description=text:There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=text:the symptom, as the operator saw it",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000007",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Third",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:08+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000008",
+                "last_event_id=text:00000000-0000-0000-0000-000000000008",
+                "last_updated_at=text:2030-01-01T00:00:08+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: a/b.py.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000009",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Fourth",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:09+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-00000000000a",
+                "last_event_id=text:00000000-0000-0000-0000-00000000000a",
+                "last_updated_at=text:2030-01-01T00:00:09+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-00000000000b",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:60",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:12+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-00000000000c",
+                "last_event_id=text:00000000-0000-0000-0000-00000000000c",
+                "last_updated_at=text:2030-01-01T00:00:12+00:00",
+                "description=text:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000003\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"First\", \"status\": \"created\", \"type\": \"infrastructure\", \"priority\": \"defect\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: core/gates, docs, tests.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000006",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:07+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000005\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Second\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"originating_symptom\": \"the symptom, as the operator saw it\", \"description\": \"There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000008",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:08+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000007\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Third\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: a/b.py.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000007",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-00000000000a",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:09+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000009\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Fourth\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"A work order that is described at some length so that it reads like one.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000009",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-00000000000c",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:12+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-00000000000b\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"60\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-00000000000b",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000003",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "First",
+                  "status": "created",
+                  "type": "infrastructure",
+                  "priority": "defect",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000006.json": {
+                "event_id": "00000000-0000-0000-0000-000000000006",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:07+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000005",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Second",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "originating_symptom": "the symptom, as the operator saw it",
+                  "description": "There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000008.json": {
+                "event_id": "00000000-0000-0000-0000-000000000008",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:08+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000007",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Third",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: a/b.py."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-00000000000a.json": {
+                "event_id": "00000000-0000-0000-0000-00000000000a",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:09+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000009",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Fourth",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "A work order that is described at some length so that it reads like one."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-00000000000c.json": {
+                "event_id": "00000000-0000-0000-0000-00000000000c",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:12+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-00000000000b",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "60",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "00000000-0000-0000-0000-00000000000d",
+            "project_id": "p1",
+            "milestone_id": "m1",
+            "title": "Fifth",
+            "status": "created"
+          },
+          "Work order created: 00000000",
+          "A work order carries MORE THAN ONE task. Add them with:",
+          "ds work-order add-task 00000000-0000-0000-0000-00000000000d --title ... --acceptance TEST-CHECK:..."
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:First",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:06+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_event_id=text:00000000-0000-0000-0000-000000000004",
+                "last_updated_at=text:2030-01-01T00:00:06+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests.",
+                "work_order_type=text:infrastructure",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:defect",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Second",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:07+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_event_id=text:00000000-0000-0000-0000-000000000006",
+                "last_updated_at=text:2030-01-01T00:00:07+00:00",
+                "description=text:There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=text:the symptom, as the operator saw it",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000007",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Third",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:08+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000008",
+                "last_event_id=text:00000000-0000-0000-0000-000000000008",
+                "last_updated_at=text:2030-01-01T00:00:08+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.\n\nModule boundary: a/b.py.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000009",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Fourth",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:09+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-00000000000a",
+                "last_event_id=text:00000000-0000-0000-0000-00000000000a",
+                "last_updated_at=text:2030-01-01T00:00:09+00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:00000000-0000-0000-0000-00000000000b",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:60",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:12+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-00000000000c",
+                "last_event_id=text:00000000-0000-0000-0000-00000000000c",
+                "last_updated_at=text:2030-01-01T00:00:12+00:00",
+                "description=text:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                "work_order_type=text:",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [],
+            "business_work_order_artifacts": [],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000004",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:06+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000003\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"First\", \"status\": \"created\", \"type\": \"infrastructure\", \"priority\": \"defect\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: core/gates, docs, tests.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000003",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000006",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:07+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000005\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Second\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"originating_symptom\": \"the symptom, as the operator saw it\", \"description\": \"There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000005",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000008",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:08+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000007\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Third\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"A work order that is described at some length so that it reads like one.\\n\\nModule boundary: a/b.py.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000007",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-00000000000a",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:09+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000009\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Fourth\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"A work order that is described at some length so that it reads like one.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000009",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-00000000000c",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:12+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-00000000000b\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"60\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-00000000000b",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-00000000000e",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:10+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m1\", \"work_order_id\": \"00000000-0000-0000-0000-00000000000d\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Fifth\", \"status\": \"created\", \"type\": \"\", \"priority\": \"normal\", \"description\": \"  A work order that is described at some length so that it reads like one.\\n\\nModule boundary: src/one.rs.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "work_order_id=text:00000000-0000-0000-0000-00000000000d",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:06+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000003",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "First",
+                  "status": "created",
+                  "type": "infrastructure",
+                  "priority": "defect",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: core/gates, docs, tests."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000006.json": {
+                "event_id": "00000000-0000-0000-0000-000000000006",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:07+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000005",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Second",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "originating_symptom": "the symptom, as the operator saw it",
+                  "description": "There is no caller of the reconcile path anywhere, so it never runs. The description is long enough to be registered all the same."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000008.json": {
+                "event_id": "00000000-0000-0000-0000-000000000008",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:08+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000007",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Third",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "A work order that is described at some length so that it reads like one.\n\nModule boundary: a/b.py."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-00000000000a.json": {
+                "event_id": "00000000-0000-0000-0000-00000000000a",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:09+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000009",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Fourth",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "A work order that is described at some length so that it reads like one."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-00000000000c.json": {
+                "event_id": "00000000-0000-0000-0000-00000000000c",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:12+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-00000000000b",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "60",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-00000000000e.json": {
+                "event_id": "00000000-0000-0000-0000-00000000000e",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:10+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m1",
+                  "work_order_id": "00000000-0000-0000-0000-00000000000d",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Fifth",
+                  "status": "created",
+                  "type": "",
+                  "priority": "normal",
+                  "description": "  A work order that is described at some length so that it reads like one.\n\nModule boundary: src/one.rs."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      }
+    ]
+  }
+}

@@ -11,6 +11,7 @@ path = "src/lib.rs"
 
 [dependencies]
 ds-authority = { path = "../ds-authority" }
+ds-checks = { path = "../ds-checks" }
 ds-events = { path = "../ds-events" }
 ds-projections = { path = "../ds-projections" }
 ds-spool = { path = "../ds-spool" }
