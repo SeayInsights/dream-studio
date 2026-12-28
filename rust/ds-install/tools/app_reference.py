@@ -72,7 +72,7 @@ for step in steps:
                 current=_read_link(app_root / CURRENT),
                 log=[],
             )
-    except Exception as exc:  # noqa: BLE001 - the class is what the port is held to
+    except Exception:  # noqa: BLE001 - whether it raised is what the port is held to
         entry["raised"] = True  # the class differs by platform
     entry["tree"] = tree()
     out.append(entry)
