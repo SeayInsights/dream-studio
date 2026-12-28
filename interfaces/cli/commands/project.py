@@ -197,7 +197,7 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
 
     project_state_cmd = project_sub.add_parser(
         "state",
-        help="Project state for every active project, plus this checkout's project",
+        help="Project state for every active or paused project, plus this checkout's project",
     )
     project_state_cmd.add_argument(
         "--planning-root",

@@ -134,7 +134,42 @@ def test_get_project_state_returns_empty_projects_when_none_active(
     result = get_project_state(source_root=REPO_ROOT, dream_studio_home=tmp_path)
     assert result["ok"] is True
     assert result["projects"] == []
-    assert "No active projects" in result["next_action"]
+    assert "No active or paused projects" in result["next_action"]
+
+
+def test_get_project_state_lists_paused_projects_with_activation_hint(
+    patched_paths, db_path: Path, tmp_path: Path
+) -> None:
+    # WO 25fbb831: a registered-but-paused project was omitted, and state then said there
+    # were no active projects and to run `ds project register` for one that exists.
+    from core.projects.queries import get_project_state
+
+    _seed_project(db_path, project_id="paused1", name="Paused One", status="paused")
+    _seed_project(db_path, project_id="gone", name="Archived", status="archived")
+    _seed_project(db_path, project_id="live", name="Live", status="active")
+
+    result = get_project_state(source_root=REPO_ROOT, dream_studio_home=tmp_path)
+    by_id = {p["project_id"]: p for p in result["projects"]}
+    assert set(by_id) == {"live", "paused1"}  # archived stays hidden
+    # active sorts before paused
+    assert [p["project_id"] for p in result["projects"]] == ["live", "paused1"]
+    paused = by_id["paused1"]
+    assert paused["status"] == "paused"
+    assert "paused" in paused["next_action"]
+    assert "ds project set-active paused1" in paused["next_action"]
+    assert "register" not in by_id["live"]["next_action"]
+
+
+def test_get_project_state_only_paused_does_not_tell_operator_to_register(
+    patched_paths, db_path: Path, tmp_path: Path
+) -> None:
+    from core.projects.queries import get_project_state
+
+    _seed_project(db_path, project_id="only", name="Only Paused", status="paused")
+    result = get_project_state(source_root=REPO_ROOT, dream_studio_home=tmp_path)
+    assert [p["project_id"] for p in result["projects"]] == ["only"]
+    assert "next_action" in result["projects"][0]
+    assert "ds project register" not in result["projects"][0]["next_action"]
 
 
 def test_get_project_state_reports_cwd_registration(
