@@ -8,7 +8,7 @@ were removed from execution_spine.py alongside them; readers derive
 decision/outcome/attention state from execution_events filtered by
 event_type + outcome_status.
 
-WO-GF-TELEMETRY-SPLIT: implementation moved to emitters_{shared,activity,
+WO-GF-TELEMETRY-SPLIT: implementation moved to emitters_{shared,
 validation,security,workflow,research_decision}.py; this module re-exports
 the full prior public+private surface so existing
 `from core.telemetry.emitters import X` callers are unchanged.
@@ -16,11 +16,6 @@ the full prior public+private surface so existing
 
 from __future__ import annotations
 
-from .emitters_activity import (
-    emit_hook_tool_activity,
-    emit_skill_invocations,
-    emit_token_usage_record,
-)
 from .emitters_research_decision import emit_decision_record, emit_research_evidence_record
 from .emitters_security import (
     _int_or_none,
@@ -77,12 +72,9 @@ __all__ = [
     "_truthy",
     "_tuple",
     "emit_decision_record",
-    "emit_hook_tool_activity",
     "emit_research_evidence_record",
     "emit_security_finding",
     "emit_security_finding_resolved",
-    "emit_skill_invocations",
-    "emit_token_usage_record",
     "emit_validation_result",
     "emit_workflow_invocation",
 ]
