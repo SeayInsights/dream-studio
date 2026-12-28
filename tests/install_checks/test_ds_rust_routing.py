@@ -284,13 +284,27 @@ def test_a_command_added_to_the_list_without_a_rust_side_is_caught(tmp_path, rea
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:\+00:00|Z)")
 _SQLITE_NOW = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
 _SLUG = re.compile(r"\d{8}T\d{6}Z")
+#: `ds diagnostics clear` lists the files in the directory's own order, which differs between
+#: filesystems (both implementations enumerate it the same way on one machine, but a test must
+#: not depend on that); only the order of this list is ignored.
+_CLEARED = re.compile(r'("cleared": \[(\r?\n))((?:    "[^\r\n]*\r?\n)+)(  \])')
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
+
+
+def _sort_cleared(text: str) -> str:
+    def ordered(m: re.Match) -> str:
+        eol = m.group(2)
+        items = sorted(line.removesuffix(",") for line in m.group(3).splitlines())
+        return m.group(1) + ("," + eol).join(items) + eol + m.group(4)
+
+    return _CLEARED.sub(ordered, text)
 
 
 def normalize(text: str, *homes: Path) -> str:
     for home in homes:
         shown = str(home.resolve())
         text = text.replace(shown, "<HOME>").replace(json.dumps(shown)[1:-1], "<HOME>")
+    text = _sort_cleared(text)
     text = _ISO.sub("<TS>", text)
     text = _SQLITE_NOW.sub("<TS>", text)
     text = _SLUG.sub("<SLUG>", text)
@@ -308,6 +322,33 @@ def test_the_normalizer_hides_only_what_it_names(tmp_path):
     assert normalize("2026-01-02 03:04:05", home) == "<TS>"
     assert normalize("backup-20260102T030405Z", home) == "backup-<SLUG>"
     assert normalize("backup-20260102T030405", home) == "backup-20260102T030405"
+
+
+def _cleared_doc(*names: str) -> str:
+    body = ",\n".join(f'    "{n}"' for n in names)
+    return '{\n  "ok": true,\n  "cleared": [\n' + body + "\n  ]\n}\n"
+
+
+def test_the_cleared_list_is_compared_without_its_order_and_nothing_else(tmp_path):
+    home = tmp_path
+    a = _cleared_doc("empty.jsonl", "cwd-resolver.jsonl", "token-capture.jsonl")
+    b = _cleared_doc("cwd-resolver.jsonl", "empty.jsonl", "token-capture.jsonl")
+    assert a != b and normalize(a, home) == normalize(b, home)
+    # Windows prints \r\n; the same order-insensitivity holds there, and the endings stay visible.
+    crlf = lambda t: t.replace("\n", "\r\n")  # noqa: E731
+    assert normalize(crlf(a), home) == normalize(crlf(b), home)
+    assert normalize(crlf(a), home) != normalize(a, home)
+    # A missing, an extra and a renamed entry, a different layout, or another list still differ.
+    assert normalize(a, home) != normalize(_cleared_doc("empty.jsonl", "cwd-resolver.jsonl"), home)
+    extra = _cleared_doc("empty.jsonl", "cwd-resolver.jsonl", "token-capture.jsonl", "x.jsonl")
+    assert normalize(a, home) != normalize(extra, home)
+    renamed = _cleared_doc("empty.jsonl", "cwd-resolver.jsonl", "token-capture2.jsonl")
+    assert normalize(a, home) != normalize(renamed, home)
+    assert normalize(a, home) != normalize(a.replace('    "', '      "'), home)
+    other = '{\n  "items": [\n    "b",\n    "a"\n  ]\n}\n'
+    assert normalize(other, home) != normalize(
+        other.replace('"b",\n    "a"', '"a",\n    "b"'), home
+    )
 
 
 def _sql(home: Path, statements: list[tuple[str, tuple]]) -> None:

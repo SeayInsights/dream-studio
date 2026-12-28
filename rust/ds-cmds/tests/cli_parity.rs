@@ -36,6 +36,69 @@ fn the_normalizer_hides_only_what_it_names() {
     assert_eq!(normalize("\"/tmp/h\\\\state\"", home), "\"<HOME>/state\"");
 }
 
+#[test]
+fn the_cleared_list_is_compared_without_its_order_and_nothing_else() {
+    let home = Path::new("/tmp/h");
+    let doc = |items: &[&str]| {
+        let body: Vec<String> = items.iter().map(|i| format!("    \"{i}\"")).collect();
+        format!(
+            "{{\n  \"ok\": true,\n  \"cleared\": [\n{}\n  ]\n}}\n",
+            body.join(",\n")
+        )
+    };
+    let a = doc(&["empty.jsonl", "cwd-resolver.jsonl", "token-capture.jsonl"]);
+    let b = doc(&["cwd-resolver.jsonl", "empty.jsonl", "token-capture.jsonl"]);
+    assert_ne!(a, b);
+    assert_eq!(normalize(&a, home), normalize(&b, home));
+    // A missing, an extra and a renamed entry still differ.
+    assert_ne!(
+        normalize(&a, home),
+        normalize(&doc(&["empty.jsonl", "cwd-resolver.jsonl"]), home)
+    );
+    assert_ne!(
+        normalize(&a, home),
+        normalize(
+            &doc(&[
+                "empty.jsonl",
+                "cwd-resolver.jsonl",
+                "token-capture.jsonl",
+                "x.jsonl"
+            ]),
+            home
+        )
+    );
+    assert_ne!(
+        normalize(&a, home),
+        normalize(
+            &doc(&["empty.jsonl", "cwd-resolver.jsonl", "token-capture2.jsonl"]),
+            home
+        )
+    );
+    // A repeated entry is not collapsed.
+    assert_ne!(
+        normalize(&a, home),
+        normalize(
+            &doc(&[
+                "empty.jsonl",
+                "empty.jsonl",
+                "cwd-resolver.jsonl",
+                "token-capture.jsonl"
+            ]),
+            home
+        )
+    );
+    // A different layout, or an order change in any other list, is not hidden.
+    assert_ne!(
+        normalize(&a, home),
+        normalize(&a.replace("    \"", "      \""), home)
+    );
+    let other = "{\n  \"items\": [\n    \"b\",\n    \"a\"\n  ]\n}\n";
+    assert_ne!(
+        normalize(other, home),
+        normalize("{\n  \"items\": [\n    \"a\",\n    \"b\"\n  ]\n}\n", home)
+    );
+}
+
 fn scenario(steps: Vec<Value>) -> Value {
     json!({ "steps": steps })
 }
