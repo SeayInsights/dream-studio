@@ -22,6 +22,7 @@ command surface.
 | `ds work-order start <id> --checkout <path>` | Start against a specified checkout of the registered Git repository |
 | `ds work-order bind-checkout <id> --checkout <path> --base <sha> [--end <sha>] --reason "..."` | Correct a created, in-progress, or blocked work order's checkout and range; extend a reviewed end after CI failure within the same checkout |
 | `ds work-order list` | List work orders |
+| `ds work-order show --graph [--project <id>] [--include-closed]` | Show every open work order with what it depends on, what it blocks, whether it is blocked and whether it is in the ready set |
 | `ds work-order show <id>` | Show one work order whole in any status: description and its stored length, module boundary and amendment history, tasks with acceptance criteria and why, dependencies in both directions, milestone |
 | `ds work-order close <id>` | Close a work order (gate-checked) |
 | `ds work-order task-done <wo_id> <task_id>` | Mark a task complete |

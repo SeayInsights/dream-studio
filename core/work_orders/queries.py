@@ -172,11 +172,33 @@ def list_tasks(
     return {"ok": True, "work_order_id": work_order_id, "tasks": tasks}
 
 
-def _edge_rows(conn: Any, sql: str, work_order_id: str) -> list[dict[str, Any]]:
-    return [
-        {"work_order_id": r[0], "title": r[1], "status": r[2]}
-        for r in conn.execute(sql, (work_order_id,)).fetchall()
-    ]
+def _dependency_edges(
+    conn: Any,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
+    """Every dependency edge, indexed from both ends: (depends_on, blocks) by work order id.
+
+    The one read of `work_order_dependencies`; `get_work_order` takes one work order's two
+    lists from it and `dependency_graph` takes every work order's, so the two views cannot
+    disagree about an edge. An end that is not a work order any more reports status
+    ``missing`` rather than a blank, because a dangling edge is itself something to see.
+    """
+    titles = {
+        r[0]: (r[1], r[2])
+        for r in conn.execute("SELECT work_order_id, title, status FROM business_work_orders")
+    }
+
+    def end(other_id: str) -> dict[str, Any]:
+        title, status = titles.get(other_id, (None, "missing"))
+        return {"work_order_id": other_id, "title": title, "status": status}
+
+    depends_on: dict[str, list[dict[str, Any]]] = {}
+    blocks: dict[str, list[dict[str, Any]]] = {}
+    for waiting, needed in conn.execute(
+        "SELECT work_order_id, depends_on_id FROM work_order_dependencies ORDER BY created_at ASC"
+    ).fetchall():
+        depends_on.setdefault(waiting, []).append(end(needed))
+        blocks.setdefault(needed, []).append(end(waiting))
+    return depends_on, blocks
 
 
 def _boundary_amendments(conn: Any, work_order_id: str) -> list[dict[str, Any]]:
@@ -250,20 +272,7 @@ def get_work_order(
             " FROM business_tasks WHERE work_order_id = ? ORDER BY created_at ASC",
             (work_order_id,),
         ).fetchall()
-        depends_on = _edge_rows(
-            conn,
-            "SELECT d.depends_on_id, w.title, w.status FROM work_order_dependencies d"
-            " LEFT JOIN business_work_orders w ON w.work_order_id = d.depends_on_id"
-            " WHERE d.work_order_id = ? ORDER BY d.created_at ASC",
-            work_order_id,
-        )
-        blocks = _edge_rows(
-            conn,
-            "SELECT d.work_order_id, w.title, w.status FROM work_order_dependencies d"
-            " LEFT JOIN business_work_orders w ON w.work_order_id = d.work_order_id"
-            " WHERE d.depends_on_id = ? ORDER BY d.created_at ASC",
-            work_order_id,
-        )
+        edges_out, edges_in = _dependency_edges(conn)
         amendments = _boundary_amendments(conn, work_order_id)
 
     description = row[2] or ""
@@ -299,6 +308,74 @@ def get_work_order(
         "module_boundary": boundary_globs(description),
         "boundary_amendments": amendments,
         "tasks": tasks,
-        "depends_on": depends_on,
-        "blocks": blocks,
+        "depends_on": edges_out.get(work_order_id, []),
+        "blocks": edges_in.get(work_order_id, []),
+    }
+
+
+def dependency_graph(
+    *,
+    project_id: str | None = None,
+    include_closed: bool = False,
+    source_root: Path,
+    dream_studio_home: Path | None = None,
+) -> dict[str, Any]:
+    """Which work orders wait on which: each one's blockers, what it blocks, ready or not.
+
+    WO b57fb55f. The edges lived only in `work_order_dependencies`, which no command read.
+    The edges come from `_dependency_edges`, the read `get_work_order` takes one work
+    order's two lists from, so the two views cannot disagree about an edge; the ready set is
+    `core.projects.queries.ready_work_orders` rather than a second statement of what
+    "ready" means.
+
+    Closed work orders are left out by default -- an edge to one is satisfied, and a
+    ready-set view that lists a thousand finished rows hides the dozen that matter. An edge
+    whose other end is closed is still shown on the open work order, with that status, so
+    the reason it is not blocking is visible. ``ready`` means "in the ready set" exactly as
+    `ds project state` reports it, so a work order already in progress is in it.
+    """
+    from core.projects.queries import ready_work_orders
+
+    db_path = _require_db(source_root, dream_studio_home)
+    with _connect(db_path) as conn:
+        conditions: list[str] = []
+        params: list[Any] = []
+        if project_id:
+            conditions.append("project_id = ?")
+            params.append(project_id)
+        if not include_closed:
+            conditions.append("status != 'closed'")
+        where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+        nodes = conn.execute(
+            "SELECT work_order_id, title, status, project_id, sequence_order"
+            f" FROM business_work_orders {where}"
+            " ORDER BY project_id, sequence_order ASC NULLS LAST, created_at ASC",
+            params,
+        ).fetchall()
+        edges_out, edges_in = _dependency_edges(conn)
+        ready: set[str] = set()
+        for pid in sorted({n[3] for n in nodes if n[3]}):
+            ready.update(entry["work_order_id"] for entry in ready_work_orders(conn, pid))
+
+    work_orders = []
+    for wo_id, title, status, pid, order in nodes:
+        blockers = edges_out.get(wo_id, [])
+        work_orders.append(
+            {
+                "work_order_id": wo_id,
+                "title": title,
+                "status": status,
+                "project_id": pid,
+                "sequence_order": order,
+                "depends_on": blockers,
+                "blocks": edges_in.get(wo_id, []),
+                "blocked": any(b["status"] != "closed" for b in blockers),
+                "ready": wo_id in ready,
+            }
+        )
+    return {
+        "ok": True,
+        "work_orders": work_orders,
+        "ready_count": sum(1 for w in work_orders if w["ready"]),
+        "edge_count": sum(len(w["depends_on"]) for w in work_orders),
     }

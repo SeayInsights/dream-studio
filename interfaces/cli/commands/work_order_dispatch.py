@@ -316,7 +316,24 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
             " `tasks --verbose`"
         ),
     )
-    wo_show.add_argument("work_order_id", help="Work order UUID (full id)")
+    wo_show.add_argument("work_order_id", nargs="?", default=None, help="Work order UUID (full id)")
+    wo_show.add_argument(
+        "--graph",
+        action="store_true",
+        help=(
+            "Instead of one work order, list each open work order with the work orders it"
+            " depends on, the ones it blocks, whether it is blocked, and whether it is in"
+            " the ready set"
+        ),
+    )
+    wo_show.add_argument(
+        "--project", default=None, dest="project_id", help="With --graph: only this project"
+    )
+    wo_show.add_argument(
+        "--include-closed",
+        action="store_true",
+        help="With --graph: include closed work orders (left out by default)",
+    )
 
     wo_list = work_order_sub.add_parser("list", help="List work orders")
     wo_list.add_argument("--project", default=None, dest="project_id", help="Filter by project_id")
@@ -724,6 +741,9 @@ def dispatch(
             work_order_id=args.work_order_id,
             source_root=source_root,
             dream_studio_home=dream_studio_home,
+            graph=args.graph,
+            project_id=args.project_id,
+            include_closed=args.include_closed,
         )
     if args.work_order_command == "list":
         return _work_order_list(
