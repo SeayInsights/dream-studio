@@ -61,6 +61,8 @@ ROUTED_ARGS: frozenset[tuple[str, ...]] = frozenset(
         ("restore-check",),
         ("restore",),
         ("backup",),
+        ("repair",),
+        ("update",),
     }
 )
 

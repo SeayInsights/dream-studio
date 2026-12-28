@@ -137,6 +137,8 @@ line is declined, the test asserts exit 78, no output and no write.
 | `ds restore-check --backup-path P` | needs `--home` (Python raises without it); resolves both paths as `Path.resolve()` does for paths that need not exist |
 | `ds backup [--backup-dir D] [--execute]` | the plan, and with `--execute` the backup: `studio.db` copied as `shutil.copy2` does (bytes, permission bits, access and modification times) and `backup-manifest.json` written as `Path.write_text` does (CRLF on Windows). The manifest's `schema_version` is the newest migration the Rust binary was built with (`ds-install/build.rs` reads `core/event_store/migrations`), where Python counts the migrations shipped beside the Python code that runs; `ds self-install` builds both from one commit, which keeps them equal. Declines before writing when the authority path exists and is not a file (Python raises after creating the directory) |
 | `ds restore BACKUP_PATH [--execute] [--force] [--backup-dir D]` | the dry run, the refusal of a backup that is not restore-ready, and `--execute`: a pre-restore backup of the current state first (default `<home parent>/<home name>-restore-backups`), then `studio.db` and `files.db` replaced from the backup with their `-wal` and `-shm` sidecars removed first. Declines before writing a byte when a sidecar is a directory or the backup holds the very file it would restore over (Python raises part-way through) |
+| `ds repair` | the plan document. Python runs the whole doctor and keeps one fact from it, whether `<home>/state/studio.db` exists, so that is all the port reads; it writes nothing. Declines when `DREAM_STUDIO_SOURCE_ROOT` is set (that doctor would audit another source root) |
+| `ds update [--dry-run]` | compares `<source root>/VERSION` with the marker `<home>/state/installed-version` and answers `already_current`, `update_available` (`--dry-run`) or the missing-`VERSION` error with exit 1. Answers only when `DREAM_STUDIO_SOURCE_ROOT` names the source root. A real update that would stamp the marker is declined: Python stamps only when the code it runs from is a source checkout (`is_source_checkout()`, `pyproject.toml` beside the Python packages), which Rust cannot see. Files holding `U+001C..U+001F` (white space to Python's `str.isspace`, not to Rust's) or invalid UTF-8 are declined |
 
 `backup` and `restore` live in crate `ds-install` (the file effects and the documents, parity-tested against golden fixtures recorded from `core/installed_productization_backup.py`, `ds-install/tests/parity.rs`); `ds-cmds` carries only the argparse contract and the printing. `tests/install_checks/test_ds_rust_routing_install.py` runs both implementations on the SAME directory (a snapshot put back between the two runs) so the absolute paths in the documents compare byte for byte; only the UTC second of a backup id is normalised, after checking it is a real timestamp within two minutes of now.
 
@@ -154,7 +156,7 @@ Surveyed for this series and NOT ported, because the answer is not a function of
 |---|---|
 | `ds version`, `ds validate`, `ds migrate status` | print or compare `latest_migration_version()` and the pending-migration list, both read from `core/event_store/migrations/` beside the Python code (`code_root()`), and `version`/`validate` print the Python source root. Rust has no way to see which migrations that Python ships |
 | `ds migrate activate`, `ds migrate init` | run the migrations, take a backup, apply the released-version gate and the creation guard |
-| `ds doctor`, `ds repair`, `ds update` | doctor runs a roster of installed-runtime checks (hooks, versions, subprocesses); `update` stamps the version marker from the source checkout |
+| `ds doctor` | runs a roster of installed-runtime checks, several of which audit the Python source tree itself (schema coherence over Python source, overhead, pack work-order types, `installed_app.code_root`, `is_source_checkout`) and ask `gh` about main; a byte-identical document needs that tree, which Rust cannot see |
 
 ### Differs: Rust has something, the contract does not match
 
@@ -173,7 +175,7 @@ Every command in these groups has none; the Python modules are the only implemen
 
 | Group (leaf commands) | Notes |
 |---|---|
-| `version`, `doctor`, `repair`, `update`, `validate` (5) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
+| `version`, `doctor`, `validate` (3) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
 | `migrate status`, `migrate activate` (2) | see `migrate init` above and "Stay on Python, and why" |
 | `files list/add/write/read` (4), `usage record` (1), `gate record` (1) | |
 | `project` (15), `profile` (4), `client` (10), `milestone` (5), `design-brief` (6), `prd` (2), `task` (4) | `ds-authority` replays the events these doors write into `business_*` tables; the doors themselves (`register`, `create`, `close`, ...) are not ported |
@@ -185,8 +187,8 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 13 routable commands of 150 (`spool ingest`; `config` 2, `diagnostics` 2, `escalation` 3, `status`,
-`restore-check`, `backup`, `restore`). `spool` has the exact-route command (and four unported ones),
+Counts: 15 routable commands of 150 (`spool ingest`; `config` 2, `diagnostics` 2, `escalation` 3, `status`,
+`restore-check`, `backup`, `restore`, `repair`, `update`). `spool` has the exact-route command (and four unported ones),
 `migrate`, `projection` and `analyze` have a differing or library-only Rust counterpart for part of the
 group, `config`, `diagnostics`, `escalation` are routed whole, and the other groups have nothing.
 

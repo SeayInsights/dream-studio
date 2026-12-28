@@ -16,6 +16,7 @@ pub mod diagnostics;
 pub mod escalation;
 pub mod lifecycle;
 pub mod pyout;
+pub mod runtime;
 pub mod status;
 
 use std::path::{Path, PathBuf};
@@ -97,6 +98,8 @@ pub const ROUTES: &[&[&str]] = &[
     &["restore-check"],
     &["restore"],
     &["backup"],
+    &["repair"],
+    &["update"],
 ];
 
 /// A path as given, made absolute against the working directory.
@@ -236,6 +239,8 @@ pub fn answer(args: &[String], ctx: &Ctx) -> Option<Answer> {
         ["status", ..] => status::status(home, &rest[1..], ctx),
         ["restore-check", ..] => lifecycle::restore_check(home, &rest[1..], ctx),
         ["restore", ..] => lifecycle::restore(home, &rest[1..], ctx),
+        ["repair", ..] => runtime::repair(home, &rest[1..], ctx),
+        ["update", ..] => runtime::update(home, &rest[1..], ctx),
         ["backup", ..] => lifecycle::backup(home, &rest[1..], ctx),
         _ => None,
     }
