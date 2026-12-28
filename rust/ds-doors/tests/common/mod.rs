@@ -189,9 +189,28 @@ fn sql_param(v: &Value, root: &Path) -> rusqlite::types::Value {
         Value::Null => S::Null,
         Value::Bool(b) => S::Integer(i64::from(*b)),
         Value::Number(n) => S::Integer(n.as_i64().expect("integer param")),
-        Value::String(s) => S::Text(s.replace("{ROOT}", &root.to_string_lossy())),
+        Value::String(s) => S::Text(expand_revs(
+            &s.replace("{ROOT}", &root.to_string_lossy()),
+            root,
+        )),
         _ => panic!("unsupported param"),
     }
+}
+
+/// `{REV:<dir>:<rev>}` is the commit git names for `rev` in `dir` under the work root.
+fn expand_revs(text: &str, root: &Path) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("{REV:") {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start + "{REV:".len()..];
+        let end = tail.find('}').expect("a closed {REV:..}");
+        let (dir, rev) = tail[..end].split_once(':').expect("{REV:dir:rev}");
+        out.push_str(&rev_parse(root, dir, rev));
+        rest = &tail[end + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn git(root: &Path, step: &Value) {
@@ -296,6 +315,15 @@ pub fn rust_run(h: &Home, scenario: &Value, door: DoorFn) -> Value {
                 std::fs::write(path, step["text"].as_str().unwrap().as_bytes()).unwrap();
             }
             "git" => git(&h.root, step),
+            "spool" => {
+                let dir = h.spool().join("spool");
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(
+                    dir.join(format!("{}.json", step["name"].as_str().unwrap())),
+                    step["event"].to_string(),
+                )
+                .unwrap();
+            }
             "door" => results.push(run_step(h, step, &mut counter, door)),
             other => panic!("unknown step {other}"),
         }

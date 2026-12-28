@@ -24,6 +24,7 @@ use thiserror::Error;
 pub mod admission;
 pub mod boundary;
 pub mod claims;
+pub mod close;
 pub mod create;
 pub mod emit;
 pub mod gitx;

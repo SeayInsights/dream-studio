@@ -8,9 +8,11 @@ argv: scenario.json home work_root
 
 A scenario is `{"steps": [...]}`. The steps are the same ones the Rust test runs:
 
-  {"kind": "sql", "sql": ..., "params": [...]}       seed a row ({ROOT} in a param is the work root)
+  {"kind": "sql", "sql": ..., "params": [...]}       seed a row ({ROOT} in a param is the work root,
+                                                     {REV:<dir>:<rev>} the commit git names there)
   {"kind": "write", "path": rel, "text": ...}        write a file under the work root
   {"kind": "git", "cwd": rel, "args": [...]}         run git with a fixed identity and dates
+  {"kind": "spool", "name": n, "event": {...}}       leave an event in the spool, not yet ingested
   {"kind": "door", "name": ..., "at": iso, ...}      run a door on a pinned clock, snapshot after
 
 The output is `{"steps": [{"docs": [...], "stderr": [...], "code": n, "snapshot": {...}}]}` with
@@ -28,8 +30,10 @@ import datetime as _dt
 import io
 import json
 import os
+import re
 import subprocess
 import sys
+import types
 import uuid as _uuid
 from pathlib import Path
 
@@ -185,6 +189,7 @@ _GIT_ENV = {
 
 
 def _git(step):
+    (ROOT / step.get("cwd", ".")).mkdir(parents=True, exist_ok=True)
     subprocess.run(
         ["git", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", *step["args"]],
         cwd=ROOT / step.get("cwd", "."),
@@ -192,6 +197,76 @@ def _git(step):
         check=True,
         capture_output=True,
     )
+
+
+def _rev(match):
+    out = subprocess.run(
+        ["git", "rev-parse", match.group(2)],
+        cwd=ROOT / match.group(1),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+    )
+    return out.stdout.strip()
+
+
+def _param(p):
+    if not isinstance(p, str):
+        return p
+    return re.sub(r"\{REV:([^:}]*):([^}]*)\}", _rev, p.replace("{ROOT}", str(ROOT)))
+
+
+def _install_gh(script, calls):
+    """Answer the `gh` and `git` questions main_ci asks from a script, call by call.
+
+    Only `core.health.main_ci` is given the stand-in, so every other subprocess is real. An
+    exhausted script reads as `gh` not being installed.
+    """
+    from core.health import main_ci
+
+    queue = list(script)
+
+    def fake(argv, **kw):
+        cwd = kw.get("cwd")
+        calls.append(
+            {
+                "argv": list(argv),
+                "cwd": None if cwd is None else str(cwd),
+                "timeout": kw.get("timeout"),
+            }
+        )
+        if not queue:
+            raise FileNotFoundError(2, "No such file or directory")
+        step = queue.pop(0)
+        raise_kind = step.get("raise")
+        if raise_kind == "FileNotFoundError":
+            raise FileNotFoundError(2, "No such file or directory")
+        if raise_kind == "TimeoutExpired":
+            raise subprocess.TimeoutExpired(argv, kw.get("timeout"))
+        if raise_kind == "OSError":
+            raise OSError(step["msg"])
+        return types.SimpleNamespace(
+            returncode=step.get("code", 0),
+            stdout=step.get("stdout", ""),
+            stderr=step.get("stderr", ""),
+        )
+
+    main_ci.subprocess = types.SimpleNamespace(run=fake, TimeoutExpired=subprocess.TimeoutExpired)
+
+
+def _no_inline_verify():
+    """The port never runs the review, so neither does the reference: a re-verify raises."""
+
+    def refuse(*args, **kwargs):
+        raise RuntimeError("re-verifying spawns LLM graders, which this port does not do")
+
+    import core.work_orders.verify as verify
+    import core.work_orders.verify_main as verify_main
+
+    verify.verify_work_order = refuse
+    verify_main.verify_work_order = refuse
 
 
 def _docs(text: str):
@@ -217,6 +292,7 @@ def _docs(text: str):
 def _run_door(step):
     name = step["name"]
     out, err = io.StringIO(), io.StringIO()
+    gh_calls = None
     code = 0
     cwd = ROOT / step.get("cwd", "src")
     saved = os.getcwd()
@@ -282,6 +358,17 @@ def _run_door(step):
                     why=step.get("why"),
                     scaffold_test=None,
                 )
+            elif name == "close":
+                from interfaces.cli.commands.work_order_lifecycle import _work_order_close
+
+                gh_calls = []
+                _install_gh(step.get("gh", []), gh_calls)
+                _no_inline_verify()
+                code = _work_order_close(
+                    work_order_id=step["wo"],
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                )
             else:
                 raise SystemExit(f"unknown door {name}")
     except BaseException as exc:  # a traceback is Python's refusal
@@ -289,8 +376,12 @@ def _run_door(step):
         err.write(f"RAISED {type(exc).__name__}\n")
     finally:
         os.chdir(saved)
+    docs = _docs(_norm_text(out.getvalue()))
+    if gh_calls is not None:
+        # What main_ci was asked, last: the commands and the directory they ran in.
+        docs.append(json.loads(_norm_text(json.dumps({"gh_calls": gh_calls}))))
     return {
-        "docs": _docs(_norm_text(out.getvalue())),
+        "docs": docs,
         "stderr": [_norm_text(line) for line in err.getvalue().splitlines()],
         "code": code,
     }
@@ -314,10 +405,7 @@ def main():
         if kind == "sql":
             conn = sqlite3.connect(DB)
             conn.execute("PRAGMA foreign_keys = ON")
-            params = [
-                p.replace("{ROOT}", str(ROOT)) if isinstance(p, str) else p
-                for p in step.get("params", [])
-            ]
+            params = [_param(p) for p in step.get("params", [])]
             conn.execute(step["sql"], params)
             conn.commit()
             conn.close()
@@ -327,6 +415,10 @@ def main():
             path.write_bytes(step["text"].encode("utf-8"))
         elif kind == "git":
             _git(step)
+        elif kind == "spool":
+            spool = HOME / "events" / "spool"
+            spool.mkdir(parents=True, exist_ok=True)
+            (spool / f"{step['name']}.json").write_text(json.dumps(step["event"]), encoding="utf-8")
         elif kind == "door":
             CLOCK[0] = step["at"]
             res = _run_door(step)
