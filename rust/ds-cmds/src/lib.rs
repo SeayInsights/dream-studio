@@ -95,6 +95,7 @@ pub const ROUTES: &[&[&str]] = &[
     &["escalation", "resolve"],
     &["status"],
     &["restore-check"],
+    &["restore"],
     &["backup"],
 ];
 
@@ -234,6 +235,7 @@ pub fn answer(args: &[String], ctx: &Ctx) -> Option<Answer> {
         ["escalation", "resolve"] => escalation::resolve(home, &rest[2..], ctx),
         ["status", ..] => status::status(home, &rest[1..], ctx),
         ["restore-check", ..] => lifecycle::restore_check(home, &rest[1..], ctx),
+        ["restore", ..] => lifecycle::restore(home, &rest[1..], ctx),
         ["backup", ..] => lifecycle::backup(home, &rest[1..], ctx),
         _ => None,
     }

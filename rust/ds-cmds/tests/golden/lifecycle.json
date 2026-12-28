@@ -1,6 +1,6 @@
 {
   "reference": "python",
-  "inputs_digest": "d5f7f7b0f39e2061",
+  "inputs_digest": "61204b6cf0318339",
   "output": {
     "steps": [
       {
@@ -84,7 +84,7 @@
         }
       },
       {
-        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T160006Z\",\r\n  \"backup_path\": \"<HOME>\\\\backups\\\\backup-20261228T160006Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T162848Z\",\r\n  \"backup_path\": \"<HOME>\\\\backups\\\\backup-20261228T162848Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
         "stderr": "",
         "code": 0,
         "snapshot": {
@@ -100,7 +100,7 @@
         }
       },
       {
-        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T160006Z\",\r\n  \"backup_path\": \"<HOME>\\\\elsewhere\\\\backup-20261228T160006Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T162849Z\",\r\n  \"backup_path\": \"<HOME>\\\\elsewhere\\\\backup-20261228T162849Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
         "stderr": "",
         "code": 0,
         "snapshot": {
@@ -116,7 +116,7 @@
         }
       },
       {
-        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T160006Z\",\r\n  \"backup_path\": \"<HOME>\\\\y\\\\backup-20261228T160006Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T162849Z\",\r\n  \"backup_path\": \"<HOME>\\\\y\\\\backup-20261228T162849Z\",\r\n  \"destructive\": false,\r\n  \"execute\": false,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": false,\r\n  \"runtime_state_write\": false,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"planned\"\r\n}\r\n",
         "stderr": "",
         "code": 0,
         "snapshot": {
@@ -132,9 +132,121 @@
         }
       },
       {
-        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T160006Z\",\r\n  \"backup_path\": \"<HOME>\\\\backups\\\\backup-20261228T160006Z\",\r\n  \"destructive\": false,\r\n  \"execute\": true,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": true,\r\n  \"runtime_state_write\": true,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"created\"\r\n}\r\n",
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T162849Z\",\r\n  \"backup_path\": \"<HOME>\\\\backups\\\\backup-20261228T162849Z\",\r\n  \"destructive\": false,\r\n  \"execute\": true,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": true,\r\n  \"runtime_state_write\": true,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"created\"\r\n}\r\n",
         "stderr": "",
         "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"backup_id\": \"backup-20261228T162849Z\",\r\n  \"backup_path\": \"<HOME>\\\\written\\\\backup-20261228T162849Z\",\r\n  \"destructive\": false,\r\n  \"execute\": true,\r\n  \"live_state_mutation\": false,\r\n  \"model_name\": \"dream_studio_runtime_backup\",\r\n  \"requires_operator_approval_for_live_home\": true,\r\n  \"runtime_state_write\": true,\r\n  \"sqlite_exists\": true,\r\n  \"status\": \"created\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"backup_path\": \"<HOME>\\\\bk-ready\",\r\n  \"execute\": false,\r\n  \"force\": false,\r\n  \"model_name\": \"dream_studio_runtime_restore\",\r\n  \"pre_restore_backup_path\": null,\r\n  \"requires_operator_approval\": true,\r\n  \"restorable_files\": [\r\n    \"studio.db\"\r\n  ],\r\n  \"restore_check\": {\r\n    \"backup_exists\": true,\r\n    \"backup_path\": \"<HOME>\\\\bk-ready\",\r\n    \"destructive\": false,\r\n    \"manifest_exists\": true,\r\n    \"model_name\": \"dream_studio_runtime_restore_check\",\r\n    \"requires_operator_approval\": true,\r\n    \"restore_executed\": false,\r\n    \"restore_ready\": true,\r\n    \"sqlite_backup_exists\": true,\r\n    \"target_home\": \"<HOME>\"\r\n  },\r\n  \"restore_executed\": false,\r\n  \"restore_ready\": true,\r\n  \"restored_files\": [],\r\n  \"status\": \"planned\",\r\n  \"target_home\": \"<HOME>\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"backup_path\": \"<HOME>\\\\not\\\\there\",\r\n  \"error\": \"Backup is not restore-ready (missing backup dir or studio.db). Use --force to override.\",\r\n  \"execute\": false,\r\n  \"force\": false,\r\n  \"model_name\": \"dream_studio_runtime_restore\",\r\n  \"pre_restore_backup_path\": null,\r\n  \"requires_operator_approval\": true,\r\n  \"restorable_files\": [],\r\n  \"restore_check\": {\r\n    \"backup_exists\": false,\r\n    \"backup_path\": \"<HOME>\\\\not\\\\there\",\r\n    \"destructive\": false,\r\n    \"manifest_exists\": false,\r\n    \"model_name\": \"dream_studio_runtime_restore_check\",\r\n    \"requires_operator_approval\": true,\r\n    \"restore_executed\": false,\r\n    \"restore_ready\": false,\r\n    \"sqlite_backup_exists\": false,\r\n    \"target_home\": \"<HOME>\"\r\n  },\r\n  \"restore_executed\": false,\r\n  \"restore_ready\": false,\r\n  \"restored_files\": [],\r\n  \"status\": \"refused\",\r\n  \"target_home\": \"<HOME>\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\r\n  \"backup_path\": \"<HOME>\\\\not\\\\there\",\r\n  \"execute\": false,\r\n  \"force\": true,\r\n  \"model_name\": \"dream_studio_runtime_restore\",\r\n  \"pre_restore_backup_path\": null,\r\n  \"requires_operator_approval\": true,\r\n  \"restorable_files\": [],\r\n  \"restore_check\": {\r\n    \"backup_exists\": false,\r\n    \"backup_path\": \"<HOME>\\\\not\\\\there\",\r\n    \"destructive\": false,\r\n    \"manifest_exists\": false,\r\n    \"model_name\": \"dream_studio_runtime_restore_check\",\r\n    \"requires_operator_approval\": true,\r\n    \"restore_executed\": false,\r\n    \"restore_ready\": false,\r\n    \"sqlite_backup_exists\": false,\r\n    \"target_home\": \"<HOME>\"\r\n  },\r\n  \"restore_executed\": false,\r\n  \"restore_ready\": false,\r\n  \"restored_files\": [],\r\n  \"status\": \"planned\",\r\n  \"target_home\": \"<HOME>\"\r\n}\r\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "usage: ds restore [-h] [--execute] [--force] [--backup-dir BACKUP_DIR]\r\n                  backup_path\r\nds restore: error: the following arguments are required: backup_path\r\n",
+        "code": 2,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "usage: ds [-h] [--source-root SOURCE_ROOT] [--home HOME] [--debug]\r\n          {status,version,doctor,repair,update,validate,migrate,backup,restore-check,restore,spool,files,usage,gate,escalation,projection,project,profile,client,work-order,design-brief,milestone,pulse,prd,task,grader,prove,ci,analyze,eval,config,diagnostics,mcp,verified-run,self-install}\r\n          ...\r\nds: error: unrecognized arguments: <HOME>/bk-ready\r\n",
+        "code": 2,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\r\n  File \"C:\\Users\\danni\\builds\\dream-studio-clean\\.claude\\worktrees\\agent-a3dcf63540a1ab2ef\\interfaces\\cli\\ds.py\", line 384, in <module>\r\n    raise SystemExit(main())\r\n                     ^^^^^^\r\n  File \"C:\\Users\\danni\\builds\\dream-studio-clean\\.claude\\worktrees\\agent-a3dcf63540a1ab2ef\\interfaces\\cli\\ds.py\", line 245, in main\r\n    return _run(parser, args, source_root, home)\r\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\danni\\builds\\dream-studio-clean\\.claude\\worktrees\\agent-a3dcf63540a1ab2ef\\interfaces\\cli\\ds.py\", line 289, in _run\r\n    return system.dispatch(args, source_root=source_root, dream_studio_home=home)\r\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\danni\\builds\\dream-studio-clean\\.claude\\worktrees\\agent-a3dcf63540a1ab2ef\\interfaces\\cli\\commands\\system_dispatch.py\", line 56, in dispatch\r\n    return dispatch_lifecycle(\r\n           ^^^^^^^^^^^^^^^^^^^\r\n  File \"C:\\Users\\danni\\builds\\dream-studio-clean\\.claude\\worktrees\\agent-a3dcf63540a1ab2ef\\interfaces\\cli\\commands\\system_lifecycle.py\", line 93, in dispatch_lifecycle\r\n    restore_runtime(\r\n  File \"C:\\Users\\danni\\builds\\dream-studio-clean\\.claude\\worktrees\\agent-a3dcf63540a1ab2ef\\core\\installed_productization_backup.py\", line 180, in restore_runtime\r\n    sidecar.unlink()\r\n  File \"C:\\Users\\danni\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\pathlib.py\", line 1342, in unlink\r\n    os.unlink(self)\r\nPermissionError: [WinError 32] The process cannot access the file because it is being used by another process: '<HOME>\\\\state\\\\studio.db'\r\n",
+        "code": 1,
         "snapshot": {
           "tables": {
             "business_work_order_artifacts": [],
