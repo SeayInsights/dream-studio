@@ -21,6 +21,16 @@ The `api_contract_exists` close gate (`core/work_orders/close_gates.py`, via
 Draft/Reviewed spec blocks close. This makes "the contract is agreed and stable" a
 gate, not a hope.
 
+### Ratifying from the CLI
+
+`ds work-order store-artifact <wo_id> api_contract --from-file contract.md` stores the
+contract as the work order's `api_contract` artifact with the Status the file declares
+(Draft, Reviewed). A file that already says `Status: Ratified` is refused: a contract cannot
+ratify itself. `--ratify [--ratified-by NAME]` sets the Status to Ratified, records who and
+when in a `Ratified-By:` line, and asks the owner to type `RATIFY` at a terminal; with no
+terminal nothing is stored. This stops an agent that skips the instruction. It is not a
+security boundary, because a program running as the same user can supply a terminal.
+
 ### Grandfather cutover
 
 Ratification is enforced only for work orders **created on or after
