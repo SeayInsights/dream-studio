@@ -576,6 +576,7 @@ def _work_order_add_task(
     source_root: Path,
     dream_studio_home: Path | None,
     why: str | None = None,
+    scaffold_test: str | None = None,
 ) -> int:
     """Add a task through the authority. Tasks live in SQLite, never in a document.
 
@@ -591,16 +592,37 @@ def _work_order_add_task(
     from core.work_orders.mutations import add_task
 
     nl = chr(10)
-    result = add_task(
-        work_order_id=work_order_id,
-        title=title,
-        description=description,
-        acceptance_criteria=acceptance_criteria,
-        why=why,
-        project_id=project_id,
-        source_root=source_root,
-        dream_studio_home=dream_studio_home,
-    )
+    if scaffold_test:
+        # TEST-FIRST FILING: write the failing test the task names, then file against it.
+        # Relative to the working directory because that is where admission looks for a
+        # TEST-CHECK's file, so the two cannot disagree about where the stub is.
+        from core.work_orders.task_scaffold import add_task_test_first
+
+        result = add_task_test_first(
+            scaffold_test=scaffold_test,
+            root=Path.cwd(),
+            work_order_id=work_order_id,
+            title=title,
+            description=description,
+            acceptance_criteria=acceptance_criteria,
+            why=why,
+            project_id=project_id,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+        if result.get("ok"):
+            acceptance_criteria = f"TEST-CHECK: {result['scaffold']['node_id']}"
+    else:
+        result = add_task(
+            work_order_id=work_order_id,
+            title=title,
+            description=description,
+            acceptance_criteria=acceptance_criteria,
+            why=why,
+            project_id=project_id,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
 
     if not result.get("ok") and "refusals" in result:
         # ADMISSION DECIDED THIS MAY NOT BE FILED. Flag-spelled for the terminal
@@ -608,7 +630,8 @@ def _work_order_add_task(
         # caller. Measured: 1766 of 3278 tasks in the authority carried no criterion
         # before this became a refusal rather than a warning after the fact.
         result["remedy"] = (
-            "add --acceptance with a TEST-CHECK / SQL-CHECK, or --why"
+            "add --acceptance with a TEST-CHECK / SQL-CHECK, --scaffold-test PATH to file"
+            " test-first against a failing stub (code that does not exist yet), or --why"
             " '<20+ characters saying why this claim cannot be computed>'"
         )
         print(json.dumps(result, indent=2))
@@ -656,6 +679,29 @@ def _work_order_add_task(
             f"{nl}  {' '.join((why or '').split())}"
         )
     return 0
+
+
+def _work_order_declared_reasons(
+    *,
+    project_id: str | None,
+    include_done: bool,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    """List the tasks filed with no executable criterion, on a declared reason.
+
+    Read-only. Each is a claim someone recorded as uncomputable; `add-task --scaffold-test`
+    is how test-first work retires one. Exit 1 only when the authority cannot be read.
+    """
+    from core.installed_runtime import resolve_installed_runtime_paths
+    from core.work_orders.task_criteria_measure import declared_reason_tasks
+
+    db_path = resolve_installed_runtime_paths(
+        source_root=source_root, dream_studio_home=dream_studio_home
+    ).sqlite_path
+    result = declared_reason_tasks(db_path, project_id=project_id, include_done=include_done)
+    print(json.dumps(result, indent=2))
+    return 0 if result.get("status") == "computed" else 1
 
 
 def _work_order_reconcile(

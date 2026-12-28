@@ -34,6 +34,7 @@ from interfaces.cli.commands.work_order_query import (
     _work_order_repoint_ac,
     _work_order_carry_over,
     _work_order_reconcile,
+    _work_order_declared_reasons,
     _work_order_add_task,
     _work_order_create,
     _work_order_artifact,
@@ -223,10 +224,34 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         ),
     )
     wo_add_task.add_argument(
+        "--scaffold-test",
+        dest="scaffold_test",
+        default=None,
+        metavar="PATH[::test_name]",
+        help=(
+            "Test-first filing for code that does not exist yet: write a FAILING test stub"
+            " at PATH (relative to the current directory; the test name comes from the title"
+            " unless given) and file the task against it as its TEST-CHECK. The task cannot"
+            " close until the stub's body is replaced with real assertions. Replaces"
+            " --acceptance; removed again if admission refuses the task"
+        ),
+    )
+    wo_add_task.add_argument(
         "--project",
         dest="project_id",
         default=None,
         help="Project UUID -- only needed when the work order is not yet projected",
+    )
+
+    wo_declared = work_order_sub.add_parser(
+        "declared-reasons",
+        help="List tasks filed with no executable criterion, on a declared reason (read-only)",
+    )
+    wo_declared.add_argument(
+        "project_id", nargs="?", default=None, help="Limit to one project (default: all)"
+    )
+    wo_declared.add_argument(
+        "--all", dest="include_done", action="store_true", help="Include finished tasks"
     )
 
     # WO-WO-LIFECYCLE-SURFACE task 4: status that drifts makes every other count
@@ -712,7 +737,15 @@ def dispatch(
             description=args.description,
             acceptance_criteria=args.acceptance_criteria,
             why=args.why,
+            scaffold_test=args.scaffold_test,
             project_id=args.project_id,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+    if args.work_order_command == "declared-reasons":
+        return _work_order_declared_reasons(
+            project_id=args.project_id,
+            include_done=args.include_done,
             source_root=source_root,
             dream_studio_home=dream_studio_home,
         )
