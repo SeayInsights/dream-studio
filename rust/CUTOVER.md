@@ -90,6 +90,23 @@ no Python `ds` command to replace.
 |---|---|---|
 | `ds [--home H] spool ingest` | no other flags; locations from `--home` (else `DS_SPOOL_ROOT`, `DREAM_STUDIO_DB_PATH`, `DREAM_STUDIO_HOME`); stdout `no events to ingest` when nothing was processed or failed, else `ingested: processed=N failed=N skipped=N`; exit 0 | `ds-rs ds ...` prints the same two lines (with `\r\n` on Windows, as Python's text mode does), exit 0 |
 
+| `ds [--home H] projection list` | no other flags; the authority from `--home`, else `DREAM_STUDIO_DB_PATH`, else `DREAM_STUDIO_HOME`; stdout `No projections registered.` when `projection_state` is empty, exit 0 | the same line, exit 0, through a read-only connection |
+| `ds [--home H] projection status NAME` | as above; a name with no `projection_state` row: nothing on stdout, `Projection 'NAME' not found in projection_state.` on stderr, exit 1 | the same sentence on stderr, exit 1 |
+
+(A `<name>` word in a route stands for any one word: `ROUTED` in `ds_route.py` and `ROUTES` in
+`compat.rs` spell it the same way, and the route-list test compares them.)
+
+Why `projection list` and `status` answer only those two paths: as soon as Python has a row to show it
+builds the projection engine (`_get_engine`), and that is not a read. `DatabaseRuntime` sets WAL mode
+and runs the pending migrations, and registering the six projections inserts their `projection_state`
+rows, so `ds projection list` leaves a different authority behind than it found. Rust cannot know
+whether the migrations Python would run are pending, so it does not claim those. It declines (exit 78,
+before opening anything for writing) when there is a row to show, when `status` names a row that
+exists, when there is no database file, no table, or a name Python might not print, and Python answers.
+`tests/install_checks/test_ds_rust_routing.py` runs each answered case through both implementations
+(stdout, stderr and exit code equal, the database file byte for byte unchanged on both sides) and each
+declined case (Rust exits 78, prints nothing, touches nothing; through the launcher Python answers).
+
 `ds [--home H] work-order start | task-start | task-done | create | add-task ...` also route, with
 their own rules; see "Appendix: lifecycle doors".
 
@@ -195,11 +212,12 @@ router test compares them are in "Appendix: authority doors" below.
 | Python command | Rust command | Exact differences |
 |---|---|---|
 | `ds migrate init` | `ds-rs db migrate --db F --migrations D [--target N]` | Python: `--db-path`, guards (released-version gate, pre-migration backup, refusal to create over a lost authority), stdout `{ok, created, schema_version, next}`. Rust: runs the migrations only (`rust/README.md`, "What `ds-store` does not do yet"), prints `{schema_version}`. `migrate status` and `migrate activate` have no Rust side |
-| `ds projection list` | `ds-rs projections list` | Python prints a fixed-width table of `projection_state` rows (name, source, tables, counts, last run, last event ids). Rust prints a JSON list of the static registry (name, consumed types, tables, max retries) and reads no database |
-| `ds projection rebuild NAME` | `ds-rs projections rebuild --db F --projection NAME \| --all` | Python: positional name, prints a progress line and `Done.  events_processed=N  rows_written=N  duration_ms=X` (wall-clock, so never byte-equal), exit 1 with the available names for an unknown projection. Rust: flags, `--all`, a JSON list of results, no duration |
-| `ds projection status NAME`, `ds projection dead-letter list/retry/resolve`, `ds projection daemon status/start/stop` | none (`projections run` is the engine cycle the daemon loops over; there is no dead-letter or daemon command) | not ported |
+| `ds projection list` with rows in `projection_state` | `ds-rs projections list` | Routed only for an empty table (above). With rows Python prints a fixed-width table of them (name, source, tables, counts, last run, last event ids) and, before that is over, builds the engine, which changes the authority (WAL mode, migrations, six `projection_state` rows). Rust prints a JSON list of the static registry and reads no database. Declined |
+| `ds projection rebuild NAME` | `ds-rs projections rebuild --db F --projection NAME \| --all` | Never byte-equal: Python prints `Rebuilding projection 'NAME' from canonical events ...`, builds the engine (the side effects above, even for an unknown name), and on success `Done.  events_processed=N  rows_written=N  duration_ms=X` with a wall-clock duration. Rust: flags, `--all`, a JSON list of results, no duration. Not routed, and `ds-rs ds` exits 78 for it |
+| `ds projection status NAME` for a projection that has a row | none | Python prints the row, the dead-letter and retry counts and the row count of each target table, after building the engine. Declined; the unknown-name refusal is routed (above) |
+| `ds projection dead-letter list/retry/resolve`, `ds projection daemon status/start/stop` | none (`projections run` is the engine cycle the daemon loops over; there is no dead-letter or daemon command) | not ported |
 | `ds spool archive`, `consolidate-year`, `archives list`, `archives inspect` | none | `spool/lifecycle.py` is not ported |
-| `ds analyze aggregate` | none on the command line (the library is ported: `ds-analytics::run_aggregation`, parity-tested in `ds-analytics/tests/aggregate.rs`) | the nearest candidate for the next route: `ds-cli` does not depend on `ds-analytics` (DuckDB, about 3.5 minutes of build), and the command must resolve the analytics path and state label from the environment as Python does, take the lost-authority refusal (`reads_authority`), print `json.dumps(indent=2, sort_keys=True)`, and take the clock |
+| `ds analyze aggregate` | none on the command line (the library is ported: `ds-analytics::run_aggregation`, parity-tested against golden fixtures in `ds-analytics/tests/aggregate.rs`) | Not routable byte for byte, whatever the dependency costs: the success document ends in `"timestamp": <datetime.now(UTC).isoformat()>`, a wall-clock reading, and the rows it writes carry the same stamp. The only document without a clock is the `Could not connect to studio.db` error, which a command that has passed the `reads_authority` lost-authority check cannot normally reach. So `ds-cli` does not depend on `ds-analytics` (see "What the DuckDB dependency would cost"), and `ds-rs ds analyze aggregate` exits 78 |
 
 ### No Rust side
 
@@ -221,8 +239,8 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 55 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors" and five `work-order` doors). Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp` and `verified-run` each have a routable command (and
-unported others), `migrate`, `projection` and `analyze` have a differing or library-only Rust
+Counts: 57 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", five `work-order` doors, and `projection list` and `projection status NAME` on the paths above). Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp`, `verified-run` and `projection` each have a routable command (and
+unported others), `migrate` and `analyze` have a differing or library-only Rust
 counterpart for part of the group, and the other 19 have nothing.
 
 ## Routed: work-order status and ordering
@@ -273,7 +291,26 @@ the integer spellings, the migration-effect rule, the opt-in, an empty or `~` ho
 write path using the tolerant gate or none): 21 run, 20 killed, 1 equivalent (non-ASCII digits are also
 rejected by the `i64` parse behind them).
 
-Routed commands in total: 44 of 150 (`spool ingest`, the 13 `ds-queries` reads, these 8 and the 22 authority doors).
+Routed commands in total: 57 of 150 (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the five `work-order` doors and the two `projection` paths above).
+
+### What the DuckDB dependency would cost
+
+Measured on Windows 11, release profile (fat LTO, stripped), `cargo build --release -p ds-cli` in a
+clean target directory, then the same with `ds-cli` depending on `ds-analytics` and a reachable call
+to `run_aggregation` (so the linker keeps it):
+
+| | build | `ds-rs` |
+|---|---|---|
+| today | 3 m 32 s from clean | 16.2 MiB |
+| with `ds-analytics` (bundled DuckDB) | +8 m 14 s on top (compiling DuckDB, then the LTO relink) | 54.6 MiB (+38.4 MiB, 3.4 times) |
+
+Decision: do not add it. `analyze aggregate` is not routable byte for byte (its output carries a
+wall-clock timestamp, above), so the cost would buy nothing today, and `ds-rs` is the binary every
+launcher starts for every command (about 8 ms now): a 55 MiB executable is a worse cold start and a
+larger download for 149 commands that never touch DuckDB. If a later change makes the command
+routable (a normalised comparison the operator accepts, or a clock injected through the environment),
+add `ds-analytics` behind a cargo feature (`analytics`, off by default, on in the release build the
+installer ships only if the size is accepted) rather than unconditionally.
 
 ## What blocks deleting a Python module
 
