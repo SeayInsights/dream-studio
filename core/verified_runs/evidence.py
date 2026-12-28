@@ -49,6 +49,7 @@ KINDS = (
     "check",
     "probe",
     "usage",
+    "telemetry",
     "claim",
     "catalog",
     "note",

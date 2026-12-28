@@ -36,6 +36,7 @@ from core.verified_runs.isolation import PromotionRequest
 from core.verified_runs.mutation import Effectiveness
 from core.verified_runs.probe import probe_problem, probe_requested
 from core.verified_runs.pyfunctions import ChangeSet
+from core.verified_runs.telemetry import verify_telemetry
 
 PASS, PASS_BY_EXCEPTION, FAIL, UNVERIFIED = "PASS", "PASS_BY_EXCEPTION", "FAIL", "UNVERIFIED"
 
@@ -140,6 +141,7 @@ def gate_evidence(record: RunRecord) -> Gate:
     problem = (
         verify_event_log(record) if record.payloads("event_log") else None
     ) or verify_log_artifacts(record)
+    problem = problem or verify_telemetry(record)
     if problem:
         return Gate("evidence_record", "fail", problem)
     if record.status == "incomplete":

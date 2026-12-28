@@ -137,6 +137,10 @@ contract and test-effectiveness results; every check that ran with its exit stat
 unresolved; approvals (each denied tool call by name, a count of allowed ones, gate exceptions, duplicate overrides);
 attempts and the reason a task stopped; spend; the verdict; and what the view does not show.
 
+Besides the view, each attempt's record holds a `telemetry` entry: per model turn the token usage and the tool calls (with
+whether each failed), and the API retries the CLI made before that turn. It is derived from the raw event log, and the
+`evidence_record` gate fails if the entry is not what the log yields.
+
 Read the gates, not just the verdict:
 
 | State | Meaning | Who can clear it |
