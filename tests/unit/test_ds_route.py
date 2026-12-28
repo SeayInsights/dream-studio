@@ -178,6 +178,20 @@ WO = "00000001-0000-4000-8000-000000000001"
         (["work-order", "tasks", WO, "--verbose"], None, ("work-order", "tasks")),
         (["work-order", "show", WO], None, ("work-order", "show")),
         (["task", "list", WO, "-v"], None, ("task", "list")),
+        (["project", "list"], None, ("project", "list")),
+        (
+            ["project", "list", "--include-deleted", "--status=paused"],
+            None,
+            ("project", "list"),
+        ),
+        (["project", "status", "P"], None, ("project", "status")),
+        (["project", "next", "P"], None, ("project", "next")),
+        (["milestone", "list", "P"], None, ("milestone", "list")),
+        (["client", "list", "--include-archived"], None, ("client", "list")),
+        (["client", "show", "c"], None, ("client", "show")),
+        (["profile", "list"], None, ("profile", "list")),
+        (["--home", "H", "profile", "show"], "H", ("profile", "show")),
+        (["design-brief", "show", "P"], None, ("design-brief", "show")),
     ],
 )
 def test_a_query_line_in_an_exact_spelling_is_routed(stub, line, home, words):
@@ -205,6 +219,16 @@ def test_a_query_line_in_an_exact_spelling_is_routed(stub, line, home, words):
         ["--home", "A", "--home", "B", "work-order", "list"],
         ["--home", "work-order", "list"],  # --home swallowing a command word
         ["--debug", "work-order", "list"],
+        ["project", "list", "--client", "C"],  # carried by another query in Python
+        ["project", "list", "--by-client"],
+        ["project", "list", "--include-deleted=1"],
+        ["project", "status"],
+        ["project", "next", "P", "Q"],
+        ["milestone", "list"],
+        ["client", "list", "--include-archive"],
+        ["profile", "list", "extra"],
+        ["profile", "show", "--home", "H"],
+        ["design-brief", "show"],
         ["work-order"],
         ["work-order", "board-state", WO, "--project", "P"],  # a Python command not on the list
     ],
