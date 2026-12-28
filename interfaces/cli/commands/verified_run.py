@@ -151,6 +151,13 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="Skip the duplicate search (the run is then unverified)",
     )
     start.add_argument(
+        "--probe-spec",
+        metavar="FILE",
+        help="A JSON file naming how to start the app and the requests to send it (see the user guide). The "
+        "app runs on the captured tree in a throwaway no-network Docker worker; a 5xx, an auth bypass or an "
+        "app that does not come up fails the run",
+    )
+    start.add_argument(
         "--promote",
         action="store_true",
         help="Move the target branch if the verdict is a pass for this tree",
@@ -394,6 +401,31 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         )
     from core.verified_runs.protected_checks import DEFAULT_IMAGE
 
+    probe = None
+    if args.probe_spec:
+        from core.verified_runs.probe import ProbeSpec
+
+        try:
+            probe = ProbeSpec.from_json(
+                json.loads(Path(args.probe_spec).read_text(encoding="utf-8"))
+            )
+        except (OSError, ValueError) as exc:
+            return _fail(
+                "start",
+                "invalid_probe",
+                f"the probe spec {args.probe_spec} is not usable: {exc}",
+                as_json=args.as_json,
+                status=2,
+            )
+        if args.check_isolation != "docker":
+            return _fail(
+                "start",
+                "invalid_probe",
+                "the live probe runs in a Docker worker (use --check-isolation docker)",
+                as_json=args.as_json,
+                status=2,
+            )
+
     spec = TaskSpec(
         request=args.request,
         criteria=list(args.criterion),
@@ -413,6 +445,7 @@ def _start(args: argparse.Namespace, home: Path) -> int:
         target_branch=args.branch,
         require_contracts=not args.no_contracts,
         diagnostics=not args.no_diagnostics,
+        probe=probe,
     )
     try:
         result = run_verified_task(
