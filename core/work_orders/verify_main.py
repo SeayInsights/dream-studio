@@ -69,7 +69,7 @@ from .verify_gaps import (
     is_test_demand_gap,
     normalise_falsification_scenarios,
 )
-from .verify_git import _authority_evidence, _find_migration_files
+from .verify_git import _authority_evidence, _find_migration_files, deterministic_failures
 from .verify_persist import (
     _persist_review_verdict,
     _persist_unverified_ledger,
@@ -823,6 +823,76 @@ def verify_work_order(
             }
         if git_diff is None:
             git_diff = f"(no commits found referencing {work_order_id[:8]})"
+
+        # A criterion of the work order that was run here and failed is the verdict. The graders are paid for
+        # reading the diff, and nothing they say can change a check that already failed, so they are not called.
+        _doomed = deterministic_failures(ac_results)
+        if _doomed:
+            _skipped = ["completion", "correctness", "quality", "falsification"]
+            _shown = "; ".join(
+                f"{f['kind']} on task '{f['task']}' failed: {f['expr']}"
+                + (f" ({str(f['error'])[:160]})" if f.get("error") else "")
+                for f in _doomed[:5]
+            ) + (f"; and {len(_doomed) - 5} more" if len(_doomed) > 5 else "")
+            summary = (
+                f"verify stopped before the graders: {len(_doomed)} executable acceptance check(s) of this"
+                f" work order failed, which already fails it. {_shown}. The graders were not called."
+            )
+            scores = {
+                "completion_score": 0.0,
+                "correctness_score": 0.0,
+                "quality_score": 0.0,
+                "composite_score": 0.0,
+            }
+            completed_at = datetime.now(UTC).isoformat()
+            _write_eval_run(
+                conn,
+                work_order_id=work_order_id,
+                scores=scores,
+                passed=False,
+                failure_reasons=[
+                    f"deterministic_check_failed: {f['kind']} {f['expr']}"[:300] for f in _doomed
+                ],
+                started_at=started_at,
+                completed_at=completed_at,
+            )
+            verdict_path = _persist_review_verdict(
+                work_order_id,
+                {
+                    "work_order_id": work_order_id,
+                    "passed": False,
+                    "short_circuited": True,
+                    "graders_skipped": _skipped,
+                    "deterministic_failures": _doomed,
+                    "summary": summary,
+                    "scores": scores,
+                    "gaps": [],
+                    "spawned_work_orders": [],
+                    "certification_basis": (
+                        "authority_evidence" if authority_certified else "git_diff"
+                    ),
+                    "test_execution": record_test_execution(tasks, ac_results),
+                    "verified_at": completed_at,
+                },
+                planning_root=p_root,
+                db_path=db_path,
+                project_root=_search_root,
+                conn=conn,
+            )
+            return {
+                "ok": True,
+                "work_order_id": work_order_id,
+                "passed": False,
+                "short_circuited": True,
+                "graders_skipped": _skipped,
+                "deterministic_failures": _doomed,
+                "summary": summary,
+                "scores": scores,
+                "gaps": [],
+                "spawned_work_orders": [],
+                "certification_basis": "authority_evidence" if authority_certified else "git_diff",
+                "verdict_path": str(verdict_path) if verdict_path else None,
+            }
 
         # WO-FALSIFY-TIMEOUT: budget the falsification analyst's input before
         # building its prompt; the other roles keep the full diff.

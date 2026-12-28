@@ -180,6 +180,32 @@ def _authority_evidence(
     return "\n".join(lines), has_passing
 
 
+def deterministic_failures(
+    ac_results: dict[str, list[dict[str, Any]]] | None,
+) -> list[dict[str, Any]]:
+    """The executable acceptance checks that RAN and FAILED, as ``{task, kind, expr, error}``.
+
+    These are the work order's own criteria, evaluated by this process, so a failure is a verdict on the work and
+    no grader's reading of the diff can change it. A check that never reached the work (a pytest usage error or no
+    tests collected: ``unaddressed``) or that could not be executed at all (a timeout, a missing command:
+    ``executed`` is False) says nothing about the work and is not counted.
+    """
+    failures: list[dict[str, Any]] = []
+    for task, checks in (ac_results or {}).items():
+        for c in checks:
+            if c.get("passed") or c.get("unaddressed") or c.get("executed") is False:
+                continue
+            failures.append(
+                {
+                    "task": task,
+                    "kind": c.get("kind", "CHECK"),
+                    "expr": c.get("expr", ""),
+                    "error": c.get("error"),
+                }
+            )
+    return failures
+
+
 def _find_migration_files(source_root: Path, git_diff: str) -> list[Path]:
     """Return migration SQL files referenced in the git diff.
 
