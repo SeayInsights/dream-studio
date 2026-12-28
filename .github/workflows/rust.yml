@@ -98,6 +98,22 @@ on:
       - "core/work_orders/project_roots.py"
       - "interfaces/cli/commands/work_order_lifecycle.py"
       - "interfaces/cli/commands/work_order_tasks.py"
+      - "interfaces/cli/commands/client.py"
+      - "interfaces/cli/commands/profile.py"
+      - "interfaces/cli/commands/project.py"
+      - "interfaces/cli/commands/milestone.py"
+      - "interfaces/cli/commands/design_brief.py"
+      - "interfaces/cli/commands/task.py"
+      - "core/clients/mutations.py"
+      - "core/clients/queries.py"
+      - "core/profiles/*.py"
+      - "core/projects/mutations*.py"
+      - "core/projects/queries.py"
+      - "core/milestones/mutations.py"
+      - "core/milestones/operator.py"
+      - "core/milestones/queries.py"
+      - "core/design_briefs/*.py"
+      - "core/sdlc/active_task.py"
       - "canonical/events/envelope.py"
       - "core/verified_runs/pyfunctions.py"
       - "core/verified_runs/native.py"
@@ -106,6 +122,8 @@ on:
       - "tests/install_checks/test_native_ds_rs.py"
       - "tests/install_checks/test_native_contain.py"
       - "tests/install_checks/test_ds_rust_routing.py"
+      - "tests/install_checks/test_ds_rust_work_order_routing.py"
+      - "interfaces/cli/commands/work_order_dispatch.py"
       - "tests/install_checks/test_ds_rust_routing_local_reads.py"
       - "interfaces/cli/commands/pulse.py"
       - "interfaces/cli/commands/grader.py"
@@ -236,4 +254,4 @@ jobs:
           if [ ! -f "$bin" ]; then bin="$bin.exe"; fi
           # Git Bash on Windows says /d/a/...; Python wants D:\a\...
           if command -v cygpath >/dev/null; then bin="$(cygpath -w "$bin")"; fi
-          DS_RS_BIN="$bin" python -m pytest -m install_check tests/install_checks/test_native_ds_rs.py tests/install_checks/test_native_contain.py tests/install_checks/test_ds_rust_routing.py tests/install_checks/test_ds_rust_routing_local_reads.py tests/install_checks/test_ds_rust_query_routing.py tests/install_checks/test_ds_rs_launchers.py -q
+          DS_RS_BIN="$bin" python -m pytest -m install_check tests/install_checks/test_native_ds_rs.py tests/install_checks/test_native_contain.py tests/install_checks/test_ds_rust_routing.py tests/install_checks/test_ds_rust_routing_local_reads.py tests/install_checks/test_ds_rust_work_order_routing.py tests/install_checks/test_ds_rust_query_routing.py tests/install_checks/test_ds_rs_launchers.py -q
