@@ -58,7 +58,42 @@ WORK_ORDERS = {
     "w-blocked-pushed": ("blocked", "pushed"),
     "w-blocked-old": ("blocked", None),
     "w-spare": ("in_progress", None),
+    "w-deleted": ("deleted", None),
 }
+
+#: Tasks of the work orders above: (task id, work order, status).
+TASKS = [
+    ("t-pending", "w-progress", "pending"),
+    ("t-doing", "w-progress", "in_progress"),
+    ("t-done", "w-progress", "done"),
+    ("t-gone", "w-progress", "deleted"),
+    ("t-closed", "w-closed", "done"),
+]
+
+#: Stored artifacts: (work order, kind, instance, content). The `review_verdict` one is inside a
+#: provenance envelope, which `artifact` unwraps; one has Windows line endings, one is empty.
+ARTIFACTS = [
+    ("w-created", "api_contract", "", "GET /things -> 200\nPOST /things -> 201\n"),
+    ("w-created", "eval", "unit", "# eval\n\u00e9 \U0001f600 unicode \u2014 and 'quotes'\n"),
+    (
+        "w-created",
+        "review_verdict",
+        "",
+        json.dumps(
+            {
+                "__ds_envelope__": 1,
+                "generator": "test",
+                "created_at": "2029-12-01T00:00:00+00:00",
+                "head_commit_sha": None,
+                "content": "verdict: green\n",
+            },
+            indent=2,
+        ),
+    ),
+    ("w-created", "report", "crlf", "line one\r\nline two\r\n"),
+    ("w-created", "report", "empty", ""),
+    ("w-created", "context", "", "no trailing newline"),
+]
 
 #: Command lines (after `--home H`) Rust answers, and that must equal Python's answer. Success
 #: AND refusal paths of every command.
@@ -109,6 +144,39 @@ ANSWERED = [
     ["work-order", "remove-dep", "w-progress", "w-closed"],
     ["work-order", "remove-dep", "w-progress", "w-created"],
     ["work-order", "remove-dep", "nope", "w-created"],
+    # delete
+    ["work-order", "delete", "w-created", "--reason", "wrong repo"],
+    ["work-order", "delete", "w-progress", "--reason", "  padded \u00e9  "],
+    ["work-order", "delete", "w-closed", "--reason=closed in error"],
+    ["work-order", "delete", "w-blocked-old", "--reason", "x"],
+    ["work-order", "delete", "w-created", "--reason", ""],
+    ["work-order", "delete", "w-created", "--reason", "   "],
+    ["work-order", "delete", "w-deleted", "--reason", "x"],
+    ["work-order", "delete", "nope", "--reason", "x"],
+    # affirm-impact
+    ["work-order", "affirm-impact", "w-created"],
+    ["work-order", "affirm-impact", "w-created", "--auth", "--note", "touches the token"],
+    ["work-order", "affirm-impact", "--changelog", "w-created", "--migration"],
+    [
+        "work-order",
+        "affirm-impact",
+        "w-created",
+        "--auth",
+        "--contract",
+        "--migration",
+        "--changelog",
+    ],
+    ["work-order", "affirm-impact", "w-created", "--note", "  \u00e9 padded  "],
+    ["work-order", "affirm-impact", "w-created", "--note="],
+    ["work-order", "affirm-impact", "nope", "--contract"],
+    # artifact: the ones that are stored (the answers that go to standard error are Python's)
+    ["work-order", "artifact", "w-created", "api_contract"],
+    ["work-order", "artifact", "w-created", "eval", "--instance", "unit"],
+    ["work-order", "artifact", "w-created", "eval", "--instance=unit"],
+    ["work-order", "artifact", "w-created", "review_verdict"],
+    ["work-order", "artifact", "w-created", "report", "--instance", "crlf"],
+    ["work-order", "artifact", "w-created", "report", "--instance", "empty"],
+    ["work-order", "artifact", "w-created", "context"],
 ]
 
 #: Lines Rust must decline (exit 78, nothing printed, nothing written): argparse reads them
@@ -133,6 +201,19 @@ DECLINED = [
     ["work-order", "set-order", "w-created"],
     ["work-order", "add-dep", "w-created"],
     ["work-order", "remove-dep", "w-created", "w-progress", "w-spare"],
+    ["work-order", "delete", "w-created"],  # --reason is required
+    ["work-order", "delete", "w-created", "--reason", "-x"],
+    ["work-order", "affirm-impact", "w-created", "--auth", "--auth"],
+    ["work-order", "affirm-impact", "w-created", "--auth=1"],
+    ["work-order", "affirm-impact", "w-created", "--chan"],
+    ["work-order", "affirm-impact", "w-created", "--note", "-x"],
+    ["work-order", "artifact", "w-created"],
+    ["work-order", "artifact", "w-created", "eval", "--instance"],
+    # the answers Python gives on standard error or by raising
+    ["work-order", "artifact", "w-created", "bogus_kind"],
+    ["work-order", "artifact", "w-created", "eval"],  # only the "unit" instance is stored
+    ["work-order", "artifact", "nope", "api_contract"],
+    ["work-order", "artifact", "w-created", "decision_request"],  # nothing stored
 ]
 
 
@@ -191,6 +272,19 @@ def _template(root: Path) -> Path:
             " VALUES ('w-progress', 'w-closed', ?)",
             (stamp,),
         )
+        for task_id, work_order_id, status in TASKS:
+            conn.execute(
+                "INSERT INTO business_tasks (task_id, work_order_id, project_id, title,"
+                " description, status, created_at, updated_at, acceptance_criteria)"
+                " VALUES (?, ?, ?, ?, 'a task', ?, ?, ?, 'it works')",
+                (task_id, work_order_id, P1, f"Task {task_id}", status, stamp, stamp),
+            )
+        for work_order_id, kind, instance, content in ARTIFACTS:
+            conn.execute(
+                "INSERT INTO business_work_order_artifacts (work_order_id, kind, instance_key,"
+                " content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (work_order_id, kind, instance, content, stamp, stamp),
+            )
     # Everything in the main file, nothing in a -wal beside it, before it is copied.
     with sqlite3.connect(home / "state" / "studio.db") as conn:
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -231,6 +325,8 @@ def left_behind(home: Path) -> dict:
             ]
             for table, order in (
                 ("business_work_orders", "work_order_id"),
+                ("business_tasks", "task_id"),
+                ("business_work_order_artifacts", "work_order_id, kind, instance_key"),
                 ("work_order_dependencies", "work_order_id, depends_on_id"),
                 ("business_canonical_events", "event_id"),
             )

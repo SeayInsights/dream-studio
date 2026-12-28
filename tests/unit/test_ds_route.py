@@ -257,6 +257,11 @@ SHAPED_LINES = [
     ["--home", "H", "work-order", "set-order", "w1", "10"],
     ["--home", "H", "work-order", "add-dep", "w1", "w2"],
     ["--home", "H", "work-order", "remove-dep", "w1", "w2"],
+    ["--home", "H", "work-order", "delete", "w1", "--reason", "wrongrepo"],
+    ["--home", "H", "work-order", "affirm-impact", "w1"],
+    ["--home", "H", "work-order", "affirm-impact", "--auth", "w1", "--note=x", "--changelog"],
+    ["--home", "H", "work-order", "artifact", "w1", "api_contract"],
+    ["--home", "H", "work-order", "artifact", "w1", "eval", "--instance", "unit"],
     ["work-order", "unblock", "w1"],
 ]
 
@@ -275,6 +280,11 @@ UNSHAPED_LINES = [
     ["--home", "H", "work-order", "unblock", "--", "w1"],
     ["--debug", "work-order", "unblock", "w1"],
     ["--home", "H", "work-order", "review", "w1", "--note=x=y", "--note", "z"],
+    ["--home", "H", "work-order", "affirm-impact", "w1", "--auth", "--auth"],  # repeated switch
+    ["--home", "H", "work-order", "affirm-impact", "w1", "--auth=1"],  # a switch given a value
+    ["--home", "H", "work-order", "affirm-impact", "w1", "--chan"],  # abbreviation
+    ["--home", "H", "work-order", "artifact", "w1"],  # kind missing
+    ["--home", "H", "work-order", "artifact", "w1", "eval", "--instance"],  # dangling
 ]
 
 
