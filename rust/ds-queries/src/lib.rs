@@ -15,8 +15,11 @@
 //! written, ever: the connection is read-only.
 
 pub mod args;
+pub mod client;
 pub mod db;
+pub mod design_brief;
 pub mod gate;
+pub mod project;
 pub mod pyout;
 pub mod work_order;
 
@@ -39,10 +42,22 @@ const VERBOSE: Opt = Opt {
     value: false,
 };
 
-const WO_LIST: Shape = Shape {
-    words: &["work-order", "list"],
-    operands: 0,
-    options: &[
+const fn command(
+    words: &'static [&'static str],
+    operands: usize,
+    options: &'static [Opt],
+) -> Shape {
+    Shape {
+        words,
+        operands,
+        options,
+    }
+}
+
+const WO_LIST: Shape = command(
+    &["work-order", "list"],
+    0,
+    &[
         Opt {
             name: "project",
             spellings: &["--project"],
@@ -54,22 +69,42 @@ const WO_LIST: Shape = Shape {
             value: true,
         },
     ],
-};
-const WO_TASKS: Shape = Shape {
-    words: &["work-order", "tasks"],
-    operands: 1,
-    options: &[VERBOSE],
-};
-const TASK_LIST: Shape = Shape {
-    words: &["task", "list"],
-    operands: 1,
-    options: &[VERBOSE],
-};
-const WO_SHOW: Shape = Shape {
-    words: &["work-order", "show"],
-    operands: 1,
-    options: &[],
-};
+);
+const WO_TASKS: Shape = command(&["work-order", "tasks"], 1, &[VERBOSE]);
+const TASK_LIST: Shape = command(&["task", "list"], 1, &[VERBOSE]);
+const WO_SHOW: Shape = command(&["work-order", "show"], 1, &[]);
+const PROJECT_LIST: Shape = command(
+    &["project", "list"],
+    0,
+    &[
+        Opt {
+            name: "status",
+            spellings: &["--status"],
+            value: true,
+        },
+        Opt {
+            name: "include_deleted",
+            spellings: &["--include-deleted"],
+            value: false,
+        },
+    ],
+);
+const PROJECT_STATUS: Shape = command(&["project", "status"], 1, &[]);
+const PROJECT_NEXT: Shape = command(&["project", "next"], 1, &[]);
+const MILESTONE_LIST: Shape = command(&["milestone", "list"], 1, &[]);
+const CLIENT_LIST: Shape = command(
+    &["client", "list"],
+    0,
+    &[Opt {
+        name: "include_archived",
+        spellings: &["--include-archived"],
+        value: false,
+    }],
+);
+const CLIENT_SHOW: Shape = command(&["client", "show"], 1, &[]);
+const PROFILE_LIST: Shape = command(&["profile", "list"], 0, &[]);
+const PROFILE_SHOW: Shape = command(&["profile", "show"], 0, &[]);
+const DESIGN_BRIEF_SHOW: Shape = command(&["design-brief", "show"], 1, &[]);
 
 /// Every command this crate answers, as the router names them.
 pub const ROUTES: &[&[&str]] = &[
@@ -77,6 +112,15 @@ pub const ROUTES: &[&[&str]] = &[
     &["work-order", "tasks"],
     &["work-order", "show"],
     &["task", "list"],
+    &["project", "list"],
+    &["project", "status"],
+    &["project", "next"],
+    &["milestone", "list"],
+    &["client", "list"],
+    &["client", "show"],
+    &["profile", "list"],
+    &["profile", "show"],
+    &["design-brief", "show"],
 ];
 
 #[derive(Clone, Copy)]
@@ -84,6 +128,29 @@ enum Command {
     ListWorkOrders,
     ListTasks,
     ShowWorkOrder,
+    ListProjects,
+    ProjectStatus,
+    NextWorkOrder,
+    ListMilestones,
+    ListClients,
+    ShowClient,
+    ListProfiles,
+    ShowActiveProfile,
+    ShowDesignBrief,
+}
+
+impl Command {
+    /// True where Python opens the authority through `_connect`, which migrates first; the
+    /// client and profile reads use a bare `sqlite3.connect` and do not.
+    fn migrates(self) -> bool {
+        !matches!(
+            self,
+            Command::ListClients
+                | Command::ShowClient
+                | Command::ListProfiles
+                | Command::ShowActiveProfile
+        )
+    }
 }
 
 /// `print(json.dumps(result, indent=2)); return 0 if result.get("ok") else 1`.
@@ -96,15 +163,35 @@ fn answer((doc, ok): (J, bool)) -> Outcome {
 
 fn dispatch(command: Command, parsed: &Parsed, env: &Env) -> Option<Outcome> {
     let (_home, db) = gate::locate(parsed.home.as_deref(), env)?;
-    let conn = gate::open(&db, env)?;
+    let conn = if command.migrates() {
+        gate::open(&db, env)?
+    } else {
+        gate::open_unmigrated(&db)?
+    };
+    let operand = || parsed.operands[0].as_str();
     let result = match command {
         Command::ListWorkOrders => {
             work_order::list(&conn, parsed.value("project"), parsed.value("status"))?
         }
-        Command::ListTasks => {
-            work_order::tasks(&conn, &parsed.operands[0], parsed.switch("verbose"))?
+        Command::ListTasks => work_order::tasks(&conn, operand(), parsed.switch("verbose"))?,
+        Command::ShowWorkOrder => work_order::show(&conn, operand())?,
+        Command::ListProjects => project::list(
+            &conn,
+            // `--status` defaults to `active`.
+            parsed.value("status").unwrap_or("active"),
+            parsed.switch("include_deleted"),
+        )?,
+        Command::ProjectStatus => project::status(&conn, operand())?,
+        Command::NextWorkOrder => project::next(&conn, operand())?,
+        Command::ListMilestones => project::milestones(&conn, operand())?,
+        Command::ListClients => client::list(&conn, parsed.switch("include_archived"))?,
+        Command::ShowClient => client::show(&conn, operand())?,
+        Command::ListProfiles => client::profiles(&conn)?,
+        Command::ShowActiveProfile => client::active_profile(&conn)?,
+        Command::ShowDesignBrief => {
+            let (stdout, code) = design_brief::show(&conn, operand())?;
+            return Some(Outcome { stdout, code });
         }
-        Command::ShowWorkOrder => work_order::show(&conn, &parsed.operands[0])?,
     };
     Some(answer(result))
 }
@@ -117,6 +204,15 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
         (&WO_TASKS, Command::ListTasks),
         (&TASK_LIST, Command::ListTasks),
         (&WO_SHOW, Command::ShowWorkOrder),
+        (&PROJECT_LIST, Command::ListProjects),
+        (&PROJECT_STATUS, Command::ProjectStatus),
+        (&PROJECT_NEXT, Command::NextWorkOrder),
+        (&MILESTONE_LIST, Command::ListMilestones),
+        (&CLIENT_LIST, Command::ListClients),
+        (&CLIENT_SHOW, Command::ShowClient),
+        (&PROFILE_LIST, Command::ListProfiles),
+        (&PROFILE_SHOW, Command::ShowActiveProfile),
+        (&DESIGN_BRIEF_SHOW, Command::ShowDesignBrief),
     ] {
         if let Some(parsed) = args::parse(args, shape) {
             return dispatch(command, &parsed, env);

@@ -1,0 +1,255 @@
+{
+  "reference": "python",
+  "inputs_digest": "561041c79fb04a53",
+  "output": [
+    {
+      "name": "no pulse recorded",
+      "stdout": "No pulse recorded yet. Run `ds pulse --refresh`.\n",
+      "code": 0,
+      "created": [
+        "h/meta/"
+      ],
+      "changed": []
+    },
+    {
+      "name": "an empty object",
+      "stdout": "No pulse recorded yet. Run `ds pulse --refresh`.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "invalid JSON",
+      "stdout": "No pulse recorded yet. Run `ds pulse --refresh`.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an empty file",
+      "stdout": "No pulse recorded yet. Run `ds pulse --refresh`.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "every counter",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "zeros and nulls are not printed",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale domain agents      2\n  Degraded skills          5\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "no health",
+      "stdout": "\n[dream-studio] Pulse - UNKNOWN\n  Open PRs                 1\n  Collected                2026-03-01T10:00:00Z\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "health null",
+      "stdout": "\n[dream-studio] Pulse - None\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "health a number",
+      "stdout": "\n[dream-studio] Pulse - 7\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "counters of other types",
+      "stdout": "\n[dream-studio] Pulse - H\n  Stale branches           1.5\n  Open PRs                 True\n  Pending draft lessons    ['a', 'b']\n  Stale domain agents      {'x': 1, 'y': [None, 2.0]}\n  Degraded skills          1e-05\n  Open escalations         1e+16\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a long number",
+      "stdout": "\n[dream-studio] Pulse - X\n  Open PRs                 123456789012345678901234567890\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an unfinished run",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n  Last run                 started 2026-03-01T10:05:00+00:00 and did not finish\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an older attempt is finished",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an attempt and no collection",
+      "stdout": "No completed pulse yet: the last run (started 2026-03-01T10:05:00Z) did not finish. Run `ds pulse --refresh`.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an attempt and an empty collection",
+      "stdout": "No completed pulse yet: the last run (started 2026-03-01T10:05:00) did not finish. Run `ds pulse --refresh`.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a naive attempt beside an aware collection",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n  Last run                 started 2026-03-01T10:00:01 and did not finish\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "offsets decide which is newer",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "fractional seconds",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00\n  Last run                 started 2026-03-01T10:00:00.000001 and did not finish\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "equal times",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an attempt that is not text",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an empty attempt",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "schema version true",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "schema version zero",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a leap day",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2024-03-01T11:59:59+00:00\n  Last run                 started 2024-02-29T23:59:59.5-12:00 and did not finish\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a duplicate key keeps the last value",
+      "stdout": "\n[dream-studio] Pulse - B\n  Open PRs                 1\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a newer schema",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a string schema version",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a float schema version",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a list",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "not UTF-8",
+      "stdout": "",
+      "code": 1,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "non-ASCII text",
+      "stdout": "\n[dream-studio] Pulse - ÉTÉ\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a time spelled another way",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n  Last run                 started 2026-03-01 10:05:00 and did not finish\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "a time that is not a time",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                2026-03-01T10:00:00+00:00\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "an unreadable collection beside an attempt",
+      "stdout": "\n[dream-studio] Pulse - ATTENTION\n  Stale branches           3\n  Open PRs                 12\n  Pending draft lessons    1\n  Stale domain agents      2\n  Degraded skills          5\n  Open escalations         4\n  Collected                later\n  Last run                 started 2026-03-01T10:05:00Z and did not finish\n\n  Full report: raw_operational_snapshots.report_body in the authority.\n",
+      "code": 0,
+      "created": [],
+      "changed": []
+    },
+    {
+      "name": "no authority",
+      "stdout": "No pulse recorded yet. Run `ds pulse --refresh`.\n",
+      "code": 0,
+      "created": [
+        "h/meta/"
+      ],
+      "changed": []
+    }
+  ]
+}
