@@ -11,6 +11,7 @@
 pub mod artifacts;
 pub mod client;
 pub mod close_gates;
+pub mod close_review;
 pub mod common;
 pub mod design_brief;
 pub mod error;
