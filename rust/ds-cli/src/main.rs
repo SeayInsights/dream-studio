@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! ds-rs db migrate|schema-version|schema-dump --db FILE
+//! ds-rs db rollback --db FILE (--to VERSION | --steps N) --confirm-schema-rollback
 //! ds-rs events write|submit|query --db FILE
 //! ds-rs spool write|ingest --root DIR
 //! ds-rs projections list|run|rebuild --db FILE
@@ -129,6 +130,31 @@ enum Db {
         /// Stop at this migration number.
         #[arg(long)]
         target: Option<i64>,
+    },
+    /// Revert the newest migrations with the paired reverse files in `<migrations>/rollback`.
+    ///
+    /// Refuses without `--confirm-schema-rollback`, and on a database that is the installed
+    /// authority, looks in use, does not exist or is not a migrated authority; reverse files
+    /// exist from migration 154 on, so nothing can be rolled back past 153. All or nothing.
+    Rollback {
+        #[command(flatten)]
+        db: DbPath,
+        #[arg(
+            long,
+            env = "DS_MIGRATIONS_DIR",
+            default_value = "core/event_store/migrations"
+        )]
+        migrations: PathBuf,
+        /// Revert every migration above this version.
+        #[arg(long, conflicts_with = "steps", required_unless_present = "steps")]
+        to: Option<i64>,
+        /// Revert the newest N migrations.
+        #[arg(long)]
+        steps: Option<usize>,
+        /// Say that the schema of this database may change and that data in what a reverse
+        /// drops is lost.
+        #[arg(long)]
+        confirm_schema_rollback: bool,
     },
     /// The highest migration the database has applied.
     SchemaVersion(DbPath),
@@ -342,6 +368,92 @@ fn results_json(results: &[ds_projections::ProjectionResult]) -> Value {
         .collect::<Vec<_>>())
 }
 
+/// The paths the installed authority lives at, from the environment the way Python resolves it:
+/// `DREAM_STUDIO_DB_PATH`, `$DREAM_STUDIO_HOME/state/studio.db` and `~/.dream-studio/state/studio.db`.
+fn live_authority_paths() -> Vec<PathBuf> {
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
+    let mut paths = Vec::new();
+    if let Some(db) = var("DREAM_STUDIO_DB_PATH") {
+        paths.push(PathBuf::from(db));
+    }
+    if let Some(home) = var("DREAM_STUDIO_HOME") {
+        paths.push(PathBuf::from(home).join("state").join("studio.db"));
+    }
+    if let Some(user) = var("USERPROFILE").or_else(|| var("HOME")) {
+        paths.push(PathBuf::from(user).join(".dream-studio/state/studio.db"));
+    }
+    paths
+}
+
+fn db_rollback(
+    db: &Path,
+    migrations: &Path,
+    to: Option<i64>,
+    steps: Option<usize>,
+    confirmed: bool,
+) -> Out {
+    if !db.is_file() {
+        return Err(format!(
+            "{}: no such database file (a rollback never creates one)",
+            db.display()
+        ));
+    }
+    let canonical = db
+        .canonicalize()
+        .map_err(|e| format!("{}: {e}", db.display()))?;
+    if live_authority_paths()
+        .iter()
+        .filter_map(|p| p.canonicalize().ok())
+        .any(|p| p == canonical)
+    {
+        return Err(format!(
+            "{}: this is the installed authority; refusing to roll back a live database \
+             (roll back a copy, or restore a backup)",
+            db.display()
+        ));
+    }
+    let mut wal = canonical.clone().into_os_string();
+    wal.push("-wal");
+    if std::fs::metadata(&wal)
+        .map(|m| m.len() > 0)
+        .unwrap_or(false)
+    {
+        return Err(format!(
+            "{}: a write-ahead log is present, so another process may have the database open; \
+             refusing to roll it back",
+            db.display()
+        ));
+    }
+
+    // Open without creating, and read before changing: the plan is the same check the run makes.
+    let conn = Connection::open_with_flags(
+        &canonical,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_URI,
+    )
+    .map_err(|e| e.to_string())?;
+    conn.busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(|e| e.to_string())?;
+    conn.pragma_update(None, "foreign_keys", "ON")
+        .map_err(|e| e.to_string())?;
+    let current = ds_store::applied_schema_version(&conn);
+    let target = match (to, steps) {
+        (Some(to), _) => to,
+        (None, Some(n)) => ds_store::target_for_steps(&conn, n).map_err(|e| e.to_string())?,
+        (None, None) => unreachable!("clap requires --to or --steps"),
+    };
+    let plan = ds_store::plan_rollback(&conn, migrations, target).map_err(|e| e.to_string())?;
+    if !confirmed {
+        let versions: Vec<i64> = plan.iter().map(|m| m.version).collect();
+        return Err(format!(
+            "{}: at v{current}; this would revert versions {versions:?} and leave v{target}. \
+             Nothing was changed: pass --confirm-schema-rollback to do it",
+            db.display()
+        ));
+    }
+    let report = ds_store::rollback_to(&conn, migrations, target).map_err(|e| e.to_string())?;
+    Ok(json!(report))
+}
+
 fn db(cmd: Db) -> Out {
     match cmd {
         Db::Migrate {
@@ -353,6 +465,13 @@ fn db(cmd: Db) -> Out {
                 .map_err(|e| e.to_string())?;
             Ok(json!({ "schema_version": version }))
         }
+        Db::Rollback {
+            db,
+            migrations,
+            to,
+            steps,
+            confirm_schema_rollback,
+        } => db_rollback(&db.db, &migrations, to, steps, confirm_schema_rollback),
         Db::SchemaVersion(db) => Ok(json!({
             "schema_version": ds_store::applied_schema_version(&read_only(&db.db)?)
         })),
