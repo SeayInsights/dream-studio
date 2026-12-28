@@ -123,7 +123,7 @@ LOCAL_READS: frozenset[tuple[str, ...]] = frozenset(
 )
 
 #: The `ds work-order` commands that change the authority and print a document with no id or
-#: timestamp in it (`rust/ds-cli/src/compat_wo.rs`): command words -> (operand count, options
+#: timestamp in it, and `artifact` (a stored text) (`rust/ds-cli/src/compat_wo.rs`): command words -> (operand count, options
 #: that take a value, options that take none). A line goes to Rust only in exactly these
 #: spellings: `--home` first, the words, then the operands and options in full (`--flag value`
 #: or `--flag=value`, none repeated, no value or operand beginning with `-`). `ds-rs` checks
@@ -138,6 +138,13 @@ COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...
     ("work-order", "set-order"): (2, (), ()),
     ("work-order", "add-dep"): (2, (), ()),
     ("work-order", "remove-dep"): (2, (), ()),
+    ("work-order", "delete"): (1, ("--reason",), ()),
+    ("work-order", "affirm-impact"): (
+        1,
+        ("--note",),
+        ("--auth", "--contract", "--migration", "--changelog"),
+    ),
+    ("work-order", "artifact"): (2, ("--instance",), ()),
 }
 
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
