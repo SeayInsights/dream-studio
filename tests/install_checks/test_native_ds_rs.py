@@ -56,3 +56,26 @@ def test_a_file_that_does_not_parse_is_reported_with_the_line():
     # A before that does not parse is not the run's fault.
     added, *_rest, problem = native.diff_source("a.ts", "function f( {", "function g() {}")
     assert problem is None and [f.qualname for f in added] == ["g"]
+
+
+def test_a_context_packet_for_a_python_function_names_its_callers_and_its_tests(tmp_path):
+    from core.verified_runs.context_packet import ContextTarget, build_context
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "app.py").write_text(
+        "def helper(x):\n    return x + 1\n\n\ndef add(a, b):\n    return helper(a) + b\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tests" / "test_app.py").write_text(
+        "from app import add\n\n\ndef test_add():\n    assert add(1, 2) == 4\n", encoding="utf-8"
+    )
+    packet = build_context(
+        tmp_path, [ContextTarget("app.py", "add")], cache=tmp_path / "cache" / "map.json"
+    )
+    assert packet is not None and packet.targets[0]["status"] == "included", packet.targets
+    assert "return helper(a) + b" in packet.text
+    assert "- helper: app.py::helper" in packet.text
+    assert "Tests that reach it:\n- tests/test_app.py::test_add" in packet.text
+    assert (tmp_path / "cache" / "map.json").is_file()
+    missing = build_context(tmp_path, [ContextTarget("app.py", "nope")])
+    assert missing.text == "" and missing.targets[0]["status"] == "unavailable"
