@@ -4,7 +4,7 @@
   "output": {
     "docs": [
       {
-        "raised": "PermissionError"
+        "raised": "IsADirectoryError"
       }
     ],
     "tree": {
@@ -42,7 +42,7 @@
       },
       "h-restore-backups/backup-20261228T123456Z/backup-manifest.json": {
         "kind": "file",
-        "size": 334,
+        "size": 242,
         "mtime": "written now",
         "content": {
           "backup_id": "backup-20261228T123456Z",

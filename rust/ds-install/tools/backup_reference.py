@@ -85,7 +85,10 @@ for step in steps:
                 force=step.get("force", False),
             )
     except Exception as exc:  # noqa: BLE001 - the class is what the port is held to
-        out.append({"raised": type(exc).__name__})
+        # Opening a directory as a file raises PermissionError on Windows and
+        # IsADirectoryError elsewhere: one recorded name, so the fixture holds on both.
+        name = "IsADirectoryError" if isinstance(exc, PermissionError) else type(exc).__name__
+        out.append({"raised": name})
         break
     out.append({"doc": doc})
 
