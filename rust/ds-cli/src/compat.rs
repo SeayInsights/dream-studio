@@ -21,6 +21,13 @@
 //!   decides whether that may be created (it refuses in an installed home that lost its
 //!   authority), and the port does not carry that guard.
 
+mod evals;
+mod grader;
+mod mcp;
+mod pulse;
+mod pyout;
+mod verified;
+
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags};
@@ -32,7 +39,16 @@ pub const NOT_ROUTED: u8 = 78;
 
 /// The Python command paths answered here. The launcher keeps its own list (`ROUTED` in
 /// `interfaces/cli/ds_route.py`); a test fails when the two differ.
-pub const ROUTES: &[&[&str]] = &[&["spool", "ingest"]];
+pub const ROUTES: &[&[&str]] = &[
+    &["spool", "ingest"],
+    // The commands that need neither a flag nor a positional (the router carries only `--home`).
+    &["pulse"],
+    &["grader", "profiles"],
+    &["eval", "baseline"],
+    &["mcp", "token"],
+    &["mcp", "client", "list"],
+    &["verified-run", "capabilities"],
+];
 
 /// What a routed command produced: its stdout text and its exit code.
 #[derive(Debug, PartialEq, Eq)]
@@ -175,6 +191,12 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
             }
             Some(spool_ingest(&root, &db))
         }
+        ["pulse"] => pulse::run(home.as_deref(), env),
+        ["grader", "profiles"] => grader::run(env),
+        ["eval", "baseline"] => evals::baseline(home.as_deref(), env),
+        ["mcp", "token"] => mcp::token(home.as_deref(), env),
+        ["mcp", "client", "list"] => mcp::client_list(home.as_deref(), env),
+        ["verified-run", "capabilities"] => Some(verified::capabilities()),
         _ => None,
     }
 }

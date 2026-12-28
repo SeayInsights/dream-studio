@@ -28,6 +28,10 @@ from interfaces.cli import ds_route
 
 pytestmark = pytest.mark.install_check
 
+#: The commands whose scenarios are inboxes. The flag-free local reads are compared, with their own
+#: home states, in `test_ds_rust_routing_local_reads.py`.
+SPOOL_ROUTED = frozenset({("spool", "ingest")})
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DS_PY = REPO_ROOT / "interfaces" / "cli" / "ds.py"
 
@@ -152,13 +156,13 @@ def test_the_two_routed_lists_agree(real_rs):
     assert {tuple(r) for r in json.loads(listed)} == set(ds_route.ROUTED)
 
 
-@pytest.mark.parametrize("words", sorted(ds_route.ROUTED), ids=" ".join)
+@pytest.mark.parametrize("words", sorted(SPOOL_ROUTED), ids=" ".join)
 @pytest.mark.parametrize("inbox_name", INBOXES)
 def test_a_routed_command_answers_as_python_does(tmp_path, real_rs, words, inbox_name):
     compare(tmp_path, words, INBOXES[inbox_name], real_rs)
 
 
-@pytest.mark.parametrize("words", sorted(ds_route.ROUTED), ids=" ".join)
+@pytest.mark.parametrize("words", sorted(SPOOL_ROUTED), ids=" ".join)
 def test_a_routed_command_through_the_launcher_runs_rust_and_prints_what_python_prints(
     tmp_path, real_rs, words
 ):

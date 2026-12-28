@@ -38,7 +38,18 @@ import sys
 from pathlib import Path
 
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
-ROUTED: frozenset[tuple[str, ...]] = frozenset({("spool", "ingest")})
+ROUTED: frozenset[tuple[str, ...]] = frozenset(
+    {
+        ("spool", "ingest"),
+        # Local reads that need neither a flag nor a positional (only `--home` is carried).
+        ("pulse",),
+        ("grader", "profiles"),
+        ("eval", "baseline"),
+        ("mcp", "token"),
+        ("mcp", "client", "list"),
+        ("verified-run", "capabilities"),
+    }
+)
 
 #: What `ds-rs ds` exits with, printing nothing, when it does not answer an invocation.
 NOT_ROUTED = 78
