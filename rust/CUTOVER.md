@@ -106,7 +106,46 @@ Known, deliberate differences that are not contract: an unusable spool root make
 reason written under `failed/reasons/` differs where the two JSON parsers word an error
 (`rust/README.md`). Neither reaches stdout.
 
-Thirty more commands answer through `ds-rs ds` since the authority doors were ported (`ds [--home H]
+### Read-only queries (`ds-queries`)
+
+| Command | Python | Contract carried |
+|---|---|---|
+| `ds work-order list [--project P] [--status S]` | `core/work_orders/queries.py` `list_work_orders` | one JSON document (`json.dumps(indent=2)`), priority then age, an empty filter value is no filter |
+| `ds work-order tasks ID [--verbose\|-v]`, `ds task list ID [--verbose\|-v]` | `list_tasks` | the same document; `--verbose` adds `description` and, when the column exists and holds one, `acceptance_criteria` |
+| `ds work-order show ID` | `get_work_order` | the whole work order: boundary, amendment history, tasks with `why`, dependencies both ways |
+
+These read `studio.db` and print; the crate opens it read-only and the router test asserts the file is
+byte-identical afterwards. What makes a read routable is not the SQL, which is copied text for text, but the
+three things Python does around it, each of which `ds-rs ds` reproduces or declines before reading a row:
+
+- **The command line.** `ds-queries/src/args.rs` accepts only `--home` first, the command words, then the
+  operands and options in full (`--flag value` or `--flag=value`, none repeated, no operand or value that
+  begins with `-`, no `--`). argparse accepts abbreviations, repeats and options ahead of operands, and exits 2
+  for `--home` after the command (`ds work-order list --home H` is an error in Python); every one of those is a
+  decline, never a reading. The router's own check (`QUERY_SHAPES` in `ds_route.py`) is the same grammar.
+- **The open.** Python reads through `_connect`, which applies any pending released migration first and refuses a
+  database newer than the code, so a read can write. `ds-queries/src/gate.rs` answers only where that open is a
+  plain read: the schema is at the newest shipped migration, or behind only by migrations above
+  `.released_version` (Python skips those with a stderr warning unless `DREAM_STUDIO_APPLY_UNRELEASED` is set;
+  an activation recorded in `migrations-activated-version` beside the database counts as released). The
+  shipped migration list and the sentinel are read at BUILD time (`build.rs`), so a `ds-rs` older or newer than
+  the Python beside it can disagree; the self-install copies both from one build.
+  A missing, empty or schema-less database is Python's (its creation and lost-authority guards).
+- **The home.** `--home`, else `DREAM_STUDIO_HOME`; with neither (an installed app defaults to the home recorded
+  in its own venv), a `~` home, or a `DREAM_STUDIO_DB_PATH` naming another file, the answer is Python's.
+
+A value Python cannot print or slice (a BLOB, text that is not UTF-8, a number where a string is sliced), a
+stored amendment that is valid JSON but not an object (Python raises `AttributeError`), and any SQL error are
+declines too. `show` declines `--graph` and its other options. Not carried: Python's standard error
+(the unreleased-migration `RuntimeWarning` on a live home) and its tracebacks, which are not contract.
+
+Evidence: `ds-queries/tests/parity.rs` compares every answered line with a frozen Python recording (a seeded
+authority with unicode, NULLs, a 18 KB description, ties in every ordering, an unreadable amendment) and
+asserts the declined lines are declined; `tests/install_checks/test_ds_rust_query_routing.py` runs both
+implementations on identical homes (stdout bytes, exit code, stderr, authority file untouched), the databases
+Python would migrate, refuse or not have, and `ds.py` end to end.
+
+Thirty more commands answer through `ds-rs ds` since the authority doors were ported (`ds --home H
 project|client|milestone|profile|design-brief|task ...`): the list, what each declines and how the
 router test compares them are in "Appendix: authority doors" below.
 
@@ -132,7 +171,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `backup`, `restore-check`, `restore` (3) | |
 | `files list/add/write/read` (4), `usage record` (1), `gate record` (1) | |
 | `escalation list/status/resolve` (3) | |
-| `project` (8 of 15), `client` (3 of 10), `milestone` (1 of 5), `design-brief` (1 of 6), `prd` (2), `task` (1 of 4) | the other leaf commands of these groups are routed: see "Appendix: authority doors" for the 30 that are, and why the 16 that are not stay on Python |
+| `project` (8 of 15), `client` (3 of 10), `milestone` (1 of 5), `design-brief` (1 of 6), `prd` (2 of 2) | the number is the leaf commands with no Rust side; the other leaf commands of these groups are routed: see "Appendix: authority doors" for the 30 that are and why these 15 stay on Python |
 | `work-order` (35) | the status vocabulary and transition table are ported, and `ds-rs work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`, parity-tested, not routed: see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review); nothing routes to it, because a close writes ids and timestamps that differ run to run |
 | `pulse` (1), `grader profiles` (1), `prove` (1), `ci watch` (1), `analyze intake` (1) | |
 | `eval` (9), `config` (2), `diagnostics` (2), `self-install` (1) | |
@@ -141,9 +180,9 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 31 routable commands of 150 (`spool ingest` and the 30 authority doors). Of the 35 groups, `spool` has the routable command (and four
-unported ones), `project`, `client`, `milestone`, `profile`, `design-brief` and `task` have routed commands (and, but `profile`, unported ones), `migrate`, `projection` and `analyze` have a differing or library-only Rust
-counterpart for part of the group, and the other 25 have nothing.
+Counts: 35 routable commands of 150 (`spool ingest`, the four queries above and the 30 authority doors). Of the 35 groups, `spool` has a routable command (and four
+unported ones), `work-order`, `task`, `project`, `client`, `milestone`, `profile` and `design-brief` have routed commands (and, but `task` and `profile`, unported ones), `migrate`, `projection` and `analyze` have a differing or library-only Rust
+counterpart for part of the group, and the other 24 have nothing.
 
 ## What blocks deleting a Python module
 
@@ -165,10 +204,19 @@ For `spool/ingestor.py` (the only routed component):
    deleted. Still live Python: the `ds-store`, `ds-projections` and `ds-analytics` parity tests.
 3. The creation guard (`assert_may_create_database`) is Python's. Either Rust ports it (then the
    "no authority" decline goes away) or the ingest in a fresh home stays a Python path.
-4. Other Python code imports `spool.ingestor` directly, not through `ds` (for example
-   `core/event_store/event_store.py`, `core/projections/runner.py`, `emitters/claude_code/emitter.py`,
-   `core/telemetry/session_gate.py`); routing `ds spool ingest` does not retire it, and those callers
-   must move to the Rust path first.
+4. Other Python code imports `spool.ingestor` directly, not through `ds`; routing `ds spool ingest`
+   does not retire it, and those callers must move to the Rust path first. The importers (a grep of
+   `from spool.ingestor import` outside `tests/` and `rust/`):
+   - `ingest` / `ingest_pending`: `core/projections/runner.py` (the projection tick flushes the spool
+     first), `core/telemetry/session_gate.py`, `core/telemetry/session_usage.py`,
+     `emitters/claude_code/run.py`, `interfaces/cli/ds_spool.py` (the `ds spool ingest` command the
+     router answers), `scripts/spool_restore.py`;
+   - `_write_to_dual_canonical`, a private writer: `core/event_store/event_store.py` (two call sites).
+   `emitters/claude_code/emitter.py` only mentions the ingestor in comments, and
+   `core/work_orders/backfill_creation_events.py` records that it stopped importing the private
+   writer. The gate `rule4-ingestor-sole-event-writer` also names `spool/ingestor.py` by path, so
+   deleting the file means changing that gate in the same change. Installs made with `--no-ds-rs`
+   have no Rust binary, so the Python ingestor cannot go while they are supported.
 
 Until then Python stays the reference for every component, and nothing is deleted.
 
@@ -203,7 +251,7 @@ after every step of scripted scenarios, against fixtures recorded from Python
 | `project` | `register`, `onboard`, `list`, `status`, `set-active`, `deactivate`, `delete` | `next`, `start`, `state`, `fit-check` (work-order selection and scoring, and `start` starts a work order from a checkout), `discover`, `bulk-onboard` (walk the file system), `readiness`, `standards` (read audit findings and the installed standards packs) |
 | `milestone` | `create`, `list`, `delete`, `close --message M` | `status` (open gate checks), `close` without `--message` (runs the gate sequence and reads the `.planning` artifacts) |
 | `design-brief` | `show`, `create`, `lock`, `update`, `set-system` | `reviewed-no-change` (the type registry and the installed packs) |
-| `task` | `set-active`, `active`, `clear-active` | `list` (an alias that dispatches to `work-order tasks`) |
+| `task` | `set-active`, `active`, `clear-active` (`task list` is a read, answered by `ds-queries`, above) | none |
 | `prd` | none | `rescore`, `show` (the living document is a docstore file and the score reads the capability map) |
 
 How the router decides. `ds_route.py` routes a door only when the line begins with `--home DIR` (the

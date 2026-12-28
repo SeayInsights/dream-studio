@@ -143,11 +143,6 @@ def compare(tmp_path: Path, words: tuple[str, ...], inbox: dict, rs_bin: Path) -
     assert left_behind(rust_home) == left_behind(python_home)
 
 
-#: `ds spool ingest` is the one routed command whose input is a spool inbox; the authority doors
-#: have their own scenario-driven comparison below.
-INGEST_ROUTES = [words for words in ds_route.ROUTED if words == ("spool", "ingest")]
-
-
 def test_the_two_routed_lists_agree(real_rs):
     listed = subprocess.run(
         [str(real_rs), "ds", "--routes"],
@@ -160,13 +155,19 @@ def test_the_two_routed_lists_agree(real_rs):
     assert {tuple(r) for r in json.loads(listed)} == set(ds_route.ROUTED)
 
 
-@pytest.mark.parametrize("words", sorted(INGEST_ROUTES), ids=" ".join)
+#: The spool commands this file checks against an inbox; the read-only queries have their own
+#: file (`test_ds_rust_query_routing.py`) because they need a seeded authority, not an inbox, and
+#: the authority doors are checked by the scenarios in the section below.
+SPOOL_COMMANDS = sorted(ds_route.ROUTED - set(ds_route.QUERY_SHAPES) - set(ds_route.DOOR_COMMANDS))
+
+
+@pytest.mark.parametrize("words", SPOOL_COMMANDS, ids=" ".join)
 @pytest.mark.parametrize("inbox_name", INBOXES)
 def test_a_routed_command_answers_as_python_does(tmp_path, real_rs, words, inbox_name):
     compare(tmp_path, words, INBOXES[inbox_name], real_rs)
 
 
-@pytest.mark.parametrize("words", sorted(INGEST_ROUTES), ids=" ".join)
+@pytest.mark.parametrize("words", SPOOL_COMMANDS, ids=" ".join)
 def test_a_routed_command_through_the_launcher_runs_rust_and_prints_what_python_prints(
     tmp_path, real_rs, words
 ):
@@ -547,7 +548,8 @@ DOOR_SCENARIOS: dict[str, list] = {
         ["task", "active"],
         ["task", "clear-active"],
         ["task", "clear-active"],
-        ("declined", ["task", "list", "w1"]),
+        # `task list` is a read, answered by ds-queries and checked in its own file.
+        ("declined", ["task", "set-active", "t1", "--bogus"]),
     ],
 }
 
