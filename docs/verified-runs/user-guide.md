@@ -142,6 +142,14 @@ billed.
   on `PATH`): changes in those files pass the analysis and count for the claim review, but need no contract and are not
   searched for duplicates. Without the binary, and for every other language, the analysis is `unverified` for those files,
   by name. A JavaScript, TypeScript or Rust file that does not parse after the change is `unverified` too.
+* Language diagnostics are optional evidence. When `pyright` (Python), `tsc` (TypeScript, with a `tsconfig.json`) or `cargo check` (Rust, with a
+  `Cargo.toml`) is on `PATH` and a file of that language changed, it is run on the base tree and on the run's tree and only
+  the errors the run introduced count. A new unresolved import or name (`reference_integrity`) fails the attempt before
+  contracts, mutation and the duplicate search are run, and the provider is told which; any other new error fails the
+  `diagnostics` gate. A tool that is absent is not run and nothing is said; one that times out, or cannot check this
+  change, leaves the run `unverified` (waivable). `cargo check` is not run on a tree with a build script, a procedural
+  macro or a `.cargo` configuration, because it would run the provider's code on this machine. `--no-diagnostics` turns
+  all of it off.
 * Only mediated tool calls are observed. The changed-file list compares base and final trees; it is not a capture of
   every action. The managed Claude process has no host mount, but its Docker bridge network can still reach more than
   the model API. Protected review and real-run admission stay closed while that gap and the independent reviewer remain.
