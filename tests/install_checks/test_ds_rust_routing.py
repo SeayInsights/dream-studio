@@ -121,8 +121,9 @@ def left_behind(home: Path) -> dict:
 
 
 #: The spool commands this file checks against an inbox. The read-only queries and the work-order
-#: commands have their own files (`test_ds_rust_query_routing.py`, `test_ds_rust_wo_routing.py`: they
-#: need a seeded authority, not an inbox) and the projection commands their own section below.
+#: commands and the local reads have their own files (`test_ds_rust_query_routing.py`,
+#: `test_ds_rust_wo_routing.py`, `test_ds_rust_routing_local_reads.py`: they need a seeded authority or a
+#: home state, not an inbox) and the projection commands their own section below.
 SPOOL_ROUTES = [("spool", "ingest")]
 
 

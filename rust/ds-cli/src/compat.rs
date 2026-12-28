@@ -21,6 +21,13 @@
 //!   decides whether that may be created (it refuses in an installed home that lost its
 //!   authority), and the port does not carry that guard.
 
+mod evals;
+mod grader;
+mod mcp;
+mod pulse;
+mod pyout;
+mod verified;
+
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags};
@@ -39,6 +46,13 @@ pub const ROUTES: &[&[&str]] = &[
     &["spool", "ingest"],
     &["projection", "list"],
     &["projection", "status", "<name>"],
+    // The commands that need neither a flag nor a positional (the router carries only `--home`).
+    &["pulse"],
+    &["grader", "profiles"],
+    &["eval", "baseline"],
+    &["mcp", "token"],
+    &["mcp", "client", "list"],
+    &["verified-run", "capabilities"],
 ];
 
 /// The same environment, as `ds-queries` (parser, home and migration gate shared by every routed
@@ -317,6 +331,12 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
         ["projection", "status", name] => {
             projection_status(&db_location(home.as_deref(), env)?, name)
         }
+        ["pulse"] => pulse::run(home.as_deref(), env),
+        ["grader", "profiles"] => grader::run(env),
+        ["eval", "baseline"] => evals::baseline(home.as_deref(), env),
+        ["mcp", "token"] => mcp::token(home.as_deref(), env),
+        ["mcp", "client", "list"] => mcp::client_list(home.as_deref(), env),
+        ["verified-run", "capabilities"] => Some(verified::capabilities()),
         _ => None,
     }
 }
