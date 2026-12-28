@@ -52,6 +52,11 @@ Add `~/.dream-studio/bin` to PATH, ahead of any older `ds` launcher. `ds.cmd` (W
 `ds` there runs the current app with `--home` pinned. An older `ds.cmd` in `~/.local/bin`
 that ran a checkout against this home is rewritten by `self-install` to call it (the
 previous file is kept in the install's backup directory); one pinned to another home is left alone.
+A `ds.ps1` in `~/.local/bin` is rewritten the same way when it is not the one this version writes: the
+current one runs the app's `ds.exe` directly. Passing an argument that contains a newline (such as
+`ds files write --content "a<newline>b"`) or piping into `ds` works through `ds.ps1` and `ds.exe`; `cmd.exe`
+cuts a command line at its first newline before any `.cmd` launcher runs, so from `cmd.exe` give multi-line
+content on stdin instead.
 
 ### 4. Verify installation
 
