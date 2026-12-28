@@ -26,6 +26,7 @@ from .close_gates import (
     GATE_FAIL,
     GATE_NOT_RUN,
     GATE_PASS,
+    UNREVIEWABLE_VERDICT_PREFIX,
     _check_originating_symptom,
     symptom_has_executable_check,
     _check_tasks_done,
@@ -356,6 +357,33 @@ def waive_unreviewable_review(
         return failures, []
     remaining = [f for f in failures if f not in waived]
     return remaining, waived
+
+
+def waive_stored_unreviewable_verdict(
+    failures: list[str], *, ac_failures: list[str], escalated: bool
+) -> tuple[list[str], list[str]]:
+    """Waive an UNREVIEWABLE verdict read back from storage. Returns (remaining, waived).
+
+    The inline-verify waiver in ``close_work_order`` applies only in the call that ran
+    verify. A verdict stored by an earlier call (a close that was blocked on something
+    else, then ``affirm-impact``, then close again) is fresh, so verify is not re-run and
+    that waiver never fires -- the second close refused the very verdict the first had
+    waived. This applies the same rule to the stored one: the provider reporting that it
+    could not produce a judgment withholds certification without asserting the work is
+    wrong, so it is waived when every acceptance criterion passes.
+
+    What it must NOT touch: a stale verdict, a verdict that failed on substance, an
+    incomplete record, any other gate -- those are findings or tripwires, not a missing
+    judgment -- and an escalated work order, whose re-close demands a genuine passing
+    review. Only a failure opening with ``UNREVIEWABLE_VERDICT_PREFIX`` (what the gate
+    emits for ``unreviewable: true``) is waived.
+    """
+    if ac_failures or escalated:
+        return failures, []
+    waived = [f for f in failures if str(f).startswith(UNREVIEWABLE_VERDICT_PREFIX)]
+    if not waived:
+        return failures, []
+    return [f for f in failures if f not in waived], waived
 
 
 def closability(
@@ -1137,6 +1165,24 @@ def close_work_order(
         )
         if _is_unreviewable and not ac_failures and not _is_escalated:
             gate_failures = [f for f in gate_failures if not f.startswith("independent_review")]
+
+        # THE SAME RULE FOR A VERDICT THAT WAS STORED BY AN EARLIER CALL. `_verify_ran` is
+        # True only in the call that ran verify, so a second close (after affirm-impact, a
+        # blocked first attempt, ...) found a fresh stored unreviewable verdict, did not
+        # re-run verify, skipped the waiver above and refused the verdict the first close
+        # had waived (work order e8d5a9f6). Keyed on the gate's own unreviewable refusal,
+        # so a stale / failed / incomplete verdict is still refused.
+        _stored_unreviewable: list[str] = []
+        if not _is_unreviewable:
+            gate_failures, _stored_unreviewable = waive_stored_unreviewable_verdict(
+                gate_failures, ac_failures=ac_failures, escalated=_is_escalated
+            )
+        if _stored_unreviewable:
+            _bookkeeping_errors["verify_warning"] = (
+                "independent review unreviewable (stored verdict): no judgment was produced,"
+                " so this close is NOT certified by a review -- "
+                + str(_stored_unreviewable[0])[len(UNREVIEWABLE_VERDICT_PREFIX) :].strip()[:300]
+            )
 
         # T3: mandatory review for escalated WOs — independent_review failures block
         # the close even under force. force may still bypass OTHER gates, but it can
