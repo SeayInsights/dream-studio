@@ -27,6 +27,7 @@
 mod compat;
 mod compat_doors;
 mod compat_wo;
+mod compat_work_order;
 mod wo_args;
 
 use std::io::Read;
@@ -1425,6 +1426,11 @@ fn ds_surface(args: &[String]) -> ExitCode {
         println!("{}", json!(routes));
         return ExitCode::SUCCESS;
     }
+    if args == ["--verb-routes"] {
+        let routes: Vec<_> = compat::VERB_ROUTES.iter().map(|r| json!(r)).collect();
+        println!("{}", json!(routes));
+        return ExitCode::SUCCESS;
+    }
     let env = compat::Env {
         var: &|name| std::env::var(name).ok(),
         cwd: std::env::current_dir().unwrap_or_default(),
@@ -1433,18 +1439,13 @@ fn ds_surface(args: &[String]) -> ExitCode {
         None => ExitCode::from(compat::NOT_ROUTED),
         Some(out) => {
             let mut stdout = std::io::stdout();
+            let mut stderr = std::io::stderr();
             let wrote = stdout
                 .write_all(out.stdout.as_bytes())
-                .and_then(|()| stdout.flush());
-            let mut stderr = std::io::stderr();
-            let wrote_err = stderr
-                .write_all(out.stderr.as_bytes())
+                .and_then(|()| stdout.flush())
+                .and_then(|()| stderr.write_all(out.stderr.as_bytes()))
                 .and_then(|()| stderr.flush());
-            ExitCode::from(if wrote.is_err() || wrote_err.is_err() {
-                1
-            } else {
-                out.code
-            })
+            ExitCode::from(if wrote.is_err() { 1 } else { out.code })
         }
     }
 }
