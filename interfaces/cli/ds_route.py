@@ -13,7 +13,11 @@ A command goes to Rust only when ALL of these hold:
    order, and a routed command is one whose every accepted spelling Rust answers
    identically, so the only flag the router lets through is `--home` -- except for the
    commands in `COMMAND_SHAPES`, which carry operands and the options listed there, in the
-   exact spellings `ds-rs` accepts;
+   exact spellings `ds-rs` accepts, and the authority doors (`DOOR_COMMANDS`: `client create
+   --name X`, `project register --path D`, ...), which have flags of their own: a line that
+   STARTS with `--home DIR` and then names one of them goes to Rust whole, and Rust, which
+   reads the grammar exactly (rust/ds-doors/src/cli.rs), declines every spelling it does not
+   carry;
 3. `DS_FORCE_PYTHON` is not set to a true value;
 4. a `ds-rs` binary exists: `DS_RS_BIN`, else one in `<home>/bin`, next to the launcher
    or console script, or next to the interpreter (a venv's `Scripts`/`bin`);
@@ -47,6 +51,38 @@ import subprocess
 import sys
 from pathlib import Path
 
+#: The authority doors: `ds-rs ds` answers a line that starts with `--home DIR` and names one of
+#: these, with the flags the command takes (`rust/ds-doors/src/cli.rs` is the grammar and
+#: declines anything else). The read verbs the doors also answer (`client list|show`, `profile
+#: list|show`, `project list|status`, `milestone list`, `design-brief show`) belong to `QUERY_SHAPES`:
+#: no verb is on both lists. `ds-rs ds --routes` lists them; a test fails when the lists differ.
+DOOR_COMMANDS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("client", "create"),
+        ("client", "archive"),
+        ("client", "delete"),
+        ("client", "attach"),
+        ("client", "detach"),
+        ("profile", "create"),
+        ("profile", "switch"),
+        ("project", "register"),
+        ("project", "onboard"),
+        ("project", "set-active"),
+        ("project", "deactivate"),
+        ("project", "delete"),
+        ("milestone", "create"),
+        ("milestone", "close"),
+        ("milestone", "delete"),
+        ("design-brief", "create"),
+        ("design-brief", "lock"),
+        ("design-brief", "update"),
+        ("design-brief", "set-system"),
+        ("task", "set-active"),
+        ("task", "active"),
+        ("task", "clear-active"),
+    }
+)
+
 #: Read-only query commands (`rust/ds-queries`): command words -> (operand count, options that
 #: take a value, options that take none). A line goes to Rust only in exactly these spellings:
 #: `--home` first, the words, then the operands and options in full (`--flag value` or
@@ -57,16 +93,36 @@ QUERY_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]
     ("work-order", "tasks"): (1, (), ("--verbose", "-v")),
     ("work-order", "show"): (1, (), ()),
     ("task", "list"): (1, (), ("--verbose", "-v")),
+    ("project", "list"): (0, ("--status",), ("--include-deleted",)),
+    ("project", "status"): (1, (), ()),
+    ("project", "next"): (1, (), ()),
+    ("milestone", "list"): (1, (), ()),
+    ("client", "list"): (0, (), ("--include-archived",)),
+    ("client", "show"): (1, (), ()),
+    ("profile", "list"): (0, (), ()),
+    ("profile", "show"): (0, (), ()),
+    ("design-brief", "show"): (1, (), ()),
 }
 
+#: Local reads that take no flag and no operand: the words are the whole line (`--home` aside).
+LOCAL_READS: frozenset[tuple[str, ...]] = frozenset(
+    {
+        ("pulse",),
+        ("grader", "profiles"),
+        ("eval", "baseline"),
+        ("mcp", "token"),
+        ("mcp", "client", "list"),
+        ("verified-run", "capabilities"),
+    }
+)
 
 #: The `ds work-order` commands that change the authority and print a document with no id or
 #: timestamp in it (`rust/ds-cli/src/compat_wo.rs`): command words -> (operand count, options
 #: that take a value, options that take none). A line goes to Rust only in exactly these
 #: spellings: `--home` first, the words, then the operands and options in full (`--flag value`
 #: or `--flag=value`, none repeated, no value or operand beginning with `-`). `ds-rs` checks
-#: the same shapes (`rust/ds-cli/src/wo_args.rs`), the required options and the integer operand
-#: of `set-order`, and declines the rest.
+#: the same shapes with the one parser in `rust/ds-queries/src/args.rs` (`rust/ds-cli/src/wo_args.rs`
+#: adds the required options and the integer operand of `set-order`), and declines the rest.
 COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]] = {
     ("work-order", "block"): (1, ("--reason",), ()),
     ("work-order", "unblock"): (1, (), ()),
@@ -80,7 +136,14 @@ COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...
 
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
 ROUTED: frozenset[tuple[str, ...]] = frozenset(
-    {("spool", "ingest"), *QUERY_SHAPES, *COMMAND_SHAPES}
+    {
+        ("spool", "ingest"),
+        *QUERY_SHAPES,
+        *COMMAND_SHAPES,
+        # Local reads that need neither a flag nor a positional (only `--home` is carried).
+        *LOCAL_READS,
+        *DOOR_COMMANDS,
+    }
 )
 
 #: The commands (their first two words) that `ds-rs ds` answers with their own arguments; the
@@ -227,6 +290,20 @@ def _query_words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
     return None
 
 
+def _door_line(argv: list[str]) -> tuple[str, tuple[str, ...]] | None:
+    """(`--home` value, (group, command)) for a line that starts with `--home DIR` and names a
+    door command, whatever flags follow; None for any other line. The flags are Rust's to read."""
+    if argv[:1] == ["--home"] and len(argv) >= 2:
+        home, rest = argv[1], argv[2:]
+    elif argv and argv[0].startswith("--home="):
+        home, rest = argv[0].split("=", 1)[1], argv[1:]
+    else:
+        return None
+    if len(rest) >= 2 and (rest[0], rest[1]) in DOOR_COMMANDS:
+        return home, (rest[0], rest[1])
+    return None
+
+
 def find_binary(home: str | None) -> tuple[Path | None, str]:
     """The `ds-rs` binary and a sentence saying where it came from, or why there is none."""
     named = os.environ.get(BIN_ENV)
@@ -259,6 +336,9 @@ def resolve(argv: list[str]) -> dict[str, object]:
     with_arguments = _argument_route(argv)
     query = _query_words(argv)
     parsed = with_arguments or query or _words(argv)
+    if query is None and with_arguments is None and (parsed is None or parsed[1] not in ROUTED):
+        # `--home DIR client show X`: X is an argument, not a word of the command.
+        parsed = _door_line(argv) or parsed
     command = " ".join(parsed[1]) if parsed else None
     report: dict[str, object] = {"command": command, "implementation": "python", "binary": None}
     if with_arguments is not None:

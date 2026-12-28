@@ -178,6 +178,20 @@ WO = "00000001-0000-4000-8000-000000000001"
         (["work-order", "tasks", WO, "--verbose"], None, ("work-order", "tasks")),
         (["work-order", "show", WO], None, ("work-order", "show")),
         (["task", "list", WO, "-v"], None, ("task", "list")),
+        (["project", "list"], None, ("project", "list")),
+        (
+            ["project", "list", "--include-deleted", "--status=paused"],
+            None,
+            ("project", "list"),
+        ),
+        (["project", "status", "P"], None, ("project", "status")),
+        (["project", "next", "P"], None, ("project", "next")),
+        (["milestone", "list", "P"], None, ("milestone", "list")),
+        (["client", "list", "--include-archived"], None, ("client", "list")),
+        (["client", "show", "c"], None, ("client", "show")),
+        (["profile", "list"], None, ("profile", "list")),
+        (["--home", "H", "profile", "show"], "H", ("profile", "show")),
+        (["design-brief", "show", "P"], None, ("design-brief", "show")),
     ],
 )
 def test_a_query_line_in_an_exact_spelling_is_routed(stub, line, home, words):
@@ -205,6 +219,16 @@ def test_a_query_line_in_an_exact_spelling_is_routed(stub, line, home, words):
         ["--home", "A", "--home", "B", "work-order", "list"],
         ["--home", "work-order", "list"],  # --home swallowing a command word
         ["--debug", "work-order", "list"],
+        ["project", "list", "--client", "C"],  # carried by another query in Python
+        ["project", "list", "--by-client"],
+        ["project", "list", "--include-deleted=1"],
+        ["project", "status"],
+        ["project", "next", "P", "Q"],
+        ["milestone", "list"],
+        ["client", "list", "--include-archive"],
+        ["profile", "list", "extra"],
+        ["profile", "show", "--home", "H"],
+        ["design-brief", "show"],
         ["work-order"],
         ["work-order", "board-state", WO, "--project", "P"],  # a Python command not on the list
     ],
@@ -288,3 +312,24 @@ def test_which_impl_reports_a_shaped_command(stub, capsys):
     said = json.loads(capsys.readouterr().out)
     assert said["implementation"] == "python"
     assert calls(stub) == []
+
+
+def test_no_verb_is_on_two_routes():
+    """The three families answer different lines: a verb claimed twice would be answered by
+    whichever Rust module runs first, under a grammar the other never checked."""
+    queries, commands, doors = (
+        set(ds_route.QUERY_SHAPES),
+        set(ds_route.COMMAND_SHAPES),
+        set(ds_route.DOOR_COMMANDS),
+    )
+    assert not queries & commands
+    assert not queries & doors
+    assert not commands & doors
+
+
+def test_a_door_line_is_routed_with_its_flags_and_a_query_keeps_its_own_route():
+    door = ["--home", "H", "client", "create", "--name", "X"]
+    assert ds_route.resolve(door)["command"] == "client create"
+    # `client list` is a query: it is the query grammar that decides, not the door's.
+    assert ds_route.resolve(["--home", "H", "client", "list"])["command"] == "client list"
+    assert ds_route.resolve(["client", "create", "--name", "X"])["implementation"] == "python"

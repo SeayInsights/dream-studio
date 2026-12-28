@@ -21,6 +21,13 @@
 //!   decides whether that may be created (it refuses in an installed home that lost its
 //!   authority), and the port does not carry that guard.
 
+mod evals;
+mod grader;
+mod mcp;
+mod pulse;
+mod pyout;
+mod verified;
+
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags};
@@ -32,20 +39,40 @@ pub const NOT_ROUTED: u8 = 78;
 
 /// The Python command paths answered here. The launcher keeps its own list (`ROUTED` in
 /// `interfaces/cli/ds_route.py`); a test fails when the two differ.
-pub const ROUTES: &[&[&str]] = &[&["spool", "ingest"]];
+pub const ROUTES: &[&[&str]] = &[
+    &["spool", "ingest"],
+    // The commands that need neither a flag nor a positional (the router carries only `--home`).
+    &["pulse"],
+    &["grader", "profiles"],
+    &["eval", "baseline"],
+    &["mcp", "token"],
+    &["mcp", "client", "list"],
+    &["verified-run", "capabilities"],
+];
 
 /// The route prefixes answered with their own arguments (`work-order start ID --in-sequence`):
 /// `compat_work_order.rs` reads those, and `ds_route.ROUTED_WITH_ARGUMENTS` lists the same.
 pub use crate::compat_work_order::VERB_ROUTES;
 
-/// Every command answered here: [`ROUTES`], the query commands of `ds-queries` and the
-/// `ds work-order` commands of `compat_wo`.
-pub fn all_routes() -> Vec<&'static [&'static str]> {
+/// The same environment, as `ds-queries` (parser, home and migration gate shared by every routed
+/// command) takes it.
+pub fn queries_env<'a>(env: &Env<'a>) -> ds_queries::Env<'a> {
+    ds_queries::Env {
+        var: env.var,
+        cwd: env.cwd.clone(),
+    }
+}
+
+/// Every command answered here: [`ROUTES`], the query commands of `ds-queries`, the
+/// `ds work-order` commands of `compat_wo` and the authority doors of `compat_doors.rs`.
+pub fn all_routes() -> Vec<Vec<&'static str>> {
     ROUTES
         .iter()
         .chain(ds_queries::ROUTES)
         .chain(crate::compat_wo::ROUTES)
         .copied()
+        .map(|r| r.to_vec())
+        .chain(crate::compat_doors::routes())
         .collect()
 }
 
@@ -65,6 +92,11 @@ pub struct Env<'a> {
 
 /// Python's `print` ends a line with `\r\n` on Windows (text mode), `\n` elsewhere.
 const NEWLINE: &str = if cfg!(windows) { "\r\n" } else { "\n" };
+
+/// Text as Python's text-mode standard streams write it: every `\n` is the platform's newline.
+pub(crate) fn text_mode(text: &str) -> String {
+    text.replace('\n', NEWLINE)
+}
 
 /// An environment variable as Python's `if os.environ.get(name):` sees it: empty is unset.
 fn set(env: &Env, name: &str) -> Option<String> {
@@ -185,16 +217,15 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
     if crate::compat_work_order::claims(args) {
         return crate::compat_work_order::run(args, env);
     }
+    if let Some(claimed) = crate::compat_doors::run(args, env) {
+        return claimed;
+    }
     // The `ds work-order` commands: their own argument contract and gates.
     if let Some(out) = crate::compat_wo::run(args, env) {
         return Some(out);
     }
     // The read-only query commands (`ds-queries`): their own argument contract and gates.
-    let queries_env = ds_queries::Env {
-        var: env.var,
-        cwd: env.cwd.clone(),
-    };
-    if let Some(out) = ds_queries::run(args, &queries_env) {
+    if let Some(out) = ds_queries::run(args, &queries_env(env)) {
         return Some(Outcome {
             stdout: out.stdout,
             stderr: String::new(),
@@ -213,6 +244,12 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
             }
             Some(spool_ingest(&root, &db))
         }
+        ["pulse"] => pulse::run(home.as_deref(), env),
+        ["grader", "profiles"] => grader::run(env),
+        ["eval", "baseline"] => evals::baseline(home.as_deref(), env),
+        ["mcp", "token"] => mcp::token(home.as_deref(), env),
+        ["mcp", "client", "list"] => mcp::client_list(home.as_deref(), env),
+        ["verified-run", "capabilities"] => Some(verified::capabilities()),
         _ => None,
     }
 }

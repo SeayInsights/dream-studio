@@ -1,0 +1,715 @@
+{
+  "reference": "python",
+  "inputs_digest": "3d74133ab50ac73f",
+  "output": [
+    {
+      "args": [
+        "project",
+        "list"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": [\n    {\n      \"project_id\": \"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\n      \"name\": \"Tied created\",\n      \"description\": \"No milestone at all\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-09T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\n      \"name\": \"Tied in progress\",\n      \"description\": \"In-progress ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-08T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"88888888-8888-4888-8888-888888888888\",\n      \"name\": \"Blocked\",\n      \"description\": \"Dependencies decide\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-06T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"77777777-7777-4777-8777-777777777777\",\n      \"name\": \"Ordering\",\n      \"description\": \"Next work order ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-05T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"55555555-5555-4555-8555-555555555555\",\n      \"name\": \"Epsilon\",\n      \"description\": \"long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text \",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"66666666-6666-4666-8666-666666666666\",\n      \"name\": \"Zeta\",\n      \"description\": \"ties with Epsilon on created_at\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"name\": \"Alpha\",\n      \"description\": \"The first project\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-01T09:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--status",
+        "active"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": [\n    {\n      \"project_id\": \"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\n      \"name\": \"Tied created\",\n      \"description\": \"No milestone at all\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-09T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\n      \"name\": \"Tied in progress\",\n      \"description\": \"In-progress ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-08T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"88888888-8888-4888-8888-888888888888\",\n      \"name\": \"Blocked\",\n      \"description\": \"Dependencies decide\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-06T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"77777777-7777-4777-8777-777777777777\",\n      \"name\": \"Ordering\",\n      \"description\": \"Next work order ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-05T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"55555555-5555-4555-8555-555555555555\",\n      \"name\": \"Epsilon\",\n      \"description\": \"long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text \",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"66666666-6666-4666-8666-666666666666\",\n      \"name\": \"Zeta\",\n      \"description\": \"ties with Epsilon on created_at\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"name\": \"Alpha\",\n      \"description\": \"The first project\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-01T09:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--status",
+        "paused"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": [\n    {\n      \"project_id\": \"99999999-9999-4999-8999-999999999999\",\n      \"name\": \"All blocked\",\n      \"description\": \"Nothing can start\",\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-07T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n      \"name\": \"Beta \\u00dcn\\u00efcode\",\n      \"description\": null,\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-02T09:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--status",
+        "archived"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": [\n    {\n      \"project_id\": \"44444444-4444-4444-8444-444444444444\",\n      \"name\": \"Delta\",\n      \"description\": \"ties with Alpha on created_at\",\n      \"status\": \"archived\",\n      \"created_at\": \"2026-02-01T09:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--status",
+        "deleted"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": [\n    {\n      \"project_id\": \"33333333-3333-4333-8333-333333333333\",\n      \"name\": \"Gamma\",\n      \"description\": \"removed\",\n      \"status\": \"deleted\",\n      \"created_at\": \"2026-02-03T09:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--status",
+        "all"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": [\n    {\n      \"project_id\": \"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\n      \"name\": \"Tied created\",\n      \"description\": \"No milestone at all\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-09T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\n      \"name\": \"Tied in progress\",\n      \"description\": \"In-progress ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-08T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"99999999-9999-4999-8999-999999999999\",\n      \"name\": \"All blocked\",\n      \"description\": \"Nothing can start\",\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-07T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"88888888-8888-4888-8888-888888888888\",\n      \"name\": \"Blocked\",\n      \"description\": \"Dependencies decide\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-06T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"77777777-7777-4777-8777-777777777777\",\n      \"name\": \"Ordering\",\n      \"description\": \"Next work order ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-05T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"55555555-5555-4555-8555-555555555555\",\n      \"name\": \"Epsilon\",\n      \"description\": \"long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text \",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"66666666-6666-4666-8666-666666666666\",\n      \"name\": \"Zeta\",\n      \"description\": \"ties with Epsilon on created_at\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n      \"name\": \"Beta \\u00dcn\\u00efcode\",\n      \"description\": null,\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-02T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"name\": \"Alpha\",\n      \"description\": \"The first project\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-01T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"44444444-4444-4444-8444-444444444444\",\n      \"name\": \"Delta\",\n      \"description\": \"ties with Alpha on created_at\",\n      \"status\": \"archived\",\n      \"created_at\": \"2026-02-01T09:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--status",
+        "nonsense"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--status",
+        ""
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--status=paused"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": [\n    {\n      \"project_id\": \"99999999-9999-4999-8999-999999999999\",\n      \"name\": \"All blocked\",\n      \"description\": \"Nothing can start\",\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-07T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n      \"name\": \"Beta \\u00dcn\\u00efcode\",\n      \"description\": null,\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-02T09:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--include-deleted"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": [\n    {\n      \"project_id\": \"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\n      \"name\": \"Tied created\",\n      \"description\": \"No milestone at all\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-09T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\n      \"name\": \"Tied in progress\",\n      \"description\": \"In-progress ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-08T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"99999999-9999-4999-8999-999999999999\",\n      \"name\": \"All blocked\",\n      \"description\": \"Nothing can start\",\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-07T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"88888888-8888-4888-8888-888888888888\",\n      \"name\": \"Blocked\",\n      \"description\": \"Dependencies decide\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-06T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"77777777-7777-4777-8777-777777777777\",\n      \"name\": \"Ordering\",\n      \"description\": \"Next work order ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-05T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"55555555-5555-4555-8555-555555555555\",\n      \"name\": \"Epsilon\",\n      \"description\": \"long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text \",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"66666666-6666-4666-8666-666666666666\",\n      \"name\": \"Zeta\",\n      \"description\": \"ties with Epsilon on created_at\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"33333333-3333-4333-8333-333333333333\",\n      \"name\": \"Gamma\",\n      \"description\": \"removed\",\n      \"status\": \"deleted\",\n      \"created_at\": \"2026-02-03T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n      \"name\": \"Beta \\u00dcn\\u00efcode\",\n      \"description\": null,\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-02T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"name\": \"Alpha\",\n      \"description\": \"The first project\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-01T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"44444444-4444-4444-8444-444444444444\",\n      \"name\": \"Delta\",\n      \"description\": \"ties with Alpha on created_at\",\n      \"status\": \"archived\",\n      \"created_at\": \"2026-02-01T09:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--include-deleted",
+        "--status",
+        "paused"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": [\n    {\n      \"project_id\": \"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\n      \"name\": \"Tied created\",\n      \"description\": \"No milestone at all\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-09T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\n      \"name\": \"Tied in progress\",\n      \"description\": \"In-progress ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-08T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"99999999-9999-4999-8999-999999999999\",\n      \"name\": \"All blocked\",\n      \"description\": \"Nothing can start\",\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-07T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"88888888-8888-4888-8888-888888888888\",\n      \"name\": \"Blocked\",\n      \"description\": \"Dependencies decide\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-06T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"77777777-7777-4777-8777-777777777777\",\n      \"name\": \"Ordering\",\n      \"description\": \"Next work order ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-05T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"55555555-5555-4555-8555-555555555555\",\n      \"name\": \"Epsilon\",\n      \"description\": \"long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text \",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"66666666-6666-4666-8666-666666666666\",\n      \"name\": \"Zeta\",\n      \"description\": \"ties with Epsilon on created_at\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"33333333-3333-4333-8333-333333333333\",\n      \"name\": \"Gamma\",\n      \"description\": \"removed\",\n      \"status\": \"deleted\",\n      \"created_at\": \"2026-02-03T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n      \"name\": \"Beta \\u00dcn\\u00efcode\",\n      \"description\": null,\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-02T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"name\": \"Alpha\",\n      \"description\": \"The first project\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-01T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"44444444-4444-4444-8444-444444444444\",\n      \"name\": \"Delta\",\n      \"description\": \"ties with Alpha on created_at\",\n      \"status\": \"archived\",\n      \"created_at\": \"2026-02-01T09:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--status",
+        "all",
+        "--include-deleted"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": [\n    {\n      \"project_id\": \"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\n      \"name\": \"Tied created\",\n      \"description\": \"No milestone at all\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-09T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\n      \"name\": \"Tied in progress\",\n      \"description\": \"In-progress ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-08T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"99999999-9999-4999-8999-999999999999\",\n      \"name\": \"All blocked\",\n      \"description\": \"Nothing can start\",\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-07T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"88888888-8888-4888-8888-888888888888\",\n      \"name\": \"Blocked\",\n      \"description\": \"Dependencies decide\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-06T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"77777777-7777-4777-8777-777777777777\",\n      \"name\": \"Ordering\",\n      \"description\": \"Next work order ordering\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-05T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"55555555-5555-4555-8555-555555555555\",\n      \"name\": \"Epsilon\",\n      \"description\": \"long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text \",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"66666666-6666-4666-8666-666666666666\",\n      \"name\": \"Zeta\",\n      \"description\": \"ties with Epsilon on created_at\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-04T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"33333333-3333-4333-8333-333333333333\",\n      \"name\": \"Gamma\",\n      \"description\": \"removed\",\n      \"status\": \"deleted\",\n      \"created_at\": \"2026-02-03T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n      \"name\": \"Beta \\u00dcn\\u00efcode\",\n      \"description\": null,\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-02T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n      \"name\": \"Alpha\",\n      \"description\": \"The first project\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-02-01T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"44444444-4444-4444-8444-444444444444\",\n      \"name\": \"Delta\",\n      \"description\": \"ties with Alpha on created_at\",\n      \"status\": \"archived\",\n      \"created_at\": \"2026-02-01T09:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "status",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"name\": \"Alpha\",\n  \"status\": \"active\",\n  \"milestone_count\": 4,\n  \"work_order_count\": 11,\n  \"open_work_order_count\": 7\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "next",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order\": {\n    \"work_order_id\": \"00000001-0000-4000-8000-000000000003\",\n    \"title\": \"In progress defect\",\n    \"work_order_type\": \"defect\",\n    \"milestone\": \"Core \\u2014 engine\",\n    \"next_command\": \"ds work-order start 00000001-0000-4000-8000-000000000003\"\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "milestone",
+        "list",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"milestones\": [\n    {\n      \"milestone_id\": \"aaaaaaaa\",\n      \"milestone_id_full\": \"aaaaaaaa-0000-4000-8000-000000000001\",\n      \"title\": \"Foundations\",\n      \"status\": \"in_progress\",\n      \"work_order_count\": 4,\n      \"depends_on\": null\n    },\n    {\n      \"milestone_id\": \"aaaaaaaa\",\n      \"milestone_id_full\": \"aaaaaaaa-0000-4000-8000-000000000002\",\n      \"title\": \"Core \\u2014 engine\",\n      \"status\": \"pending\",\n      \"work_order_count\": 3,\n      \"depends_on\": null\n    },\n    {\n      \"milestone_id\": \"aaaaaaaa\",\n      \"milestone_id_full\": \"aaaaaaaa-0000-4000-8000-000000000003\",\n      \"title\": \"Polish\",\n      \"status\": \"pending\",\n      \"work_order_count\": 3,\n      \"depends_on\": null\n    },\n    {\n      \"milestone_id\": \"aaaaaaaa\",\n      \"milestone_id_full\": \"aaaaaaaa-0000-4000-8000-000000000004\",\n      \"title\": \"Tie with Polish\",\n      \"status\": \"closed\",\n      \"work_order_count\": 0,\n      \"depends_on\": null\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "design-brief",
+        "show",
+        "11111111-1111-4111-8111-111111111111"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"brief_id\": \"db000001-0000-4000-8000-000000000002\",\n  \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n  \"status\": \"Status: DRAFT \\u2014 not yet locked\",\n  \"purpose\": \"The newer draft \\u00e9\",\n  \"audience\": null,\n  \"tone\": \"Warm \\ud83d\\ude00\",\n  \"design_system\": null,\n  \"font_pairing\": \"Inter / Lora\",\n  \"brand_tokens\": null,\n  \"created_at\": \"2026-05-10T00:00:00Z\",\n  \"updated_at\": \"2026-05-10T00:00:00Z\"\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "status",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n  \"name\": \"Beta \\u00dcn\\u00efcode\",\n  \"status\": \"paused\",\n  \"milestone_count\": 1,\n  \"work_order_count\": 1,\n  \"open_work_order_count\": 1\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "next",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order\": {\n    \"work_order_id\": \"00000001-0000-4000-8000-000000000011\",\n    \"title\": \"Other project\",\n    \"work_order_type\": \"feature\",\n    \"milestone\": \"Only milestone of Beta\",\n    \"next_command\": \"ds work-order start 00000001-0000-4000-8000-000000000011\"\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "milestone",
+        "list",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"milestones\": [\n    {\n      \"milestone_id\": \"bbbbbbbb\",\n      \"milestone_id_full\": \"bbbbbbbb-0000-4000-8000-000000000001\",\n      \"title\": \"Only milestone of Beta\",\n      \"status\": \"pending\",\n      \"work_order_count\": 1,\n      \"depends_on\": null\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "design-brief",
+        "show",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"brief_id\": \"db000001-0000-4000-8000-000000000003\",\n  \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n  \"status\": \"Status: LOCKED\",\n  \"purpose\": \"Locked brief of Beta\",\n  \"audience\": \"Everyone\",\n  \"tone\": \"Calm\",\n  \"design_system\": \"material\",\n  \"font_pairing\": \"Roboto\",\n  \"brand_tokens\": \"{}\",\n  \"created_at\": \"2026-05-03T00:00:00Z\",\n  \"updated_at\": \"2026-05-03T00:00:00Z\"\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "status",
+        "44444444-4444-4444-8444-444444444444"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"project_id\": \"44444444-4444-4444-8444-444444444444\",\n  \"name\": \"Delta\",\n  \"status\": \"archived\",\n  \"milestone_count\": 0,\n  \"work_order_count\": 0,\n  \"open_work_order_count\": 0\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "next",
+        "44444444-4444-4444-8444-444444444444"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order\": null,\n  \"message\": \"No open work orders\"\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "milestone",
+        "list",
+        "44444444-4444-4444-8444-444444444444"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"milestones\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "design-brief",
+        "show",
+        "44444444-4444-4444-8444-444444444444"
+      ],
+      "stdout": "No design brief found.\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "status",
+        "55555555-5555-4555-8555-555555555555"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"project_id\": \"55555555-5555-4555-8555-555555555555\",\n  \"name\": \"Epsilon\",\n  \"status\": \"active\",\n  \"milestone_count\": 0,\n  \"work_order_count\": 0,\n  \"open_work_order_count\": 0\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "next",
+        "55555555-5555-4555-8555-555555555555"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order\": null,\n  \"message\": \"No open work orders\"\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "milestone",
+        "list",
+        "55555555-5555-4555-8555-555555555555"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"milestones\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "design-brief",
+        "show",
+        "55555555-5555-4555-8555-555555555555"
+      ],
+      "stdout": "No design brief. Create one: ds design-brief create 55555555-5555-4555-8555-555555555555.\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "status",
+        "77777777-7777-4777-8777-777777777777"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"project_id\": \"77777777-7777-4777-8777-777777777777\",\n  \"name\": \"Ordering\",\n  \"status\": \"active\",\n  \"milestone_count\": 3,\n  \"work_order_count\": 5,\n  \"open_work_order_count\": 5\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "next",
+        "77777777-7777-4777-8777-777777777777"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order\": {\n    \"work_order_id\": \"77000000-0000-4000-8000-00000000000a\",\n    \"title\": \"First milestone, sequence 20\",\n    \"work_order_type\": \"feature\",\n    \"milestone\": \"First\",\n    \"next_command\": \"ds work-order start 77000000-0000-4000-8000-00000000000a\"\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "milestone",
+        "list",
+        "77777777-7777-4777-8777-777777777777"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"milestones\": [\n    {\n      \"milestone_id\": \"cccccccc\",\n      \"milestone_id_full\": \"cccccccc-0000-4000-8000-000000000001\",\n      \"title\": \"Second\",\n      \"status\": \"pending\",\n      \"work_order_count\": 1,\n      \"depends_on\": null\n    },\n    {\n      \"milestone_id\": \"cccccccc\",\n      \"milestone_id_full\": \"cccccccc-0000-4000-8000-000000000002\",\n      \"title\": \"No order\",\n      \"status\": \"pending\",\n      \"work_order_count\": 1,\n      \"depends_on\": null\n    },\n    {\n      \"milestone_id\": \"cccccccc\",\n      \"milestone_id_full\": \"cccccccc-0000-4000-8000-000000000003\",\n      \"title\": \"First\",\n      \"status\": \"pending\",\n      \"work_order_count\": 2,\n      \"depends_on\": null\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "design-brief",
+        "show",
+        "77777777-7777-4777-8777-777777777777"
+      ],
+      "stdout": "No design brief. Create one: ds design-brief create 77777777-7777-4777-8777-777777777777.\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "status",
+        "88888888-8888-4888-8888-888888888888"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"project_id\": \"88888888-8888-4888-8888-888888888888\",\n  \"name\": \"Blocked\",\n  \"status\": \"active\",\n  \"milestone_count\": 1,\n  \"work_order_count\": 3,\n  \"open_work_order_count\": 2\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "next",
+        "88888888-8888-4888-8888-888888888888"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order\": {\n    \"work_order_id\": \"88000000-0000-4000-8000-00000000000b\",\n    \"title\": \"Open, nothing waits on it\",\n    \"work_order_type\": \"feature\",\n    \"milestone\": \"Only\",\n    \"next_command\": \"ds work-order start 88000000-0000-4000-8000-00000000000b\"\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "milestone",
+        "list",
+        "88888888-8888-4888-8888-888888888888"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"milestones\": [\n    {\n      \"milestone_id\": \"dddddddd\",\n      \"milestone_id_full\": \"dddddddd-0000-4000-8000-000000000001\",\n      \"title\": \"Only\",\n      \"status\": \"pending\",\n      \"work_order_count\": 3,\n      \"depends_on\": null\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "design-brief",
+        "show",
+        "88888888-8888-4888-8888-888888888888"
+      ],
+      "stdout": "No design brief. Create one: ds design-brief create 88888888-8888-4888-8888-888888888888.\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "status",
+        "99999999-9999-4999-8999-999999999999"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"project_id\": \"99999999-9999-4999-8999-999999999999\",\n  \"name\": \"All blocked\",\n  \"status\": \"paused\",\n  \"milestone_count\": 0,\n  \"work_order_count\": 2,\n  \"open_work_order_count\": 1\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "next",
+        "99999999-9999-4999-8999-999999999999"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order\": null,\n  \"message\": \"No open work orders\"\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "milestone",
+        "list",
+        "99999999-9999-4999-8999-999999999999"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"milestones\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "design-brief",
+        "show",
+        "99999999-9999-4999-8999-999999999999"
+      ],
+      "stdout": "No design brief. Create one: ds design-brief create 99999999-9999-4999-8999-999999999999.\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "status",
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"project_id\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\n  \"name\": \"Tied in progress\",\n  \"status\": \"active\",\n  \"milestone_count\": 2,\n  \"work_order_count\": 3,\n  \"open_work_order_count\": 0\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "next",
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order\": {\n    \"work_order_id\": \"aa000000-0000-4000-8000-000000000003\",\n    \"title\": \"In progress, ordered, older\",\n    \"work_order_type\": \"feature\",\n    \"milestone\": \"Ordered\",\n    \"next_command\": \"ds work-order start aa000000-0000-4000-8000-000000000003\"\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "milestone",
+        "list",
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"milestones\": [\n    {\n      \"milestone_id\": \"eeeeeeee\",\n      \"milestone_id_full\": \"eeeeeeee-0000-4000-8000-000000000001\",\n      \"title\": \"Unordered\",\n      \"status\": \"pending\",\n      \"work_order_count\": 1,\n      \"depends_on\": null\n    },\n    {\n      \"milestone_id\": \"eeeeeeee\",\n      \"milestone_id_full\": \"eeeeeeee-0000-4000-8000-000000000002\",\n      \"title\": \"Ordered\",\n      \"status\": \"pending\",\n      \"work_order_count\": 2,\n      \"depends_on\": null\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "design-brief",
+        "show",
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+      ],
+      "stdout": "No design brief. Create one: ds design-brief create aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "status",
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"project_id\": \"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\n  \"name\": \"Tied created\",\n  \"status\": \"active\",\n  \"milestone_count\": 0,\n  \"work_order_count\": 2,\n  \"open_work_order_count\": 2\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "next",
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order\": {\n    \"work_order_id\": \"bb000000-0000-4000-8000-000000000002\",\n    \"title\": \"No milestone, older\",\n    \"work_order_type\": \"feature\",\n    \"milestone\": \"\",\n    \"next_command\": \"ds work-order start bb000000-0000-4000-8000-000000000002\"\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "milestone",
+        "list",
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"milestones\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "design-brief",
+        "show",
+        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+      ],
+      "stdout": "No design brief. Create one: ds design-brief create bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "status",
+        "00000000-dead-4000-8000-000000000000"
+      ],
+      "stdout": "{\n  \"ok\": false,\n  \"error\": \"Project not found: 00000000-dead-4000-8000-000000000000\"\n}\n",
+      "code": 1
+    },
+    {
+      "args": [
+        "project",
+        "next",
+        "00000000-dead-4000-8000-000000000000"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"work_order\": null,\n  \"message\": \"No open work orders\"\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "milestone",
+        "list",
+        "00000000-dead-4000-8000-000000000000"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"milestones\": []\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "design-brief",
+        "show",
+        "00000000-dead-4000-8000-000000000000"
+      ],
+      "stdout": "No design brief. Create one: ds design-brief create 00000000-dead-4000-8000-000000000000.\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "status",
+        ""
+      ],
+      "stdout": "{\n  \"ok\": false,\n  \"error\": \"Project not found: \"\n}\n",
+      "code": 1
+    },
+    {
+      "args": [
+        "design-brief",
+        "show",
+        "café 😀"
+      ],
+      "stdout": "No design brief. Create one: ds design-brief create café 😀.\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "client",
+        "list"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"clients\": [\n    {\n      \"client_id\": \"fulcrum\",\n      \"name\": \"Fulcrum\",\n      \"description\": \"FulcrumDefense engagement\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"hypershift\",\n      \"name\": \"Hypershift\",\n      \"description\": \"Hypershift engagement\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"same-b\",\n      \"name\": \"Same Name\",\n      \"description\": \"second inserted first\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"same-a\",\n      \"name\": \"Same Name\",\n      \"description\": \"tie on name\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"seayinsights\",\n      \"name\": \"SeayInsights\",\n      \"description\": \"Default client: SeayInsights internal + product work\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"zoe-co\",\n      \"name\": \"Zo\\u00eb & Co \\ud83d\\ude00\",\n      \"description\": \"Line one\\nline \\\"two\\\" \\\\ three\",\n      \"status\": \"active\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "client",
+        "list",
+        "--include-archived"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"clients\": [\n    {\n      \"client_id\": \"fulcrum\",\n      \"name\": \"Fulcrum\",\n      \"description\": \"FulcrumDefense engagement\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"gone-co\",\n      \"name\": \"Gone Co\",\n      \"description\": \"\",\n      \"status\": \"deleted\"\n    },\n    {\n      \"client_id\": \"hypershift\",\n      \"name\": \"Hypershift\",\n      \"description\": \"Hypershift engagement\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"old-co\",\n      \"name\": \"Old Co\",\n      \"description\": null,\n      \"status\": \"archived\"\n    },\n    {\n      \"client_id\": \"same-b\",\n      \"name\": \"Same Name\",\n      \"description\": \"second inserted first\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"same-a\",\n      \"name\": \"Same Name\",\n      \"description\": \"tie on name\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"seayinsights\",\n      \"name\": \"SeayInsights\",\n      \"description\": \"Default client: SeayInsights internal + product work\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"zoe-co\",\n      \"name\": \"Zo\\u00eb & Co \\ud83d\\ude00\",\n      \"description\": \"Line one\\nline \\\"two\\\" \\\\ three\",\n      \"status\": \"active\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "client",
+        "show",
+        "seayinsights"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"client\": {\n    \"client_id\": \"seayinsights\",\n    \"name\": \"SeayInsights\",\n    \"description\": \"Default client: SeayInsights internal + product work\",\n    \"status\": \"active\",\n    \"projects\": [\n      {\n        \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n        \"name\": \"Alpha\",\n        \"status\": \"active\"\n      }\n    ]\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "client",
+        "show",
+        "zoe-co"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"client\": {\n    \"client_id\": \"zoe-co\",\n    \"name\": \"Zo\\u00eb & Co \\ud83d\\ude00\",\n    \"description\": \"Line one\\nline \\\"two\\\" \\\\ three\",\n    \"status\": \"active\",\n    \"projects\": [\n      {\n        \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n        \"name\": \"Beta \\u00dcn\\u00efcode\",\n        \"status\": \"paused\"\n      },\n      {\n        \"project_id\": \"88888888-8888-4888-8888-888888888888\",\n        \"name\": \"Blocked\",\n        \"status\": \"active\"\n      },\n      {\n        \"project_id\": \"44444444-4444-4444-8444-444444444444\",\n        \"name\": \"Delta\",\n        \"status\": \"archived\"\n      },\n      {\n        \"project_id\": \"77777777-7777-4777-8777-777777777777\",\n        \"name\": \"Ordering\",\n        \"status\": \"active\"\n      }\n    ]\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "client",
+        "show",
+        "old-co"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"client\": {\n    \"client_id\": \"old-co\",\n    \"name\": \"Old Co\",\n    \"description\": null,\n    \"status\": \"archived\",\n    \"projects\": []\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "client",
+        "show",
+        "gone-co"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"client\": {\n    \"client_id\": \"gone-co\",\n    \"name\": \"Gone Co\",\n    \"description\": \"\",\n    \"status\": \"deleted\",\n    \"projects\": []\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "client",
+        "show",
+        "same-a"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"client\": {\n    \"client_id\": \"same-a\",\n    \"name\": \"Same Name\",\n    \"description\": \"tie on name\",\n    \"status\": \"active\",\n    \"projects\": [\n      {\n        \"project_id\": \"66666666-6666-4666-8666-666666666666\",\n        \"name\": \"Zeta\",\n        \"status\": \"active\"\n      }\n    ]\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "client",
+        "show",
+        "same-b"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"client\": {\n    \"client_id\": \"same-b\",\n    \"name\": \"Same Name\",\n    \"description\": \"second inserted first\",\n    \"status\": \"active\",\n    \"projects\": []\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "client",
+        "show",
+        "00000000-dead-4000-8000-000000000000"
+      ],
+      "stdout": "{\n  \"ok\": false,\n  \"error\": \"client not found: 00000000-dead-4000-8000-000000000000\"\n}\n",
+      "code": 1
+    },
+    {
+      "args": [
+        "profile",
+        "list"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"profiles\": [\n    {\n      \"profile_id\": \"pf000001-0000-4000-8000-000000000005\",\n      \"client_id\": \"zoe-co\",\n      \"name\": \"Paused, newest\",\n      \"claude_config_dir\": null,\n      \"mcp_client_name\": null,\n      \"status\": \"paused\",\n      \"created_at\": \"2026-04-02T00:00:00Z\",\n      \"updated_at\": \"2026-04-10T00:00:00Z\"\n    },\n    {\n      \"profile_id\": \"pf000001-0000-4000-8000-000000000004\",\n      \"client_id\": \"zoe-co\",\n      \"name\": \"Second active, newer\",\n      \"claude_config_dir\": null,\n      \"mcp_client_name\": \"mcp\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-04-02T00:00:00Z\",\n      \"updated_at\": \"2026-04-05T00:00:00Z\"\n    },\n    {\n      \"profile_id\": \"pf000001-0000-4000-8000-000000000001\",\n      \"client_id\": \"seayinsights\",\n      \"name\": \"SeayInsights work\",\n      \"claude_config_dir\": \"C:\\\\Users\\\\x\\\\.claude-seay\",\n      \"mcp_client_name\": \"seay-mcp\",\n      \"status\": \"active\",\n      \"created_at\": \"2026-04-01T00:00:00Z\",\n      \"updated_at\": \"2026-04-03T00:00:00Z\"\n    },\n    {\n      \"profile_id\": \"pf000001-0000-4000-8000-000000000002\",\n      \"client_id\": \"zoe-co\",\n      \"name\": \"Zo\\u00eb\",\n      \"claude_config_dir\": null,\n      \"mcp_client_name\": null,\n      \"status\": \"paused\",\n      \"created_at\": \"2026-04-01T00:00:00Z\",\n      \"updated_at\": \"2026-04-03T00:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "profile",
+        "show"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"profile\": {\n    \"profile_id\": \"pf000001-0000-4000-8000-000000000004\",\n    \"client_id\": \"zoe-co\",\n    \"name\": \"Second active, newer\",\n    \"claude_config_dir\": null,\n    \"mcp_client_name\": \"mcp\",\n    \"status\": \"active\",\n    \"created_at\": \"2026-04-02T00:00:00Z\",\n    \"updated_at\": \"2026-04-05T00:00:00Z\"\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--client",
+        "zoe-co"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"client_id\": \"zoe-co\",\n  \"projects\": [\n    {\n      \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n      \"name\": \"Beta \\u00dcn\\u00efcode\",\n      \"status\": \"paused\"\n    },\n    {\n      \"project_id\": \"88888888-8888-4888-8888-888888888888\",\n      \"name\": \"Blocked\",\n      \"status\": \"active\"\n    },\n    {\n      \"project_id\": \"44444444-4444-4444-8444-444444444444\",\n      \"name\": \"Delta\",\n      \"status\": \"archived\"\n    },\n    {\n      \"project_id\": \"77777777-7777-4777-8777-777777777777\",\n      \"name\": \"Ordering\",\n      \"status\": \"active\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--by-client"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"grouped_by_client\": {\n    \"(unassigned)\": [\n      {\n        \"project_id\": \"99999999-9999-4999-8999-999999999999\",\n        \"name\": \"All blocked\",\n        \"status\": \"paused\"\n      },\n      {\n        \"project_id\": \"55555555-5555-4555-8555-555555555555\",\n        \"name\": \"Epsilon\",\n        \"status\": \"active\"\n      },\n      {\n        \"project_id\": \"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\n        \"name\": \"Tied created\",\n        \"status\": \"active\"\n      },\n      {\n        \"project_id\": \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\n        \"name\": \"Tied in progress\",\n        \"status\": \"active\"\n      }\n    ],\n    \"same-a\": [\n      {\n        \"project_id\": \"66666666-6666-4666-8666-666666666666\",\n        \"name\": \"Zeta\",\n        \"status\": \"active\"\n      }\n    ],\n    \"seayinsights\": [\n      {\n        \"project_id\": \"11111111-1111-4111-8111-111111111111\",\n        \"name\": \"Alpha\",\n        \"status\": \"active\"\n      }\n    ],\n    \"zoe-co\": [\n      {\n        \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n        \"name\": \"Beta \\u00dcn\\u00efcode\",\n        \"status\": \"paused\"\n      },\n      {\n        \"project_id\": \"88888888-8888-4888-8888-888888888888\",\n        \"name\": \"Blocked\",\n        \"status\": \"active\"\n      },\n      {\n        \"project_id\": \"44444444-4444-4444-8444-444444444444\",\n        \"name\": \"Delta\",\n        \"status\": \"archived\"\n      },\n      {\n        \"project_id\": \"77777777-7777-4777-8777-777777777777\",\n        \"name\": \"Ordering\",\n        \"status\": \"active\"\n      }\n    ]\n  }\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--status"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--stat",
+        "paused"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"projects\": [\n    {\n      \"project_id\": \"99999999-9999-4999-8999-999999999999\",\n      \"name\": \"All blocked\",\n      \"description\": \"Nothing can start\",\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-07T09:00:00Z\"\n    },\n    {\n      \"project_id\": \"22222222-2222-4222-8222-222222222222\",\n      \"name\": \"Beta \\u00dcn\\u00efcode\",\n      \"description\": null,\n      \"status\": \"paused\",\n      \"created_at\": \"2026-02-02T09:00:00Z\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "project",
+        "list",
+        "--include-deleted=1"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "project",
+        "status"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "project",
+        "next",
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "milestone",
+        "list"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "client",
+        "list",
+        "--include-archive"
+      ],
+      "stdout": "{\n  \"ok\": true,\n  \"clients\": [\n    {\n      \"client_id\": \"fulcrum\",\n      \"name\": \"Fulcrum\",\n      \"description\": \"FulcrumDefense engagement\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"gone-co\",\n      \"name\": \"Gone Co\",\n      \"description\": \"\",\n      \"status\": \"deleted\"\n    },\n    {\n      \"client_id\": \"hypershift\",\n      \"name\": \"Hypershift\",\n      \"description\": \"Hypershift engagement\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"old-co\",\n      \"name\": \"Old Co\",\n      \"description\": null,\n      \"status\": \"archived\"\n    },\n    {\n      \"client_id\": \"same-b\",\n      \"name\": \"Same Name\",\n      \"description\": \"second inserted first\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"same-a\",\n      \"name\": \"Same Name\",\n      \"description\": \"tie on name\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"seayinsights\",\n      \"name\": \"SeayInsights\",\n      \"description\": \"Default client: SeayInsights internal + product work\",\n      \"status\": \"active\"\n    },\n    {\n      \"client_id\": \"zoe-co\",\n      \"name\": \"Zo\\u00eb & Co \\ud83d\\ude00\",\n      \"description\": \"Line one\\nline \\\"two\\\" \\\\ three\",\n      \"status\": \"active\"\n    }\n  ]\n}\n",
+      "code": 0
+    },
+    {
+      "args": [
+        "client",
+        "show"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "profile",
+        "list",
+        "extra"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "profile",
+        "show",
+        "--home",
+        "x"
+      ],
+      "stdout": "",
+      "code": 2
+    },
+    {
+      "args": [
+        "design-brief",
+        "show"
+      ],
+      "stdout": "",
+      "code": 2
+    }
+  ]
+}
