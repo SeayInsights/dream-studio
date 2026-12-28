@@ -2041,3 +2041,57 @@ def test_the_spool_guard_names_the_test_that_polluted():
         assert (
             "request.node.nodeid" in line
         ), f"the {surface} guard aborts the session without naming the test that did it"
+
+
+def test_a_carry_whose_task_deleted_event_was_not_written_says_so(db, tmp_path, monkeypatch):
+    """`_emit_task_deleted` swallowed a failed emit and carry_over returned a clean ok:True.
+
+    The carry stays ok:True (it is complete and recorded, and a re-run would duplicate the
+    tasks), but the tasks whose move the event stream never saw are named, so nobody learns
+    from a projection rebuild that they reappeared open on the original.
+    """
+    import spool.writer as _writer
+    from core.work_orders.carry_over import carry_over
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    carry = [t[0] for t in _tasks_of(db, wid)[1:]]
+
+    def _refuse(_envelope):
+        raise OSError("spool unwritable")
+
+    monkeypatch.setattr(_writer, "write_event", _refuse)
+    result = carry_over(
+        work_order_id=wid,
+        task_ids=carry,
+        reason="These two turned out to belong to the projection work, not this one.",
+        title="Projection remainder",
+        source_root=tmp_path,
+        dream_studio_home=tmp_path,
+    )
+    assert result["ok"] is True, result
+    assert sorted(result["unrecorded_deletions"]) == sorted(carry)
+    warning = " ".join(result["warnings"])
+    assert "task.deleted could not be recorded" in warning and "Do not re-run" in warning
+
+
+def test_a_carry_whose_events_were_written_carries_no_warning(db, tmp_path, monkeypatch):
+    import spool.writer as _writer
+    from core.work_orders.carry_over import carry_over
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    carry = [t[0] for t in _tasks_of(db, wid)[1:]]
+    monkeypatch.setattr(_writer, "write_event", lambda _envelope: None)
+    result = carry_over(
+        work_order_id=wid,
+        task_ids=carry,
+        reason="These two turned out to belong to the projection work, not this one.",
+        title="Projection remainder",
+        source_root=tmp_path,
+        dream_studio_home=tmp_path,
+    )
+    assert result["ok"] is True, result
+    assert "warnings" not in result and "unrecorded_deletions" not in result

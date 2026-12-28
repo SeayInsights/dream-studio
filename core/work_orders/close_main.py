@@ -17,6 +17,7 @@ from core.work_orders.type_registry import is_verification_exempt
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 
 from core.event_store.studio_db import _connect
@@ -642,6 +643,45 @@ def close_on_operator_message(
     }
 
 
+def refresh_stale_review(
+    ir_ok: bool,
+    ir_reason: str | None,
+    *,
+    force: bool,
+    run_gate: Callable[[], tuple[bool, str | None]],
+    verify: Callable[[], Any],
+    meta: dict[str, Any],
+) -> tuple[bool, str | None]:
+    """Re-verify when, and only when, the independent-review verdict is STALE; re-check the gate.
+
+    A stale verdict is recoverable, so recover it rather than stopping.
+
+    Staleness means commits landed after the verdict was produced -- the NORMAL state of a
+    work order whose own fixes are still landing. It was a hard block, so the loop halted
+    and asked a human to run a command the system could run itself. Measured: three closes
+    blocked on nothing but staleness, each needing a manual `work-order verify`, and one
+    acquired new commits again while that verify ran.
+
+    This is the escalation-altitude rule: interrupt the operator for DECISIONS, never for
+    bookkeeping the system can redo. If the fresh verdict still fails, THAT failure is
+    returned and the close still blocks: this heals a stale artifact, it never converts a
+    failing review into a passing one. A missing or unenveloped verdict is not stale, so it
+    is not re-verified (that would manufacture a certification the operator is meant to
+    obtain deliberately), and a forced close does not spend minutes re-verifying something
+    it is bypassing. A refresh that itself errors is recorded on ``meta`` and the original
+    gate failure is returned, never a silent pass.
+    """
+    if ir_ok or "verdict is stale" not in (ir_reason or "") or force:
+        return ir_ok, ir_reason
+    try:
+        verify()
+        ir_ok, ir_reason = run_gate()
+        meta["independent_review_refreshed"] = True
+    except Exception as exc:  # noqa: BLE001 - a failed self-heal must not mask the gate
+        meta["independent_review_refresh_error"] = f"{type(exc).__name__}: {exc}"[:200]
+    return ir_ok, ir_reason
+
+
 def close_work_order(
     *,
     work_order_id: str,
@@ -962,6 +1002,7 @@ def close_work_order(
         # the unreviewable+AC and gaps bypasses below keep their existing semantics.
         if _verify_default_on and not _ir_in_post and not skip_verify:
             from .close_gates import run_gate_check as _run_ir_gate
+            from .verify_main import verify_work_order as _verify_wo
 
             _ir_ok, _ir_reason = _run_ir_gate(
                 "independent_review",
@@ -986,26 +1027,25 @@ def close_work_order(
             # flaky provider. If the fresh verdict still fails, THAT failure is reported
             # and the close still blocks: this heals a stale artifact, it never converts a
             # failing review into a passing one.
-            if not _ir_ok and "verdict is stale" in (_ir_reason or "") and not force:
-                try:
-                    from .verify_main import verify_work_order as _verify
-
-                    _verify(
-                        work_order_id=work_order_id,
-                        source_root=source_root,
-                        dream_studio_home=dream_studio_home,
-                    )
-                    _ir_ok, _ir_reason = _run_ir_gate(
-                        "independent_review",
-                        planning_root=p_root,
-                        work_order_id=work_order_id,
-                        project_id=project_id,
-                        conn=conn,
-                        db_path=db_path,
-                    )
-                    meta["independent_review_refreshed"] = True
-                except Exception as exc:  # noqa: BLE001 - a failed self-heal must not mask the gate
-                    meta["independent_review_refresh_error"] = f"{type(exc).__name__}: {exc}"[:200]
+            _ir_ok, _ir_reason = refresh_stale_review(
+                _ir_ok,
+                _ir_reason,
+                force=force,
+                run_gate=lambda: _run_ir_gate(
+                    "independent_review",
+                    planning_root=p_root,
+                    work_order_id=work_order_id,
+                    project_id=project_id,
+                    conn=conn,
+                    db_path=db_path,
+                ),
+                verify=lambda: _verify_wo(
+                    work_order_id=work_order_id,
+                    source_root=source_root,
+                    dream_studio_home=dream_studio_home,
+                ),
+                meta=meta,
+            )
 
             if not _ir_ok:
                 gate_failures.append(_ir_reason)
