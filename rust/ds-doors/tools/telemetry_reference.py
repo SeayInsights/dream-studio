@@ -106,7 +106,10 @@ def snapshot():
             cur = conn.execute(f"SELECT * FROM {table} ORDER BY {order}")
             names = [d[0] for d in cur.description]
             events[table] = [
-                [f"{n}=" + ("<volatile>" if n in VOLATILE else _cell(v)) for n, v in zip(names, row)]
+                [
+                    f"{n}=" + ("<volatile>" if n in VOLATILE else _cell(v))
+                    for n, v in zip(names, row)
+                ]
                 for row in cur.fetchall()
             ]
         counts = {}
