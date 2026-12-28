@@ -10,7 +10,7 @@
 //! ds-rs work-order run-checks --db FILE ID [--project-root DIR] [--gate executable_ac|all_tests_pass]
 //! ds-rs ast functions FILE | ast diff BEFORE AFTER
 //! ds-rs repo-map ROOT [--cache FILE]
-//! ds-rs egress --allow HOST... [--port N]... [--trace FILE] [--allow-private]
+//! ds-rs egress --allow HOST... [--port N]... [--trace FILE] [--allow-private] [--bind ADDR]
 //! ds-rs context ROOT FILE SYMBOL [--cache FILE] [--max-source-lines N] ...
 //! ds-rs ds [--home DIR] spool ingest      the Python `ds` invocation, answered as Python answers it
 //! ds-rs ds --routes                       which `ds` commands that is (JSON list of command words)
@@ -80,6 +80,10 @@ enum Command {
         /// Also reach loopback and private addresses.
         #[arg(long)]
         allow_private: bool,
+        /// Listen on this address instead of loopback (a sidecar container reached over an internal
+        /// network listens on 0.0.0.0).
+        #[arg(long, default_value = "127.0.0.1")]
+        bind: std::net::IpAddr,
     },
     /// What to read about one function: its source, what it calls, what calls it.
     Context {
@@ -869,8 +873,15 @@ fn ast(cmd: Ast) -> Out {
     }
 }
 
-fn egress(allow: Vec<String>, ports: Vec<u16>, trace: Option<PathBuf>, allow_private: bool) -> Out {
+fn egress(
+    allow: Vec<String>,
+    ports: Vec<u16>,
+    trace: Option<PathBuf>,
+    allow_private: bool,
+    bind: std::net::IpAddr,
+) -> Out {
     let mut config = ds_native::egress::Config {
+        bind,
         allow,
         allow_private,
         trace,
@@ -942,7 +953,8 @@ fn main() -> ExitCode {
             ports,
             trace,
             allow_private,
-        } => egress(allow, ports, trace, allow_private),
+            bind,
+        } => egress(allow, ports, trace, allow_private, bind),
         Command::Context {
             root,
             file,

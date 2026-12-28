@@ -44,6 +44,7 @@ KINDS = (
     "provider",
     "event_log",
     "approval",
+    "egress",
     "capture",
     "check",
     "probe",

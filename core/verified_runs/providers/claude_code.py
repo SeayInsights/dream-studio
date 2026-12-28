@@ -32,6 +32,7 @@ from collections.abc import Callable, Sequence
 from pathlib import PurePosixPath
 from typing import Any
 
+from core.verified_runs.egress import EgressPolicy, EgressSidecar
 from core.verified_runs.proc import kill_tree
 from core.verified_runs.protected_checks import IsolationUnavailable
 from core.verified_runs.provider_container import (
@@ -220,9 +221,12 @@ class ClaudeCodeAdapter:
         host_fixture: bool = False,
         isolation_backend: str = DEFAULT_ISOLATION_BACKEND,
         wsl_distro: str = "Ubuntu",
+        egress: EgressPolicy | None = None,
     ):
         if isolation_backend not in ("docker", "wsl"):
             raise ValueError(f"unsupported provider isolation backend: {isolation_backend}")
+        #: Hold the provider's network to this policy (an internal network and a proxy sidecar). Docker runs only.
+        self.egress = egress
         self.executable = tuple(executable)
         self.allowed_tools = tuple(allowed_tools)
         self.container_image = container_image
@@ -246,7 +250,11 @@ class ClaudeCodeAdapter:
             "file_write_in_workspace": "observed_and_controlled",
             "file_write_outside_workspace": "blocked_by_container_for_managed_default",
             "shell_command": "denied_by_tool_set",
-            "network_call_by_provider_process": "docker_bridge_egress_not_yet_restricted",
+            "network_call_by_provider_process": (
+                "allowlist_proxy_on_internal_network"
+                if self.egress is not None
+                else "docker_bridge_egress_not_yet_restricted"
+            ),
             "approval": "controlled",
             "settings_or_hooks_change_by_provider": "container_private_only",
             "token_usage": "reported_by_provider",
@@ -283,6 +291,13 @@ class ClaudeCodeAdapter:
                     )
         if not spec.workspace.is_dir():
             return f"claude_code: the workspace {spec.workspace} is not a folder"
+        if self.egress is not None and (
+            self._fixture_process or self.isolation_backend != "docker"
+        ):
+            return (
+                "claude_code: an egress policy is enforced only for the Docker provider container, "
+                "and this run would not be held to it"
+            )
         return None
 
     def _init_problem(self, init: dict[str, Any]) -> str | None:
@@ -307,9 +322,47 @@ class ClaudeCodeAdapter:
         on_event: Callable[[ProviderEvent], None] | None = None,
         stop_check: Callable[[ProviderEvent], str | None] | None = None,
     ) -> RunOutcome:
+        """One provider turn. With an egress policy the run is wrapped in its sidecar: started first, stopped last."""
+        if self.egress is None or self.mediation_problem(spec):
+            return self._run(spec, policy, on_event, stop_check, None)
+        sidecar = EgressSidecar(self.egress)
+        try:
+            sidecar.start()
+        except (OSError, IsolationUnavailable) as exc:
+            return RunOutcome(
+                stop_reason="process_failed",
+                command=tuple(self.build_command(spec)),
+                detail=f"the egress sidecar could not be started: {exc}",
+            )
+        trace: str | None = None
+        cleanup: str | None = None
+        try:
+            outcome = self._run(spec, policy, on_event, stop_check, sidecar)
+        finally:
+            # After the provider container has been removed: the network cannot go while it is on it.
+            try:
+                trace = sidecar.finish()
+            except IsolationUnavailable as exc:
+                cleanup = str(exc)
+        outcome.egress_policy, outcome.egress_trace = self.egress, trace
+        if cleanup is not None and outcome.stop_reason == "completed":
+            outcome.stop_reason, outcome.detail = "process_failed", cleanup
+        return outcome
+
+    def _run(
+        self,
+        spec: RunSpec,
+        policy: Policy,
+        on_event: Callable[[ProviderEvent], None] | None,
+        stop_check: Callable[[ProviderEvent], str | None] | None,
+        sidecar: EgressSidecar | None,
+    ) -> RunOutcome:
         problem = self.mediation_problem(spec)
         command = tuple(self.build_command(spec))
         env = build_env(ENV_ALLOW if self._fixture_process else _CONTAINER_ENV, {PROVIDER_ENV: "1"})
+        if sidecar is not None:
+            # Over the host's own proxy variables, which a provider on the internal network must not keep.
+            env.update(sidecar.proxy_env())
         outcome = RunOutcome(
             stop_reason="process_failed", command=command, env_names_passed=tuple(sorted(env))
         )
@@ -342,7 +395,13 @@ class ClaudeCodeAdapter:
                 container = (
                     WslProviderSandbox(spec.workspace, command, env, self.wsl_distro)
                     if self.isolation_backend == "wsl"
-                    else ProviderContainer(spec.workspace, self.container_image, command, env)
+                    else ProviderContainer(
+                        spec.workspace,
+                        self.container_image,
+                        command,
+                        env,
+                        **({"network": sidecar.network} if sidecar is not None else {}),
+                    )
                 )
                 proc = container.start()
                 outcome.isolation = (
