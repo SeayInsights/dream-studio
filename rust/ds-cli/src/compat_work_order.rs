@@ -125,11 +125,12 @@ fn split_home(args: &[String]) -> Option<(Option<String>, &[String])> {
     }
 }
 
-/// Is this a `work-order` command line (so this module, not `compat::run`, decides it)?
+/// Is this a `work-order` line naming one of this module's verbs (so this module, not the other
+/// routes in `compat::run`, decides it)? `work-order list` and the other reads are not.
 pub fn claims(args: &[String]) -> bool {
-    split_home(args)
-        .map(|(_, rest)| rest.first().is_some_and(|w| w == "work-order"))
-        .unwrap_or(false)
+    split_home(args).is_some_and(|(_, rest)| {
+        matches!(rest, [word, verb, ..] if word == "work-order" && VERBS.iter().any(|(n, _, _)| n == verb))
+    })
 }
 
 /// Read the arguments after `work-order` against the verb's contract.
@@ -488,6 +489,28 @@ mod tests {
         assert_eq!(line.positionals, ["w1"]);
         let line = parsed(&["task-done", "w1", "t1"]).unwrap();
         assert_eq!(line.positionals, ["w1", "t1"]);
+    }
+
+    #[test]
+    fn only_the_lifecycle_verbs_are_claimed() {
+        for claimed in [
+            &["work-order", "start", "w1"][..],
+            &["--home", "h", "work-order", "task-done", "w1", "t1"],
+            &["work-order", "add-task", "w1", "--title", "T"],
+        ] {
+            assert!(claims(&args(claimed)), "{claimed:?}");
+        }
+        // The read commands (`ds-queries`) and anything else are another route's.
+        for other in [
+            &["work-order", "list"][..],
+            &["work-order", "tasks", "w1"],
+            &["work-order", "show", "w1"],
+            &["work-order"],
+            &["task", "list", "w1"],
+            &["spool", "ingest"],
+        ] {
+            assert!(!claims(&args(other)), "{other:?}");
+        }
     }
 
     #[test]
