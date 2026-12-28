@@ -1259,7 +1259,7 @@ fn preview_ac_gate(conn: &Connection, work_order_id: &str) -> Result<(Vec<String
 // ---------------------------------------------------------------------------------------
 
 /// `check_change_impact_affirmed`.
-fn check_change_impact_affirmed(conn: &Connection, work_order_id: &str) -> Result<Vec<String>> {
+pub fn check_change_impact_affirmed(conn: &Connection, work_order_id: &str) -> Result<Vec<String>> {
     let created = wo_created_at(conn, work_order_id)?;
     let grandfathered = match &created {
         None => true,
@@ -1494,17 +1494,19 @@ fn checkout_bound(conn: &Connection, work_order_id: &str) -> bool {
     }
 }
 
-/// `check_close_gates(run_checks=False, read_planning_dir=False)`.
-///
-/// `conn` should be a read-only connection to the authority. The result is the dict Python
-/// returns, as JSON with its keys in the same order: `{"ok": false, "error": ...}` for an
-/// unknown work order, else the work-order metadata followed by `checks_run`, `gates`,
-/// `gate_failures`, `gates_not_run`, `overall` and `gates_pass`.
-pub fn preview_close_gates(
+/// What `_lookup_work_order_and_gates` reads: the work-order row as stored (id, title, status,
+/// type, project, milestone, originating symptom) and the pre/post gate columns of its type.
+pub struct WoMeta {
+    pub row: Vec<Sql>,
+    pub pre_gate: Sql,
+    pub post_gate: Sql,
+}
+
+/// `_lookup_work_order_and_gates`: `None` for an unknown work order.
+pub fn lookup_work_order_and_gates(
     conn: &Connection,
     work_order_id: &str,
-    opts: &PreviewOptions,
-) -> Result<Value> {
+) -> Result<Option<WoMeta>> {
     let wo_row = conn
         .query_row(
             "SELECT work_order_id, title, status, work_order_type, project_id, milestone_id, \
@@ -1517,17 +1519,16 @@ pub fn preview_close_gates(
             },
         )
         .optional()?;
-    let Some(wo_row) = wo_row else {
-        return Ok(json!({"ok": false, "error": format!("Work order not found: {work_order_id}")}));
+    let Some(row) = wo_row else {
+        return Ok(None);
     };
-    let (wo_type, project_id) = (&wo_row[3], &wo_row[4]);
     let (mut pre_gate, mut post_gate) = (Sql::Null, Sql::Null);
-    if sql_truthy(wo_type) {
+    if sql_truthy(&row[3]) {
         let type_row = conn
             .query_row(
                 "SELECT pre_build_gate, build_executor, post_build_gate \
                  FROM business_work_order_types WHERE type_id = ?",
-                [wo_type],
+                [&row[3]],
                 |r| Ok((r.get::<_, Sql>(0)?, r.get::<_, Sql>(2)?)),
             )
             .optional()?;
@@ -1536,6 +1537,52 @@ pub fn preview_close_gates(
             post_gate = post;
         }
     }
+    Ok(Some(WoMeta {
+        row,
+        pre_gate,
+        post_gate,
+    }))
+}
+
+/// The `structural_invariants` gate: the rendered violation, unless a recorded exception
+/// (the `operator_decision` artifact `structure_exception`) accepts it.
+pub fn structure_failure(conn: &Connection, work_order_id: &str) -> Result<Option<String>> {
+    let structure = structure_violations(conn, work_order_id)?;
+    let excepted = !structure.is_empty()
+        && get_wo_artifact(
+            conn,
+            work_order_id,
+            "operator_decision",
+            "structure_exception",
+        )?
+        .is_some_and(|reason| !reason.is_empty());
+    Ok(if !structure.is_empty() && !excepted {
+        Some(render_structure(&structure, work_order_id))
+    } else {
+        None
+    })
+}
+
+/// `check_close_gates(run_checks=False, read_planning_dir=False)`.
+///
+/// `conn` should be a read-only connection to the authority. The result is the dict Python
+/// returns, as JSON with its keys in the same order: `{"ok": false, "error": ...}` for an
+/// unknown work order, else the work-order metadata followed by `checks_run`, `gates`,
+/// `gate_failures`, `gates_not_run`, `overall` and `gates_pass`.
+pub fn preview_close_gates(
+    conn: &Connection,
+    work_order_id: &str,
+    opts: &PreviewOptions,
+) -> Result<Value> {
+    let Some(WoMeta {
+        row: wo_row,
+        pre_gate,
+        post_gate,
+    }) = lookup_work_order_and_gates(conn, work_order_id)?
+    else {
+        return Ok(json!({"ok": false, "error": format!("Work order not found: {work_order_id}")}));
+    };
+    let project_id = &wo_row[4];
 
     let ctx = Ctx {
         conn,
@@ -1570,22 +1617,11 @@ pub fn preview_close_gates(
         check_change_impact_affirmed(conn, work_order_id)?,
         Vec::new(),
     ));
-    let structure = structure_violations(conn, work_order_id)?;
-    let excepted = !structure.is_empty()
-        && get_wo_artifact(
-            conn,
-            work_order_id,
-            "operator_decision",
-            "structure_exception",
-        )?
-        .is_some_and(|reason| !reason.is_empty());
     outcomes.push(gate_outcome(
         "structural_invariants",
-        if !structure.is_empty() && !excepted {
-            vec![render_structure(&structure, work_order_id)]
-        } else {
-            Vec::new()
-        },
+        structure_failure(conn, work_order_id)?
+            .into_iter()
+            .collect(),
         Vec::new(),
     ));
     let status = match &wo_row[2] {
