@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["ds-store", "ds-events", "ds-authority", "ds-spool", "ds-projections", "ds-cli", "ds-native", "ds-analytics"]
+members = ["ds-golden", "ds-store", "ds-events", "ds-authority", "ds-spool", "ds-projections", "ds-cli", "ds-native", "ds-analytics"]
 
 [workspace.package]
 edition = "2021"

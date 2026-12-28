@@ -1,0 +1,9 @@
+{
+  "reference": "python",
+  "inputs_digest": "20353b0abc2ee294",
+  "output": [
+    "7.txt",
+    "<live pid>.json",
+    "notapid.json"
+  ]
+}
