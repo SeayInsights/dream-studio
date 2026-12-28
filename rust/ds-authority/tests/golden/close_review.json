@@ -1,0 +1,482 @@
+{
+  "reference": "python",
+  "inputs_digest": "9e4ebe3f61ba7eeb",
+  "output": {
+    "gates": {
+      "none": {
+        "outcome": [
+          false,
+          "independent_review: review-verdict.json not found. Run: ds work-order verify none"
+        ],
+        "probe_calls": []
+      },
+      "bare-db": {
+        "outcome": [
+          false,
+          "independent_review: verdict lacks a provenance envelope (hand-written or pre-provenance) — re-run: ds work-order verify bare-db"
+        ],
+        "probe_calls": []
+      },
+      "bare-disk": {
+        "outcome": [
+          false,
+          "independent_review: verdict lacks a provenance envelope (hand-written or pre-provenance) — re-run: ds work-order verify bare-disk"
+        ],
+        "probe_calls": []
+      },
+      "no-generator": {
+        "outcome": [
+          false,
+          "independent_review: verdict lacks a provenance envelope (hand-written or pre-provenance) — re-run: ds work-order verify no-generator"
+        ],
+        "probe_calls": []
+      },
+      "null-generator": {
+        "outcome": [
+          false,
+          "independent_review: verdict lacks a provenance envelope (hand-written or pre-provenance) — re-run: ds work-order verify null-generator"
+        ],
+        "probe_calls": []
+      },
+      "fresh-passed": {
+        "outcome": [
+          true,
+          ""
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "fresh-passed",
+            "WO-X - a title"
+          ]
+        ]
+      },
+      "fresh-passed-probe-unknown": {
+        "outcome": [
+          true,
+          ""
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "fresh-passed-probe-unknown",
+            "T"
+          ]
+        ]
+      },
+      "stale-one": {
+        "outcome": [
+          false,
+          "independent_review: verdict is stale — 1 work-order commit(s) landed after it was produced (at 0123456789ab; newest fedcba987654). Re-run: ds work-order verify stale-one"
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "stale-one",
+            "T"
+          ]
+        ]
+      },
+      "stale-three": {
+        "outcome": [
+          false,
+          "independent_review: verdict is stale — 3 work-order commit(s) landed after it was produced (at 0123456789ab; newest aaaaaaaaaaaa). Re-run: ds work-order verify stale-three"
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "stale-three",
+            "T"
+          ]
+        ]
+      },
+      "stale-short-shas": {
+        "outcome": [
+          false,
+          "independent_review: verdict is stale — 1 work-order commit(s) landed after it was produced (at abc; newest def). Re-run: ds work-order verify stale-short-shas"
+        ],
+        "probe_calls": [
+          [
+            "abc",
+            "stale-short-shas",
+            "T"
+          ]
+        ]
+      },
+      "no-sha": {
+        "outcome": [
+          true,
+          ""
+        ],
+        "probe_calls": []
+      },
+      "empty-sha": {
+        "outcome": [
+          true,
+          ""
+        ],
+        "probe_calls": []
+      },
+      "null-title": {
+        "outcome": [
+          true,
+          ""
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "null-title",
+            null
+          ]
+        ]
+      },
+      "stale-disk": {
+        "outcome": [
+          false,
+          "independent_review: verdict is stale — 1 work-order commit(s) landed after it was produced (at 0123456789ab; newest 111111111111). Re-run: ds work-order verify stale-disk"
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "stale-disk",
+            "T"
+          ]
+        ]
+      },
+      "fresh-disk": {
+        "outcome": [
+          true,
+          ""
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "fresh-disk",
+            "T"
+          ]
+        ]
+      },
+      "failed": {
+        "outcome": [
+          false,
+          "independent_review: review failed [quality 0.62, correctness 0.79 (composite 0.70)] — the work is complete. First objection (a.py:3): wrong branch Gap WOs: gap-1"
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "failed",
+            "T"
+          ]
+        ]
+      },
+      "unreviewable-default-reason": {
+        "outcome": [
+          false,
+          "independent_review: unreviewable — no commit evidence found; review manually or ensure commits carry the WO id / Work-Order: trailer"
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "unreviewable-default-reason",
+            "T"
+          ]
+        ]
+      },
+      "unreviewable-reason": {
+        "outcome": [
+          false,
+          "independent_review: unreviewable — graders hit a session limit"
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "unreviewable-reason",
+            "T"
+          ]
+        ]
+      },
+      "incomplete-record": {
+        "outcome": [
+          false,
+          "independent_review: UNREVIEWABLE — the stored verdict says passed=False but carries no summary and no failure reasons, which is an incomplete record rather than a review that failed (a verify killed mid-write leaves exactly this). Re-run: ds work-order verify incomplete-record"
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "incomplete-record",
+            "T"
+          ]
+        ]
+      },
+      "not-json": {
+        "outcome": [
+          false,
+          "independent_review: review-verdict.json is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "not-json",
+            "T"
+          ]
+        ]
+      },
+      "json-list": {
+        "outcome": {
+          "__error__": "AttributeError"
+        },
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "json-list",
+            "T"
+          ]
+        ]
+      },
+      "json-number": {
+        "outcome": {
+          "__error__": "AttributeError"
+        },
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "json-number",
+            "T"
+          ]
+        ]
+      },
+      "execution-note": {
+        "outcome": [
+          false,
+          "independent_review: review failed — no. CHECKS NOT EXECUTED: 3 TEST-CHECK(s) are registered and 1 ran, so this verdict rests on reading rather than execution and its pass/fail for those criteria is unverified. First: timed out"
+        ],
+        "probe_calls": [
+          [
+            "0123456789abcdef0123456789abcdef01234567",
+            "execution-note",
+            "T"
+          ]
+        ]
+      },
+      "attested": {
+        "outcome": [
+          true,
+          ""
+        ],
+        "probe_calls": []
+      }
+    },
+    "waivers": [
+      {
+        "remaining": [
+          "tasks_done: 1 task(s)"
+        ],
+        "waived": [
+          "independent_review: unreviewable — no commit evidence found"
+        ],
+        "warning": "independent review unreviewable (stored verdict): no judgment was produced, so this close is NOT certified by a review -- no commit evidence found"
+      },
+      {
+        "remaining": [
+          "independent_review: unreviewable — no commit evidence found"
+        ],
+        "waived": [],
+        "warning": null
+      },
+      {
+        "remaining": [
+          "independent_review: unreviewable — no commit evidence found"
+        ],
+        "waived": [],
+        "warning": null
+      },
+      {
+        "remaining": [
+          "independent_review: verdict is stale — 1 work-order commit(s)"
+        ],
+        "waived": [],
+        "warning": null
+      },
+      {
+        "remaining": [
+          "independent_review: UNREVIEWABLE — incomplete record"
+        ],
+        "waived": [],
+        "warning": null
+      },
+      {
+        "remaining": [
+          "independent_review: review failed — no"
+        ],
+        "waived": [],
+        "warning": null
+      },
+      {
+        "remaining": [],
+        "waived": [],
+        "warning": null
+      },
+      {
+        "remaining": [
+          "other"
+        ],
+        "waived": [
+          "independent_review: unreviewable — a",
+          "independent_review: unreviewable — a",
+          "independent_review: unreviewable — b"
+        ],
+        "warning": "independent review unreviewable (stored verdict): no judgment was produced, so this close is NOT certified by a review -- a"
+      },
+      {
+        "remaining": [],
+        "waived": [
+          "independent_review: unreviewable —    padded 　 detail   "
+        ],
+        "warning": "independent review unreviewable (stored verdict): no judgment was produced, so this close is NOT certified by a review -- padded 　 detail"
+      },
+      {
+        "remaining": [],
+        "waived": [
+          "independent_review: unreviewable — xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "warning": "independent review unreviewable (stored verdict): no judgment was produced, so this close is NOT certified by a review -- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      {
+        "remaining": [],
+        "waived": [
+          "independent_review: unreviewable — yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyé"
+        ],
+        "warning": "independent review unreviewable (stored verdict): no judgment was produced, so this close is NOT certified by a review -- yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyé"
+      },
+      {
+        "remaining": [],
+        "waived": [
+          "independent_review: unreviewable —"
+        ],
+        "warning": "independent review unreviewable (stored verdict): no judgment was produced, so this close is NOT certified by a review -- "
+      },
+      {
+        "remaining": [],
+        "waived": [
+          "independent_review: unreviewable —no space"
+        ],
+        "warning": "independent review unreviewable (stored verdict): no judgment was produced, so this close is NOT certified by a review -- no space"
+      },
+      {
+        "remaining": [
+          "Independent_review: unreviewable — case"
+        ],
+        "waived": [],
+        "warning": null
+      }
+    ],
+    "refreshes": [
+      {
+        "ok": true,
+        "reason": null,
+        "log": [
+          "verify",
+          "gate"
+        ],
+        "meta": {
+          "independent_review_refreshed": true
+        }
+      },
+      {
+        "ok": false,
+        "reason": "independent_review: review failed — x",
+        "log": [
+          "verify",
+          "gate"
+        ],
+        "meta": {
+          "independent_review_refreshed": true
+        }
+      },
+      {
+        "ok": false,
+        "reason": "independent_review: unreviewable — no commit evidence found",
+        "log": [
+          "verify",
+          "gate"
+        ],
+        "meta": {
+          "independent_review_refreshed": true
+        }
+      },
+      {
+        "ok": false,
+        "reason": "independent_review: verdict is stale — 2 work-order commit(s) landed after it was produced (at abc; newest def). Re-run: ds work-order verify w",
+        "log": [],
+        "meta": {}
+      },
+      {
+        "ok": true,
+        "reason": null,
+        "log": [],
+        "meta": {}
+      },
+      {
+        "ok": true,
+        "reason": "independent_review: verdict is stale — 2 work-order commit(s) landed after it was produced (at abc; newest def). Re-run: ds work-order verify w",
+        "log": [],
+        "meta": {}
+      },
+      {
+        "ok": false,
+        "reason": "independent_review: unreviewable — no commit evidence found",
+        "log": [],
+        "meta": {}
+      },
+      {
+        "ok": false,
+        "reason": "security_scan: the scan is stale",
+        "log": [],
+        "meta": {}
+      },
+      {
+        "ok": false,
+        "reason": null,
+        "log": [],
+        "meta": {}
+      },
+      {
+        "ok": false,
+        "reason": "",
+        "log": [],
+        "meta": {}
+      },
+      {
+        "ok": false,
+        "reason": "independent_review: verdict is stale — 2 work-order commit(s) landed after it was produced (at abc; newest def). Re-run: ds work-order verify w",
+        "log": [
+          "verify"
+        ],
+        "meta": {
+          "independent_review_refresh_error": "ValueError: no provider"
+        }
+      },
+      {
+        "ok": false,
+        "reason": "independent_review: verdict is stale — 2 work-order commit(s) landed after it was produced (at abc; newest def). Re-run: ds work-order verify w",
+        "log": [
+          "verify"
+        ],
+        "meta": {
+          "independent_review_refresh_error": "OSError: zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        }
+      },
+      {
+        "ok": false,
+        "reason": "independent_review: verdict is stale — 2 work-order commit(s) landed after it was produced (at abc; newest def). Re-run: ds work-order verify w",
+        "log": [
+          "verify",
+          "gate"
+        ],
+        "meta": {
+          "independent_review_refresh_error": "RuntimeError: gate read failed"
+        }
+      }
+    ]
+  }
+}
