@@ -6,6 +6,8 @@ Every test builds its own temporary git repository and ignores the machine's git
 from __future__ import annotations
 
 import os
+import shutil
+import stat
 import sys
 import subprocess
 from pathlib import Path
@@ -66,6 +68,31 @@ def runs(tmp_path: Path) -> Path:
     return tmp_path / "runs"
 
 
+def _copy_objects(src: Path, dst: Path) -> None:
+    """Stands in for the reflink on a machine whose file system cannot: independent files, the way a reflink makes them."""
+    for root, _dirs, files in os.walk(src):
+        target_dir = dst / Path(root).relative_to(src)
+        target_dir.mkdir(exist_ok=True)
+        for name in files:
+            shutil.copy2(Path(root, name), target_dir / name)
+
+
+@pytest.fixture(params=["clone", "reflink"])
+def method(request, monkeypatch) -> str:
+    """How the run workspace is built. "reflink" runs the fast path with an independent-copy stand-in for the reflink."""
+    if request.param == "reflink":
+        monkeypatch.setattr(isolation, "reflink_tree", _copy_objects)
+    return request.param
+
+
+def make_ws(target: Path, runs: Path, method: str, run_id: str = "r1"):
+    ws = create_run_workspace(
+        target, runs, run_id, target_branch="main", fast_clone=method == "reflink"
+    )
+    assert ws.clone_method == method  # the fast path ran, or did not, as asked
+    return ws
+
+
 def verdict(cap, outcome: str = "PASS") -> PromotionRequest:
     return PromotionRequest(outcome=outcome, tree_hash=cap.tree_hash)
 
@@ -87,8 +114,10 @@ def test_isolation_a_worktree_can_move_the_target_branch(target: Path, tmp_path:
     assert git(target, "rev-parse", "main") == other
 
 
-def test_isolation_own_repository_has_no_path_back_to_the_target(target: Path, runs: Path):
-    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+def test_isolation_own_repository_has_no_path_back_to_the_target(
+    target: Path, runs: Path, method: str
+):
+    ws = make_ws(target, runs, method)
     assert ws.path.parent == runs.resolve()
     assert ws.base_commit == git(target, "rev-parse", "main")
     assert git(ws.path, "remote") == ""
@@ -112,8 +141,10 @@ def test_isolation_own_repository_refuses_an_existing_workspace(target: Path, ru
         create_run_workspace(target, runs, "empty", target_branch="main")
 
 
-def test_isolation_provider_cannot_move_target_from_inside_the_workspace(target: Path, runs: Path):
-    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+def test_isolation_provider_cannot_move_target_from_inside_the_workspace(
+    target: Path, runs: Path, method: str
+):
+    ws = make_ws(target, runs, method)
     before = git(target, "rev-parse", "main")
     cap = edit_and_capture(ws)
     git(ws.path, "branch", "-f", "main", cap.commit)  # what a provider with a shell would try
@@ -131,10 +162,10 @@ def test_isolation_provider_cannot_move_target_from_inside_the_workspace(target:
 
 
 def test_isolation_provider_cannot_move_target_without_being_detected_by_promotion(
-    target: Path, runs: Path
+    target: Path, runs: Path, method: str
 ):
     """A provider that knows the target's path can push to it. Isolation cannot stop that; promotion notices."""
-    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+    ws = make_ws(target, runs, method)
     cap = edit_and_capture(ws)
     git(ws.path, "push", "-q", str(target), f"{cap.commit}:refs/heads/main")  # the attack
     assert git(target, "rev-parse", "main") == cap.commit
@@ -185,9 +216,9 @@ def test_isolation_promotion_binding_refuses_a_capture_that_names_another_tree(
 
 @pytest.mark.parametrize("outcome", ["PASS", "PASS_BY_EXCEPTION"])
 def test_isolation_promotion_binding_moves_a_branch_that_is_not_checked_out(
-    target: Path, runs: Path, outcome: str
+    target: Path, runs: Path, outcome: str, method: str
 ):
-    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+    ws = make_ws(target, runs, method)
     cap = edit_and_capture(ws)
     assert promote(ws, cap, verdict(cap, outcome)) == cap.commit
     assert git(target, "rev-parse", "main") == cap.commit
@@ -408,3 +439,178 @@ def test_isolation_git_variables_in_the_environment_cannot_point_capture_at_the_
     (ws.path / "app.py").write_text("def add(a, b):\n    return 0\n", encoding="utf-8")
     capture(ws)
     assert git(target, "rev-parse", "dev") == before
+
+
+# ---- the optional copy-on-write fast path (work order 7a4669cb, task 2c4a08fb) ---------------------------------------
+
+
+def _object_files(root: Path) -> list[Path]:
+    return [p for p in (root / ".git" / "objects").rglob("*") if p.is_file()]
+
+
+def test_isolation_fast_path_is_off_unless_asked_for(target: Path, runs: Path, monkeypatch):
+    def boom(src, dst):
+        raise AssertionError("the reflink path ran without being asked for")
+
+    monkeypatch.setattr(isolation, "reflink_tree", boom)
+    ws = create_run_workspace(target, runs, "r1", target_branch="main")
+    assert ws.clone_method == "clone"
+
+
+def test_isolation_fast_path_workspace_holds_the_same_repository_as_the_clone(
+    target: Path, runs: Path, monkeypatch
+):
+    slow = create_run_workspace(target, runs, "slow", target_branch="main")
+    monkeypatch.setattr(isolation, "reflink_tree", _copy_objects)
+    fast = create_run_workspace(target, runs, "fast", target_branch="main", fast_clone=True)
+    assert fast.clone_method == "reflink" and slow.clone_method == "clone"
+    assert (fast.path / "app.py").read_bytes() == (slow.path / "app.py").read_bytes()
+    assert git(fast.path, "rev-parse", "HEAD") == fast.base_commit == slow.base_commit
+    assert git(fast.path, "branch", "--show-current") == fast.run_branch
+    assert git(fast.path, "remote") == "" and git(fast.path, "status", "--porcelain") == ""
+    assert capture(fast).tree_hash == capture(slow).tree_hash
+
+
+def test_isolation_fast_path_files_are_the_clones_own_and_a_write_does_not_reach_the_target(
+    target: Path, runs: Path, monkeypatch
+):
+    monkeypatch.setattr(isolation, "reflink_tree", _copy_objects)
+    ws = create_run_workspace(target, runs, "r1", target_branch="main", fast_clone=True)
+    target_objects = {p.relative_to(target): p for p in _object_files(target)}
+    for mine in _object_files(ws.path):
+        original = target_objects[mine.relative_to(ws.path)]
+        assert not mine.samefile(original) and mine.stat().st_nlink == 1
+    victim = next(iter(target_objects.values()))
+    before = victim.read_bytes()
+    mine = ws.path / victim.relative_to(target)
+    os.chmod(mine, 0o600)
+    mine.write_bytes(b"provider wrote here")
+    assert victim.read_bytes() == before
+
+
+def test_isolation_fast_path_refuses_a_copy_that_is_a_hardlink_and_clones_instead(
+    target: Path, runs: Path, monkeypatch
+):
+    """A file system answering a reflink with a hardlink would give the provider a write path into the target."""
+
+    def hardlink(src: Path, dst: Path) -> None:
+        for root, _dirs, files in os.walk(src):
+            target_dir = dst / Path(root).relative_to(src)
+            target_dir.mkdir(exist_ok=True)
+            for name in files:
+                os.link(Path(root, name), target_dir / name)
+
+    monkeypatch.setattr(isolation, "reflink_tree", hardlink)
+    ws = create_run_workspace(target, runs, "r1", target_branch="main", fast_clone=True)
+    assert ws.clone_method == "clone"
+    originals = {p.relative_to(target): p for p in _object_files(target)}
+    for mine in _object_files(ws.path):
+        assert not mine.samefile(originals[mine.relative_to(ws.path)])
+
+
+def test_isolation_fast_path_falls_back_when_the_file_system_cannot_reflink(
+    target: Path, runs: Path, monkeypatch
+):
+    def unsupported(src, dst):
+        (dst / "pack").mkdir(exist_ok=True)
+        (dst / "pack" / "half-copied").write_bytes(b"x")
+        raise isolation.CowUnavailable("this file system cannot reflink")
+
+    monkeypatch.setattr(isolation, "reflink_tree", unsupported)
+    ws = create_run_workspace(target, runs, "r1", target_branch="main", fast_clone=True)
+    assert ws.clone_method == "clone"
+    assert not list(ws.path.rglob("half-copied"))
+    assert git(ws.path, "rev-parse", "HEAD") == ws.base_commit
+
+
+@pytest.mark.parametrize("name", ["info/alternates", "http-alternates"])
+def test_isolation_fast_path_is_not_taken_for_a_target_whose_objects_live_elsewhere(
+    target: Path, runs: Path, monkeypatch, name: str
+):
+    def boom(src, dst):
+        raise AssertionError("a store with alternates must not be reflinked")
+
+    store = target / ".git" / "objects" / name
+    store.parent.mkdir(parents=True, exist_ok=True)
+    store.write_text(str(target / ".git" / "objects") + "\n", encoding="utf-8")
+    monkeypatch.setattr(isolation, "reflink_tree", boom)
+    ws = create_run_workspace(target, runs, "r1", target_branch="main", fast_clone=True)
+    assert ws.clone_method == "clone"
+
+
+def test_isolation_cow_refuses_a_link_in_the_object_store(tmp_path: Path):
+    from core.verified_runs.cow import CowUnavailable, reflink_tree
+
+    src, dst = tmp_path / "objects", tmp_path / "copy"
+    src.mkdir()
+    dst.mkdir()
+    (src / "a").write_bytes(b"x")
+    try:
+        os.symlink(tmp_path / "elsewhere", src / "link")
+    except OSError:
+        pytest.skip("this account cannot create symlinks")
+    with pytest.raises(CowUnavailable, match="link"):
+        reflink_tree(src, dst)
+
+
+def test_isolation_cow_refuses_a_link_whatever_the_platform_can_create(tmp_path: Path, monkeypatch):
+    from core.verified_runs import cow
+
+    src = tmp_path / "objects"
+    src.mkdir()
+    (src / "a").write_bytes(b"x")
+    (src / "ln").write_bytes(b"y")
+    real = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        found = real(path, *args, **kwargs)
+        if Path(path).name != "ln":
+            return found
+        return os.stat_result((stat.S_IFLNK | 0o777, *found[1:]))
+
+    monkeypatch.setattr(cow.os, "lstat", lstat)
+    with pytest.raises(cow.CowUnavailable, match="link"):
+        cow._plain_entries(src)  # what reflink_tree runs first on a platform that can reflink
+
+
+@pytest.mark.parametrize("platform", ["win32", "freebsd14"])
+def test_isolation_cow_is_unavailable_where_it_is_not_implemented(
+    tmp_path: Path, monkeypatch, platform: str
+):
+    from core.verified_runs import cow
+
+    monkeypatch.setattr(cow.sys, "platform", platform)
+    with pytest.raises(cow.CowUnavailable):
+        cow.reflink_tree(tmp_path, tmp_path)
+
+
+def test_isolation_cow_on_a_file_system_that_can_reflink(tmp_path: Path):
+    """Runs only where DS_REFLINK_TEST_DIR names a folder on btrfs, XFS (reflink=1) or APFS; elsewhere it is skipped."""
+    base = os.environ.get("DS_REFLINK_TEST_DIR")
+    if not base:
+        pytest.skip("DS_REFLINK_TEST_DIR is not set: no reflink-capable file system to test on")
+    root = Path(base) / f"cow-{os.getpid()}"
+    try:
+        repo = root / "target"
+        repo.mkdir(parents=True)
+        git(repo, "init", "-q", "-b", "main")
+        (repo / "app.py").write_text("x = 1\n" * 2000, encoding="utf-8")
+        git(repo, "add", "-A")
+        git(repo, *IDENT, "commit", "-q", "-m", "base")
+        git(repo, "gc", "-q")
+        ws = create_run_workspace(repo, root / "runs", "r1", target_branch="main", fast_clone=True)
+        assert ws.clone_method == "reflink", "the file system did not reflink"
+        theirs = {p.relative_to(repo): p for p in _object_files(repo)}
+        assert theirs
+        for mine in _object_files(ws.path):
+            assert not mine.samefile(theirs[mine.relative_to(ws.path)])
+        victim = max(theirs.values(), key=lambda p: p.stat().st_size)
+        before = victim.read_bytes()
+        mine = ws.path / victim.relative_to(repo)
+        os.chmod(mine, 0o600)
+        mine.write_bytes(b"provider wrote here")
+        assert victim.read_bytes() == before
+        git(ws.path, "branch", "-f", "main", ws.base_commit)
+        assert git(repo, "rev-parse", "main") == ws.base_commit
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
