@@ -692,8 +692,14 @@ def close_work_order(
     planning_root: Path | None = None,
     actor: str | None = None,
     operator_message: str | None = None,
+    owner_answer: str | None = None,
+    require_owner_answer: bool = False,
 ) -> dict[str, Any]:
     """Close a work order: evaluate gates, mutate status, emit spool events.
+
+    ``require_owner_answer`` (the CLI sets it) makes ``force`` need an owner-answered
+    challenge naming exactly the gates skipped (``core.work_orders.owner_challenge``);
+    ``owner_answer`` is its id. Off by default so programmatic callers keep their behaviour.
 
     ``actor``, when given, is an MCP client's name (see integrations.mcp.tools) --
     NOT a session_id (see start_task's docstring in mutations.py for why). Lands in
@@ -1249,6 +1255,34 @@ def close_work_order(
                 "failures": gate_failures,
             }
 
+        # A FORCED CLOSE NEEDS THE OWNER, NAMING WHAT IT SKIPS. `executable_ac` is always
+        # among them: a forced close does not evaluate the acceptance criteria at all.
+        # The answer is consumed here, once, BEFORE the close mutates anything.
+        _owner_used: str | None = None
+        if force and require_owner_answer:
+            from .owner_challenge import consume, normalise_gates
+
+            _to_skip = sorted({*normalise_gates(gate_failures), "executable_ac"})
+            _consumed = consume(
+                owner_answer,
+                work_order_id=work_order_id,
+                act="force",
+                db_path=db_path,
+                gates=_to_skip,
+            )
+            if not _consumed["ok"]:
+                return {
+                    **_bookkeeping_errors,
+                    "ok": False,
+                    "error": f"--force needs an owner answer: {_consumed['error']}",
+                    "gates_to_skip": _to_skip,
+                    "next_command": (
+                        f"ds work-order challenge {work_order_id} --force --gates"
+                        f" {','.join(_to_skip)}"
+                    ),
+                }
+            _owner_used = _consumed["answer"]
+
         # MAIN MUST BE GREEN. Read live -- never from the cache -- because this is the
         # moment the claim "this is done" is made, and it is the one the cache exists to
         # be too fast for.
@@ -1361,6 +1395,7 @@ def close_work_order(
                             "work_order_id": work_order_id,
                             "gate": reason.split(":")[0],
                             "reason": reason,
+                            **({"owner_answer": _owner_used} if _owner_used else {}),
                         },
                         timestamp=now,
                         severity="warning",
@@ -1442,6 +1477,8 @@ def close_work_order(
         "forced": force,
         "bypassed_gates": gate_failures if force else [],
     }
+    if _owner_used:
+        result["owner_answer"] = _owner_used
     # NOT EVALUATED REACHES THE OPERATOR, or it was not recorded at all. `1a212a8`
     # stopped a forced close paying for the acceptance-criteria run it overrides and
     # wrote "recorded as NOT EVALUATED, never as a pass" -- but the marker went into a
