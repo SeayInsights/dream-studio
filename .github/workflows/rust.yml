@@ -30,6 +30,8 @@ on:
       - "core/work_orders/task_status.py"
       - "core/work_orders/models.py"
       - "core/verified_runs/pyfunctions.py"
+      - "core/verified_runs/native.py"
+      - "tests/install_checks/test_native_ds_rs.py"
       - ".github/workflows/rust.yml"
   workflow_dispatch:
 
@@ -99,3 +101,14 @@ jobs:
           bin="$PWD/target/release/ds-rs"
           if [ ! -f "$bin" ]; then bin="$bin.exe"; fi
           DS_CLI_BIN="$bin" cargo test -p ds-cli --test smoke -- --nocapture
+
+      # The Python harness calls the same binary for JavaScript, TypeScript and Rust change analysis.
+      - name: Python harness against the release binary
+        shell: bash
+        working-directory: .
+        run: |
+          bin="$PWD/rust/target/release/ds-rs"
+          if [ ! -f "$bin" ]; then bin="$bin.exe"; fi
+          # Git Bash on Windows says /d/a/...; Python wants D:\a\...
+          if command -v cygpath >/dev/null; then bin="$(cygpath -w "$bin")"; fi
+          DS_RS_BIN="$bin" python -m pytest -m install_check tests/install_checks/test_native_ds_rs.py -q

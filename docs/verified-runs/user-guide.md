@@ -137,7 +137,11 @@ billed.
 
 ## Limits you should know before relying on it
 
-* Python only. Other languages make the analysis `unverified` for those files, by name.
+* Contracts, duplicate detection and the effectiveness check are Python only. The change analysis reads Python itself, and
+  JavaScript, TypeScript and Rust through the Rust command line (`ds-rs`) when it is installed (`DS_RS_BIN`, or `ds-rs`
+  on `PATH`): changes in those files pass the analysis and count for the claim review, but need no contract and are not
+  searched for duplicates. Without the binary, and for every other language, the analysis is `unverified` for those files,
+  by name. A JavaScript, TypeScript or Rust file that does not parse after the change is `unverified` too.
 * Only mediated tool calls are observed. The changed-file list compares base and final trees; it is not a capture of
   every action. The managed Claude process has no host mount, but its Docker bridge network can still reach more than
   the model API. Protected review and real-run admission stay closed while that gap and the independent reviewer remain.
