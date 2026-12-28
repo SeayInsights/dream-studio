@@ -169,8 +169,8 @@ SPOOL_COMMANDS = sorted(
     ds_route.ROUTED
     - set(ds_route.QUERY_SHAPES)
     - set(ds_route.COMMAND_SHAPES)
-    - set(ds_route.DOOR_COMMANDS)
     - ds_route.LOCAL_READS
+    - set(ds_route.DOOR_COMMANDS)
 )
 
 
