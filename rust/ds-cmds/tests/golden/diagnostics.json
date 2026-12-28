@@ -1,0 +1,308 @@
+{
+  "reference": "python",
+  "inputs_digest": "9af25ff8d84146c3",
+  "output": {
+    "steps": [
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"count\": 0,\n  \"entries\": []\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"cleared\": []\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"count\": 4,\n  \"entries\": [\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"duration_ms\": 1.5,\n      \"big\": 100000000000000000000,\n      \"tiny\": 1e-07,\n      \"_file\": \"cwd-resolver.jsonl\"\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"details\": {\n        \"m\": \"caf\\u00e9\"\n      },\n      \"_file\": \"token-capture.jsonl\"\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"n\": 2,\n      \"_file\": \"token-capture.jsonl\"\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"anomaly\",\n      \"source\": \"s\",\n      \"_file\": \"token-capture.jsonl\"\n    }\n  ]\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"duration_ms\": 1.5, \"big\": 100000000000000000000, \"tiny\": 1e-7}\n[\"a\", \"list\"]\n",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"details\": {\"m\": \"café\"}}\n{\"ts\": \"<TS>\", \"category\": \"anomaly\", \"source\": \"s\"}\n\n   \n{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"n\": 2}\n{ not json\n{\"ts\": \"<TS>\", \"category\": \"performance\", \"source\": \"s\"}\n"
+          }
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"count\": 2,\n  \"entries\": [\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"duration_ms\": 1.5,\n      \"big\": 100000000000000000000,\n      \"tiny\": 1e-07,\n      \"_file\": \"cwd-resolver.jsonl\"\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"details\": {\n        \"m\": \"caf\\u00e9\"\n      },\n      \"_file\": \"token-capture.jsonl\"\n    }\n  ]\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"duration_ms\": 1.5, \"big\": 100000000000000000000, \"tiny\": 1e-7}\n[\"a\", \"list\"]\n",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"details\": {\"m\": \"café\"}}\n{\"ts\": \"<TS>\", \"category\": \"anomaly\", \"source\": \"s\"}\n\n   \n{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"n\": 2}\n{ not json\n{\"ts\": \"<TS>\", \"category\": \"performance\", \"source\": \"s\"}\n"
+          }
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"count\": 0,\n  \"entries\": []\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"duration_ms\": 1.5, \"big\": 100000000000000000000, \"tiny\": 1e-7}\n[\"a\", \"list\"]\n",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"details\": {\"m\": \"café\"}}\n{\"ts\": \"<TS>\", \"category\": \"anomaly\", \"source\": \"s\"}\n\n   \n{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"n\": 2}\n{ not json\n{\"ts\": \"<TS>\", \"category\": \"performance\", \"source\": \"s\"}\n"
+          }
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"count\": 3,\n  \"entries\": [\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"details\": {\n        \"m\": \"caf\\u00e9\"\n      },\n      \"_file\": \"token-capture.jsonl\"\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"n\": 2,\n      \"_file\": \"token-capture.jsonl\"\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"anomaly\",\n      \"source\": \"s\",\n      \"_file\": \"token-capture.jsonl\"\n    }\n  ]\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"duration_ms\": 1.5, \"big\": 100000000000000000000, \"tiny\": 1e-7}\n[\"a\", \"list\"]\n",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"details\": {\"m\": \"café\"}}\n{\"ts\": \"<TS>\", \"category\": \"anomaly\", \"source\": \"s\"}\n\n   \n{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"n\": 2}\n{ not json\n{\"ts\": \"<TS>\", \"category\": \"performance\", \"source\": \"s\"}\n"
+          }
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"count\": 0,\n  \"entries\": []\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"duration_ms\": 1.5, \"big\": 100000000000000000000, \"tiny\": 1e-7}\n[\"a\", \"list\"]\n",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"details\": {\"m\": \"café\"}}\n{\"ts\": \"<TS>\", \"category\": \"anomaly\", \"source\": \"s\"}\n\n   \n{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"n\": 2}\n{ not json\n{\"ts\": \"<TS>\", \"category\": \"performance\", \"source\": \"s\"}\n"
+          }
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"count\": 4,\n  \"entries\": [\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"duration_ms\": 1.5,\n      \"big\": 100000000000000000000,\n      \"tiny\": 1e-07,\n      \"_file\": \"cwd-resolver.jsonl\"\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"details\": {\n        \"m\": \"caf\\u00e9\"\n      },\n      \"_file\": \"token-capture.jsonl\"\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"n\": 2,\n      \"_file\": \"token-capture.jsonl\"\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"anomaly\",\n      \"source\": \"s\",\n      \"_file\": \"token-capture.jsonl\"\n    }\n  ]\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"duration_ms\": 1.5, \"big\": 100000000000000000000, \"tiny\": 1e-7}\n[\"a\", \"list\"]\n",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"details\": {\"m\": \"café\"}}\n{\"ts\": \"<TS>\", \"category\": \"anomaly\", \"source\": \"s\"}\n\n   \n{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"n\": 2}\n{ not json\n{\"ts\": \"<TS>\", \"category\": \"performance\", \"source\": \"s\"}\n"
+          }
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"count\": 3,\n  \"entries\": [\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"duration_ms\": 1.5,\n      \"big\": 100000000000000000000,\n      \"tiny\": 1e-07,\n      \"_file\": \"cwd-resolver.jsonl\"\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"details\": {\n        \"m\": \"caf\\u00e9\"\n      },\n      \"_file\": \"token-capture.jsonl\"\n    },\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"n\": 2,\n      \"_file\": \"token-capture.jsonl\"\n    }\n  ]\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"duration_ms\": 1.5, \"big\": 100000000000000000000, \"tiny\": 1e-7}\n[\"a\", \"list\"]\n",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"details\": {\"m\": \"café\"}}\n{\"ts\": \"<TS>\", \"category\": \"anomaly\", \"source\": \"s\"}\n\n   \n{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"n\": 2}\n{ not json\n{\"ts\": \"<TS>\", \"category\": \"performance\", \"source\": \"s\"}\n"
+          }
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"count\": 1,\n  \"entries\": [\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"duration_ms\": 1.5,\n      \"big\": 100000000000000000000,\n      \"tiny\": 1e-07,\n      \"_file\": \"cwd-resolver.jsonl\"\n    }\n  ]\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"duration_ms\": 1.5, \"big\": 100000000000000000000, \"tiny\": 1e-7}\n[\"a\", \"list\"]\n",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"details\": {\"m\": \"café\"}}\n{\"ts\": \"<TS>\", \"category\": \"anomaly\", \"source\": \"s\"}\n\n   \n{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"n\": 2}\n{ not json\n{\"ts\": \"<TS>\", \"category\": \"performance\", \"source\": \"s\"}\n"
+          }
+        }
+      },
+      {
+        "declined": true,
+        "code": 2
+      },
+      {
+        "declined": true,
+        "code": 0
+      },
+      {
+        "declined": true,
+        "code": 0
+      },
+      {
+        "declined": true,
+        "code": 2
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"cleared\": [\n    \"token-capture.jsonl\"\n  ]\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"duration_ms\": 1.5, \"big\": 100000000000000000000, \"tiny\": 1e-7}\n[\"a\", \"list\"]\n",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": ""
+          }
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"count\": 1,\n  \"entries\": [\n    {\n      \"ts\": \"<TS>\",\n      \"category\": \"failure\",\n      \"source\": \"s\",\n      \"duration_ms\": 1.5,\n      \"big\": 100000000000000000000,\n      \"tiny\": 1e-07,\n      \"_file\": \"cwd-resolver.jsonl\"\n    }\n  ]\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "{\"ts\": \"<TS>\", \"category\": \"failure\", \"source\": \"s\", \"duration_ms\": 1.5, \"big\": 100000000000000000000, \"tiny\": 1e-7}\n[\"a\", \"list\"]\n",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": ""
+          }
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"cleared\": [\n    \"cwd-resolver.jsonl\",\n    \"empty.jsonl\",\n    \"token-capture.jsonl\"\n  ]\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": ""
+          }
+        }
+      },
+      {
+        "stdout": "{\n  \"ok\": true,\n  \"count\": 0,\n  \"entries\": []\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": {
+            "cwd-resolver.jsonl": "",
+            "empty.jsonl": "",
+            "notes.txt": "not a log\n",
+            "token-capture.jsonl": ""
+          }
+        }
+      }
+    ]
+  }
+}

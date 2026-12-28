@@ -1,0 +1,12 @@
+{
+  "reference": "python",
+  "inputs_digest": "40d4250e3d7c2e55",
+  "output": {
+    "steps": [
+      {
+        "declined": true,
+        "code": 1
+      }
+    ]
+  }
+}

@@ -180,6 +180,53 @@ def test_the_router_imports_nothing_from_dream_studio():
             assert not line.startswith(("from core", "from interfaces", "import core")), line
 
 
+PREFIX_LINE = ["--home", "H", "escalation", "resolve", "WO", "--type", "outcome", "--json"]
+
+
+def test_a_prefix_command_hands_the_whole_line_to_rust(stub, monkeypatch):
+    """`ROUTED_ARGS` entries take their own options: the router forwards every word as given."""
+    monkeypatch.setenv("STUB_EXIT", "1")
+    assert ds_route.route(PREFIX_LINE) == 1
+    assert calls(stub) == ["ds " + " ".join(PREFIX_LINE)]
+    assert ds_route.route(["--home=H", "config", "show"]) == 1
+    assert ds_route.route(["status"]) == 1
+
+
+def test_a_prefix_command_that_rust_declines_goes_to_python(stub, monkeypatch):
+    for code in ds_route.FALLBACK_CODES:
+        monkeypatch.setenv("STUB_EXIT", str(code))
+        assert ds_route.route(PREFIX_LINE) is None
+    assert len(calls(stub)) == len(ds_route.FALLBACK_CODES)
+
+
+def test_a_prefix_command_respects_ds_force_python(stub, monkeypatch):
+    monkeypatch.setenv("DS_FORCE_PYTHON", "1")
+    assert ds_route.route(PREFIX_LINE) is None
+    assert calls(stub) == []
+
+
+def test_only_a_leading_home_is_carried_to_a_prefix_command(stub):
+    # Global options belong in front of the command; two of them, or a different global option,
+    # are for argparse to rule on.
+    for line in (
+        ["--home", "A", "--home", "B", "config", "show"],
+        ["--debug", "config", "show"],
+        ["--source-root", "x", "config", "show"],
+        ["config"],
+        ["escalation"],
+        ["--home"],
+    ):
+        assert ds_route.route(line) is None, line
+    assert calls(stub) == []
+
+
+def test_which_impl_names_a_prefix_command(stub, capsys):
+    assert ds_route.route(["--which-impl", *PREFIX_LINE]) == 0
+    said = json.loads(capsys.readouterr().out)
+    assert said["implementation"] == "rust" and said["command"] == "escalation resolve"
+    assert calls(stub) == []
+
+
 # --- the read-only queries (QUERY_SHAPES): exact spellings only -----------------------------
 
 WO = "00000001-0000-4000-8000-000000000001"

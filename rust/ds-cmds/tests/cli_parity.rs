@@ -1,0 +1,425 @@
+//! Parity between the Python `ds` CLI and [`ds_cmds`] for `ds config`, `ds diagnostics`,
+//! `ds escalation` and `ds status`.
+//!
+//! Each scenario seeds a fresh home and runs `ds` lines through the port; what they printed
+//! (stdout, stderr, exit code) and what they left in the home are compared with what the real
+//! Python CLI did on the same scenario when the fixture was recorded (`rust/tools/regen-golden.sh`;
+//! see `ds-golden`). A line marked `declines` must make the port return `None` (exit 78 in
+//! `ds-rs ds`): Python answers it, and the port must not.
+
+mod common;
+
+use common::{
+    check, ds, ds_declines, ds_env, ds_env_declines, escalation_row, normalize, sql, write,
+};
+use serde_json::{json, Value};
+use std::path::Path;
+
+#[test]
+fn the_normalizer_hides_only_what_it_names() {
+    let home = Path::new("/tmp/h");
+    let a = r#"{"p": "/tmp/h", "at": "2026-01-02T03:04:05.123456+00:00", "n": 1}"#;
+    let b = r#"{"p": "/tmp/h", "at": "2027-09-09T09:09:09Z", "n": 1}"#;
+    assert_eq!(normalize(a, home), normalize(b, home));
+    assert_ne!(
+        normalize(a, home),
+        normalize(&a.replace("\"n\": 1", "\"n\": 2"), home)
+    );
+    assert_ne!(normalize("resolved", home), normalize("unresolved", home));
+    assert_eq!(normalize("2026-01-02 03:04:05", home), "<TS>");
+    assert_eq!(normalize("a\r\nb", home), "a\nb");
+    // Separators after the home are the platform's: a fixture recorded on Windows replays on Linux.
+    assert_eq!(
+        normalize("/tmp/h\\state\\x.db and /tmp/h/y", home),
+        "<HOME>/state/x.db and <HOME>/y"
+    );
+    assert_eq!(normalize("\"/tmp/h\\\\state\"", home), "\"<HOME>/state\"");
+}
+
+#[test]
+fn the_cleared_list_is_compared_without_its_order_and_nothing_else() {
+    let home = Path::new("/tmp/h");
+    let doc = |items: &[&str]| {
+        let body: Vec<String> = items.iter().map(|i| format!("    \"{i}\"")).collect();
+        format!(
+            "{{\n  \"ok\": true,\n  \"cleared\": [\n{}\n  ]\n}}\n",
+            body.join(",\n")
+        )
+    };
+    let a = doc(&["empty.jsonl", "cwd-resolver.jsonl", "token-capture.jsonl"]);
+    let b = doc(&["cwd-resolver.jsonl", "empty.jsonl", "token-capture.jsonl"]);
+    assert_ne!(a, b);
+    assert_eq!(normalize(&a, home), normalize(&b, home));
+    // A missing, an extra and a renamed entry still differ.
+    assert_ne!(
+        normalize(&a, home),
+        normalize(&doc(&["empty.jsonl", "cwd-resolver.jsonl"]), home)
+    );
+    assert_ne!(
+        normalize(&a, home),
+        normalize(
+            &doc(&[
+                "empty.jsonl",
+                "cwd-resolver.jsonl",
+                "token-capture.jsonl",
+                "x.jsonl"
+            ]),
+            home
+        )
+    );
+    assert_ne!(
+        normalize(&a, home),
+        normalize(
+            &doc(&["empty.jsonl", "cwd-resolver.jsonl", "token-capture2.jsonl"]),
+            home
+        )
+    );
+    // A repeated entry is not collapsed.
+    assert_ne!(
+        normalize(&a, home),
+        normalize(
+            &doc(&[
+                "empty.jsonl",
+                "empty.jsonl",
+                "cwd-resolver.jsonl",
+                "token-capture.jsonl"
+            ]),
+            home
+        )
+    );
+    // A different layout, or an order change in any other list, is not hidden.
+    assert_ne!(
+        normalize(&a, home),
+        normalize(&a.replace("    \"", "      \""), home)
+    );
+    let other = "{\n  \"items\": [\n    \"b\",\n    \"a\"\n  ]\n}\n";
+    assert_ne!(
+        normalize(other, home),
+        normalize("{\n  \"items\": [\n    \"a\",\n    \"b\"\n  ]\n}\n", home)
+    );
+}
+
+fn scenario(steps: Vec<Value>) -> Value {
+    json!({ "steps": steps })
+}
+
+fn config_row(key: &str, value: &str, at: &str) -> Value {
+    sql(
+        "INSERT INTO ds_config (key, value, updated_at) VALUES (?, ?, ?)",
+        vec![key.into(), value.into(), at.into()],
+    )
+}
+
+#[test]
+fn config() {
+    check(
+        "config",
+        &scenario(vec![
+            ds(&["config", "show"]),
+            config_row("eval.friction_threshold", "3", "2026-01-01 00:00:00"),
+            config_row(
+                "a.first",
+                "caf\u{e9} \u{2014} \u{1F600}",
+                "2026-01-02 00:00:00",
+            ),
+            config_row("empty", "", "2026-01-03 00:00:00"),
+            ds(&["config", "show"]),
+            ds(&["config", "set", "eval.friction_threshold", "5"]),
+            ds(&["config", "set", "k.new", "caf\u{e9} \u{1F600}"]),
+            ds(&["config", "set", "k.empty", ""]),
+            ds(&["config", "show"]),
+            ds_declines(&["config", "set", "--ke", "x"]),
+            ds_declines(&["config", "set", "only-key"]),
+            ds_declines(&["config", "set", "k", "-v"]),
+            ds_declines(&["config", "show", "extra"]),
+            ds_declines(&["config", "show", "-h"]),
+            json!({"kind": "ds", "args": ["config", "show"], "home": false, "declines": true}),
+        ]),
+    );
+}
+
+#[test]
+fn diagnostics() {
+    let line = |ts: &str, category: &str, extra: &str| {
+        format!("{{\"ts\": \"{ts}\", \"category\": \"{category}\", \"source\": \"s\"{extra}}}")
+    };
+    let token_capture = [
+        line(
+            "2026-04-01T00:00:03+00:00",
+            "failure",
+            ", \"details\": {\"m\": \"caf\u{e9}\"}",
+        ),
+        line("2026-04-01T00:00:01+00:00", "anomaly", ""),
+        String::new(),
+        "   ".into(),
+        line("2026-04-01T00:00:03+00:00", "failure", ", \"n\": 2"),
+        "{ not json".into(),
+        line("2026-04-01T00:00:09+00:00", "performance", ""),
+    ]
+    .join("\n")
+        + "\n";
+    let cwd_resolver = line(
+        "2026-04-01T00:00:05+00:00",
+        "failure",
+        ", \"duration_ms\": 1.5, \"big\": 100000000000000000000, \"tiny\": 1e-7",
+    ) + "\n[\"a\", \"list\"]\n";
+    check(
+        "diagnostics",
+        &scenario(vec![
+            ds(&["diagnostics", "list"]),
+            ds(&["diagnostics", "clear"]),
+            write("state/diagnostics/token-capture.jsonl", &token_capture),
+            write("state/diagnostics/cwd-resolver.jsonl", &cwd_resolver),
+            write("state/diagnostics/notes.txt", "not a log\n"),
+            write("state/diagnostics/empty.jsonl", ""),
+            ds(&["diagnostics", "list"]),
+            ds(&["diagnostics", "list", "--limit", "2"]),
+            ds(&["diagnostics", "list", "--limit=0"]),
+            ds(&["diagnostics", "list", "--source", "token"]),
+            ds(&["diagnostics", "list", "--source", "zzz"]),
+            ds(&["diagnostics", "list", "--source", ""]),
+            ds(&["diagnostics", "list", "--category", "failure"]),
+            ds(&[
+                "diagnostics",
+                "list",
+                "--source",
+                "c",
+                "--category",
+                "failure",
+                "--limit",
+                "1",
+            ]),
+            ds_declines(&["diagnostics", "list", "--category", "bogus"]),
+            ds_declines(&["diagnostics", "list", "--limit", "-1"]),
+            ds_declines(&["diagnostics", "list", "--lim", "2"]),
+            ds_declines(&["diagnostics", "clear", "--all"]),
+            ds(&["diagnostics", "clear", "--source", "token"]),
+            ds(&["diagnostics", "list"]),
+            ds(&["diagnostics", "clear"]),
+            ds(&["diagnostics", "list"]),
+        ]),
+    );
+}
+
+#[test]
+fn diagnostics_with_a_ts_that_is_not_text_is_declined() {
+    check(
+        "diagnostics_bad_ts",
+        &scenario(vec![
+            write(
+                "state/diagnostics/a.jsonl",
+                "{\"ts\": 5, \"category\": \"failure\"}\n{\"ts\": \"2026\", \"category\": \"failure\"}\n",
+            ),
+            ds_declines(&["diagnostics", "list"]),
+        ]),
+    );
+}
+
+const WO1: &str = "aaaaaaaa-1111-4111-8111-000000000001";
+const WO2: &str = "bbbbbbbb-2222-4222-8222-000000000002";
+const WO3: &str = "cccccccc-3333-4333-8333-000000000003";
+
+fn esc(wo: &str, kind: &str, status: &str, reason: &str, extra: &str) -> String {
+    format!(
+        "{{\"type\": \"{kind}\", \"status\": \"{status}\", \"reason\": \"{reason}\", \
+         \"work_order_id\": \"{wo}\", \"created_at\": \"2026-03-01T10:00:00+00:00\"{extra}}}"
+    )
+}
+
+fn seed_escalations() -> Vec<Value> {
+    vec![
+        escalation_row(
+            WO1,
+            "retrycap",
+            &esc(WO1, "retrycap", "unresolved", "retry cap reached", ""),
+            "2026-03-01T10:00:00+00:00",
+        ),
+        escalation_row(
+            WO1,
+            "outcome",
+            &esc(
+                WO1,
+                "outcome",
+                "unresolved",
+                &format!("{} caf\u{e9}", "x".repeat(60)),
+                "",
+            ),
+            "2026-03-02T10:00:00+00:00",
+        ),
+        escalation_row(
+            WO2,
+            "retrycap",
+            &esc(
+                WO2,
+                "retrycap",
+                "resolved",
+                "was stuck",
+                ", \"resolved_at\": \"2026-03-03T10:00:00+00:00\", \"resolution_note\": \"done\"",
+            ),
+            "2026-03-03T10:00:00+00:00",
+        ),
+        escalation_row(
+            WO3,
+            "retrycap",
+            "this is not json",
+            "2026-03-04T10:00:00+00:00",
+        ),
+        escalation_row(
+            "dddddddd-4444-4444-8444-000000000004",
+            "outcome",
+            "[\"not\", \"an\", \"object\"]",
+            "2026-03-05T10:00:00+00:00",
+        ),
+        escalation_row(
+            "eeeeeeee-5555-4555-8555-000000000005",
+            "retrycap",
+            "",
+            "2026-03-06T10:00:00+00:00",
+        ),
+    ]
+}
+
+#[test]
+fn escalation() {
+    let mut steps = vec![
+        ds(&["escalation", "list"]),
+        ds(&["escalation", "list", "--all"]),
+        ds(&["escalation", "list", "--json"]),
+        ds(&["escalation", "status", "no-such-wo"]),
+        ds(&["escalation", "resolve", "no-such-wo"]),
+    ];
+    steps.extend(seed_escalations());
+    steps.extend([
+        ds(&["escalation", "list"]),
+        ds(&["escalation", "list", "--all"]),
+        ds(&["escalation", "list", "--json"]),
+        ds(&["escalation", "list", "--all", "--json"]),
+        ds(&["escalation", "status", WO1]),
+        ds(&["escalation", "status", WO2, "--json"]),
+        ds(&["escalation", "status", WO3]),
+        ds(&["escalation", "status", "no-such-wo"]),
+        ds(&["escalation", "status", "no-such-wo", "--json"]),
+        ds(&["escalation", "resolve", WO1, "--type", "outcome"]),
+        ds(&["escalation", "status", WO1]),
+        ds(&[
+            "escalation",
+            "resolve",
+            WO1,
+            "--note",
+            "fixed by hand \u{2014} caf\u{e9}",
+            "--json",
+        ]),
+        ds(&["escalation", "resolve", WO1]),
+        ds(&["escalation", "resolve", WO2]),
+        ds(&["escalation", "resolve", WO3]),
+        ds(&["escalation", "resolve", "no-such-wo", "--type", "retrycap"]),
+        ds(&["escalation", "resolve", "no-such-wo", "--json"]),
+        ds(&["escalation", "list", "--all", "--json"]),
+        ds_declines(&["escalation", "resolve", WO1, "--type", "other"]),
+        ds_declines(&["escalation", "status"]),
+        ds_declines(&["escalation", "list", "--nope"]),
+    ]);
+    check("escalation", &scenario(steps));
+}
+
+#[test]
+fn escalation_with_a_field_python_prints_as_it_is_is_declined() {
+    let odd = escalation_row(
+        "ffffffff-6666-4666-8666-000000000006",
+        "outcome",
+        "{\"type\": \"outcome\", \"status\": \"unresolved\", \"reason\": 7}",
+        "2026-03-07T10:00:00+00:00",
+    );
+    check(
+        "escalation_odd",
+        &scenario(vec![odd, ds_declines(&["escalation", "list"])]),
+    );
+}
+
+#[test]
+fn status() {
+    check(
+        "status",
+        &scenario(vec![
+            ds_env(&["status"], json!({"DREAM_STUDIO_SOURCE_ROOT": "{HOME}"})),
+            // The source root is Python's code root when the environment names none.
+            ds_declines(&["status"]),
+            ds_env_declines(
+                &["status", "x"],
+                json!({"DREAM_STUDIO_SOURCE_ROOT": "{HOME}"}),
+            ),
+        ]),
+    );
+}
+
+/// Python's creation and lost-authority guards decide a home with no usable authority; the
+/// port must leave every command that needs one to Python (nothing is created or written).
+#[test]
+fn a_home_with_no_authority_is_left_to_python() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().to_string_lossy().into_owned();
+    let var = |name: &str| (name == "DREAM_STUDIO_SOURCE_ROOT").then(|| home.clone());
+    let stdin = Vec::new;
+    let ctx = ds_cmds::Ctx {
+        var: &var,
+        cwd: dir.path().to_path_buf(),
+        now: &ds_cmds::live::now,
+        new_id: &ds_cmds::live::new_id,
+        stdin: &stdin,
+    };
+    let run = |extra: &[&str]| {
+        let mut args = vec!["--home".to_string(), home.clone()];
+        args.extend(extra.iter().map(|s| s.to_string()));
+        ds_cmds::answer(&args, &ctx)
+    };
+    for line in [
+        &["status"][..],
+        &["escalation", "list"],
+        &["escalation", "status", "wo"],
+        &["escalation", "resolve", "wo"],
+        &["config", "set", "k", "v"],
+    ] {
+        assert_eq!(run(line), None, "no database: {line:?}");
+    }
+    // An empty file and a database without `_schema_version` are not an authority either.
+    std::fs::create_dir_all(dir.path().join("state")).unwrap();
+    let db = dir.path().join("state").join("studio.db");
+    std::fs::write(&db, b"").unwrap();
+    assert_eq!(run(&["status"]), None, "an empty file");
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute("CREATE TABLE other (a)", []).unwrap();
+    drop(conn);
+    assert_eq!(
+        run(&["status"]),
+        None,
+        "a database without a schema version"
+    );
+    assert_eq!(run(&["escalation", "list"]), None);
+    assert!(!dir.path().join("state").join("files.db").exists());
+    // `config show` swallows every failure in Python and prints an empty list: answered.
+    assert!(run(&["config", "show"]).is_some());
+}
+
+#[test]
+fn restore_check_and_backup_plan() {
+    check(
+        "lifecycle",
+        &scenario(vec![
+            write("bk-ready/studio.db", "x"),
+            write("bk-ready/backup-manifest.json", "{}"),
+            write("bk-partial/backup-manifest.json", "{}"),
+            ds(&["restore-check", "--backup-path", "{HOME}/bk-ready"]),
+            ds(&["restore-check", "--backup-path={HOME}/bk-partial"]),
+            ds(&["restore-check", "--backup-path", "{HOME}/not/there/../here"]),
+            ds_declines(&["restore-check"]),
+            ds_declines(&["restore-check", "--backup-path", ""]),
+            ds(&["backup"]),
+            ds(&["backup", "--backup-dir", "{HOME}/elsewhere"]),
+            ds(&["backup", "--backup-dir={HOME}/x/../y"]),
+            ds_declines(&["backup", "--execute"]),
+            ds_declines(&["backup", "--backup-dir"]),
+            json!({"kind": "ds", "args": ["backup"], "home": false, "declines": true}),
+            json!({"kind": "ds", "args": ["restore-check", "--backup-path", "x"], "home": false, "declines": true}),
+        ]),
+    );
+}
