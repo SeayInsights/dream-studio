@@ -75,7 +75,7 @@ def test_cargo_is_started_with_the_scrubbed_environment(monkeypatch):
 
     def run(cmd, **kwargs):
         seen.append(kwargs["env"])
-        return type("R", (), {"returncode": 0})()
+        return type("R", (), {"returncode": 0, "stdout": ""})()
 
     monkeypatch.setattr(rust_local.subprocess, "run", run)
     assert rust_local.main() == 0
@@ -87,3 +87,13 @@ def test_a_machine_without_cargo_fails_the_gate_rather_than_passing_it(monkeypat
     monkeypatch.setattr(rust_local, "changed_files", lambda: ["rust/ds-doors/src/close.rs"])
     monkeypatch.setattr(rust_local, "find_cargo", lambda: None)
     assert rust_local.main() == 1
+
+
+def test_a_failure_report_names_the_failing_test_even_when_it_scrolled_past():
+    out = "\n".join(
+        ["test a_b ... FAILED", "thread 't' panicked at x.rs:1:2:"]
+        + [f"noise {i}" for i in range(500)]
+    )
+    report = rust_local.failure_report(out)
+    assert "test a_b ... FAILED" in report and "panicked at x.rs" in report
+    assert "noise 499" in report and "noise 100" not in report
