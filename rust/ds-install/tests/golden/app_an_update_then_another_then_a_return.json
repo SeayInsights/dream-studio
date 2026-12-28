@@ -1,0 +1,87 @@
+{
+  "reference": "python",
+  "inputs_digest": "41c8aaebd73fe4f3",
+  "output": [
+    {
+      "tree": {
+        "app": "dir",
+        "app/155-aaaaaaaaaa": "dir",
+        "app/155-aaaaaaaaaa/ds-rs": {
+          "file": "binary"
+        },
+        "app/156-bbbbbbbbbb": "dir",
+        "app/156-bbbbbbbbbb/ds-rs": {
+          "file": "binary"
+        },
+        "app/157-cccccccccc": "dir",
+        "app/157-cccccccccc/ds-rs": {
+          "file": "binary"
+        },
+        "app/current": {
+          "link": "156-bbbbbbbbbb"
+        },
+        "app/previous": {
+          "file": "155-aaaaaaaaaa\n"
+        },
+        "state": "dir",
+        "state/installed-version": {
+          "file": "156 bbbbbbbbbb0123456789abcdef0123456789abcdef\n"
+        }
+      }
+    },
+    {
+      "tree": {
+        "app": "dir",
+        "app/155-aaaaaaaaaa": "dir",
+        "app/155-aaaaaaaaaa/ds-rs": {
+          "file": "binary"
+        },
+        "app/156-bbbbbbbbbb": "dir",
+        "app/156-bbbbbbbbbb/ds-rs": {
+          "file": "binary"
+        },
+        "app/157-cccccccccc": "dir",
+        "app/157-cccccccccc/ds-rs": {
+          "file": "binary"
+        },
+        "app/current": {
+          "link": "157-cccccccccc"
+        },
+        "app/previous": {
+          "file": "156-bbbbbbbbbb\n"
+        },
+        "state": "dir",
+        "state/installed-version": {
+          "file": "157 cccccccccc0123456789abcdef0123456789abcdef\n"
+        }
+      }
+    },
+    {
+      "tree": {
+        "app": "dir",
+        "app/155-aaaaaaaaaa": "dir",
+        "app/155-aaaaaaaaaa/ds-rs": {
+          "file": "binary"
+        },
+        "app/156-bbbbbbbbbb": "dir",
+        "app/156-bbbbbbbbbb/ds-rs": {
+          "file": "binary"
+        },
+        "app/157-cccccccccc": "dir",
+        "app/157-cccccccccc/ds-rs": {
+          "file": "binary"
+        },
+        "app/current": {
+          "link": "155-aaaaaaaaaa"
+        },
+        "app/previous": {
+          "file": "157-cccccccccc\n"
+        },
+        "state": "dir",
+        "state/installed-version": {
+          "file": "155 aaaaaaaaaa0123456789abcdef0123456789abcdef\n"
+        }
+      }
+    }
+  ]
+}
