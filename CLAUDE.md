@@ -62,6 +62,15 @@ module both that manifest and `.github/workflows/ci.yml` name.
 Writing any output? Use a temp directory. Diagnostic output at the repository
 root is not wanted, and nothing here should write into `~/.dream-studio`.
 
+## Work orders
+
+Use the `ds` CLI (`C:\Users\danni\AppData\Local\Programs\Python\Python312\python.exe interfaces/cli/ds.py`) to look up, track, and close work orders/tasks in `~/.dream-studio/state/studio.db`:
+
+- Next unblocked work order: `ds project next 29ff0914-b15a-4a84-8bc7-5619cc5240f6`
+- Start / inspect tasks: `ds work-order start <wo_id>` · `ds work-order tasks <wo_id>`
+- Track progress: `ds work-order task-start <wo_id> <task_id>` · `ds work-order task-done <wo_id> <task_id>`
+- Close when done: `ds work-order close <wo_id>` (never `--force` without operator approval)
+
 ## GitHub workflow
 
 - **Never push directly to `main`** — always create a feature branch first.
