@@ -1,0 +1,351 @@
+{
+  "reference": "python",
+  "inputs_digest": "3d271be3ac54d606",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          {
+            "delivery_boundary_error": "no delivery boundary to close -- this work order started before boundaries were stamped",
+            "ok": false,
+            "error": "Gate check failed",
+            "failures": [
+              "all_tests_pass: UNVERIFIED — no TEST-CHECK acceptance criteria are registered across this WO's tasks (or no db context to execute them). Register a TEST-CHECK AC (bare pytest node-id or 'cmd: ...') on a task, or attest a design-only WO via: ds work-order attest. The test-results.md string fallback is retired.",
+              "executable_ac: SQL-CHECK 'SELECT 0' FAILED — check returned falsy"
+            ]
+          },
+          {
+            "gh_calls": []
+          }
+        ],
+        "stderr": [],
+        "code": 1,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:t1",
+                "project_id=text:p1",
+                "milestone_id=text:m1",
+                "title=text:Work order t1",
+                "status=text:pushed",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:A work order that is described at some length so that it reads like one.",
+                "work_order_type=text:deployment",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [
+              [
+                "task_id=text:t1-a",
+                "work_order_id=text:t1",
+                "project_id=text:p1",
+                "title=text:Task t1-a",
+                "description=text:a task",
+                "status=text:complete",
+                "created_at=text:2029-12-03T00:00:01+00:00",
+                "updated_at=text:2029-12-03T00:00:01+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:SQL-CHECK: SELECT 1"
+              ],
+              [
+                "task_id=text:t1-b",
+                "work_order_id=text:t1",
+                "project_id=text:p1",
+                "title=text:Task t1-b",
+                "description=text:a task",
+                "status=text:complete",
+                "created_at=text:2029-12-03T00:00:02+00:00",
+                "updated_at=text:2029-12-03T00:00:02+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=null"
+              ],
+              [
+                "task_id=text:t1-c",
+                "work_order_id=text:t1",
+                "project_id=text:p1",
+                "title=text:Task t1-c",
+                "description=text:a task",
+                "status=text:complete",
+                "created_at=text:2029-12-03T00:00:03+00:00",
+                "updated_at=text:2029-12-03T00:00:03+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:SQL-CHECK: SELECT 0"
+              ],
+              [
+                "task_id=text:t1-d",
+                "work_order_id=text:t1",
+                "project_id=text:p1",
+                "title=text:Task t1-d",
+                "description=text:a task",
+                "status=text:complete",
+                "created_at=text:2029-12-03T00:00:04+00:00",
+                "updated_at=text:2029-12-03T00:00:04+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:SQL-CHECK: SELECT 'x'\nSQL-CHECK: SELECT 2.5"
+              ]
+            ],
+            "business_work_order_artifacts": [
+              [
+                "work_order_id=text:t1",
+                "kind=text:impact_affirmation",
+                "instance_key=text:",
+                "content=text:{\"classes\": []}",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00"
+              ],
+              [
+                "work_order_id=text:t1",
+                "kind=text:review_verdict",
+                "instance_key=text:",
+                "content=text:{\"__ds_envelope__\":1,\"generator\":\"ds work-order verify\",\"created_at\":\"2026-12-01T10:00:00+00:00\",\"head_commit_sha\":null,\"content\":\"{\\\"passed\\\":true,\\\"summary\\\":\\\"all good\\\"}\"}",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00"
+              ],
+              [
+                "work_order_id=text:t1",
+                "kind=text:security_scan",
+                "instance_key=text:",
+                "content=text:{\"__ds_envelope__\":1,\"generator\":\"ds work-order verify\",\"created_at\":\"2026-12-01T10:00:00+00:00\",\"head_commit_sha\":null,\"content\":\"No blocking findings.\"}",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00"
+              ]
+            ],
+            "business_canonical_events": [],
+            "business_milestones": [
+              [
+                "milestone_id=text:m1",
+                "project_id=text:p1",
+                "title=text:Milestone m1",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {
+              "00000000-0000-0000-0000-000000000001.json": {
+                "event_id": "00000000-0000-0000-0000-000000000001",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 0",
+                  "summary": null
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 'x'",
+                  "summary": "x"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000004.json": {
+                "event_id": "00000000-0000-0000-0000-000000000004",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 2.5",
+                  "summary": "2.5"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 1",
+                  "summary": "1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000006.json": {
+                "event_id": "00000000-0000-0000-0000-000000000006",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "failed",
+                  "outcome_status": "failed",
+                  "command": "SELECT 0",
+                  "summary": null
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000007.json": {
+                "event_id": "00000000-0000-0000-0000-000000000007",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 'x'",
+                  "summary": "x"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000008.json": {
+                "event_id": "00000000-0000-0000-0000-000000000008",
+                "event_type": "validation.result_recorded",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "telemetry"
+                },
+                "payload": {
+                  "validation_type": "SQL-CHECK",
+                  "status": "passed",
+                  "outcome_status": "passed",
+                  "command": "SELECT 2.5",
+                  "summary": "2.5"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "processing": {},
+            "processed": {},
+            "failed": {}
+          }
+        }
+      }
+    ]
+  }
+}

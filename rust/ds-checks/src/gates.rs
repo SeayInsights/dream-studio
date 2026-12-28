@@ -57,6 +57,27 @@ pub fn executable_ac(
     project_root: Option<&Path>,
     opts: &Options,
 ) -> Result<AcOutcome> {
+    executable_ac_observed(
+        conn,
+        work_order_id,
+        db_path,
+        project_root,
+        opts,
+        &mut |_| {},
+    )
+}
+
+/// [`executable_ac`], telling `observe` about every check that ran, in the order Python emits
+/// its `validation.result_recorded` telemetry for them (after all of them have run, one per
+/// check, a task title counted once).
+pub fn executable_ac_observed(
+    conn: &Connection,
+    work_order_id: &str,
+    db_path: &Path,
+    project_root: Option<&Path>,
+    opts: &Options,
+    observe: &mut dyn FnMut(&Check),
+) -> Result<AcOutcome> {
     let mut tasks: Vec<Task> = read_wo_tasks(conn, work_order_id)?;
     let carried = carried_task_ids(conn, work_order_id);
     if !carried.is_empty() {
@@ -64,6 +85,7 @@ pub fn executable_ac(
     }
     let results = run_executable_checks(&tasks, db_path, project_root, opts);
     let checks = all_checks(&results);
+    checks.iter().for_each(|c| observe(c));
     let executed = checks
         .iter()
         .filter(|c| str_of(c, "kind") == "TEST-CHECK" && truthy(c, "executed"))
@@ -178,8 +200,30 @@ pub fn all_tests_pass(
     project_root: Option<&Path>,
     opts: &Options,
 ) -> Result<(bool, String)> {
+    all_tests_pass_observed(
+        conn,
+        work_order_id,
+        db_path,
+        project_root,
+        opts,
+        &mut |_| {},
+    )
+}
+
+/// [`all_tests_pass`], telling `observe` about every check that ran (see
+/// [`executable_ac_observed`]): the gate runs ALL of the work order's checks, not only the
+/// TEST-CHECKs it judges on.
+pub fn all_tests_pass_observed(
+    conn: &Connection,
+    work_order_id: &str,
+    db_path: &Path,
+    project_root: Option<&Path>,
+    opts: &Options,
+    observe: &mut dyn FnMut(&Check),
+) -> Result<(bool, String)> {
     let tasks = read_wo_tasks(conn, work_order_id)?;
     let results = run_executable_checks(&tasks, db_path, project_root, opts);
+    all_checks(&results).iter().for_each(|c| observe(c));
     let test_checks: Vec<&Check> = all_checks(&results)
         .into_iter()
         .filter(|c| str_of(c, "kind") == "TEST-CHECK")

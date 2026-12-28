@@ -291,3 +291,79 @@ fn a_work_order_is_authored_from_the_command_line() {
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("not ported"));
 }
+
+#[test]
+fn a_work_order_closes_from_the_command_line_and_the_flags_it_does_not_carry_are_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("state").join("studio.db");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    let work = dir.path().join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    seed(&db);
+    let conn = Connection::open(&db).unwrap();
+    for sql in [
+        "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title, status, \
+         created_at, description, work_order_type, updated_at) VALUES ('w2', 'p1', 'm1', 'second', \
+         'pushed', '2020-01-01T00:00:00Z', 'a description that is long enough to pass the length floor ok', \
+         'documentation', 'x')",
+        "INSERT INTO business_tasks (task_id, work_order_id, project_id, title, description, \
+         status, created_at, updated_at, acceptance_criteria) VALUES ('c1', 'w2', 'p1', 'check', \
+         'd', 'complete', 'x', 'x', 'SQL-CHECK: SELECT 1')",
+        "INSERT INTO business_tasks (task_id, work_order_id, project_id, title, description, \
+         status, created_at, updated_at) VALUES ('c2', 'w2', 'p1', 'other', 'd', 'complete', 'x', 'x')",
+    ] {
+        conn.execute(sql, []).unwrap();
+    }
+    drop(conn);
+    let source = work.to_str().unwrap();
+
+    // Flags that waive a gate or run the review are refused, and the work order is as it was.
+    for flag in [
+        vec!["--force"],
+        vec!["--skip-verify"],
+        vec!["--owner-answer", "x"],
+        vec!["--accept-structure", "a reason that is long enough"],
+        vec!["--message", "done"],
+    ] {
+        let mut args = vec!["close", "w2", "--source-root", source];
+        args.extend(&flag);
+        let out = run(&db, &work, &args);
+        assert_eq!(out.status.code(), Some(1), "{flag:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains(flag[0]) && stderr.contains("Python"),
+            "{flag:?}: {stderr}"
+        );
+        assert_eq!(
+            status(&db, "business_work_orders", "work_order_id", "w2"),
+            "pushed"
+        );
+    }
+
+    let out = run(&db, &work, &["close", "w2", "--source-root", source]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{} {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let closed = doc(&out);
+    assert_eq!(closed["status"], "closed");
+    assert_eq!(closed["next_work_order"]["work_order_id"], "w1");
+    // The command name the next block tells the operator to run goes to standard error.
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("Run: ds work-order start w1"),
+        "next block on stderr: {stderr}"
+    );
+    assert_eq!(
+        status(&db, "business_work_orders", "work_order_id", "w2"),
+        "closed"
+    );
+
+    // Closed is terminal: a second close prints Python's phase refusal and exits 1.
+    let out = run(&db, &work, &["close", "w2", "--source-root", source]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(doc(&out)["phase_refused"], true);
+}
