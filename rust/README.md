@@ -226,8 +226,12 @@ arguments where Python reads them from the environment.
 
 Containment, the AST functions, the repo map, context packets and the egress proxy are written. The proxy does not decrypt TLS, so an HTTPS request shows as a tunnel (host, port, bytes), never its path or status; the Python harness starts it as a sidecar on an internal Docker network for a provider run started with `--egress-allow` (`core/verified_runs/egress.py`, `ds-rs egress --bind 0.0.0.0` inside the container); without that option the provider container still has its Docker bridge network. Call matching is by name only, not by type or import, so a packet over-reports callers where names collide; there is no Python reference to compare against, only the unit tests. Not written: the Ollama/stream-json telemetry parsers, copy-on-write isolation, and the C/C++ shims
 (the Win32 Job Object and POSIX calls are made from Rust directly, which leaves nothing for a shim to
-do). Nothing in the Python harness calls `ds_native::contain`, `ds_native::ast` or
-`ds_native::repo_map` yet; `ds-rs ast` and `ds-rs repo-map` are the way in. `KILL_ON_JOB_CLOSE` is the
+do). `ds-rs contain` (the JSON spec on standard input, the merged output in a file) is how Python reaches
+`ds_native::contain`: `core/verified_runs/proc.py` `run_bounded` uses it when `DS_NATIVE_CONTAIN=1` and a `ds-rs` that
+has the command is found (`DS_RS_BIN` or `PATH`), and runs the check itself, as before, when either is missing; the
+default is off (`tests/install_checks/test_native_contain.py` runs every case through both and compares the
+`BoundedRun`; it differs only in `duration_s`, a clock, and in how a contained POSIX check is ended if `ds-rs` itself
+is killed: it is in a session of its own, so only the Rust side's own timeout reaches it). `KILL_ON_JOB_CLOSE` is the
 Windows backstop for a parent that dies before it calls `TerminateJobObject`; no test kills the
 parent, so that flag is not exercised. On Unix the group kill after a normal exit trusts that the
 child's pid has not been reused as another process group in that instant. A function nested in
