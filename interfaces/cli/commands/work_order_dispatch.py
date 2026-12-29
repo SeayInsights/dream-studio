@@ -299,7 +299,10 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     # DEF-11: carries made before the projection fix left their source tasks reading open.
     wo_carry_repair = work_order_sub.add_parser(
         "carry-repair",
-        help="Find (and with --apply, repair) carried tasks that still read open on their source",
+        help=(
+            "Find (and with --apply, finish) carries left unfinished: a task still open on its "
+            "source, or one a work order's carry record does not name"
+        ),
     )
     wo_carry_repair.add_argument(
         "project_id", nargs="?", default=None, help="Limit to one project (default: all)"
@@ -311,8 +314,9 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--include-unrecorded",
         action="store_true",
         help=(
-            "Also repair tasks only the destination's record names (a first carry whose "
-            "record on the source was overwritten): records them on the source, then repairs"
+            "Also finish tasks only the destination's record names (a carry whose record on "
+            "the source failed to write or was overwritten): records them on the source, then "
+            "marks them moved"
         ),
     )
 
