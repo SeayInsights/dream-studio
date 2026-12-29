@@ -9,10 +9,33 @@
 //! only (the Python table, or the copy the port reads) fails there.
 
 use ds_doors::usage::{quote_cost, round6};
-use ds_golden::golden;
+use ds_golden::{golden, when_checking};
 use serde_json::{json, Value};
 
 const REFERENCE: &str = "rust/ds-doors/tools/quote_reference.py";
+
+/// `pricing.json` is generated from `CLAUDE_MODEL_PRICING` and is what the port prices with; it is
+/// not a recorded answer. `DS_GOLDEN=check` regenerates it from the live Python and requires the
+/// checked-in file to match; `rust/tools/regen-golden.sh` rewrites it in `record` mode.
+#[test]
+fn pricing_json_matches_the_python_table() {
+    let checked_in = include_str!("../pricing.json").replace("\r\n", "\n");
+    let table: Value = serde_json::from_str(&checked_in).expect("pricing.json is JSON");
+    for (model, rates) in table.as_object().expect("pricing.json is an object") {
+        for key in ["input", "output", "cache_write", "cache_read"] {
+            assert!(rates[key].as_f64().is_some(), "{model} has no {key} rate");
+        }
+    }
+    when_checking(|py| {
+        let fresh = py
+            .script("rust/ds-doors/tools/gen_pricing.py", &["--stdout"])
+            .replace("\r\n", "\n");
+        assert_eq!(
+            checked_in, fresh,
+            "pricing.json is stale: run `rust/tools/regen-golden.sh`"
+        );
+    });
+}
 
 /// Run the reference script on `inputs` (written to a temporary file; argv is too short for them).
 fn reference(py: &ds_golden::Python, kind: &str, inputs: &Value) -> Value {
@@ -149,14 +172,9 @@ fn round6_is_python_round_to_six_places() {
 /// Every model in the price table the port reads, in the spellings `_normalize_model_id`
 /// accepts, with count sets that exercise each rate alone and all four together.
 fn quote_inputs() -> Value {
-    let ddl: Value = serde_json::from_str(include_str!("../../ds-analytics/analytics_ddl.json"))
-        .expect("analytics_ddl.json is JSON");
-    let models: Vec<String> = ddl["pricing"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .cloned()
-        .collect();
+    let pricing: Value =
+        serde_json::from_str(include_str!("../pricing.json")).expect("pricing.json is JSON");
+    let models: Vec<String> = pricing.as_object().unwrap().keys().cloned().collect();
     assert!(models.len() >= 10, "the price table is read: {models:?}");
     let counts: [[i64; 4]; 8] = [
         [1, 0, 0, 0],

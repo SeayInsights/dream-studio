@@ -20,6 +20,7 @@ pub mod aggregate;
 pub use aggregate::run_aggregation;
 
 const DDL: &str = include_str!("../analytics_ddl.json");
+const PRICING: &str = include_str!("../../ds-doors/pricing.json");
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -81,19 +82,21 @@ pub fn ensure_schema(conn: &Connection) -> Result<()> {
     let ddl = ddl();
     conn.execute_batch(&text(&ddl, "rollup_tables_ddl"))?;
     conn.execute_batch(&text(&ddl, "events_fact_ddl"))?;
-    refresh_pricing_table(conn, &ddl)?;
+    refresh_pricing_table(conn)?;
     conn.execute_batch(&text(&ddl, "projection_views_ddl"))?;
     Ok(())
 }
 
-/// `token_model_pricing`, rebuilt from the generated copy of `CLAUDE_MODEL_PRICING`.
-fn refresh_pricing_table(conn: &Connection, ddl: &Value) -> Result<()> {
+/// `token_model_pricing`, rebuilt from the generated copy of `CLAUDE_MODEL_PRICING` that
+/// `ds-doors` prices a token report from (`rust/ds-doors/pricing.json`).
+fn refresh_pricing_table(conn: &Connection) -> Result<()> {
+    let pricing: Value = serde_json::from_str(PRICING).expect("pricing.json is valid JSON");
     conn.execute_batch(
         "CREATE OR REPLACE TABLE token_model_pricing (\
          model VARCHAR, input_per_m DOUBLE, output_per_m DOUBLE, \
          cache_write_per_m DOUBLE, cache_read_per_m DOUBLE)",
     )?;
-    for (model, p) in ddl["pricing"].as_object().expect("pricing") {
+    for (model, p) in pricing.as_object().expect("pricing.json is an object") {
         conn.execute(
             "INSERT INTO token_model_pricing VALUES (?, ?, ?, ?, ?)",
             duckdb::params![

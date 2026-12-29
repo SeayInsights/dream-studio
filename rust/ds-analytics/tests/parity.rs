@@ -66,14 +66,8 @@ print(json.dumps(results))
 "#;
 
 fn pricing_model() -> String {
-    let ddl: Value = serde_json::from_str(include_str!("../analytics_ddl.json")).unwrap();
-    ddl["pricing"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .next()
-        .unwrap()
-        .clone()
+    let pricing: Value = serde_json::from_str(include_str!("../../ds-doors/pricing.json")).unwrap();
+    pricing.as_object().unwrap().keys().next().unwrap().clone()
 }
 
 fn ins(table: &str, cols: &[&str], values: Vec<Value>) -> Value {
@@ -929,7 +923,6 @@ fn analytics_ddl_json_matches_the_python_store() {
         "projection_views_ddl",
         "fact_dims",
         "findings_current_status_sql",
-        "pricing",
     ] {
         assert!(!ddl[key].is_null(), "analytics_ddl.json lacks {key}");
     }
