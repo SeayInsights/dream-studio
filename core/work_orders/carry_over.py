@@ -92,7 +92,14 @@ def _open_tasks(conn: sqlite3.Connection, work_order_id: str) -> dict[str, sqlit
     }
 
 
-def _recovery_advice(work_order_id: str, new_wo_id: str, *, stored_from: bool, detail: str) -> str:
+def _recovery_advice(
+    work_order_id: str,
+    new_wo_id: str,
+    *,
+    stored_from: bool,
+    detail: str,
+    unmoved: list[str] | None = None,
+) -> str:
     """What the operator can actually do, once the tasks have already moved.
 
     THE OLD ADVICE COULD NOT WORK. It said "Re-run this carry-over once the authority is
@@ -111,6 +118,11 @@ def _recovery_advice(work_order_id: str, new_wo_id: str, *, stored_from: bool, d
         f"carry-over record to exempt them, so {work_order_id} would refuse to close with "
         f"the work already gone."
     )
+    if unmoved:
+        head += (
+            f" The carry stopped there: {', '.join(unmoved)} were NOT moved and are still "
+            f"open on {work_order_id}."
+        )
     if stored_from:
         return (
             f"{head} The record DID land on {work_order_id}, so its close is not blocked "
@@ -131,6 +143,38 @@ def _recovery_advice(work_order_id: str, new_wo_id: str, *, stored_from: bool, d
     )
 
 
+def _partial_advice(
+    work_order_id: str,
+    new_wo_id: str,
+    task_id: str,
+    made: dict[str, Any],
+    moved: list[dict[str, str]],
+    unmoved: list[str],
+) -> str:
+    """What a carry that stopped partway left behind, and how to finish it.
+
+    The tasks that moved before the failure are already deleted from the source and are
+    recorded on it, so naming one of them again is refused with where it went -- which is
+    the true answer, where the old retry message said a "completed task cannot be carried".
+    """
+    head = f"Could not re-create task {task_id} on {new_wo_id}: {made}."
+    if not moved:
+        return (
+            f"{head} Nothing was moved, so nothing is recorded and {work_order_id} is "
+            f"unchanged; {new_wo_id} is an empty work order left behind and can be ignored. "
+            f"Retry once the cause is fixed."
+        )
+    done = ", ".join(entry["from_task_id"] for entry in moved)
+    return (
+        f"{head} {len(moved)} task(s) had already moved to {new_wo_id} and are recorded "
+        f"on both work orders: {done}. {new_wo_id} is therefore a PARTIAL destination, not "
+        f"an empty one. Naming any of those again is refused as already carried, with this "
+        f"work order's id. To finish, carry only what did not move ({', '.join(unmoved)}); "
+        f"that creates a second work order, so if one destination is wanted, add the "
+        f"remainder to {new_wo_id} with `ds work-order add-task` instead."
+    )
+
+
 def carry_over(
     *,
     work_order_id: str,
@@ -146,8 +190,6 @@ def carry_over(
     here would make carry-over a close path that skipped them, which is the thing being
     avoided.
     """
-    from .artifacts import set_wo_artifact
-    from .mutations import create_task, create_work_order
     from .start_shared import _require_db
 
     text = (reason or "").strip()
@@ -168,6 +210,31 @@ def carry_over(
     task_ids = list(dict.fromkeys(task_ids))
 
     db_path = _require_db(source_root, dream_studio_home)
+    return _carry_locked(
+        work_order_id=work_order_id,
+        task_ids=task_ids,
+        text=text,
+        title=title,
+        db_path=db_path,
+        source_root=source_root,
+        dream_studio_home=dream_studio_home,
+    )
+
+
+def _carry_locked(
+    *,
+    work_order_id: str,
+    task_ids: list[str],
+    text: str,
+    title: str,
+    db_path: Path,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> dict[str, Any]:
+    """The carry itself, run with the carry lock held so its checks and writes are one unit."""
+    from .artifacts import set_wo_artifact
+    from .mutations import create_task, create_work_order
+
     conn = sqlite3.connect(str(db_path))
     try:
         conn.row_factory = sqlite3.Row
@@ -186,6 +253,13 @@ def carry_over(
             "SELECT COUNT(*) FROM business_tasks WHERE work_order_id = ? AND status != 'deleted'",
             (work_order_id,),
         ).fetchone()[0]
+        status_of = {
+            row["task_id"]: row["status"]
+            for row in conn.execute(
+                "SELECT task_id, status FROM business_tasks WHERE work_order_id = ?",
+                (work_order_id,),
+            ).fetchall()
+        }
     finally:
         conn.close()
 
@@ -210,11 +284,14 @@ def carry_over(
 
     unknown = [t for t in task_ids if t not in open_tasks]
     if unknown:
+        named = ", ".join(f"{t} ({status_of.get(t, 'not on this work order')})" for t in unknown)
         return {
             "ok": False,
             "error": (
-                f"Not open tasks on this work order: {', '.join(unknown)}. "
-                f"A completed task cannot be carried — it already happened here."
+                f"Not open tasks on this work order: {named}. "
+                f"A task that is complete or cancelled cannot be carried; one that reads "
+                f"'deleted' with no carry record was removed some other way, and "
+                f"`ds work-order tasks {work_order_id}` shows what each one is."
             ),
         }
 
@@ -256,26 +333,126 @@ def carry_over(
 
     moved: list[dict[str, str]] = []
     unrecorded_deletions: list[str] = []
+
+    # THE ORIGINAL ACCUMULATES. The artifact is an upsert, and the close gate exempts only
+    # the tasks it names -- so a second carry that wrote only its own tasks would erase the
+    # first carry's exemption and leave those tasks blocking the close again.
+    prior = _carry_payload(work_order_id, db_path=db_path)
+    earlier = [
+        {"carried_to": prior.get("carried_to") or "", "reason": prior.get("reason"), **entry}
+        for entry in prior.get("moved", [])
+        if isinstance(entry, dict) and entry.get("from_task_id")
+    ]
+
+    def _record(entries: list[dict[str, Any]]) -> str:
+        return json.dumps(
+            {
+                "reason": text,
+                "carried_to": new_wo_id,
+                "carried_from": work_order_id,
+                "moved": entries,
+                "recorded_at": now,
+            },
+            indent=2,
+        )
+
+    def _unmoved() -> list[str]:
+        done = {entry["from_task_id"] for entry in moved}
+        return [t for t in task_ids if t not in done]
+
+    def _store_record() -> dict[str, Any] | None:
+        """Write the record for everything moved so far; None when it landed on both sides.
+
+        BOTH SIDES. The original needs it because the close gate reads it; the new work
+        order needs it because a reader who lands there must be able to get back to where
+        the work came from, and a one-way link is how provenance is lost.
+
+        THE RECORD IS LOAD-BEARING, SO ITS FAILURE CANNOT BE SILENT. `_check_tasks_done`
+        reads this artifact to exempt the carried tasks; without it the close gate refuses
+        forever. And by this point the tasks are ALREADY moved -- task.deleted is emitted
+        and the new work order exists -- so reporting ok:True on a failed write would leave
+        the original permanently unclosable while telling the operator the carry succeeded.
+
+        Measured 2026-09-02: set_wo_artifact returned False on a locked database and every
+        caller here ignored it. That is how 154 review verdicts went to disk unnoticed.
+        """
+        try:
+            stored_from = set_wo_artifact(
+                work_order_id,
+                CARRY_KIND,
+                _record(earlier + moved),
+                instance_key=CARRY_KEY,
+                db_path=db_path,
+            )
+            stored_to = set_wo_artifact(
+                new_wo_id, CARRY_KIND, _record(moved), instance_key=CARRY_KEY, db_path=db_path
+            )
+        except Exception as exc:  # noqa: BLE001 - surface it; never claim a carry that is half done
+            return {
+                "ok": False,
+                "error": _recovery_advice(
+                    work_order_id,
+                    new_wo_id,
+                    stored_from=False,
+                    detail=f"the split could not be recorded ({type(exc).__name__}: {exc})",
+                    unmoved=_unmoved(),
+                ),
+                "carried_to": new_wo_id,
+                "moved": moved,
+                "recoverable_by_rerun": False,
+            }
+        if not (stored_from and stored_to):
+            return {
+                "ok": False,
+                # WHICH SIDE LANDED CHANGES THE ADVICE. This branch blamed "the artifact
+                # table is absent" even when `stored_from` had SUCCEEDED -- in which case
+                # the table demonstrably exists and the original IS closable, while the
+                # operator was told the carry failed outright.
+                "error": _recovery_advice(
+                    work_order_id,
+                    new_wo_id,
+                    stored_from=bool(stored_from),
+                    detail=(
+                        "the record did not land on the new work order"
+                        if stored_from
+                        else "this authority's schema predates the artifact table"
+                    ),
+                    unmoved=_unmoved(),
+                ),
+                "carried_to": new_wo_id,
+                "moved": moved,
+                "recoverable_by_rerun": False,
+            }
+        return None
+
     for task_id in task_ids:
         row = open_tasks[task_id]
-        made = create_task(
-            work_order_id=new_wo_id,
-            project_id=wo["project_id"],
-            title=row["title"],
-            description=row["description"] or "",
-            acceptance_criteria=row["acceptance_criteria"],
-            # A MOVE, NOT AN AUTHORING. This task is already in the authority; the
-            # criterion floor in `create_task` would refuse the ones filed before there
-            # was a floor, and refusing here deletes work rather than raising a standard.
-            carried_from=task_id,
-            source_root=source_root,
-            dream_studio_home=dream_studio_home,
-        )
+        try:
+            made = create_task(
+                work_order_id=new_wo_id,
+                project_id=wo["project_id"],
+                title=row["title"],
+                description=row["description"] or "",
+                acceptance_criteria=row["acceptance_criteria"],
+                # A MOVE, NOT AN AUTHORING. This task is already in the authority; the
+                # criterion floor in `create_task` would refuse the ones filed before
+                # there was a floor, and refusing here deletes work rather than raising a
+                # standard.
+                carried_from=task_id,
+                source_root=source_root,
+                dream_studio_home=dream_studio_home,
+            )
+        except Exception as exc:  # noqa: BLE001 - a raise is a failed move like a refusal
+            made = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         if not made.get("ok"):
             return {
                 "ok": False,
-                "error": f"Could not re-create task {task_id} on {new_wo_id}: {made}",
+                "error": _partial_advice(
+                    work_order_id, new_wo_id, task_id, made, moved, _unmoved()
+                ),
                 "partial_work_order": new_wo_id,
+                "moved": moved,
+                "unmoved": _unmoved(),
             }
         moved.append(
             {
@@ -294,88 +471,15 @@ def carry_over(
             carried_to=new_wo_id,
         ):
             unrecorded_deletions.append(task_id)
-
-    def _record(entries: list[dict[str, Any]]) -> str:
-        return json.dumps(
-            {
-                "reason": text,
-                "carried_to": new_wo_id,
-                "carried_from": work_order_id,
-                "moved": entries,
-                "recorded_at": now,
-            },
-            indent=2,
-        )
-
-    record = _record(moved)
-    # THE ORIGINAL ACCUMULATES. The artifact is an upsert, and the close gate exempts only
-    # the tasks it names -- so a second carry that wrote only its own tasks would erase the
-    # first carry's exemption and leave those tasks blocking the close again.
-    prior = _carry_payload(work_order_id, db_path=db_path)
-    earlier = [
-        entry
-        for entry in prior.get("moved", [])
-        if isinstance(entry, dict) and entry.get("from_task_id")
-    ]
-    source_record = _record(
-        [
-            {"carried_to": prior.get("carried_to") or "", "reason": prior.get("reason"), **entry}
-            for entry in earlier
-        ]
-        + moved
-    )
-    # BOTH SIDES. The original needs it because the close gate reads it; the new work
-    # order needs it because a reader who lands there must be able to get back to where
-    # the work came from, and a one-way link is how provenance is lost.
-    # THE RECORD IS LOAD-BEARING, SO ITS FAILURE CANNOT BE SILENT. `_check_tasks_done`
-    # reads this artifact to exempt the carried tasks; without it the close gate refuses
-    # forever. And by this point the tasks are ALREADY moved -- task.deleted is emitted and
-    # the new work order exists -- so reporting ok:True on a failed write would leave the
-    # original permanently unclosable while telling the operator the carry succeeded.
-    #
-    # Measured 2026-09-02: set_wo_artifact returned False on a locked database and every
-    # caller here ignored it. That is how 154 review verdicts went to disk unnoticed.
-    try:
-        stored_from = set_wo_artifact(
-            work_order_id, CARRY_KIND, source_record, instance_key=CARRY_KEY, db_path=db_path
-        )
-        stored_to = set_wo_artifact(
-            new_wo_id, CARRY_KIND, record, instance_key=CARRY_KEY, db_path=db_path
-        )
-    except Exception as exc:  # noqa: BLE001 - surface it; never claim a carry that is half done
-        return {
-            "ok": False,
-            "error": _recovery_advice(
-                work_order_id,
-                new_wo_id,
-                stored_from=False,
-                detail=f"the split could not be recorded ({type(exc).__name__}: {exc})",
-            ),
-            "carried_to": new_wo_id,
-            "moved": moved,
-            "recoverable_by_rerun": False,
-        }
-    if not (stored_from and stored_to):
-        return {
-            "ok": False,
-            # WHICH SIDE LANDED CHANGES THE ADVICE. This branch blamed "the artifact table
-            # is absent" even when `stored_from` had SUCCEEDED -- in which case the table
-            # demonstrably exists and the original IS closable, while the operator was
-            # told the carry failed outright.
-            "error": _recovery_advice(
-                work_order_id,
-                new_wo_id,
-                stored_from=bool(stored_from),
-                detail=(
-                    "the record did not land on the new work order"
-                    if stored_from
-                    else "this authority's schema predates the artifact table"
-                ),
-            ),
-            "carried_to": new_wo_id,
-            "moved": moved,
-            "recoverable_by_rerun": False,
-        }
+        # RECORDED AS IT GOES, NOT AT THE END. The task is gone from the source the moment
+        # its task.deleted event lands, so the record that exempts it must land with it.
+        # Written once after the loop, a failure on the third task left the first two
+        # deleted from the source, present on the new work order, and recorded nowhere:
+        # the close gate then refused them forever and a retry was told the task was
+        # "completed", which is untrue.
+        failure = _store_record()
+        if failure is not None:
+            return failure
 
     result: dict[str, Any] = {
         "ok": True,

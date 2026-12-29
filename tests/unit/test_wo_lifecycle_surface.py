@@ -2277,3 +2277,75 @@ def test_a_second_carry_keeps_the_first_carry_recorded(db, tmp_path, monkeypatch
     _complete_all_tasks(db, wid)
     _, failures = _gate_failures(db, wid, tmp_path)
     assert "tasks_done" not in failures, failures
+
+
+def test_a_carry_that_fails_halfway_records_what_it_moved(db, tmp_path, monkeypatch):
+    """A carry that stopped after its first task left that task deleted on the source,
+    present on the new work order and recorded nowhere: the close gate refused it forever,
+    and a retry was told 'a completed task cannot be carried', which was untrue. The record
+    is now written as each task moves, so the partial destination is named by it."""
+    from core.work_orders import mutations
+    from core.work_orders.carry_over import carried_destinations, carried_task_ids
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=4, siblings=2)
+    _, one, two, _ = (t[0] for t in _tasks_of(db, wid))
+
+    real = mutations.create_task
+    calls = {"n": 0}
+
+    def _fail_second(**kwargs):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            return {"ok": False, "error": "disk full"}
+        return real(**kwargs)
+
+    monkeypatch.setattr(mutations, "create_task", _fail_second)
+
+    failed = _carry(wid, [one, two], "Partial remainder", tmp_path)
+    assert failed["ok"] is False and "disk full" in failed["error"], failed
+    partial = failed["partial_work_order"]
+    assert partial in failed["error"]
+
+    statuses = {t: s for t, _, s in _tasks_of(db, wid)}
+    assert statuses[one] == "deleted" and statuses[two] == "pending", statuses
+    # THE POINT: what moved is recorded, so the close gate exempts it and a retry can say so.
+    assert carried_destinations(wid, db_path=db) == {one: partial}
+    assert carried_task_ids(wid, db_path=db) == {one}
+    assert [t for _, t, _ in _tasks_of(db, partial)] == ["T1"]
+    assert failed["unmoved"] == [two]
+
+    retry = _carry(wid, [one, two], "Retry remainder", tmp_path)
+    assert retry["ok"] is False
+    assert "Already carried" in retry["error"] and partial in retry["error"], retry["error"]
+    assert "completed" not in retry["error"], retry["error"]
+
+    # The task that did not move is still carriable, and nothing is lost or duplicated.
+    rest = _carry(wid, [two], "Rest of it", tmp_path)
+    assert rest["ok"] is True, rest
+    assert carried_destinations(wid, db_path=db) == {one: partial, two: rest["carried_to"]}
+
+
+def test_a_task_that_reads_deleted_with_no_record_is_not_called_completed(
+    db, tmp_path, monkeypatch
+):
+    """The 'not open' refusal blamed a completed task for every task it refused. A task
+    that is deleted without a carry record, or that is not on this work order at all, is
+    neither, and the operator who is told otherwise looks in the wrong place."""
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    _, one, _ = (t[0] for t in _tasks_of(db, wid))
+    conn = sqlite3.connect(str(db))
+    conn.execute("UPDATE business_tasks SET status='deleted' WHERE task_id=?", (one,))
+    conn.commit()
+    conn.close()
+
+    refused = _carry(wid, [one, "no-such-task"], "Nothing", tmp_path)
+    assert refused["ok"] is False
+    assert f"{one} (deleted)" in refused["error"], refused["error"]
+    assert "no-such-task (not on this work order)" in refused["error"], refused["error"]
+    assert "cannot be carried" in refused["error"] and "was removed some other way" in (
+        refused["error"]
+    )
