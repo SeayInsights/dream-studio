@@ -121,7 +121,9 @@ def test_a_stale_figure_a_bare_figure_and_a_missing_marker_each_fail(copy_of_doc
     # A table edited by hand differs from the generated one as well.
     cutover = copy_of_documents / "rust/CUTOVER.md"
     text = cutover.read_text(encoding="utf-8")
-    cutover.write_text(text.replace("| `work-order` | 39 |", "| `work-order` | 35 |", 1), "utf-8")
+    row = f"| `work-order` | {counts['per_group']['work-order'][0]} |"
+    assert row in text
+    cutover.write_text(text.replace(row, "| `work-order` | 35 |", 1), "utf-8")
     readme.write_text(original, encoding="utf-8")
     assert any("CUTOVER" in p for p in cc.problems(copy_of_documents, counts))
 
