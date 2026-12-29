@@ -1,6 +1,6 @@
 # Kernel and glue: which language, and why
 
-Status: direction, with two experiments that gate it. Date: 2026-12-28.
+Status: direction, updated 2026-12-29 with the results of the two experiments below. Date: 2026-12-28.
 
 This document says which parts of the harness are written in which language, what the
 dependency policy is, and what has to be measured before a part is moved. It describes
@@ -24,8 +24,8 @@ The harness has to be:
 | Layer | Language | What it holds | Ships in the binary |
 |---|---|---|---|
 | Policy specification | TLA+ or Alloy | The work-order state machine, who may write the ledger, when a gate must fail. | No. Generates test cases. |
-| Decision core | SPARK (Ada), if the experiment below passes; otherwise C | Pure logic with no I/O: event validation, gate evaluation, state transitions. | Yes |
-| I/O edge of the kernel | C | SQLite access, spool and file handling, applying the OS sandbox. | Yes |
+| Decision core | SPARK (Ada), pending the linking experiment below; otherwise Rust | Pure logic with no I/O: event validation, gate evaluation, state transitions. | Yes |
+| I/O edge of the kernel | Rust (the C slice did not pass its gates) | SQLite access, spool and file handling, applying the OS sandbox. | Yes |
 | OS confinement | seccomp-BPF with Landlock (Linux), job objects and AppContainer (Windows), sandbox profile (macOS) | Where enforcement is actually applied. The operating system enforces it. | Configuration |
 | Command glue | Rust (what exists) | Argument parsing, routing, report formatting. It makes no security decision. | Yes |
 | Provider adapters and outside components | Any language, as separate programs | One program per provider or component. They speak newline-delimited JSON over stdin and stdout. | Separate processes |
@@ -52,10 +52,13 @@ component.
 - **No package manager at build or run time.** The compiler is pinned to one version, and
   every source dependency is vendored into the repository with a recorded hash. The build
   works offline from source.
-- **The kernel has one dependency: SQLite**, as the public-domain amalgamation. Nothing in
-  the kernel needs TLS: the egress control allows or refuses CONNECT tunnels by host and
-  counts bytes; it does not decrypt traffic. If that ever changes, a TLS library becomes a
-  second, named dependency and this document is updated first.
+- **The kernel's third-party dependencies are a named, small budget.** SQLite is the only
+  one that is essential. The Rust scope of the store, event validation and spool uses 83
+  distinct third-party crates today (measured in the C experiment below); bringing that down
+  is a goal, and a new one needs a stated reason. Nothing in the kernel needs TLS: the egress
+  control allows or refuses CONNECT tunnels by host and counts bytes; it does not decrypt
+  traffic. If that ever changes, a TLS library becomes a named dependency and this document
+  is updated first.
 - **The Rust glue is frozen**: its crates are vendored and pinned, a deny-list check runs in
   CI, and a new crate needs a stated reason. The lockfile lists 254 crates today; reducing
   that number is a goal, not a promise.
@@ -126,10 +129,60 @@ hold:
 - The contracts state properties that matter (no invalid state, no out-of-range value, the
   ledger rules), and a reviewer can read them.
 
-If a slice fails its gate, that part stays Rust, or moves to C if only the SPARK gate failed.
-Results are written up with the numbers.
+If a slice fails its gate, that part stays Rust. Results are below.
 
-## Frozen until the experiments report
+## Experiment results (2026-12-29)
+
+Both slices ran on one Windows machine against the same golden fixtures that the Rust crates
+pass. The C numbers are the experiment's own and were not re-run by a second party. The SPARK
+build, vector replay and proof were re-run independently and reproduced.
+
+### Slice 1: store, validation gate and spool in C: not adopted
+
+| Gate | Result |
+|---|---|
+| Golden scenarios byte for byte | Pass: 17 of 17 goldens, plus 50 of 50 mirrored unit scenarios |
+| Only dependency is SQLite | Pass (SQLite 3.46.0, unmodified) |
+| Cold build at most one tenth of Rust | Fail against the Rust libraries (11.1 s against 62.3 s, about one fifth). About one tenth against a linked Rust binary (11.1 s against 120.9 s). |
+| Stripped binary at most one fifth of Rust | Fail by 8% with the static C runtime (1.86 MB against 8.59 MB). Pass by 2% with the dynamic runtime (1.69 MB). |
+| Sanitizers clean, fuzz target per parser | Address sanitizer clean. Undefined-behaviour sanitizer not available on the machine. Nine fuzz targets for 60 s each, no findings, with a fuzzer that has no coverage feedback. |
+
+Other measurements: an incremental rebuild takes 4.0 s against 16.5 s for the Rust crates
+alone; the C scope has one third-party dependency against 83 distinct third-party crates; and
+it is 6,168 lines of C against 2,232 lines of Rust, because C reimplements JSON, a JSON Schema
+subset, a pattern matcher and the UUID and timestamp grammars that Rust takes from crates. An
+allocation-failure sweep found one real defect in the C code (a leak on out-of-memory), which
+was fixed. The C code has a Windows layer only.
+
+Decision: the store, event validation and spool stay in Rust. The gate required all
+conditions, and three were not met or not measurable. C remains an option for a future
+component where build time or dependency count dominates.
+
+### Slice 2: the event validation decision core in SPARK: passes, next step open
+
+- All vectors pass: 122 events, 28 UUIDs, 44,933 timestamps, 12 route cases.
+- The prover discharged 339 of 339 checks (59 by flow analysis, 280 by provers), with nothing
+  unproved or justified. A proof takes about 48 seconds. Removing one rule from the validation
+  loop makes the proof fail, so the proof is not vacuous.
+- The escape-hatch check passes: no `pragma Assume` or equivalent. It has ten rules, each
+  triggered by its own fixture.
+- Cold build 9.9 s, incremental 0.5 to 1.4 s. The test driver is 575 KB stripped; the core's
+  compiled code is about 41 to 104 KB.
+- Effort: it compiled first time, but about eight extra proof runs of three to five minutes
+  each were needed. The source carries 19 loop invariants, 7 loop variants and 10 asserts.
+- Limits: the proof starts after the step that turns JSON into the core's records, which is
+  not written. The core is stricter than Python for strings over 128 bytes, objects over 16
+  keys, ISO week dates and non-ASCII separators. The contracts prove the code does what the
+  rules say, not that the rules are right. The validator has no per-route required-keys rule;
+  required keys come from the JSON Schema, and the core models the real rules.
+
+### Next experiment
+
+Link the SPARK core into the Rust build through a C ABI on Windows, Linux and macOS, and
+measure what it costs to build and to contribute: the Ada toolchain is about 2 GB extracted and
+was only tried on Windows. Only after that is it decided whether the SPARK core ships.
+
+## Frozen until the linking experiment reports
 
 - No more porting of Python commands to Rust. Finished but unmerged ports stay as branches
   and are decided after the experiments.
