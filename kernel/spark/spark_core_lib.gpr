@@ -1,0 +1,33 @@
+--  The SPARK decision core plus its C ABI, as a static library for linking into a Rust (or C)
+--  program. Same sources and the same proof as spark_core.gpr; capi/ adds the exported layer.
+--  Build:  gprbuild -P spark_core_lib.gpr -p      ->  lib/libdsspark.a  and  ds_spark_core.h
+project Spark_Core_Lib is
+   for Source_Dirs use ("src", "capi");
+   for Object_Dir use "obj/lib";
+   for Library_Name use "dsspark";
+   for Library_Kind use "static";
+   for Library_Interface use ("dsk_abi", "event_gate", "event_routes", "event_text");
+   for Library_Standalone use "standard";
+   for Library_Dir use "lib";
+
+   --  Position-independent code for the PIE executables rustc links on Linux and macOS;
+   --  rust/ds-kernel-spark/build.rs sets DS_PIC=yes there.
+   type Yes_No is ("yes", "no");
+   Pic : Yes_No := external ("DS_PIC", "no");
+   Pic_Switches := ();
+   case Pic is
+      when "yes" => Pic_Switches := ("-fPIC");
+      when "no"  => null;
+   end case;
+
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2012", "-gnatwa", "-O2",
+                                       "-gnatec=" & Project'Project_Dir & "restrictions.adc")
+                                       & Pic_Switches;
+   end Compiler;
+
+   package Prove is
+      for Proof_Switches ("Ada") use
+        ("--level=4", "--prover=cvc5,z3,altergo", "--timeout=60", "-j0");
+   end Prove;
+end Spark_Core_Lib;
