@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "bdd677aaec3e7667",
+  "output": [
+    {
+      "value": 0,
+      "settings": "{\"a\": 1}"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "reference": "python",
+  "inputs_digest": "eec0fb5c9fe58465",
+  "output": [
+    {
+      "stdout": "{\n  \"actions\": [],\n  \"delete_authorized\": false,\n  \"derived_view\": true,\n  \"model_name\": \"dream_studio_repair_plan\",\n  \"mutation_authorized\": false,\n  \"primary_authority\": false,\n  \"repair_executed\": false,\n  \"rollback_guidance\": \"No rollback required; this command is plan-only.\",\n  \"status\": \"pass\"\n}\n",
+      "code": 0,
+      "marker": null
+    }
+  ]
+}
