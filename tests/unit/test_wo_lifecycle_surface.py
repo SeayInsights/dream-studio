@@ -3014,3 +3014,135 @@ def test_a_database_path_containing_a_hash_is_not_read_as_clean(db, tmp_path, mo
 
     assert {i["task_id"] for i in find_stuck_carries(db_path=copy)} == expected
     assert {i["task_id"] for i in find_drift(db_path=copy).stuck_carried_tasks} == expected
+
+
+def test_a_work_order_that_is_both_a_destination_and_a_source_keeps_both_links(
+    db, tmp_path, monkeypatch
+):
+    """Each work order has ONE carry record. Carry A->D and then one of D's own tasks D->E (the move
+    "Already carried" recommends) and D's record holds entries of both kinds, under a `carried_from`
+    that can name only one. Reading it made A's two finished tasks permanently "stuck" with the back-link
+    on D "missing", and `carry-repair --include-unrecorded` never converged (found stayed 1, repaired 1,
+    each run rewriting D's record). Links are now found by the carried task's id, so chains of any
+    length are clean when whole, and a broken link in one is repaired once.
+    """
+    from core.work_orders.carry_over import (
+        _carry_payload,
+        carried_task_ids,
+        find_stuck_carries,
+    )
+    from core.work_orders.reconcile import find_drift
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+
+    def _clean() -> None:
+        assert find_stuck_carries(db_path=db) == []
+        assert find_drift(db_path=db).total == 0
+        code, out = _run(
+            ["work-order", "carry-repair", "--apply", "--include-unrecorded"], tmp_path
+        )
+        assert code == 0 and json.loads(out)["found"] == 0, out
+
+    # A -> D, then D -> E (two hops, the reported case).
+    _, _, a = _scaffold(db, tasks=6, siblings=2)
+    ids = [t[0] for t in _tasks_of(db, a)]
+    first = _carry(a, ids[1:3], "D", tmp_path)
+    d = first["carried_to"]
+    second = _carry(d, [_tasks_of(db, d)[0][0]], "E", tmp_path)
+    assert first["ok"] and second["ok"], (first, second)
+    _clean()
+
+    # A 3-hop chain: A -> D (4), D -> E (3), E -> F (1).
+    _, _, a = _scaffold(db, tasks=7, siblings=2)
+    ids = [t[0] for t in _tasks_of(db, a)]
+    d = _carry(a, ids[1:5], "D3", tmp_path)["carried_to"]
+    d_ids = [t[0] for t in _tasks_of(db, d)]
+    e = _carry(d, d_ids[1:], "E3", tmp_path)["carried_to"]
+    e_ids = [t[0] for t in _tasks_of(db, e)]
+    f = _carry(e, e_ids[:1], "F3", tmp_path)
+    assert f["ok"], f
+    _clean()
+    # The close gate still reads each work order's own carried tasks from its one record.
+    assert set(ids[1:5]) <= carried_task_ids(a, db_path=db)
+    assert set(d_ids[1:]) <= carried_task_ids(d, db_path=db)
+    assert set(e_ids[:1]) <= carried_task_ids(e, db_path=db)
+
+    # A broken link in the middle is reported once and repaired once, whatever it was.
+    conn = sqlite3.connect(str(db))
+    conn.execute("DELETE FROM business_work_order_artifacts WHERE work_order_id = ?", (d,))
+    conn.commit()
+    conn.close()
+    found = find_stuck_carries(db_path=db)
+    assert {i["task_id"] for i in found} == set(ids[1:5]) | set(d_ids[1:])
+    assert {i["task_id"] for i in found if i["basis"] == "recorded"} == set(ids[1:5])
+    for argv in (
+        ["work-order", "carry-repair", "--apply", "--include-unrecorded"],
+        ["work-order", "carry-repair", "--apply", "--include-unrecorded"],
+    ):
+        code, out = _run(argv, tmp_path)
+        assert code == 0, out
+    assert json.loads(out)["found"] == 0, f"carry-repair did not converge on a chain: {out}"
+    _clean()
+    assert set(ids[1:5]) <= {m["from_task_id"] for m in _carry_payload(d, db_path=db)["moved"]}
+    assert set(d_ids[1:]) <= carried_task_ids(d, db_path=db)
+    assert {m["from_task_id"] for m in _carry_payload(f["carried_to"], db_path=db)["moved"]} == set(
+        e_ids[:1]
+    )
+
+
+def test_a_retry_is_not_promised_a_repair_carry_repair_will_not_make(db, tmp_path, monkeypatch):
+    """A carry killed after both records and before the source row is marked moved, then the copy
+    deleted by hand: a retry said `carry-repair --apply` finishes it, and carry-repair skipped the row
+    ("the copy on the destination is not there") so the task stayed pending. Whatever command the
+    retry's text names is run, and what it says must be what happens; a row carry-repair skips is
+    described as one it will not touch, with what resolves it.
+    """
+    from core.work_orders import carry_over as carry_module
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+
+    def _killed(**_kwargs):
+        raise _Killed()
+
+    def _status(work_order: str, task: str) -> str:
+        return {t: s for t, _, s in _tasks_of(db, work_order)}[task]
+
+    for copy_gone in (False, True):
+        _, _, wid = _scaffold(db, tasks=3, siblings=2)
+        one = _tasks_of(db, wid)[1][0]
+        with monkeypatch.context() as patched:
+            patched.setattr(carry_module, "_emit_task_deleted", _killed)
+            with pytest.raises(_Killed):
+                _carry(wid, [one], f"Killed {copy_gone}", tmp_path)
+        dest = _one(
+            db,
+            "SELECT work_order_id FROM business_work_orders WHERE description LIKE ?",
+            (f"Carried out of work order {wid} on %",),
+        )
+        if copy_gone:
+            conn = sqlite3.connect(str(db))
+            conn.execute("DELETE FROM business_tasks WHERE work_order_id = ?", (dest,))
+            conn.commit()
+            conn.close()
+
+        retry = _carry(wid, [one], "Retry", tmp_path)
+        assert retry["ok"] is False and "Already carried" in retry["error"], retry
+        error = retry["error"]
+        if copy_gone:
+            assert "carry-repair --apply" not in error, "promised a repair that is skipped"
+            assert "will not touch" in error and "copy on the destination is not there" in error
+            assert f"add-task {dest}" in error, error
+            for flags in (["--apply"], ["--apply", "--include-unrecorded"]):
+                code, out = _run(["work-order", "carry-repair", *flags], tmp_path)
+                assert code == 0, out
+                assert one in {i["task_id"] for i in json.loads(out)["skipped"]}, out
+            assert (
+                _status(wid, one) == "pending"
+            ), "what the text says carry-repair skips, it changed"
+        else:
+            argv = _advised_command(error)
+            code, out = _run(argv, tmp_path)
+            assert code == 0, out
+            assert _status(wid, one) == "deleted", "the named command did not finish the carry"
