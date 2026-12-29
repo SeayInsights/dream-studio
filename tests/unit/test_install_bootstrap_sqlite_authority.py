@@ -310,11 +310,13 @@ def test_temp_version_38_db_repairs_dashboard_authority_objects(tmp_path) -> Non
         assert {"session_id", "project_id", "started_at", "ended_at", "outcome"}.issubset(
             raw_session_columns
         )
+        # alert_rules dropped migration 164: nothing reads or writes it (see
+        # test_alert_rules_is_not_in_a_fresh_schema for the fresh-install proof)
         assert (
             conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='alert_rules'"
             ).fetchone()
-            is not None
+            is None
         )
         # alert_history dropped migration 131 (Wave 2 substrate realignment — dormant feature)
         assert (
@@ -329,6 +331,22 @@ def test_temp_version_38_db_repairs_dashboard_authority_objects(tmp_path) -> Non
         assert {"source_type", "finding_id", "tool", "created_at"}.issubset(security_view_columns)
     finally:
         conn.close()
+
+
+def test_alert_rules_is_not_in_a_fresh_schema(tmp_path) -> None:
+    """alert_rules had no reader or writer once RuleManager was deleted (#1073); migration 164
+    drops it. A fresh install replays the 142 baseline, which still creates the table, then 164,
+    so a fresh schema must hold neither the table nor its index."""
+    db_path = tmp_path / "fresh" / "studio.db"
+    assert bootstrap_database(db_path) == latest_migration_version()
+    conn = sqlite3.connect(str(db_path))
+    try:
+        leftovers = conn.execute(
+            "SELECT type, name FROM sqlite_master WHERE name LIKE '%alert_rules%'"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert leftovers == []
 
 
 def test_migration_baseline_exists_in_repo_and_runtime_state_is_gitignored() -> None:

@@ -167,7 +167,7 @@ everything else with exit 78 before the authority is opened.
 `ds-doors` also answers 30 leaf commands of `ds project`, `client`, `milestone`, `profile`,
 `design-brief` and `task` (`ds_doors::cli::answer`), and `ds-rs ds` routes the 22 that are not reads `ds-queries` owns (`cli::READS_ROUTED_ELSEWHERE`: `client list|show`, `profile list|show`, `project list|status`, `milestone list`, `design-brief show`; no verb is on two routes): the command line is
 parsed with an exact-spelling subset of argparse, anything else is declined (exit 78) before a read
-or a write, and so is an authority that is not at schema 163 (`HEAD_SCHEMA`). Parity is
+or a write, and so is an authority that is not at schema 164 (`HEAD_SCHEMA`). Parity is
 golden-fixture based, `tests/authority_parity.rs` against `tests/golden/authority_*.json`, recorded
 from Python by `tools/door_reference.py` (door `ds`); `tests/cli_grammar.rs` covers what is declined.
 The classification of every leaf command, what each decline is for and what differs is in
@@ -314,6 +314,36 @@ parser refuses one that overflows its recursion limit.
 
 ## Next
 
-In order: the DuckDB mirror and the token attribution, the session
-harvester, then the rest of the CLI surface (`project`); there are no PyO3 bindings (`CUTOVER.md`: command routing replaces them). Each gets its own crate (or module) and its own parity test
-before the Python module it replaces is removed.
+`CUTOVER.md` owns the counts and this section quotes them: `ds` has 35 command groups and 150 leaf
+commands, and 78 of the 150 leaf commands route to Rust today ("Counts" in `CUTOVER.md`), so 72 do not.
+`tests/unit/test_rust_docs_agree.py` fails when these figures and `CUTOVER.md`'s differ.
+
+What stands between the 72 and Rust, in the order `CUTOVER.md` ("Plan: the remaining groups") takes it:
+
+1. **A per-route grammar in the router.** The router carries one flag (`--home`) and no positional, so
+   a leaf with `--refresh`, `--eval-id`, `TARGET_PATH`, `RUN_ID` or `NAME` can be ported but not routed
+   (`grader profiles --grader-profile`, `eval compare`, `eval list`, `verified-run marker`, the `mcp`
+   token and client writers). The grammar goes in `ROUTED` and is checked against argparse's own
+   accepted set.
+2. **The authority-opening guards in `ds-store`.** `eval registry`, `eval queue` and `projection` with
+   rows reach the authority through `DatabaseRuntime`, whose first use sets WAL and runs the
+   migrations (released-version gate, pre-migration backup, lost-authority refusal). They route once
+   `ds-store` carries those guards or can prove the authority already matches the code's schema.
+3. **`mcp serve`, last in its group.** The server is `auth.py`, `server.py`, `app.py` and 17 tools in
+   `tools.py`, and the tools call engines Rust has not ported (project, milestone, `doctor`, the
+   board). The steps, each its own change: the auth writers, `handle_message` over a golden corpus,
+   the tool manifest as data, the handlers in the order their libraries are ported, the transport,
+   then the launchers' list.
+4. **The verified-run record** (`list`, `show`, `approve`, `promote`): the evidence chain
+   (`evidence.py`), the review view (`review.py`), the two read commands, then the owner actions.
+5. **`ds self-install` without Python.** The activation step is ported (`ds-install::app`); the rest
+   needs the migrations runner wired to `ds-install`, the authority-count reads and refusals built on
+   them, and a decision on where release binaries come from.
+6. **Deleting a Python module** needs its command routed and its parity test on golden fixtures. For
+   `spool/ingestor.py` that still leaves the creation guard (`assert_may_create_database`) and the
+   Python callers that import it directly.
+
+Some commands stay on Python by design: `ds doctor` (its file checks are ported as a library, not
+routed), `version`, `validate`, `migrate`, `prove`, and the live halves of `eval`, `grader probe` and
+`verified-run start`, which need a model, a container or a clone. There are no PyO3 bindings
+(`CUTOVER.md`: command routing replaces them).

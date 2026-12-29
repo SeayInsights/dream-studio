@@ -36,7 +36,7 @@ fn migrations() -> PathBuf {
     repo_root().join("core/event_store/migrations")
 }
 
-const HEAD: i64 = 163;
+const HEAD: i64 = 164;
 /// The first version that has a reverse file.
 const FIRST_REVERSIBLE: i64 = 154;
 
@@ -188,11 +188,11 @@ fn steps_revert_the_newest_n() {
     assert_eq!(applied_schema_version(&conn), HEAD);
     let report = steps(&conn, 3).unwrap();
     let order: Vec<i64> = report.reverted.iter().map(|r| r.version).collect();
-    assert_eq!(order, vec![163, 162, 161]);
-    assert_eq!(applied_schema_version(&conn), 160);
+    assert_eq!(order, vec![164, 163, 162]);
+    assert_eq!(applied_schema_version(&conn), 161);
     // More steps than there are reverse files is a refusal, and changes nothing.
     assert!(matches!(steps(&conn, 500), Err(StoreError::NoRollback(_))));
-    assert_eq!(applied_schema_version(&conn), 160);
+    assert_eq!(applied_schema_version(&conn), 161);
 }
 
 #[test]
@@ -231,7 +231,7 @@ fn a_rollback_past_the_first_reverse_file_is_refused_and_changes_nothing() {
     assert_eq!(applied_schema_version(&conn), HEAD);
     // The plan is the same check without a transaction.
     assert!(plan_rollback(&conn, &migrations(), 150).is_err());
-    assert_eq!(plan_rollback(&conn, &migrations(), 162).unwrap().len(), 1);
+    assert_eq!(plan_rollback(&conn, &migrations(), 163).unwrap().len(), 1);
 }
 
 // ---- refusals and atomicity on small, controlled migration sets -------------------------------

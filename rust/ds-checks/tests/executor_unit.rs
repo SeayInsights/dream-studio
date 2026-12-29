@@ -187,6 +187,92 @@ fn cmd_targets_are_recognised_as_python_does() {
     assert_eq!(cmd_argv("c\u{212a}d:"), CmdForm::NotCmd);
 }
 
+const ATTACH_REFUSAL: &str = "SQL-CHECK refused: ATTACH and DETACH are not allowed -- a check \
+    reads only the authority database (VACUUM INTO attaches its target, so it is refused with \
+    them)";
+const PRAGMA_REFUSAL: &str = "SQL-CHECK refused: PRAGMA statements are not allowed -- a check \
+    may not read or change connection state (the table-valued pragma_*() functions, such as \
+    pragma_table_info, are allowed)";
+
+/// The same statements, and the same texts, as `test_attach_and_pragma_are_refused` in
+/// `tests/unit/test_close_gates.py`; `executor_parity.rs` runs Python on them too.
+#[test]
+fn attach_and_pragma_are_refused_like_python() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("main.db");
+    let other = dir.path().join("other.db");
+    for (path, value) in [(&db, "m"), (&other, "SECRET")] {
+        rusqlite::Connection::open(path)
+            .unwrap()
+            .execute_batch(&format!(
+                "CREATE TABLE t (x); INSERT INTO t VALUES ('{value}');"
+            ))
+            .unwrap();
+    }
+    let other_path = other.to_str().unwrap().replace('\\', "/");
+    let copy = dir.path().join("copy.db");
+    let copy_path = copy.to_str().unwrap().replace('\\', "/");
+
+    let attach = [
+        format!("ATTACH DATABASE '{other_path}' AS o"),
+        format!("attach '{other_path}' as o"),
+        format!("  \n\t/* x */ -- y\n ATTACH '{other_path}' AS o"),
+        "ATTACH ':memory:' AS m2".to_string(),
+        "DETACH DATABASE o".to_string(),
+        format!("VACUUM INTO '{copy_path}'"),
+        // The refused first statement wins over "one statement at a time".
+        format!("ATTACH '{other_path}' AS o; SELECT 1"),
+    ];
+    let pragma = [
+        "PRAGMA user_version",
+        "pragma user_version",
+        "  /* c */ -- d\n PrAgMa user_version",
+        "PRAGMA query_only = 0",
+        "PRAGMA main.cache_size",
+        "PRAGMA table_info(t)",
+        "PRAGMA no_such_pragma",
+        "EXPLAIN PRAGMA user_version",
+        "PRAGMA user_version; SELECT 1",
+    ];
+    for sql in &attach {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["passed"], false, "{sql}");
+        assert_eq!(c["error"], ATTACH_REFUSAL, "{sql}");
+    }
+    for sql in pragma {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["passed"], false, "{sql}");
+        assert_eq!(c["error"], PRAGMA_REFUSAL, "{sql}");
+    }
+    assert!(!copy.exists(), "VACUUM INTO must not have written a file");
+
+    // A truthy PRAGMA used to pass a check that asserted nothing.
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch("PRAGMA user_version = 7")
+        .unwrap();
+    assert_eq!(run_sql_check("PRAGMA user_version", &db)["passed"], false);
+
+    // What stays allowed, including the table-valued pragma functions, and sqlite's own rule
+    // about a second statement.
+    for sql in [
+        "SELECT 1 WHERE 1 = 1",
+        "SELECT COUNT(*) FROM pragma_table_info('t') WHERE name = 'x'",
+        "SELECT 1 FROM pragma_table_info('t')",
+        "SELECT COUNT(*) FROM pragma_database_list",
+        "WITH c AS (SELECT 1 AS v) SELECT v FROM c",
+        "SELECT 'PRAGMA ATTACH'",
+    ] {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["passed"], true, "{sql}");
+        assert_eq!(c["error"], Value::Null, "{sql}");
+    }
+    assert_eq!(
+        run_sql_check("SELECT 1; PRAGMA user_version", &db)["error"],
+        "You can only execute one statement at a time."
+    );
+}
+
 #[test]
 fn a_sql_check_never_writes_and_never_creates_the_database() {
     let dir = tempfile::tempdir().unwrap();
