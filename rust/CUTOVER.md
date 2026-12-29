@@ -312,7 +312,7 @@ Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema
 
 Counts: <!-- cc:routed -->78<!-- /cc --> routable commands of <!-- cc:leaves -->156<!-- /cc --> (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
 `restore-check`, `backup`, `restore`, `files` 4, `repair`, `update`). The table below is generated, not typed (`py -m core.gates.cutover_counts --write` rewrites it and every
-figure marked `<!-- cc:... -->` in this file and in `README.md`; `tests/unit/test_rust_docs_agree.py` fails when
+figure wrapped in a `cc:KEY` comment marker in this file and in `README.md`; `tests/unit/test_rust_docs_agree.py` fails when
 they differ from the code). A leaf command is a `ds` parser with no subcommands; an alias is one leaf; a
 `<name>` in a route is an operand, not a command; a leaf is routed when an entry of `ROUTED`,
 `ROUTED_WITH_ARGUMENTS` or `ROUTED_ARGS` is its words or a leading part of them. `migrate` and `analyze`
@@ -425,7 +425,7 @@ to `run_aggregation` (so the linker keeps it):
 Decision: do not add it. `analyze aggregate` is not routable byte for byte (its output carries a
 wall-clock timestamp, above), so the cost would buy nothing today, and `ds-rs` is the binary every
 launcher starts for every command (about 8 ms now): a 55 MiB executable is a worse cold start and a
-larger download for 149 commands that never touch DuckDB. If a later change makes the command
+larger download for every command that never touches DuckDB. If a later change makes the command
 routable (a normalised comparison the operator accepts, or a clock injected through the environment),
 add `ds-analytics` behind a cargo feature (`analytics`, off by default, on in the release build the
 installer ships only if the size is accepted) rather than unconditionally.
@@ -592,7 +592,7 @@ view are one dependency stack, bottom first:
    the approval records (`approvals.py`, 141) and the branch move, which runs git. Only the
    refusal and listing halves are pure; moving the branch is class (b).
 
-Before step 3 the only routable case is `list` with no `records/` directory (it prints `no runs
+Before step 3, the only routable case is `list` with no `records/` directory (it prints `no runs
 recorded`), which is not worth a route of its own.
 
 ### What is not worth porting
@@ -676,8 +676,8 @@ commands call.
 
 ## Appendix: authority doors
 
-`ds --home H <group> <command> ...` for 30 leaf commands of `project`, `client`, `milestone`,
-`profile`, `design-brief` and `task` is answered by the crate `ds-doors` (22 of them routed by `ds-rs ds`;
+`ds --home H <group> <command> ...` for thirty leaf commands of `project`, `client`, `milestone`,
+`profile`, `design-brief` and `task` is answered by the crate `ds-doors` (twenty-two of them routed by `ds-rs ds`;
 the 8 read verbs `client list|show`, `profile list|show`, `project list|status`, `milestone list`
 and `design-brief show` are routed by `ds-queries` instead, see "Read-only queries", and no verb is
 on two routes; `cli::READS_ROUTED_ELSEWHERE` lists them, and the parity scenarios still check the
@@ -690,7 +690,7 @@ after every step of scripted scenarios, against fixtures recorded from Python
 (`ds-doors/tests/authority_parity.rs`, `golden/authority_*.json`; the reference script is
 `tools/door_reference.py`, door `ds`, which runs `interfaces.cli.ds.main`).
 
-| Group | Answered by the crate (the 22 routed ones; read verbs in italics are routed by `ds-queries`) | Left on Python, and why |
+| Group | Answered by the crate (the routed ones; read verbs in italics are routed by `ds-queries`) | Left on Python, and why |
 |---|---|---|
 | `client` | `create`, *`list`*, *`show`*, `archive`, `delete`, `attach`, `detach` | `fit-check` (reads each project's open work and scores it), `cost` (reads the DuckDB analytics store), `backfill-events` (walks historical AI events and a git-derived attribution) |
 | `profile` | `create`, *`list`*, `switch`, *`show`* | none |

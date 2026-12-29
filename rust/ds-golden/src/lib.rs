@@ -64,6 +64,9 @@ pub fn repo_root() -> PathBuf {
 /// `path` without the Windows extended-length prefix: `\\?\C:\x` is `C:\x` and
 /// `\\?\UNC\host\share` is `\\host\share`. Any other path, which is every path on Linux and
 /// macOS, comes back unchanged.
+///
+/// `without_verbatim` in `rust/ds-install/src/pypath.rs` is a deliberate twin of this function:
+/// `ds-golden` is a dev-dependency only, so shipping code cannot depend on it. Change one, change both.
 pub fn without_verbatim_prefix(path: &Path) -> PathBuf {
     let text = path.to_string_lossy();
     if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
