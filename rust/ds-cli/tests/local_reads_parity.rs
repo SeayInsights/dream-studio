@@ -12,7 +12,6 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use ds_golden::{assert_same, golden};
 use serde_json::{json, Value};
@@ -468,7 +467,7 @@ fn run_port(s: &Value, dir: &Path) -> Value {
     );
     build(&root, s);
     let before = files_under(&root);
-    let mut cmd = Command::new(BIN);
+    let mut cmd = ds_golden::hermetic::command(BIN);
     cmd.current_dir(&root)
         .env_clear()
         .env("HOME", root.join("userprofile"))

@@ -24,8 +24,9 @@
 //! A fixture stores a digest of the inputs it was recorded for. A scenario edited without
 //! re-recording fails on the digest instead of silently comparing against an old answer.
 
+pub mod hermetic;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::{json, Value};
 
@@ -38,11 +39,11 @@ pub enum Mode {
 }
 
 pub fn mode() -> Mode {
-    match std::env::var("DS_GOLDEN").as_deref() {
-        Ok("record") => Mode::Record,
-        Ok("check") => Mode::Check,
-        Ok("") | Err(_) => Mode::Replay,
-        Ok(other) => panic!("DS_GOLDEN={other:?}: expected `record` or `check` (or unset)"),
+    match hermetic::input("DS_GOLDEN").as_deref() {
+        Some("record") => Mode::Record,
+        Some("check") => Mode::Check,
+        Some("") | None => Mode::Replay,
+        Some(other) => panic!("DS_GOLDEN={other:?}: expected `record` or `check` (or unset)"),
     }
 }
 
@@ -91,14 +92,13 @@ pub struct Python {
 
 impl Python {
     fn locate() -> Python {
-        let candidates = std::env::var("DS_PYTHON")
-            .ok()
+        let candidates = hermetic::input("DS_PYTHON")
             .into_iter()
             .chain(["python3", "python", "py"].map(String::from));
         let exe = candidates
             .into_iter()
             .find(|exe| {
-                Command::new(exe)
+                hermetic::command(exe)
                     .args([
                         "-c",
                         "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)",
@@ -135,7 +135,7 @@ impl Python {
         args: &[&str],
         env: &[(&str, &str)],
     ) -> Result<String, String> {
-        let out = Command::new(&self.exe)
+        let out = hermetic::command(&self.exe)
             .current_dir(repo_root())
             .env("PYTHONPATH", repo_root())
             .env("DREAM_STUDIO_CREATE_AUTHORITY", "1")
@@ -153,7 +153,7 @@ impl Python {
 
     /// Run a repository script (a generator under `tools/`) and return its stdout.
     pub fn script(&self, path: &str, args: &[&str]) -> String {
-        let out = Command::new(&self.exe)
+        let out = hermetic::command(&self.exe)
             .current_dir(repo_root())
             .env("PYTHONIOENCODING", "utf-8")
             .arg(path)
