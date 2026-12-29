@@ -1,0 +1,5 @@
+project Bad is
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2012", "-gnatp");
+   end Compiler;
+end Bad;
