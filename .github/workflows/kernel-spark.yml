@@ -83,9 +83,10 @@ jobs:
         run: |
           uname -srm
           for b in "$SPARK_TOOLCHAIN"/*/*/bin; do PATH="$b:$PATH"; done
-          gcc --version | head -1
-          gprbuild --version | head -1
-          gnatprove --version | head -1
+          # Not `| head -1`: an Ada tool dies with "Broken pipe" when its reader closes early.
+          gcc --version
+          gprbuild --version
+          gnatprove --version
 
       # check, build the Ada replay driver, replay the vectors, build the linked library, prove the
       # whole library (core and C ABI layer) with --checks-as-errors, then the mutation.
