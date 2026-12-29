@@ -650,7 +650,7 @@ def find_stuck_carries(*, db_path: Path, project_id: str | None = None) -> list[
     only one.
     """
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     except sqlite3.Error:
         return []
     conn.row_factory = sqlite3.Row

@@ -2606,3 +2606,27 @@ def test_a_stuck_carried_task_whose_destination_copy_is_gone_is_left_alone(
     )
     assert two not in {i["task_id"] for i in result["repaired"]}, result
     assert dict((t, s) for t, _, s in _tasks_of(db, wid))[two] == "pending"
+
+
+def test_a_database_path_containing_a_hash_is_not_read_as_clean(db, tmp_path, monkeypatch):
+    """`find_stuck_carries` (and `find_drift`) opened `file:{path}?mode=ro` with the path unescaped,
+    so everything after a `#` was read as a URI fragment, the open failed, and the failure was
+    swallowed into an empty list that looks clean.
+    """
+    from core.work_orders.carry_over import find_stuck_carries
+    from core.work_orders.reconcile import find_drift
+
+    _stuck_authority(db, tmp_path, monkeypatch)
+    expected = {i["task_id"] for i in find_stuck_carries(db_path=db)}
+    assert len(expected) == 2
+
+    copy = tmp_path / "state #1 & 100%" / "studio.db"
+    copy.parent.mkdir()
+    source = sqlite3.connect(str(db))
+    target = sqlite3.connect(str(copy))
+    source.backup(target)
+    target.close()
+    source.close()
+
+    assert {i["task_id"] for i in find_stuck_carries(db_path=copy)} == expected
+    assert {i["task_id"] for i in find_drift(db_path=copy).stuck_carried_tasks} == expected
