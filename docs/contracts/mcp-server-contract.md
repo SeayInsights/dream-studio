@@ -23,10 +23,9 @@ that, before this, had no runtime behind it.
 `uninstall --purge-state`, migration execution, `review --record`, anything that
 mutates SQLite authority or the filesystem. An MCP client calling this server over
 the network is not a watched terminal, so the registry (`integrations/mcp/tools.py`)
-is curated rather than a mirror of the CLI: eleven read tools (project, work-order,
-review, skill, memory, and health state, and the non-executing close-gate preview) and
-twelve mutating tools, each behind a named capability (see "Capability-gated tools"
-below). See that module's own docstring for the reasoning. Each mutating tool has a test that an identity without
+is curated rather than a mirror of the CLI: 7 read tools (project and work-order state, the
+non-executing close-gate preview, and health) and 10 mutating tools, each behind a named
+capability (see "Tool registry" below). See that module's own docstring for the reasoning. Each mutating tool has a test that an identity without
 its capability is refused (`tests/unit/integrations/test_mcp_server.py`,
 `test_*_denies_an_identity_without_the_capability`); that, not a read-only registry,
 is the standing guard against a write path slipping in unreviewed, and it is not a
@@ -140,6 +139,27 @@ token **or any authenticated named client**, including a read-only client with n
 capability at all: capabilities only ever gate a tool that declares one, they never
 narrow what is already open. The root token satisfies every capability.
 
+### Tool registry
+
+This server is **not** read-only: it registers 7 read tools and 10 mutating tools. Whether it
+*should* be read-only is an operator decision that this contract does not make; it records what
+the registry does today, and `tests/unit/integrations/test_mcp_server.py::
+test_contract_lists_exactly_the_registered_tools_and_their_mutability` fails when the tables
+below stop matching `integrations/mcp/tools.py`.
+
+Read tools, with no capability (reachable by the root token or any authenticated client, a
+read-only one included):
+
+| Tool |
+| --- |
+| `ds_project_list` |
+| `ds_project_state` |
+| `ds_project_status` |
+| `ds_work_order_list` |
+| `ds_work_order_tasks` |
+| `ds_gate_check` |
+| `ds_doctor` |
+
 ### Capability-gated tools
 
 Each of these writes to the authority and is refused to a named client that does not
@@ -168,7 +188,7 @@ question into "unknown tool."
 
 Streamable HTTP (one endpoint, `POST /mcp`), matching the current MCP spec's
 recommended transport for a network-reachable server. No SSE server-push stream is
-implemented — every tool here is a single request/response read, so there is nothing
+implemented — every tool here is a single request/response call, so there is nothing
 for the server to push. `GET /health` is unauthenticated; every other request on this server requires auth.
 
 ## Auth

@@ -17,7 +17,8 @@ DEFAULT_PORT = 8788
 def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     """Attach the ``mcp`` subparser tree to *subcommands*."""
     mcp_cmd = subcommands.add_parser(
-        "mcp", help="MCP server: expose a curated, read-only Dream Studio tool surface"
+        "mcp",
+        help="MCP server: expose a curated Dream Studio tool surface (reads, and capability-gated writes)",
     )
     mcp_sub = mcp_cmd.add_subparsers(dest="mcp_command", required=True)
 

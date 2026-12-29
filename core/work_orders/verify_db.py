@@ -86,6 +86,8 @@ def _run_sql_checks(tasks: list[dict[str, Any]], db_path: Path) -> dict[str, lis
     """
     import sqlite3 as _sqlite3
 
+    from core.work_orders.verify_executor import run_check_query
+
     results: dict[str, list[dict[str, Any]]] = {}
     try:
         conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
@@ -108,7 +110,7 @@ def _run_sql_checks(tasks: list[dict[str, Any]], db_path: Path) -> dict[str, lis
                     "error": None,
                 }
                 try:
-                    row = conn.execute(sql).fetchone()
+                    row = run_check_query(conn, sql)
                     if row is not None:
                         val = row[0]
                         check["result"] = val

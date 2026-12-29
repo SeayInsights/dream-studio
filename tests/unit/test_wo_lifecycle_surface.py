@@ -2211,3 +2211,144 @@ def test_documented_refusals_match_actual_refusals(db, tmp_path, monkeypatch):
     monkeypatch.setattr(ds_route, "pack_catalog_reason", lambda: None)
     assert ds_route.resolve(["work-order", "pushed", ids["in_review"]])["implementation"] == "rust"
     assert ds_route.resolve(["work-order", "pushed", "--help"])["implementation"] == "python"
+
+
+_CARRY_REASON = "These turned out to belong to the projection work, not this one."
+
+
+def _carry(wid: str, task_ids: list[str], title: str, tmp_path: Path) -> dict:
+    from core.work_orders.carry_over import carry_over
+
+    return carry_over(
+        work_order_id=wid,
+        task_ids=task_ids,
+        reason=_CARRY_REASON,
+        title=title,
+        source_root=tmp_path,
+        dream_studio_home=tmp_path,
+    )
+
+
+def test_a_task_already_carried_is_refused_a_second_time(db, tmp_path, monkeypatch):
+    """The same task could be carried again and again: the carried task kept reading
+    'pending' on its source (its `task.deleted` event was stamped before the new work
+    order's own events and so sat behind the projection cursor), and nothing else recorded
+    that it had gone. Measured on a live authority: tasks carried twice, 2026-08-28 and
+    2026-08-31. The second call must be refused, name where the task went, and create no
+    second copy."""
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    one = _tasks_of(db, wid)[1][0]
+
+    first = _carry(wid, [one], "First remainder", tmp_path)
+    assert first["ok"] is True, first
+    second = _carry(wid, [one], "Second remainder", tmp_path)
+
+    assert second["ok"] is False, f"a task carried twice was accepted: {second}"
+    assert first["carried_to"] in second["error"], second["error"]
+    assert "Already carried" in second["error"], second["error"]
+    assert second["already_carried"] == {one: first["carried_to"]}
+
+    conn = sqlite3.connect(str(db))
+    try:
+        copies = conn.execute("SELECT COUNT(*) FROM business_tasks WHERE title = 'T1'").fetchone()[
+            0
+        ]
+        titles = [r[0] for r in conn.execute("SELECT title FROM business_work_orders")]
+    finally:
+        conn.close()
+    assert copies == 2, "the refused carry must not create a third copy (source row + one carried)"
+    assert "Second remainder" not in titles, "the refused carry must not create a work order"
+
+
+def test_a_task_already_carried_is_refused_even_if_the_projection_never_applied_it(
+    db, tmp_path, monkeypatch
+):
+    """The refusal reads the carry RECORD, not the task row, so it holds when the row still
+    says 'pending' (projection lag, or a failed event write)."""
+    import spool.writer as _writer
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    one = _tasks_of(db, wid)[1][0]
+    real = _writer.write_event
+
+    def _drop_deletions(envelope):
+        if envelope["event_type"] == "task.deleted":
+            raise OSError("spool unwritable")
+        return real(envelope)
+
+    monkeypatch.setattr(_writer, "write_event", _drop_deletions)
+    assert _carry(wid, [one], "First remainder", tmp_path)["ok"] is True
+    assert dict((t, s) for t, _, s in _tasks_of(db, wid))[one] == "pending"
+
+    second = _carry(wid, [one], "Second remainder", tmp_path)
+    assert second["ok"] is False and "Already carried" in second["error"], second
+
+
+def test_carried_task_is_marked_carried_on_the_source_work_order(db, tmp_path, monkeypatch):
+    """One carry writes both sides: the source's task row stops being open work (status
+    'deleted', the vocabulary's existing not-open state -- no new status), the event that
+    did it names the destination, and the record on the source maps task -> destination."""
+    from core.work_orders.carry_over import carried_destinations
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    kept, one, two = (t[0] for t in _tasks_of(db, wid))
+
+    result = _carry(wid, [one, two], "Remainder", tmp_path)
+    assert result["ok"] is True, result
+
+    statuses = {t: s for t, _, s in _tasks_of(db, wid)}
+    assert statuses[kept] == "pending"
+    assert statuses[one] == statuses[two] == "deleted", statuses
+    assert all(s == "pending" for _, _, s in _tasks_of(db, result["carried_to"]))
+
+    conn = sqlite3.connect(str(db))
+    try:
+        events = conn.execute(
+            "SELECT task_id, payload FROM business_canonical_events"
+            " WHERE event_type = 'task.deleted'"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert {t for t, _ in events} == {one, two}
+    assert all(json.loads(p)["carried_to"] == result["carried_to"] for _, p in events)
+    assert carried_destinations(wid, db_path=db) == {
+        one: result["carried_to"],
+        two: result["carried_to"],
+    }
+
+
+def test_a_second_carry_keeps_the_first_carry_recorded(db, tmp_path, monkeypatch):
+    """The carry record is an upsert. A second carry of OTHER tasks that wrote only its own
+    would erase the first carry's exemption, and the first tasks would block the close."""
+    from core.work_orders.carry_over import carried_destinations
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=4, siblings=2)
+    kept, one, two, three = (t[0] for t in _tasks_of(db, wid))
+
+    first = _carry(wid, [one], "First remainder", tmp_path)
+    second = _carry(wid, [two], "Second remainder", tmp_path)
+    assert first["ok"] and second["ok"], (first, second)
+    assert carried_destinations(wid, db_path=db) == {
+        one: first["carried_to"],
+        two: second["carried_to"],
+    }
+
+    # Carrying the rest would leave only the one task that was never carried: refused as
+    # an abandonment only if it left NOTHING, so this must still be allowed ...
+    third = _carry(wid, [three], "Third remainder", tmp_path)
+    assert third["ok"] is True, third
+    # ... and the last open task cannot then be carried: the deleted ones are not "remaining".
+    last = _carry(wid, [kept], "Last remainder", tmp_path)
+    assert last["ok"] is False and "abandonment" in last["error"], last
+
+    _complete_all_tasks(db, wid)
+    _, failures = _gate_failures(db, wid, tmp_path)
+    assert "tasks_done" not in failures, failures

@@ -1,13 +1,17 @@
 """The MCP server: protocol handling, auth, and the curated tool registry.
 
-Curated and read-only by design (see integrations/mcp/tools.py's module docstring):
-this covers the JSON-RPC message handler in isolation (no HTTP), the bearer-token
+Curated by design (see integrations/mcp/tools.py's module docstring): reads are open and
+writes are capability-gated. This covers the JSON-RPC message handler in isolation (no HTTP),
+the bearer-token
 auth helpers, and the FastAPI transport wiring end to end via TestClient.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
+import re
+from pathlib import Path
 
 import pytest
 
@@ -15,6 +19,7 @@ from integrations.mcp import auth
 from integrations.mcp.app import build_app
 from integrations.mcp.server import handle_message
 from integrations.mcp.tools import TOOLS, TOOLS_BY_NAME
+from interfaces.cli.commands.mcp import register
 
 # ── protocol handler (no HTTP) ──────────────────────────────────────────────
 
@@ -1598,6 +1603,49 @@ def test_every_declared_capability_is_a_known_one():
     for tool in TOOLS:
         if tool.required_capability is not None:
             assert tool.required_capability in auth.KNOWN_CAPABILITIES
+
+
+_CONTRACT = Path(__file__).resolve().parents[3] / "docs" / "contracts" / "mcp-server-contract.md"
+
+
+def _contract_table_tools(text: str, heading: str) -> dict[str, str | None]:
+    """The first markdown table under `### <heading>`: tool name -> capability (None if the
+    table has a single column)."""
+    section = text.split(f"### {heading}", 1)[1].split("\n#", 1)[0]
+    rows: dict[str, str | None] = {}
+    for line in section.splitlines():
+        cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+        if line.startswith("|") and cells[0].startswith("ds_"):
+            rows[cells[0]] = cells[1] if len(cells) > 1 else None
+    return rows
+
+
+def test_contract_lists_exactly_the_registered_tools_and_their_mutability(monkeypatch):
+    """The contract names every registered tool, in the table for its mutability, with the
+    capability the registry declares, and states counts and a title that agree with that.
+    The server was once described as read-only (title, CLI help, app description) while
+    registering ten mutating tools; the contract and those strings now follow the registry."""
+    text = _CONTRACT.read_text(encoding="utf-8")
+    read = {t.name: None for t in TOOLS if t.required_capability is None}
+    gated = {t.name: t.required_capability for t in TOOLS if t.required_capability is not None}
+
+    assert _contract_table_tools(text, "Tool registry") == read
+    assert _contract_table_tools(text, "Capability-gated tools") == gated
+
+    stated = re.findall(r"(\d+) read tools and (\d+) mutating tools", text)
+    assert stated and set(stated) == {(str(len(read)), str(len(gated)))}, stated
+
+    # Nothing may call the whole server read-only while a tool mutates.
+    assert gated, "this guard is moot only if the server really has no mutating tool"
+    monkeypatch.setenv("COLUMNS", "500")  # argparse wraps help at the terminal width
+    top = argparse.ArgumentParser(prog="ds")
+    register(top.add_subparsers())
+    mcp_help = " ".join(ln for ln in top.format_help().splitlines() if " mcp " in f" {ln} ")
+
+    title = text.splitlines()[0].lower()
+    app_description = build_app().description.lower()
+    for surface in (title, app_description, mcp_help.lower()):
+        assert "read-only" not in surface, surface
 
 
 # ── HTTP transport ───────────────────────────────────────────────────────────
