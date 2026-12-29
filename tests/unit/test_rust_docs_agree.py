@@ -1,53 +1,159 @@
-"""rust/README.md and rust/CUTOVER.md state the same cutover counts.
+"""rust/README.md and rust/CUTOVER.md state what the code says, not what each other says.
 
-CUTOVER.md owns the survey (how many command groups and leaf commands `ds` has, how many route
-to Rust). README.md's "Next" section quotes those figures, and it was rewritten once because it
-had drifted into describing work that was already done. The figures are the part a reader acts
-on, so they are compared mechanically: a count changed in one document and not the other fails
-here.
+The two documents quoted the cutover counts (how many command groups and leaf commands `ds` has,
+how many route to Rust) and this file compared them with each other. Both stayed at 150 leaf commands
+while the argparse tree grew to 155, and a crate named in the README was checked by nothing. The
+counts are now computed from the argparse tree and `interfaces/cli/ds_route.py`
+(`core/gates/cutover_counts.py`, which also rewrites the figures in the documents), and the tests
+here compare the documents with that, and the generator with an independent walk of the same code.
 """
 
 from __future__ import annotations
 
-import re
+import argparse
+import shutil
 from pathlib import Path
 
-_RUST = Path(__file__).resolve().parents[2] / "rust"
+import pytest
+
+from core.gates import cutover_counts as cc
+from interfaces.cli import ds_route
+from interfaces.cli.ds import build_parser
+
+_REPO = Path(__file__).resolve().parents[2]
 
 
-def _text(name: str) -> str:
-    return " ".join((_RUST / name).read_text(encoding="utf-8").split())
+def _independent_leaves(parser: argparse.ArgumentParser, path=()):
+    """Leaf paths by a deliberately different walk: through `_name_parser_map`, not `choices`."""
+    subs = [a for a in parser._actions if isinstance(a, argparse._SubParsersAction)]
+    if not subs:
+        yield path
+        return
+    for name, child in subs[0]._name_parser_map.items():
+        yield from _independent_leaves(child, (*path, name))
 
 
-def _only(pattern: str, text: str, what: str) -> tuple[str, ...]:
-    """The groups of the one place `text` states `what`; the same figure stated twice must agree."""
-    found = set(re.findall(pattern, text))
-    assert found, f"{what}: no statement matches {pattern!r}"
-    assert len(found) == 1, f"{what}: the document contradicts itself: {sorted(found)}"
-    return found.pop()
+def test_the_generated_counts_match_the_code():
+    counts = cc.compute()
+    leaves = list(_independent_leaves(build_parser()))
+    assert counts["leaves"] == len(leaves) > 100, "the walk reached a stub, not the tree"
+    assert counts["groups"] == len({p[0] for p in leaves})
+    assert sum(n for n, _ in counts["per_group"].values()) == counts["leaves"]
+    assert sum(r for _, r in counts["per_group"].values()) == counts["routed"]
+    assert counts["routed"] + counts["unrouted"] == counts["leaves"]
+    assert counts["routed_exact"] + counts["routed_prefix"] == counts["routed"]
+
+    # Every route entry names a command argparse has, and no leaf is routed twice, so the
+    # routed total is the size of the three tables (the placeholder of `projection status
+    # <name>` is an operand: one entry, one leaf).
+    assert counts["dangling"] == []
+    assert counts["routed_exact"] == len(ds_route.ROUTED) + len(ds_route.ROUTED_WITH_ARGUMENTS)
+    assert counts["routed_prefix"] == len(ds_route.ROUTED_ARGS)
+    assert ("projection", "status", "<name>") in ds_route.ROUTED
+    assert counts["per_group"]["projection"][1] == 2  # `list` and `status`, not one per name
 
 
-def test_readme_counts_match_cutover_counts():
-    cutover = _text("CUTOVER.md")
-    readme = _text("README.md")
-    next_section = readme.split("## Next", 1)[1]
+def test_the_counting_rules_on_a_tree_of_known_shape():
+    root = argparse.ArgumentParser()
+    top = root.add_subparsers(dest="c")
+    top.add_parser("solo")
+    grp = top.add_parser("grp").add_subparsers(dest="s")
+    grp.add_parser("one", aliases=["uno"])
+    grp.add_parser("two")
+    leaves = cc.leaf_commands(root)
+    assert [s[0] for s in leaves] == [("solo",), ("grp", "one"), ("grp", "two")]
+    assert ("grp", "uno") in leaves[1], "an alias is a spelling of its leaf, not a second leaf"
+    # placeholder entries drop the operand; a prefix entry covers every leaf under it; the
+    # alias spelling reaches the same leaf; an entry may not be empty.
+    assert cc._matches(("grp", "one", "<name>"), leaves[1])
+    assert cc._matches(("grp", "uno"), leaves[1])
+    assert cc._matches(("grp",), leaves[1]) and cc._matches(("grp",), leaves[2])
+    assert not cc._matches(("grp", "one"), leaves[2])
+    assert not cc._matches(("<name>",), leaves[0])
 
-    # CUTOVER states the totals twice (the survey and the counts); both must agree.
-    groups, leaves = _only(
-        r"(\d+) command groups and (\d+) leaf commands", cutover, "CUTOVER survey"
+
+def test_documents_state_the_numbers_the_code_produces():
+    assert cc.problems(_REPO) == []
+    counts = cc.compute()
+    for name, keys in cc.DOCUMENTS.items():
+        text = (_REPO / name).read_text(encoding="utf-8")
+        for key in keys:
+            stated = {m.group("value") for m in cc._INLINE.finditer(text) if m.group("key") == key}
+            assert stated == {str(counts[key])}, f"{name} states {key} as {stated}"
+
+
+@pytest.fixture()
+def copy_of_documents(tmp_path):
+    for name in cc.DOCUMENTS:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(_REPO / name, tmp_path / name)
+    shutil.copytree(_REPO / "rust", tmp_path / "rust", dirs_exist_ok=True, ignore=_ignore_build)
+    return tmp_path
+
+
+def _ignore_build(_dir, names):
+    return [n for n in names if n in {"target", "src", "tests", "fixtures"}]
+
+
+def test_a_stale_figure_a_bare_figure_and_a_missing_marker_each_fail(copy_of_documents):
+    counts = cc.compute()
+    readme = copy_of_documents / "rust/README.md"
+    original = readme.read_text(encoding="utf-8")
+    assert cc.problems(copy_of_documents, counts) == []
+
+    stale = original.replace(
+        f"<!-- cc:leaves -->{counts['leaves']}<!-- /cc -->", "<!-- cc:leaves -->150<!-- /cc -->", 1
     )
-    routable, leaves_again = _only(r"(\d+) routable commands of (\d+)", cutover, "CUTOVER counts")
-    assert leaves == leaves_again, "CUTOVER's survey and its counts name different totals"
+    assert stale != original
+    readme.write_text(stale, encoding="utf-8")
+    assert any("differ from the code" in p for p in cc.problems(copy_of_documents, counts))
 
-    stated_groups, stated_leaves = _only(
-        r"(\d+) command groups and (\d+) leaf commands", next_section, "README Next"
+    bare = original.replace(
+        f"<!-- cc:groups -->{counts['groups']}<!-- /cc --> command groups",
+        f"{counts['groups']} command groups",
+        1,
     )
-    stated_routed, stated_total, stated_rest = _only(
-        r"(\d+) of the (\d+) leaf commands route to Rust today.*?so (\d+) do not",
-        next_section,
-        "README Next",
+    readme.write_text(bare, encoding="utf-8")
+    found = cc.problems(copy_of_documents, counts)
+    assert any("outside a marker" in p for p in found)
+    assert any("no <!-- cc:groups --> marker" in p for p in found)
+
+    # A table edited by hand differs from the generated one as well.
+    cutover = copy_of_documents / "rust/CUTOVER.md"
+    text = cutover.read_text(encoding="utf-8")
+    cutover.write_text(text.replace("| `work-order` | 39 |", "| `work-order` | 35 |", 1), "utf-8")
+    readme.write_text(original, encoding="utf-8")
+    assert any("CUTOVER" in p for p in cc.problems(copy_of_documents, counts))
+
+
+def test_a_route_to_a_command_argparse_lacks_is_reported(monkeypatch):
+    monkeypatch.setattr(
+        ds_route, "ROUTED_ARGS", frozenset({*ds_route.ROUTED_ARGS, ("no-such-command",)})
+    )
+    assert ("ROUTED_ARGS", "no-such-command") in cc.compute()["dangling"]
+
+
+def test_crate_names_in_the_readme_exist_in_the_workspace():
+    readme = (_REPO / "rust/README.md").read_text(encoding="utf-8")
+    crates = cc.workspace_crates(_REPO / "rust")
+    assert len(crates) >= 10 and crates["ds-cli"] == {"ds-rs"}
+    assert cc.crate_problems(readme, crates) == []
+
+    # A crate renamed in the workspace, one removed from it, one added to it, and one declared
+    # unlisted on purpose: each is told apart.
+    renamed = {("ds-store2" if n == "ds-store" else n): b for n, b in crates.items()}
+    found = cc.crate_problems(readme, renamed)
+    assert any("`ds-store`, which is no workspace crate" in p for p in found)
+    assert any("`ds-store2` is not named" in p for p in found)
+
+    removed = {n: b for n, b in crates.items() if n != "ds-golden"}
+    assert any(
+        "`ds-golden`, which is no workspace" in p for p in cc.crate_problems(readme, removed)
     )
 
-    assert (stated_groups, stated_leaves) == (groups, leaves)
-    assert (stated_routed, stated_total) == (routable, leaves)
-    assert int(stated_rest) == int(leaves) - int(routable)
+    added = {**crates, "ds-brand-new": set()}
+    assert any("`ds-brand-new` is not named" in p for p in cc.crate_problems(readme, added))
+    declared = readme + "\n<!-- crates-unlisted: ds-brand-new -->\n"
+    assert cc.crate_problems(declared, added) == []
+    contradicted = readme + "\n<!-- crates-unlisted: ds-store -->\n"
+    assert any("unlisted and also names it" in p for p in cc.crate_problems(contradicted, crates))
