@@ -81,6 +81,69 @@ _TEST_CHECK_TIMEOUT = 300
 # of zero (falsy) still fails via case 2, but a COUNT of 1 passes even when only
 # a single incidentally-matching row exists — this masks bulk/threshold errors.
 # Prefer the SELECT 1 WHERE form so false conditions yield zero rows.
+#
+# WHAT A SQL-CHECK MAY NOT DO (enforced by ``run_check_query``, mirrored by
+# ``rust/ds-checks`` ``run_sql_check`` with the same refusal text):
+#
+#   * ATTACH / DETACH -- a check reads the authority database and nothing else. SQLite
+#     reports ``VACUUM INTO '<file>'`` to the authorizer as an ATTACH, so it is refused with
+#     them (a ``mode=ro`` connection does NOT stop it: measured, it writes the file).
+#   * PRAGMA statements -- they read and change connection state (``PRAGMA query_only = 0``).
+#     The table-valued FUNCTION form (``SELECT ... FROM pragma_table_info('t')``) is ALLOWED:
+#     SQLite only exposes pragmas as functions when they are read-only, and a documented
+#     authoring pattern (docs/authoring/work-orders.md) uses it for schema checks.
+#
+# The rule lives in a SQLite authorizer, which sees the parsed statement, not in a string
+# match on the text -- so leading whitespace, comments, mixed case and quoting cannot hide a
+# statement from it. The authorizer reports every pragma the same way (SQLITE_PRAGMA), so the
+# statement/function split is "was PRAGMA the FIRST thing the statement did": a PRAGMA
+# statement's first authorizer call is the pragma itself, a SELECT's is the SELECT. A second
+# statement after the first is refused by sqlite3 itself ("one statement at a time").
+
+_REFUSE_ATTACH = (
+    "SQL-CHECK refused: ATTACH and DETACH are not allowed -- a check reads only the authority"
+    " database (VACUUM INTO attaches its target, so it is refused with them)"
+)
+_REFUSE_PRAGMA = (
+    "SQL-CHECK refused: PRAGMA statements are not allowed -- a check may not read or change"
+    " connection state (the table-valued pragma_*() functions, such as pragma_table_info,"
+    " are allowed)"
+)
+
+
+def run_check_query(conn: Any, expr: str) -> Any:
+    """Run one SQL-CHECK ``expr`` on ``conn`` and return its first row (or None).
+
+    The single door every Python SQL-CHECK evaluation goes through. ATTACH, DETACH and a
+    PRAGMA statement are refused by an authorizer, raised as ``sqlite3.DatabaseError`` whose
+    message is the reason (callers already report ``str(exc)``), so a refusal is an error
+    and never a quiet "no rows".
+    """
+    import sqlite3 as _sqlite3
+
+    refused: list[str] = []
+    first_action: list[int] = []
+
+    def _authorize(action: int, *_names: Any) -> int:
+        if not first_action:
+            first_action.append(action)
+        if action in (_sqlite3.SQLITE_ATTACH, _sqlite3.SQLITE_DETACH):
+            refused.append(_REFUSE_ATTACH)
+            return _sqlite3.SQLITE_DENY
+        if action == _sqlite3.SQLITE_PRAGMA and first_action[0] == _sqlite3.SQLITE_PRAGMA:
+            refused.append(_REFUSE_PRAGMA)
+            return _sqlite3.SQLITE_DENY
+        return _sqlite3.SQLITE_OK
+
+    conn.set_authorizer(_authorize)
+    try:
+        return conn.execute(expr).fetchone()
+    except _sqlite3.DatabaseError as exc:
+        if refused:
+            raise _sqlite3.DatabaseError(refused[0]) from exc
+        raise
+    finally:
+        conn.set_authorizer(None)
 
 
 def _run_one_sql_check(expr: str, db_path: Path) -> dict[str, Any]:
@@ -103,7 +166,7 @@ def _run_one_sql_check(expr: str, db_path: Path) -> dict[str, Any]:
     try:
         conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
         try:
-            row = conn.execute(expr).fetchone()
+            row = run_check_query(conn, expr)
             if row is None:
                 # HARD FAIL: zero rows — condition evaluated to false.
                 check["error"] = "SQL-CHECK returned no rows — condition false"
