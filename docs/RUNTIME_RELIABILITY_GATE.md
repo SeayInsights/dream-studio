@@ -16,7 +16,6 @@ py -3.12 -m pytest \
   tests/unit/test_studio_db.py \
   tests/unit/test_database_governance.py \
   tests/unit/test_event_emission_reliability.py \
-  tests/unit/test_event_type_advisory.py \
   tests/unit/test_entry_point_reliability.py \
   tests/unit/test_hook_runtime_reliability.py \
   tests/unit/test_workflow_runtime_reliability.py \
@@ -29,7 +28,6 @@ py -3.12 -m pytest \
 - Explicit `db_path` creates isolated DB
 - `db_path=None` uses canonical path
 - Projection routes do not use direct `sqlite3.connect`
-- `core/security` does not use direct `sqlite3.connect`
 - Migration authority doc exists
 - Migration numbering is sequential
 - Schema version managed exclusively by `studio_db`
@@ -37,8 +35,6 @@ py -3.12 -m pytest \
 ### Event Emission
 - `emit_event()` with default args succeeds
 - `emit_event()` validates severity correctly (info, low, medium, high, critical)
-- `emit_security_event()` routes through canonical event path
-- Advisory `EventType` validation remains non-blocking
 - Taxonomy-derived type registry loads correctly
 
 ### Entry Points
@@ -67,13 +63,12 @@ py -3.12 -m pytest \
 |------|------|-------|
 | `test_studio_db.py` | DB isolation, schema, graceful degradation | 8 |
 | `test_database_governance.py` | Migration authority, SSOT, canonical imports | 29 |
-| `test_event_emission_reliability.py` | Severity validation, canonical routing | 23 |
-| `test_event_type_advisory.py` | Advisory validation, taxonomy, non-blocking | 32 |
+| `test_event_emission_reliability.py` | Severity validation, taxonomy | 15 |
 | `test_entry_point_reliability.py` | Setup CLI, install wrappers | 26 |
 | `test_hook_runtime_reliability.py` | hooks.json, handler resolution, dispatch | 50+ |
 | `test_workflow_runtime_reliability.py` | YAML parsing, state locking, gates | 41 |
 
-**Total: 248 tests**
+**Total: 208 tests**
 
 ## Documented gaps (Phase 6+ scope)
 
