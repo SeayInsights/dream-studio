@@ -72,6 +72,7 @@ def test_cargo_is_started_with_the_scrubbed_environment(monkeypatch):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setattr(rust_local, "changed_files", lambda: ["rust/ds-doors/src/close.rs"])
     monkeypatch.setattr(rust_local, "find_cargo", lambda: "cargo")
+    monkeypatch.setattr(rust_local.kernel_dependencies, "check", lambda repo_root: [])
 
     def run(cmd, **kwargs):
         seen.append(kwargs["env"])
@@ -80,6 +81,21 @@ def test_cargo_is_started_with_the_scrubbed_environment(monkeypatch):
     monkeypatch.setattr(rust_local.subprocess, "run", run)
     assert rust_local.main() == 0
     assert len(seen) == 3 and all("GIT_DIR" not in env for env in seen)
+
+
+def test_a_kernel_dependency_violation_fails_the_gate_after_cargo_passes(monkeypatch, capsys):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setattr(rust_local, "changed_files", lambda: ["rust/ds-store/Cargo.toml"])
+    monkeypatch.setattr(rust_local, "find_cargo", lambda: "cargo")
+    monkeypatch.setattr(
+        rust_local.kernel_dependencies,
+        "check",
+        lambda repo_root: ["ds-store: depends on 'sha2', which is not on its allow-list"],
+    )
+    ok = type("R", (), {"returncode": 0, "stdout": ""})()
+    monkeypatch.setattr(rust_local.subprocess, "run", lambda cmd, **kw: ok)
+    assert rust_local.main() == 1
+    assert "'sha2'" in capsys.readouterr().err
 
 
 def test_a_machine_without_cargo_fails_the_gate_rather_than_passing_it(monkeypatch):

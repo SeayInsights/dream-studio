@@ -12,6 +12,10 @@ Exit codes:
   0 - nothing the Rust workflow watches changed, running in CI, or every command passed
   1 - a command failed, or ``cargo`` is not installed (a gate that cannot run is not a pass)
 
+After the cargo commands it runs the kernel dependency policy
+(``core.gates.kernel_dependencies``): the kernel crates may depend only on the crates
+``canonical/policies/kernel-dependencies.yaml`` names.
+
 One test is skipped here and nowhere else: ``an_unresolvable_host_is_a_refusal_not_a_hang`` in
 ``ds-native`` resolves a name that no sandbox or offline machine can resolve, so it fails for
 reasons that are not the code's. It still runs in CI.
@@ -25,6 +29,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from core.gates import kernel_dependencies
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = Path(".github/workflows/rust.yml")
@@ -176,6 +182,16 @@ def main() -> int:
             print(failure_report(done.stdout or ""), file=sys.stderr)
             print(f"rust-local: FAILED: cargo {' '.join(cmd[1:3])}", file=sys.stderr)
             return 1
+    # After the cargo runs, so the sources are already fetched: about a second, no network.
+    print("rust-local: kernel dependency policy", flush=True)
+    try:
+        problems = kernel_dependencies.check(REPO_ROOT)
+    except kernel_dependencies.PolicyError as exc:
+        problems = [str(exc)]
+    if problems:
+        print("\n".join(problems), file=sys.stderr)
+        print("rust-local: FAILED: kernel dependency policy", file=sys.stderr)
+        return 1
     print("rust-local: all passed.")
     return 0
 
