@@ -44,6 +44,8 @@ def path(text):
 out = []
 for step in steps:
     home = path(step["home"]).resolve()
+    marker = home / "state" / "installed-version"
+    marker_before = marker.read_bytes() if marker.is_file() else None
     buffer = io.StringIO()
     try:
         with contextlib.redirect_stdout(buffer):
@@ -60,13 +62,12 @@ for step in steps:
     except Exception as exc:  # noqa: BLE001 - the class is what the port is held to
         out.append({"raised": type(exc).__name__})
         break
-    marker = home / "state" / "installed-version"
-    out.append(
-        {
-            "stdout": buffer.getvalue(),
-            "code": code,
-            "marker": marker.read_bytes().decode("utf-8", "replace") if marker.is_file() else None,
-        }
-    )
+    marker_after = marker.read_bytes() if marker.is_file() else None
+    marker_text = marker_after.decode("utf-8", "replace") if marker_after is not None else None
+    if marker_after != marker_before:
+        # A marker Python wrote went through a text-mode write: CRLF on Windows only. The fixture
+        # holds the text as every platform writes it; a marker the scenario made is kept as built.
+        marker_text = marker_text.replace("\r\n", "\n")
+    out.append({"stdout": buffer.getvalue(), "code": code, "marker": marker_text})
 
 sys.stdout.write(json.dumps(out))

@@ -5,7 +5,7 @@
     {
       "stdout": "{\n  \"from\": \"154\",\n  \"ok\": true,\n  \"status\": \"updated\",\n  \"to\": \"155\"\n}\n",
       "code": 0,
-      "marker": "155\r\n"
+      "marker": "155\n"
     }
   ]
 }
