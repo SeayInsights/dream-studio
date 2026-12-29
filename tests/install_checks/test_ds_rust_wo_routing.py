@@ -316,6 +316,55 @@ ANSWERED = [
         "--reason",
         CARRY_WHY,
     ],
+    # a task a carry record names is refused with where it went, whatever its row says: d1 reads
+    # open (its row was never updated), d2 was recorded by a carry before entries named a destination
+    [
+        "work-order",
+        "carry-over",
+        "w-carried",
+        "--task",
+        "d1",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carried",
+        "--task",
+        "d3",
+        "--task",
+        "d1",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carried",
+        "--task",
+        "d2",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    # the record keeps what an earlier carry moved (the second carry from one work order)
+    [
+        "work-order",
+        "carry-over",
+        "w-carried",
+        "--task",
+        "d4",
+        "--title",
+        "Later",
+        "--reason",
+        "a different reason, also long enough",
+    ],
     ["work-order", "carry-over", "nope", "--task", "c1", "--title", "T", "--reason", CARRY_WHY],
     ["work-order", "carry-over", "w-created", "--task", "x", "--title", "T", "--reason", CARRY_WHY],
     # artifact: the ones that are stored (the answers that go to standard error are Python's)
@@ -537,6 +586,53 @@ def _template(root: Path) -> Path:
                 " VALUES (?, 'w-carry', ?, ?, 'a task', ?, ?, ?, 'it works')",
                 (task_id, P1, f"Task {task_id} \u00e9", status, stamp, stamp),
             )
+    # A work order an earlier carry moved tasks out of: the record names d1 (its row still reads
+    # open, as before the projection fix) and d2 (an entry that predates per-entry destinations).
+    carried_record = json.dumps(
+        {
+            "reason": "an earlier carry, long enough to weigh",
+            "carried_to": "w-elsewhere",
+            "carried_from": "w-carried",
+            "moved": [
+                {
+                    "from_task_id": "d1",
+                    "to_task_id": "e1",
+                    "title": "Task d1",
+                    "carried_to": "w-elsewhere",
+                    "reason": "an earlier carry, long enough to weigh",
+                },
+                {"from_task_id": "d2", "to_task_id": "e2", "title": "Task d2"},
+            ],
+            "recorded_at": stamp,
+        },
+        indent=2,
+    )
+    with sqlite3.connect(home / "state" / "studio.db") as conn:
+        conn.execute(
+            "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title,"
+            " status, created_at, description, work_order_type, updated_at, last_updated_at)"
+            " VALUES ('w-carried', ?, 'm1', 'Work order w-carried', 'in_progress', ?,"
+            " 'a work order', 'documentation', ?, ?)",
+            (P1, stamp, stamp, "2029-12-01 00:00:00"),
+        )
+        for task_id, status in (
+            ("d1", "pending"),
+            ("d2", "deleted"),
+            ("d3", "pending"),
+            ("d4", "pending"),
+            ("d5", "pending"),
+        ):
+            conn.execute(
+                "INSERT INTO business_tasks (task_id, work_order_id, project_id, title,"
+                " description, status, created_at, updated_at, acceptance_criteria)"
+                " VALUES (?, 'w-carried', ?, ?, 'a task', ?, ?, ?, 'it works')",
+                (task_id, P1, f"Task {task_id}", status, stamp, stamp),
+            )
+        conn.execute(
+            "INSERT INTO business_work_order_artifacts (work_order_id, kind, instance_key,"
+            " content, created_at, updated_at) VALUES ('w-carried', 'report', 'carry_over', ?, ?, ?)",
+            (carried_record, stamp, stamp),
+        )
     # Everything in the main file, nothing in a -wal beside it, before it is copied.
     with sqlite3.connect(home / "state" / "studio.db") as conn:
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -709,6 +805,49 @@ def test_a_routed_command_through_the_launcher_runs_rust_and_prints_what_python_
     assert len(log.read_text().splitlines()) == 1, "the launcher did not call the Rust binary"
     assert (routed.stdout, routed.returncode) == (expected.stdout, expected.returncode)
     assert left_behind(rust_home) == left_behind(python_home)
+
+
+def test_a_python_carry_lock_holder_makes_a_rust_carry_wait(tmp_path, template, real_rs):
+    """Rust and Python take the same lock file, so a carry in one language excludes a carry in the
+    other: with Python holding it, a Rust carry writes nothing until it lets go, and then runs."""
+    import time
+
+    from core.verified_runs.filelock import exclusive
+
+    home = _copy(template, tmp_path / "rs")
+    db = home / "state" / "studio.db"
+    lock = db.with_name(db.name + ".carry.lock")
+    words = [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--title",
+        "Moved",
+        "--reason",
+        CARRY_WHY,
+    ]
+    before = left_behind(home)
+    with exclusive(lock, 5.0, RuntimeError):
+        proc = subprocess.Popen(
+            [str(real_rs), "ds", *_line(home, words)],
+            env=_env(home),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            time.sleep(2.0)
+            assert proc.poll() is None, "the Rust carry did not wait for the Python holder"
+            assert left_behind(home) == before, "the Rust carry wrote while Python held the lock"
+        except BaseException:
+            proc.kill()
+            raise
+    out, err = proc.communicate(timeout=120)
+    assert proc.returncode == 0, (out, err)
+    document, _ = json.JSONDecoder().raw_decode(out.decode())
+    assert document["ok"] is True
+    assert left_behind(home) != before
 
 
 def test_a_home_with_no_authority_is_left_to_python(tmp_path, real_rs):

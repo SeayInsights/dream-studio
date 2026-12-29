@@ -521,6 +521,7 @@ fn carrying_tasks_over_moves_them_and_records_the_split() {
         task_of("t9", "w2", "pending", Some("only one"), Some("it works")),
         task_of("t10", "w3", "pending", Some("a"), Some("it works")),
         task_of("t11", "w3", "pending", Some("b"), Some("it works")),
+        task_of("t12", "w1", "pending", Some("twelfth"), Some("it works")),
         carry_step(1, "w1", &["t1"], "Carried", "short"),
         carry_step(2, "nope", &["t1"], "Carried", CARRY_WHY),
         carry_step(3, "w1", &["t3"], "Carried", CARRY_WHY),
@@ -557,7 +558,7 @@ fn carrying_tasks_over_moves_them_and_records_the_split() {
              failed: test'); END",
             vec![],
         ),
-        carry_step(14, "w1", &["t6"], "Half", CARRY_WHY),
+        carry_step(14, "w1", &["t12"], "Half", CARRY_WHY),
         sql_step("DROP TRIGGER refuse_new", vec![]),
         // with no artifact table the split cannot be recorded
         sql_step("DROP TABLE business_work_order_artifacts", vec![]),
@@ -565,6 +566,88 @@ fn carrying_tasks_over_moves_them_and_records_the_split() {
         carry_step(13, "w1", &[], "Empty", CARRY_WHY),
     ]);
     check("operator_carry_over", &scenario, door);
+}
+
+/// A carry record written by hand on a work order (`content` is the stored text, as is).
+fn carry_record(wo: &str, content: &str) -> Value {
+    sql_step(
+        "INSERT INTO business_work_order_artifacts (work_order_id, kind, instance_key, content, \
+         created_at, updated_at) VALUES (?, 'report', 'carry_over', ?, ?, ?)",
+        vec![
+            json!(wo),
+            json!(content),
+            json!("2029-12-03T00:00:00+00:00"),
+            json!("2029-12-03T00:00:00+00:00"),
+        ],
+    )
+}
+
+/// Records that predate each entry naming its own destination or reason, and records that are
+/// not records: what a carry makes of them, and what it refuses because of them.
+#[test]
+fn a_carry_reads_the_records_written_before_each_entry_named_its_destination() {
+    let old = r#"{"reason": "old reason that is long enough", "carried_to": "w-old-dest",
+        "carried_from": "w1", "moved": [{"from_task_id": "t0", "to_task_id": "x0",
+        "title": "Old"}, "not a dict", {"to_task_id": "no source"}, {"from_task_id": ""}],
+        "recorded_at": "2029-12-03T00:00:00+00:00"}"#;
+    let nameless = r#"{"reason": "r", "carried_to": "", "carried_from": "w2",
+        "moved": [{"from_task_id": "u0", "to_task_id": "y0", "title": "U"}]}"#;
+    let scenario = seeded(vec![
+        work_order("w1", "in_progress"),
+        work_order("w2", "in_progress"),
+        work_order("w3", "in_progress"),
+        work_order("w4", "in_progress"),
+        work_order("w5", "in_progress"),
+        sql_step(
+            "UPDATE business_work_orders SET work_order_type = 'documentation'",
+            vec![],
+        ),
+        task_of("t0", "w1", "deleted", Some("carried before"), None),
+        task_of("t1", "w1", "pending", Some("one"), Some("it works")),
+        task_of("t2", "w1", "pending", Some("two"), Some("it works")),
+        task_of("t3", "w1", "pending", Some("three"), Some("it works")),
+        carry_record("w1", old),
+        task_of(
+            "u0",
+            "w2",
+            "pending",
+            Some("carried, not yet projected"),
+            None,
+        ),
+        task_of("u1", "w2", "pending", Some("one"), Some("it works")),
+        task_of("u2", "w2", "pending", Some("two"), Some("it works")),
+        carry_record("w2", nameless),
+        task_of("v1", "w3", "pending", Some("one"), Some("it works")),
+        task_of("v2", "w3", "pending", Some("two"), Some("it works")),
+        carry_record("w3", "this is not json"),
+        task_of("x1", "w4", "pending", Some("one"), Some("it works")),
+        task_of("x2", "w4", "pending", Some("two"), Some("it works")),
+        carry_record("w4", "[1, 2, 3]"),
+        task_of("y1", "w5", "blocked", Some("one"), Some("it works")),
+        task_of("y2", "w5", "pending", Some("two"), Some("it works")),
+        // named only by an old-format record: refused, with the record's own destination
+        carry_step(1, "w1", &["t0"], "Again", CARRY_WHY),
+        carry_step(2, "w1", &["t1", "t0"], "Again", CARRY_WHY),
+        // a record with no destination at all
+        carry_step(3, "w2", &["u0"], "Again", CARRY_WHY),
+        // the old entry is kept, with the destination and reason it was written under
+        carry_step(4, "w1", &["t1"], "New", CARRY_WHY),
+        carry_step(
+            5,
+            "w1",
+            &["t2"],
+            "Newer",
+            "a different reason, also long enough",
+        ),
+        carry_step(6, "w2", &["u1"], "New", CARRY_WHY),
+        // a record that is not JSON, or not an object, is no record
+        carry_step(7, "w3", &["v1"], "New", CARRY_WHY),
+        carry_step(8, "w4", &["x1"], "New", CARRY_WHY),
+        // a blocked task is not open work that was completed
+        carry_step(9, "w5", &["y1"], "New", CARRY_WHY),
+        carry_step(10, "w5", &["y1", "y2", "zz"], "New", CARRY_WHY),
+    ]);
+    check("operator_carry_over_records", &scenario, door);
 }
 
 fn carry_home(work_order_type: &str) -> common::Home {
@@ -621,4 +704,336 @@ fn a_spool_that_cannot_be_written_is_a_warning_not_a_failure() {
         .as_str()
         .unwrap()
         .starts_with("task.deleted could not be recorded for 2 moved task(s) (t1, t2);"));
+}
+
+/// The sentences a carry that stopped part way, or could not record itself, ends in, against
+/// `_partial_advice` and `_recovery_advice`. Neither can be reached through a home alone (Python's
+/// `create_task` does not fail on a locked or odd database, it swallows), so the text is compared
+/// directly, for every branch and for `repr` of what the failed move answered.
+#[test]
+fn the_advice_after_a_carry_stopped_is_pythons_text() {
+    let made = [
+        json!({"ok": false, "error": "OperationalError: database is locked"}),
+        json!({"ok": false, "error": "it's \"odd\" \u{e9} \u{1F600}\n", "n": null, "l": [1, "a", true, {"k": false}]}),
+    ];
+    let mut cases: Vec<Value> = Vec::new();
+    for m in &made {
+        for moved in [vec![], vec!["t1"], vec!["t1", "t2"]] {
+            cases.push(
+                json!({"fn": "partial", "wo": "w1", "new": "n1", "task": "t9",
+                "made": m, "moved": moved, "unmoved": ["t9", "t10"]}),
+            );
+        }
+    }
+    for from in [true, false] {
+        for unmoved in [vec![], vec!["t2"], vec!["t2", "t3"]] {
+            cases.push(
+                json!({"fn": "recovery", "wo": "w1", "new": "n1", "from": from,
+                "detail": "the split could not be recorded (OperationalError: x)",
+                "unmoved": unmoved}),
+            );
+        }
+    }
+    let inputs = json!({"cases": cases});
+    let want = ds_golden::golden(
+        env!("CARGO_MANIFEST_DIR"),
+        "operator_carry_advice",
+        &inputs,
+        |py| {
+            let printed = py.run(
+            "import json, sys\n\
+             from core.work_orders.carry_over import _partial_advice, _recovery_advice\n\
+             out = []\n\
+             for c in json.loads(sys.argv[1]):\n\
+             \x20   if c['fn'] == 'partial':\n\
+             \x20       moved = [{'from_task_id': t} for t in c['moved']]\n\
+             \x20       out.append(_partial_advice(c['wo'], c['new'], c['task'], c['made'], moved, c['unmoved']))\n\
+             \x20   else:\n\
+             \x20       out.append(_recovery_advice(c['wo'], c['new'], stored_from=c['from'], detail=c['detail'], unmoved=c['unmoved'] or None))\n\
+             print(json.dumps(out))\n",
+            &[&inputs["cases"].to_string()],
+        );
+            serde_json::from_str(&printed).unwrap()
+        },
+    );
+    let got: Vec<Value> = cases
+        .iter()
+        .map(|c| {
+            let strings = |k: &str| -> Vec<String> {
+                c[k].as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_str().unwrap().to_string())
+                    .collect()
+            };
+            let text = if c["fn"] == "partial" {
+                let moved: Vec<Value> = strings("moved")
+                    .into_iter()
+                    .map(|t| json!({"from_task_id": t}))
+                    .collect();
+                carry::partial_advice(
+                    "w1",
+                    "n1",
+                    "t9",
+                    &carry::py_repr(&c["made"]),
+                    &moved,
+                    &strings("unmoved"),
+                )
+            } else {
+                carry::recovery_advice(
+                    "w1",
+                    "n1",
+                    c["from"].as_bool().unwrap(),
+                    c["detail"].as_str().unwrap(),
+                    &strings("unmoved"),
+                )
+            };
+            json!(text)
+        })
+        .collect();
+    assert_eq!(json!(got), want);
+}
+
+/// The real clock: the projection reads only the events after its cursor, so a clock pinned to
+/// one instant would leave a `task.deleted` unapplied, which these tests look at.
+fn live_env(h: &common::Home) -> Env {
+    common::port_env(h);
+    Env::live(h.db(), h.spool())
+}
+
+fn locked_out() -> DoorError {
+    DoorError::Sqlite(rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
+        Some("database is locked".into()),
+    ))
+}
+
+/// The record of a work order's carry, parsed.
+fn carry_record_of(h: &common::Home, wo: &str) -> Option<Value> {
+    rusqlite::Connection::open(h.db())
+        .unwrap()
+        .query_row(
+            "SELECT content FROM business_work_order_artifacts WHERE work_order_id = ? \
+             AND kind = 'report' AND instance_key = 'carry_over'",
+            [wo],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .map(|c| serde_json::from_str(&c).unwrap())
+}
+
+fn status_of(h: &common::Home, task: &str, wo: &str) -> Option<String> {
+    rusqlite::Connection::open(h.db())
+        .unwrap()
+        .query_row(
+            "SELECT status FROM business_tasks WHERE task_id = ? AND work_order_id = ?",
+            [task, wo],
+            |r| r.get(0),
+        )
+        .ok()
+}
+
+/// A carry whose second move fails leaves the first moved and recorded on BOTH work orders, so the
+/// original's close gate exempts it, and says what moved and what did not. (The Python
+/// `test_a_carry_that_fails_halfway_records_what_it_moved`, with the move replaced the same way.)
+#[test]
+fn a_carry_that_fails_on_its_second_task_records_the_first() {
+    for failure in [
+        locked_out as fn() -> DoorError,
+        // a move that answers "no" rather than raising
+        || DoorError::Runtime("unused".into()),
+    ] {
+        let raised = matches!(failure(), DoorError::Sqlite(_));
+        let h = carry_home("documentation");
+        let env = live_env(&h);
+        let calls = std::cell::Cell::new(0);
+        let tasks = vec!["t1".to_string(), "t2".to_string()];
+        let doc = carry::carry_over_using(
+            &env,
+            "w1",
+            &tasks,
+            CARRY_WHY,
+            "Moved",
+            std::time::Duration::from_secs(1),
+            &|env, t| {
+                calls.set(calls.get() + 1);
+                if calls.get() == 2 {
+                    return if raised {
+                        Err(failure())
+                    } else {
+                        Ok(json!({"ok": false, "error": "refused"}))
+                    };
+                }
+                ds_doors::create::create_task(env, t)
+            },
+        )
+        .unwrap();
+        assert_eq!(doc["ok"], json!(false), "{doc}");
+        let new_wo = doc["partial_work_order"].as_str().unwrap().to_string();
+        assert_eq!(doc["unmoved"], json!(["t2"]));
+        let moved = doc["moved"].as_array().unwrap().clone();
+        assert_eq!(moved.len(), 1, "{doc}");
+        assert_eq!(moved[0]["from_task_id"], json!("t1"));
+        assert_eq!(moved[0]["carried_to"], json!(new_wo));
+        let made = if raised {
+            "{'ok': False, 'error': 'OperationalError: database is locked'}"
+        } else {
+            "{'ok': False, 'error': 'refused'}"
+        };
+        assert_eq!(
+            doc["error"].as_str().unwrap(),
+            carry::partial_advice("w1", &new_wo, "t2", made, &moved, &["t2".to_string()]),
+        );
+        // the first task is gone from the original and recorded on both sides; the second is
+        // still there, open
+        assert_eq!(status_of(&h, "t1", "w1").as_deref(), Some("deleted"));
+        assert_eq!(status_of(&h, "t2", "w1").as_deref(), Some("pending"));
+        for wo in ["w1", new_wo.as_str()] {
+            let record = carry_record_of(&h, wo).expect("a record on both work orders");
+            assert_eq!(record["moved"].as_array().unwrap().len(), 1, "{record}");
+            assert_eq!(record["moved"][0]["from_task_id"], json!("t1"));
+            assert_eq!(record["carried_from"], json!("w1"));
+        }
+        // naming the moved one again is refused with where it went, not as "completed"
+        let again = carry::carry_over(&env, "w1", &["t1".to_string()], CARRY_WHY, "Again").unwrap();
+        assert_eq!(again["ok"], json!(false));
+        assert_eq!(again["already_carried"], json!({"t1": new_wo}));
+        // nothing has moved when the FIRST move fails
+        let h = carry_home("documentation");
+        let env = live_env(&h);
+        let doc = carry::carry_over_using(
+            &env,
+            "w1",
+            &tasks,
+            CARRY_WHY,
+            "Moved",
+            std::time::Duration::from_secs(1),
+            &|_, _| Ok(json!({"ok": false, "error": "refused"})),
+        )
+        .unwrap();
+        assert_eq!(doc["moved"], json!([]));
+        assert_eq!(doc["unmoved"], json!(["t1", "t2"]));
+        assert!(doc["error"].as_str().unwrap().contains("Nothing was moved"));
+        let new_wo = doc["partial_work_order"].as_str().unwrap();
+        assert!(carry_record_of(&h, "w1").is_none());
+        assert!(carry_record_of(&h, new_wo).is_none());
+        assert_eq!(status_of(&h, "t1", "w1").as_deref(), Some("pending"));
+    }
+}
+
+fn lock_path(h: &common::Home) -> std::path::PathBuf {
+    let mut name = h.db().file_name().unwrap().to_os_string();
+    name.push(".carry.lock");
+    h.db().with_file_name(name)
+}
+
+/// A carry waits for the carry lock for a while and is then refused without having written
+/// anything; once the holder lets go, the same carry goes through.
+#[test]
+fn a_carry_is_refused_while_another_holds_the_carry_lock_and_writes_nothing() {
+    let h = carry_home("documentation");
+    let env = common::port_env(&h);
+    let holder = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(lock_path(&h))
+        .unwrap();
+    holder.lock().unwrap();
+    let tasks = vec!["t1".to_string()];
+    let started = std::time::Instant::now();
+    let doc = carry::carry_over_waiting(
+        &env,
+        "w1",
+        &tasks,
+        CARRY_WHY,
+        "Moved",
+        std::time::Duration::from_millis(300),
+    )
+    .unwrap();
+    assert!(started.elapsed() >= std::time::Duration::from_millis(300));
+    assert_eq!(doc["ok"], json!(false), "{doc}");
+    let error = doc["error"].as_str().unwrap();
+    assert!(
+        error.starts_with("another carry-over is in progress: ")
+            && error.ends_with(".carry.lock is held by another process that is still running"),
+        "{error}"
+    );
+    assert_eq!(count(&h, "business_work_orders"), 1, "nothing was written");
+    assert_eq!(count(&h, "business_tasks"), 3);
+
+    holder.unlock().unwrap();
+    let doc = carry::carry_over_waiting(
+        &env,
+        "w1",
+        &tasks,
+        CARRY_WHY,
+        "Moved",
+        std::time::Duration::from_millis(300),
+    )
+    .unwrap();
+    assert_eq!(doc["ok"], json!(true), "{doc}");
+}
+
+/// Two carries of one task cannot both succeed: the second would read "not carried yet" while the
+/// first is still creating the work order and its tasks. The first is held inside its move until
+/// the second has arrived; with the lock the second waits and is then refused as already carried,
+/// without it both are accepted. (The Python
+/// `test_two_concurrent_carries_of_the_same_task_cannot_both_succeed`.)
+#[test]
+fn two_concurrent_carries_of_one_task_cannot_both_succeed() {
+    let h = carry_home("documentation");
+    common::port_env(&h);
+    let (db, spool) = (h.db(), h.spool());
+    let (inside_tx, inside_rx) = std::sync::mpsc::channel::<()>();
+    let tasks = vec!["t1".to_string()];
+
+    let first = {
+        let (db, spool, tasks) = (db.clone(), spool.clone(), tasks.clone());
+        std::thread::spawn(move || {
+            let env = Env::live(db, spool);
+            carry::carry_over_using(
+                &env,
+                "w1",
+                &tasks,
+                CARRY_WHY,
+                "First",
+                std::time::Duration::from_secs(30),
+                &|env, t| {
+                    inside_tx.send(()).unwrap();
+                    // long enough for the other carry to have read the record, if it can
+                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                    ds_doors::create::create_task(env, t)
+                },
+            )
+            .unwrap()
+        })
+    };
+    inside_rx.recv().unwrap();
+    let second = {
+        let (db, spool, tasks) = (db.clone(), spool.clone(), tasks.clone());
+        std::thread::spawn(move || {
+            let env = Env::live(db, spool);
+            carry::carry_over_waiting(
+                &env,
+                "w1",
+                &tasks,
+                CARRY_WHY,
+                "Second",
+                std::time::Duration::from_secs(30),
+            )
+            .unwrap()
+        })
+    };
+    let (first, second) = (first.join().unwrap(), second.join().unwrap());
+    let ok = [&first, &second]
+        .iter()
+        .filter(|d| d["ok"] == json!(true))
+        .count();
+    assert_eq!(ok, 1, "exactly one carry succeeds: {first} / {second}");
+    assert_eq!(first["ok"], json!(true), "{first}");
+    assert_eq!(second["already_carried"]["t1"], first["carried_to"]);
+    assert_eq!(count(&h, "business_work_orders"), 2, "one new work order");
+    assert_eq!(count(&h, "business_tasks"), 4, "one copy of the task");
 }
