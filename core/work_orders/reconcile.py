@@ -38,6 +38,8 @@ class Drift:
     completable_work_orders: list[dict] = field(default_factory=list)
     completable_milestones: list[dict] = field(default_factory=list)
     stale_in_progress: list[dict] = field(default_factory=list)
+    # Tasks a carry-over moved off a work order that still read as open work there.
+    stuck_carried_tasks: list[dict] = field(default_factory=list)
 
     @property
     def total(self) -> int:
@@ -45,6 +47,7 @@ class Drift:
             len(self.completable_work_orders)
             + len(self.completable_milestones)
             + len(self.stale_in_progress)
+            + len(self.stuck_carried_tasks)
         )
 
     def render(self) -> str:
@@ -81,6 +84,20 @@ class Drift:
                     f"  {row['work_order_id'][:8]}  started {row['started_at'][:10]}  "
                     f"{_label(row['title'], 44)}"
                 )
+            lines.append("")
+        if self.stuck_carried_tasks:
+            lines.append(
+                f"{len(self.stuck_carried_tasks)} task(s) carried to another work order that "
+                f"still read as open on the one they left:"
+            )
+            for row in self.stuck_carried_tasks:
+                lines.append(
+                    f"  {row['task_id'][:8]}  on {row['work_order_id'][:8]}, carried to "
+                    f"{(row['carried_to'] or '?')[:8]}  {_label(row['title'], 40)}"
+                )
+            lines.append(
+                "      ds work-order carry-repair            (dry run; add --apply to repair)"
+            )
             lines.append("")
         lines.append(
             "Nothing above was changed. Closing runs the gates — independent review, "
@@ -177,4 +194,7 @@ def find_drift(*, db_path: Path, project_id: str | None = None, now: str | None 
     finally:
         conn.close()
 
+    from core.work_orders.carry_over import find_stuck_carries
+
+    drift.stuck_carried_tasks = find_stuck_carries(db_path=db_path, project_id=project_id)
     return drift

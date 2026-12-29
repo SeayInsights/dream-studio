@@ -35,6 +35,7 @@ from interfaces.cli.commands.work_order_query import (
     _work_order_amend_boundary,
     _work_order_repoint_ac,
     _work_order_carry_over,
+    _work_order_carry_repair,
     _work_order_reconcile,
     _work_order_declared_reasons,
     _work_order_add_task,
@@ -293,6 +294,26 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--reason",
         required=True,
         help="What changed about the scope, or how this work order was mis-scoped",
+    )
+
+    # DEF-11: carries made before the projection fix left their source tasks reading open.
+    wo_carry_repair = work_order_sub.add_parser(
+        "carry-repair",
+        help="Find (and with --apply, repair) carried tasks that still read open on their source",
+    )
+    wo_carry_repair.add_argument(
+        "project_id", nargs="?", default=None, help="Limit to one project (default: all)"
+    )
+    wo_carry_repair.add_argument(
+        "--apply", action="store_true", help="Write the repairs (default is a dry run)"
+    )
+    wo_carry_repair.add_argument(
+        "--include-unrecorded",
+        action="store_true",
+        help=(
+            "Also repair tasks only the destination's record names (a first carry whose "
+            "record on the source was overwritten): records them on the source, then repairs"
+        ),
     )
 
     # WO 17f20d48: acceptance_criteria is write-once in the projection, so a typo in a
@@ -837,6 +858,14 @@ def dispatch(
             task_ids=args.task_ids,
             title=args.title,
             reason=args.reason,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+    if args.work_order_command == "carry-repair":
+        return _work_order_carry_repair(
+            project_id=args.project_id,
+            apply=args.apply,
+            include_unrecorded=args.include_unrecorded,
             source_root=source_root,
             dream_studio_home=dream_studio_home,
         )

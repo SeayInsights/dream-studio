@@ -863,6 +863,31 @@ def _work_order_carry_over(
     return 0
 
 
+def _work_order_carry_repair(
+    *,
+    project_id: str | None,
+    apply: bool,
+    include_unrecorded: bool,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    """Find carried tasks that still read open on their source, and repair them on request.
+
+    A dry run unless ``--apply``. Exit 1 when a repair was attempted and did not take.
+    """
+    from core.work_orders.carry_over import repair_stuck_carries
+
+    result = repair_stuck_carries(
+        source_root=source_root,
+        dream_studio_home=dream_studio_home,
+        project_id=project_id,
+        include_destination_record=include_unrecorded,
+        apply=apply,
+    )
+    print(json.dumps(result, indent=2))
+    return 0 if result.get("ok") else 1
+
+
 def _work_order_amend_boundary(
     *,
     work_order_id: str,
