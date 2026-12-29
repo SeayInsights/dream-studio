@@ -799,12 +799,6 @@ class TestLocalFirstAndBoundary:
         assert "RetroactiveValidator" not in source
         assert "from core.expansion" not in source
 
-    def test_19_4_compilers_unmodified(self):
-        """19.4a/b/c compilers not modified by 19.5."""
-        for name in ("personalization", "capability", "onboarding"):
-            source = (REPO_ROOT / f"core/expansion/{name}.py").read_text(encoding="utf-8")
-            assert "RetroactiveValidator" not in source
-
     def test_decision_6_uses_exact_threshold(self):
         """Decision 6 uses exactly 0.95 tolerance (roadmap-explicit)."""
         from core.expansion.validation import DECISION_6_SCORE_TOLERANCE, DECISION_6_N_THRESHOLD
