@@ -38,6 +38,10 @@ fn plain(path: &Path) -> Option<&str> {
 }
 
 /// `\\?\C:\x` as `C:\x` and `\\?\UNC\h\s\x` as `\\h\s\x`: what `os.path.realpath` returns.
+///
+/// A deliberate twin of `ds_golden::without_verbatim_prefix` (`rust/ds-golden/src/lib.rs`). `ds-golden`
+/// is a dev-dependency of this crate, so shipping code cannot call it, and a shared crate for one
+/// ten-line function would add a dependency edge. Change one, change both.
 fn without_verbatim(path: PathBuf) -> PathBuf {
     let text = path.to_string_lossy();
     if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
