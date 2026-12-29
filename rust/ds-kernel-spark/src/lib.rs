@@ -1,8 +1,9 @@
-//! Linking experiment: the SPARK validation core called from Rust through a C ABI.
+//! The SPARK validation core called from Rust through a C ABI.
 //!
-//! `model` and `vectors` are plain Rust and always built (they stand in for the real edge: the
-//! thing that turns a parsed JSON event into the core's flat records). `spark` is the safe
-//! wrapper over the C ABI and exists only with the `ada` feature.
+//! `model`, `convert` and `vectors` are plain Rust and always built. `convert` is the edge: it
+//! turns a parsed `serde_json::Value` event into the core's flat records, and it is what a
+//! caller uses. `vectors` reads the recorded test vectors. `spark` is the safe wrapper over the
+//! C ABI and exists only with the `ada` feature.
 
 pub mod model {
     /// One JSON value, reduced to the facts the core's rules need.
@@ -76,6 +77,74 @@ pub mod model {
     }
 }
 
+pub mod convert {
+    //! The edge of the decision core: a parsed JSON event to the records the core is proved over.
+    //!
+    //! The core never sees JSON. It sees an `EventIn`: the top-level entries of the event, the
+    //! entries of its `trace` and `actor` values when those are objects, and for every value only
+    //! the facts the rules ask about (its kind; for a bool its value; for an array or object
+    //! whether it is empty; for a number its value; for a string its bytes). Nothing inside an
+    //! array, inside `payload`, or below the first level of `trace` and `actor` is looked at,
+    //! because no rule does.
+    //!
+    //! Bounds (a string over 128 bytes, an object over 16 keys) are not enforced here: the
+    //! records keep everything, and `spark::validate` sets the core's `overflow` flag when it
+    //! copies them into fixed-size buffers, so the core answers `TooLarge` and never `Accepted`.
+    use crate::model::{Entry, EventIn, Value};
+    use serde_json::Value as Json;
+
+    /// The only input that is not an event at all.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum ConvertError {
+        /// The event is not a JSON object (the validators read it with `.get`).
+        NotAnObject,
+    }
+
+    fn value(v: &Json) -> Value {
+        match v {
+            Json::Null => Value::Null,
+            Json::Bool(b) => Value::Bool(*b),
+            // serde_json (without arbitrary_precision) always has an f64 for a number; the core
+            // asks only "is it zero" and "is it in 0..1", for which the nearest double is exact.
+            Json::Number(n) => Value::Number(n.as_f64().unwrap_or(0.0)),
+            Json::String(s) => Value::Str(s.as_bytes().to_vec()),
+            Json::Array(a) => Value::Array {
+                nonempty: !a.is_empty(),
+            },
+            Json::Object(o) => Value::Object {
+                nonempty: !o.is_empty(),
+            },
+        }
+    }
+
+    fn entries(o: &serde_json::Map<String, Json>) -> Vec<Entry> {
+        o.iter()
+            .map(|(k, v)| Entry {
+                key: k.as_bytes().to_vec(),
+                value: value(v),
+            })
+            .collect()
+    }
+
+    fn contents(top: &serde_json::Map<String, Json>, key: &str) -> Vec<Entry> {
+        match top.get(key) {
+            Some(Json::Object(o)) => entries(o),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Convert one event. Total on every JSON object; anything else is `NotAnObject`.
+    pub fn event_from_json(event: &Json) -> Result<EventIn, ConvertError> {
+        let top = event.as_object().ok_or(ConvertError::NotAnObject)?;
+        Ok(EventIn {
+            top: entries(top),
+            trace: contents(top, "trace"),
+            actor: contents(top, "actor"),
+            overflow: false,
+        })
+    }
+}
+
 pub mod vectors {
     use crate::model::{Entry, EventIn, Value};
 
@@ -125,6 +194,29 @@ pub mod vectors {
         out
     }
 
+    /// One line of `events.jsonl`: the event as JSON, with the verdict the vector file expects.
+    pub struct JsonEvent {
+        pub id: u64,
+        pub expected: String,
+        pub event: serde_json::Value,
+    }
+
+    /// `events.jsonl`: one JSON object per line, `{"id":N,"source":..,"expected":..,"event":{..}}`,
+    /// in the order of the `EV` records of `vectors.tsv`.
+    pub fn parse_events_jsonl(text: &str) -> Vec<JsonEvent> {
+        text.lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| {
+                let mut v: serde_json::Value = serde_json::from_str(l).expect("events.jsonl line");
+                JsonEvent {
+                    id: v["id"].as_u64().expect("id"),
+                    expected: v["expected"].as_str().expect("expected").to_string(),
+                    event: v["event"].take(),
+                }
+            })
+            .collect()
+    }
+
     pub fn parse(text: &str) -> Vectors {
         let mut v = Vectors::default();
         let mut cur: Option<(String, String, EventIn)> = None;
@@ -138,7 +230,9 @@ pub mod vectors {
             let field = |n: usize| f.get(n).copied().unwrap_or("");
             match f[0] {
                 "TAX" => v.taxonomy.push(unescape(field(1))),
-                "ROUTE" => v.routes.push((unescape(field(1)), field(2) == "1", field(3) == "1")),
+                "ROUTE" => v
+                    .routes
+                    .push((unescape(field(1)), field(2) == "1", field(3) == "1")),
                 "EV" => {
                     cur = Some((
                         format!("{} ({})", field(1), field(2)),
@@ -155,8 +249,12 @@ pub mod vectors {
                         "bool" => Value::Bool(field(4) == "true"),
                         "number" => Value::Number(field(4).parse::<f64>().unwrap()),
                         "str" => Value::Str(unescape(field(4))),
-                        "array" => Value::Array { nonempty: field(4) == "nonempty" },
-                        "object" => Value::Object { nonempty: field(4) == "nonempty" },
+                        "array" => Value::Array {
+                            nonempty: field(4) == "nonempty",
+                        },
+                        "object" => Value::Object {
+                            nonempty: field(4) == "nonempty",
+                        },
                         k => panic!("unknown value kind {k}"),
                     };
                     let list = match field(1) {
@@ -169,12 +267,19 @@ pub mod vectors {
                 }
                 "END" => {
                     let (id, expected, event) = cur.take().unwrap();
-                    v.events.push(EventVector { id, expected, event });
+                    v.events.push(EventVector {
+                        id,
+                        expected,
+                        event,
+                    });
                 }
                 "UUID" => v.uuids.push((unescape(field(1)), field(2) == "1")),
                 "ISO" => v.isos.push((unescape(field(1)), field(2) == "1")),
                 "ISO_AXIS" => {
-                    axes.insert(field(1).to_string(), f[2..].iter().map(|s| unescape(s)).collect());
+                    axes.insert(
+                        field(1).to_string(),
+                        f[2..].iter().map(|s| unescape(s)).collect(),
+                    );
                 }
                 "ISO_BITS" => {
                     let bits = field(1).as_bytes();
@@ -214,11 +319,12 @@ pub mod spark {
     //!
     //! The C records are built here (the "edge"): strings over 128 bytes and objects over 16
     //! keys set `overflow` instead of being passed, which the core answers with `TooLarge`.
-    //! The runtime is initialised once, and every call takes one process-wide lock because the
-    //! core uses the Ada secondary stack, which in the non-tasking runtime is not per thread.
+    //! The runtime is initialised once. The core uses no Ada secondary stack and no global state
+    //! (`kernel/spark/restrictions.adc` makes the compiler refuse it), so calls from any number
+    //! of threads need no lock.
 
     use crate::model::{Destinations, Entry, EventIn, Value, Verdict};
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::OnceLock;
 
     const MAX_TEXT: usize = 128;
     const MAX_ENTRIES: usize = 16;
@@ -319,7 +425,6 @@ pub mod spark {
         }
     }
 
-    static LOCK: Mutex<()> = Mutex::new(());
     static READY: OnceLock<Result<(), String>> = OnceLock::new();
 
     /// Initialise the Ada runtime (once) and check the layouts. Called by every entry point.
@@ -357,7 +462,10 @@ pub mod spark {
     }
 
     fn text(bytes: &[u8], overflow: &mut bool) -> CText {
-        let mut t = CText { len: 0, data: [0; MAX_TEXT] };
+        let mut t = CText {
+            len: 0,
+            data: [0; MAX_TEXT],
+        };
         if bytes.len() > MAX_TEXT {
             *overflow = true;
         } else {
@@ -429,8 +537,11 @@ pub mod spark {
             for (n, b, a) in routes {
                 assert!((t.count as usize) < MAX_ROUTES);
                 let mut of = false;
-                t.items[t.count as usize] =
-                    CRoute { name: text(n, &mut of), business: *b as u8, ai: *a as u8 };
+                t.items[t.count as usize] = CRoute {
+                    name: text(n, &mut of),
+                    business: *b as u8,
+                    ai: *a as u8,
+                };
                 assert!(!of, "route name over 128 bytes");
                 t.count += 1;
             }
@@ -446,44 +557,42 @@ pub mod spark {
         e.trace = object(&ev.trace, &mut overflow);
         e.actor = object(&ev.actor, &mut overflow);
         e.overflow = overflow as u8;
-        let mut v = CVerdict { rc: 1, state: 3, count: 0, reasons: [0; 9] };
-        {
-            let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
-            unsafe { dsk_validate(&*e, &*tax.0, &mut v) };
-        }
-        if v.rc != 0 {
-            return Err(Error::BadInput);
-        }
-        Ok(match v.state {
-            0 => Verdict::Accepted,
-            1 => Verdict::Refused(v.reasons[..v.count as usize].iter().map(|&r| r as u8).collect()),
-            2 => Verdict::Unvalidatable,
-            _ => Verdict::TooLarge,
-        })
-    }
-
-
-    /// EXPERIMENT ONLY: `validate` without the process-wide lock, to show what the lock is for.
-    #[doc(hidden)]
-    pub fn validate_unserialised(ev: &EventIn, tax: &Taxonomy) -> Result<Verdict, Error> {
-        ready()?;
-        let mut overflow = ev.overflow;
-        let mut e: Box<CEvent> = zeroed();
-        e.top = object(&ev.top, &mut overflow);
-        e.trace = object(&ev.trace, &mut overflow);
-        e.actor = object(&ev.actor, &mut overflow);
-        e.overflow = overflow as u8;
-        let mut v = CVerdict { rc: 1, state: 3, count: 0, reasons: [0; 9] };
+        let mut v = CVerdict {
+            rc: 1,
+            state: 3,
+            count: 0,
+            reasons: [0; 9],
+        };
         unsafe { dsk_validate(&*e, &*tax.0, &mut v) };
         if v.rc != 0 {
             return Err(Error::BadInput);
         }
         Ok(match v.state {
             0 => Verdict::Accepted,
-            1 => Verdict::Refused(v.reasons[..v.count as usize].iter().map(|&r| r as u8).collect()),
+            1 => Verdict::Refused(
+                v.reasons[..v.count as usize]
+                    .iter()
+                    .map(|&r| r as u8)
+                    .collect(),
+            ),
             2 => Verdict::Unvalidatable,
             _ => Verdict::TooLarge,
         })
+    }
+
+    /// Convert a parsed JSON event with `convert::event_from_json` and validate it.
+    pub fn validate_json(
+        event: &serde_json::Value,
+        tax: &Taxonomy,
+    ) -> Result<Verdict, ValidateError> {
+        let ev = crate::convert::event_from_json(event).map_err(ValidateError::Convert)?;
+        validate(&ev, tax).map_err(ValidateError::Core)
+    }
+
+    #[derive(Debug)]
+    pub enum ValidateError {
+        Convert(crate::convert::ConvertError),
+        Core(Error),
     }
 
     pub fn route_lookup(routes: &Routes, name: &[u8]) -> Result<Destinations, Error> {
@@ -492,13 +601,19 @@ pub mod spark {
         let n = text(name, &mut of);
         if of {
             // Longer than any table name: unregistered, over-record (the header says so).
-            return Ok(Destinations { registered: false, business: true, ai: true });
+            return Ok(Destinations {
+                registered: false,
+                business: true,
+                ai: true,
+            });
         }
-        let mut d = CDestinations { rc: 1, registered: 0, business: 1, ai: 1 };
-        {
-            let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
-            unsafe { dsk_route_lookup(&*routes.0, &n, &mut d) };
-        }
+        let mut d = CDestinations {
+            rc: 1,
+            registered: 0,
+            business: 1,
+            ai: 1,
+        };
+        unsafe { dsk_route_lookup(&*routes.0, &n, &mut d) };
         if d.rc != 0 {
             return Err(Error::BadInput);
         }
@@ -517,10 +632,7 @@ pub mod spark {
             return Err(Error::BadInput);
         }
         let mut r = CCheck { rc: 1, bit: 0 };
-        {
-            let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
-            unsafe { f(&t, &mut r) };
-        }
+        unsafe { f(&t, &mut r) };
         if r.rc != 0 {
             return Err(Error::BadInput);
         }

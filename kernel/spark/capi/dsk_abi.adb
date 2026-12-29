@@ -135,7 +135,7 @@ package body Dsk_Abi with SPARK_Mode is
 
       declare
          R : constant Event_Routes.Destinations :=
-           Event_Routes.Lookup (Table, Event_Gate.Image (Nm));
+           Event_Routes.Lookup (Table, Nm.Data (1 .. Nm.Len));
       begin
          D.Rc := Rc_Ok;
          D.Registered := (if R.Registered then 1 else 0);
@@ -152,7 +152,7 @@ package body Dsk_Abi with SPARK_Mode is
       R := (Rc => Rc_Bad_Input, Bit => 0);
       Convert_Text (S, T, Ok);
       if Ok then
-         R := (Rc => Rc_Ok, Bit => (if Event_Text.Uuid_Ok (Event_Gate.Image (T)) then 1 else 0));
+         R := (Rc => Rc_Ok, Bit => (if Event_Text.Uuid_Ok (T.Data (1 .. T.Len)) then 1 else 0));
       end if;
    end Uuid_Ok;
 
@@ -164,7 +164,7 @@ package body Dsk_Abi with SPARK_Mode is
       Convert_Text (S, T, Ok);
       if Ok then
          R := (Rc => Rc_Ok,
-               Bit => (if Event_Text.Timestamp_Ok (Event_Gate.Image (T)) then 1 else 0));
+               Bit => (if Event_Text.Timestamp_Ok (T.Data (1 .. T.Len)) then 1 else 0));
       end if;
    end Timestamp_Ok;
 

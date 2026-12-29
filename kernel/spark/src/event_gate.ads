@@ -45,10 +45,16 @@ package Event_Gate with SPARK_Mode, Preelaborate is
       Data : String (1 .. Max_Text) := (others => ' ');
    end record;
 
-   function Image (T : Text) return String is (T.Data (1 .. T.Len))
-   with Post => Image'Result'First = 1 and then Image'Result'Last = T.Len;
+   --  No function in this core returns an unconstrained String: such a result lives on the Ada
+   --  secondary stack, which in the non-tasking runtime is one object for the whole process
+   --  (so two threads calling the core would corrupt each other). A text is compared and passed
+   --  on as the slice T.Data (1 .. T.Len), which is passed by reference; a function that must
+   --  hand back a text returns the Text record itself. restrictions.adc makes the compiler
+   --  reject any use of the secondary stack.
+   function Same (T : Text; S : String) return Boolean is (T.Data (1 .. T.Len) = S);
 
-   function Same (T : Text; S : String) return Boolean is (Image (T) = S);
+   function Same_Text (A, B : Text) return Boolean is
+     (A.Data (1 .. A.Len) = B.Data (1 .. B.Len));
 
    ---------------------------------------------------------------------------
    --  The event, as the edge hands it over
@@ -138,32 +144,44 @@ package Event_Gate with SPARK_Mode, Preelaborate is
    function Truthy (V : Object_View; Key : String) return Boolean is
      (Find (V, Key) > 0 and then Is_Truthy (V.Items (Find (V, Key))));
 
-   function Text_Of (V : Object_View; Key : String) return String is
-     (Image (V.Items (Find (V, Key)).Str))
+   function Text_Of (V : Object_View; Key : String) return Text is
+     (V.Items (Find (V, Key)).Str)
    with Pre => Kind_Is (V, Key, String_Value);
 
    ---------------------------------------------------------------------------
    --  The rules, in plain terms (these are what a reviewer reads)
    ---------------------------------------------------------------------------
 
-   function Is_Severity (S : String) return Boolean is
-     (S = "info" or else S = "low" or else S = "medium"
-      or else S = "high" or else S = "critical");
+   function Is_Severity (T : Text) return Boolean is
+     (Same (T, "info") or else Same (T, "low") or else Same (T, "medium")
+      or else Same (T, "high") or else Same (T, "critical"));
 
-   function Is_Actor_Type (S : String) return Boolean is
-     (S = "user" or else S = "org" or else S = "service_account");
+   function Is_Actor_Type (T : Text) return Boolean is
+     (Same (T, "user") or else Same (T, "org") or else Same (T, "service_account"));
 
-   function Is_Source_Type (S : String) return Boolean is
-     (S = "confirmed" or else S = "inferred" or else S = "weak_inference");
+   function Is_Source_Type (T : Text) return Boolean is
+     (Same (T, "confirmed") or else Same (T, "inferred") or else Same (T, "weak_inference"));
 
-   function Is_Top_Key (S : String) return Boolean is
-     (S = "event_id" or else S = "event_type" or else S = "timestamp"
-      or else S = "trace" or else S = "severity" or else S = "payload"
-      or else S = "actor" or else S = "confidence_score" or else S = "source_type");
+   function Is_Top_Key (T : Text) return Boolean is
+     (Same (T, "event_id") or else Same (T, "event_type") or else Same (T, "timestamp")
+      or else Same (T, "trace") or else Same (T, "severity") or else Same (T, "payload")
+      or else Same (T, "actor") or else Same (T, "confidence_score")
+      or else Same (T, "source_type"));
 
-   function Is_Trace_Key (S : String) return Boolean is
-     (S = "project_id" or else S = "prd_id" or else S = "task_id"
-      or else S = "agent_id" or else S = "workflow_id" or else S = "execution_id");
+   function Is_Trace_Key (T : Text) return Boolean is
+     (Same (T, "project_id") or else Same (T, "prd_id") or else Same (T, "task_id")
+      or else Same (T, "agent_id") or else Same (T, "workflow_id")
+      or else Same (T, "execution_id"));
+
+   --  The three text grammars of Event_Text, applied to a Text (the slice is within bounds by
+   --  the type of Text).
+   function Type_Shape_Ok (T : Text) return Boolean is
+     (Event_Text.Event_Type_Shape_Ok (T.Data (1 .. T.Len)));
+
+   function Uuid_Ok (T : Text) return Boolean is (Event_Text.Uuid_Ok (T.Data (1 .. T.Len)));
+
+   function Timestamp_Ok (T : Text) return Boolean is
+     (Event_Text.Timestamp_Ok (T.Data (1 .. T.Len)));
 
    --  Required by the schema: all six keys are present (whatever their value).
    function Has_Required_Keys (V : Object_View) return Boolean is
@@ -172,12 +190,12 @@ package Event_Gate with SPARK_Mode, Preelaborate is
 
    --  additionalProperties: false at the top level.
    function Top_Keys_Known (V : Object_View) return Boolean is
-     (for all I in 1 .. V.Count => Is_Top_Key (Image (V.Items (I).Key)));
+     (for all I in 1 .. V.Count => Is_Top_Key (V.Items (I).Key));
 
    --  trace: only the six id keys, each a string.
    function Trace_Props_Ok (T : Object_View) return Boolean is
      (for all I in 1 .. T.Count =>
-        Is_Trace_Key (Image (T.Items (I).Key)) and then T.Items (I).Kind = String_Value);
+        Is_Trace_Key (T.Items (I).Key) and then T.Items (I).Kind = String_Value);
 
    --  actor (optional): an object; actor_id and org_id strings; actor_type one of three.
    function Actor_Props_Ok (A : Object_View) return Boolean is
@@ -186,7 +204,7 @@ package Event_Gate with SPARK_Mode, Preelaborate is
          then A.Items (I).Kind = String_Value)
         and then
         (if Same (A.Items (I).Key, K_Actor_Type)
-         then A.Items (I).Kind = String_Value and then Is_Actor_Type (Image (A.Items (I).Str))));
+         then A.Items (I).Kind = String_Value and then Is_Actor_Type (A.Items (I).Str)));
 
    function Actor_Ok (E : Event) return Boolean is
      (not Has (E.Top, K_Actor)
@@ -210,7 +228,7 @@ package Event_Gate with SPARK_Mode, Preelaborate is
       and then Has_Required_Keys (E.Top)
       and then Kind_Is (E.Top, K_Event_Id, String_Value)
       and then Kind_Is (E.Top, K_Event_Type, String_Value)
-      and then Event_Text.Event_Type_Shape_Ok (Text_Of (E.Top, K_Event_Type))
+      and then Type_Shape_Ok (Text_Of (E.Top, K_Event_Type))
       and then Kind_Is (E.Top, K_Timestamp, String_Value)
       and then Kind_Is (E.Top, K_Trace, Object_Value)
       and then Trace_Props_Ok (E.Trace)
@@ -227,8 +245,8 @@ package Event_Gate with SPARK_Mode, Preelaborate is
                       and then Kind_Is (E.Top, K_Severity, String_Value)
                       and then Is_Severity (Text_Of (E.Top, K_Severity)));
 
-   function Taxonomy_Has (Tx : Taxonomy; S : String) return Boolean is
-     (for some I in 1 .. Tx.Count => Same (Tx.Names (I), S));
+   function Taxonomy_Has (Tx : Taxonomy; T : Text) return Boolean is
+     (for some I in 1 .. Tx.Count => Same_Text (Tx.Names (I), T));
 
    function Trace_Any_Truthy (T : Object_View) return Boolean is
      (for some I in 1 .. T.Count => Is_Truthy (T.Items (I)));
@@ -264,7 +282,7 @@ package Event_Gate with SPARK_Mode, Preelaborate is
          when Event_Type_Format =>
             Truthy (E.Top, K_Event_Type)
             and then Kind_Is (E.Top, K_Event_Type, String_Value)
-            and then not Event_Text.Event_Type_Shape_Ok (Text_Of (E.Top, K_Event_Type)),
+            and then not Type_Shape_Ok (Text_Of (E.Top, K_Event_Type)),
          when Trace_Not_Object =>
             Has (E.Top, K_Trace) and then not Kind_Is (E.Top, K_Trace, Object_Value),
          when Trace_Empty =>
@@ -274,11 +292,11 @@ package Event_Gate with SPARK_Mode, Preelaborate is
          when Event_Id_Invalid =>
             Truthy (E.Top, K_Event_Id)
             and then Kind_Is (E.Top, K_Event_Id, String_Value)
-            and then not Event_Text.Uuid_Ok (Text_Of (E.Top, K_Event_Id)),
+            and then not Uuid_Ok (Text_Of (E.Top, K_Event_Id)),
          when Timestamp_Invalid =>
             Truthy (E.Top, K_Timestamp)
             and then Kind_Is (E.Top, K_Timestamp, String_Value)
-            and then not Event_Text.Timestamp_Ok (Text_Of (E.Top, K_Timestamp)),
+            and then not Timestamp_Ok (Text_Of (E.Top, K_Timestamp)),
          when Severity_Invalid =>
             Truthy (E.Top, K_Severity)
             and then not (Kind_Is (E.Top, K_Severity, String_Value)

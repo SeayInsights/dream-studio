@@ -1,8 +1,9 @@
 # Properties of the SPARK decision core
 
 Scope: the decision core of the event validation gate (`rust/ds-events`: `validator.rs`, the
-route lookup in `routes.rs`). This is an experiment (slice 2 of
-`docs/architecture/kernel-language-split.md`); nothing here ships.
+route lookup in `routes.rs`), and the C ABI layer (`capi/`) that links it into `rust/ds-kernel-spark`.
+It is an optional component (`docs/architecture/kernel-language-split.md`): the default build of
+the harness does not need it and does not link it.
 
 What the core is: pure functions over plain bounded records. The I/O edge parses JSON, reads
 the taxonomy, flattens the event into `Event_Gate.Event` and formats refusal texts. The core
@@ -17,8 +18,9 @@ required-key property below is about the schema, and the route table has its own
 ## The properties, in plain words
 
 Proved by GNATprove 16.1.0 (`--level=4`, provers CVC5, Z3, Alt-Ergo, 60 s per check) from the
-contracts in `src/event_gate.ads`, `src/event_text.ads` and `src/event_routes.ads`; 339 of 339
-checks discharged, 0 unproved, 0 justified, no `pragma Assume`:
+contracts in `src/event_gate.ads`, `src/event_text.ads` and `src/event_routes.ads`, over the
+whole library project (`spark_core_lib.gpr`: the core and the ABI layer); 430 of 430 checks
+discharged, 0 unproved, 0 justified, no `pragma Assume`:
 
 1. **No run-time error, anywhere.** Every function in `src/` is proved free of index errors,
    range errors, overflow, division by zero and uninitialised reads, for every input inside the
@@ -80,14 +82,26 @@ are the postconditions of `Validate`, `Find`, `Lookup`. `check_no_escapes.py` re
 conversions, `Suppress`, `Import`/`Export`, assertion-policy changes and blanket warning flags,
 and a unit with no `SPARK_Mode` (which GNATprove would skip silently).
 
-## Proof status (measured, GNATprove 16.1.0, Windows x86_64)
+## Proof status (measured, GNATprove 16.1.0, `build.sh prove`, whole library project)
 
 | Unit | Checks proved by the provers |
 |---|---|
 | `event_text` | 200 |
-| `event_gate` | 71 |
+| `event_gate` | 74 |
 | `event_routes` | 9 |
-| Whole core | 280 by provers, plus 59 discharged by flow analysis: 339 in all, 0 unproved |
+| `dsk_abi` (the C ABI layer) | 69 |
+| Whole library | 352 by provers, plus 78 discharged by flow analysis: 430 in all, 0 unproved |
+
+The one warning the prover prints is `attribute "Valid" is assumed to return True`, on the incoming
+double in the ABI layer. It is not a `pragma Assume`; it means the refusal of NaN and infinity is
+tested (a Rust test) and not proved.
+
+No function of the core returns an unconstrained `String` (such a result lives on the Ada
+secondary stack, which in the non-tasking runtime is one object for the whole process, so two
+threads calling the core corrupt each other). `restrictions.adc` carries
+`pragma Restrictions (No_Secondary_Stack)`, passed as `-gnatec=` to the proof and to the library
+that is linked, so the compiler rejects the construct. That is what lets the Rust wrapper call
+the core from any number of threads with no lock.
 
 Manual help the prover needed: 19 loop invariants and 7 loop variants (13 and 7 in `event_text`,
 5 in `event_gate`, 1 in `event_routes`), 10 `pragma Assert` (all in `Validate`), 0 ghost
@@ -96,8 +110,12 @@ cleared them: (1) preconditions say `S'Last in 0 .. Max` (a null string can have
 (2) loop variants on four `while` loops; (3) key names became named constants (`K_Event_Type`
 and so on) and `Validate` evaluates each rule once into a nine-entry array. A repeated string
 literal is a fresh term to the SMT solvers and made trivial conjunct elimination time out;
-the constants fix that. Mutation checks: dropping one rule from the loop in `Validate` makes
-the proof fail; breaking the leap-year rule makes 1,387 of the 44,933 ISO vectors fail.
+the constants fix that. Removing the secondary stack (the `Text`-taking rule predicates in
+`event_gate.ads`) needed no further proof work: the library proved on the first run. Mutation
+checks: dropping one rule from the loop in `Validate` makes the proof fail; breaking the
+leap-year rule makes 1,387 of the 44,933 ISO vectors fail; `build.sh mutate` breaks the severity
+rule in a copy and requires the replay to fail.
 
-What the proof does not cover: the I/O edge that builds `Event` (not written here), the
-provers themselves (trusted), and the rules' correctness (the vectors compare them with Python).
+What the proof does not cover: the JSON step that builds `Event` (`convert::event_from_json` in
+`rust/ds-kernel-spark/src/lib.rs`, tested against the 122 recorded events), the provers themselves (trusted), and the
+rules' correctness (the vectors compare them with Python).
