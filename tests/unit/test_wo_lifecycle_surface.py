@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 import uuid
 from pathlib import Path
 
@@ -257,6 +258,46 @@ def test_overlapping_module_boundaries_are_flagged_in_the_ready_set(db):
     assert b[:8] in ready[a]["boundary_overlap"]
     assert "core/work_orders/x.py" in ready[a]["boundary_overlap"]
     assert not ready[c].get("boundary_overlap"), "a disjoint boundary is not a collision"
+    conn.close()
+
+
+def test_ready_work_orders_does_not_swallow_an_import_error(db, monkeypatch):
+    """DEF-2. A parser that cannot be imported is a broken install, not an empty advisory.
+
+    The boundary parser import used to sit inside `except Exception: return ready`, so a broken
+    install answered with a ready set that had no module boundaries, no overlap warnings and
+    no checkout verdicts, and nothing said why. Forcing the import to fail must reach the
+    caller.
+    """
+    conn = sqlite3.connect(str(db))
+    pid = _project(conn)
+    mid = _milestone(conn, pid, "m", 1)
+    _wo(conn, pid, mid, "any work", description="Module boundary: core/work_orders/x.py.")
+    conn.commit()
+
+    monkeypatch.setitem(sys.modules, "core.work_orders.boundary", None)
+    with pytest.raises(ImportError):
+        ready_work_orders(conn, pid)
+    conn.close()
+
+
+def test_ready_work_orders_answer_is_unchanged_for_a_healthy_install(db):
+    """With the parser importable the set carries the boundary, the overlap warning and a
+    checkout verdict on every entry, exactly as before the import was unguarded."""
+    conn = sqlite3.connect(str(db))
+    pid = _project(conn)
+    mid = _milestone(conn, pid, "m", 1)
+    a = _wo(conn, pid, mid, "one", description="Module boundary: core/work_orders/x.py.")
+    b = _wo(conn, pid, mid, "two", description="Module boundary: core/work_orders/x.py.")
+    conn.commit()
+
+    ready = {r["work_order_id"]: r for r in ready_work_orders(conn, pid)}
+    assert set(ready) == {a, b}
+    for entry in ready.values():
+        assert entry["module_boundary"] == ["core/work_orders/x.py"]
+        assert "checkout" in entry
+        assert "_description" not in entry
+    assert b[:8] in ready[a]["boundary_overlap"]
     conn.close()
 
 

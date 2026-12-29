@@ -324,10 +324,11 @@ def ready_work_orders(
     # which admission and verify already share. I assumed a column and the query
     # raised `no such column: wo.module_boundary`; reusing the one parser is both correct
     # and the reason those two consumers cannot drift apart.
-    try:
-        from core.work_orders.boundary import boundary_globs
-    except Exception:  # noqa: BLE001 - the advisory must never break project state
-        return ready
+    # NOT guarded. This import used to sit in `except Exception: return ready`, which turned a
+    # broken install into a plausible answer: no module boundaries, no overlap warnings and no
+    # checkout verdicts, with nothing saying why. A project-state surface that cannot read its
+    # own parser has to fail where the operator can see it, not report a quieter, wrong set.
+    from core.work_orders.boundary import boundary_globs
 
     for entry in ready:
         entry["module_boundary"] = boundary_globs(entry.pop("_description", "") or "")
