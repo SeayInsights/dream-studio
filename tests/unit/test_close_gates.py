@@ -557,3 +557,165 @@ def test_every_python_sql_check_door_refuses_attach_and_pragma(tmp_path) -> None
 
         detail = symptom_check_detail(f"SQL-CHECK: {expr}", main)
         assert detail[0]["passed"] is False and detail[0]["error"].startswith(needle)
+
+
+# -- a SQL-CHECK leaves no state behind for the next check -----------------------------------
+#
+# `verify_db._run_sql_checks` and `close_gates.symptom_check_detail` run every check of a task
+# on ONE read-only connection. `mode=ro` does not cover the temp database or a transaction, so
+# a check that could CREATE TEMP TABLE / BEGIN / SAVEPOINT would change what the next one sees.
+# The rule is the same in `rust/ds-checks` (`temp_state_is_refused_like_python`).
+
+_STATEMENT_REFUSAL = "SQL-CHECK refused: a check is one read-only SELECT statement"
+
+# Every spelling that is not a read-only SELECT: the three the work order names, the rest of
+# the DDL/DML/transaction family, and the shapes whose FIRST authorizer action is a read.
+_NOT_A_SELECT = [
+    "CREATE TEMP TABLE leak AS SELECT 42 AS v",
+    "CREATE TEMPORARY TABLE leak (v)",
+    "create temp table leak (v)",
+    "  /* x */ -- y\n CREATE TEMP TABLE leak (v)",
+    "CREATE TEMP VIEW leak AS SELECT 42 AS v",
+    "CREATE TEMP TRIGGER leak AFTER INSERT ON t BEGIN SELECT 1; END",
+    "CREATE TABLE leak (v)",
+    "BEGIN",
+    "begin immediate",
+    "BEGIN TRANSACTION",
+    "COMMIT",
+    "END",
+    "ROLLBACK",
+    "SAVEPOINT sp",
+    "RELEASE sp",
+    "ROLLBACK TO sp",
+    "INSERT INTO t VALUES ('x')",
+    "REPLACE INTO t VALUES ('x')",
+    "UPDATE t SET x = 'y'",
+    "DELETE FROM t",
+    "DROP TABLE t",
+    "ANALYZE",
+    "WITH c AS (SELECT 1) DELETE FROM t WHERE x IN (SELECT * FROM c)",
+    "WITH c AS (SELECT 1) INSERT INTO t SELECT * FROM c",
+    "EXPLAIN CREATE TEMP TABLE leak (v)",
+]
+
+
+def test_a_check_cannot_create_temp_state(tmp_path) -> None:
+    """A check that creates a temp object, opens a transaction or sets a savepoint is refused
+    with a reason (never a quiet "no rows"), in every spelling, and refusing it leaves the
+    connection exactly as it was."""
+    import sqlite3
+
+    from core.work_orders.verify_executor import _run_one_sql_check, run_check_query
+
+    main, _ = _two_databases(tmp_path)
+    for expr in _NOT_A_SELECT:
+        got = _run_one_sql_check(expr, main)
+        assert got["passed"] is False, expr
+        assert got["error"].startswith(_STATEMENT_REFUSAL), (expr, got["error"])
+
+    conn = sqlite3.connect(f"file:{main}?mode=ro", uri=True)
+    try:
+        for expr in _NOT_A_SELECT:
+            with pytest.raises(sqlite3.DatabaseError, match="SQL-CHECK refused"):
+                run_check_query(conn, expr)
+            assert conn.in_transaction is False, expr
+        assert conn.execute("SELECT COUNT(*) FROM sqlite_temp_master").fetchone() == (0,)
+        assert conn.execute("SELECT x FROM t").fetchone() == ("m",)
+    finally:
+        conn.close()
+
+    # the database file is untouched
+    check = sqlite3.connect(main)
+    try:
+        assert check.execute("SELECT x FROM t").fetchall() == [("m",)]
+    finally:
+        check.close()
+
+
+def test_a_second_check_cannot_see_the_first_checks_state(tmp_path) -> None:
+    """Two checks on ONE connection, through the two doors that share a connection: the first
+    tries to leave a temp table, a temp view and an open transaction; the second must see none
+    of it. Before the rule the second saw all three."""
+    import sqlite3
+
+    from core.work_orders.close_gates import symptom_check_detail
+    from core.work_orders.verify_db import _run_sql_checks
+    from core.work_orders.verify_executor import run_check_query
+
+    main, _ = _two_databases(tmp_path)
+    leakers = (
+        "CREATE TEMP TABLE leak AS SELECT 42 AS v",
+        "CREATE TEMP VIEW leak_view AS SELECT 42 AS v",
+        "BEGIN",
+        "SAVEPOINT sp",
+    )
+    sees_nothing = "SELECT 1 WHERE (SELECT COUNT(*) FROM sqlite_temp_master) = 0"
+    sees_the_table = "SELECT v FROM temp.leak"
+    sees_the_view = "SELECT v FROM leak_view"
+
+    # symptom_check_detail: one connection for every SQL-CHECK line of the symptom
+    symptom = "\n".join(f"SQL-CHECK: {sql}" for sql in (*leakers, sees_nothing))
+    detail = symptom_check_detail(symptom, main)
+    assert [d["passed"] for d in detail] == [False] * len(leakers) + [True]
+    for d in detail[: len(leakers)]:
+        assert d["error"].startswith(_STATEMENT_REFUSAL), d
+    for probe in (sees_the_table, sees_the_view):
+        d = symptom_check_detail(f"{symptom}\nSQL-CHECK: {probe}", main)[-1]
+        assert d["passed"] is False and "no such" in d["error"], (probe, d)
+
+    # verify_db._run_sql_checks: one connection for every task
+    tasks = [
+        {"title": f"leak{i}", "acceptance_criteria": f"SQL-CHECK: {sql}"}
+        for i, sql in enumerate(leakers)
+    ] + [
+        {"title": "table", "acceptance_criteria": f"SQL-CHECK: {sees_the_table}"},
+        {"title": "view", "acceptance_criteria": f"SQL-CHECK: {sees_the_view}"},
+        {"title": "clean", "acceptance_criteria": f"SQL-CHECK: {sees_nothing}"},
+    ]
+    results = _run_sql_checks(tasks, main)
+    assert results["clean"][0]["passed"] is True
+    for title in ("table", "view"):
+        assert results[title][0]["passed"] is False
+        assert "no such" in results[title][0]["error"], results[title]
+
+    # and the same through the door itself, with the transaction state asserted
+    conn = sqlite3.connect(f"file:{main}?mode=ro", uri=True)
+    try:
+        for sql in leakers:
+            with pytest.raises(sqlite3.DatabaseError):
+                run_check_query(conn, sql)
+        assert conn.in_transaction is False
+        assert run_check_query(conn, sees_nothing) == (1,)
+    finally:
+        conn.close()
+
+
+def test_a_sql_check_that_is_a_select_is_still_accepted(tmp_path) -> None:
+    """The allow-list must not refuse what real checks are made of: every SELECT-shaped form
+    (CTE, recursive CTE, VALUES, EXISTS, joins, aggregates, json and pragma table
+    functions, sqlite_master)."""
+    from core.work_orders.verify_executor import _run_one_sql_check
+
+    main, _ = _two_databases(tmp_path)
+    for expr in (
+        "SELECT 1",
+        "SELECT 1 WHERE EXISTS (SELECT 1 FROM t WHERE x = 'm')",
+        "SELECT COUNT(*) FROM t",
+        "SELECT 1 FROM t a JOIN t b ON a.x = b.x WHERE a.x = 'm'",
+        "SELECT 1 WHERE (SELECT COUNT(*) FROM t) = 1 AND 'm' IN (SELECT x FROM t)",
+        "WITH c AS (SELECT 1 AS v) SELECT v FROM c",
+        "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3)"
+        " SELECT COUNT(*) FROM c",
+        "VALUES (1)",
+        "SELECT 1 UNION SELECT 2",
+        "SELECT json_extract('{\"a\": 1}', '$.a')",
+        "SELECT COUNT(*) FROM json_each('[1, 2]')",
+        "SELECT COUNT(*) FROM pragma_table_info('t')",
+        "SELECT COUNT(*) FROM sqlite_master WHERE name = 't'",
+        "SELECT 1 WHERE date('now') IS NOT NULL",
+    ):
+        got = _run_one_sql_check(expr, main)
+        assert got["error"] is None, (expr, got)
+        assert got["passed"] is True, (expr, got)
+    # EXPLAIN is a read; its first column (the opcode address, 0) is simply falsy.
+    assert _run_one_sql_check("EXPLAIN SELECT 1", main)["error"] is None

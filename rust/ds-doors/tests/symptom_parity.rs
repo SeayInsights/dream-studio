@@ -136,7 +136,12 @@ fn sql_checks_pass_fail_or_error_like_python() {
     assert!(text(6).ends_with("returned ''"), "{}", text(6));
     assert!(text(7).ends_with("returned 0.0"), "{}", text(7));
     assert!(text(11).contains("SQL-CHECK error"), "{}", text(11));
-    assert!(text(13).contains("readonly"), "{}", text(13));
+    // A write is refused as not a SELECT, not left to the read-only connection (DEF-14).
+    assert!(
+        text(13).contains("SQL-CHECK refused: a check is one read-only SELECT statement"),
+        "{}",
+        text(13)
+    );
     assert!(text(14).contains("one statement"), "{}", text(14));
 }
 
