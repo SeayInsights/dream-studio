@@ -1,0 +1,169 @@
+name: SPARK kernel core
+
+# The SPARK decision core of the event validation gate (kernel/spark) is an optional component,
+# linked into rust/ds-kernel-spark behind the `ada` feature (docs/architecture/kernel-language-split.md).
+# It is adopted only while this job passes on BOTH an x86_64 Linux and an ARM64 macOS runner:
+# the pinned toolchain (kernel/spark/toolchain.lock), the escape check, the replay of every
+# vector, the proof of every obligation with no way around the prover, a mutation the replay must
+# catch, then the Rust crate built against the linked core and its tests (the 122 events from JSON,
+# eight threads with no lock). No step is allowed to fail softly.
+#
+# macos-15 is an Apple-silicon (ARM64) runner; `macos-15-intel` is the x86_64 one and is not used.
+# Windows is not in this matrix: the link there needs repairs (rust/ds-kernel-spark/build.rs) and
+# is checked by hand, see the architecture document.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "kernel/spark/**"
+      - "rust/ds-kernel-spark/**"
+      - ".github/workflows/kernel-spark.yml"
+  push:
+    branches: [main]
+    paths:
+      - "kernel/spark/**"
+      - "rust/ds-kernel-spark/**"
+      - ".github/workflows/kernel-spark.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kernel-spark-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  spark:
+    name: spark (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      # Rejects any way of silencing the prover, and proves the checker still catches each one.
+      - name: Reject prover escapes (and prove the checker catches each one)
+        shell: bash
+        run: python -I kernel/spark/check_no_escapes.py --self-test
+
+      # The downloads are cached by the lock file's hash; fetch_toolchain.sh checks the size and
+      # SHA-256 of every file against the lock before it unpacks it, cache hit or not.
+      - name: Cache the toolchain downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/spark-toolchain/download
+          key: spark-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('kernel/spark/toolchain.lock') }}
+
+      - name: Fetch the pinned toolchain (SHA-256 and size verified before unpacking)
+        shell: bash
+        run: kernel/spark/fetch_toolchain.sh "$RUNNER_TEMP/spark-toolchain"
+
+      # GCC does not look for the macOS SDK itself.
+      - name: Point GNAT at the macOS SDK
+        if: runner.os == 'macOS'
+        shell: bash
+        run: echo "SDKROOT=$(xcrun --show-sdk-path)" >> "$GITHUB_ENV"
+
+      - name: Platform and tool versions
+        shell: bash
+        env:
+          SPARK_TOOLCHAIN: ${{ runner.temp }}/spark-toolchain/install
+        run: |
+          uname -srm
+          for b in "$SPARK_TOOLCHAIN"/*/*/bin; do PATH="$b:$PATH"; done
+          # Not `| head -1`: an Ada tool dies with "Broken pipe" when its reader closes early.
+          gcc --version
+          gprbuild --version
+          gnatprove --version
+
+      # check, build the Ada replay driver, replay the vectors, build the linked library, prove the
+      # whole library (core and C ABI layer) with --checks-as-errors, then the mutation.
+      - name: Build, replay, prove (build.sh all)
+        shell: bash
+        env:
+          SPARK_TOOLCHAIN: ${{ runner.temp }}/spark-toolchain/install
+        run: kernel/spark/build.sh all
+
+      - name: Rust toolchain
+        shell: bash
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust/ds-kernel-spark
+
+      # The crate is its own cargo workspace (so the default build of rust/ never needs Ada), which
+      # means rust.yml does not format-check or lint it.
+      - name: Format and lint
+        shell: bash
+        working-directory: rust/ds-kernel-spark
+        run: cargo fmt --check && cargo clippy --release --locked --all-targets -- -D warnings
+
+      # Without the feature: nothing Ada is needed, the JSON conversion is checked against the
+      # recorded records.
+      - name: Default build (no Ada) and its tests
+        shell: bash
+        working-directory: rust/ds-kernel-spark
+        run: cargo test --release --locked
+
+      # With the feature: build.rs runs gprbuild and links the static library and the static Ada
+      # runtime. The link is the ordinary one on these platforms.
+      - name: cargo test --features ada (the linked core)
+        shell: bash
+        working-directory: rust/ds-kernel-spark
+        env:
+          DS_SPARK_TOOLCHAIN: ${{ runner.temp }}/spark-toolchain/install
+        run: |
+          cargo clippy --release --locked --all-targets --features ada -- -D warnings
+          cargo test --release --locked --features ada
+
+      # 122 events from JSON text through the conversion and the core, plus uuid, timestamp and
+      # route vectors, from the binary that is linked.
+      - name: Replay every vector through the linked core
+        shell: bash
+        working-directory: rust/ds-kernel-spark
+        env:
+          DS_SPARK_TOOLCHAIN: ${{ runner.temp }}/spark-toolchain/install
+        run: |
+          cargo run --release --locked --features ada --bin replay -- ../../kernel/spark/vectors.tsv | tee replay.log
+          grep -q "ALL VECTORS PASSED" replay.log
+
+      # Eight threads with no lock, repeated: a shared secondary stack crashed every run.
+      - name: Threads without a lock, repeated
+        shell: bash
+        working-directory: rust/ds-kernel-spark
+        env:
+          DS_SPARK_TOOLCHAIN: ${{ runner.temp }}/spark-toolchain/install
+        run: |
+          for i in 1 2 3 4 5; do
+            cargo test --release --locked --features ada --test abi unserialised_threads_hazard
+          done
+
+      # Numbers for the architecture document; the build above already linked both.
+      - name: Binary sizes (stripped release)
+        shell: bash
+        working-directory: rust/ds-kernel-spark
+        env:
+          DS_SPARK_TOOLCHAIN: ${{ runner.temp }}/spark-toolchain/install
+        run: |
+          cargo build --release --locked --bin replay
+          cp target/release/replay replay-without-ada
+          cargo build --release --locked --features ada --bin replay
+          wc -c replay-without-ada target/release/replay
+
+      # Nothing may have been rewritten in the tree by the build.
+      - name: The build left the tree unchanged
+        shell: bash
+        run: git status --porcelain --untracked-files=no | tee status.txt; test ! -s status.txt
