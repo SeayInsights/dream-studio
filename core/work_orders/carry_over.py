@@ -40,6 +40,34 @@ CARRY_KEY = "carry_over"
 _MIN_REASON = 20
 
 
+def _carry_payload(work_order_id: str, *, db_path: Path) -> dict[str, Any]:
+    from .artifacts import get_wo_artifact
+
+    raw = get_wo_artifact(work_order_id, CARRY_KIND, instance_key=CARRY_KEY, db_path=db_path)
+    if not raw:
+        return {}
+    try:
+        payload = json.loads(raw)
+    except (TypeError, ValueError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def carried_destinations(work_order_id: str, *, db_path: Path) -> dict[str, str]:
+    """Task id -> the work order it was carried to, as this work order recorded it.
+
+    An entry written before each entry named its own destination falls back to the
+    record's top-level ``carried_to``, which was then the only destination there was.
+    """
+    payload = _carry_payload(work_order_id, db_path=db_path)
+    fallback = payload.get("carried_to") or ""
+    return {
+        entry["from_task_id"]: entry.get("carried_to") or fallback
+        for entry in payload.get("moved", [])
+        if isinstance(entry, dict) and entry.get("from_task_id")
+    }
+
+
 def carried_task_ids(work_order_id: str, *, db_path: Path) -> set[str]:
     """Task ids this work order recorded as carried to another work order.
 
@@ -48,20 +76,7 @@ def carried_task_ids(work_order_id: str, *, db_path: Path) -> set[str]:
     would become a way to close a work order with its work undone, which is the lie this
     whole mechanism exists to avoid.
     """
-    from .artifacts import get_wo_artifact
-
-    raw = get_wo_artifact(work_order_id, CARRY_KIND, instance_key=CARRY_KEY, db_path=db_path)
-    if not raw:
-        return set()
-    try:
-        payload = json.loads(raw)
-    except (TypeError, ValueError):
-        return set()
-    return {
-        entry.get("from_task_id")
-        for entry in payload.get("moved", [])
-        if isinstance(entry, dict) and entry.get("from_task_id")
-    }
+    return set(carried_destinations(work_order_id, db_path=db_path))
 
 
 def _open_tasks(conn: sqlite3.Connection, work_order_id: str) -> dict[str, sqlite3.Row]:
@@ -148,6 +163,9 @@ def carry_over(
         }
     if not task_ids:
         return {"ok": False, "error": "No tasks named to carry over."}
+    # The same id named twice is one task, not two: carrying it twice in one call would
+    # create it twice on the new work order.
+    task_ids = list(dict.fromkeys(task_ids))
 
     db_path = _require_db(source_root, dream_studio_home)
     conn = sqlite3.connect(str(db_path))
@@ -161,11 +179,34 @@ def carry_over(
         if wo is None:
             return {"ok": False, "error": f"Work order not found: {work_order_id}"}
         open_tasks = _open_tasks(conn, work_order_id)
+        # A task carried out earlier reads 'deleted' and is no longer here, so it is not
+        # something that "remains" -- counting it would let a second carry empty the
+        # work order past the something-must-remain check.
         total = conn.execute(
-            "SELECT COUNT(*) FROM business_tasks WHERE work_order_id = ?", (work_order_id,)
+            "SELECT COUNT(*) FROM business_tasks WHERE work_order_id = ? AND status != 'deleted'",
+            (work_order_id,),
         ).fetchone()[0]
     finally:
         conn.close()
+
+    # A TASK LIVES ON ONE WORK ORDER. The carry record is the authority for "already
+    # carried", not the task row: the row only reads 'deleted' once the projection has
+    # applied the event, and a carry must not depend on that having happened. Without this
+    # a second carry of the same task re-created it on yet another work order.
+    already = carried_destinations(work_order_id, db_path=db_path)
+    repeated = {t: already[t] for t in dict.fromkeys(task_ids) if t in already}
+    if repeated:
+        named = "; ".join(f"{t} -> {dest or 'another work order'}" for t, dest in repeated.items())
+        return {
+            "ok": False,
+            "error": (
+                f"Already carried out of this work order: {named}. A task lives on one "
+                f"work order, so it cannot be carried a second time from here. If the "
+                f"scope changed again, carry the copy from the work order it went to "
+                f"(`ds work-order tasks <that work order>`)."
+            ),
+            "already_carried": repeated,
+        }
 
     unknown = [t for t in task_ids if t not in open_tasks]
     if unknown:
@@ -241,6 +282,8 @@ def carry_over(
                 "from_task_id": task_id,
                 "to_task_id": made["task_id"],
                 "title": row["title"],
+                "carried_to": new_wo_id,
+                "reason": text,
             }
         )
         if not _emit_task_deleted(
@@ -248,20 +291,38 @@ def carry_over(
             work_order_id=work_order_id,
             project_id=wo["project_id"],
             milestone_id=wo["milestone_id"],
-            now=now,
             carried_to=new_wo_id,
         ):
             unrecorded_deletions.append(task_id)
 
-    record = json.dumps(
-        {
-            "reason": text,
-            "carried_to": new_wo_id,
-            "carried_from": work_order_id,
-            "moved": moved,
-            "recorded_at": now,
-        },
-        indent=2,
+    def _record(entries: list[dict[str, Any]]) -> str:
+        return json.dumps(
+            {
+                "reason": text,
+                "carried_to": new_wo_id,
+                "carried_from": work_order_id,
+                "moved": entries,
+                "recorded_at": now,
+            },
+            indent=2,
+        )
+
+    record = _record(moved)
+    # THE ORIGINAL ACCUMULATES. The artifact is an upsert, and the close gate exempts only
+    # the tasks it names -- so a second carry that wrote only its own tasks would erase the
+    # first carry's exemption and leave those tasks blocking the close again.
+    prior = _carry_payload(work_order_id, db_path=db_path)
+    earlier = [
+        entry
+        for entry in prior.get("moved", [])
+        if isinstance(entry, dict) and entry.get("from_task_id")
+    ]
+    source_record = _record(
+        [
+            {"carried_to": prior.get("carried_to") or "", "reason": prior.get("reason"), **entry}
+            for entry in earlier
+        ]
+        + moved
     )
     # BOTH SIDES. The original needs it because the close gate reads it; the new work
     # order needs it because a reader who lands there must be able to get back to where
@@ -276,7 +337,7 @@ def carry_over(
     # caller here ignored it. That is how 154 review verdicts went to disk unnoticed.
     try:
         stored_from = set_wo_artifact(
-            work_order_id, CARRY_KIND, record, instance_key=CARRY_KEY, db_path=db_path
+            work_order_id, CARRY_KIND, source_record, instance_key=CARRY_KEY, db_path=db_path
         )
         stored_to = set_wo_artifact(
             new_wo_id, CARRY_KIND, record, instance_key=CARRY_KEY, db_path=db_path
@@ -345,7 +406,6 @@ def _emit_task_deleted(
     work_order_id: str,
     project_id: str,
     milestone_id: str | None,
-    now: str,
     carried_to: str,
 ) -> bool:
     """Remove the task from THIS work order in the projection. True when the event was written.
@@ -353,7 +413,16 @@ def _emit_task_deleted(
     business_tasks is a projection, so a direct UPDATE would be erased on the next
     rebuild. The event carries the destination in its payload, which makes the move
     reconstructible from the event stream alone rather than only from the artifact.
+
+    THE TIMESTAMP IS TAKEN HERE, NOT BY THE CALLER. The projection reads events strictly
+    after its cursor's timestamp, and creating the new work order and its tasks (each of
+    which ticks the projection) happens after the caller's ``now``. An event stamped with
+    that earlier ``now`` landed behind the cursor and was never projected, so the carried
+    task kept reading 'pending' on the source work order -- which is what let the same
+    task be carried again. Measured on a live authority 2026-12-29: carried tasks from
+    October and December still 'pending' on their source.
     """
+    now = datetime.now(UTC).isoformat()
     try:
         import spool.writer as _spool_writer
 
