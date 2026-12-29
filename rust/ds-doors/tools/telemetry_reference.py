@@ -42,12 +42,6 @@ os.environ["DREAM_STUDIO_CREATE_AUTHORITY"] = str(HOME / "state" / "studio.db")
 os.environ["LC_ALL"] = "C"
 os.environ.pop("CLAUDE_CODE", None)
 
-for _name in ("numpy", "pandas", "duckdb"):
-    try:
-        __import__(_name)
-    except Exception:  # noqa: BLE001
-        pass
-
 CLOCK = ["2030-01-01T00:00:00+00:00"]
 
 
