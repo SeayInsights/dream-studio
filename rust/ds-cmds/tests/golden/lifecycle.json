@@ -1,6 +1,6 @@
 {
   "reference": "python",
-  "inputs_digest": "d5f7f7b0f39e2061",
+  "inputs_digest": "4026560f75c1e92e",
   "output": {
     "steps": [
       {
@@ -106,6 +106,62 @@
           "spool": {},
           "diagnostics": null
         }
+      },
+      {
+        "stdout": "{\n  \"backup_path\": \"<HOME>/bk-ready\",\n  \"execute\": false,\n  \"force\": false,\n  \"model_name\": \"dream_studio_runtime_restore\",\n  \"pre_restore_backup_path\": null,\n  \"requires_operator_approval\": true,\n  \"restorable_files\": [\n    \"studio.db\"\n  ],\n  \"restore_check\": {\n    \"backup_exists\": true,\n    \"backup_path\": \"<HOME>/bk-ready\",\n    \"destructive\": false,\n    \"manifest_exists\": true,\n    \"model_name\": \"dream_studio_runtime_restore_check\",\n    \"requires_operator_approval\": true,\n    \"restore_executed\": false,\n    \"restore_ready\": true,\n    \"sqlite_backup_exists\": true,\n    \"target_home\": \"<HOME>\"\n  },\n  \"restore_executed\": false,\n  \"restore_ready\": true,\n  \"restored_files\": [],\n  \"status\": \"planned\",\n  \"target_home\": \"<HOME>\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"backup_path\": \"<HOME>/not/there\",\n  \"error\": \"Backup is not restore-ready (missing backup dir or studio.db). Use --force to override.\",\n  \"execute\": false,\n  \"force\": false,\n  \"model_name\": \"dream_studio_runtime_restore\",\n  \"pre_restore_backup_path\": null,\n  \"requires_operator_approval\": true,\n  \"restorable_files\": [],\n  \"restore_check\": {\n    \"backup_exists\": false,\n    \"backup_path\": \"<HOME>/not/there\",\n    \"destructive\": false,\n    \"manifest_exists\": false,\n    \"model_name\": \"dream_studio_runtime_restore_check\",\n    \"requires_operator_approval\": true,\n    \"restore_executed\": false,\n    \"restore_ready\": false,\n    \"sqlite_backup_exists\": false,\n    \"target_home\": \"<HOME>\"\n  },\n  \"restore_executed\": false,\n  \"restore_ready\": false,\n  \"restored_files\": [],\n  \"status\": \"refused\",\n  \"target_home\": \"<HOME>\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "stdout": "{\n  \"backup_path\": \"<HOME>/not/there\",\n  \"execute\": false,\n  \"force\": true,\n  \"model_name\": \"dream_studio_runtime_restore\",\n  \"pre_restore_backup_path\": null,\n  \"requires_operator_approval\": true,\n  \"restorable_files\": [],\n  \"restore_check\": {\n    \"backup_exists\": false,\n    \"backup_path\": \"<HOME>/not/there\",\n    \"destructive\": false,\n    \"manifest_exists\": false,\n    \"model_name\": \"dream_studio_runtime_restore_check\",\n    \"requires_operator_approval\": true,\n    \"restore_executed\": false,\n    \"restore_ready\": false,\n    \"sqlite_backup_exists\": false,\n    \"target_home\": \"<HOME>\"\n  },\n  \"restore_executed\": false,\n  \"restore_ready\": false,\n  \"restored_files\": [],\n  \"status\": \"planned\",\n  \"target_home\": \"<HOME>\"\n}\n",
+        "stderr": "",
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_order_artifacts": [],
+            "ds_config": [],
+            "business_canonical_events": [],
+            "ai_canonical_events": []
+          },
+          "files_db": "absent",
+          "spool": {},
+          "diagnostics": null
+        }
+      },
+      {
+        "declined": true,
+        "code": 2
+      },
+      {
+        "declined": true,
+        "code": 2
       },
       {
         "declined": true,

@@ -708,6 +708,7 @@ dependencies = [
  "ds-authority",
  "ds-doors",
  "ds-golden",
+ "ds-install",
  "ds-projections",
  "ds-spool",
  "ds-store",
@@ -760,6 +761,17 @@ version = "0.1.0"
 dependencies = [
  "ds-store",
  "serde_json",
+]
+
+[[package]]
+name = "ds-install"
+version = "0.1.0"
+dependencies = [
+ "ds-events",
+ "ds-golden",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

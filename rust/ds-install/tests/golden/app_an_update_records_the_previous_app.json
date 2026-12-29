@@ -1,0 +1,74 @@
+{
+  "reference": "python",
+  "inputs_digest": "d0c00fd48862179f",
+  "output": [
+    {
+      "value": "155-aaaaaaaaaa",
+      "tree": {
+        "app": "dir",
+        "app/155-aaaaaaaaaa": "dir",
+        "app/155-aaaaaaaaaa/ds-rs": {
+          "file": "binary"
+        },
+        "app/156-bbbbbbbbbb": "dir",
+        "app/156-bbbbbbbbbb/ds-rs": {
+          "file": "binary"
+        },
+        "app/current": {
+          "link": "155-aaaaaaaaaa"
+        },
+        "state": "dir",
+        "state/installed-version": {
+          "file": "155 old\n"
+        }
+      }
+    },
+    {
+      "tree": {
+        "app": "dir",
+        "app/155-aaaaaaaaaa": "dir",
+        "app/155-aaaaaaaaaa/ds-rs": {
+          "file": "binary"
+        },
+        "app/156-bbbbbbbbbb": "dir",
+        "app/156-bbbbbbbbbb/ds-rs": {
+          "file": "binary"
+        },
+        "app/current": {
+          "link": "156-bbbbbbbbbb"
+        },
+        "app/previous": {
+          "file": "155-aaaaaaaaaa\n"
+        },
+        "state": "dir",
+        "state/installed-version": {
+          "file": "156 bbbbbbbbbb0123456789abcdef0123456789abcdef\n"
+        }
+      }
+    },
+    {
+      "value": "156-bbbbbbbbbb",
+      "tree": {
+        "app": "dir",
+        "app/155-aaaaaaaaaa": "dir",
+        "app/155-aaaaaaaaaa/ds-rs": {
+          "file": "binary"
+        },
+        "app/156-bbbbbbbbbb": "dir",
+        "app/156-bbbbbbbbbb/ds-rs": {
+          "file": "binary"
+        },
+        "app/current": {
+          "link": "156-bbbbbbbbbb"
+        },
+        "app/previous": {
+          "file": "155-aaaaaaaaaa\n"
+        },
+        "state": "dir",
+        "state/installed-version": {
+          "file": "156 bbbbbbbbbb0123456789abcdef0123456789abcdef\n"
+        }
+      }
+    }
+  ]
+}

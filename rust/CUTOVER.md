@@ -183,7 +183,12 @@ line is declined, the test asserts exit 78, no output and no write.
 | `ds status` | `installed_runtime_model` printed sorted. Answers only when `DREAM_STUDIO_SOURCE_ROOT` names the source root (otherwise it is the directory the Python packages were installed into, which only Python can see) and both it and the home exist (`Path.resolve()` of a missing path is not reproduced) |
 | `ds restore-check --backup-path P` | needs `--home` (Python raises without it); resolves both paths as `Path.resolve()` does for paths that need not exist |
 | `ds files list [--project-id P] [--category C] [--work-order W]`, `read NAME [--project-id P] [--version N]`, `write NAME --content TEXT [--allow-empty] [--category C] [--project-id P] [--content-type T] [--work-order W]`, `add PATH [--name N] [--category C] [--project-id P] [--content-type T] [--work-order W]` | the versioned docstore `<home>/state/files.db`, created on first use as Python's `ensure_files_schema` does (WAL, the same tables and indexes; a table that predates the category list or the `work_order_id` column is Python's to rebuild, so it is declined before it is touched). Table, JSON and KeyError-repr output as Python prints them; `write` reads the stored row back and compares checksum and bytes as Python does. Declines `write` without `--content` (it reads standard input in the platform's text encoding), a name with an extension and no `--content-type` (`mimetypes` reads the machine's registry or `mime.types`), and a stored value that is not UTF-8 on `read`. A files home needs no authority, so these answer in a home with no `studio.db` |
-| `ds backup [--backup-dir D]` | the plan only. `--execute` writes a manifest carrying `latest_migration_version()`, counted from the migrations shipped beside the Python code, so it is declined |
+| `ds backup [--backup-dir D] [--execute]` | the plan, and with `--execute` the backup: `studio.db` copied as `shutil.copy2` does (bytes, permission bits, access and modification times) and `backup-manifest.json` written as `Path.write_text` does (CRLF on Windows). The manifest's `schema_version` is the newest migration the Rust binary was built with (`ds-install/build.rs` reads `core/event_store/migrations`), where Python counts the migrations shipped beside the Python code that runs; `ds self-install` builds both from one commit, which keeps them equal. Declines before writing when the authority path exists and is not a file (Python raises after creating the directory) |
+| `ds restore BACKUP_PATH [--execute] [--force] [--backup-dir D]` | the dry run, the refusal of a backup that is not restore-ready, and `--execute`: a pre-restore backup of the current state first (default `<home parent>/<home name>-restore-backups`), then `studio.db` and `files.db` replaced from the backup with their `-wal` and `-shm` sidecars removed first. Declines before writing a byte when a sidecar is a directory or the backup holds the very file it would restore over (Python raises part-way through) |
+| `ds repair` | the plan document. Python runs the whole doctor and keeps one fact from it, whether `<home>/state/studio.db` exists, so that is all the port reads; it writes nothing. Declines when `DREAM_STUDIO_SOURCE_ROOT` is set (that doctor would audit another source root) |
+| `ds update [--dry-run]` | compares `<source root>/VERSION` with the marker `<home>/state/installed-version` and answers `already_current`, `update_available` (`--dry-run`) or the missing-`VERSION` error with exit 1. Answers only when `DREAM_STUDIO_SOURCE_ROOT` names the source root. A real update that would stamp the marker is declined: Python stamps only when the code it runs from is a source checkout (`is_source_checkout()`, `pyproject.toml` beside the Python packages), which Rust cannot see. Files holding `U+001C..U+001F` (white space to Python's `str.isspace`, not to Rust's) or invalid UTF-8 are declined |
+
+`backup` and `restore` live in crate `ds-install` (the file effects and the documents, parity-tested against golden fixtures recorded from `core/installed_productization_backup.py`, `ds-install/tests/parity.rs`); `ds-cmds` carries only the argparse contract and the printing. `tests/install_checks/test_ds_rust_routing_install.py` runs both implementations on the SAME directory (a snapshot put back between the two runs) so the absolute paths in the documents compare byte for byte; only the UTC second of a backup id is normalised, after checking it is a real timestamp within two minutes of now.
 
 Every one of these declines (78) in a home with no authority schema where Python's lost-authority
 guard applies (`status`, `escalation`), with no home at all (no `--home` and no `DREAM_STUDIO_HOME`,
@@ -199,8 +204,7 @@ Surveyed for this series and NOT ported, because the answer is not a function of
 |---|---|
 | `ds version`, `ds validate`, `ds migrate status` | print or compare `latest_migration_version()` and the pending-migration list, both read from `core/event_store/migrations/` beside the Python code (`code_root()`), and `version`/`validate` print the Python source root. Rust has no way to see which migrations that Python ships |
 | `ds migrate activate`, `ds migrate init` | run the migrations, take a backup, apply the released-version gate and the creation guard |
-| `ds backup --execute`, `ds restore` | the manifest and the restore flow depend on the same shipped migration count (and `restore --execute` replaces the live databases); `restore`'s dry run is not carried either |
-| `ds doctor`, `ds repair`, `ds update` | doctor runs a roster of installed-runtime checks (hooks, versions, subprocesses); `update` stamps the version marker from the source checkout |
+| `ds doctor` | runs a roster of installed-runtime checks, several of which audit the Python source tree itself (schema coherence over Python source, overhead, pack work-order types, `installed_app.code_root`, `is_source_checkout`) and ask `gh` about main; a byte-identical document needs that tree, which Rust cannot see. The checks that read only files are ported as a library (`ds-install` `doctor.rs`, below), ready for a Rust doctor that reports what it can see |
 
 ### Read-only queries (`ds-queries`)
 
@@ -257,6 +261,25 @@ Thirty more commands answer through `ds-rs ds` since the authority doors were po
 project|client|milestone|profile|design-brief|task ...`): the list, what each declines and how the
 router test compares them are in "Appendix: authority doors" below.
 
+### Ported as a library, not routed: the file-reading checks of `ds doctor`
+
+`ds-install::doctor` answers, as the same JSON values `core/health/doctor_checks.py` returns:
+
+| Python | Rust | Declines where Python and Rust would read the file differently |
+|---|---|---|
+| `_check_failed_events` | `failed_events` (`*.json` files by `Path.suffix`, not recursive) | |
+| `_check_stale_dbs` | `stale_dbs` (`rglob("*.db")`, depth-first, links not followed) | a name that is not UTF-8; on Windows any link or junction (`DirEntry` and `std` classify them differently) |
+| `_check_dispatcher_hooks` | `dispatcher_hooks_present` (every failure is `false`, as there) | JSON only Python reads: `NaN`/`Infinity`, a lone surrogate escape, nesting beyond serde's limit, `1e999`, integers of thousands of digits |
+| `retire_studio_hooks` | `retire_studio_hooks` (rewrites `settings.json` as `json.dumps(indent=2) + "\n"`, CRLF on Windows, only when a group was removed) | every shape on which Python raises (it has written nothing by then), floats and integers beyond 64 bits (Python's repr), a command that is a list or object (`str()` of it is a `repr`) |
+| `_check_version_current` with `_code_sha` | `version_current`, `code_sha` (the nearest `app.json` above the code) | a checkout, where the sha comes from `git rev-parse HEAD`; `VERSION` or `installed-version` with `U+001C..U+001F` or invalid UTF-8 |
+
+Not ported, with the reason: `schema_coherence`, `pack_work_order_types` and `overhead` audit the
+Python source tree and its pack manifests; `installed_app` and `main_ci` need `code_root()`,
+`is_source_checkout()` and `gh`; `authority_data` and `bypass_audit` read the authority and print
+text built by `core/config/sqlite_bootstrap.py`. `ds doctor` itself therefore stays on Python; a
+Rust doctor can report these checks (and say which it did not run) once it is wanted as its own
+command with its own document, rather than as a byte-identical stand-in.
+
 ### Differs: Rust has something, the contract does not match
 
 | Python command | Rust command | Exact differences |
@@ -275,20 +298,20 @@ Every command in these groups has none; the Python modules are the only implemen
 
 | Group (leaf commands) | Notes |
 |---|---|
-| `version`, `doctor`, `repair`, `update`, `validate` (5) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
+| `version`, `doctor`, `validate` (3) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
 | `migrate status`, `migrate activate` (2) | see `migrate init` above and "Stay on Python, and why" |
-| `restore` (1), `backup --execute` | see "Stay on Python, and why" |
 | `project` (7 of 15), `client` (3 of 10), `milestone` (1 of 5), `design-brief` (1 of 6), `prd` (2 of 2) | the number is the leaf commands with no Rust side; the other leaf commands of these groups are routed: see "Appendix: authority doors" for the 30 that are and why these 14 stay on Python |
 | `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
 | `pulse --refresh`, `grader probe`, `prove` (1), `ci watch` (1), `analyze intake` (1) | `pulse` (cached read) and `grader profiles` are routed; see "Plan: the remaining groups" below for why each of these is not |
-| `eval` (9; `baseline` is routed), `self-install` (1) | `eval` is classified in the plan below |
+| `eval` (9; `baseline` is routed) | `eval` is classified in the plan below |
+| `self-install` (1) | not portable as it is, because it builds a Python application; the survey and the Python-free replacement are in "Appendix: installing and updating without Python", and its activation step is ported (`ds-install::app`) |
 | `mcp` (6; `token` and `client list` are routed), `verified-run` (8; `capabilities` is routed) | `ds-native` ports containment, AST and the repo map the harness will use, and nothing in the harness calls it yet (`rust/README.md`). The rest is classified in the plan below |
 
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 74 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
-`restore-check`, `files` 4), and `backup` for its plan. Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp`, `verified-run` and `projection` each have a routable command (and
+Counts: 78 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
+`restore-check`, `backup`, `restore`, `files` 4, `repair`, `update`). Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp`, `verified-run` and `projection` each have a routable command (and
 unported others), `config`, `diagnostics` and `escalation` are routed whole, `migrate` and `analyze` have a differing or library-only Rust
 counterpart for part of the group, and the other groups have nothing.
 
@@ -715,3 +738,85 @@ direction this document describes replaces it.
 
 If a Python-side caller ever needs a call that a child process makes too slow, that is a reason to route
 the command it serves (or to move that caller to Rust), not to add a binding.
+
+## Appendix: installing and updating without Python
+
+`ds self-install` (`core/self_install.py`) is the one installed-runtime command that cannot be a
+byte-identical port, because what it builds is a Python application. This is the survey of what it
+does, which steps need Python, and the replacement that needs none.
+
+### What `ds self-install` does today
+
+| Step | Done by | Needs Python |
+|---|---|---|
+| Resolve the plan: `git rev-parse` the ref, read `VERSION` at that commit (`git show`), name the app `<version>-<sha10>` | `git` | no (the port would call `git` too) |
+| Guards: the authority-creation guard, the replaced-authority and dropped-counts refusals, the live-app refusal | `sqlite_bootstrap`, `authority_data` | the logic is Python; the facts are SQLite reads (`doctor.rs` ports the file checks; the counts are the next piece) |
+| Export the commit: `git archive <sha>` into a build directory | `git` | no |
+| Build a wheel: `python -m pip wheel --no-deps` over the export | pip, setuptools | **yes** |
+| Create the environment: `python -m venv H/app/<id>/venv` | the venv module | **yes** |
+| Install: `venv/python -m pip install -r requirements.lock <wheel>` | pip, network or a wheel cache | **yes** |
+| Write `app.json` last (an app directory without it is an interrupted build), and the app-home marker in the venv | Python | no (a JSON file) |
+| Smoke test: run `venv/ds --help` | the new app | **yes** (it runs the Python app) |
+| Back up the authority: `VACUUM INTO` a consistent copy, kept (newest 5) | `sqlite3` | no (SQLite) |
+| Migrate: the NEW app's `-I -c` probe applies the migrations to the authority | the new app's Python | **yes**, but the migrations are SQL files |
+| Install `ds-rs` to `H/bin/ds-rs` (staged, hashed, swapped in whole) | copy | no |
+| Switch `H/app/current` (junction on Windows, symlink elsewhere, new link built first), write `H/app/previous`, write `state/installed-version` = `<version> <sha>`, write the launcher `H/bin/ds(.cmd)` | `os`, `_winapi` | no |
+| Record the authority counts as the baseline, prune old backups, re-point stale PATH launchers | Python | no |
+| `rollback`: the previous app id from `app/previous`, a schema probe by the previous app's Python, switch back | Python | the probe |
+
+Every step that needs Python is one of three things: building the Python application (wheel, venv,
+pip), running it to prove it starts, and running its migrations. The rest is file and SQLite work.
+
+### The replacement
+
+Once `ds` is Rust, the application IS the binary, so the three Python-only things disappear:
+
+1. **The app is a directory holding the binary.** `H/app/<version>-<sha10>/ds-rs(.exe)` and
+   `app.json` (written last, as now). No wheel, no venv, no pip, no network, no
+   `requirements.lock`. The binary is the one built from `<sha>` by CI (a release artifact) or by
+   `cargo build --release` in a checkout; `ds-rs install --binary PATH` copies it in, staged and
+   hashed as `_install_ds_rs` does today.
+2. **The smoke test runs the staged binary.** `ds-rs --version` and a read-only command
+   (`ds-rs ds version`) against the new directory, before anything the running system reads is
+   touched. Same order as today: everything that can fail runs before `current` moves.
+3. **Migrations travel with the binary.** `ds-store`'s runner (`ds-rs db migrate`) reads the
+   migration files from a directory it is given, and `ds-install` already reads the newest version
+   at build time (`build.rs`, `LATEST_MIGRATION_VERSION`); embedding the files in the binary the
+   same way (a build script that includes them) is the one new piece of build work, and removes the
+   need for a source tree at install time. The "migrate by the NEW app" step becomes "migrate with
+   the staged binary", after a `VACUUM INTO` backup made through `rusqlite` (the same SQL).
+4. **The switch is unchanged** and needs no Python: build `current.new` as a junction or symlink,
+   swap it in, write `previous`, write `installed-version`. `ds-install::app` ports this step
+   (below). The launcher becomes a two-line script that runs `H/app/current/ds-rs ds "$@"` (the
+   Python launcher already tries `ds-rs` first and falls back to the venv `ds`; the fallback is
+   what goes away).
+5. **Rollback** moves `current` back to the app named in `previous` after the staged
+   schema check (the highest applied migration is not newer than the previous binary's embedded
+   `LATEST_MIGRATION_VERSION`), with no probe through Python.
+6. **Update** is `install --binary` of a newer build followed by the switch; `ds update` today only
+   stamps the marker and that is the whole of what the Python version can do without a build.
+
+What the port keeps: the refusals (a drop in the business counts, a replaced authority, the live app
+that is not a link), because they protect data and are SQLite reads, ported with `doctor`'s counts.
+
+What it removes: a Python interpreter on the machine, pip, network access for installing, and the
+`-I -c` probes. The install is then a copy, a hash comparison, a SQLite backup, migrations and one
+link swap, all of which can be tested in an isolated temporary home.
+
+### What is implemented
+
+`ds-install::app` ports the activation step: `switch_current` (a new link staged beside `current`,
+swapped in, the old one put back if the swap fails), `previous` and `installed-version`, and
+`read_current`. The link is a junction made with `mklink /J` on Windows (no privilege; it needs an
+existing target, as `_winapi.CreateJunction` does) and a symlink elsewhere. `tests/app_parity.rs`
+runs 9 scenarios through Python's `_activate` and through the port on the same tree and compares
+the whole tree after every step (apps, links and where they point, `previous`, the marker's bytes;
+a real or empty directory where `current` should be is refused by both and leaves the same
+staged link behind); the launcher write is not part of it, because its content names the Python
+environment this replacement removes. 12 hand mutants: 10 killed, 2 equivalent on Windows
+(`fs::rename` already replaces a junction, so removing the old link first is a precaution Python
+needs; and refusing a real directory is also what the failing rename does). Nothing routes to it
+yet: there is no `self-install` command in Rust. The rest is a design: the
+installer needs the Rust migrations runner wired to `ds-install`, the authority-counts reads
+(`authority_data`) and the refusals built on them, and a decision on where release binaries come
+from (a CI artifact per commit).
