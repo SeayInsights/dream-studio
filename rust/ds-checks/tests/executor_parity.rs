@@ -156,9 +156,33 @@ fn sql_checks_match_python() {
         "SELECT 1 /* trailing */",
         "SELECT -2.5",
         "SELECT 0.5",
+        // What a check may not do (DEF-4): the same refusal text from both runners.
+        "ATTACH DATABASE ':memory:' AS o",
+        "attach ':memory:' as o",
+        "  /* c */ ATTACH ':memory:' AS o",
+        "DETACH DATABASE o",
+        "ATTACH ':memory:' AS o; SELECT 1",
+        "PRAGMA user_version = 7",
+        "pragma user_version",
+        "  /* c */ PrAgMa user_version",
+        "PRAGMA query_only = 0",
+        "PRAGMA table_info(business_work_orders)",
+        "EXPLAIN PRAGMA user_version",
+        "PRAGMA user_version; SELECT 1",
+        "SELECT 1 FROM pragma_table_info('business_work_orders')",
+        "SELECT COUNT(*) FROM pragma_table_info('business_work_orders') WHERE name = 'title'",
+        "SELECT COUNT(*) FROM pragma_database_list",
+        "SELECT 'PRAGMA ATTACH'",
     ];
+    let vacuum_target = dir.path().join("vacuumed.db");
+    let vacuum = format!(
+        "VACUUM INTO '{}'",
+        vacuum_target.to_str().unwrap().replace('\\', "/")
+    );
     let tasks: Vec<Task> = cases
         .iter()
+        .copied()
+        .chain(std::iter::once(vacuum.as_str()))
         .enumerate()
         .map(|(i, sql)| task(&format!("sql{i}"), &format!("SQL-CHECK: {sql}")))
         .collect();
@@ -185,6 +209,28 @@ fn sql_checks_match_python() {
         .as_str()
         .unwrap()
         .contains("readonly"));
+    // The refusals are real refusals, not two runners agreeing on "no rows".
+    let refused = |i: usize, what: &str| {
+        let error = doc[format!("sql{i}")][0]["error"].as_str().unwrap();
+        assert!(error.starts_with(what), "sql{i}: {error}");
+    };
+    let n = cases.len();
+    let at = |sql: &str| cases.iter().position(|c| *c == sql).unwrap();
+    let first_attach = at("ATTACH DATABASE ':memory:' AS o");
+    let first_pragma = at("PRAGMA user_version = 7");
+    let multi = at("PRAGMA user_version; SELECT 1");
+    // The last of the ATTACH cases is "ATTACH ...; SELECT 1": the refused first statement wins.
+    for i in first_attach..first_pragma {
+        refused(i, "SQL-CHECK refused: ATTACH and DETACH");
+    }
+    for i in first_pragma..multi + 1 {
+        refused(i, "SQL-CHECK refused: PRAGMA statements");
+    }
+    for i in multi + 1..multi + 5 {
+        assert!(passed(i), "sql{i}");
+    }
+    refused(n, "SQL-CHECK refused: ATTACH and DETACH");
+    assert!(!vacuum_target.exists(), "VACUUM INTO wrote a file");
 
     // A database that is not there.
     let missing = dir.path().join("nope.db");

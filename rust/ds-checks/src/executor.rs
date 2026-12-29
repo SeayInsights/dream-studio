@@ -23,14 +23,21 @@
 //!   (`1e+100`) prints as `serde_json` does (`1e100`).
 //! * `str(project_root)` is `Path.display()`; Python's `Path` also normalises separators.
 //! * Standard input is closed for the child (Python inherits it).
+//!
+//! What a SQL-CHECK may not do is NOT a difference: ATTACH, DETACH (and so `VACUUM INTO`, which
+//! SQLite reports as an ATTACH) and a PRAGMA statement are refused with Python's text, by a
+//! SQLite authorizer on both sides (`REFUSE_ATTACH` and `REFUSE_PRAGMA` here, `_REFUSE_ATTACH` and
+//! `_REFUSE_PRAGMA` there).
 
 use std::path::Path;
 use std::process::Command;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ds_authority::close_gates::{check_lines, Task};
 use ds_authority::error::py_message;
 use ds_authority::pytext;
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::types::{Value as Sql, ValueRef};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Map, Value};
@@ -263,11 +270,59 @@ fn base_check(kind: &str, expr: &str) -> Check {
     check
 }
 
+/// `_REFUSE_ATTACH`: the check's error for an ATTACH, a DETACH or a `VACUUM INTO`.
+const REFUSE_ATTACH: &str = "SQL-CHECK refused: ATTACH and DETACH are not allowed -- a check \
+     reads only the authority database (VACUUM INTO attaches its target, so it is refused with \
+     them)";
+
+/// `_REFUSE_PRAGMA`: the check's error for a PRAGMA statement.
+const REFUSE_PRAGMA: &str = "SQL-CHECK refused: PRAGMA statements are not allowed -- a check \
+     may not read or change connection state (the table-valued pragma_*() functions, such as \
+     pragma_table_info, are allowed)";
+
+/// What the authorizer has seen of the statement being prepared.
+#[derive(Default)]
+struct Authorized {
+    /// Whether the first action of the statement was a PRAGMA. A PRAGMA statement's first
+    /// authorizer call is the pragma itself; a `SELECT ... FROM pragma_x()` starts with its
+    /// SELECT and reaches the pragma later, inside the virtual table. SQLite exposes only
+    /// read-only pragmas as functions, so that form is allowed.
+    first_is_pragma: Option<bool>,
+    /// The first refusal, as the check's error.
+    refused: Option<&'static str>,
+}
+
+/// The authorizer of Python's `run_check_query`: refuse ATTACH, DETACH and a PRAGMA statement, remembering
+/// why, because SQLite itself only says "not authorized".
+fn install_authorizer(conn: &Connection) -> Arc<Mutex<Authorized>> {
+    let state = Arc::new(Mutex::new(Authorized::default()));
+    let seen = Arc::clone(&state);
+    conn.authorizer(Some(move |ctx: AuthContext<'_>| {
+        let mut st = seen.lock().unwrap();
+        let is_pragma = matches!(ctx.action, AuthAction::Pragma { .. });
+        let first = *st.first_is_pragma.get_or_insert(is_pragma);
+        let reason = match ctx.action {
+            AuthAction::Attach { .. } | AuthAction::Detach { .. } => Some(REFUSE_ATTACH),
+            AuthAction::Pragma { .. } if first => Some(REFUSE_PRAGMA),
+            _ => None,
+        };
+        match reason {
+            Some(why) => {
+                st.refused.get_or_insert(why);
+                Authorization::Deny
+            }
+            None => Authorization::Allow,
+        }
+    }));
+    state
+}
+
 /// `_run_one_sql_check(expr, db_path)`: the query runs on a connection opened `mode=ro`.
 ///
 /// Python applies no other rule to the text: a failing parse, a second statement, a bound
 /// parameter, a write (refused by the read-only connection) are all reported as the check's
-/// error, and a statement that returns no row fails the check.
+/// error, and a statement that returns no row fails the check. The one rule it does apply is
+/// what `run_check_query` applies: ATTACH, DETACH and PRAGMA statements are refused.
 pub fn run_sql_check(expr: &str, db_path: &Path) -> Check {
     let mut check = base_check("SQL-CHECK", expr);
     let uri = format!("file:{}?mode=ro", db_path.display());
@@ -286,12 +341,22 @@ pub fn run_sql_check(expr: &str, db_path: &Path) -> Check {
                 .unwrap_or(&message)
                 .to_string()
         })?;
+        // Installed before `shape`, as Python's authorizer is before its `execute`: a first
+        // statement that is refused is a refusal, not "one statement at a time".
+        let authorized = install_authorizer(&conn);
+        let refusal = |message: String| -> String {
+            authorized
+                .lock()
+                .unwrap()
+                .refused
+                .map_or(message, str::to_string)
+        };
         match shape(&conn, expr)? {
             Shape::Empty => return Ok(None),
             Shape::Many => return Err("You can only execute one statement at a time.".into()),
             Shape::One => {}
         }
-        let mut stmt = conn.prepare(expr).map_err(|e| py_message(&e))?;
+        let mut stmt = conn.prepare(expr).map_err(|e| refusal(py_message(&e)))?;
         let wanted = stmt.parameter_count();
         if wanted > 0 {
             return Err(format!(
@@ -299,8 +364,8 @@ pub fn run_sql_check(expr: &str, db_path: &Path) -> Check {
                  there are 0 supplied."
             ));
         }
-        let mut rows = stmt.query([]).map_err(|e| py_message(&e))?;
-        let Some(row) = rows.next().map_err(|e| py_message(&e))? else {
+        let mut rows = stmt.query([]).map_err(|e| refusal(py_message(&e)))?;
+        let Some(row) = rows.next().map_err(|e| refusal(py_message(&e)))? else {
             return Ok(None);
         };
         let value = row.get_ref(0).map_err(|e| py_message(&e))?;
