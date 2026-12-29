@@ -91,6 +91,28 @@ SANCTIONED: dict[tuple[str, str], tuple[int, str]] = {
         "remove_var:DS_ACTIVE_TASK_PATH",
     ): (1, "undoes the deliberate setting above."),
     (
+        "rust/ds-kernel-spark/build.rs",
+        "var_os:DS_SPARK_TOOLCHAIN",
+    ): (
+        1,
+        "a build script's own configuration: where the optional Ada toolchain lives, read only "
+        "with the `ada` feature on, and declared to cargo with rerun-if-env-changed. The crate "
+        "is its own workspace root and is not part of `cargo test --workspace`.",
+    ),
+    (
+        "rust/ds-kernel-spark/build.rs",
+        "var_os:DS_GPRBUILD",
+    ): (1, "the optional explicit gprbuild path of the same build script; see DS_SPARK_TOOLCHAIN."),
+    (
+        "rust/ds-kernel-spark/build.rs",
+        "spawn",
+    ): (
+        4,
+        "the build script runs the Ada toolchain it found (gprbuild, gcc, the binutils); a build "
+        "script has no dev-dependency on ds_golden and its children take the build's environment "
+        "on purpose (the toolchain's own variables).",
+    ),
+    (
         "rust/ds-cli/tests/release_flow.rs",
         "var_os:<non-literal>",
     ): (
