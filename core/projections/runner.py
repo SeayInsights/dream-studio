@@ -51,8 +51,13 @@ class ProjectionRunner:
     # How often to re-run the spool lifecycle check inside a running daemon.
     _ARCHIVE_CHECK_INTERVAL_SECONDS: float = 86400.0  # 24 hours
 
-    def __init__(self) -> None:
-        analytics_conn = self._open_analytics_conn()
+    def __init__(self, *, analytics: bool = True) -> None:
+        """``analytics=False`` never opens the DuckDB store, which a caller that only needs the
+        SQLite projections (``sync_tick``, one per ``ds`` mutation) must not pay for: opening it
+        costs about half a second, for rows nothing reads.
+        The daemon keeps the default and keeps ``events_fact`` fresh.
+        """
+        analytics_conn = self._open_analytics_conn() if analytics else None
         self._engine = ProjectionEngine()
         self._analytics_conn = analytics_conn
         self._poll_interval = float(
@@ -124,6 +129,7 @@ class ProjectionRunner:
         Does not require write_pid() or _install_signal_handlers(). Safe to call
         from SDLC creators or any non-daemon context after emitting a canonical
         event (emit-then-tick Pattern C). Returns the projection results.
+        ``events_fact`` is refreshed only when the runner was built with analytics.
         """
         results = self._engine.run_cycle()
         self._fold_spine_projections()
@@ -402,6 +408,10 @@ def sync_tick() -> None:
       1. spool.ingestor.ingest()  — flush spool files into canonical events tables
       2. ProjectionEngine.run_cycle() — project canonical events into read-model tables
 
+    The DuckDB analytics store is not opened (``ProjectionRunner(analytics=False)``): nothing in
+    the product reads it, and opening it was the largest single cost of a ``ds`` mutation. The
+    projection daemon, which builds its runner with analytics, still keeps ``events_fact`` fresh.
+
     Never raises — both steps are wrapped in try/except so a transient failure
     (DB lock, import error) degrades gracefully: the daemon will pick up the
     event on its next 5-second cycle.
@@ -421,7 +431,7 @@ def sync_tick() -> None:
         from core.projections.task_projection import TaskProjection
         from core.projections.work_order_projection import WorkOrderProjection
 
-        runner = ProjectionRunner()
+        runner = ProjectionRunner(analytics=False)
         runner.register(WorkOrderProjection())
         runner.register(TaskProjection())
         runner.register(MilestoneProjection())

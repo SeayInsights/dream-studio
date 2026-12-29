@@ -1,0 +1,495 @@
+# Third-party crates each kernel crate may depend on, transitively.
+#
+# Enforced by core/gates/kernel_dependencies.py (pre-push, rust.yml and
+# tests/unit/test_kernel_dependency_policy.py). Admitting a dependency, and removing one, is
+# a review decision: see "Admitting a dependency" in docs/architecture/kernel-language-split.md.
+#
+# allow:      every third-party crate in the crate's closure (cargo tree -p <crate>
+#             -e normal,build --target all). Names only: Cargo.lock pins the versions and hashes.
+#             An entry the closure no longer holds fails the check, so the list cannot rot.
+# direct:     the crate's own third-party dependencies, each with the reason it is needed.
+# workspace:  the workspace crates it may depend on (their third-party crates count in allow).
+#
+# Regenerate the observed closures with `python -m core.gates.kernel_dependencies --observed`.
+version: 1
+crates:
+  ds-store:
+    role: kernel
+    note: "Migration runner and schema inspection over SQLite."
+    workspace: []
+    direct:
+      regex: "recognising statement keywords (BEGIN) in migration SQL"
+      rusqlite: "SQLite access; the bundled build is the one essential dependency of the kernel"
+      serde: "derive for the store record types"
+      thiserror: "error enums"
+    allow:
+      - ahash
+      - aho-corasick
+      - bitflags
+      - bumpalo
+      - cc
+      - cfg-if
+      - fallible-iterator
+      - fallible-streaming-iterator
+      - find-msvc-tools
+      - getrandom
+      - hashbrown
+      - hashlink
+      - js-sys
+      - libc
+      - libsqlite3-sys
+      - memchr
+      - once_cell
+      - pin-project-lite
+      - pkg-config
+      - proc-macro2
+      - quote
+      - r-efi
+      - regex
+      - regex-automata
+      - regex-syntax
+      - rusqlite
+      - rustversion
+      - serde
+      - serde_core
+      - serde_derive
+      - shlex
+      - smallvec
+      - syn
+      - thiserror
+      - thiserror-impl
+      - tokio
+      - unicode-ident
+      - vcpkg
+      - version_check
+      - wasm-bindgen
+      - wasm-bindgen-macro
+      - wasm-bindgen-macro-support
+      - wasm-bindgen-shared
+      - zerocopy
+      - zerocopy-derive
+  ds-events:
+    role: kernel
+    note: "Event validation against the canonical schema and the dual-canonical writer."
+    workspace: [ds-store]
+    direct:
+      jsonschema: "validating an event against the canonical event JSON Schema (default features off: no HTTP resolver)"
+      rusqlite: "SQLite access; the bundled build is the one essential dependency of the kernel"
+      serde: "derive for the store record types"
+      serde_json: "JSON values: events, payloads and reports"
+      thiserror: "error enums"
+      uuid: "event and correlation ids (v4)"
+    allow:
+      - ahash
+      - aho-corasick
+      - allocator-api2
+      - autocfg
+      - bit-set
+      - bit-vec
+      - bitflags
+      - borrow-or-share
+      - bumpalo
+      - bytecount
+      - cc
+      - cfg-if
+      - data-encoding
+      - email_address
+      - equivalent
+      - fallible-iterator
+      - fallible-streaming-iterator
+      - fancy-regex
+      - find-msvc-tools
+      - fluent-uri
+      - foldhash
+      - getrandom
+      - hashbrown
+      - hashlink
+      - heck
+      - indexmap
+      - itoa
+      - js-sys
+      - jsonschema
+      - jsonschema-graph
+      - jsonschema-regex
+      - jsonschema-value
+      - libc
+      - libsqlite3-sys
+      - lock_api
+      - memchr
+      - micromap
+      - num-bigint
+      - num-integer
+      - num-traits
+      - once_cell
+      - outref
+      - parking_lot
+      - parking_lot_core
+      - percent-encoding
+      - pin-project-lite
+      - pkg-config
+      - proc-macro2
+      - quote
+      - r-efi
+      - redox_syscall
+      - ref-cast
+      - ref-cast-impl
+      - referencing
+      - regex
+      - regex-automata
+      - regex-syntax
+      - rusqlite
+      - rustversion
+      - scopeguard
+      - serde
+      - serde_core
+      - serde_derive
+      - serde_json
+      - shlex
+      - smallvec
+      - strum
+      - strum_macros
+      - syn
+      - thiserror
+      - thiserror-impl
+      - tokio
+      - unicode-general-category
+      - unicode-ident
+      - uuid
+      - uuid-simd
+      - vcpkg
+      - version_check
+      - vsimd
+      - wasm-bindgen
+      - wasm-bindgen-macro
+      - wasm-bindgen-macro-support
+      - wasm-bindgen-shared
+      - windows-link
+      - zerocopy
+      - zerocopy-derive
+      - zmij
+  ds-spool:
+    role: kernel
+    note: "The spool writer, the claim and ingest state machine, and session cleanup. Depends on ds-authority (decided after the kernel experiments), so ds-authority is a declared workspace dependency here."
+    workspace: [ds-authority, ds-events]
+    direct:
+      libc: "process liveness check (kill with signal 0) on Unix"
+      rusqlite: "SQLite access; the bundled build is the one essential dependency of the kernel"
+      serde_json: "JSON values: events, payloads and reports"
+      tempfile: "atomic spool writes: write to a temporary file, then rename"
+      thiserror: "error enums"
+      uuid: "event and correlation ids (v4)"
+      windows-sys: "process liveness check on Windows"
+    allow:
+      - ahash
+      - aho-corasick
+      - allocator-api2
+      - autocfg
+      - bit-set
+      - bit-vec
+      - bitflags
+      - borrow-or-share
+      - bumpalo
+      - bytecount
+      - cc
+      - cfg-if
+      - data-encoding
+      - email_address
+      - equivalent
+      - errno
+      - fallible-iterator
+      - fallible-streaming-iterator
+      - fancy-regex
+      - fastrand
+      - find-msvc-tools
+      - fluent-uri
+      - foldhash
+      - getrandom
+      - hashbrown
+      - hashlink
+      - heck
+      - indexmap
+      - itoa
+      - js-sys
+      - jsonschema
+      - jsonschema-graph
+      - jsonschema-regex
+      - jsonschema-value
+      - libc
+      - libsqlite3-sys
+      - linux-raw-sys
+      - lock_api
+      - memchr
+      - micromap
+      - num-bigint
+      - num-integer
+      - num-traits
+      - once_cell
+      - outref
+      - parking_lot
+      - parking_lot_core
+      - percent-encoding
+      - pin-project-lite
+      - pkg-config
+      - proc-macro2
+      - quote
+      - r-efi
+      - redox_syscall
+      - ref-cast
+      - ref-cast-impl
+      - referencing
+      - regex
+      - regex-automata
+      - regex-syntax
+      - rusqlite
+      - rustix
+      - rustversion
+      - scopeguard
+      - serde
+      - serde_core
+      - serde_derive
+      - serde_json
+      - shlex
+      - smallvec
+      - strum
+      - strum_macros
+      - syn
+      - tempfile
+      - thiserror
+      - thiserror-impl
+      - tokio
+      - unicode-general-category
+      - unicode-ident
+      - uuid
+      - uuid-simd
+      - vcpkg
+      - version_check
+      - vsimd
+      - wasm-bindgen
+      - wasm-bindgen-macro
+      - wasm-bindgen-macro-support
+      - wasm-bindgen-shared
+      - windows-link
+      - windows-sys
+      - windows-targets
+      - windows_aarch64_gnullvm
+      - windows_aarch64_msvc
+      - windows_i686_gnu
+      - windows_i686_gnullvm
+      - windows_i686_msvc
+      - windows_x86_64_gnu
+      - windows_x86_64_gnullvm
+      - windows_x86_64_msvc
+      - zerocopy
+      - zerocopy-derive
+      - zmij
+  ds-checks:
+    role: kernel
+    note: "TEST-CHECK and SQL-CHECK execution and the close gates over their results. Links the whole of ds-native for contained execution, so its closure includes the code-analysis crates until contain and egress are split out of ds-native into a crate of their own."
+    workspace: [ds-authority, ds-native]
+    direct:
+      rusqlite: "reads and records check results in the authority database"
+      serde_json: "check results and reports"
+    allow:
+      - ahash
+      - aho-corasick
+      - allocator-api2
+      - autocfg
+      - bit-set
+      - bit-vec
+      - bitflags
+      - block-buffer
+      - borrow-or-share
+      - bstr
+      - bumpalo
+      - bytecount
+      - cc
+      - cfg-if
+      - cpufeatures
+      - crossbeam-deque
+      - crossbeam-epoch
+      - crossbeam-utils
+      - crypto-common
+      - data-encoding
+      - digest
+      - email_address
+      - equivalent
+      - fallible-iterator
+      - fallible-streaming-iterator
+      - fancy-regex
+      - find-msvc-tools
+      - fluent-uri
+      - foldhash
+      - generic-array
+      - getrandom
+      - globset
+      - hashbrown
+      - hashlink
+      - heck
+      - ignore
+      - indexmap
+      - itoa
+      - js-sys
+      - jsonschema
+      - jsonschema-graph
+      - jsonschema-regex
+      - jsonschema-value
+      - libc
+      - libsqlite3-sys
+      - lock_api
+      - log
+      - memchr
+      - micromap
+      - num-bigint
+      - num-integer
+      - num-traits
+      - once_cell
+      - outref
+      - parking_lot
+      - parking_lot_core
+      - percent-encoding
+      - pin-project-lite
+      - pkg-config
+      - proc-macro2
+      - quote
+      - r-efi
+      - redox_syscall
+      - ref-cast
+      - ref-cast-impl
+      - referencing
+      - regex
+      - regex-automata
+      - regex-syntax
+      - rusqlite
+      - rustversion
+      - same-file
+      - scopeguard
+      - serde
+      - serde_core
+      - serde_derive
+      - serde_json
+      - sha2
+      - shlex
+      - smallvec
+      - streaming-iterator
+      - strum
+      - strum_macros
+      - syn
+      - thiserror
+      - thiserror-impl
+      - tokio
+      - tree-sitter
+      - tree-sitter-javascript
+      - tree-sitter-language
+      - tree-sitter-python
+      - tree-sitter-rust
+      - tree-sitter-typescript
+      - typenum
+      - unicode-general-category
+      - unicode-ident
+      - uuid
+      - uuid-simd
+      - vcpkg
+      - version_check
+      - vsimd
+      - walkdir
+      - wasm-bindgen
+      - wasm-bindgen-macro
+      - wasm-bindgen-macro-support
+      - wasm-bindgen-shared
+      - winapi-util
+      - windows-link
+      - windows-sys
+      - windows-targets
+      - windows_aarch64_gnullvm
+      - windows_aarch64_msvc
+      - windows_i686_gnu
+      - windows_i686_gnullvm
+      - windows_i686_msvc
+      - windows_x86_64_gnu
+      - windows_x86_64_gnullvm
+      - windows_x86_64_msvc
+      - zerocopy
+      - zerocopy-derive
+      - zmij
+  ds-native:
+    role: kernel-adjacent
+    note: "The egress and sandbox code (contain, egress) is kernel; the tree-sitter code analysis (ast, context, repo_map) is glue. Cargo has no per-module dependencies, so the whole crate is held to its current closure, and kernel_modules additionally holds the kernel part to the crates it uses today by scanning its source."
+    workspace: []
+    direct:
+      ignore: ".gitignore-aware directory walk for the repository map (glue, not enforcement)"
+      libc: "process-group kill for the contained command on Unix"
+      serde_json: "egress log records and repository context output"
+      sha2: "function fingerprints in code analysis (glue, not enforcement)"
+      thiserror: "error enums"
+      tree-sitter: "code analysis (glue, not enforcement)"
+      tree-sitter-javascript: "code analysis grammar (glue, not enforcement)"
+      tree-sitter-python: "code analysis grammar (glue, not enforcement)"
+      tree-sitter-rust: "code analysis grammar (glue, not enforcement)"
+      tree-sitter-typescript: "code analysis grammar (glue, not enforcement)"
+      windows-sys: "Job Object that kills the contained command tree on Windows"
+    kernel_modules:
+      paths: [src/contain.rs, src/contain, src/egress.rs]
+      allow: [libc, serde_json, thiserror, windows-sys]
+    allow:
+      - aho-corasick
+      - block-buffer
+      - bstr
+      - cc
+      - cfg-if
+      - cpufeatures
+      - crossbeam-deque
+      - crossbeam-epoch
+      - crossbeam-utils
+      - crypto-common
+      - digest
+      - equivalent
+      - find-msvc-tools
+      - foldhash
+      - generic-array
+      - globset
+      - hashbrown
+      - ignore
+      - indexmap
+      - itoa
+      - libc
+      - log
+      - memchr
+      - proc-macro2
+      - quote
+      - regex
+      - regex-automata
+      - regex-syntax
+      - same-file
+      - serde
+      - serde_core
+      - serde_derive
+      - serde_json
+      - sha2
+      - shlex
+      - streaming-iterator
+      - syn
+      - thiserror
+      - thiserror-impl
+      - tree-sitter
+      - tree-sitter-javascript
+      - tree-sitter-language
+      - tree-sitter-python
+      - tree-sitter-rust
+      - tree-sitter-typescript
+      - typenum
+      - unicode-ident
+      - version_check
+      - walkdir
+      - winapi-util
+      - windows-link
+      - windows-sys
+      - windows-targets
+      - windows_aarch64_gnullvm
+      - windows_aarch64_msvc
+      - windows_i686_gnu
+      - windows_i686_gnullvm
+      - windows_i686_msvc
+      - windows_x86_64_gnu
+      - windows_x86_64_gnullvm
+      - windows_x86_64_msvc
+      - zmij

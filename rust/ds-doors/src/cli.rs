@@ -25,7 +25,7 @@ use crate::{
 /// The schema version these doors were ported against: Python's `_connect` runs any pending
 /// migration before it reads, and this port does not, so an older authority is Python's. A test
 /// fails when a migration is added without this number moving.
-pub const HEAD_SCHEMA: i64 = 163;
+pub const HEAD_SCHEMA: i64 = 164;
 
 /// Every command line this module answers, as (group, command).
 pub const COMMANDS: &[(&str, &str)] = &[
