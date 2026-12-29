@@ -173,7 +173,7 @@ everything else with exit 78 before the authority is opened.
 
 ### Authority doors (`ds-doors`, routed)
 
-`ds-doors` also answers 30 leaf commands of `ds project`, `client`, `milestone`, `profile`,
+`ds-doors` also answers thirty leaf commands of `ds project`, `client`, `milestone`, `profile`,
 `design-brief` and `task` (`ds_doors::cli::answer`), and `ds-rs ds` routes the 22 that are not reads `ds-queries` owns (`cli::READS_ROUTED_ELSEWHERE`: `client list|show`, `profile list|show`, `project list|status`, `milestone list`, `design-brief show`; no verb is on two routes): the command line is
 parsed with an exact-spelling subset of argparse, anything else is declined (exit 78) before a read
 or a write, and so is an authority that is not at schema 164 (`HEAD_SCHEMA`). Parity is
