@@ -20,7 +20,7 @@ Three parts, kept small:
   `core/projections/`, `projections/core/`, `spool/`).
 - **Verification and run harness** — work orders, gates and provider-agnostic verified runs
   (`core/work_orders/`, `core/gates/`, `core/verified_runs/`).
-- **Thin interfaces** — the `ds` CLI, a read-only MCP server and the run API
+- **Thin interfaces** — the `ds` CLI, an MCP server (reads, and capability-gated writes) and the run API
   (`interfaces/cli/`, `integrations/mcp/`, `integrations/run_api/`).
 
 ## What it refuses to do
