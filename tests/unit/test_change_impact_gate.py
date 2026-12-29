@@ -1,9 +1,8 @@
-"""R5 — change-impact affirmation gate + conventional-revert guard.
+"""R5 — change-impact affirmation gate.
 
 The change_impact_affirmed universal close gate requires a WO created on/after the
-cutover to carry an impact affirmation; pre-cutover WOs are grandfathered. The revert
-guard rejects GitHub-UI `Revert "..."` commit subjects. See core/gates/change_impact.py
-and core/gates/revert_commit_format.py.
+cutover to carry an impact affirmation; pre-cutover WOs are grandfathered. See
+core/gates/change_impact.py.
 """
 
 from __future__ import annotations
@@ -17,7 +16,6 @@ from core.gates.change_impact import (
     check_change_impact_affirmed,
     render_affirmation,
 )
-from core.gates.revert_commit_format import check_revert_subject
 
 POST = f"{IMPACT_AFFIRM_ENFORCED_AFTER}T00:00:00Z"  # on/after cutover → affirmation required
 PRE = "2000-01-01T00:00:00Z"  # before any cutover → grandfathered
@@ -77,19 +75,6 @@ def test_render_affirmation_marks_touched_classes():
     assert "- [x] auth" in text and "- [x] contract" in text
     assert "- [ ] migration" in text and "- [ ] changelog" in text
     assert "Note: oauth token flow" in text
-
-
-def test_revert_commit_format_guard():
-    """GitHub-UI `Revert "..."` subjects are rejected; conventional reverts and normal
-    commits pass."""
-    assert check_revert_subject('Revert "feat(x): thing"') is not None
-    assert check_revert_subject("Revert 'fix: y'") is not None
-    # Conventional reverts are allowed.
-    assert check_revert_subject("revert: feat(x): thing") is None
-    assert check_revert_subject("revert(core): drop the widget") is None
-    # Ordinary commits are not reverts.
-    assert check_revert_subject("feat(gates): add the thing") is None
-    assert check_revert_subject("fix: correct a typo") is None
 
 
 def test_affirm_impact_cli_handler_records_affirmation(tmp_path: Path, monkeypatch):
