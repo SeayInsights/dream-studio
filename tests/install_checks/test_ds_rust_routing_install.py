@@ -95,9 +95,14 @@ def tree(box: Path) -> dict[str, object]:
 
 
 def _marker_time_ignored(t: dict[str, object]) -> dict[str, object]:
-    """Python stamps the version marker with the time it ran: two runs a second apart differ only
-    there, and the content is still compared."""
+    """Python stamps the version marker with the time it ran, and touches the SQLite sidecars
+    (-wal, -shm) whenever it opens the authority: two runs a second apart differ only in those
+    times, and the content is still compared."""
     out = dict(t)
+    for name in ("home/state/studio.db-wal", "home/state/studio.db-shm"):
+        side = out.get(name)
+        if isinstance(side, dict):
+            out[name] = {"sha": side["sha"]}
     entry = out.get("home/state/installed-version")
     if isinstance(entry, dict):
         out["home/state/installed-version"] = {"sha": entry["sha"]}
