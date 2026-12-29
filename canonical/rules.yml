@@ -1241,3 +1241,17 @@ rules:
       - tests/unit/test_delivery_boundary.py::test_bound_start_write_failure_keeps_work_order_created
       - tests/unit/test_delivery_boundary.py::test_checkout_correction_and_end_stamp_serialize
       - tests/unit/test_delivery_boundary.py::test_marker_repair_preserves_an_existing_review_verdict
+  - id: a-scaffolded-test-stub-cannot-outlive-its-task
+    statement: >
+      A test written by `add-task --scaffold-test` still holds its failing placeholder body only
+      until its author replaces it; no test file in the repository may hold that body.
+    source: core/work_orders/task_scaffold.py
+    enforced_by:
+      - tests/unit/test_no_scaffolded_stub_survives.py::test_no_test_file_in_the_repository_holds_an_unreplaced_scaffold_stub
+      - tests/unit/test_no_scaffolded_stub_survives.py::test_the_scan_finds_a_real_scaffolded_stub
+      - tests/unit/test_no_scaffolded_stub_survives.py::test_a_stub_whose_body_was_replaced_is_not_flagged
+    note: >
+      Fourteen stubs sat untracked in the project root after a test-first filing. They fail if the
+      root is tested and block that checkout from updating once the real test lands at the same
+      path. The scan runs in the pre-push pin-tests gate, and its second test writes a stub with
+      the real scaffolder so it cannot pass by looking for text the scaffolder stopped writing.
