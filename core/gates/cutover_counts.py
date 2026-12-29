@@ -31,11 +31,23 @@ from the code. The test refuses, so a figure cannot rot again:
 * a ``<!--`` fragment that is a ``cc`` marker only in intent (``<!--cc:leaves-->``, a close tag
   with no open, ``<!-- cc:leaves -->`` never closed): a typo makes the figure inside it invisible
   to ``--write``, so it is a failure, not a comment;
-* a figure typed outside a marker, whatever its wording: a number followed within two words by a
-  guarded noun (group, leaf, command, routable, routed, unrouted), and any number in the prose of
-  a paragraph that carries a marker (what is in parentheses or in code spans is explanation and is
-  not read). A different fact about the same nouns (the 30 leaf commands one crate answers) is
-  written in words, as the documents already write "the thirteen queries".
+* a figure typed outside a marker, whatever its wording. Guarded: a number followed within two
+  words by a guarded noun (group, leaf, command, routable, routed, unrouted), or joined to it by a
+  hyphen (``150-leaf commands``), with emphasis and code marks ignored (``150 **leaf** commands``);
+  a guarded noun followed by ``:``, ``=`` or ``|`` and a number (``Leaf commands: 150``,
+  ``| Leaf commands | 150 |``); and any number in
+  the prose of a paragraph that carries a marker, with or without a closing full stop. A number that
+  follows a label word (``exit 78``, ``step 3``, ``version 2``, ``PR 1118``, ``#1118``) names an
+  exit code, a step or an issue, not a count, and is not read.
+  Not guarded, by design: what is in parentheses or in code spans of a paragraph that carries a
+  marker (explanation: ``exit 78`` there is legal); a number spelled out in words, which is how a
+  different fact about the same nouns (the thirty leaf commands one crate answers) is written
+  down; more than two words between the number and the noun; a bare number with no counted noun
+  (``78/156``, ``Exactly 78 of them route``) in a paragraph with no marker, because the documents
+  state other facts that way (``16 of them against golden fixtures``, ``the 401/400/202 answers``)
+  and no rule can tell them apart; a number in one table cell and its noun in another cell other
+  than the one before it. In a paragraph that carries a marker a number outside parentheses is read
+  whatever follows it.
 
 Crates: every hyphenated ``ds-...`` name ``rust/README.md`` uses must be a workspace package or one of
 its binaries (``ds-rs`` is the binary of ``ds-cli``), so a renamed or removed crate cannot stay in the
@@ -85,13 +97,27 @@ _TABLE = re.compile(
 #: left once every well-formed marker and table has been taken out of the text.
 _MARKER_FRAGMENT = re.compile(r"<!--\s*/?\s*cc(?![A-Za-z0-9_])[^>\n]*>?", re.IGNORECASE)
 _COUNTED_NOUN = r"(?:groups?|leaf|leaves|commands?|routable|routed|unrouted)"
+#: Emphasis and code marks, which may sit between a number and its noun (``150 **leaf** commands``).
+_MARKUP = re.compile(r"[*`~]+|(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])")
+#: Where a number stops being a number: not before a word character, hyphen or a decimal part, so a
+#: full stop that ends the sentence does not hide it.
+_NUMBER_END = r"(?![\w-]|\.\w)"
+_NUMBER_START = r"(?<![\w.#-])\d+"
 #: A figure this module owns stated in prose outside a marker, in any wording: a number followed
-#: within two words by a noun it counts.
+#: within two words by a noun it counts (or hyphenated to it), and a noun followed by ``:``/``=``/``|``
+#: and a number.
 _UNIT_FIGURE = re.compile(
-    rf"(?<![\w.-])\d+(?:\s+[\w-]+){{0,2}}?\s+{_COUNTED_NOUN}\b",
+    rf"{_NUMBER_START}(?:-|(?:\s+[\w-]+){{0,2}}?\s+){_COUNTED_NOUN}\b"
+    rf"|\b{_COUNTED_NOUN}\b\s*[:=|]\s*\d+{_NUMBER_END}",
     re.IGNORECASE,
 )
-_PROSE_NUMBER = re.compile(r"(?<![\w.-])\d+(?![\w.-])(?:\s+[\w-]+){0,2}")
+#: A word that makes the number after it a label (an exit code, a step, an issue), not a count.
+_LABEL_BEFORE = re.compile(
+    r"\b(?:exit|step|version|phase|pr|issue|line|section|chapter|number|no|code|status|rule|gate"
+    r"|wave|stage|part|tier|level|release|v)\W{0,2}$",
+    re.IGNORECASE,
+)
+_PROSE_NUMBER = re.compile(rf"{_NUMBER_START}{_NUMBER_END}(?:\s+[\w-]+){{0,2}}")
 _CODE_SPAN = re.compile(r"`[^`\n]*`")
 _PARENTHESIS = re.compile(r"\([^()]*\)")
 _ELIDED = "\x00"
@@ -229,7 +255,12 @@ def malformed_markers(text: str) -> list[str]:
 def bare_figures(text: str) -> list[str]:
     """Every figure the text states outside a marker, in any wording (see the module docstring)."""
     rest = _without_markers(text)
-    found = [m.group(0) for m in _UNIT_FIGURE.finditer(rest)]
+    unit = _MARKUP.sub("", rest)
+    found = [
+        m.group(0)
+        for m in _UNIT_FIGURE.finditer(unit)
+        if not _LABEL_BEFORE.search(unit[max(0, m.start() - 12) : m.start()])
+    ]
     for paragraph in re.split(r"\n\s*\n", rest):
         if _ELIDED not in paragraph:
             continue
