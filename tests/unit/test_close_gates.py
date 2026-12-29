@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 
 import pytest
 
@@ -435,8 +436,15 @@ def test_every_seeded_work_order_type_names_a_real_gate():
 # The rule is the same in `rust/ds-checks` (`attach_and_pragma_are_refused_like_python` and the
 # parity cases in executor_parity.rs); the refusal texts are asserted verbatim on both sides.
 
-_ATTACH_REFUSAL = "SQL-CHECK refused: ATTACH and DETACH are not allowed"
-_PRAGMA_REFUSAL = "SQL-CHECK refused: PRAGMA statements are not allowed"
+_ATTACH_REFUSAL = (
+    "SQL-CHECK refused: ATTACH and DETACH are not allowed -- a check reads only the authority"
+    " database (VACUUM INTO attaches its target, so it is refused with them)"
+)
+_PRAGMA_REFUSAL = (
+    "SQL-CHECK refused: PRAGMA statements are not allowed -- a check may not read or change"
+    " connection state (the table-valued pragma_*() functions, such as pragma_table_info,"
+    " are allowed)"
+)
 
 
 def _two_databases(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
@@ -446,6 +454,9 @@ def _two_databases(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
     for path, value in ((main, "m"), (other, "SECRET")):
         conn = sqlite3.connect(path)
         conn.execute("CREATE TABLE t (x)")
+        conn.execute(
+            "CREATE INDEX ti ON t (x)"
+        )  # REINDEX does nothing, and is no action, without one
         conn.execute("INSERT INTO t VALUES (?)", (value,))
         conn.commit()
         conn.close()
@@ -480,11 +491,11 @@ def test_attach_and_pragma_are_refused(tmp_path) -> None:
     for expr in attach:
         got = _run_one_sql_check(expr, main)
         assert got["passed"] is False, expr
-        assert got["error"].startswith(_ATTACH_REFUSAL), (expr, got["error"])
+        assert got["error"] == _ATTACH_REFUSAL, (expr, got["error"])
     for expr in pragma:
         got = _run_one_sql_check(expr, main)
         assert got["passed"] is False, expr
-        assert got["error"].startswith(_PRAGMA_REFUSAL), (expr, got["error"])
+        assert got["error"] == _PRAGMA_REFUSAL, (expr, got["error"])
     assert not vacuum_target.exists(), "VACUUM INTO must not have written a file"
 
     # A PRAGMA whose value is truthy used to PASS a check with no assertion in it.
@@ -550,13 +561,13 @@ def test_every_python_sql_check_door_refuses_attach_and_pragma(tmp_path) -> None
             [{"title": "t", "acceptance_criteria": f"SQL-CHECK: {expr}"}], main
         )
         assert results["t"][0]["passed"] is False
-        assert results["t"][0]["error"].startswith(needle)
+        assert results["t"][0]["error"] == needle
 
         reason = _check_originating_symptom(f"SQL-CHECK: {expr}", main)
         assert reason is not None and needle in reason
 
         detail = symptom_check_detail(f"SQL-CHECK: {expr}", main)
-        assert detail[0]["passed"] is False and detail[0]["error"].startswith(needle)
+        assert detail[0]["passed"] is False and detail[0]["error"] == needle
 
 
 # -- a SQL-CHECK leaves no state behind for the next check -----------------------------------
@@ -566,7 +577,11 @@ def test_every_python_sql_check_door_refuses_attach_and_pragma(tmp_path) -> None
 # a check that could CREATE TEMP TABLE / BEGIN / SAVEPOINT would change what the next one sees.
 # The rule is the same in `rust/ds-checks` (`temp_state_is_refused_like_python`).
 
-_STATEMENT_REFUSAL = "SQL-CHECK refused: a check is one read-only SELECT statement"
+_STATEMENT_REFUSAL = (
+    "SQL-CHECK refused: a check is one read-only SELECT statement -- CREATE, INSERT, UPDATE,"
+    " DELETE, DROP, ALTER, ANALYZE, REINDEX, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are"
+    " not allowed, so a check leaves nothing behind for the next check on the same connection"
+)
 
 # Every spelling that is not a read-only SELECT: the three the work order names, the rest of
 # the DDL/DML/transaction family, and the shapes whose FIRST authorizer action is a read.
@@ -593,6 +608,10 @@ _NOT_A_SELECT = [
     "DELETE FROM t",
     "DROP TABLE t",
     "ANALYZE",
+    "ANALYZE t",
+    "REINDEX",
+    "ALTER TABLE t ADD COLUMN y",
+    "ALTER TABLE t RENAME TO u",
     "WITH c AS (SELECT 1) DELETE FROM t WHERE x IN (SELECT * FROM c)",
     "WITH c AS (SELECT 1) INSERT INTO t SELECT * FROM c",
     "EXPLAIN CREATE TEMP TABLE leak (v)",
@@ -611,7 +630,7 @@ def test_a_check_cannot_create_temp_state(tmp_path) -> None:
     for expr in _NOT_A_SELECT:
         got = _run_one_sql_check(expr, main)
         assert got["passed"] is False, expr
-        assert got["error"].startswith(_STATEMENT_REFUSAL), (expr, got["error"])
+        assert got["error"] == _STATEMENT_REFUSAL, (expr, got["error"])
 
     conn = sqlite3.connect(f"file:{main}?mode=ro", uri=True)
     try:
@@ -658,7 +677,7 @@ def test_a_second_check_cannot_see_the_first_checks_state(tmp_path) -> None:
     detail = symptom_check_detail(symptom, main)
     assert [d["passed"] for d in detail] == [False] * len(leakers) + [True]
     for d in detail[: len(leakers)]:
-        assert d["error"].startswith(_STATEMENT_REFUSAL), d
+        assert d["error"] == _STATEMENT_REFUSAL, d
     for probe in (sees_the_table, sees_the_view):
         d = symptom_check_detail(f"{symptom}\nSQL-CHECK: {probe}", main)[-1]
         assert d["passed"] is False and "no such" in d["error"], (probe, d)
@@ -719,3 +738,223 @@ def test_a_sql_check_that_is_a_select_is_still_accepted(tmp_path) -> None:
         assert got["passed"] is True, (expr, got)
     # EXPLAIN is a read; its first column (the opcode address, 0) is simply falsy.
     assert _run_one_sql_check("EXPLAIN SELECT 1", main)["error"] is None
+
+
+# -- a read of a virtual table that writes internally ----------------------------------------
+#
+# SQLite's rtree module INSERTs and DELETEs its shadow tables (rt_node, rt_rowid, rt_parent)
+# while a plain SELECT runs. The authorizer judges every action of a statement, so before this
+# rule `SELECT count(*) FROM rt` and `SELECT * FROM pragma_integrity_check` on a database with
+# an rtree table were refused as writes, though they only read. The rule now: those actions are
+# allowed when the statement's FIRST action is a SELECT and the table written is a shadow table
+# of a virtual table the schema declares; every other write is refused wherever it appears.
+# The same rule, the same statements and the same texts are in `rust/ds-checks`
+# (`a_read_of_a_virtual_table_that_writes_internally_is_accepted`).
+
+_VIRTUAL_TABLE_READS = [
+    "SELECT count(*) FROM rt",
+    "SELECT 1 WHERE (SELECT count(*) FROM rt) = 2",
+    "WITH c AS (SELECT count(*) AS n FROM rt) SELECT n FROM c",
+    "SELECT count(*) FROM rt_view",
+    "SELECT id FROM rt WHERE x0 >= 0 ORDER BY id",
+    "SELECT 1 FROM pragma_integrity_check WHERE integrity_check = 'ok'",
+    "SELECT * FROM pragma_integrity_check",
+    "SELECT count(*) FROM rt JOIN t ON t.x = 'm'",
+]
+
+
+def _database_with_an_rtree(tmp_path: pathlib.Path) -> pathlib.Path:
+    import sqlite3
+
+    db = tmp_path / "rtree.db"
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute("CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1)")
+        conn.executemany("INSERT INTO rt VALUES (?, ?, ?)", [(1, 0, 1), (2, 5, 6)])
+        conn.execute("CREATE VIEW rt_view AS SELECT id FROM rt")
+        conn.execute("CREATE TABLE t (x)")
+        conn.execute("INSERT INTO t VALUES ('m')")
+        conn.commit()
+    finally:
+        conn.close()
+    return db
+
+
+def _rows(db: pathlib.Path, sql: str) -> list:
+    import sqlite3
+
+    conn = sqlite3.connect(db)
+    try:
+        return conn.execute(sql).fetchall()
+    finally:
+        conn.close()
+
+
+def test_a_read_of_a_virtual_table_that_writes_internally_is_accepted(tmp_path) -> None:
+    """A plain read of an rtree table, and pragma_integrity_check on a database with one, pass
+    through every door; a statement whose later action is a real write is still refused."""
+    import sqlite3
+
+    from core.work_orders.verify_executor import _run_one_sql_check, run_check_query
+
+    db = _database_with_an_rtree(tmp_path)
+    for expr in _VIRTUAL_TABLE_READS:
+        got = _run_one_sql_check(expr, db)
+        assert got["error"] is None, (expr, got)
+        assert got["passed"] is True, (expr, got)
+    assert _run_one_sql_check("SELECT count(*) FROM rt", db)["result"] == 2
+    assert _run_one_sql_check("SELECT * FROM pragma_integrity_check", db)["result"] == "ok"
+
+    # on a connection that is NOT read-only, so nothing but the authorizer can stop a write
+    conn = sqlite3.connect(db)
+    try:
+        for expr in _VIRTUAL_TABLE_READS:
+            assert run_check_query(conn, expr)[0], expr
+
+        # The later action is a real write, to a plain table, made while a SELECT runs.
+        conn.create_function(
+            "sneak", 0, lambda: conn.execute("INSERT INTO t VALUES ('z')").rowcount
+        )
+        for expr in ("SELECT sneak()", "SELECT count(*) FROM rt WHERE sneak() IS NOT NULL"):
+            with pytest.raises(sqlite3.DatabaseError) as refused:
+                run_check_query(conn, expr)
+            assert str(refused.value) == _STATEMENT_REFUSAL, expr
+        conn.commit()
+    finally:
+        conn.close()
+    assert _rows(db, "SELECT x FROM t") == [("m",)], "the refused write must not have happened"
+
+    # the rtree read is accepted, but a write to the rtree table itself is not
+    for expr in (
+        "INSERT INTO rt VALUES (3, 7, 8)",
+        "DELETE FROM rt",
+        "UPDATE rt SET x1 = 9",
+        "INSERT INTO rt_node VALUES (9, x'00')",
+        # a write to a shadow table is a write when it is the statement, not a read
+        "DELETE FROM rt_node WHERE nodeno = 1",
+        "UPDATE rt_node SET data = x'00' WHERE nodeno = 1",
+        "WITH c AS (SELECT 1) DELETE FROM rt WHERE id IN (SELECT * FROM c)",
+    ):
+        got = _run_one_sql_check(expr, db)
+        assert got["passed"] is False and got["error"] == _STATEMENT_REFUSAL, (expr, got)
+    assert _rows(db, "SELECT count(*) FROM rt") == [(2,)]
+
+    # The same on a connection that opens no transaction of its own (Python's default one does,
+    # and the BEGIN it sends is refused on its own): only the authorizer stands between the
+    # statement and the shadow table, and a write that IS the statement is refused.
+    conn = sqlite3.connect(db, isolation_level=None)
+    try:
+        for expr in (
+            "DELETE FROM rt_node WHERE nodeno = 1",
+            "UPDATE rt_node SET data = x'00' WHERE nodeno = 1",
+            "INSERT INTO rt_parent VALUES (7, 7)",
+        ):
+            with pytest.raises(sqlite3.DatabaseError) as refused:
+                run_check_query(conn, expr)
+            assert str(refused.value) == _STATEMENT_REFUSAL, expr
+    finally:
+        conn.close()
+    assert _rows(db, "SELECT count(*) FROM rt_node") == [(1,)]
+    assert _rows(db, "SELECT count(*) FROM rt_parent") == [(0,)]
+    assert _rows(db, "SELECT count(*) FROM rt") == [(2,)]
+
+
+def test_judging_only_the_first_action_is_caught(tmp_path, monkeypatch) -> None:
+    """The rtree read is the one statement whose first action is allowed and whose later
+    actions are writes, so it is what tells "judge every action" from "judge the first":
+
+    * refusing it again (the over-refusal) fails the first assertion;
+    * judging only the first action accepts it even when the write is not a declared virtual
+      table's shadow table, which fails the second and third.
+
+    Each assertion opens its own connection: an rtree table keeps the statements it prepared
+    on the connection, so only the first read on a connection reaches the authorizer.
+    """
+    import sqlite3
+
+    from core.work_orders import verify_executor
+    from core.work_orders.verify_executor import run_check_query
+
+    db = _database_with_an_rtree(tmp_path)
+
+    conn = sqlite3.connect(db)
+    try:
+        assert run_check_query(conn, "SELECT count(*) FROM rt") == (2,)
+    finally:
+        conn.close()
+
+    # Declare no virtual table: the rtree's INSERT and DELETE of rt_node are now writes to
+    # tables no virtual table owns, and the same statement is refused. Judging only the first
+    # action (a SELECT) accepts it.
+    monkeypatch.setattr(verify_executor, "_virtual_table_names", lambda _conn: frozenset())
+    conn = sqlite3.connect(db)
+    try:
+        with pytest.raises(sqlite3.DatabaseError) as refused:
+            run_check_query(conn, "SELECT count(*) FROM rt")
+        assert str(refused.value) == _STATEMENT_REFUSAL
+    finally:
+        conn.close()
+    monkeypatch.undo()
+
+    # A write to a plain table inside a SELECT, to a table named like a shadow table of no
+    # virtual table, is refused whatever the first action was.
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute("CREATE TABLE rtx_node (x)")
+        conn.create_function(
+            "sneak", 0, lambda: conn.execute("INSERT INTO rtx_node VALUES ('z')").rowcount
+        )
+        with pytest.raises(sqlite3.DatabaseError) as refused:
+            run_check_query(conn, "SELECT sneak()")
+        assert str(refused.value) == _STATEMENT_REFUSAL
+        assert conn.execute("SELECT count(*) FROM rtx_node").fetchone() == (0,)
+    finally:
+        conn.close()
+
+
+# -- the refusal texts, in full, and the document that lists them -----------------------------
+
+_REFUSED_KINDS = (
+    "ATTACH",
+    "DETACH",
+    "VACUUM INTO",
+    "PRAGMA",
+    "CREATE",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "DROP",
+    "ALTER",
+    "ANALYZE",
+    "REINDEX",
+    "BEGIN",
+    "COMMIT",
+    "ROLLBACK",
+    "SAVEPOINT",
+    "RELEASE",
+)
+
+
+def test_the_refusal_text_is_asserted_in_full_and_documented() -> None:
+    """The three refusal texts are asserted whole (the other tests compare them with ==, so a
+    Python-only edit to one fails here rather than only in the Rust parity run), they name every
+    kind of statement a check may not be, and docs/authoring/work-orders.md names the same."""
+    from core.work_orders import verify_executor as ve
+
+    assert ve._REFUSE_ATTACH == _ATTACH_REFUSAL
+    assert ve._REFUSE_PRAGMA == _PRAGMA_REFUSAL
+    assert ve._REFUSE_STATEMENT == _STATEMENT_REFUSAL
+
+    statement_kinds = _REFUSED_KINDS[4:]
+    for kind in statement_kinds:
+        assert re.search(rf"\b{kind}\b", _STATEMENT_REFUSAL), kind
+    assert "ATTACH and DETACH" in _ATTACH_REFUSAL and "VACUUM INTO" in _ATTACH_REFUSAL
+    assert "PRAGMA statements" in _PRAGMA_REFUSAL
+
+    doc = (pathlib.Path(__file__).resolve().parents[2] / "docs/authoring/work-orders.md").read_text(
+        encoding="utf-8"
+    )
+    section = doc[doc.index("## SQL-CHECK Convention") :]
+    section = section[: section.index("### Examples")]
+    for kind in _REFUSED_KINDS:
+        assert f"`{kind}`" in section, f"docs/authoring/work-orders.md does not list {kind}"

@@ -115,6 +115,13 @@ fn sql_checks_match_python() {
     let Some(exe) = usable_python() else { return };
     let dir = tempfile::tempdir().unwrap();
     let db = head_db(dir.path());
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            "CREATE VIRTUAL TABLE zz_rt USING rtree(id, x0, x1); \
+             INSERT INTO zz_rt VALUES (1, 0, 1), (2, 5, 6);",
+        )
+        .unwrap();
     let cases: &[&str] = &[
         "SELECT 1 WHERE 1 = 1",
         "SELECT 1 WHERE 1 = 0",
@@ -185,11 +192,21 @@ fn sql_checks_match_python() {
         "RELEASE sp",
         "INSERT INTO business_work_orders(work_order_id) VALUES ('x')",
         "WITH c AS (SELECT 1) DELETE FROM business_work_orders WHERE work_order_id IN c",
+        "ANALYZE",
+        "REINDEX",
+        "ALTER TABLE business_work_orders ADD COLUMN zz_added",
+        "DELETE FROM zz_rt_node WHERE nodeno = 1",
+        "INSERT INTO zz_rt_parent VALUES (7, 7)",
         "BEGIN; SELECT 1",
         "SELECT 1 WHERE EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'business_work_orders')",
         "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3) \
          SELECT COUNT(*) FROM c",
         "SELECT COUNT(*) FROM json_each('[1, 2]')",
+        // A read of a virtual table that writes its shadow tables while it runs: accepted, and
+        // the answer is the same from both runners.
+        "SELECT COUNT(*) FROM zz_rt",
+        "SELECT 1 WHERE (SELECT COUNT(*) FROM zz_rt) = 2",
+        "SELECT * FROM pragma_integrity_check",
     ];
     let vacuum_target = dir.path().join("vacuumed.db");
     let vacuum = format!(

@@ -28,7 +28,9 @@
 //! SQLite reports as an ATTACH), a PRAGMA statement, and every statement that is not a read-only
 //! SELECT (a TEMP table, BEGIN, SAVEPOINT, an INSERT...) are refused with Python's text, by a
 //! SQLite authorizer on both sides (`REFUSE_ATTACH`, `REFUSE_PRAGMA` and `REFUSE_STATEMENT` here,
-//! `_REFUSE_ATTACH`, `_REFUSE_PRAGMA` and `_REFUSE_STATEMENT` there).
+//! `_REFUSE_ATTACH`, `_REFUSE_PRAGMA` and `_REFUSE_STATEMENT` there). So is the one thing a read
+//! may do that is not a read: a virtual table module (rtree) writes its shadow tables while a
+//! SELECT runs, which both sides allow under the same rule (`is_virtual_table_write`).
 
 use std::path::Path;
 use std::process::Command;
@@ -286,8 +288,9 @@ const REFUSE_PRAGMA: &str = "SQL-CHECK refused: PRAGMA statements are not allowe
 /// check that left a temp table or an open transaction behind would change what the next check
 /// on the same connection sees.
 const REFUSE_STATEMENT: &str = "SQL-CHECK refused: a check is one read-only SELECT statement -- \
-     CREATE, INSERT, UPDATE, DELETE, DROP, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are \
-     not allowed, so a check leaves nothing behind for the next check on the same connection";
+     CREATE, INSERT, UPDATE, DELETE, DROP, ALTER, ANALYZE, REINDEX, BEGIN, COMMIT, ROLLBACK, \
+     SAVEPOINT and RELEASE are not allowed, so a check leaves nothing behind for the next check \
+     on the same connection";
 
 /// What the authorizer has seen of the statement being prepared.
 #[derive(Default)]
@@ -297,6 +300,9 @@ struct Authorized {
     /// SELECT and reaches the pragma later, inside the virtual table. SQLite exposes only
     /// read-only pragmas as functions, so that form is allowed.
     first_is_pragma: Option<bool>,
+    /// Whether the first action of the statement was a SELECT. A statement that is itself a
+    /// write starts with its write; only a SELECT can have a virtual table module write for it.
+    first_is_select: Option<bool>,
     /// The first refusal, as the check's error.
     refused: Option<&'static str>,
 }
@@ -321,18 +327,72 @@ fn is_read_only(action: &AuthAction<'_>) -> bool {
     }
 }
 
+/// `_virtual_table_names`: the lower-cased names of the virtual tables the main schema declares.
+/// Read before the authorizer is installed, because the authorizer judges every statement the
+/// connection prepares, this one included. A schema that cannot be read is no virtual tables;
+/// the check's own statement then reports the real error.
+fn virtual_table_names(conn: &Connection) -> Vec<String> {
+    let read = || -> rusqlite::Result<Vec<String>> {
+        let mut stmt = conn.prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'table' \
+             AND sql LIKE 'CREATE VIRTUAL TABLE%'",
+        )?;
+        let names = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        names.map(|n| n.map(|n| n.to_lowercase())).collect()
+    };
+    read().unwrap_or_default()
+}
+
+/// The table an INSERT, UPDATE or DELETE action writes. An action the binding does not name is
+/// judged by its code, as in `is_read_only`.
+fn written_table<'a>(action: &AuthAction<'a>) -> Option<&'a str> {
+    match *action {
+        AuthAction::Insert { table_name }
+        | AuthAction::Update { table_name, .. }
+        | AuthAction::Delete { table_name } => Some(table_name),
+        AuthAction::Unknown {
+            code,
+            arg1: Some(table),
+            ..
+        } if [ffi::SQLITE_INSERT, ffi::SQLITE_UPDATE, ffi::SQLITE_DELETE].contains(&code) => {
+            Some(table)
+        }
+        _ => None,
+    }
+}
+
+/// `_is_virtual_table_write`: is the table written a shadow table, `<virtual table>_<suffix>`,
+/// in the main database? Only a virtual table module writes while a SELECT runs.
+fn is_virtual_table_write(virtual_tables: &[String], table: &str, database: Option<&str>) -> bool {
+    if database != Some("main") {
+        return false;
+    }
+    let table = table.to_lowercase();
+    virtual_tables
+        .iter()
+        .any(|virtual_table| table.starts_with(&format!("{virtual_table}_")))
+}
+
 /// The authorizer of Python's `run_check_query`: refuse ATTACH, DETACH, a PRAGMA statement and
 /// every action that is not part of a read-only query, remembering why, because SQLite itself
 /// only says "not authorized". The allow-list covers EVERY action of the statement, not only its
-/// first: a statement is read-only only if all of it is.
-fn install_authorizer(conn: &Connection) -> Arc<Mutex<Authorized>> {
+/// first: a statement is read-only only if all of it is. The one exception is a write to a
+/// virtual table's shadow table by a statement whose FIRST action is a SELECT.
+fn install_authorizer(conn: &Connection, virtual_tables: Vec<String>) -> Arc<Mutex<Authorized>> {
     let state = Arc::new(Mutex::new(Authorized::default()));
     let seen = Arc::clone(&state);
     conn.authorizer(Some(move |ctx: AuthContext<'_>| {
         let mut st = seen.lock().unwrap();
         let is_pragma = matches!(ctx.action, AuthAction::Pragma { .. });
+        let is_select = matches!(ctx.action, AuthAction::Select)
+            || matches!(ctx.action, AuthAction::Unknown { code, .. } if code == ffi::SQLITE_SELECT);
         let first = *st.first_is_pragma.get_or_insert(is_pragma);
+        let first_select = *st.first_is_select.get_or_insert(is_select);
+        let module_write = first_select
+            && written_table(&ctx.action)
+                .is_some_and(|t| is_virtual_table_write(&virtual_tables, t, ctx.database_name));
         let reason = match ctx.action {
+            _ if module_write => None,
             AuthAction::Attach { .. } | AuthAction::Detach { .. } => Some(REFUSE_ATTACH),
             AuthAction::Pragma { .. } if first => Some(REFUSE_PRAGMA),
             AuthAction::Pragma { .. } => None,
@@ -377,7 +437,7 @@ pub fn run_sql_check(expr: &str, db_path: &Path) -> Check {
         })?;
         // Installed before `shape`, as Python's authorizer is before its `execute`: a first
         // statement that is refused is a refusal, not "one statement at a time".
-        let authorized = install_authorizer(&conn);
+        let authorized = install_authorizer(&conn, virtual_table_names(&conn));
         let refusal = |message: String| -> String {
             authorized
                 .lock()
@@ -715,4 +775,126 @@ pub fn results_json(results: &Results) -> Value {
         );
     }
     Value::Object(map)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `rt` is an rtree table, whose module INSERTs and DELETEs its shadow tables (`rt_node`,
+    /// `rt_rowid`, `rt_parent`) while a plain SELECT runs.
+    fn rtree_db(dir: &Path) -> std::path::PathBuf {
+        let db = dir.join("rtree.db");
+        Connection::open(&db)
+            .unwrap()
+            .execute_batch(
+                "CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1); \
+                 INSERT INTO rt VALUES (1, 0, 1), (2, 5, 6);",
+            )
+            .unwrap();
+        db
+    }
+
+    /// Run `sql` on a fresh read-only connection under the authorizer, given the virtual tables
+    /// the authorizer is told about. A fresh connection each time: an rtree table keeps the
+    /// statements it prepared on the connection, so only the first read reaches the authorizer.
+    fn run(
+        db: &Path,
+        sql: &str,
+        virtual_tables: Option<Vec<String>>,
+    ) -> (Option<i64>, Option<&'static str>) {
+        let conn = Connection::open_with_flags(
+            format!("file:{}?mode=ro", db.display()),
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_URI,
+        )
+        .unwrap();
+        let virtual_tables = virtual_tables.unwrap_or_else(|| virtual_table_names(&conn));
+        let state = install_authorizer(&conn, virtual_tables);
+        let got = conn
+            .prepare(sql)
+            .and_then(|mut stmt| stmt.query_row([], |row| row.get::<_, i64>(0)))
+            .ok();
+        let refused = state.lock().unwrap().refused;
+        (got, refused)
+    }
+
+    #[test]
+    fn the_schema_names_its_virtual_tables() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = rtree_db(dir.path());
+        let conn = Connection::open(&db).unwrap();
+        assert_eq!(virtual_table_names(&conn), ["rt"]);
+    }
+
+    /// The decision is `first action is a SELECT` AND `the table written is a shadow table of a
+    /// virtual table the schema declares`. Without the second, an rtree read is a write to tables
+    /// no virtual table owns and is refused: judging only the first action (a SELECT) would
+    /// accept it. With both, the read is accepted: refusing it is the over-refusal.
+    #[test]
+    fn an_rtree_read_is_accepted_only_for_a_declared_virtual_tables_shadow_tables() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = rtree_db(dir.path());
+
+        assert_eq!(run(&db, "SELECT count(*) FROM rt", None), (Some(2), None));
+        assert_eq!(
+            run(&db, "SELECT count(*) FROM rt", Some(vec![])),
+            (None, Some(REFUSE_STATEMENT)),
+            "no declared virtual table owns rt_node, so the write is a real write"
+        );
+        assert_eq!(
+            run(&db, "SELECT count(*) FROM rt", Some(vec!["other".into()])),
+            (None, Some(REFUSE_STATEMENT)),
+            "rt_node is not a shadow table of `other`"
+        );
+    }
+
+    #[test]
+    fn only_a_shadow_table_in_the_main_database_is_a_virtual_table_write() {
+        let vt = vec!["rt".to_string(), "ft".to_string()];
+        assert!(is_virtual_table_write(&vt, "rt_node", Some("main")));
+        assert!(is_virtual_table_write(&vt, "RT_Parent", Some("main")));
+        assert!(is_virtual_table_write(&vt, "ft_data", Some("main")));
+        assert!(
+            !is_virtual_table_write(&vt, "rt", Some("main")),
+            "the table itself"
+        );
+        assert!(
+            !is_virtual_table_write(&vt, "rtx_node", Some("main")),
+            "not `rt_`"
+        );
+        assert!(!is_virtual_table_write(&vt, "t", Some("main")));
+        assert!(!is_virtual_table_write(&vt, "sqlite_master", Some("main")));
+        assert!(!is_virtual_table_write(&vt, "rt_node", Some("temp")));
+        assert!(!is_virtual_table_write(&vt, "rt_node", None));
+        assert!(!is_virtual_table_write(&[], "rt_node", Some("main")));
+    }
+
+    #[test]
+    fn insert_update_and_delete_name_their_table_and_nothing_else_does() {
+        assert_eq!(
+            written_table(&AuthAction::Insert { table_name: "a" }),
+            Some("a")
+        );
+        assert_eq!(
+            written_table(&AuthAction::Delete { table_name: "b" }),
+            Some("b")
+        );
+        assert_eq!(
+            written_table(&AuthAction::Update {
+                table_name: "c",
+                column_name: "x"
+            }),
+            Some("c")
+        );
+        assert_eq!(
+            written_table(&AuthAction::Unknown {
+                code: ffi::SQLITE_DELETE,
+                arg1: Some("d"),
+                arg2: Some("main")
+            }),
+            Some("d")
+        );
+        assert_eq!(written_table(&AuthAction::Select), None);
+        assert_eq!(written_table(&AuthAction::Recursive), None);
+    }
 }
