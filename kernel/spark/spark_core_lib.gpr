@@ -1,0 +1,21 @@
+--  The SPARK decision core plus its C ABI, as a static library for linking into a Rust (or C)
+--  program. Same sources and the same proof as spark_core.gpr; capi/ adds the exported layer.
+--  Build:  gprbuild -P spark_core_lib.gpr -p      ->  lib/libdsspark.a  and  ds_spark_core.h
+project Spark_Core_Lib is
+   for Source_Dirs use ("src", "capi");
+   for Object_Dir use "obj/lib";
+   for Library_Name use "dsspark";
+   for Library_Kind use "static";
+   for Library_Interface use ("dsk_abi", "event_gate", "event_routes", "event_text");
+   for Library_Standalone use "standard";
+   for Library_Dir use "lib";
+
+   package Compiler is
+      for Default_Switches ("Ada") use ("-gnat2012", "-gnatwa", "-O2");
+   end Compiler;
+
+   package Prove is
+      for Proof_Switches ("Ada") use
+        ("--level=4", "--prover=cvc5,z3,altergo", "--timeout=60", "-j0");
+   end Prove;
+end Spark_Core_Lib;

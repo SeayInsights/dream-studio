@@ -1,0 +1,7 @@
+# Pinned toolchain for the SPARK slice: name  sha256  size_bytes  url
+# Publisher: the Alire project (github.com/alire-project/GNAT-FSF-builds), FSF GNAT builds.
+# Hashes are the ones the publisher posts next to each file (the .sha256 asset) and in the
+# release API; they were checked against each other before being pinned.
+gnat      bbd696339184ec0301fad1ec6170e8eedb03b83665e2bb3a52571d5fbf064cf9  315932876  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gnat-16.1.0-1/gnat-x86_64-windows64-16.1.0-1.tar.gz
+gnatprove f3c62ad924a9d8a887a666fe96b9e7cfaac55579dd872ddd17dd0cf63674fe45  571045255  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gnatprove-16.1.0-1/gnatprove-x86_64-windows64-16.1.0-1.tar.gz
+gprbuild  68a6817f712810ff154653b0bf95d8cef5d23117f90fb8d89b3d22d0de560826  110222606  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gprbuild-26.0.0-1/gprbuild-x86_64-windows64-26.0.0-1.tar.gz

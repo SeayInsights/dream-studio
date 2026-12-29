@@ -1,0 +1,26 @@
+# Throwaway linking experiment (kernel/spark, docs/architecture/kernel-language-split.md).
+# NOT a member of the rust/ workspace: the empty [workspace] table below makes it its own root,
+# so `cargo build` in rust/ never sees it and never needs an Ada toolchain.
+[package]
+name = "ds-kernel-spark"
+version = "0.0.0"
+edition = "2021"
+publish = false
+build = "build.rs"
+
+[workspace]
+
+[features]
+# Link the SPARK core. Needs DS_SPARK_TOOLCHAIN (see build.rs). Off by default.
+ada = []
+
+[dependencies]
+
+[[bin]]
+name = "replay"
+path = "src/bin/replay.rs"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
