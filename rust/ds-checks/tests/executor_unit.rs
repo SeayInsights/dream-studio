@@ -15,6 +15,9 @@ fn this_binary() -> String {
 }
 
 fn opts() -> Options {
+    // The checks run here inherit this process's environment, and the executor reads
+    // `DS_PYTHON`, `DS_ADAPTER_ID` and `CLAUDE_SESSION_ID` itself.
+    ds_golden::hermetic::scrub_process();
     Options {
         python: "python-that-must-not-be-used".into(),
         timeout: std::time::Duration::from_secs(60),

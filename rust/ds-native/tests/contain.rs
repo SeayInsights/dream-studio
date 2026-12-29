@@ -2,8 +2,9 @@
 //! `child_entry` does nothing when run normally and, when `DS_NATIVE_CHILD` names a behaviour,
 //! performs it instead of returning.
 
+mod common;
+
 use std::path::Path;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use ds_native::contain::{run, run_merged, Limits};
@@ -25,7 +26,7 @@ fn child_entry() {
         "spawn_grandchild" => {
             // Start a grandchild that would write the marker in three seconds, then wait.
             let exe = std::env::current_exe().unwrap();
-            Command::new(exe)
+            common::hermetic::clean_command(exe)
                 .args(["--exact", "child_entry", "--nocapture"])
                 .env("DS_NATIVE_CHILD", "grandchild")
                 .env("DS_NATIVE_MARKER", &marker)
@@ -38,7 +39,7 @@ fn child_entry() {
             // Start the same grandchild, then exit at once: the command finished, and left a
             // process behind.
             let exe = std::env::current_exe().unwrap();
-            Command::new(exe)
+            common::hermetic::clean_command(exe)
                 .args(["--exact", "child_entry", "--nocapture"])
                 .env("DS_NATIVE_CHILD", "grandchild")
                 .env("DS_NATIVE_MARKER", &marker)
@@ -81,8 +82,8 @@ fn child_entry() {
     }
 }
 
-fn child(mode: &str, marker: Option<&Path>) -> Command {
-    let mut c = Command::new(std::env::current_exe().unwrap());
+fn child(mode: &str, marker: Option<&Path>) -> std::process::Command {
+    let mut c = common::hermetic::clean_command(std::env::current_exe().unwrap());
     c.args(["--exact", "child_entry", "--nocapture"])
         .env("DS_NATIVE_CHILD", mode);
     if let Some(m) = marker {
@@ -199,7 +200,7 @@ fn a_memory_limit_stops_a_command_that_allocates_past_it() {
 #[test]
 fn a_command_that_cannot_start_is_an_error_not_a_hang() {
     let err = run(
-        Command::new("definitely-not-a-program-ds-native"),
+        common::hermetic::command("definitely-not-a-program-ds-native"),
         &limits(1000),
     );
     assert!(err.is_err());

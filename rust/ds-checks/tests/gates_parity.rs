@@ -12,7 +12,6 @@
 mod common;
 
 use std::path::Path;
-use std::process::Command;
 
 use common::{cmd_python, has_pytest, head_db, py, usable_python};
 use ds_checks::{all_tests_pass, executable_ac, Options};
@@ -85,7 +84,7 @@ impl Seed<'_> {
 }
 
 fn git(dir: &Path, args: &[&str]) -> bool {
-    Command::new("git")
+    ds_golden::hermetic::command("git")
         .current_dir(dir)
         .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
         .args(args)
@@ -233,7 +232,7 @@ fn the_executing_gates_match_python() {
 
             if have_git {
                 // The checkout is where the work began: nothing to say.
-                let head = Command::new("git")
+                let head = ds_golden::hermetic::command("git")
                     .current_dir(repo.path())
                     .args(["rev-parse", "HEAD"])
                     .output()

@@ -867,6 +867,13 @@ fn main_ci_matches_python() {
 /// under that name, the answer a missing program gets.
 struct NoGh;
 
+/// The real runner, in a process that no longer holds the developer's `DS_*`, `GIT_*` or
+/// `CLAUDE*` variables: the commands it starts inherit the process environment.
+fn real_runner() -> RealRunner {
+    ds_golden::hermetic::scrub_process();
+    RealRunner
+}
+
 impl Subprocess for NoGh {
     fn run(
         &self,
@@ -878,7 +885,7 @@ impl Subprocess for NoGh {
         assert_eq!(argv[0], "gh");
         let mut argv = argv.to_vec();
         argv[0] = "ds-no-such-gh-anywhere".to_string();
-        RealRunner.run(&argv, cwd, timeout, extra_env)
+        real_runner().run(&argv, cwd, timeout, extra_env)
     }
 }
 
@@ -922,7 +929,7 @@ fn child(mode: &str, limit: Duration) -> Result<Proc, Spawn> {
         "--exact".to_string(),
         "--nocapture".to_string(),
     ];
-    RealRunner.run(&argv, None, limit, &[("DS_MAIN_CI_CHILD", mode)])
+    real_runner().run(&argv, None, limit, &[("DS_MAIN_CI_CHILD", mode)])
 }
 
 #[test]
@@ -950,7 +957,7 @@ fn the_real_runner_kills_a_command_that_outlives_its_limit() {
 fn a_program_that_does_not_exist_is_not_found() {
     let argv = vec!["ds-no-such-program-anywhere".to_string()];
     assert_eq!(
-        RealRunner.run(&argv, None, Duration::from_secs(5), &[]),
+        real_runner().run(&argv, None, Duration::from_secs(5), &[]),
         Err(Spawn::NotFound)
     );
 }

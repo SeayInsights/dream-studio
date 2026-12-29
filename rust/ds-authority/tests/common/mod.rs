@@ -6,7 +6,6 @@
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use ds_authority::AuthorityError;
 use ds_golden::{assert_same, golden, rust_bootstrap};
@@ -24,12 +23,11 @@ pub fn repo_root() -> PathBuf {
 }
 
 fn python() -> Option<String> {
-    let candidates = std::env::var("DS_PYTHON")
-        .ok()
+    let candidates = ds_golden::hermetic::input("DS_PYTHON")
         .into_iter()
         .chain(["python3", "python", "py"].map(String::from));
     candidates.into_iter().find(|exe| {
-        Command::new(exe)
+        ds_golden::hermetic::command(exe)
             .args([
                 "-c",
                 "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)",
@@ -41,7 +39,7 @@ fn python() -> Option<String> {
 }
 
 pub fn py(exe: &str, code: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(exe)
+    let out = ds_golden::hermetic::command(exe)
         .current_dir(repo_root())
         .env("PYTHONPATH", repo_root())
         .env("DREAM_STUDIO_CREATE_AUTHORITY", "1")

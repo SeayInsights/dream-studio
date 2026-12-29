@@ -2,7 +2,7 @@
 //! checks run are `ds-rs` itself.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 use rusqlite::{params, Connection};
 use serde_json::Value;
@@ -15,13 +15,13 @@ fn repo_root() -> PathBuf {
 }
 
 fn binary() -> PathBuf {
-    std::env::var_os("DS_CLI_BIN")
+    ds_golden::hermetic::input("DS_CLI_BIN")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ds-rs")))
 }
 
 fn run(args: &[&str]) -> Output {
-    Command::new(binary())
+    ds_golden::hermetic::command(binary())
         .current_dir(repo_root())
         .args(args)
         .output()
