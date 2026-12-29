@@ -108,3 +108,64 @@ def test_every_pre_push_gate_command_resolves():
             if not (REPO_ROOT / command[1]).is_file():
                 broken.append(f"{gate['id']}: {command[1]} (missing file)")
     assert not broken, "pre-push gates whose command does not resolve:\n  " + "\n  ".join(broken)
+
+
+def _gate_module_is_referenced(module: str, texts: dict[str, str]) -> bool:
+    """True when anything outside the module itself and the tests names it: a manifest
+    or workflow command, a `core.gates.<m>` import, a path, or a sibling import."""
+    import re
+
+    pattern = re.compile(
+        rf"core[./]gates[./]{module}\b"
+        rf"|from core\.gates import[^\n]*\b{module}\b"
+        rf"|from \. import[^\n]*\b{module}\b"
+        rf"|from \.{module} import"
+    )
+    own = f"core/gates/{module}.py"
+    return any(pattern.search(text) for path, text in texts.items() if path != own)
+
+
+def _non_test_sources() -> dict[str, str]:
+    import subprocess
+
+    tracked = subprocess.run(
+        ["git", "ls-files"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=REPO_ROOT,
+        timeout=60,
+        check=True,
+    ).stdout.splitlines()
+    suffixes = (".py", ".yaml", ".yml", ".toml", ".json")
+    return {
+        path: (REPO_ROOT / path).read_text(encoding="utf-8", errors="replace")
+        for path in tracked
+        if path.endswith(suffixes)
+        and not path.startswith("tests/")
+        and (REPO_ROOT / path).is_file()
+    }
+
+
+def test_revert_commit_format_guard_is_wired_or_deleted():
+    """core/gates/revert_commit_format.py was wired as the `revert-format` pre-push gate
+    (R5, #575) and the gate was removed on purpose with twelve other bookkeeping gates
+    (#752), leaving the module and a test that only called it: a check wired to nothing.
+    The rule is not wanted, so the module is deleted. The general form is the guard: a
+    module in core/gates that no manifest, workflow or importer names is a gate that
+    runs nowhere, and it fails here rather than waiting to be found."""
+    assert not (REPO_ROOT / "core" / "gates" / "revert_commit_format.py").exists()
+    assert "revert_commit_format" not in PRE_PUSH.read_text(encoding="utf-8")
+
+    texts = _non_test_sources()
+    orphans = sorted(
+        path.stem
+        for path in (REPO_ROOT / "core" / "gates").glob("*.py")
+        if path.stem != "__init__" and not _gate_module_is_referenced(path.stem, texts)
+    )
+    assert not orphans, (
+        "core/gates modules that no manifest, workflow or importer names, so nothing"
+        " runs them:\n  " + "\n  ".join(orphans) + "\nWire each into"
+        " canonical/policies/pre-push.yaml or delete it with its test."
+    )
