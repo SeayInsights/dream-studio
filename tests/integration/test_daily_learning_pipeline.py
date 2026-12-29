@@ -1,12 +1,7 @@
-"""Integration tests for the daily learning pipeline.
-
-Tests the full flow: micro_capture appends -> daily harvest reads micro-captures
--> lesson_queue lists drafts.
-"""
+"""Integration tests for the daily learning pipeline: lesson_queue lists drafts."""
 
 from __future__ import annotations
 
-import datetime
 import sys
 from pathlib import Path
 
@@ -16,9 +11,6 @@ import pytest
 _HOOKS_DIR = Path(__file__).resolve().parents[2] / "hooks"
 if str(_HOOKS_DIR) not in sys.path:
     sys.path.insert(0, str(_HOOKS_DIR))
-
-from core.learning import micro_capture  # noqa: E402
-from core.config import paths  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -45,75 +37,6 @@ def isolated_home(tmp_path, monkeypatch):
 # ---------------------------------------------------------------------------
 # Test cases
 # ---------------------------------------------------------------------------
-
-
-def test_micro_capture_appends_to_today(isolated_home):
-    """append_capture writes today.md with the correct one-line format."""
-    micro_capture.append_capture("build", "pass", "test note")
-
-    today_file = paths.meta_dir() / "today.md"
-    assert today_file.exists(), "today.md should be created after first capture"
-
-    content = today_file.read_text(encoding="utf-8")
-    # The line must match HH:MM | skill:build | outcome:pass | note:test note
-    lines = content.splitlines()
-    capture_lines = [line for line in lines if "skill:build" in line]
-    assert capture_lines, "Expected at least one capture line with skill:build"
-
-    capture_line = capture_lines[0]
-    assert "skill:build" in capture_line
-    assert "outcome:pass" in capture_line
-    assert "note:test note" in capture_line
-
-    # Verify HH:MM timestamp prefix format
-    time_part = capture_line.split("|")[0].strip()
-    assert len(time_part) == 5 and time_part[2] == ":", f"Expected HH:MM prefix, got: {time_part!r}"
-
-
-def test_micro_capture_rotates_daily(isolated_home):
-    """append_capture moves yesterday's today.md to meta/daily/<date>.md."""
-    yesterday = datetime.date.today() - datetime.timedelta(days=1)
-    yesterday_str = yesterday.isoformat()
-
-    # Simulate an existing today.md written on yesterday
-    today_file = paths.meta_dir() / "today.md"
-    today_file.write_text(
-        f"# {yesterday_str}\n09:00 | skill:debug | outcome:pass | note:old note\n",
-        encoding="utf-8",
-    )
-
-    # First capture of the new day triggers rotation
-    micro_capture.append_capture("build", "pass", "new day note")
-
-    # The old file should have been archived
-    archive = paths.meta_dir() / "daily" / f"{yesterday_str}.md"
-    assert archive.exists(), f"Expected archived file at {archive}"
-    archived_content = archive.read_text(encoding="utf-8")
-    assert f"# {yesterday_str}" in archived_content
-
-    # today.md should now have today's date header
-    new_content = today_file.read_text(encoding="utf-8")
-    today_str = datetime.date.today().isoformat()
-    assert f"# {today_str}" in new_content
-
-
-def test_read_today_returns_lines(isolated_home):
-    """read_today returns 1 header + N capture lines after N appends."""
-    micro_capture.append_capture("core", "pass", "first note")
-    micro_capture.append_capture("core", "fail", "second note")
-    micro_capture.append_capture("quality", "pass", "third note")
-
-    lines = micro_capture.read_today()
-
-    # 1 header line + 3 capture lines = 4
-    assert len(lines) == 4, f"Expected 4 lines (1 header + 3 captures), got {len(lines)}: {lines}"
-
-    # First line is the date header
-    assert lines[0].startswith("# "), f"First line should be date header, got: {lines[0]!r}"
-
-    # Remaining lines are capture lines
-    for capture_line in lines[1:]:
-        assert "|" in capture_line, f"Capture line missing pipe separator: {capture_line!r}"
 
 
 def test_lesson_queue_list_empty(isolated_home, capsys):

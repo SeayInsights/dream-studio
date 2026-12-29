@@ -4,12 +4,12 @@ Covers:
 1. MIGRATION_AUTHORITY.md exists and documents canonical directory
 2. core/config/database.py is SSOT for connections
 3. No direct sqlite3.connect in projection routes
-4. No direct sqlite3.connect in core/security/
+4. (retired: core/security/project_resolver.py was removed)
 5. Canonical migration directory has sequential numbering (011 gap was closed in phase 18.1.13)
 6. Root migrations/ directory is legacy-only (no new files expected)
 7. _schema_version table managed exclusively by studio_db
 8. Projection routes import get_connection from canonical module
-9. project_resolver.py uses canonical get_connection
+9. (retired with 4)
 10. analytics.py uses canonical get_connection
 """
 
@@ -106,24 +106,6 @@ class TestNoDirectConnectRoutes:
             assert not matches, f"{f.name} still has direct sqlite3.connect()"
 
 
-# ── 4. No direct sqlite3.connect in core/security ──────────────────────────
-
-
-class TestNoDirectConnectSecurity:
-
-    def test_no_sqlite3_connect_in_project_resolver(self):
-        source = (REPO_ROOT / "core" / "security" / "project_resolver.py").read_text(
-            encoding="utf-8"
-        )
-        assert "sqlite3.connect" not in source
-
-    def test_project_resolver_uses_canonical(self):
-        source = (REPO_ROOT / "core" / "security" / "project_resolver.py").read_text(
-            encoding="utf-8"
-        )
-        assert "from core.config.database import get_connection" in source
-
-
 # ── 5. Canonical migration numbering ───────────────────────────────────────
 
 
@@ -204,25 +186,6 @@ class TestCanonicalImports:
             assert (
                 "core.config.database" in source
             ), f"{name} does not import from core.config.database"
-
-
-# ── 9. project_resolver uses canonical ──────────────────────────────────────
-
-
-class TestProjectResolverCanonical:
-
-    def test_no_hardcoded_db_path(self):
-        source = (REPO_ROOT / "core" / "security" / "project_resolver.py").read_text(
-            encoding="utf-8"
-        )
-        assert "~/.dream-studio" not in source
-        assert ".dream-studio/state/studio.db" not in source
-
-    def test_no_import_sqlite3(self):
-        source = (REPO_ROOT / "core" / "security" / "project_resolver.py").read_text(
-            encoding="utf-8"
-        )
-        assert "import sqlite3" not in source
 
 
 # ── 10. analytics.py uses canonical ─────────────────────────────────────────
