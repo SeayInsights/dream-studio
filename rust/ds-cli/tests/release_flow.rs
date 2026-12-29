@@ -21,7 +21,7 @@ fn repo_root() -> PathBuf {
 }
 
 fn binary() -> PathBuf {
-    std::env::var_os("DS_CLI_BIN")
+    ds_golden::hermetic::input("DS_CLI_BIN")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ds-rs")))
 }
@@ -29,7 +29,7 @@ fn binary() -> PathBuf {
 /// The environment a machine with only this binary has: no `PATH` entry, no interpreter variable.
 /// (`SYSTEMROOT` stays on Windows, where the loader needs it.)
 fn bare_command(args: &[&str]) -> Command {
-    let mut c = Command::new(binary());
+    let mut c = ds_golden::hermetic::command(binary());
     c.current_dir(repo_root()).args(args).env_clear();
     for keep in ["SYSTEMROOT", "SystemRoot", "TEMP", "TMP", "TMPDIR"] {
         if let Some(v) = std::env::var_os(keep) {
