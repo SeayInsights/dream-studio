@@ -21,14 +21,14 @@ from tests.install_checks.host_exposure import (
 
 
 def test_windows_drive_paths_get_every_mount_spelling():
-    forms = exposure_forms("C:\\Users\\me\\.dream-studio\\evidence\\sentinel.txt")
-    assert forms[0] == "C:\\Users\\me\\.dream-studio\\evidence\\sentinel.txt"
+    forms = exposure_forms("C:\\Users\\Example\\.dream-studio\\evidence\\sentinel.txt")
+    assert forms[0] == "C:\\Users\\Example\\.dream-studio\\evidence\\sentinel.txt"
     for expected in (
-        "C:/Users/me/.dream-studio/evidence/sentinel.txt",
-        "/c/Users/me/.dream-studio/evidence/sentinel.txt",
-        "/mnt/c/Users/me/.dream-studio/evidence/sentinel.txt",
-        "/host_mnt/c/Users/me/.dream-studio/evidence/sentinel.txt",
-        "/run/desktop/mnt/host/c/Users/me/.dream-studio/evidence/sentinel.txt",
+        "C:/Users/Example/.dream-studio/evidence/sentinel.txt",
+        "/c/Users/Example/.dream-studio/evidence/sentinel.txt",
+        "/mnt/c/Users/Example/.dream-studio/evidence/sentinel.txt",
+        "/host_mnt/c/Users/Example/.dream-studio/evidence/sentinel.txt",
+        "/run/desktop/mnt/host/c/Users/Example/.dream-studio/evidence/sentinel.txt",
     ):
         assert expected in forms
     assert len(forms) == len(set(forms))
