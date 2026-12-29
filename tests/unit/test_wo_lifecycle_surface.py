@@ -2136,3 +2136,78 @@ def test_a_carry_whose_events_were_written_carries_no_warning(db, tmp_path, monk
     )
     assert result["ok"] is True, result
     assert "warnings" not in result and "unrecorded_deletions" not in result
+
+
+# ── `ds work-order pushed`: what its help says it refuses is what it refuses ───
+
+
+def _pushed_help(monkeypatch) -> str:
+    """What `ds work-order pushed --help` prints, from the REAL parser, on one line."""
+    import argparse
+
+    from interfaces.cli.commands import work_order_dispatch as wo_cmd
+
+    monkeypatch.setenv("COLUMNS", "500")  # argparse wraps at the terminal width
+    top = argparse.ArgumentParser(prog="ds")
+    wo_cmd.register(top.add_subparsers(dest="command"))
+    wo_parser = top._subparsers._group_actions[0].choices["work-order"]
+    pushed = next(
+        a for a in wo_parser._actions if isinstance(a, argparse._SubParsersAction)
+    ).choices["pushed"]
+    return " ".join(pushed.format_help().split())
+
+
+def test_documented_refusals_match_actual_refusals(db, tmp_path, monkeypatch):
+    """`pushed` documented a refusal it did not make (while "the review still holds the work
+    order": review lanes, removed since) and did not mention the one it does: the phase order.
+
+    The help names the statuses it accepts and refuses. Here each is run for real, through the
+    parser and dispatcher, against a work order in that status in a temporary home, and the sets
+    must be equal in both directions: a documented refusal that is not made fails, and so does a
+    refusal that is made and not documented. A work order that does not exist is refused too.
+    """
+    import re
+
+    from core.work_orders.task_status import WORK_ORDER_TRANSITIONS
+    from interfaces.cli import ds_route
+
+    text = _pushed_help(monkeypatch)
+    accepted_doc = re.search(r"Accepted from (\w+); from (\w+) it is a no-op\.", text)
+    refused_doc = re.search(
+        r"Refused from ([\w, ]+?),? and for a work order that does not exist\.", text
+    )
+    assert accepted_doc and refused_doc, f"the help no longer states its refusals: {text}"
+    documented_accepted = set(accepted_doc.groups())
+    documented_refused = set(re.findall(r"[a-z_]+", refused_doc.group(1))) - {"and"}
+    # Nothing else in the help may promise a refusal (the stale text did, in other words).
+    rest = text.replace(accepted_doc.group(0), "").replace(refused_doc.group(0), "")
+    assert "refus" not in rest.lower(), rest
+
+    conn = sqlite3.connect(str(db))
+    pid = _project(conn)
+    ids = {status: _wo(conn, pid, None, status, status=status) for status in WORK_ORDER_TRANSITIONS}
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+
+    actual_accepted, actual_refused = set(), set()
+    for status, wid in ids.items():
+        code, out = _run(["work-order", "pushed", wid], tmp_path)
+        (actual_accepted if code == 0 else actual_refused).add(status)
+        assert json.loads(out)["ok"] is (code == 0), (status, out)
+
+    assert documented_accepted == actual_accepted, (documented_accepted, actual_accepted)
+    assert documented_refused == actual_refused, (documented_refused, actual_refused)
+    assert documented_accepted | documented_refused == set(WORK_ORDER_TRANSITIONS)
+
+    code, out = _run(["work-order", "pushed", str(uuid.uuid4())], tmp_path)
+    assert code != 0 and "not found" in json.loads(out)["error"]
+
+    # Rust prints no usage for this command: `--help` is not a shape the router carries, so
+    # Python's text above is the only text. The positive control shows the same router does
+    # send the plain command to Rust.
+    monkeypatch.delenv(ds_route.FORCE_ENV, raising=False)
+    monkeypatch.setattr(ds_route, "find_binary", lambda _home: (Path("ds-rs"), "test"))
+    monkeypatch.setattr(ds_route, "pack_catalog_reason", lambda: None)
+    assert ds_route.resolve(["work-order", "pushed", ids["in_review"]])["implementation"] == "rust"
+    assert ds_route.resolve(["work-order", "pushed", "--help"])["implementation"] == "python"
