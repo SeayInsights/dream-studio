@@ -28,6 +28,7 @@ if [ "$mode" = record ]; then
   (cd "$repo" && "$python" rust/ds-events/tools/gen_routes.py)
   (cd "$repo" && "$python" rust/ds-spool/tools/gen_required_keys.py)
   (cd "$repo" && "$python" rust/ds-analytics/tools/gen_analytics_ddl.py)
+  (cd "$repo" && "$python" rust/ds-doors/tools/gen_pricing.py)
 fi
 
 DS_GOLDEN="$mode" DS_PYTHON="$python" cargo test \

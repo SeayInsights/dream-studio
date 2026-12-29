@@ -57,14 +57,6 @@ os.environ["LC_ALL"] = "C"
 os.environ.pop("CLAUDE_CODE", None)
 os.environ["GIT_TERMINAL_PROMPT"] = "0"
 
-# Native extensions cache the real `datetime.datetime` when they load, and crash on a replaced
-# one: load the analytics stack the projection tick reaches for before the clock is pinned.
-for _name in ("numpy", "pandas", "duckdb"):
-    try:
-        __import__(_name)
-    except Exception:  # noqa: BLE001 - the tick is fail-open without them
-        pass
-
 if os.environ.get("DS_REF_DEBUG"):
     import logging
 
@@ -112,22 +104,20 @@ sys.path.insert(
 
 DB = HOME / "state" / "studio.db"
 
-# THE REFERENCE RUNS WITHOUT THE DUCKDB ANALYTICS STORE. Every projection tick the doors make
-# opens one (`ProjectionRunner._open_analytics_conn`) and derives `events_fact` from the
-# authority through DuckDB's own copy of SQLite. That is not part of what a door answers or
-# writes into the tables compared here (the tick is fail-open without it), and it did two
-# harmful things in this process: it downloaded a 23 MB extension per scenario, and, when a
-# query ran past two seconds, DuckDB printed its progress bar to the standard-output handle
-# it had cached. This script used to `dup2` stderr over fd 1 to keep that bar out of the JSON;
+# THE REFERENCE RUNS WITHOUT THE DUCKDB ANALYTICS STORE, and the doors' projection tick
+# (`sync_tick`, which builds `ProjectionRunner(analytics=False)`) no longer opens one. It used to:
+# every tick opened the store and derived `events_fact` from the authority through DuckDB's own
+# copy of SQLite. That is not part of what a door answers or writes into the tables compared here
+# (the tick is fail-open without it), and it did two harmful things in this process: it
+# downloaded a 23 MB extension per scenario, and, when a query ran past two seconds, DuckDB
+# printed its progress bar to the standard-output handle it had cached. This script used to
+# `dup2` stderr over fd 1 to keep that bar out of the JSON;
 # on Windows the dup closed the original handle, DuckDB kept writing to its number, and the
 # next file the process opened was given the same number -- studio.db or its -wal. The bar's
 # bytes were written into the database, which read back as "database disk image is malformed",
 # "file is not a database", or silently without the transactions the overwritten WAL held.
 # With no DuckDB connection there is nothing in the process that writes to a handle we did not
 # open, so fd 1 is left alone: noise on stdout is a JSON parse error, never a damaged database.
-from core.projections.runner import ProjectionRunner  # noqa: E402
-
-ProjectionRunner._open_analytics_conn = staticmethod(lambda: None)
 SOURCE_ROOT = ROOT / "src"
 
 
@@ -496,7 +486,7 @@ def main():
     # DO NOT `os.dup2` OVER FD 1 HERE. On Windows that closes the process's original standard
     # output handle while native code (DuckDB, before it was switched off above) may still hold
     # its number, and the number is then reused by whatever file is opened next. See the note
-    # at `ProjectionRunner` above. Python-level prints are already captured by `_run_door`.
+    # above. Python-level prints are already captured by `_run_door`.
     real_stdout = sys.stdout
 
     scenario = json.load(open(scenario_file, encoding="utf-8"))
