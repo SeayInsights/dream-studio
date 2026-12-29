@@ -127,3 +127,122 @@ class TestRunnerResilience:
         assert any(
             "rejected" in r.message.lower() for r in caplog.records
         ), "wrong-format store must be logged LOUD (WARNING), not silently swallowed"
+
+
+_PROBE = r"""
+import importlib.abc
+import json
+import sys
+
+seen = []
+
+
+class Watch(importlib.abc.MetaPathFinder):
+    def find_spec(self, name, path=None, target=None):
+        if name == "duckdb" or name.startswith("duckdb."):
+            seen.append(name)
+        return None
+
+
+sys.meta_path.insert(0, Watch())
+
+from interfaces.cli import ds
+from core.projections.runner import sync_tick
+
+rc = ds.main(["client", "create", "--name", "probe"])
+sync_tick()
+print(json.dumps({"rc": rc, "seen": seen, "loaded": "duckdb" in sys.modules}))
+"""
+
+
+def _isolated_authority(tmp_path: Path) -> tuple[dict[str, str], Path]:
+    """A bootstrapped authority in a temporary home, and the environment that points at it."""
+    import os
+
+    from core.config.sqlite_bootstrap import bootstrap_database
+
+    db = tmp_path / "state" / "studio.db"
+    db.parent.mkdir(parents=True)
+    bootstrap_database(db)
+    env = dict(os.environ)
+    env.update(
+        DREAM_STUDIO_HOME=str(tmp_path),
+        DREAM_STUDIO_DB_PATH=str(db),
+        DS_SPOOL_ROOT=str(tmp_path / "events"),
+        DREAM_STUDIO_APPLY_UNRELEASED="1",
+        PYTHONPATH=str(Path(__file__).resolve().parents[2]),
+        PYTHONIOENCODING="utf-8",
+    )
+    return env, db
+
+
+def test_sync_tick_does_not_import_duckdb(tmp_path):
+    """A ``ds`` mutation never imports ``duckdb`` and never creates the analytics store.
+
+    Every mutation ends in ``sync_tick()``, which built a ``ProjectionRunner`` whose constructor
+    opened DuckDB and ensured its schema (about half a second) for a store nothing reads. The
+    probe runs a real mutation (``ds client create``) and a bare ``sync_tick()`` in a fresh process
+    with an import hook that records any attempt to import DuckDB.
+    """
+    import json
+    import subprocess
+    import sys
+
+    env, db = _isolated_authority(tmp_path)
+    done = subprocess.run(
+        [sys.executable, "-c", _PROBE],
+        env=env,
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=300,
+    )
+    assert done.returncode == 0, done.stderr
+    report = json.loads(done.stdout.strip().splitlines()[-1])
+
+    # The mutation really ran and was projected (so the tick that skipped DuckDB did its job).
+    assert report["rc"] == 0
+    conn = sqlite3.connect(str(db))
+    try:
+        names = {r[0] for r in conn.execute("SELECT name FROM business_clients")}
+        assert "probe" in names
+    finally:
+        conn.close()
+
+    assert report["seen"] == [], "a ds mutation tried to import duckdb"
+    assert report["loaded"] is False
+    state = tmp_path / "state"
+    assert not (state / "aggregate_metrics.db").exists()
+    assert not (state / "analytics.db").exists()
+
+
+def test_a_runner_built_with_analytics_still_derives_events_fact(tmp_path, monkeypatch):
+    """The projection daemon asks for the analytics store, and gets it: DuckDB-backed features
+    work whenever they are explicitly asked for (only ``sync_tick`` stopped asking)."""
+    from core.analytics.duckdb_store import connect_analytics
+    from core.clients.mutations import create_client
+    from core.config.database import DatabaseRuntime
+    from core.projections.runner import ProjectionRunner
+
+    env, _db = _isolated_authority(tmp_path)
+    for key in ("DREAM_STUDIO_HOME", "DREAM_STUDIO_DB_PATH", "DS_SPOOL_ROOT"):
+        monkeypatch.setenv(key, env[key])
+    DatabaseRuntime.reset_instance()
+    try:
+        create_client(name="Derive Me")
+        assert not (tmp_path / "state" / "aggregate_metrics.db").exists()
+
+        runner = ProjectionRunner(analytics=True)
+        assert runner._analytics_conn is not None
+        runner.tick()
+        runner._cleanup()
+
+        conn = connect_analytics(read_only=True)
+        try:
+            types = {r[0] for r in conn.execute("SELECT event_type FROM events_fact").fetchall()}
+        finally:
+            conn.close()
+        assert "client.created" in types
+    finally:
+        DatabaseRuntime.reset_instance()
