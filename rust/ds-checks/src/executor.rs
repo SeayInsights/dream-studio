@@ -30,8 +30,9 @@
 //! SQLite authorizer on both sides (`REFUSE_ATTACH`, `REFUSE_PRAGMA` and `REFUSE_STATEMENT` here,
 //! `_REFUSE_ATTACH`, `_REFUSE_PRAGMA` and `_REFUSE_STATEMENT` there). So is the one thing a read
 //! may do that is not a read: a virtual table module (rtree) writes its shadow tables while a
-//! SELECT runs, which both sides allow under the same rule (`is_virtual_table_write`).
+//! SELECT runs, which both sides allow under the same rule (`shadow_table_names`).
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -327,20 +328,127 @@ fn is_read_only(action: &AuthAction<'_>) -> bool {
     }
 }
 
-/// `_virtual_table_names`: the lower-cased names of the virtual tables the main schema declares.
-/// Read before the authorizer is installed, because the authorizer judges every statement the
-/// connection prepares, this one included. A schema that cannot be read is no virtual tables;
-/// the check's own statement then reports the real error.
-fn virtual_table_names(conn: &Connection) -> Vec<String> {
-    let read = || -> rusqlite::Result<Vec<String>> {
-        let mut stmt = conn.prepare(
-            "SELECT name FROM sqlite_master WHERE type = 'table' \
-             AND sql LIKE 'CREATE VIRTUAL TABLE%'",
-        )?;
-        let names = stmt.query_map([], |row| row.get::<_, String>(0))?;
-        names.map(|n| n.map(|n| n.to_lowercase())).collect()
+/// `_SHADOW_SUFFIXES`: the tables each virtual table module creates beside the table itself,
+/// `<name>_<suffix>`. A module that is not here has no shadow table a read may write.
+fn shadow_suffixes(module: &str) -> &'static [&'static str] {
+    match module {
+        "rtree" | "rtree_i32" => &["node", "rowid", "parent"],
+        "fts5" => &["data", "idx", "content", "docsize", "config"],
+        "fts4" | "fts3" => &["content", "segments", "segdir", "docsize", "stat"],
+        _ => &[],
+    }
+}
+
+const CREATE_VIRTUAL: &str = "CREATE VIRTUAL TABLE";
+
+/// `_using_module`: the module a `CREATE VIRTUAL TABLE <name> USING <module>(...)` names,
+/// lower-cased; `None` for anything the parse does not recognise, which allows nothing. SQLite
+/// stores the statement as typed, from the table name on, with the schema prefix removed.
+fn using_module(sql: &str) -> Option<String> {
+    let chars: Vec<char> = sql.chars().collect();
+    let n = chars.len();
+    let head: Vec<char> = CREATE_VIRTUAL.chars().collect();
+    if n < head.len()
+        || !chars[..head.len()]
+            .iter()
+            .zip(&head)
+            .all(|(a, b)| a.to_ascii_uppercase() == *b)
+    {
+        return None;
+    }
+    let mut i = head.len();
+    while i < n && chars[i].is_whitespace() {
+        i += 1;
+    }
+    if i < n && "\"`'[".contains(chars[i]) {
+        let close = if chars[i] == '[' { ']' } else { chars[i] };
+        i += 1;
+        while i < n {
+            if chars[i] == close {
+                if close != ']' && chars.get(i + 1) == Some(&close) {
+                    i += 2;
+                    continue;
+                }
+                break;
+            }
+            i += 1;
+        }
+        if i >= n {
+            return None;
+        }
+        i += 1;
+    } else {
+        while i < n && !chars[i].is_whitespace() && chars[i] != '(' {
+            i += 1;
+        }
+    }
+    let start = i;
+    while i < n && chars[i].is_whitespace() {
+        i += 1;
+    }
+    let using: String = chars[i..n.min(i + 5)].iter().collect();
+    if i == start || !using.eq_ignore_ascii_case("USING") {
+        return None;
+    }
+    i += 5;
+    let start = i;
+    while i < n && chars[i].is_whitespace() {
+        i += 1;
+    }
+    if i == start {
+        return None;
+    }
+    let start = i;
+    while i < n && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
+        i += 1;
+    }
+    (i > start).then(|| chars[start..i].iter().collect::<String>().to_lowercase())
+}
+
+/// `_shadow_table_names`: the lower-cased names of the shadow tables of the virtual tables the
+/// main schema declares: `<virtual table>_<suffix>` for each suffix the table's module creates,
+/// leaving out any name that is itself a declared virtual table or a view (`rt_aux`, a second
+/// rtree table, is not a shadow table of `rt`). Read before the authorizer is installed, because
+/// the authorizer judges every statement the connection prepares, this one included. A schema
+/// that cannot be read has none; the check's own statement then reports the real error.
+fn shadow_table_names(conn: &Connection) -> HashSet<String> {
+    let read = || -> rusqlite::Result<Vec<(String, String, Option<String>)>> {
+        let mut stmt = conn
+            .prepare("SELECT type, name, sql FROM sqlite_master WHERE type IN ('table', 'view')")?;
+        let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        rows.collect()
     };
-    read().unwrap_or_default()
+    shadow_tables_of(read().unwrap_or_default())
+}
+
+/// `_shadow_tables_of`: `shadow_table_names` over the `(type, name, sql)` rows of the schema.
+fn shadow_tables_of(rows: Vec<(String, String, Option<String>)>) -> HashSet<String> {
+    let mut declared: Vec<(String, &'static [&'static str])> = Vec::new();
+    let mut taken: HashSet<String> = HashSet::new();
+    for (kind, name, sql) in rows {
+        let name = name.to_lowercase();
+        if kind == "view" {
+            taken.insert(name);
+        } else if let Some(sql) = sql.filter(|sql| {
+            sql.chars()
+                .take(CREATE_VIRTUAL.len())
+                .collect::<String>()
+                .eq_ignore_ascii_case(CREATE_VIRTUAL)
+        }) {
+            let suffixes = using_module(&sql).map_or(&[][..], |module| shadow_suffixes(&module));
+            taken.insert(name.clone());
+            declared.push((name, suffixes));
+        }
+    }
+    declared
+        .iter()
+        .flat_map(|(name, suffixes)| {
+            suffixes
+                .iter()
+                .map(move |suffix| format!("{name}_{suffix}"))
+        })
+        .filter(|shadow| !taken.contains(shadow))
+        .collect()
 }
 
 /// The table an INSERT, UPDATE or DELETE action writes. An action the binding does not name is
@@ -361,24 +469,22 @@ fn written_table<'a>(action: &AuthAction<'a>) -> Option<&'a str> {
     }
 }
 
-/// `_is_virtual_table_write`: is the table written a shadow table, `<virtual table>_<suffix>`,
-/// in the main database? Only a virtual table module writes while a SELECT runs.
-fn is_virtual_table_write(virtual_tables: &[String], table: &str, database: Option<&str>) -> bool {
-    if database != Some("main") {
-        return false;
-    }
-    let table = table.to_lowercase();
-    virtual_tables
-        .iter()
-        .any(|virtual_table| table.starts_with(&format!("{virtual_table}_")))
+/// Is the table written a shadow table of a declared virtual table, in the main database? Only a
+/// virtual table module writes while a SELECT runs.
+fn is_virtual_table_write(
+    shadow_tables: &HashSet<String>,
+    table: &str,
+    database: Option<&str>,
+) -> bool {
+    database == Some("main") && shadow_tables.contains(&table.to_lowercase())
 }
 
 /// The authorizer of Python's `run_check_query`: refuse ATTACH, DETACH, a PRAGMA statement and
 /// every action that is not part of a read-only query, remembering why, because SQLite itself
 /// only says "not authorized". The allow-list covers EVERY action of the statement, not only its
 /// first: a statement is read-only only if all of it is. The one exception is a write to a
-/// virtual table's shadow table by a statement whose FIRST action is a SELECT.
-fn install_authorizer(conn: &Connection, virtual_tables: Vec<String>) -> Arc<Mutex<Authorized>> {
+/// declared virtual table's shadow table by a statement whose FIRST action is a SELECT.
+fn install_authorizer(conn: &Connection, shadow_tables: HashSet<String>) -> Arc<Mutex<Authorized>> {
     let state = Arc::new(Mutex::new(Authorized::default()));
     let seen = Arc::clone(&state);
     conn.authorizer(Some(move |ctx: AuthContext<'_>| {
@@ -390,7 +496,7 @@ fn install_authorizer(conn: &Connection, virtual_tables: Vec<String>) -> Arc<Mut
         let first_select = *st.first_is_select.get_or_insert(is_select);
         let module_write = first_select
             && written_table(&ctx.action)
-                .is_some_and(|t| is_virtual_table_write(&virtual_tables, t, ctx.database_name));
+                .is_some_and(|t| is_virtual_table_write(&shadow_tables, t, ctx.database_name));
         let reason = match ctx.action {
             _ if module_write => None,
             AuthAction::Attach { .. } | AuthAction::Detach { .. } => Some(REFUSE_ATTACH),
@@ -437,7 +543,7 @@ pub fn run_sql_check(expr: &str, db_path: &Path) -> Check {
         })?;
         // Installed before `shape`, as Python's authorizer is before its `execute`: a first
         // statement that is refused is a refusal, not "one statement at a time".
-        let authorized = install_authorizer(&conn, virtual_table_names(&conn));
+        let authorized = install_authorizer(&conn, shadow_table_names(&conn));
         let refusal = |message: String| -> String {
             authorized
                 .lock()
@@ -795,21 +901,21 @@ mod tests {
         db
     }
 
-    /// Run `sql` on a fresh read-only connection under the authorizer, given the virtual tables
+    /// Run `sql` on a fresh read-only connection under the authorizer, given the shadow tables
     /// the authorizer is told about. A fresh connection each time: an rtree table keeps the
     /// statements it prepared on the connection, so only the first read reaches the authorizer.
     fn run(
         db: &Path,
         sql: &str,
-        virtual_tables: Option<Vec<String>>,
+        shadow_tables: Option<HashSet<String>>,
     ) -> (Option<i64>, Option<&'static str>) {
         let conn = Connection::open_with_flags(
             format!("file:{}?mode=ro", db.display()),
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_URI,
         )
         .unwrap();
-        let virtual_tables = virtual_tables.unwrap_or_else(|| virtual_table_names(&conn));
-        let state = install_authorizer(&conn, virtual_tables);
+        let shadow_tables = shadow_tables.unwrap_or_else(|| shadow_table_names(&conn));
+        let state = install_authorizer(&conn, shadow_tables);
         let got = conn
             .prepare(sql)
             .and_then(|mut stmt| stmt.query_row([], |row| row.get::<_, i64>(0)))
@@ -818,12 +924,217 @@ mod tests {
         (got, refused)
     }
 
+    fn set(names: &[&str]) -> HashSet<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
+
     #[test]
-    fn the_schema_names_its_virtual_tables() {
+    fn the_schema_names_the_shadow_tables_of_its_virtual_tables() {
         let dir = tempfile::tempdir().unwrap();
         let db = rtree_db(dir.path());
         let conn = Connection::open(&db).unwrap();
-        assert_eq!(virtual_table_names(&conn), ["rt"]);
+        assert_eq!(
+            shadow_table_names(&conn),
+            set(&["rt_node", "rt_rowid", "rt_parent"])
+        );
+    }
+
+    /// Each module creates only the suffixes SQLite really creates for it, a second virtual table
+    /// that shares a prefix is not a shadow table of the first, and a view is none either.
+    #[test]
+    fn a_shadow_table_is_a_suffix_its_module_creates_of_a_name_nothing_else_declares() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("many.db");
+        let conn = Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1); \
+             CREATE VIRTUAL TABLE rt_aux USING rtree(id, a, b); \
+             CREATE VIRTUAL TABLE Ft USING fts5(c); \
+             CREATE VIRTUAL TABLE ft_x USING fts5(c); \
+             CREATE VIRTUAL TABLE f4 USING fts4(c); \
+             CREATE VIRTUAL TABLE f4_x USING fts4(c); \
+             CREATE VIRTUAL TABLE f3 USING fts3(c); \
+             CREATE VIRTUAL TABLE \"a b\" USING fts5(c); \
+             CREATE VIEW rt_view AS SELECT 1; \
+             CREATE TABLE rt_foo (x);",
+        )
+        .unwrap();
+        let shadows = shadow_table_names(&conn);
+        for module in [
+            ("rt", &["node", "rowid", "parent"][..]),
+            ("rt_aux", &["node", "rowid", "parent"]),
+            ("ft", &["data", "idx", "content", "docsize", "config"]),
+            ("ft_x", &["data", "idx", "content", "docsize", "config"]),
+            ("a b", &["data", "idx", "content", "docsize", "config"]),
+            ("f4", &["content", "segments", "segdir", "docsize", "stat"]),
+            (
+                "f4_x",
+                &["content", "segments", "segdir", "docsize", "stat"],
+            ),
+            ("f3", &["content", "segments", "segdir", "docsize", "stat"]),
+        ] {
+            for suffix in module.1 {
+                let name = format!("{}_{suffix}", module.0);
+                assert!(shadows.contains(&name), "{name}");
+            }
+        }
+        for not_shadow in [
+            "rt",
+            "rt_aux",
+            "ft",
+            "ft_x",
+            "f4_x",
+            "rt_view",
+            "rt_foo",
+            "rt_aux_x",
+            "ft_x_y",
+            "rt_data",
+            "ft_node",
+            "f3_idx",
+            "f3_config",
+            "rt_NODE_x",
+        ] {
+            assert!(!shadows.contains(not_shadow), "{not_shadow}");
+        }
+        assert_eq!(shadows.len(), 3 + 3 + 5 + 5 + 5 + 5 + 5 + 5);
+    }
+
+    /// DEF-21: with the authorizer as the ONLY guard (a read-write connection), a write to a
+    /// virtual table whose name merely starts with another's is refused, and nothing changes.
+    /// Connecting an rtree table prepares statements of its own, so such a statement can start
+    /// with a SELECT: the first action cannot be the whole test.
+    #[test]
+    fn the_authorizer_alone_keeps_a_write_to_a_prefix_sharing_virtual_table_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("prefix.db");
+        Connection::open(&db)
+            .unwrap()
+            .execute_batch(
+                "CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1); \
+                 CREATE VIRTUAL TABLE rt_aux USING rtree(id, a, b); \
+                 CREATE VIRTUAL TABLE ft USING fts5(c); \
+                 CREATE VIRTUAL TABLE ft_x USING fts5(c); \
+                 CREATE VIRTUAL TABLE f4 USING fts4(c); \
+                 CREATE VIRTUAL TABLE f4_x USING fts4(c); \
+                 CREATE VIRTUAL TABLE f3 USING fts3(c); \
+                 CREATE VIRTUAL TABLE f3_x USING fts3(c); \
+                 INSERT INTO rt VALUES (1, 0, 1); INSERT INTO rt_aux VALUES (1, 0, 1); \
+                 INSERT INTO ft VALUES ('a'); INSERT INTO ft_x VALUES ('a'); \
+                 INSERT INTO f4 VALUES ('a'); INSERT INTO f4_x VALUES ('a'); \
+                 INSERT INTO f3 VALUES ('a'); INSERT INTO f3_x VALUES ('a');",
+            )
+            .unwrap();
+        let counts = |db: &Path| -> Vec<i64> {
+            let conn = Connection::open(db).unwrap();
+            [
+                "rt_aux",
+                "ft_x",
+                "f4_x",
+                "f3_x",
+                "rt_aux_node",
+                "ft_x_content",
+                "f4_x_content",
+            ]
+            .iter()
+            .map(|t| {
+                conn.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get(0))
+                    .unwrap()
+            })
+            .collect()
+        };
+        let before = counts(&db);
+        for sql in [
+            "DELETE FROM rt_aux",
+            "UPDATE rt_aux SET b = 9",
+            "DELETE FROM ft_x",
+            "UPDATE ft_x SET c = 'z'",
+            "DELETE FROM f4_x",
+            "UPDATE f4_x SET c = 'z'",
+            "DELETE FROM f3_x",
+            "UPDATE f3_x SET c = 'z'",
+            // and a REAL shadow table, written as the statement itself
+            "DELETE FROM rt_aux_node WHERE nodeno = 1",
+            "DELETE FROM ft_x_content",
+            "UPDATE f4_x_content SET c0c = 'q'",
+        ] {
+            let conn = Connection::open(&db).unwrap();
+            let state = install_authorizer(&conn, shadow_table_names(&conn));
+            assert!(conn.execute(sql, []).is_err(), "{sql}");
+            let why = state.lock().unwrap().refused;
+            // The refusal class of a write to an FTS table depends on whether this SQLite
+            // prepares fts's `PRAGMA data_version` before the DELETE; the verdict does not.
+            assert!(
+                why == Some(REFUSE_STATEMENT) || why == Some(REFUSE_PRAGMA),
+                "{sql}: {why:?}"
+            );
+            if sql.contains("rt_aux") {
+                assert_eq!(why, Some(REFUSE_STATEMENT), "{sql}");
+            }
+        }
+        assert_eq!(counts(&db), before, "a refused write changed the database");
+    }
+
+    /// Over the schema rows themselves (SQLite will not create such a schema): a virtual table or
+    /// a view that is called `rt_node` is not the rtree's shadow table, whatever the case.
+    #[test]
+    fn a_name_another_table_or_view_already_has_is_not_a_shadow_table() {
+        let row = |kind: &str, name: &str, sql: Option<&str>| {
+            (kind.to_string(), name.to_string(), sql.map(str::to_string))
+        };
+        let shadows = shadow_tables_of(vec![
+            row(
+                "table",
+                "rt",
+                Some("CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1)"),
+            ),
+            row(
+                "table",
+                "RT_node",
+                Some("CREATE VIRTUAL TABLE RT_node USING fts5(a)"),
+            ),
+            row(
+                "view",
+                "Rt_Parent",
+                Some("CREATE VIEW Rt_Parent AS SELECT 1"),
+            ),
+            row(
+                "table",
+                "rt_rowid",
+                Some("CREATE TABLE \"rt_rowid\"(rowid, nodeno)"),
+            ),
+            row("table", "plain", None),
+        ]);
+        assert!(!shadows.contains("rt_node") && !shadows.contains("rt_parent"));
+        assert!(shadows.contains("rt_rowid"));
+        assert!(shadows.contains("rt_node_data") && shadows.contains("rt_node_idx"));
+    }
+
+    #[test]
+    fn the_module_is_read_from_the_stored_statement() {
+        for (sql, module) in [
+            ("CREATE VIRTUAL TABLE F5 USING fts5(a)", Some("fts5")),
+            ("CREATE VIRTUAL TABLE \"a b\" USING fts5(a)", Some("fts5")),
+            (
+                "CREATE VIRTUAL TABLE q USING   rtree (id,x0,x1)",
+                Some("rtree"),
+            ),
+            ("CREATE VIRTUAL TABLE [x] using FTS4(a)", Some("fts4")),
+            (
+                "create virtual table `x y` USING rtree_i32(a)",
+                Some("rtree_i32"),
+            ),
+            (
+                "CREATE VIRTUAL TABLE \"a\"\"b\" USING rtree_i32(a)",
+                Some("rtree_i32"),
+            ),
+            ("CREATE VIRTUAL TABLE x USINGfts5", None),
+            ("CREATE VIRTUAL TABLE x USING", None),
+            ("CREATE VIRTUAL TABLE \"x USING fts5(a)", None),
+            ("CREATE TABLE x (a)", None),
+            ("", None),
+        ] {
+            assert_eq!(using_module(sql).as_deref(), module, "{sql}");
+        }
     }
 
     /// The decision is `first action is a SELECT` AND `the table written is a shadow table of a
@@ -837,12 +1148,16 @@ mod tests {
 
         assert_eq!(run(&db, "SELECT count(*) FROM rt", None), (Some(2), None));
         assert_eq!(
-            run(&db, "SELECT count(*) FROM rt", Some(vec![])),
+            run(&db, "SELECT count(*) FROM rt", Some(set(&[]))),
             (None, Some(REFUSE_STATEMENT)),
             "no declared virtual table owns rt_node, so the write is a real write"
         );
         assert_eq!(
-            run(&db, "SELECT count(*) FROM rt", Some(vec!["other".into()])),
+            run(
+                &db,
+                "SELECT count(*) FROM rt",
+                Some(set(&["other_node", "other_rowid", "other_parent"]))
+            ),
             (None, Some(REFUSE_STATEMENT)),
             "rt_node is not a shadow table of `other`"
         );
@@ -850,23 +1165,22 @@ mod tests {
 
     #[test]
     fn only_a_shadow_table_in_the_main_database_is_a_virtual_table_write() {
-        let vt = vec!["rt".to_string(), "ft".to_string()];
-        assert!(is_virtual_table_write(&vt, "rt_node", Some("main")));
-        assert!(is_virtual_table_write(&vt, "RT_Parent", Some("main")));
-        assert!(is_virtual_table_write(&vt, "ft_data", Some("main")));
-        assert!(
-            !is_virtual_table_write(&vt, "rt", Some("main")),
-            "the table itself"
-        );
-        assert!(
-            !is_virtual_table_write(&vt, "rtx_node", Some("main")),
-            "not `rt_`"
-        );
-        assert!(!is_virtual_table_write(&vt, "t", Some("main")));
-        assert!(!is_virtual_table_write(&vt, "sqlite_master", Some("main")));
-        assert!(!is_virtual_table_write(&vt, "rt_node", Some("temp")));
-        assert!(!is_virtual_table_write(&vt, "rt_node", None));
-        assert!(!is_virtual_table_write(&[], "rt_node", Some("main")));
+        let shadows = set(&["rt_node", "rt_parent", "ft_data"]);
+        assert!(is_virtual_table_write(&shadows, "rt_node", Some("main")));
+        assert!(is_virtual_table_write(&shadows, "RT_Parent", Some("main")));
+        assert!(is_virtual_table_write(&shadows, "ft_data", Some("main")));
+        assert!(!is_virtual_table_write(&shadows, "rt", Some("main")));
+        assert!(!is_virtual_table_write(&shadows, "rt_aux", Some("main")));
+        assert!(!is_virtual_table_write(&shadows, "t", Some("main")));
+        assert!(!is_virtual_table_write(
+            &shadows,
+            "sqlite_master",
+            Some("main")
+        ));
+        assert!(!is_virtual_table_write(&shadows, "rt_node", Some("temp")));
+        assert!(!is_virtual_table_write(&shadows, "rt_node", Some("aux")));
+        assert!(!is_virtual_table_write(&shadows, "rt_node", None));
+        assert!(!is_virtual_table_write(&set(&[]), "rt_node", Some("main")));
     }
 
     #[test]

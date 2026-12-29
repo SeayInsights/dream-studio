@@ -93,10 +93,11 @@ _TEST_CHECK_TIMEOUT = 300
 #     SQLite only exposes pragmas as functions when they are read-only, and a documented
 #     authoring pattern (docs/authoring/work-orders.md) uses it for schema checks.
 #   * Anything that is not a read-only SELECT -- CREATE (a TEMP table or view lives on a
-#     read-only connection), INSERT, UPDATE, DELETE, DROP, BEGIN, COMMIT, ROLLBACK, SAVEPOINT,
-#     RELEASE. ``verify_db`` and ``close_gates`` run several checks on ONE connection, so a
-#     check that leaves a temp table or an open transaction behind changes what the next
-#     check sees; a check is one SELECT-shaped statement and leaves nothing.
+#     read-only connection), INSERT, UPDATE, DELETE, DROP, ALTER, ANALYZE, REINDEX, BEGIN,
+#     COMMIT, ROLLBACK, SAVEPOINT, RELEASE. ``verify_db`` and ``close_gates`` run several
+#     checks on ONE connection, so a check that leaves a temp table or an open transaction
+#     behind changes what the next check sees; a check is one SELECT-shaped statement and
+#     leaves nothing.
 #
 # The rule lives in a SQLite authorizer, which sees the parsed statement, not in a string
 # match on the text -- so leading whitespace, comments, mixed case and quoting cannot hide a
@@ -112,10 +113,14 @@ _TEST_CHECK_TIMEOUT = 300
 # module can write the shadow tables it owns (SQLite's rtree INSERTs and DELETEs rt_node,
 # rt_rowid and rt_parent during ``SELECT count(*) FROM rt`` and during
 # ``pragma_integrity_check``). Those INSERT, UPDATE and DELETE actions are allowed when, and
-# only when, the statement's FIRST action is SELECT (a statement that is itself a write starts
-# with its write) AND the table written is ``<virtual table>_<suffix>`` in the main database,
-# the virtual tables being the ones the schema declares. Anything else that writes, a plain
-# table, sqlite_master, a CREATE, is still refused wherever in the statement it appears.
+# only when, the statement's FIRST action is SELECT AND the table written is a shadow table in
+# the main database: ``<declared virtual table>_<suffix>``, where the suffix is one SQLite
+# really creates for that table's module (``_SHADOW_SUFFIXES``), and the name is not itself a
+# declared virtual table or view. The first-action test alone is NOT enough: connecting an
+# rtree table prepares statements of its own, so a write to a virtual table can start with a
+# SELECT. The name test is what keeps ``rt_aux`` (a second rtree table that merely shares
+# a prefix with ``rt``) from passing as ``rt``'s shadow table. Anything else that writes, a
+# plain table, sqlite_master, a CREATE, is refused wherever in the statement it appears.
 #
 # One thing it cannot see: ``VACUUM temp`` performs no authorizer action at all. It rewrites
 # the temp file without changing a row, so no later check can tell, and it is left alone.
@@ -136,31 +141,100 @@ _REFUSE_STATEMENT = (
 )
 
 
-def _virtual_table_names(conn: Any) -> frozenset[str]:
-    """The lower-cased names of the virtual tables the main schema declares.
+_CREATE_VIRTUAL = "CREATE VIRTUAL TABLE"
 
-    Read before the authorizer is installed, because the authorizer judges every statement the
-    connection prepares, this one included. A schema that cannot be read is no virtual tables;
-    the check's own statement then reports the real error.
+# The tables each virtual table module creates beside the table itself: ``<name>_<suffix>``.
+# A module that is not here has no shadow table a read may write.
+_SHADOW_SUFFIXES: dict[str, tuple[str, ...]] = {
+    "rtree": ("node", "rowid", "parent"),
+    "rtree_i32": ("node", "rowid", "parent"),
+    "fts5": ("data", "idx", "content", "docsize", "config"),
+    "fts4": ("content", "segments", "segdir", "docsize", "stat"),
+    "fts3": ("content", "segments", "segdir", "docsize", "stat"),
+}
+
+
+def _using_module(sql: str) -> str | None:
+    """The module a ``CREATE VIRTUAL TABLE <name> USING <module>(...)`` names, lower-cased.
+
+    ``None`` for anything the parse does not recognise, which allows nothing. SQLite stores the
+    statement as typed, from the table name on, with the schema prefix removed.
+    """
+    if sql[: len(_CREATE_VIRTUAL)].upper() != _CREATE_VIRTUAL:
+        return None
+    i, n = len(_CREATE_VIRTUAL), len(sql)
+    while i < n and sql[i].isspace():
+        i += 1
+    if i < n and sql[i] in "\"`'[":
+        close = "]" if sql[i] == "[" else sql[i]
+        i += 1
+        while i < n:
+            if sql[i] == close:
+                if close != "]" and sql[i + 1 : i + 2] == close:
+                    i += 2
+                    continue
+                break
+            i += 1
+        if i >= n:
+            return None
+        i += 1
+    else:
+        while i < n and not sql[i].isspace() and sql[i] != "(":
+            i += 1
+    start = i
+    while i < n and sql[i].isspace():
+        i += 1
+    if i == start or sql[i : i + 5].upper() != "USING":
+        return None
+    i += 5
+    start = i
+    while i < n and sql[i].isspace():
+        i += 1
+    if i == start:
+        return None
+    start = i
+    while i < n and (sql[i].isascii() and (sql[i].isalnum() or sql[i] == "_")):
+        i += 1
+    return sql[start:i].lower() or None
+
+
+def _shadow_table_names(conn: Any) -> frozenset[str]:
+    """The lower-cased names of the shadow tables of the virtual tables the main schema declares.
+
+    ``<virtual table>_<suffix>`` for each suffix the table's module creates, leaving out any
+    name that is itself a declared virtual table or a view (``rt_aux``, a second rtree table,
+    is not a shadow table of ``rt``). Read before the authorizer is installed, because the
+    authorizer judges every statement the connection prepares, this one included. A schema
+    that cannot be read has none; the check's own statement then reports the real error.
     """
     import sqlite3 as _sqlite3
 
     try:
         rows = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table'"
-            " AND sql LIKE 'CREATE VIRTUAL TABLE%'"
+            "SELECT type, name, sql FROM sqlite_master WHERE type IN ('table', 'view')"
         ).fetchall()
     except _sqlite3.DatabaseError:
         return frozenset()
-    return frozenset(str(row[0]).lower() for row in rows)
+    return _shadow_tables_of(rows)
 
 
-def _is_virtual_table_write(virtual_tables: frozenset[str], table: Any, database: Any) -> bool:
-    """Is ``table`` a shadow table (``<virtual table>_<suffix>``) in the main database?"""
-    if not isinstance(table, str) or database != "main":
-        return False
-    name = table.lower()
-    return any(name.startswith(f"{virtual}_") for virtual in virtual_tables)
+def _shadow_tables_of(rows: Any) -> frozenset[str]:
+    """``_shadow_table_names`` over the ``(type, name, sql)`` rows of the schema."""
+    declared: dict[str, tuple[str, ...]] = {}
+    taken: set[str] = set()
+    for kind, name, sql in rows:
+        name = str(name).lower()
+        if kind == "view":
+            taken.add(name)
+        elif isinstance(sql, str) and sql[:20].upper() == _CREATE_VIRTUAL:
+            taken.add(name)
+            declared[name] = _SHADOW_SUFFIXES.get(_using_module(sql) or "", ())
+    return frozenset(
+        shadow
+        for name, suffixes in declared.items()
+        for shadow in (f"{name}_{suffix}" for suffix in suffixes)
+        if shadow not in taken
+    )
 
 
 def run_check_query(conn: Any, expr: str) -> Any:
@@ -182,7 +256,7 @@ def run_check_query(conn: Any, expr: str) -> Any:
 
     # A write a virtual table module makes while a SELECT runs. See the comment above.
     module_writes = {_sqlite3.SQLITE_INSERT, _sqlite3.SQLITE_UPDATE, _sqlite3.SQLITE_DELETE}
-    virtual_tables = _virtual_table_names(conn)
+    shadow_tables = _shadow_table_names(conn)
 
     refused: list[str] = []
     first_action: list[int] = []
@@ -194,7 +268,9 @@ def run_check_query(conn: Any, expr: str) -> Any:
         if (
             action in module_writes
             and first_action[0] == _sqlite3.SQLITE_SELECT
-            and _is_virtual_table_write(virtual_tables, table, database)
+            and database == "main"
+            and isinstance(table, str)
+            and table.lower() in shadow_tables
         ):
             return _sqlite3.SQLITE_OK
         if action in (_sqlite3.SQLITE_ATTACH, _sqlite3.SQLITE_DETACH):
