@@ -1,0 +1,16 @@
+{
+  "reference": "python",
+  "inputs_digest": "85117cef9048546e",
+  "output": [
+    {
+      "stdout": "{\n  \"error\": \"VERSION file not found in source root\",\n  \"ok\": false\n}\n",
+      "code": 1,
+      "marker": null
+    },
+    {
+      "stdout": "{\n  \"error\": \"VERSION file not found in source root\",\n  \"ok\": false\n}\n",
+      "code": 1,
+      "marker": null
+    }
+  ]
+}

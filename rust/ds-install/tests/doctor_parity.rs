@@ -1,0 +1,607 @@
+//! Parity between the file-reading checks of `ds doctor` (`core/health/doctor_checks.py`) and
+//! `ds_install::doctor`.
+//!
+//! Each scenario is a tree and a list of steps. Python runs them (`tools/doctor_reference.py`,
+//! recorded into `tests/golden/doctor_*.json` by `rust/tools/regen-golden.sh`) and the port runs
+//! them on a copy of the same tree. Compared: the value each check returned and, for
+//! `retire_studio_hooks`, the settings file afterwards. A step marked `declines` is one the port
+//! must hand to Python (it writes nothing); where Python raises, the port must decline too.
+
+mod common;
+
+use std::fs;
+use std::path::Path;
+
+use common::{at, build, root_of};
+use ds_golden::golden;
+use ds_install::doctor::{
+    dispatcher_hooks_present, failed_events, retire_studio_hooks, stale_dbs, version_current,
+};
+use ds_install::Declined;
+use serde_json::{json, Value};
+
+const REFERENCE: &str = include_str!("../tools/doctor_reference.py");
+
+type Scenario = (&'static str, Value, Vec<Value>);
+
+fn dispatcher(claude: &str) -> Value {
+    json!({"fn": "dispatcher", "claude": claude})
+}
+
+fn retire(claude: &str) -> Value {
+    json!({"fn": "retire", "claude": claude})
+}
+
+fn declines(mut step: Value) -> Value {
+    step["declines"] = json!(true);
+    step
+}
+
+fn settings(body: &str) -> Value {
+    json!({"files": {"c/settings.json": body}, "dirs": []})
+}
+
+fn hooks_json(command: &str) -> String {
+    format!(
+        r#"{{"hooks": {{"UserPromptSubmit": [{{"hooks": [{{"type": "command", "command": {}}}]}}]}}}}"#,
+        serde_json::to_string(command).unwrap()
+    )
+}
+
+fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
+    let step = || vec![dispatcher("@/c")];
+    s.push((
+        "dispatcher_no_settings",
+        json!({"files": {}, "dirs": ["c"]}),
+        step(),
+    ));
+    for (name, marker) in [
+        ("backslash", "python C:\\x\\hooks\\dispatch\\hooks.py"),
+        ("slash", "python /x/hooks/dispatch/hooks.py"),
+        ("runtime", "node runtime/dispatch/hooks"),
+        ("module", "python -m runtime.dispatch.hooks"),
+        ("quoted", "python 'dispatch'/'hooks.py'"),
+        ("other", "python something_else.py"),
+    ] {
+        s.push((
+            Box::leak(format!("dispatcher_marker_{name}").into_boxed_str()),
+            settings(&hooks_json(marker)),
+            step(),
+        ));
+    }
+    let cases: Vec<(&'static str, String)> = vec![
+        ("other_event", r#"{"hooks": {"PreToolUse": [{"hooks": [{"command": "hooks/dispatch/hooks.py"}]}]}}"#.into()),
+        ("not_json", "{not json".into()),
+        ("empty_file", String::new()),
+        ("top_level_list", "[]".into()),
+        ("top_level_string", r#""hooks""#.into()),
+        ("no_hooks_key", "{}".into()),
+        ("hooks_is_a_list", r#"{"hooks": []}"#.into()),
+        ("hooks_is_null", r#"{"hooks": null}"#.into()),
+        ("event_is_a_string", r#"{"hooks": {"UserPromptSubmit": "x"}}"#.into()),
+        ("event_is_an_empty_string", r#"{"hooks": {"UserPromptSubmit": ""}}"#.into()),
+        ("event_is_an_empty_object", r#"{"hooks": {"UserPromptSubmit": {}}}"#.into()),
+        ("event_is_an_object", r#"{"hooks": {"UserPromptSubmit": {"a": 1}}}"#.into()),
+        ("event_is_null", r#"{"hooks": {"UserPromptSubmit": null}}"#.into()),
+        ("entry_is_a_string_first", r#"{"hooks": {"UserPromptSubmit": ["x", {"hooks": [{"command": "hooks/dispatch/hooks.py"}]}]}}"#.into()),
+        ("match_before_a_bad_entry", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": "hooks/dispatch/hooks.py"}]}, "x"]}}"#.into()),
+        ("entry_without_hooks", r#"{"hooks": {"UserPromptSubmit": [{}, {"hooks": [{"command": "runtime/dispatch/hooks"}]}]}}"#.into()),
+        ("entry_hooks_is_an_empty_string", r#"{"hooks": {"UserPromptSubmit": [{"hooks": ""}, {"hooks": [{"command": "runtime/dispatch/hooks"}]}]}}"#.into()),
+        ("entry_hooks_is_a_string", r#"{"hooks": {"UserPromptSubmit": [{"hooks": "abc"}, {"hooks": [{"command": "runtime/dispatch/hooks"}]}]}}"#.into()),
+        ("entry_hooks_is_null", r#"{"hooks": {"UserPromptSubmit": [{"hooks": null}, {"hooks": [{"command": "runtime/dispatch/hooks"}]}]}}"#.into()),
+        ("hook_is_a_string", r#"{"hooks": {"UserPromptSubmit": [{"hooks": ["x"]}]}}"#.into()),
+        ("command_is_missing", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{}]}]}}"#.into()),
+        ("command_is_null", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": null}]}]}}"#.into()),
+        ("command_is_a_number", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": 5}]}]}}"#.into()),
+        ("number_command_before_a_match", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": 5}, {"command": "runtime/dispatch/hooks"}]}]}}"#.into()),
+        ("null_command_before_a_match", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": null}, {"command": "runtime/dispatch/hooks"}]}]}}"#.into()),
+        ("command_is_a_list_holding_a_marker", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": ["runtime/dispatch/hooks"]}]}]}}"#.into()),
+        ("command_is_a_list_containing_one", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": ["x runtime/dispatch/hooks y"]}]}]}}"#.into()),
+        ("command_is_an_object_with_a_marker_key", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": {"runtime/dispatch/hooks": 1}}]}]}}"#.into()),
+        ("duplicate_keys_last_wins", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": "runtime/dispatch/hooks"}]}]}, "hooks": {}}"#.into()),
+        ("bom", format!("\u{feff}{}", hooks_json("runtime/dispatch/hooks"))),
+        ("crlf_between_tokens", hooks_json("runtime/dispatch/hooks").replace(", ", ",\r\n")),
+        ("unicode_in_other_strings", r#"{"note": "caf\u00e9 \ud83d\ude00", "hooks": {"UserPromptSubmit": [{"hooks": [{"command": "runtime/dispatch/hooks"}]}]}}"#.into()),
+    ];
+    for (name, body) in cases {
+        s.push((
+            Box::leak(format!("dispatcher_{name}").into_boxed_str()),
+            settings(&body),
+            step(),
+        ));
+    }
+    s.push((
+        "dispatcher_settings_that_is_not_utf8",
+        json!({"files": {"c/settings.json": {"hex": "7b22ff227d"}}, "dirs": []}),
+        step(),
+    ));
+    s.push((
+        "dispatcher_settings_that_is_a_directory",
+        json!({"files": {}, "dirs": ["c/settings.json"]}),
+        step(),
+    ));
+    // Python reads these (NaN, a lone surrogate, deep nesting); `serde_json` does not.
+    let deep = format!("{}{}", "[".repeat(300), "]".repeat(300));
+    for (name, body) in [
+        ("nan", r#"{"x": NaN, "hooks": {"UserPromptSubmit": [{"hooks": [{"command": "runtime/dispatch/hooks"}]}]}}"#.to_string()),
+        ("lone_surrogate", r#"{"x": "\ud800", "hooks": {"UserPromptSubmit": [{"hooks": [{"command": "runtime/dispatch/hooks"}]}]}}"#.to_string()),
+        ("deep_nesting", format!(r#"{{"x": {deep}, "hooks": {{"UserPromptSubmit": [{{"hooks": [{{"command": "runtime/dispatch/hooks"}}]}}]}}}}"#)),
+        ("huge_exponent", r#"{"x": 1e999, "hooks": {"UserPromptSubmit": [{"hooks": [{"command": "runtime/dispatch/hooks"}]}]}}"#.to_string()),
+    ] {
+        s.push((
+            Box::leak(format!("dispatcher_python_reads_{name}").into_boxed_str()),
+            settings(&body),
+            vec![declines(dispatcher("@/c"))],
+        ));
+    }
+}
+
+fn retire_scenarios(s: &mut Vec<Scenario>) {
+    let step = || vec![retire("@/c")];
+    s.push((
+        "retire_removes_ours_and_keeps_the_rest",
+        settings(
+            r#"{
+  "model": "caf\u00e9 \ud83d\ude00",
+  "permissions": {"allow": ["Bash(ls)"], "n": 3, "t": true, "z": null},
+  "hooks": {
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "python hooks/dispatch/hooks.py"}]},
+      {"hooks": [{"type": "command", "command": "other-tool"}], "matcher": "*"},
+      {"dream_studio_managed": true, "hooks": [{"command": "something"}]}
+    ],
+    "Stop": [{"hooks": [{"command": "python -m runtime.dispatch.hooks"}]}],
+    "PreToolUse": [{"hooks": [{"command": "keep me"}]}],
+    "Empty": []
+  },
+  "last": [1, 2, {"a": []}]
+}"#,
+        ),
+        step(),
+    ));
+    s.push((
+        "retire_nothing_to_remove_leaves_the_file_alone",
+        settings(r#"{ "hooks": {"Stop": [{"hooks": [{"command": "keep"}]}]},   "n": 1.5 }"#),
+        step(),
+    ));
+    s.push((
+        "retire_no_settings",
+        json!({"files": {}, "dirs": ["c"]}),
+        step(),
+    ));
+    s.push(("retire_no_hooks_key", settings(r#"{"a": 1}"#), step()));
+    s.push((
+        "retire_hooks_is_a_list",
+        settings(r#"{"hooks": []}"#),
+        step(),
+    ));
+    s.push((
+        "retire_hooks_is_null",
+        settings(r#"{"hooks": null}"#),
+        step(),
+    ));
+    s.push((
+        "retire_an_event_that_is_an_empty_string_becomes_a_list",
+        settings(r#"{"hooks": {"A": "", "B": {}, "C": [{"dream_studio_managed": 1}]}}"#),
+        step(),
+    ));
+    for (name, managed) in [
+        ("true", "true"),
+        ("one", "1"),
+        ("text", "\"x\""),
+        ("list", "[0]"),
+        ("object", "{\"a\": 1}"),
+        ("false", "false"),
+        ("zero", "0"),
+        ("empty_text", "\"\""),
+        ("empty_list", "[]"),
+        ("empty_object", "{}"),
+        ("null", "null"),
+    ] {
+        s.push((
+            Box::leak(format!("retire_managed_{name}").into_boxed_str()),
+            settings(&format!(
+                r#"{{"hooks": {{"E": [{{"dream_studio_managed": {managed}, "hooks": [{{"command": "x"}}]}}, {{"hooks": [{{"command": "runtime/dispatch/hooks"}}]}}]}}}}"#
+            )),
+            step(),
+        ));
+    }
+    s.push((
+        "retire_commands_that_are_null_bool_or_numbers_match_nothing",
+        settings(
+            r#"{"hooks": {"E": [{"hooks": [{"command": null}, {"command": true}, {"command": 7}, {}]}, {"hooks": [{"command": "runtime/dispatch/hooks"}]}]}}"#,
+        ),
+        step(),
+    ));
+    s.push((
+        "retire_a_group_without_hooks_or_with_empty_ones",
+        settings(
+            r#"{"hooks": {"E": [{}, {"hooks": ""}, {"hooks": {}}, {"hooks": []}, {"hooks": [{"command": "runtime/dispatch/hooks"}]}]}}"#,
+        ),
+        step(),
+    ));
+    s.push((
+        "retire_duplicate_keys_keep_the_first_position",
+        settings(r#"{"a": 1, "hooks": {"E": [{"dream_studio_managed": true}]}, "b": 2, "a": 3}"#),
+        step(),
+    ));
+    s.push((
+        "retire_large_integers",
+        settings(
+            r#"{"big": 18446744073709551615, "neg": -9223372036854775808, "hooks": {"E": [{"dream_studio_managed": true}]}}"#,
+        ),
+        step(),
+    ));
+    for (name, body) in [
+        ("top_level_list", "[]"),
+        ("top_level_null", "null"),
+        ("not_json", "{nope"),
+        ("empty_file", ""),
+        ("event_is_null", r#"{"hooks": {"E": null}}"#),
+        ("event_is_a_string", r#"{"hooks": {"E": "abc"}}"#),
+        ("event_is_an_object", r#"{"hooks": {"E": {"a": 1}}}"#),
+        ("group_is_a_string", r#"{"hooks": {"E": ["x"]}}"#),
+        ("group_is_null", r#"{"hooks": {"E": [null]}}"#),
+        (
+            "group_hooks_is_a_string",
+            r#"{"hooks": {"E": [{"hooks": "abc"}]}}"#,
+        ),
+        (
+            "group_hooks_is_null",
+            r#"{"hooks": {"E": [{"hooks": null}]}}"#,
+        ),
+        (
+            "hook_is_a_string",
+            r#"{"hooks": {"E": [{"hooks": ["x"]}]}}"#,
+        ),
+        (
+            "failure_after_a_removable_group",
+            r#"{"hooks": {"A": [{"dream_studio_managed": true}], "B": ["x"]}}"#,
+        ),
+    ] {
+        s.push((
+            Box::leak(format!("retire_python_raises_{name}").into_boxed_str()),
+            settings(body),
+            step(),
+        ));
+    }
+    // Python writes these, the port must not: floats print as Python repr, commands as repr.
+    for (name, body) in [
+        (
+            "a_float",
+            r#"{"f": 1.5, "hooks": {"E": [{"dream_studio_managed": true}]}}"#,
+        ),
+        (
+            "an_exponent",
+            r#"{"f": 1e3, "hooks": {"E": [{"dream_studio_managed": true}]}}"#,
+        ),
+        (
+            "a_huge_integer",
+            r#"{"f": 123456789012345678901234567890, "hooks": {"E": [{"dream_studio_managed": true}]}}"#,
+        ),
+        (
+            "a_list_command",
+            r#"{"hooks": {"E": [{"hooks": [{"command": ["runtime/dispatch/hooks"]}]}]}}"#,
+        ),
+        (
+            "an_object_command",
+            r#"{"hooks": {"E": [{"hooks": [{"command": {"a": 1}}]}]}}"#,
+        ),
+        (
+            "nan",
+            r#"{"f": NaN, "hooks": {"E": [{"dream_studio_managed": true}]}}"#,
+        ),
+    ] {
+        s.push((
+            Box::leak(format!("retire_python_writes_{name}").into_boxed_str()),
+            settings(body),
+            vec![declines(retire("@/c"))],
+        ));
+    }
+    s.push((
+        "retire_settings_that_is_not_utf8",
+        json!({"files": {"c/settings.json": {"hex": "7b22ff227d"}}, "dirs": []}),
+        step(),
+    ));
+}
+
+fn failed_and_stale_scenarios(s: &mut Vec<Scenario>) {
+    s.push((
+        "failed_no_directory",
+        json!({"files": {}, "dirs": ["h"]}),
+        vec![json!({"fn": "failed", "home": "@/h"})],
+    ));
+    s.push((
+        "failed_a_home_that_does_not_exist",
+        json!({"files": {}, "dirs": []}),
+        vec![json!({"fn": "failed", "home": "@/nowhere"})],
+    ));
+    s.push((
+        "failed_counts_json_files_by_python_suffix",
+        json!({"files": {
+            "h/events/failed/a.json": "{}",
+            "h/events/failed/b.json": "{}",
+            "h/events/failed/.json": "{}",
+            "h/events/failed/c.JSON": "{}",
+            "h/events/failed/d.json.bak": "{}",
+            "h/events/failed/e.tar.json": "{}",
+            "h/events/failed/f.": "{}",
+            "h/events/failed/..json": "{}",
+            "h/events/failed/g.txt": "{}",
+            "h/events/failed/xjson": "{}",
+            "h/events/failed/y_json": "{}",
+            "h/events/failed/noext": "{}",
+            "h/events/failed/sub/h.json": "{}",
+            "h/events/failed/caf\u{e9}.json": "{}"
+        }, "dirs": ["h/events/failed/dir.json"]}),
+        vec![json!({"fn": "failed", "home": "@/h"})],
+    ));
+    s.push((
+        "failed_the_directory_is_a_file",
+        json!({"files": {"h/events/failed": "x"}, "dirs": []}),
+        vec![json!({"fn": "failed", "home": "@/h"})],
+    ));
+    s.push((
+        "stale_a_clean_home",
+        json!({"files": {
+            "h/state/studio.db": "x",
+            "h/state/deep/er/files.db": "x",
+            "h/diagnostics/d.db": "x",
+            "h/backups/b1/studio.db": "x",
+            "h/other.txt": "x"
+        }, "dirs": []}),
+        vec![json!({"fn": "stale", "home": "@/h"})],
+    ));
+    s.push((
+        "stale_databases_anywhere_else",
+        json!({"files": {
+            "h/state/studio.db": "x",
+            "h/ghost.db": "x",
+            "h/events/spool/odd.db": "x",
+            "h/state2/studio.db": "x",
+            "h/app/venv/lib/cache.db": "x",
+            "h/.hidden.db": "x",
+            "h/.db": "x",
+            "h/notdb": "x",
+            "h/db": "x",
+            "h/x.db.bak": "x",
+            "h/caf\u{e9}.db": "x"
+        }, "dirs": ["h/dir.db/inner", "h/state/nested.db"]}),
+        vec![json!({"fn": "stale", "home": "@/h"})],
+    ));
+    s.push((
+        "stale_a_home_that_does_not_exist",
+        json!({"files": {}, "dirs": []}),
+        vec![json!({"fn": "stale", "home": "@/nowhere"})],
+    ));
+    s.push((
+        "stale_the_home_is_a_file",
+        json!({"files": {"h": "x"}, "dirs": []}),
+        vec![json!({"fn": "stale", "home": "@/h"})],
+    ));
+}
+
+fn version_scenarios(s: &mut Vec<Scenario>) {
+    let v = |source: &str| json!({"fn": "version", "source": source, "home": "@/h"});
+    let tree = |version: Option<&str>, marker: Option<&str>| {
+        let mut files = serde_json::Map::new();
+        if let Some(x) = version {
+            files.insert("src/VERSION".into(), json!(x));
+        }
+        if let Some(m) = marker {
+            files.insert("h/state/installed-version".into(), json!(m));
+        }
+        json!({"files": files, "dirs": ["h", "src"]})
+    };
+    s.push((
+        "version_no_version_file",
+        tree(None, Some("155 abc")),
+        vec![v("@/src")],
+    ));
+    s.push((
+        "version_nothing_installed",
+        tree(Some("155\n"), None),
+        vec![v("@/src")],
+    ));
+    s.push((
+        "version_different",
+        tree(Some("155\n"), Some("154 abc")),
+        vec![v("@/src")],
+    ));
+    s.push((
+        "version_equal_bare_marker",
+        tree(Some("155\n"), Some("155")),
+        vec![v("@/src")],
+    ));
+    s.push((
+        "version_equal_and_a_commit_but_no_code_commit",
+        tree(Some("155"), Some("155 0123456789abcdef")),
+        vec![v("@/src")],
+    ));
+    s.push((
+        "version_unicode_space_around_the_version",
+        tree(Some("\u{a0}155\u{2003}"), Some("155")),
+        vec![v("@/src")],
+    ));
+    let app = |sha: &str| {
+        json!({"files": {
+            "src/VERSION": "155",
+            "h/state/installed-version": "155 0123456789abcdef0123",
+            "h/app/x/app.json": sha,
+            "h/app/x/venv/lib/site/VERSION": "155"
+        }, "dirs": []})
+    };
+    s.push((
+        "version_same_commit_in_app_json",
+        app(r#"{"sha": "0123456789abcdef0123", "version": "155"}"#),
+        vec![v("@/h/app/x/venv/lib/site")],
+    ));
+    s.push((
+        "version_other_commit_in_app_json",
+        app(r#"{"sha": "fedcba98765432109876"}"#),
+        vec![v("@/h/app/x/venv/lib/site")],
+    ));
+    s.push((
+        "version_app_json_without_a_sha",
+        app(r#"{"version": "155"}"#),
+        vec![v("@/h/app/x/venv/lib/site")],
+    ));
+    s.push((
+        "version_app_json_with_an_empty_sha",
+        app(r#"{"sha": ""}"#),
+        vec![v("@/h/app/x/venv/lib/site")],
+    ));
+    s.push((
+        "version_app_json_with_a_sha_that_is_a_number",
+        app(r#"{"sha": 5}"#),
+        vec![v("@/h/app/x/venv/lib/site")],
+    ));
+    s.push((
+        "version_app_json_that_is_a_list_raises",
+        app("[]"),
+        vec![v("@/h/app/x/venv/lib/site")],
+    ));
+    s.push((
+        "version_app_json_that_is_not_json_raises",
+        app("{nope"),
+        vec![v("@/h/app/x/venv/lib/site")],
+    ));
+    s.push((
+        "version_an_app_json_in_the_code_root_itself_is_not_looked_at",
+        json!({"files": {
+            "src/VERSION": "155",
+            "h/state/installed-version": "155 0123456789abcdef0123",
+            "src/app.json": r#"{"sha": "0123456789abcdef0123"}"#
+        }, "dirs": []}),
+        vec![v("@/src")],
+    ));
+    s.push((
+        "version_neither_a_version_file_nor_an_installed_one",
+        json!({"files": {}, "dirs": ["h", "src"]}),
+        vec![v("@/src")],
+    ));
+    s.push((
+        "version_a_checkout_asks_git",
+        json!({"files": {"src/VERSION": "155", "h/state/installed-version": "155 abc"}, "dirs": ["src/.git"]}),
+        vec![declines(v("@/src"))],
+    ));
+    s.push((
+        "version_file_that_is_not_utf8_raises",
+        json!({"files": {"src/VERSION": {"hex": "ff3135"}, "h/state/installed-version": "155"}, "dirs": []}),
+        vec![v("@/src")],
+    ));
+    s.push((
+        "version_file_with_a_control_separator",
+        json!({"files": {"src/VERSION": "155\u{1d}", "h/state/installed-version": "155"}, "dirs": []}),
+        vec![declines(v("@/src"))],
+    ));
+}
+
+fn scenarios() -> Vec<Scenario> {
+    let mut s = vec![];
+    dispatcher_scenarios(&mut s);
+    retire_scenarios(&mut s);
+    failed_and_stale_scenarios(&mut s);
+    version_scenarios(&mut s);
+    s
+}
+
+fn settings_text(root: &Path) -> Value {
+    fs::read(root.join("c/settings.json"))
+        .map(|b| json!(String::from_utf8_lossy(&b).replace("\r\n", "\n")))
+        .unwrap_or(Value::Null)
+}
+
+/// Paths as the reference writes them: relative to the root, with forward slashes.
+fn tidy(value: &mut Value, root: &Path) {
+    match value {
+        Value::String(text) => {
+            *text = text
+                .replace(&root.display().to_string(), "<ROOT>")
+                .replace('\\', "/");
+        }
+        Value::Array(items) => items.iter_mut().for_each(|i| tidy(i, root)),
+        Value::Object(map) => map.values_mut().for_each(|v| tidy(v, root)),
+        _ => {}
+    }
+}
+
+fn run_step(root: &Path, step: &Value) -> Result<Value, Declined> {
+    let path = |key: &str| at(root, step[key].as_str().unwrap());
+    match step["fn"].as_str().unwrap() {
+        "dispatcher" => dispatcher_hooks_present(&path("claude")).map(|b| json!(b)),
+        "retire" => retire_studio_hooks(&path("claude")).map(|n| json!(n)),
+        "failed" => Ok(failed_events(&path("home"))),
+        "stale" => stale_dbs(&path("home")).map(|mut v| {
+            let list = v["stale_dbs"].as_array_mut().unwrap();
+            list.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+            v
+        }),
+        _ => version_current(&path("source"), &path("home")),
+    }
+}
+
+#[test]
+fn every_scenario_matches_the_python_reference() {
+    for (name, tree, steps) in scenarios() {
+        let inputs = json!({"tree": tree, "steps": steps});
+        let want = golden(
+            env!("CARGO_MANIFEST_DIR"),
+            &format!("doctor_{name}"),
+            &inputs,
+            |py| {
+                let dir = tempfile::tempdir().unwrap();
+                let root = root_of(&dir);
+                build(&root, &tree);
+                let out = py.run(
+                    REFERENCE,
+                    &[
+                        root.to_str().unwrap(),
+                        &serde_json::to_string(&steps).unwrap(),
+                    ],
+                );
+                serde_json::from_str(&out).expect("the reference prints JSON")
+            },
+        );
+        let want = want.as_array().unwrap();
+        assert_eq!(want.len(), steps.len(), "{name}: one answer per step");
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = root_of(&dir);
+        build(&root, &tree);
+        for (i, wanted) in want.iter().enumerate() {
+            let step = &steps[i];
+            let before = settings_text(&root);
+            let got = run_step(&root, step);
+            let is_retire = step["fn"] == "retire";
+            if wanted.get("raised").is_some() || step.get("declines").is_some() {
+                assert!(got.is_err(), "{name} step {i}: the port answered {got:?}");
+                assert_eq!(
+                    settings_text(&root),
+                    before,
+                    "{name} step {i}: wrote before declining"
+                );
+                continue;
+            }
+            let mut got = got.unwrap_or_else(|e| panic!("{name} step {i}: declined {e:?}"));
+            tidy(&mut got, &root);
+            assert_eq!(got, wanted["value"], "{name} step {i}: value");
+            if is_retire {
+                assert_eq!(
+                    settings_text(&root),
+                    wanted["settings"],
+                    "{name} step {i}: the settings file afterwards"
+                );
+                if got.as_u64() > Some(0) {
+                    // A text-mode write: CRLF on Windows only.
+                    let bytes = fs::read(root.join("c/settings.json")).unwrap();
+                    assert_eq!(
+                        bytes.windows(2).any(|w| w == b"\r\n"),
+                        cfg!(windows),
+                        "{name} step {i}: line ends"
+                    );
+                }
+            }
+        }
+    }
+}

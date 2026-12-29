@@ -1,0 +1,11 @@
+{
+  "reference": "python",
+  "inputs_digest": "9d957311694a3756",
+  "output": [
+    {
+      "stdout": "{\n  \"actions\": [\n    \"Run ds migrate init to create the authority.\"\n  ],\n  \"delete_authorized\": false,\n  \"derived_view\": true,\n  \"model_name\": \"dream_studio_repair_plan\",\n  \"mutation_authorized\": false,\n  \"primary_authority\": false,\n  \"repair_executed\": false,\n  \"rollback_guidance\": \"No rollback required; this command is plan-only.\",\n  \"status\": \"attention_required\"\n}\n",
+      "code": 0,
+      "marker": null
+    }
+  ]
+}

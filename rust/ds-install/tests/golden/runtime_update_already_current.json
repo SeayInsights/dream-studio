@@ -1,0 +1,16 @@
+{
+  "reference": "python",
+  "inputs_digest": "c24c0168334537ed",
+  "output": [
+    {
+      "stdout": "{\n  \"ok\": true,\n  \"status\": \"already_current\",\n  \"version\": \"155\"\n}\n",
+      "code": 0,
+      "marker": "155 0123456789abcdef\n"
+    },
+    {
+      "stdout": "{\n  \"ok\": true,\n  \"status\": \"already_current\",\n  \"version\": \"155\"\n}\n",
+      "code": 0,
+      "marker": "155 0123456789abcdef\n"
+    }
+  ]
+}

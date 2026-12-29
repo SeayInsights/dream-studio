@@ -1,0 +1,12 @@
+{
+  "reference": "python",
+  "inputs_digest": "8319e968a280376c",
+  "output": [
+    {
+      "value": {
+        "stale_dbs": [],
+        "ok": true
+      }
+    }
+  ]
+}
