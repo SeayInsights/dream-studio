@@ -1,0 +1,1399 @@
+# Vectors for the SPARK decision core. Tab separated; text escapes: \\ \t \n \r \xHH (UTF-8 bytes).
+# Generated once by a throwaway script from rust/ds-events/tests/golden/{validator,string_grammar}.json
+# (recorded from Python), rust/ds-events/routes.json and docs/canonical/event_taxonomy_v1.json.
+# TAX name                       one allowed event type (the taxonomy handed to the core)
+# ROUTE name business ai          one registered route (1/0 per destination)
+# EV id source expected ... END   one event: F scope key kind value (scope top|trace|actor);
+#                                 expected = ok | unvalidatable | too_large | refuse:CODE[,CODE...]
+#                                 source = golden (recorded from Python) | python-live (Python run once) | synthetic
+# UUID string bit / ISO string bit  one grammar check (bit 1 = Python accepts)
+# ISO_AXIS name v1 v2 ...; ISO_BITS bits   the ISO product: dates x seps x times x tzs, nested in that order
+# ROUTEQ name registered business ai  a route lookup question and its answer
+TAX	agent.execution.completed
+TAX	agent.execution.failed
+TAX	agent.execution.started
+TAX	alert.acknowledged
+TAX	alert.created
+TAX	alert.resolved
+TAX	analysis.completed
+TAX	analysis.started
+TAX	backfill.completed
+TAX	backfill.started
+TAX	business.intent.created
+TAX	business.requirement.stated
+TAX	contract.breaking_change.detected
+TAX	contract.generated
+TAX	contract.validated
+TAX	database.merged
+TAX	decision.pending_review
+TAX	decision.prd.approved
+TAX	decision.proposed
+TAX	decision.research.approved
+TAX	decision.translation.approved
+TAX	event.validation.failed
+TAX	execution.completed
+TAX	execution.failed
+TAX	execution.retrying
+TAX	execution.started
+TAX	finding.created
+TAX	finding.resolved
+TAX	hook.completed
+TAX	hook.failed
+TAX	hook.triggered
+TAX	ingestion.event.normalized
+TAX	ingestion.session.created
+TAX	ingestion.source.detected
+TAX	memory.retrieved
+TAX	memory.stored
+TAX	migration.applied
+TAX	model.invoked
+TAX	model.response.received
+TAX	model.selected
+TAX	phase.completed
+TAX	phase.failed
+TAX	phase.skipped
+TAX	phase.started
+TAX	plan.abandoned
+TAX	plan.activated
+TAX	plan.completed
+TAX	plan.created
+TAX	plan.paused
+TAX	plan.resumed
+TAX	plan.updated
+TAX	prd.approved
+TAX	prd.architecture.defined
+TAX	prd.created
+TAX	prd.requirement.approved
+TAX	prd.requirement.proposed
+TAX	prd.scope.modified
+TAX	prd.updated
+TAX	reconstruction.event.inferred
+TAX	reconstruction.graph.built
+TAX	repo.analyzed
+TAX	repo.building_block.extracted
+TAX	repo.extraction.stored
+TAX	repo.pattern.extracted
+TAX	research.query.created
+TAX	research.source.fetched
+TAX	research.source.ranked
+TAX	scan.completed
+TAX	scan.started
+TAX	security.cve.detected
+TAX	security.dependency.outdated
+TAX	security.finding.created
+TAX	security.finding.detected
+TAX	security.scan.completed
+TAX	security.scan.failed
+TAX	security.scan.started
+TAX	session.compacted
+TAX	session.ended
+TAX	session.resumed
+TAX	session.started
+TAX	skill.execution.completed
+TAX	skill.execution.failed
+TAX	skill.execution.started
+TAX	system.error
+TAX	system.health_check
+TAX	system.shutdown
+TAX	system.startup
+TAX	system.warning
+TAX	task.completed
+TAX	task.created
+TAX	task.decomposition.suggested
+TAX	task.updated
+TAX	test.completed
+TAX	test.failed
+TAX	test.runtime_verification
+TAX	test.started
+TAX	test.write_audit
+TAX	tool.completed
+TAX	tool.failed
+TAX	tool.invoked
+TAX	usage.cost
+TAX	usage.tokens.input
+TAX	usage.tokens.output
+TAX	validation.result_recorded
+TAX	vulnerability.found
+TAX	vulnerability.mitigated
+TAX	wave.completed
+TAX	wave.created
+TAX	wave.failed
+TAX	wave.started
+TAX	workflow.execution.completed
+TAX	workflow.execution.failed
+TAX	workflow.execution.started
+ROUTE	agent.execution.completed	0	1
+ROUTE	agent.execution.failed	0	1
+ROUTE	agent.execution.started	0	1
+ROUTE	analysis.audit_completed	0	1
+ROUTE	analysis.bug_analysis_completed	0	1
+ROUTE	analysis.completed	0	1
+ROUTE	analysis.discovery_completed	0	1
+ROUTE	analysis.failed	0	1
+ROUTE	analysis.research_completed	0	1
+ROUTE	analysis.started	0	1
+ROUTE	analysis.synthesis_completed	0	1
+ROUTE	audit.improvement_found	1	1
+ROUTE	audit.improvements_cleared	0	1
+ROUTE	audit.violation_found	1	1
+ROUTE	audit.violations_cleared	0	1
+ROUTE	client.archived	1	0
+ROUTE	client.created	1	0
+ROUTE	client.deleted	1	0
+ROUTE	context.threshold.crossed	0	1
+ROUTE	decision.recorded	1	0
+ROUTE	design_brief.created	1	0
+ROUTE	design_brief.deleted	1	0
+ROUTE	design_brief.locked	1	0
+ROUTE	design_brief.updated	1	0
+ROUTE	document.archived	1	0
+ROUTE	document.created	1	0
+ROUTE	document.updated	1	0
+ROUTE	eval.run.completed	1	0
+ROUTE	event.validation.failed	0	1
+ROUTE	execution.complete	0	1
+ROUTE	execution.completed	0	1
+ROUTE	execution.failed	0	1
+ROUTE	execution.started	0	1
+ROUTE	execution.tests_executed	0	1
+ROUTE	finding.recorded	1	1
+ROUTE	finding.status_changed	1	1
+ROUTE	gate.bypassed	1	0
+ROUTE	gate.pre_push.failed	1	0
+ROUTE	guardrail.decision	0	1
+ROUTE	hook.tool_activity	0	0
+ROUTE	integration.health.changed	0	1
+ROUTE	milestone.completed	1	0
+ROUTE	milestone.created	1	0
+ROUTE	milestone.deleted	1	0
+ROUTE	preflight.created	1	0
+ROUTE	preflight.status_changed	1	0
+ROUTE	profile.activated	1	0
+ROUTE	profile.created	1	0
+ROUTE	profile.deactivated	1	0
+ROUTE	project.activated	1	0
+ROUTE	project.client_assigned	1	0
+ROUTE	project.created	1	0
+ROUTE	project.deactivated	1	0
+ROUTE	project.deleted	1	0
+ROUTE	project.registered	1	0
+ROUTE	project.updated	1	0
+ROUTE	prompt.lifecycle.submitted	0	1
+ROUTE	prompt.lifecycle.validated	0	1
+ROUTE	quality.score.recorded	1	1
+ROUTE	repo.analyzed	0	1
+ROUTE	repo.extraction.stored	0	1
+ROUTE	research.cache_cleared	0	1
+ROUTE	research.cache_stored	0	1
+ROUTE	research.completed	0	1
+ROUTE	research.validated	0	1
+ROUTE	risk.score.computed	0	1
+ROUTE	security.finding.detected	1	1
+ROUTE	security.finding.logged	1	1
+ROUTE	security.finding.recorded	1	1
+ROUTE	security.finding.resolved	1	1
+ROUTE	security.scan.completed	1	1
+ROUTE	security.scan.failed	0	1
+ROUTE	security.scan.started	0	1
+ROUTE	session.gate.summary	0	1
+ROUTE	session.lifecycle.ended	0	1
+ROUTE	session.lifecycle.started	0	1
+ROUTE	skill.budget_exceeded	0	1
+ROUTE	skill.executed	0	1
+ROUTE	skill.invoked	0	1
+ROUTE	skill.lifecycle.completed	0	1
+ROUTE	skill.lifecycle.loaded	0	1
+ROUTE	system.approach.captured	0	1
+ROUTE	system.handoff.created	0	1
+ROUTE	system.hook.execution.logged	0	1
+ROUTE	system.hook.finding.created	1	1
+ROUTE	system.lesson.captured	0	1
+ROUTE	system.project_stats.updated	0	1
+ROUTE	system.session.closed	0	1
+ROUTE	system.session.recorded	0	1
+ROUTE	system.task_status.updated	1	0
+ROUTE	task.ac_repointed	1	0
+ROUTE	task.cancelled	1	0
+ROUTE	task.completed	1	0
+ROUTE	task.created	1	0
+ROUTE	task.deleted	1	0
+ROUTE	task.started	1	0
+ROUTE	token.consumed	0	1
+ROUTE	token.consumption.recorded	0	1
+ROUTE	tool.execution.completed	0	0
+ROUTE	tool.execution.started	0	0
+ROUTE	validation.result_recorded	0	1
+ROUTE	wave.completed	0	1
+ROUTE	wave.failed	0	1
+ROUTE	wave.started	0	1
+ROUTE	wave.task_updated	0	1
+ROUTE	work_order.blocked	1	0
+ROUTE	work_order.cancelled	1	0
+ROUTE	work_order.ci_failed	1	0
+ROUTE	work_order.closed	1	0
+ROUTE	work_order.created	1	0
+ROUTE	work_order.deleted	1	0
+ROUTE	work_order.dependency_added	1	0
+ROUTE	work_order.dependency_removed	1	0
+ROUTE	work_order.pushed	1	0
+ROUTE	work_order.reopened	1	0
+ROUTE	work_order.reordered	1	0
+ROUTE	work_order.review_requested	1	0
+ROUTE	work_order.started	1	0
+ROUTE	work_order.unblocked	1	0
+ROUTE	work_order.verified	1	0
+ROUTE	workflow.completed	0	1
+ROUTE	workflow.invocation_recorded	0	0
+ROUTE	workflow.learned	0	1
+ROUTE	workflow.node.completed	0	1
+ROUTE	workflow.progress.updated	0	1
+EV	1	golden	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	2	golden	refuse:SCHEMA_INVALID
+F	top	payload	object	nonempty
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	trace	project_id	str	p1
+END
+EV	3	golden	refuse:EVENT_TYPE_MISSING,SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	payload	object	nonempty
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	trace	project_id	str	p1
+END
+EV	4	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	payload	object	nonempty
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	trace	project_id	str	p1
+END
+EV	5	golden	refuse:SCHEMA_INVALID,TRACE_EMPTY
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	payload	object	nonempty
+F	top	severity	str	info
+END
+EV	6	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	7	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	trace	project_id	str	p1
+END
+EV	8	golden	refuse:EVENT_TYPE_UNKNOWN
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	not.in.taxonomy
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	9	golden	refuse:EVENT_TYPE_UNKNOWN,SCHEMA_INVALID,EVENT_TYPE_FORMAT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	Bad Type
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	10	golden	refuse:EVENT_TYPE_MISSING,SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	11	golden	refuse:EVENT_TYPE_MISSING,SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	null	
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	12	golden	refuse:EVENT_TYPE_UNKNOWN,SCHEMA_INVALID,EVENT_TYPE_FORMAT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	a_b.c.d
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	13	golden	refuse:EVENT_TYPE_UNKNOWN,SCHEMA_INVALID,EVENT_TYPE_FORMAT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	a.B.c
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	14	golden	refuse:EVENT_TYPE_UNKNOWN
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	a.b.c_
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	15	golden	refuse:EVENT_TYPE_UNKNOWN,SCHEMA_INVALID,EVENT_TYPE_FORMAT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	1a.b.c
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	16	golden	refuse:EVENT_TYPE_UNKNOWN,SCHEMA_INVALID,EVENT_TYPE_FORMAT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	.b.c
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	17	golden	refuse:EVENT_TYPE_UNKNOWN,SCHEMA_INVALID,EVENT_TYPE_FORMAT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	a.b.c.d
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	18	golden	unvalidatable
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	number	7.000000000000000
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	19	golden	unvalidatable
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	array	nonempty
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	20	golden	refuse:EVENT_TYPE_UNKNOWN
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed\n
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	21	golden	refuse:EVENT_ID_INVALID
+F	top	event_id	str	nope
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	22	golden	ok
+F	top	event_id	str	
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	23	golden	unvalidatable
+F	top	event_id	number	5.000000000000000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	24	golden	ok
+F	top	event_id	str	urn:uuid:123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	25	golden	refuse:TIMESTAMP_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	yesterday
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	26	golden	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	27	golden	unvalidatable
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	number	5.000000000000000
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	28	golden	refuse:TIMESTAMP_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-30T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	29	golden	refuse:SCHEMA_INVALID,SEVERITY_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	fatal
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	30	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	31	golden	refuse:SCHEMA_INVALID,SEVERITY_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	number	3.000000000000000
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	32	golden	refuse:SCHEMA_INVALID,SEVERITY_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	bool	true
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	33	golden	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	critical
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	34	golden	refuse:TRACE_EMPTY
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	empty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+END
+EV	35	golden	refuse:TRACE_EMPTY
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	
+END
+EV	36	golden	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	
+F	trace	task_id	str	t
+END
+EV	37	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	unknown_key	str	x
+END
+EV	38	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	number	5.000000000000000
+END
+EV	39	golden	refuse:SCHEMA_INVALID,TRACE_NOT_OBJECT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	str	string
+F	top	severity	str	info
+F	top	payload	object	nonempty
+END
+EV	40	golden	refuse:SCHEMA_INVALID,TRACE_NOT_OBJECT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	null	
+F	top	severity	str	info
+F	top	payload	object	nonempty
+END
+EV	41	golden	refuse:SCHEMA_INVALID,TRACE_NOT_OBJECT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	array	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+END
+EV	42	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	str	not an object
+F	trace	project_id	str	p1
+END
+EV	43	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	array	empty
+F	trace	project_id	str	p1
+END
+EV	44	golden	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	actor	object	nonempty
+F	trace	project_id	str	p1
+F	actor	actor_id	str	a
+F	actor	actor_type	str	user
+END
+EV	45	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	actor	object	nonempty
+F	trace	project_id	str	p1
+F	actor	actor_type	str	robot
+END
+EV	46	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	actor	str	x
+F	trace	project_id	str	p1
+END
+EV	47	golden	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	confidence_score	number	0.500000000000000
+F	trace	project_id	str	p1
+END
+EV	48	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	confidence_score	number	7.000000000000000
+F	trace	project_id	str	p1
+END
+EV	49	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	confidence_score	str	hi
+F	trace	project_id	str	p1
+END
+EV	50	golden	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	extra_top_level	number	1.000000000000000
+F	trace	project_id	str	p1
+END
+EV	51	golden	refuse:EVENT_TYPE_MISSING,SCHEMA_INVALID,TRACE_EMPTY
+END
+EV	52	golden	refuse:SCHEMA_INVALID,TRACE_EMPTY
+F	top	event_type	str	agent.execution.completed
+END
+EV	53	golden	unvalidatable
+F	top	event_id	number	1.000000000000000
+F	top	event_type	number	2.000000000000000
+F	top	timestamp	number	3.000000000000000
+F	top	trace	number	4.000000000000000
+F	top	severity	number	5.000000000000000
+F	top	payload	number	6.000000000000000
+END
+EV	54	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	confidence_score	number	0.000000000000000
+F	trace	project_id	str	p1
+END
+EV	55	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	confidence_score	number	1.000000000000000
+F	trace	project_id	str	p1
+END
+EV	56	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	confidence_score	number	1.000000000000000
+F	trace	project_id	str	p1
+END
+EV	57	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	confidence_score	number	1.000000100000000
+F	trace	project_id	str	p1
+END
+EV	58	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	confidence_score	number	-0.000000000000000
+F	trace	project_id	str	p1
+END
+EV	59	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	confidence_score	number	-0.500000000000000
+F	trace	project_id	str	p1
+END
+EV	60	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	confidence_score	bool	true
+F	trace	project_id	str	p1
+END
+EV	61	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	confidence_score	null	
+F	trace	project_id	str	p1
+END
+EV	62	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	source_type	str	confirmed
+F	trace	project_id	str	p1
+END
+EV	63	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	source_type	str	inferred
+F	trace	project_id	str	p1
+END
+EV	64	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	source_type	str	weak_inference
+F	trace	project_id	str	p1
+END
+EV	65	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	source_type	str	guess
+F	trace	project_id	str	p1
+END
+EV	66	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	source_type	number	3.000000000000000
+F	trace	project_id	str	p1
+END
+EV	67	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	actor	object	nonempty
+F	trace	project_id	str	p1
+F	actor	actor_id	str	a
+F	actor	actor_type	str	service_account
+F	actor	org_id	str	o
+END
+EV	68	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	actor	object	nonempty
+F	trace	project_id	str	p1
+F	actor	actor_type	str	org
+END
+EV	69	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	actor	object	empty
+F	trace	project_id	str	p1
+END
+EV	70	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	actor	object	nonempty
+F	trace	project_id	str	p1
+F	actor	actor_id	number	5.000000000000000
+END
+EV	71	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	actor	object	nonempty
+F	trace	project_id	str	p1
+F	actor	org_id	null	
+END
+EV	72	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	actor	object	nonempty
+F	trace	project_id	str	p1
+F	actor	unknown	number	1.000000000000000
+END
+EV	73	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	actor	null	
+F	trace	project_id	str	p1
+END
+EV	74	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	prd_id	str	x
+END
+EV	75	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	agent_id	str	a
+F	trace	workflow_id	str	w
+F	trace	execution_id	str	e
+F	trace	task_id	str	t
+F	trace	project_id	str	p
+F	trace	prd_id	str	q
+END
+EV	76	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p
+F	trace	extra	str	
+END
+EV	77	python-live	refuse:SCHEMA_INVALID,TRACE_EMPTY
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	null	
+END
+EV	78	python-live	refuse:TRACE_EMPTY
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	
+F	trace	task_id	str	
+END
+EV	79	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	80	python-live	refuse:SCHEMA_INVALID,SEVERITY_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	INFO
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	81	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	number	0.000000000000000
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	82	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	bool	false
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	83	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	number	0.000000000000000
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	84	python-live	refuse:SCHEMA_INVALID,SEVERITY_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	array	nonempty
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	85	python-live	refuse:SCHEMA_INVALID,SEVERITY_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	object	nonempty
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	86	python-live	refuse:SCHEMA_INVALID,SEVERITY_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	number	1.500000000000000
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	87	python-live	ok
+F	top	event_id	str	{123e4567-e89b-12d3-a456-426614174000}
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	88	python-live	ok
+F	top	event_id	str	123e4567e89b12d3a456426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	89	python-live	unvalidatable
+F	top	event_id	bool	true
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	90	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	null	
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	91	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	object	empty
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	92	python-live	unvalidatable
+F	top	event_id	array	nonempty
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	93	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00+05:30
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	94	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	95	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	20260201T100000Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	96	python-live	unvalidatable
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	bool	true
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	97	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	null	
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	98	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	number	0.000000000000000
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	99	python-live	unvalidatable
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	array	nonempty
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	100	python-live	unvalidatable
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	bool	true
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	101	python-live	refuse:EVENT_TYPE_MISSING,SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	bool	false
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	102	python-live	refuse:EVENT_TYPE_MISSING,SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	number	0.000000000000000
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	103	python-live	unvalidatable
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	number	1.500000000000000
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	104	python-live	unvalidatable
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	object	nonempty
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	105	python-live	refuse:EVENT_TYPE_MISSING,SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	array	empty
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	106	python-live	refuse:EVENT_TYPE_UNKNOWN
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	a.b.c
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	107	python-live	refuse:EVENT_TYPE_UNKNOWN
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	a.b.c\n
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	108	python-live	refuse:EVENT_TYPE_UNKNOWN,SCHEMA_INVALID,EVENT_TYPE_FORMAT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	a.b.c\n\n
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	109	python-live	refuse:EVENT_TYPE_UNKNOWN,SCHEMA_INVALID,EVENT_TYPE_FORMAT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed\n\n
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	110	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	null	
+F	trace	project_id	str	p1
+END
+EV	111	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	number	5.000000000000000
+F	trace	project_id	str	p1
+END
+EV	112	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	empty
+F	trace	project_id	str	p1
+END
+EV	113	python-live	ok
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	114	python-live	refuse:SCHEMA_INVALID
+F	top	severity	str	info
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	115	python-live	refuse:SCHEMA_INVALID,TRACE_EMPTY
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	payload	object	nonempty
+END
+EV	116	python-live	refuse:SCHEMA_INVALID
+F	top	event_type	str	agent.execution.completed
+F	top	trace	object	nonempty
+F	trace	project_id	str	p
+END
+EV	117	python-live	refuse:EVENT_TYPE_MISSING,SCHEMA_INVALID,TRACE_EMPTY
+F	top	extra	number	1.000000000000000
+F	top	more	number	2.000000000000000
+END
+EV	118	python-live	refuse:SCHEMA_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	top	extra_a	number	1.000000000000000
+F	top	extra_b	number	2.000000000000000
+F	trace	project_id	str	p1
+END
+EV	119	python-live	refuse:EVENT_TYPE_UNKNOWN,SCHEMA_INVALID,EVENT_TYPE_FORMAT
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	\xc3\xa9.b.c
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	120	python-live	refuse:TIMESTAMP_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-426614174000
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00\xc3\xa9
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	121	python-live	refuse:EVENT_ID_INVALID
+F	top	event_id	str	123e4567-e89b-12d3-a456-42661417400\xc3\xa9
+F	top	event_type	str	agent.execution.completed
+F	top	timestamp	str	2026-02-01T10:00:00Z
+F	top	trace	object	nonempty
+F	top	severity	str	info
+F	top	payload	object	nonempty
+F	trace	project_id	str	p1
+END
+EV	122	synthetic	too_large
+OVERFLOW
+END
+UUID	123e4567-e89b-12d3-a456-426614174000	1
+UUID	123E4567-E89B-12D3-A456-426614174000	1
+UUID	{123e4567-e89b-12d3-a456-426614174000}	1
+UUID	{{123e4567-e89b-12d3-a456-426614174000}}	1
+UUID	urn:uuid:123e4567-e89b-12d3-a456-426614174000	1
+UUID	uuid:123e4567-e89b-12d3-a456-426614174000	1
+UUID	urn:123e4567-e89b-12d3-a456-426614174000	1
+UUID	123e4567e89b12d3a456426614174000	1
+UUID	123e4567-e89b-12d3-a456-42661417400	0
+UUID	123e4567-e89b-12d3-a456-4266141740000	0
+UUID	12-3e4567-e89b-12d3-a456-426614174000	1
+UUID	123e4567-e89b-12d3-a456-426614174000\n	0
+UUID	 123e4567e89b12d3a456426614174000	0
+UUID	123e4567e89b12d3a45642661417400 	1
+UUID	+23e4567e89b12d3a456426614174000	1
+UUID	-23e4567e89b12d3a456426614174000	0
+UUID	0x3e4567e89b12d3a456426614174000	1
+UUID	0x_e4567e89b12d3a456426614174000	1
+UUID	123e4567_e89b12d3a456426614174000	0
+UUID	123e4567__89b12d3a456426614174000	0
+UUID	_23e4567e89b12d3a45642661417400_	0
+UUID	g23e4567e89b12d3a456426614174000	0
+UUID	not-a-uuid	0
+UUID	00000000-0000-0000-0000-000000000000	1
+UUID	ffffffff-ffff-ffff-ffff-ffffffffffff	1
+UUID	{	0
+UUID	}	0
+UUID	x	0
+ROUTEQ	agent.execution.completed	1	0	1
+ROUTEQ	agent.execution.failed	1	0	1
+ROUTEQ	agent.execution.started	1	0	1
+ROUTEQ	analysis.audit_completed	1	0	1
+ROUTEQ	analysis.bug_analysis_completed	1	0	1
+ROUTEQ	not.registered.type	0	1	1
+ROUTEQ		0	1	1
+ROUTEQ	zzz.unknown.thing	0	1	1
+ROUTEQ	agent.execution.completed	1	0	1
+ROUTEQ	client.archived	1	1	0
+ROUTEQ	audit.improvement_found	1	1	1
+ROUTEQ	hook.tool_activity	1	0	0
+ISO_AXIS	dates	2026-02-01	20260201	2026-02-30	2026-13-01	0000-01-01	2024-02-29	2023-02-29	2026-2-01	2026-02-1	2026-02-01x	2100-02-29	2000-02-29
+ISO_AXIS	seps		T	 	t	_	x
+ISO_AXIS	times		10	10:00	10:00:00	10:00:00.5	10:00:00.123456	10:00:00.1234567	10:00:00,5	10:00:00.	1000	100000	100000.5	10:0	24:00:00	10:60:00	10:00:60	10:00:00:5	1000001	10.5	10:30.5	1	10:	10:00:	99:99:99	10:00:00.000000	10:00 :00
+ISO_AXIS	tzs		Z	+00:00	+05:30	-08:00	+0530	+05	+24:00	+23:59	+00:99	+05:30:15	+05:30:15.5	+5:30	+05:3	z	+05:30junk	-	+	+05:30:	-00:00	+0000	+000000	+23:59:59.999999	+24
+ISO_BITS	111111101011000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000111111101011000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101011000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011111101111000000011110000000000000000000000000000000000000000000000000111111101011000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101011000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000000000000000000000000000111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000111111101111000000011110011111101111000000011110111111101111000000011110111111101111000000011110000000000000000000000000011111101111000000011110011111101111000000011110000000000000000000000000111111101111000000011110000000000000000000000000
+ISO		0
+ISO	2026	0
+ISO	2026-02	0
+ISO	2026-02-01T	0
+ISO	T10:00:00	0
