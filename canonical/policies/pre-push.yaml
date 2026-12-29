@@ -95,6 +95,7 @@ gates:
       tests/unit/test_pytest_collection_rules.py,
       tests/unit/test_pytest_collection_agreement.py,
       tests/unit/test_rule_enforcement_gate.py,
+      tests/unit/test_no_scaffolded_stub_survives.py,
       -q]
     fail_hint: >
       A schema/contract pin drifted — update the pin's expected set in the SAME
