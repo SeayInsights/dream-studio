@@ -1,11 +1,16 @@
 # Kernel and glue: which language, and why
 
-Status: direction, updated 2026-12-29 with the results of the two experiments below. Date: 2026-12-28.
+Status: direction, updated 2026-12-29 with the results of the experiments below and the decision on the SPARK core (work order K1). Date: 2026-12-28.
 
 This document says which parts of the harness are written in which language, what the
 dependency policy is, and what has to be measured before a part is moved. It describes
 intent and gates; apart from the dependency policy under "Enforced today", it does not
 describe code that exists today. Today the ported parts are Rust (`rust/`), the rest is Python.
+
+**All remaining Python is to be removed, whatever is decided about the SPARK core.** That is the
+operator's direction of 2026-12-29. It is a direction, not a state: the Python in the tree today
+is still the harness and the reference the Rust parity tests compare against, and nothing in this
+document says it is gone.
 
 ## Goals
 
@@ -24,10 +29,11 @@ The harness has to be:
 | Layer | Language | What it holds | Ships in the binary |
 |---|---|---|---|
 | Policy specification | TLA+ or Alloy | The work-order state machine, who may write the ledger, when a gate must fail. | No. Generates test cases. |
-| Decision core | SPARK (Ada), pending the linking experiment below; otherwise Rust | Pure logic with no I/O: event validation, gate evaluation, state transitions. | Yes |
+| Decision core | Rust (`ds-events`), with SPARK (Ada) as an optional component: decided 2026-12-29, see "The K1 decision" | Pure logic with no I/O: event validation, gate evaluation, state transitions. | Rust: yes. SPARK: only when built with the `ada` feature of `rust/ds-kernel-spark`; nothing depends on it yet. |
 | I/O edge of the kernel | Rust (the C slice did not pass its gates) | SQLite access, spool and file handling, applying the OS sandbox. | Yes |
 | OS confinement | seccomp-BPF with Landlock (Linux), job objects and AppContainer (Windows), sandbox profile (macOS) | Where enforcement is actually applied. The operating system enforces it. | Configuration |
-| Command glue | Rust (what exists) | Argument parsing, routing, report formatting. It makes no security decision. | Yes |
+| Command glue | Rust (what exists). The commands still in Python are to be ported or removed: all remaining Python goes (direction of 2026-12-29, not done). | Argument parsing, routing, report formatting. It makes no security decision. | Yes |
+| Python (what remains today) | To be removed, whatever is decided about SPARK (direction of 2026-12-29, not done) | The harness, the commands not yet ported, the hooks, and the reference implementation the Rust ports are compared with. | No |
 | Provider adapters and outside components | Any language, as separate programs | One program per provider or component. They speak newline-delimited JSON over stdin and stdout. | Separate processes |
 
 Nothing links into the kernel. Adapters and outside components talk to it over the
@@ -62,7 +68,9 @@ component.
   is updated first. The list is enforced, not just written: see "Enforced today" below.
 - **The Rust glue is frozen**: its crates are vendored and pinned, a deny-list check runs in
   CI, and a new crate needs a stated reason. The lockfile lists 254 crates today; reducing
-  that number is a goal, not a promise.
+  that number is a goal, not a promise. The Rust glue is also where the remaining Python goes:
+  all remaining Python is to be removed, whatever is decided about the SPARK core (direction of
+  2026-12-29, not done).
 - **Proofs and tests are build-time work.** SPARK proofs, sanitizer runs and fuzzing run in
   CI and during development. They add nothing to what is shipped.
 
@@ -238,39 +246,104 @@ Decision: the store, event validation and spool stay in Rust. The gate required 
 conditions, and three were not met or not measurable. C remains an option for a future
 component where build time or dependency count dominates.
 
-### Slice 2: the event validation decision core in SPARK: passes, next step open
+### Slice 2: the event validation decision core in SPARK: passes, linked and decided below
 
 - All vectors pass: 122 events, 28 UUIDs, 44,933 timestamps, 12 route cases.
 - The prover discharged 339 of 339 checks (59 by flow analysis, 280 by provers), with nothing
-  unproved or justified. A proof takes about 48 seconds. Removing one rule from the validation
+  unproved or justified (430 of 430 after the C ABI layer was added). A proof takes about 48 seconds. Removing one rule from the validation
   loop makes the proof fail, so the proof is not vacuous.
-- The escape-hatch check passes: no `pragma Assume` or equivalent. It has ten rules, each
-  triggered by its own fixture.
+- The escape-hatch check passes: no `pragma Assume` or equivalent. It had ten rules here and has
+  twelve now, each triggered by its own fixture.
 - Cold build 9.9 s, incremental 0.5 to 1.4 s. The test driver is 575 KB stripped; the core's
   compiled code is about 41 to 104 KB.
 - Effort: it compiled first time, but about eight extra proof runs of three to five minutes
   each were needed. The source carries 19 loop invariants, 7 loop variants and 10 asserts.
-- Limits: the proof starts after the step that turns JSON into the core's records, which is
-  not written. The core is stricter than Python for strings over 128 bytes, objects over 16
+- Limits: the proof starts after the step that turns JSON into the core's records, which was
+  not written at this point (it is now: see "The K1 decision"). The core is stricter than Python for strings over 128 bytes, objects over 16
   keys, ISO week dates and non-ASCII separators. The contracts prove the code does what the
   rules say, not that the rules are right. The validator has no per-route required-keys rule;
   required keys come from the JSON Schema, and the core models the real rules.
 
-### Next experiment
+## The K1 decision (2026-12-29): the SPARK core ships as an optional component
 
-Link the SPARK core into the Rust build through a C ABI on Windows, Linux and macOS, and
-measure what it costs to build and to contribute: the Ada toolchain is about 2 GB extracted and
-was only tried on Windows. Only after that is it decided whether the SPARK core ships.
+The linking experiment (the core behind a C ABI, linked into a Rust crate) passed on Windows only
+and left four things open: the Ada secondary stack forced a global lock (3 of 3 unlocked
+eight-thread runs crashed), the Windows link needed hand patches, the JSON to records step was
+unwritten, and nothing had run on Linux or macOS. Work order K1 closed those and made the call
+by a rule fixed beforehand. The evidence is the two CI jobs of pull request #1116
+(`.github/workflows/kernel-spark.yml`): `spark (ubuntu-24.04)` and `spark (macos-15)`, an x86_64
+and an Apple-silicon runner, each running the same steps.
 
-## Frozen until the linking experiment reports
+**Decision: adopt as an optional component.** The rule said adopt only if all four clauses hold,
+and otherwise delete `kernel/spark` and `rust/ds-kernel-spark`. All four held; none failed. The
+two that could not be known without CI, (a) and (d), held on the first run that reached them.
 
-- No more porting of Python commands to Rust. Finished but unmerged ports stay as branches
-  and are decided after the experiments.
-- The glue does not take new dependencies.
+| Clause | Result |
+|---|---|
+| (a) The pinned-toolchain build, replay and proof pass in CI on ubuntu x86_64 and macOS ARM64, every obligation discharged, no `pragma Assume` or suppressing `Annotate` | Met. Both jobs: 430 of 430 checks (78 by flow analysis, 352 by provers), 0 unproved, 0 justified, with `--checks-as-errors=on`; the escape checker's 12-rule self-test and its scan of the shipped sources pass; the replay gives 122 of 122 events, 28 of 28 UUIDs, 44,933 of 44,933 timestamps and 12 of 12 routes. |
+| (b) The multi-thread test passes without the global lock | Met. The secondary stack is removed from the core and the library re-proved; the compiler rejects it (`pragma Restrictions (No_Secondary_Stack)` in `kernel/spark/restrictions.adc`). Eight threads times 20,000 calls with no lock pass in the suite and five more times on each CI job, and ten of ten times on Windows. With the previous core and no lock the same test crashed on every run (exit code 0x20474343), reproduced again for this decision. |
+| (c) A real JSON to records conversion exists and the 122 event vectors replay through it | Met. `convert::event_from_json` takes a `serde_json::Value`; `kernel/spark/events.jsonl` holds the 122 events as JSON text; the replay binary and `tests/abi.rs::vectors_replay_through_the_json_conversion` parse them, convert them, run the linked core and compare with the recorded verdict. A second test shows the conversion reproduces the records `vectors.tsv` recorded for 121 of the 122 (the 122nd is the over-size case, which becomes the core's overflow flag). |
+| (d) The link step needs no hand patching on any platform in CI | Met on both. On Linux and macOS `build.rs` links the static library and `libgnat.a` and nothing else, with position-independent objects; no object is edited, no shim is written, and the Rust build and link print no warning. The Windows repairs (an `objcopy` pass on the partially linked object, two C runtime shims, five extra libraries) are still in `build.rs`; Windows is not in the CI matrix, so this clause is not tested there. |
+
+Measured numbers:
+
+| | Windows x86_64 (this machine) | Linux x86_64 (CI) | macOS ARM64 (CI) |
+|---|---|---|---|
+| Toolchain download: gnat and gprbuild (with gnatprove) | 426 MB (997 MB) | 502 MB (974 MB) | 212 MB (469 MB) |
+| Toolchain fetch, size and hash check, unpack | not measured | 22 s | 13 s |
+| `build.sh all`: escape check, replay, library, proof, mutation | proof alone about 1 to 2.5 min | 140 s | 327 s |
+| Ada library, cold | 1.2 s | not timed separately | not timed separately |
+| Rust crate, cold, release with fat LTO: no Ada / with Ada | 6.0 to 7.2 s / 8.5 to 11.1 s | `cargo test --features ada` (Ada build, link, 12 tests): 13 s | the same step: 51 s |
+| Stripped `replay` binary: no Ada / with Ada | 266,752 B / 613,376 B (+346,624) | 425,456 B / 679,184 B (+253,728) | 402,320 B / 474,384 B (+72,064) |
+| Whole CI job | | 3 min 42 s | 7 min 34 s |
+
+The binary sizes are for the small replay crate, so the percentages are large; against the 8.59 MB
+Rust binary quoted for the C experiment the added code is roughly 1% to 4%. The core takes about
+5 microseconds per event and 100 nanoseconds per grammar check, and the replay of 45,095 calls
+takes about 5 ms on all three platforms. Nothing on Windows was timed on a quiet machine.
+
+Whether a pinned gnatprove runs natively on a macOS ARM64 GitHub runner was the first question.
+The publisher (github.com/alire-project/GNAT-FSF-builds) lists
+`gnatprove-aarch64-darwin-16.1.0-1.tar.gz` in its release `gnatprove-16.1.0-1` and builds it on a
+`macos-15` runner (its `spark_macos-15` job). The job on the pull request fetched it, checked its
+size and SHA-256 against `toolchain.lock`, and ran it on `macos-15` (`Darwin 24.6.0 arm64`): GNAT,
+gprbuild and gnatprove all ran natively and proved the library.
+
+What this does not show, and what adopting it does not mean:
+
+- **It is not in the shipped binary.** `rust/ds-kernel-spark` is its own cargo workspace; the
+  default build of `rust/` never needs Ada, and nothing links it. `ds-events` still has the Rust
+  validator, and the SPARK core is a second implementation held equal to it by the vectors. If it
+  ever replaced the Rust one, every contributor would need the toolchain (470 MB to 1 GB).
+- **Windows is not covered by CI.** It builds and passes locally with the repairs above (two C
+  runtimes in one process, no unwind records for about 60 KB of core code). It is the platform of
+  the operator's machine, so a Windows job, or removing the repairs, is the next step if the
+  component is wired in.
+- **The 122 events are rebuilt.** 53 were recorded from Python, 68 came from one run of Python,
+  and 1 is synthetic; they are kept in a flattened form, and the JSON in `events.jsonl` is rebuilt
+  from it and checked to convert back to exactly those records. The conversion has been exercised
+  on these events only.
+- **One assumption remains in the proof.** GNATprove reports `attribute "Valid" is assumed to
+  return True` for the incoming double. It is a limit of the tool, not a `pragma Assume`; the
+  refusal of NaN and infinity is covered by a Rust test, not proved.
+- **The proof starts at the records.** What the JSON edge does is tested, not proved, and the
+  rules are shown equal to Python's by the vectors, not by the contracts.
+- **Stack use** is 47 KB per validation and 70 KB per route lookup (the C records are copied into
+  the core's records); a thread stack of 256 KiB works.
+
+## The freeze on porting
+
+The earlier version of this document froze porting Python commands to Rust until the linking
+experiment reported. It has reported (above), so the condition the freeze waited for is met. With
+the direction that all remaining Python is to be removed, the ports are how that happens; which
+ports go first, and what becomes of the finished ones that sit unmerged on branches, is the
+operator's decision. The glue still takes no new dependencies.
 
 ## What this document does not decide
 
 - Whether `ds-authority` moves to C or SPARK.
+- Whether the SPARK core ever replaces the Rust validator in the shipped binary, or is wired into
+  `ds-events` at all. It is an optional component that builds and is proved in CI, nothing more.
 - Which TLS library, if one is ever needed.
 - The final shape of the analytics rollup tables.
 - Which provider adapters are built first.

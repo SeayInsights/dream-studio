@@ -92,7 +92,7 @@ direct call, almost all of it the interpreter.
 
 ## Survey
 
-Python side: `ds --help` is <!-- cc:groups -->35<!-- /cc --> command groups and <!-- cc:leaves -->155<!-- /cc --> leaf commands (`interfaces/cli/ds.py`,
+Python side: `ds --help` is <!-- cc:groups -->35<!-- /cc --> command groups and <!-- cc:leaves -->156<!-- /cc --> leaf commands (`interfaces/cli/ds.py`,
 `interfaces/cli/commands/`). Rust side: `ds-rs` (`rust/ds-cli/src/main.rs`) has `db`, `events`,
 `spool`, `projections`, `ast`, `repo-map`, `egress`, `context`. Only the first four overlap a
 Python group at all, and none of them takes Python's flags or prints Python's output. The rest of
@@ -310,9 +310,9 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: <!-- cc:routed -->78<!-- /cc --> routable commands of <!-- cc:leaves -->155<!-- /cc --> (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
+Counts: <!-- cc:routed -->78<!-- /cc --> routable commands of <!-- cc:leaves -->156<!-- /cc --> (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
 `restore-check`, `backup`, `restore`, `files` 4, `repair`, `update`). The table below is generated, not typed (`py -m core.gates.cutover_counts --write` rewrites it and every
-figure marked `<!-- cc:... -->` in this file and in `README.md`; `tests/unit/test_rust_docs_agree.py` fails when
+figure wrapped in a `cc:KEY` comment marker in this file and in `README.md`; `tests/unit/test_rust_docs_agree.py` fails when
 they differ from the code). A leaf command is a `ds` parser with no subcommands; an alias is one leaf; a
 `<name>` in a route is an operand, not a command; a leaf is routed when an entry of `ROUTED`,
 `ROUTED_WITH_ARGUMENTS` or `ROUTED_ARGS` is its words or a leading part of them. `migrate` and `analyze`
@@ -356,8 +356,8 @@ have a differing or library-only Rust counterpart for part of the group and rout
 | `validate` | 1 | 0 | 1 |
 | `verified-run` | 8 | 1 | 7 |
 | `version` | 1 | 0 | 1 |
-| `work-order` | 39 | 20 | 19 |
-| **all 35 groups** | **155** | **78** | **77** |
+| `work-order` | 40 | 20 | 20 |
+| **all 35 groups** | **156** | **78** | **78** |
 
 <!-- cc-table:end -->
 
@@ -409,7 +409,7 @@ the integer spellings, the migration-effect rule, the opt-in, an empty or `~` ho
 write path using the tolerant gate or none): 21 run, 20 killed, 1 equivalent (non-ASCII digits are also
 rejected by the `i64` parse behind them).
 
-Routed by an exact entry (`ROUTED`, `ROUTED_WITH_ARGUMENTS`) in total: <!-- cc:routed_exact -->61<!-- /cc --> of <!-- cc:leaves -->155<!-- /cc --> leaf commands (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the six `work-order` doors, the three of the next section and the two `projection` paths above). The other <!-- cc:routed_prefix -->17<!-- /cc --> routed leaves are the `ROUTED_ARGS` prefixes of "Counts" above.
+Routed by an exact entry (`ROUTED`, `ROUTED_WITH_ARGUMENTS`) in total: <!-- cc:routed_exact -->61<!-- /cc --> of <!-- cc:leaves -->156<!-- /cc --> leaf commands (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the six `work-order` doors, the three of the next section and the two `projection` paths above). The other <!-- cc:routed_prefix -->17<!-- /cc --> routed leaves are the `ROUTED_ARGS` prefixes of "Counts" above.
 
 ### What the DuckDB dependency would cost
 
@@ -425,7 +425,7 @@ to `run_aggregation` (so the linker keeps it):
 Decision: do not add it. `analyze aggregate` is not routable byte for byte (its output carries a
 wall-clock timestamp, above), so the cost would buy nothing today, and `ds-rs` is the binary every
 launcher starts for every command (about 8 ms now): a 55 MiB executable is a worse cold start and a
-larger download for 149 commands that never touch DuckDB. If a later change makes the command
+larger download for every command that never touches DuckDB. If a later change makes the command
 routable (a normalised comparison the operator accepts, or a clock injected through the environment),
 add `ds-analytics` behind a cargo feature (`analytics`, off by default, on in the release build the
 installer ships only if the size is accepted) rather than unconditionally.
@@ -592,7 +592,7 @@ view are one dependency stack, bottom first:
    the approval records (`approvals.py`, 141) and the branch move, which runs git. Only the
    refusal and listing halves are pure; moving the branch is class (b).
 
-Before step 3 the only routable case is `list` with no `records/` directory (it prints `no runs
+Before step 3, the only routable case is `list` with no `records/` directory (it prints `no runs
 recorded`), which is not worth a route of its own.
 
 ### What is not worth porting
@@ -676,8 +676,8 @@ commands call.
 
 ## Appendix: authority doors
 
-`ds --home H <group> <command> ...` for 30 leaf commands of `project`, `client`, `milestone`,
-`profile`, `design-brief` and `task` is answered by the crate `ds-doors` (22 of them routed by `ds-rs ds`;
+`ds --home H <group> <command> ...` for thirty leaf commands of `project`, `client`, `milestone`,
+`profile`, `design-brief` and `task` is answered by the crate `ds-doors` (twenty-two of them routed by `ds-rs ds`;
 the 8 read verbs `client list|show`, `profile list|show`, `project list|status`, `milestone list`
 and `design-brief show` are routed by `ds-queries` instead, see "Read-only queries", and no verb is
 on two routes; `cli::READS_ROUTED_ELSEWHERE` lists them, and the parity scenarios still check the
@@ -690,7 +690,7 @@ after every step of scripted scenarios, against fixtures recorded from Python
 (`ds-doors/tests/authority_parity.rs`, `golden/authority_*.json`; the reference script is
 `tools/door_reference.py`, door `ds`, which runs `interfaces.cli.ds.main`).
 
-| Group | Answered by the crate (the 22 routed ones; read verbs in italics are routed by `ds-queries`) | Left on Python, and why |
+| Group | Answered by the crate (the routed ones; read verbs in italics are routed by `ds-queries`) | Left on Python, and why |
 |---|---|---|
 | `client` | `create`, *`list`*, *`show`*, `archive`, `delete`, `attach`, `detach` | `fit-check` (reads each project's open work and scores it), `cost` (reads the DuckDB analytics store), `backfill-events` (walks historical AI events and a git-derived attribution) |
 | `profile` | `create`, *`list`*, `switch`, *`show`* | none |

@@ -1,0 +1,18 @@
+# Pinned toolchain for the SPARK core: name  platform  sha256  size_bytes  url
+# Publisher: the Alire project (github.com/alire-project/GNAT-FSF-builds), FSF GNAT builds, one
+# release per tool, each with a native build for five platforms; the three used here are listed.
+# The hashes are the ones the release API reports for each uploaded file; fetch_toolchain.sh
+# checks size and SHA-256 before it unpacks anything. The windows-x86_64 rows are the ones that
+# were pinned first and were also checked against the publisher's .sha256 files.
+# gnatprove 16.2.0-1 exists, but gnat 16.2.0 is only a pre-release for macOS, so 16.1.0 is the
+# consistent set. Platforms are named as fetch_toolchain.sh detects them: linux-x86_64,
+# macos-arm64, windows-x86_64.
+gnat      linux-x86_64    9f74f58a827a2ad40dd84c72a413e75ea52888e0d8f7e252fba4d26762402703  402244219  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gnat-16.1.0-1/gnat-x86_64-linux-16.1.0-1.tar.gz
+gnat      macos-arm64     657cf254323eb91f79768918e8bd8887d6da7ac6056732a38f21e2848267da18  146705293  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gnat-16.1.0-1/gnat-aarch64-darwin-16.1.0-1.tar.gz
+gnat      windows-x86_64  bbd696339184ec0301fad1ec6170e8eedb03b83665e2bb3a52571d5fbf064cf9  315932876  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gnat-16.1.0-1/gnat-x86_64-windows64-16.1.0-1.tar.gz
+gnatprove linux-x86_64    82528bef29857e239373fcc36732837d743f5a00805d502c70455422ffc97191  472919963  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gnatprove-16.1.0-1/gnatprove-x86_64-linux-16.1.0-1.tar.gz
+gnatprove macos-arm64     24772f112dd7a0baf40333e9142922b30ccdd19b8f70441eac8006b78cdfd90d  257610622  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gnatprove-16.1.0-1/gnatprove-aarch64-darwin-16.1.0-1.tar.gz
+gnatprove windows-x86_64  f3c62ad924a9d8a887a666fe96b9e7cfaac55579dd872ddd17dd0cf63674fe45  571045255  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gnatprove-16.1.0-1/gnatprove-x86_64-windows64-16.1.0-1.tar.gz
+gprbuild  linux-x86_64    e3f27f2515ec04d963f6badade6595993b1c091ba15d1919a7c75aad1b7ed49b   99256712  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gprbuild-26.0.0-1/gprbuild-x86_64-linux-26.0.0-1.tar.gz
+gprbuild  macos-arm64     6bf7d80c8a9702d851c5b992d7c72a07a9dbf13e8de9947b80927ea2667b6be8   64839770  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gprbuild-26.0.0-1/gprbuild-aarch64-darwin-26.0.0-1.tar.gz
+gprbuild  windows-x86_64  68a6817f712810ff154653b0bf95d8cef5d23117f90fb8d89b3d22d0de560826  110222606  https://github.com/alire-project/GNAT-FSF-builds/releases/download/gprbuild-26.0.0-1/gprbuild-x86_64-windows64-26.0.0-1.tar.gz
