@@ -1,0 +1,21 @@
+{
+  "reference": "python",
+  "inputs_digest": "2acbc7bc0583499d",
+  "output": [
+    {
+      "value": {
+        "stale_dbs": [
+          "<ROOT>/h/.db",
+          "<ROOT>/h/.hidden.db",
+          "<ROOT>/h/app/venv/lib/cache.db",
+          "<ROOT>/h/café.db",
+          "<ROOT>/h/dir.db",
+          "<ROOT>/h/events/spool/odd.db",
+          "<ROOT>/h/ghost.db",
+          "<ROOT>/h/state2/studio.db"
+        ],
+        "ok": false
+      }
+    }
+  ]
+}

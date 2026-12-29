@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "c1f3e8469d666416",
+  "output": [
+    {
+      "value": 1,
+      "settings": "{\n  \"hooks\": {\n    \"A\": [],\n    \"B\": [],\n    \"C\": []\n  }\n}\n"
+    }
+  ]
+}

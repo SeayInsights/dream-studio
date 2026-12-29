@@ -1293,6 +1293,10 @@ def seed_files(home: Path) -> None:
         (home / name).write_text("file body\n", encoding="utf-8", newline="")
 
 
+#: `repair` runs Python's whole doctor, which asks `gh` and `git` about main: with neither on PATH
+#: both implementations answer at once.
+NO_GH = {"PATH": str(Path(sys.executable).parent)}
+
 PREFIX_CASES = [
     # --- config ---
     Case("config show, empty", ["config", "show"]),
@@ -1462,11 +1466,13 @@ PREFIX_CASES = [
     Case("backup, plan", ["backup"], seed_backup_dirs),
     Case("backup, plan into a directory", ["backup", "--backup-dir", "{HOME}/elsewhere"]),
     Case("backup, no authority yet", ["backup", "--backup-dir={HOME}/x/../y"]),
-    Case(
-        "backup --execute writes a manifest Rust does not build",
-        ["backup", "--execute"],
-        decline=True,
-    ),
+    # `backup --execute` writes ids and times of the clock: test_ds_rust_routing_install.py runs it
+    # on one directory through both implementations.
+    Case("backup, --backup-dir needs a value", ["backup", "--backup-dir"], decline=True),
+    Case("restore, dry run", ["restore", "{HOME}/bk-ready"], seed_backup_dirs),
+    Case("restore, nothing there", ["restore", "--force", "{HOME}/not/there"]),
+    Case("restore, the backup is required", ["restore"], decline=True),
+    Case("restore, an abbreviation", ["restore", "--exec", "{HOME}/bk-ready"], decline=True),
     Case("backup, no --home", ["backup"], decline=True, with_home=False),
     # --- files ---
     Case("files list, nothing yet", ["files", "list"]),
@@ -1524,6 +1530,11 @@ PREFIX_CASES = [
         decline=True,
     ),
     Case("files, no home at all", ["files", "list"], decline=True, with_home=False),
+    # --- update and repair (install_checks/test_ds_rust_routing_install.py has the rest) ---
+    Case("update --dry-run", ["update", "--dry-run"], env=SOURCE_ENV),
+    Case("update, no source root named", ["update", "--dry-run"], decline=True),
+    Case("repair", ["repair"], env=NO_GH),
+    Case("repair, a stray word is a usage error", ["repair", "x"], env=NO_GH, decline=True),
     # --- status ---
     Case("status", ["status"], env=SOURCE_ENV),
     Case("status, source root is Python's code root", ["status"], decline=True),

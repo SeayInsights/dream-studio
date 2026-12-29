@@ -1,0 +1,11 @@
+{
+  "reference": "python",
+  "inputs_digest": "80afb0312f7a7551",
+  "output": [
+    {
+      "stdout": "{\n  \"dry_run\": true,\n  \"from\": \"154\",\n  \"ok\": true,\n  \"status\": \"update_available\",\n  \"to\": \"155\",\n  \"would_run\": \"write the installed-version marker\"\n}\n",
+      "code": 0,
+      "marker": "154 deadbeef\n"
+    }
+  ]
+}
