@@ -2934,6 +2934,64 @@ def test_a_raising_create_task_and_the_repair_lock_are_pinned(db, tmp_path, monk
     assert [i["task_id"] for i in free["repaired"]] == [two2], free
 
 
+def test_reconcile_output_matches_what_carry_repair_will_do(db, tmp_path, monkeypatch):
+    """`reconcile` listed and counted rows `carry-repair` never repairs (the destination's copy is
+    gone), always said `--apply`, and never named `--include-unrecorded` for the rows that need it.
+    Its listing is compared here with what a dry run of `carry-repair` says it will do, for each row.
+    """
+    from core.work_orders.carry_over import repair_stuck_carries
+    from core.work_orders.reconcile import find_drift
+
+    wid, one, two, first, second = _stuck_authority(db, tmp_path, monkeypatch)
+
+    def _dry_run() -> dict:
+        return repair_stuck_carries(
+            source_root=tmp_path, dream_studio_home=tmp_path, include_destination_record=False
+        )
+
+    def _section(text: str, header: str) -> str:
+        """The lines of `text` after the line containing `header`, up to the next blank line."""
+        lines = text.splitlines()
+        start = next(i for i, line in enumerate(lines) if header in line)
+        end = next((i for i in range(start, len(lines)) if not lines[i].strip()), len(lines))
+        return "\n".join(lines[start:end])
+
+    drift = find_drift(db_path=db)
+    text = drift.render()
+    dry = _dry_run()
+    plain = {i["task_id"] for i in dry["would_repair"]}
+    flagged = {i["task_id"] for i in dry["skipped"]}
+    assert plain == {two} and flagged == {one}, dry
+    # Every row it lists is one the dry run will touch, under the command that row needs.
+    assert {i["task_id"] for i in drift.stuck_carried_tasks} == plain | flagged
+    will = _section(text, "that carry-repair will finish")
+    assert two[:8] in will and one[:8] not in will and "carry-repair --apply " in will, will
+    needs_flag = _section(text, "only with --include-unrecorded")
+    assert one[:8] in needs_flag and two[:8] not in needs_flag, needs_flag
+    assert "carry-repair --apply --include-unrecorded" in needs_flag
+    assert drift.total == 2
+
+    # Now the copy of `two` is gone. carry-repair will not touch it, and reconcile says so
+    # instead of counting it.
+    conn = sqlite3.connect(str(db))
+    conn.execute("DELETE FROM business_tasks WHERE work_order_id = ?", (second["carried_to"],))
+    conn.commit()
+    conn.close()
+    drift = find_drift(db_path=db)
+    text = drift.render()
+    dry = _dry_run()
+    assert {i["task_id"] for i in dry["would_repair"]} == set(), dry
+    assert {i["task_id"] for i in dry["skipped"]} == {one, two}
+    assert {i["task_id"] for i in drift.stuck_carried_tasks} == {
+        one
+    }, "listed a row it will not repair"
+    assert {i["task_id"] for i in drift.unrepairable_carried_tasks} == {two}
+    assert drift.total == 1, "a row carry-repair never repairs was counted"
+    cannot = _section(text, "that carry-repair will not touch")
+    assert two[:8] in cannot and "copy" in cannot and one[:8] not in cannot, text
+    assert "--include-unrecorded" in text
+
+
 def test_a_database_path_containing_a_hash_is_not_read_as_clean(db, tmp_path, monkeypatch):
     """`find_stuck_carries` (and `find_drift`) opened `file:{path}?mode=ro` with the path unescaped,
     so everything after a `#` was read as a URI fragment, the open failed, and the failure was
