@@ -314,6 +314,7 @@ def test_an_open_marker_typo_alone_is_reported(copy_of_documents):
             "<!-- cc:leaves->150",
             "<!--  cc:leaves -->150",
             "<!--cc:routed -->",
+            "<!-- CC:leaves -->150",  # the marker pattern is case-insensitive on purpose
         ),
     )
 
@@ -332,6 +333,21 @@ _GUARDED_IN_PLAIN_PARAGRAPH = (
     "Total leaves = 150",
     "| Leaf commands | 150 |",
     "Groups: 35.",
+    "150+ leaf commands.",  # a lower bound is still a figure
+    "Leaf commands - 150",  # a spaced dash
+    "Leaf commands total: 150.",
+    "leaf commands (150)",  # the figure in parentheses after its noun
+    "The number of leaf commands is 150.",
+    "150 of the leaf commands route.",  # two words between number and noun: the last guarded gap
+    # A label word skips the number after it, not a count later in the same sentence.
+    "Version 2 lists 156 commands.",
+    "Phase 2 routes 78 commands.",
+    "Phase 2 has 155 leaf commands.",
+    "See PR 1118 for 156 leaf commands.",
+    "Exit 78 on 150 leaf commands.",
+    "Section 3 counts 155 leaf commands.",
+    "Line 3 says 150 leaf commands.",
+    "Step 3: 150 leaf commands.",
 )
 
 #: Phrasings of a number that is not a restated figure: a label word before the number, a number
@@ -353,6 +369,7 @@ _LEGAL_IN_PLAIN_PARAGRAPH = (
 _UNGUARDED_IN_PLAIN_PARAGRAPH = (
     "one hundred fifty leaf commands",  # spelled out: how a different fact is written down
     "150 or so of the many leaf commands",  # more than two words between number and noun
+    "150 of the many leaf commands",  # three words: the first gap past the guarded two
     "78/156",  # a number with no counted noun, as the documents' own `401/400/202` answers
     "Exactly 78 of them route to Rust.",  # likewise: 16 of them are tests in the README
     "| 150 | Leaf commands |",  # number in a table cell before the cell naming the noun
@@ -371,6 +388,7 @@ _GUARDED_IN_MARKER_PARAGRAPH = (
 _UNGUARDED_IN_MARKER_PARAGRAPH = (
     "(78 of them)",  # explanation in parentheses
     "A command exits with `78` when it declines.",  # explanation in a code span
+    "(explained (see above) by 78 of them)",  # parentheses inside parentheses
     "`150`",
 )
 
@@ -379,15 +397,19 @@ def test_restated_figure_phrasings_are_guarded_or_declared():
     """Which phrasings of a restated figure the guard refuses, and which it declares it does not read.
 
     Guarded, in a paragraph with no marker: a number then up to two words then a counted noun
-    (`150 leaf commands`, `35 total groups`), the same hyphenated or with emphasis or code marks
-    between (`150-leaf commands`, `150 **leaf** commands`), and a counted noun then `:`, `=` or `|`
-    then a number (`Leaf commands: 150.`, `Total leaves = 150`, `| Leaf commands | 150 |`). Not a
-    restated figure: a number after a label word (`Exit 78`, `Step 3`, `Version 2`, `PR #1118`).
-    In a paragraph that carries a marker: every number outside parentheses and code spans, whether
-    or not a full stop follows it.
+    (`150 leaf commands`, `35 total groups`), the same hyphenated, with `+`, or with emphasis or
+    code marks between (`150-leaf commands`, `150+ leaf commands`, `150 **leaf** commands`); a
+    counted noun, optionally `total`, then `:`, `=`, `|` or a spaced dash then a number
+    (`Leaf commands: 150.`, `Total leaves = 150`, `| Leaf commands | 150 |`, `Leaf commands - 150`,
+    `Leaf commands total: 150`), or a number in parentheses (`leaf commands (150)`); and `the number
+    of leaf commands is 150`. A number after a label word (`Exit 78`, `Step 3`, `Version 2`,
+    `PR #1118`) is not a restated figure and is skipped, but a count later in the same sentence is
+    still read (`Phase 2 routes 78 commands`). In a paragraph that carries a marker: every number
+    outside parentheses and code spans is read, labelled or not, whether or not a full stop
+    follows it.
 
     Declared unguarded (each is asserted not to be flagged, so this list cannot go stale): a number
-    in words, more than two words between number and noun, a bare number with no counted noun
+    in words, three or more words between number and noun, a bare number with no counted noun
     (`78/156`, `Exactly 78 of them route`) in a paragraph with no marker, a number in a table cell
     apart from its noun, and, in a paragraph with a marker, a number in parentheses or in code.
     """

@@ -34,11 +34,15 @@ from the code. The test refuses, so a figure cannot rot again:
 * a figure typed outside a marker, whatever its wording. Guarded: a number followed within two
   words by a guarded noun (group, leaf, command, routable, routed, unrouted), or joined to it by a
   hyphen (``150-leaf commands``), with emphasis and code marks ignored (``150 **leaf** commands``);
-  a guarded noun followed by ``:``, ``=`` or ``|`` and a number (``Leaf commands: 150``,
-  ``| Leaf commands | 150 |``); and any number in
-  the prose of a paragraph that carries a marker, with or without a closing full stop. A number that
-  follows a label word (``exit 78``, ``step 3``, ``version 2``, ``PR 1118``, ``#1118``) names an
-  exit code, a step or an issue, not a count, and is not read.
+  a guarded noun, with an optional ``total``, followed by ``:``, ``=``, ``|`` or a spaced dash and a
+  number (``Leaf commands: 150``, ``| Leaf commands | 150 |``, ``Leaf commands - 150``,
+  ``Leaf commands total: 150``), or by a number in parentheses (``leaf commands (150)``); ``150+``
+  before the noun; ``the number of leaf commands is 150``; and any number in the prose of a
+  paragraph that carries a marker, with or without a closing full stop. In a paragraph with no
+  marker a number that follows a label word (``exit 78``, ``step 3``, ``version 2``, ``PR 1118``,
+  ``#1118``) names an exit code, a step or an issue, not a count, and is skipped; a count after it
+  in the same sentence (``Phase 2 routes 78 commands``) is still read. In a paragraph that carries a
+  marker no label exempts a number.
   Not guarded, by design: what is in parentheses or in code spans of a paragraph that carries a
   marker (explanation: ``exit 78`` there is legal); a number spelled out in words, which is how a
   different fact about the same nouns (the thirty leaf commands one crate answers) is written
@@ -104,11 +108,15 @@ _MARKUP = re.compile(r"[*`~]+|(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])")
 _NUMBER_END = r"(?![\w-]|\.\w)"
 _NUMBER_START = r"(?<![\w.#-])\d+"
 #: A figure this module owns stated in prose outside a marker, in any wording: a number followed
-#: within two words by a noun it counts (or hyphenated to it), and a noun followed by ``:``/``=``/``|``
-#: and a number.
+#: within two words by a noun it counts (or hyphenated to it, or followed by ``+``), a noun (with an
+#: optional ``total``) followed by ``:``, ``=``, ``|`` or a spaced dash and a number or a number in
+#: parentheses, and "the number of ... is N".
 _UNIT_FIGURE = re.compile(
-    rf"{_NUMBER_START}(?:-|(?:\s+[\w-]+){{0,2}}?\s+){_COUNTED_NOUN}\b"
-    rf"|\b{_COUNTED_NOUN}\b\s*[:=|]\s*\d+{_NUMBER_END}",
+    rf"{_NUMBER_START}\+?(?:-|(?:\s+[\w-]+){{0,2}}?\s+){_COUNTED_NOUN}\b"
+    rf"|\b{_COUNTED_NOUN}\b(?:\s+total)?(?:\s*[:=|]|\s+-)\s*\d+{_NUMBER_END}"
+    rf"|\b{_COUNTED_NOUN}\b\s*\(\s*\d+\s*\)"
+    rf"|\b(?:number|count|total)\s+of\s+(?:[\w-]+\s+){{0,2}}?{_COUNTED_NOUN}\b"
+    rf"\s+(?:is|are|was|were)\s+\d+{_NUMBER_END}",
     re.IGNORECASE,
 )
 #: A word that makes the number after it a label (an exit code, a step, an issue), not a count.
@@ -256,11 +264,18 @@ def bare_figures(text: str) -> list[str]:
     """Every figure the text states outside a marker, in any wording (see the module docstring)."""
     rest = _without_markers(text)
     unit = _MARKUP.sub("", rest)
-    found = [
-        m.group(0)
-        for m in _UNIT_FIGURE.finditer(unit)
-        if not _LABEL_BEFORE.search(unit[max(0, m.start() - 12) : m.start()])
-    ]
+    found = []
+    at = 0
+    while m := _UNIT_FIGURE.search(unit, at):
+        at = m.end()
+        if m.group(0)[0].isdigit() and _LABEL_BEFORE.search(
+            unit[max(0, m.start() - 12) : m.start()]
+        ):
+            # `Phase 2 routes 78 commands`: the 2 is a label, but the match that began at it has
+            # swallowed the real count; look again from the next character.
+            at = m.start() + 1
+            continue
+        found.append(m.group(0))
     for paragraph in re.split(r"\n\s*\n", rest):
         if _ELIDED not in paragraph:
             continue
