@@ -428,3 +428,132 @@ def test_every_seeded_work_order_type_names_a_real_gate():
     assert seeded, "no gate names parsed out of the seed -- has the migration moved?"
     unknown = seeded - close_gates.KNOWN_GATES
     assert not unknown, f"seeded work order types name gates that cannot run: {sorted(unknown)}"
+
+
+# -- a SQL-CHECK may not ATTACH or PRAGMA ----------------------------------------------------
+#
+# The rule is the same in `rust/ds-checks` (`attach_and_pragma_are_refused_like_python` and the
+# parity cases in executor_parity.rs); the refusal texts are asserted verbatim on both sides.
+
+_ATTACH_REFUSAL = "SQL-CHECK refused: ATTACH and DETACH are not allowed"
+_PRAGMA_REFUSAL = "SQL-CHECK refused: PRAGMA statements are not allowed"
+
+
+def _two_databases(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+    import sqlite3
+
+    main, other = tmp_path / "main.db", tmp_path / "other.db"
+    for path, value in ((main, "m"), (other, "SECRET")):
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE t (x)")
+        conn.execute("INSERT INTO t VALUES (?)", (value,))
+        conn.commit()
+        conn.close()
+    return main, other
+
+
+def test_attach_and_pragma_are_refused(tmp_path) -> None:
+    """ATTACH, DETACH, VACUUM INTO and every PRAGMA statement fail with a reason, in every
+    spelling a string match would miss: case, leading whitespace and comments, quoting."""
+    from core.work_orders.verify_executor import _run_one_sql_check
+
+    main, other = _two_databases(tmp_path)
+    vacuum_target = tmp_path / "copy.db"
+    attach = [
+        f"ATTACH DATABASE '{other.as_posix()}' AS o",
+        f"attach '{other.as_posix()}' as o",
+        f"  \n\t/* x */ -- y\n ATTACH '{other.as_posix()}' AS o",
+        "ATTACH ':memory:' AS m2",
+        "DETACH DATABASE o",
+        f"VACUUM INTO '{vacuum_target.as_posix()}'",
+    ]
+    pragma = [
+        "PRAGMA user_version",
+        "pragma user_version",
+        "  /* c */ -- d\n PrAgMa user_version",
+        "PRAGMA query_only = 0",
+        "PRAGMA main.cache_size",
+        "PRAGMA table_info(t)",
+        "PRAGMA no_such_pragma",
+        "EXPLAIN PRAGMA user_version",
+    ]
+    for expr in attach:
+        got = _run_one_sql_check(expr, main)
+        assert got["passed"] is False, expr
+        assert got["error"].startswith(_ATTACH_REFUSAL), (expr, got["error"])
+    for expr in pragma:
+        got = _run_one_sql_check(expr, main)
+        assert got["passed"] is False, expr
+        assert got["error"].startswith(_PRAGMA_REFUSAL), (expr, got["error"])
+    assert not vacuum_target.exists(), "VACUUM INTO must not have written a file"
+
+    # A PRAGMA whose value is truthy used to PASS a check with no assertion in it.
+    import sqlite3
+
+    conn = sqlite3.connect(main)
+    conn.execute("PRAGMA user_version = 7")
+    conn.close()
+    assert _run_one_sql_check("PRAGMA user_version", main)["passed"] is False
+
+
+def test_a_refused_statement_leaves_the_connection_as_it_found_it(tmp_path) -> None:
+    import sqlite3
+
+    from core.work_orders.verify_executor import run_check_query
+
+    main, other = _two_databases(tmp_path)
+    conn = sqlite3.connect(f"file:{main}?mode=ro", uri=True)
+    try:
+        for expr in (f"ATTACH '{other.as_posix()}' AS o", "PRAGMA cache_size = 1234"):
+            with pytest.raises(sqlite3.DatabaseError, match="SQL-CHECK refused"):
+                run_check_query(conn, expr)
+        assert [r[1] for r in conn.execute("PRAGMA database_list")] == ["main"]
+        assert conn.execute("PRAGMA cache_size").fetchone()[0] != 1234
+        # and the authorizer is gone, so the connection is not left refusing its owner
+        assert conn.execute("SELECT x FROM t").fetchone() == ("m",)
+    finally:
+        conn.close()
+
+
+def test_a_sql_check_may_still_read_and_may_use_the_pragma_functions(tmp_path) -> None:
+    """The policy for the table-valued form: allowed, because SQLite exposes only read-only
+    pragmas as functions and docs/authoring/work-orders.md prescribes pragma_table_info."""
+    from core.work_orders.verify_executor import _run_one_sql_check
+
+    main, _ = _two_databases(tmp_path)
+    for expr in (
+        "SELECT 1 WHERE 1 = 1",
+        "SELECT COUNT(*) FROM pragma_table_info('t') WHERE name = 'x'",
+        "SELECT 1 FROM pragma_table_info('t')",
+        "SELECT COUNT(*) FROM pragma_database_list",
+        "WITH c AS (SELECT 1 AS v) SELECT v FROM c",
+        "SELECT 'PRAGMA ATTACH' ",
+    ):
+        got = _run_one_sql_check(expr, main)
+        assert got["passed"] is True and got["error"] is None, (expr, got)
+    # A second statement is still sqlite3's own refusal, not ours.
+    got = _run_one_sql_check("SELECT 1; PRAGMA user_version", main)
+    assert got["error"] == "You can only execute one statement at a time."
+
+
+def test_every_python_sql_check_door_refuses_attach_and_pragma(tmp_path) -> None:
+    """Four code paths evaluate a SQL-CHECK; each must go through the one refusing door."""
+    from core.work_orders.close_gates import _check_originating_symptom, symptom_check_detail
+    from core.work_orders.verify_db import _run_sql_checks
+
+    main, other = _two_databases(tmp_path)
+    for expr, needle in (
+        (f"ATTACH '{other.as_posix()}' AS o", _ATTACH_REFUSAL),
+        ("PRAGMA user_version", _PRAGMA_REFUSAL),
+    ):
+        results = _run_sql_checks(
+            [{"title": "t", "acceptance_criteria": f"SQL-CHECK: {expr}"}], main
+        )
+        assert results["t"][0]["passed"] is False
+        assert results["t"][0]["error"].startswith(needle)
+
+        reason = _check_originating_symptom(f"SQL-CHECK: {expr}", main)
+        assert reason is not None and needle in reason
+
+        detail = symptom_check_detail(f"SQL-CHECK: {expr}", main)
+        assert detail[0]["passed"] is False and detail[0]["error"].startswith(needle)

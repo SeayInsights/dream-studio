@@ -31,13 +31,19 @@ The check **passes** if the query returns at least one row with a truthy first-c
 (e.g. `COUNT(*) > 0`, `1`, a non-null string). It **fails** on zero, null, no rows, or any
 query error.
 
+A SQL-CHECK reads the authority database and nothing else, so it is **refused** (the check
+fails with a reason naming the rule) when it is an `ATTACH`, a `DETACH`, a `VACUUM INTO`
+(which SQLite treats as an `ATTACH`), or a `PRAGMA` statement. The table-valued function form
+(`SELECT ... FROM pragma_table_info('t')`, shown below) is allowed. The Python and Rust
+runners apply the same rule and give the same refusal text.
+
 ### Examples
 
 ```
 # Task was completed if a row now exists:
 SQL-CHECK: SELECT COUNT(*) FROM business_work_orders WHERE title LIKE 'WO-FOO%'
 
-# Task was completed if a column was added (check via PRAGMA):
+# Task was completed if a column was added (check via the pragma_table_info() function):
 SQL-CHECK: SELECT COUNT(*) FROM pragma_table_info('business_tasks') WHERE name='acceptance_criteria'
 
 # Task was completed if status transitioned:
