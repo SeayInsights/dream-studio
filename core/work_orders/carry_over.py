@@ -239,19 +239,25 @@ def _carried_description_prefix(work_order_id: str) -> str:
 
 
 def _recorded_destinations(work_order_id: str, *, db_path: Path) -> dict[str, str]:
-    """Task id -> destination, from this work order's record AND any destination's record of it.
+    """Task id -> destination, from this work order's record AND any other record naming its tasks.
 
     A record on the destination alone (the source's write failed or was overwritten) still means
-    the task was copied; a carry that read only the source's record copied it again.
+    the task was copied; a carry that read only the source's record copied it again. A task is
+    matched by its own id, not by a record's ``carried_from``: a work order that was carried TO
+    and then carried FROM keeps both kinds of entry in its one record.
     """
     found = dict(carried_destinations(work_order_id, db_path=db_path))
     conn = sqlite3.connect(str(db_path))
     try:
+        own = {
+            row[0]
+            for row in conn.execute(
+                "SELECT task_id FROM business_tasks WHERE work_order_id = ?", (work_order_id,)
+            )
+        }
         for stored_on, payload in _carry_records(conn):
-            if payload.get("carried_from") != work_order_id or stored_on == work_order_id:
-                continue
             for entry in payload.get("moved", []):
-                if isinstance(entry, dict) and entry.get("from_task_id"):
+                if isinstance(entry, dict) and entry.get("from_task_id") in own:
                     found.setdefault(entry["from_task_id"], entry.get("carried_to") or stored_on)
     finally:
         conn.close()
@@ -421,21 +427,38 @@ def _carry_locked(
     repeated = {t: already[t] for t in dict.fromkeys(task_ids) if t in already}
     if repeated:
         named = "; ".join(f"{t} -> {dest or 'another work order'}" for t, dest in repeated.items())
-        # A repeat is usually a finished carry, but two states are not finished and the operator
-        # is told which command finishes them: a task still open here, and one this work
-        # order's own record does not name (only the destination's does).
-        on_source = carried_destinations(work_order_id, db_path=db_path)
-        open_here = [
-            t for t in repeated if status_of.get(t) not in ("deleted", "complete", "cancelled")
-        ]
-        unrecorded = [t for t in repeated if t not in on_source]
+        # A repeat is usually a finished carry. When it is not, the operator is told what
+        # `carry-repair` will really do with each task, asked of the same function its dry run
+        # asks: a command is named only for a task it will finish, and for one it will skip the
+        # text says why and what is left to do.
         finish = ""
-        if open_here or unrecorded:
-            flag = " --include-unrecorded" if unrecorded else ""
-            finish = (
-                f" {', '.join(dict.fromkeys(open_here + unrecorded))} still reads open here or "
-                f"has no record here, so the carry is unfinished: "
-                f"`ds work-order carry-repair --apply{flag}` finishes it."
+        unfinished = {
+            i["task_id"]: i for i in find_stuck_carries(db_path=db_path) if i["task_id"] in repeated
+        }
+        fixable = [t for t, i in unfinished.items() if _why_not_repairable(i, True) is None]
+        if fixable:
+            flag = (
+                " --include-unrecorded"
+                if any(unfinished[t]["basis"] == "destination_record" for t in fixable)
+                else ""
+            )
+            finish += (
+                f" {', '.join(fixable)} still reads open here or has no record here, so the "
+                f"carry is unfinished: `ds work-order carry-repair --apply{flag}` finishes it."
+            )
+        for task, item in unfinished.items():
+            if task in fixable:
+                continue
+            where = item["carried_to"] or "its destination"
+            remedy = (
+                f"finish it here, or re-create it on {where} with "
+                f"`ds work-order add-task {where}`"
+                if item["status"] != "deleted"
+                else f"re-create it on {where} with `ds work-order add-task {where}`"
+            )
+            finish += (
+                f" {task} is unfinished and carry-repair will not touch it "
+                f"({_why_not_repairable(item, True)}); to resolve it, {remedy}."
             )
         return {
             "ok": False,
@@ -788,16 +811,24 @@ def find_stuck_carries(*, db_path: Path, project_id: str | None = None) -> list[
 
     A row already marked moved is reported only for the last two.
 
+    A LINK IS FOUND BY THE CARRIED TASK'S ID, NOT BY WHICH RECORD IT SITS IN. Each work order has
+    one record, and a work order that was carried to (D, from A) and then carried from (D to E)
+    holds entries of both kinds in it, with a ``carried_from`` that can only name one of them.
+    Reading ``carried_from`` made D's record look as though A's back-link on D was missing, and
+    ``carry-repair`` never converged on a chain. The source is the work order the task's own row
+    is on; the destination is the entry's ``carried_to``; a side is linked when a record stored on
+    that work order names the task.
+
     TWO SOURCES, ONE ANSWER. A task is found when it is named by
 
     - ``recorded``: the source work order's own carry record; or
-    - ``destination_record``: only a destination's record, never the source's. Before the
-      record accumulated, a second carry from the same source overwrote the source's
-      record, so the first carry's tasks fell out of it, and a failed write to the source
-      leaves the task named by its destination alone.
+    - ``destination_record``: only some other record, never the source's. Before the record
+      accumulated, a second carry from the same source overwrote the source's record, so the
+      first carry's tasks fell out of it, and a failed write to the source leaves the task named
+      by its destination alone.
 
-    ``destination_copy_present`` says whether the copy on the destination is there; repairing
-    a row whose copy is gone would delete the only one.
+    ``destination_copy_present`` says whether the copy on the destination is there (or, when it was
+    carried on, wherever it went); repairing a row whose copy is gone would delete the only one.
     """
     try:
         conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
@@ -805,87 +836,87 @@ def find_stuck_carries(*, db_path: Path, project_id: str | None = None) -> list[
         return []
     conn.row_factory = sqlite3.Row
     try:
-        records = _carry_records(conn)
-        recorded_on_source: dict[str, set[str]] = {}
-        named_on_destination: dict[tuple[str, str], set[str]] = {}
-        for stored_on, payload in records:
-            source = payload.get("carried_from")
-            if not source:
-                continue
-            ids = {
-                e["from_task_id"]
-                for e in payload.get("moved", [])
-                if isinstance(e, dict) and e.get("from_task_id")
-            }
-            if source == stored_on:
-                recorded_on_source[stored_on] = ids
-            else:
-                named_on_destination[(stored_on, source)] = ids
-
-        candidates: list[dict[str, Any]] = []
-        for stored_on, payload in records:
-            source = payload.get("carried_from")
-            if not source:
-                continue
-            on_source_side = source == stored_on
+        links: dict[str, dict[str, Any]] = {}
+        for stored_on, payload in _carry_records(conn):
             for entry in payload.get("moved", []):
                 if not isinstance(entry, dict) or not entry.get("from_task_id"):
                     continue
-                task_id = entry["from_task_id"]
-                if not on_source_side and task_id in recorded_on_source.get(source, set()):
-                    continue  # the source's own record already names it
-                destination = (
-                    entry.get("carried_to")
-                    or payload.get("carried_to")
-                    or (None if on_source_side else stored_on)
-                )
-                candidates.append(
+                destination = entry.get("carried_to") or payload.get("carried_to")
+                if not destination and payload.get("carried_from") not in (None, stored_on):
+                    destination = stored_on
+                link = links.setdefault(
+                    entry["from_task_id"],
                     {
-                        "work_order_id": source,
-                        "task_id": task_id,
-                        "to_task_id": entry.get("to_task_id"),
-                        "carried_to": destination,
-                        "title": entry.get("title"),
-                        "reason": entry.get("reason"),
-                        "basis": "recorded" if on_source_side else "destination_record",
-                        "destination_linked": not on_source_side
-                        or task_id in named_on_destination.get((destination, source), set()),
-                    }
+                        "to_task_id": None,
+                        "carried_to": None,
+                        "title": None,
+                        "reason": None,
+                        "named_on": set(),
+                    },
                 )
+                link["named_on"].add(stored_on)
+                for key, value in (
+                    ("to_task_id", entry.get("to_task_id")),
+                    ("carried_to", destination),
+                    ("title", entry.get("title")),
+                    ("reason", entry.get("reason")),
+                ):
+                    link[key] = link[key] or value
+
+        def _alive(task_id: str | None, work_order: str | None, seen: tuple[str, ...] = ()) -> bool:
+            """Is the copy there, following it onward when it was itself carried?
+
+            In a chain the copy on D of a task carried A->D reads 'deleted' once D carries it on
+            to E; it is not gone, the work continues on E. A copy whose onward link is not
+            recorded, or whose onward copy is gone, is gone.
+            """
+            if not task_id or not work_order:
+                return False
+            row = conn.execute(
+                "SELECT status FROM business_tasks WHERE task_id = ? AND work_order_id = ?",
+                (task_id, work_order),
+            ).fetchone()
+            if row is None:
+                return False
+            if row["status"] != "deleted":
+                return True
+            onward = links.get(task_id)
+            if onward is None or task_id in seen:
+                return False
+            return _alive(onward["to_task_id"], onward["carried_to"], seen + (task_id,))
 
         stuck: list[dict[str, Any]] = []
-        seen: set[str] = set()
-        for item in candidates:
-            if item["task_id"] in seen:
-                continue
+        for task_id, link in links.items():
             row = conn.execute(
-                "SELECT t.status, w.project_id FROM business_tasks t"
+                "SELECT t.status, t.work_order_id, w.project_id FROM business_tasks t"
                 " JOIN business_work_orders w ON w.work_order_id = t.work_order_id"
-                " WHERE t.task_id = ? AND t.work_order_id = ?",
-                (item["task_id"], item["work_order_id"]),
+                " WHERE t.task_id = ?",
+                (task_id,),
             ).fetchone()
             if row is None or row["status"] in ("complete", "cancelled"):
                 continue
+            source = row["work_order_id"]
+            item = {
+                "work_order_id": source,
+                "task_id": task_id,
+                "to_task_id": link["to_task_id"],
+                "carried_to": link["carried_to"],
+                "title": link["title"],
+                "reason": link["reason"],
+                "basis": "recorded" if source in link["named_on"] else "destination_record",
+                "destination_linked": link["carried_to"] in link["named_on"],
+            }
             if row["status"] == "deleted" and (
                 item["basis"] == "recorded" and item["destination_linked"]
             ):
                 continue  # moved, and recorded on both sides: finished
             if project_id and row["project_id"] != project_id:
                 continue
-            copy = (
-                conn.execute(
-                    "SELECT status FROM business_tasks WHERE task_id = ? AND work_order_id = ?",
-                    (item["to_task_id"], item["carried_to"]),
-                ).fetchone()
-                if item["to_task_id"] and item["carried_to"]
-                else None
-            )
-            seen.add(item["task_id"])
             stuck.append(
                 {
                     **item,
                     "status": row["status"],
-                    "destination_copy_present": copy is not None and copy["status"] != "deleted",
+                    "destination_copy_present": _alive(item["to_task_id"], item["carried_to"]),
                 }
             )
         return sorted(stuck, key=lambda i: (i["work_order_id"], i["task_id"]))
