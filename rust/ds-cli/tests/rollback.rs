@@ -3,7 +3,7 @@
 //! No Python is needed. Every refusal is checked to leave the database byte for byte as it was.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 use rusqlite::Connection;
 use serde_json::Value;
@@ -16,18 +16,17 @@ fn repo_root() -> PathBuf {
 }
 
 fn binary() -> PathBuf {
-    std::env::var_os("DS_CLI_BIN")
+    ds_golden::hermetic::input("DS_CLI_BIN")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ds-rs")))
 }
 
-/// Run with the environment that could name an installed authority cleared, so a test never
-/// depends on (or touches) the machine's own home.
+/// Run with the environment that could name an installed authority cleared (`hermetic` takes
+/// the `DREAM_STUDIO_*` names, and the profile directories go here), so a test never depends on
+/// (or touches) the machine's own home.
 fn run(args: &[&str], env: &[(&str, &Path)]) -> Output {
-    let mut cmd = Command::new(binary());
+    let mut cmd = ds_golden::hermetic::command(binary());
     cmd.current_dir(repo_root())
-        .env_remove("DREAM_STUDIO_DB_PATH")
-        .env_remove("DREAM_STUDIO_HOME")
         .env_remove("USERPROFILE")
         .env_remove("HOME")
         .args(args);

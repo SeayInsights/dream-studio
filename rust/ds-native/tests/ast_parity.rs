@@ -8,9 +8,10 @@
 //!
 //! Skipped, with a message, when no Python 3.11+ that can import `core` is found (`DS_PYTHON`).
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use ds_native::ast::{extract_functions, Lang};
 use serde_json::Value;
@@ -23,12 +24,11 @@ fn repo_root() -> PathBuf {
 }
 
 fn python() -> Option<String> {
-    let candidates = std::env::var("DS_PYTHON")
-        .ok()
+    let candidates = common::hermetic::input("DS_PYTHON")
         .into_iter()
         .chain(["python3", "python", "py"].map(String::from));
     candidates.into_iter().find(|exe| {
-        Command::new(exe)
+        common::hermetic::command(exe)
             .args([
                 "-c",
                 "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)",
@@ -61,7 +61,7 @@ print(json.dumps(out))
 "#;
 
 fn tracked_python_files(root: &Path) -> Vec<String> {
-    let out = Command::new("git")
+    let out = common::hermetic::command("git")
         .current_dir(root)
         .args(["ls-files", "-z", "--", "*.py"])
         .output()
@@ -94,7 +94,7 @@ fn python_functions_and_duplicate_groups_match_pyfunctions() {
         .collect();
     let list = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(list.path(), files.join("\n")).unwrap();
-    let run = Command::new(&exe)
+    let run = common::hermetic::command(&exe)
         .current_dir(&root)
         .env("PYTHONPATH", &root)
         .env("PYTHONIOENCODING", "utf-8")

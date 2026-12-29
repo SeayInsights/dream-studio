@@ -4,7 +4,7 @@
 //! surface: the flags, what is printed, the exit code, and that a refusal writes nothing.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 use rusqlite::Connection;
 use serde_json::Value;
@@ -17,15 +17,11 @@ fn repo_root() -> PathBuf {
 }
 
 fn run(db: &Path, work: &Path, args: &[&str]) -> Output {
-    Command::new(
-        std::env::var_os("DS_CLI_BIN")
+    ds_golden::hermetic::command(
+        ds_golden::hermetic::input("DS_CLI_BIN")
             .map_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ds-rs")), PathBuf::from),
     )
     .current_dir(work)
-    .env_remove("DREAM_STUDIO_DB_PATH")
-    .env_remove("DREAM_STUDIO_HOME")
-    .env_remove("DS_SPOOL_ROOT")
-    .env_remove("CLAUDE_CODE")
     .args(["work-order"])
     .args(args)
     .args(["--db", db.to_str().unwrap()])

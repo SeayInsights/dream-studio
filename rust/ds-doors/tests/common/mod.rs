@@ -7,10 +7,10 @@
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Once;
 
 use ds_doors::{Clock, DoorError, Env, Ids};
+use ds_golden::hermetic;
 use ds_golden::{assert_same, golden, rust_bootstrap};
 use ds_projections::Instant;
 use rusqlite::types::ValueRef;
@@ -22,12 +22,15 @@ const READ_REFERENCE: &str = include_str!("../../tools/read_reference.py");
 
 static ENV: Once = Once::new();
 
-/// Git speaks the same language to both sides.
+/// Git speaks the same language to both sides, and neither side inherits the developer's
+/// `GIT_DIR`, `CLAUDE_CODE` or `DS_ACTIVE_TASK_PATH` (`hermetic` removes them from the process,
+/// which is what the doors under test read). The scenario's own `git` calls set
+/// `GIT_TERMINAL_PROMPT=0` themselves: it is a `GIT_*` name, so a process-wide setting would be
+/// cleaned away again.
 pub fn pin_environment() {
     ENV.call_once(|| {
+        hermetic::scrub_process();
         std::env::set_var("LC_ALL", "C");
-        std::env::set_var("GIT_TERMINAL_PROMPT", "0");
-        std::env::remove_var("CLAUDE_CODE");
     });
 }
 
@@ -250,9 +253,10 @@ fn git(root: &Path, step: &Value) {
             .iter()
             .map(|a| a.as_str().unwrap().to_string()),
     );
-    let out = Command::new("git")
+    let out = hermetic::command("git")
         .args(&args)
         .current_dir(cwd)
+        .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_AUTHOR_NAME", "t")
         .env("GIT_AUTHOR_EMAIL", "t@t")
         .env("GIT_COMMITTER_NAME", "t")
@@ -422,7 +426,7 @@ fn check_with(
     scenario: &Value,
     door: DoorFn,
 ) -> Vec<Value> {
-    if let Ok(dir) = std::env::var("DS_DUMP_SCENARIOS") {
+    if let Some(dir) = hermetic::input("DS_DUMP_SCENARIOS") {
         std::fs::write(
             Path::new(&dir).join(format!("{name}.json")),
             serde_json::to_vec(scenario).unwrap(),
@@ -561,7 +565,7 @@ pub fn repo_steps(dir: &str, messages: &[&str]) -> Vec<Value> {
 
 /// `git rev-parse <rev>` in `dir` under the work root: how a scenario names a commit.
 pub fn rev_parse(root: &Path, dir: &str, rev: &str) -> String {
-    let out = Command::new("git")
+    let out = hermetic::command("git")
         .args(["rev-parse", rev])
         .current_dir(root.join(dir))
         .output()

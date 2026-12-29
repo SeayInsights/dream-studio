@@ -1048,12 +1048,11 @@ fn a_missing_authority_is_python_s_error_and_not_a_refusal() {
 
 /// A python that runs a TEST-CHECK: `DS_PYTHON`, else whatever answers on the path.
 fn usable_python() -> Option<String> {
-    std::env::var("DS_PYTHON")
-        .ok()
+    ds_golden::hermetic::input("DS_PYTHON")
         .into_iter()
         .chain(["python3", "python", "py"].map(String::from))
         .find(|exe| {
-            std::process::Command::new(exe)
+            ds_golden::hermetic::command(exe)
                 .args(["-c", "import sys; sys.exit(0)"])
                 .output()
                 .map(|o| o.status.success())
