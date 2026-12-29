@@ -46,12 +46,32 @@ pub fn mode() -> Mode {
     }
 }
 
-/// The repository root (this crate sits at `rust/ds-golden`).
+/// The repository root (this crate sits at `rust/ds-golden`), as a plain path.
+///
+/// `canonicalize` resolves `..` and links but on Windows answers an extended-length path
+/// (`\\?\C:\...`). A root that carries that prefix leaks into whatever a test records from a
+/// path under it, and a fixture recorded on Windows then differs from one recorded elsewhere.
 pub fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("repo root")
+    without_verbatim_prefix(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .expect("repo root"),
+    )
+}
+
+/// `path` without the Windows extended-length prefix: `\\?\C:\x` is `C:\x` and
+/// `\\?\UNC\host\share` is `\\host\share`. Any other path, which is every path on Linux and
+/// macOS, comes back unchanged.
+pub fn without_verbatim_prefix(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) => PathBuf::from(rest),
+        None => path.to_path_buf(),
+    }
 }
 
 /// The shipped migrations, which both the Python bootstrap and the Rust runner read.
@@ -282,5 +302,36 @@ fn first_difference(got: &Value, want: &Value, path: String) -> Option<String> {
             })
         }
         _ => (got != want).then(|| format!("{path}: rust {got} != fixture {want}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_verbatim_drive_path_loses_its_prefix() {
+        assert_eq!(
+            without_verbatim_prefix(Path::new(r"\\?\C:\Users\x\repo")),
+            PathBuf::from(r"C:\Users\x\repo")
+        );
+    }
+
+    #[test]
+    fn a_verbatim_unc_path_becomes_a_plain_unc_path() {
+        assert_eq!(
+            without_verbatim_prefix(Path::new(r"\\?\UNC\host\share\repo")),
+            PathBuf::from(r"\\host\share\repo")
+        );
+    }
+
+    #[test]
+    fn every_other_path_is_returned_unchanged() {
+        for plain in ["/home/x/repo", "C:/x/repo", r"C:\x\repo", "rel/path", ""] {
+            assert_eq!(
+                without_verbatim_prefix(Path::new(plain)),
+                PathBuf::from(plain)
+            );
+        }
     }
 }
