@@ -92,13 +92,24 @@ _TEST_CHECK_TIMEOUT = 300
 #     The table-valued FUNCTION form (``SELECT ... FROM pragma_table_info('t')``) is ALLOWED:
 #     SQLite only exposes pragmas as functions when they are read-only, and a documented
 #     authoring pattern (docs/authoring/work-orders.md) uses it for schema checks.
+#   * Anything that is not a read-only SELECT -- CREATE (a TEMP table or view lives on a
+#     read-only connection), INSERT, UPDATE, DELETE, DROP, BEGIN, COMMIT, ROLLBACK, SAVEPOINT,
+#     RELEASE. ``verify_db`` and ``close_gates`` run several checks on ONE connection, so a
+#     check that leaves a temp table or an open transaction behind changes what the next
+#     check sees; a check is one SELECT-shaped statement and leaves nothing.
 #
 # The rule lives in a SQLite authorizer, which sees the parsed statement, not in a string
 # match on the text -- so leading whitespace, comments, mixed case and quoting cannot hide a
 # statement from it. The authorizer reports every pragma the same way (SQLITE_PRAGMA), so the
 # statement/function split is "was PRAGMA the FIRST thing the statement did": a PRAGMA
-# statement's first authorizer call is the pragma itself, a SELECT's is the SELECT. A second
-# statement after the first is refused by sqlite3 itself ("one statement at a time").
+# statement's first authorizer call is the pragma itself, a SELECT's is the SELECT. The
+# rest is an allow-list over EVERY action the statement performs, not only its first (a
+# statement is read-only only if all of it is): SELECT, READ, FUNCTION and RECURSIVE are the
+# whole of a read-only query, and any other action is refused. A second statement after the
+# first is refused by sqlite3 itself ("one statement at a time").
+#
+# One thing it cannot see: ``VACUUM temp`` performs no authorizer action at all. It rewrites
+# the temp file without changing a row, so no later check can tell, and it is left alone.
 
 _REFUSE_ATTACH = (
     "SQL-CHECK refused: ATTACH and DETACH are not allowed -- a check reads only the authority"
@@ -109,17 +120,29 @@ _REFUSE_PRAGMA = (
     " connection state (the table-valued pragma_*() functions, such as pragma_table_info,"
     " are allowed)"
 )
+_REFUSE_STATEMENT = (
+    "SQL-CHECK refused: a check is one read-only SELECT statement -- CREATE, INSERT, UPDATE,"
+    " DELETE, DROP, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are not allowed, so a check"
+    " leaves nothing behind for the next check on the same connection"
+)
 
 
 def run_check_query(conn: Any, expr: str) -> Any:
     """Run one SQL-CHECK ``expr`` on ``conn`` and return its first row (or None).
 
-    The single door every Python SQL-CHECK evaluation goes through. ATTACH, DETACH and a
-    PRAGMA statement are refused by an authorizer, raised as ``sqlite3.DatabaseError`` whose
-    message is the reason (callers already report ``str(exc)``), so a refusal is an error
-    and never a quiet "no rows".
+    The single door every Python SQL-CHECK evaluation goes through. ATTACH, DETACH, a PRAGMA
+    statement and every statement that is not a read-only SELECT are refused by an
+    authorizer, raised as ``sqlite3.DatabaseError`` whose message is the reason (callers
+    already report ``str(exc)``), so a refusal is an error and never a quiet "no rows".
     """
     import sqlite3 as _sqlite3
+
+    read_only = {
+        _sqlite3.SQLITE_SELECT,
+        _sqlite3.SQLITE_READ,
+        _sqlite3.SQLITE_FUNCTION,
+        _sqlite3.SQLITE_RECURSIVE,
+    }
 
     refused: list[str] = []
     first_action: list[int] = []
@@ -130,8 +153,13 @@ def run_check_query(conn: Any, expr: str) -> Any:
         if action in (_sqlite3.SQLITE_ATTACH, _sqlite3.SQLITE_DETACH):
             refused.append(_REFUSE_ATTACH)
             return _sqlite3.SQLITE_DENY
-        if action == _sqlite3.SQLITE_PRAGMA and first_action[0] == _sqlite3.SQLITE_PRAGMA:
-            refused.append(_REFUSE_PRAGMA)
+        if action == _sqlite3.SQLITE_PRAGMA:
+            if first_action[0] == _sqlite3.SQLITE_PRAGMA:
+                refused.append(_REFUSE_PRAGMA)
+                return _sqlite3.SQLITE_DENY
+            return _sqlite3.SQLITE_OK
+        if action not in read_only:
+            refused.append(_REFUSE_STATEMENT)
             return _sqlite3.SQLITE_DENY
         return _sqlite3.SQLITE_OK
 
