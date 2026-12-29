@@ -1013,7 +1013,7 @@ def _check_originating_symptom(
     """
     import sqlite3 as _sqlite3
 
-    from core.work_orders.verify_executor import _run_one_test_check
+    from core.work_orders.verify_executor import _run_one_test_check, run_check_query
 
     conn = None
     try:
@@ -1045,7 +1045,7 @@ def _check_originating_symptom(
                 except Exception as exc:
                     return f"originating_symptom: could not open DB for symptom check: {exc}"
             try:
-                row = conn.execute(expr).fetchone()
+                row = run_check_query(conn, expr)
                 val = row[0] if row is not None else None
                 if not val:
                     return (
@@ -1100,6 +1100,8 @@ def symptom_check_detail(
     import re as _re
     import sqlite3 as _sqlite3
 
+    from core.work_orders.verify_executor import run_check_query
+
     diff_text: str | None = None
     if work_order_id and project_root is not None:
         try:
@@ -1143,7 +1145,7 @@ def symptom_check_detail(
                 ),
             }
             try:
-                row = conn.execute(sql).fetchone()
+                row = run_check_query(conn, sql)
                 entry["value"] = row[0] if row is not None else None
                 entry["passed"] = bool(entry["value"])
             except Exception as exc:
