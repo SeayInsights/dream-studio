@@ -330,6 +330,6 @@ widening either is a reviewed change, not a drift.
    keyword parameters are exactly its advertised schema's properties. Enforced by
    `tests/unit/integrations/test_mcp_tool_arguments_guard.py` and
    `tests/unit/integrations/test_mcp_home_is_the_servers.py`.
-8. An argument the advertised `inputSchema` does not name, at any depth, is refused with
+7. An argument the advertised `inputSchema` does not name, at any depth, is refused with
    `-32602` and has no effect; so is a wrong type, a missing required argument, and a value
    outside an enum. Nothing a client sends reaches a handler except through the schema.

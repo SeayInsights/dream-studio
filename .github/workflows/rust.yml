@@ -59,6 +59,8 @@ on:
       - "ds.ps1"
       - "interfaces/cli/ds_route.py"
       - ".github/workflows/rust.yml"
+      - "canonical/policies/kernel-dependencies.yaml"
+      - "core/gates/kernel_dependencies.py"
       - "!rust/**/*.md"
   pull_request:
     branches: [main]
@@ -144,6 +146,8 @@ on:
       - "ds.ps1"
       - "interfaces/cli/ds_route.py"
       - ".github/workflows/rust.yml"
+      - "canonical/policies/kernel-dependencies.yaml"
+      - "core/gates/kernel_dependencies.py"
       - "!rust/**/*.md"
   workflow_dispatch:
 
@@ -193,6 +197,24 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
+
+      # The kernel crates may depend only on the crates canonical/policies/kernel-dependencies.yaml
+      # names, transitively, and the list may not name a crate they no longer use. Recomputed from
+      # `cargo tree --locked` on every run, so a dependency added to a kernel crate fails here.
+      - name: Kernel dependency policy
+        working-directory: .
+        run: python -m core.gates.kernel_dependencies
+
+      # Vendoring the kernel closure was measured at 240 MB, 7,700 files (docs/architecture/
+      # kernel-language-split.md), too much to commit to this repository. What is verifiable
+      # instead: Cargo.lock pins every crate by checksum, the sources are fetched once from that
+      # lock, and the kernel crates then build with the network off. `--frozen` means `--locked`
+      # (the lock may not change) plus `--offline`; both are spelled out so neither can be dropped.
+      - name: Fetch the locked dependencies
+        run: cargo fetch --locked
+
+      - name: Build the kernel crates frozen and offline
+        run: cargo build --locked --frozen --offline -p ds-store -p ds-events -p ds-spool -p ds-checks -p ds-native
 
       - name: Format
         run: cargo fmt --check
