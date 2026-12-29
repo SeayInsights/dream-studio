@@ -25,9 +25,10 @@
 //! * Standard input is closed for the child (Python inherits it).
 //!
 //! What a SQL-CHECK may not do is NOT a difference: ATTACH, DETACH (and so `VACUUM INTO`, which
-//! SQLite reports as an ATTACH) and a PRAGMA statement are refused with Python's text, by a
-//! SQLite authorizer on both sides (`REFUSE_ATTACH` and `REFUSE_PRAGMA` here, `_REFUSE_ATTACH` and
-//! `_REFUSE_PRAGMA` there).
+//! SQLite reports as an ATTACH), a PRAGMA statement, and every statement that is not a read-only
+//! SELECT (a TEMP table, BEGIN, SAVEPOINT, an INSERT...) are refused with Python's text, by a
+//! SQLite authorizer on both sides (`REFUSE_ATTACH`, `REFUSE_PRAGMA` and `REFUSE_STATEMENT` here,
+//! `_REFUSE_ATTACH`, `_REFUSE_PRAGMA` and `_REFUSE_STATEMENT` there).
 
 use std::path::Path;
 use std::process::Command;
@@ -37,6 +38,7 @@ use std::time::Duration;
 use ds_authority::close_gates::{check_lines, Task};
 use ds_authority::error::py_message;
 use ds_authority::pytext;
+use rusqlite::ffi;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::types::{Value as Sql, ValueRef};
 use rusqlite::{Connection, OpenFlags};
@@ -280,6 +282,13 @@ const REFUSE_PRAGMA: &str = "SQL-CHECK refused: PRAGMA statements are not allowe
      may not read or change connection state (the table-valued pragma_*() functions, such as \
      pragma_table_info, are allowed)";
 
+/// `_REFUSE_STATEMENT`: the check's error for anything that is not a read-only SELECT. A
+/// check that left a temp table or an open transaction behind would change what the next check
+/// on the same connection sees.
+const REFUSE_STATEMENT: &str = "SQL-CHECK refused: a check is one read-only SELECT statement -- \
+     CREATE, INSERT, UPDATE, DELETE, DROP, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are \
+     not allowed, so a check leaves nothing behind for the next check on the same connection";
+
 /// What the authorizer has seen of the statement being prepared.
 #[derive(Default)]
 struct Authorized {
@@ -292,8 +301,30 @@ struct Authorized {
     refused: Option<&'static str>,
 }
 
-/// The authorizer of Python's `run_check_query`: refuse ATTACH, DETACH and a PRAGMA statement, remembering
-/// why, because SQLite itself only says "not authorized".
+/// SELECT, READ, FUNCTION and RECURSIVE are the whole of a read-only query. An action the binding
+/// does not name (`Unknown`) is judged by its code, because rusqlite only names a READ or a
+/// FUNCTION that arrives with its table, column or function name.
+fn is_read_only(action: &AuthAction<'_>) -> bool {
+    match action {
+        AuthAction::Select
+        | AuthAction::Read { .. }
+        | AuthAction::Function { .. }
+        | AuthAction::Recursive => true,
+        AuthAction::Unknown { code, .. } => [
+            ffi::SQLITE_SELECT,
+            ffi::SQLITE_READ,
+            ffi::SQLITE_FUNCTION,
+            ffi::SQLITE_RECURSIVE,
+        ]
+        .contains(code),
+        _ => false,
+    }
+}
+
+/// The authorizer of Python's `run_check_query`: refuse ATTACH, DETACH, a PRAGMA statement and
+/// every action that is not part of a read-only query, remembering why, because SQLite itself
+/// only says "not authorized". The allow-list covers EVERY action of the statement, not only its
+/// first: a statement is read-only only if all of it is.
 fn install_authorizer(conn: &Connection) -> Arc<Mutex<Authorized>> {
     let state = Arc::new(Mutex::new(Authorized::default()));
     let seen = Arc::clone(&state);
@@ -304,7 +335,9 @@ fn install_authorizer(conn: &Connection) -> Arc<Mutex<Authorized>> {
         let reason = match ctx.action {
             AuthAction::Attach { .. } | AuthAction::Detach { .. } => Some(REFUSE_ATTACH),
             AuthAction::Pragma { .. } if first => Some(REFUSE_PRAGMA),
-            _ => None,
+            AuthAction::Pragma { .. } => None,
+            ref action if is_read_only(action) => None,
+            _ => Some(REFUSE_STATEMENT),
         };
         match reason {
             Some(why) => {
@@ -322,7 +355,8 @@ fn install_authorizer(conn: &Connection) -> Arc<Mutex<Authorized>> {
 /// Python applies no other rule to the text: a failing parse, a second statement, a bound
 /// parameter, a write (refused by the read-only connection) are all reported as the check's
 /// error, and a statement that returns no row fails the check. The one rule it does apply is
-/// what `run_check_query` applies: ATTACH, DETACH and PRAGMA statements are refused.
+/// what `run_check_query` applies: ATTACH, DETACH, PRAGMA statements and anything that is not a
+/// read-only SELECT are refused.
 pub fn run_sql_check(expr: &str, db_path: &Path) -> Check {
     let mut check = base_check("SQL-CHECK", expr);
     let uri = format!("file:{}?mode=ro", db_path.display());
