@@ -1,0 +1,5 @@
+--  Configuration pragmas for every unit of the SPARK core (passed as -gnatec= by the project files).
+--  No_Secondary_Stack: the compiler rejects any construct that would use the Ada secondary stack
+--  (a function returning an unconstrained String or array). In the non-tasking runtime that stack
+--  is one object for the whole process, so the core would not be safe to call from two threads.
+pragma Restrictions (No_Secondary_Stack);

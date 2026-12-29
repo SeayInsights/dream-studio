@@ -178,7 +178,7 @@ everything else with exit 78 before the authority is opened.
 
 ### Authority doors (`ds-doors`, routed)
 
-`ds-doors` also answers 30 leaf commands of `ds project`, `client`, `milestone`, `profile`,
+`ds-doors` also answers thirty leaf commands of `ds project`, `client`, `milestone`, `profile`,
 `design-brief` and `task` (`ds_doors::cli::answer`), and `ds-rs ds` routes the 22 that are not reads `ds-queries` owns (`cli::READS_ROUTED_ELSEWHERE`: `client list|show`, `profile list|show`, `project list|status`, `milestone list`, `design-brief show`; no verb is on two routes): the command line is
 parsed with an exact-spelling subset of argparse, anything else is declined (exit 78) before a read
 or a write, and so is an authority that is not at schema 164 (`HEAD_SCHEMA`). Parity is
@@ -328,12 +328,12 @@ parser refuses one that overflows its recursion limit.
 
 ## Next
 
-`CUTOVER.md` owns the counts and this section quotes them: `ds` has <!-- cc:groups -->35<!-- /cc --> command groups and <!-- cc:leaves -->155<!-- /cc --> leaf
-commands, and <!-- cc:routed -->78<!-- /cc --> of the <!-- cc:leaves -->155<!-- /cc --> leaf commands route to Rust today ("Counts" in `CUTOVER.md`), so <!-- cc:unrouted -->77<!-- /cc --> do not.
+`CUTOVER.md` owns the counts and this section quotes them: `ds` has <!-- cc:groups -->35<!-- /cc --> command groups and <!-- cc:leaves -->156<!-- /cc --> leaf
+commands, and <!-- cc:routed -->78<!-- /cc --> of the <!-- cc:leaves -->156<!-- /cc --> leaf commands route to Rust today ("Counts" in `CUTOVER.md`), so <!-- cc:unrouted -->78<!-- /cc --> do not.
 The figures are computed from the argparse tree and `interfaces/cli/ds_route.py` (`py -m core.gates.cutover_counts --write`),
 and `tests/unit/test_rust_docs_agree.py` fails when they differ from the code, in either document.
 
-What stands between the <!-- cc:unrouted -->77<!-- /cc --> and Rust, in the order `CUTOVER.md` ("Plan: the remaining groups") takes it:
+What stands between the <!-- cc:unrouted -->78<!-- /cc --> and Rust, in the order `CUTOVER.md` ("Plan: the remaining groups") takes it:
 
 1. **A per-route grammar in the router.** The router carries one flag (`--home`) and no positional, so
    a leaf with `--refresh`, `--eval-id`, `TARGET_PATH`, `RUN_ID` or `NAME` can be ported but not routed
