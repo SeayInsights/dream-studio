@@ -886,7 +886,7 @@ def test_judging_only_the_first_action_is_caught(tmp_path, monkeypatch) -> None:
     # Declare no virtual table: the rtree's INSERT and DELETE of rt_node are now writes to
     # tables no virtual table owns, and the same statement is refused. Judging only the first
     # action (a SELECT) accepts it.
-    monkeypatch.setattr(verify_executor, "_virtual_table_names", lambda _conn: frozenset())
+    monkeypatch.setattr(verify_executor, "_shadow_table_names", lambda _conn: frozenset())
     conn = sqlite3.connect(db)
     try:
         with pytest.raises(sqlite3.DatabaseError) as refused:
@@ -910,6 +910,241 @@ def test_judging_only_the_first_action_is_caught(tmp_path, monkeypatch) -> None:
         assert conn.execute("SELECT count(*) FROM rtx_node").fetchone() == (0,)
     finally:
         conn.close()
+
+
+# -- which tables are a virtual table's shadow tables -----------------------------------------
+#
+# The same rule, the same statements, in `rust/ds-checks` (`a_write_to_a_prefix_sharing_virtual_
+# table_is_refused`, and the lib tests of `executor.rs`).
+
+_PREFIX_SHARING = """
+    CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1);
+    CREATE VIRTUAL TABLE rt_aux USING rtree(id, a, b);
+    CREATE VIRTUAL TABLE ft USING fts5(c);
+    CREATE VIRTUAL TABLE ft_x USING fts5(c);
+    CREATE VIRTUAL TABLE f4 USING fts4(c);
+    CREATE VIRTUAL TABLE f4_x USING fts4(c);
+    CREATE VIRTUAL TABLE f3 USING fts3(c);
+    CREATE VIRTUAL TABLE f3_x USING fts3(c);
+    INSERT INTO rt VALUES (1, 0, 1);
+    INSERT INTO rt_aux VALUES (1, 0, 1);
+    INSERT INTO ft VALUES ('a');
+    INSERT INTO ft_x VALUES ('a');
+    INSERT INTO f4 VALUES ('a');
+    INSERT INTO f4_x VALUES ('a');
+    INSERT INTO f3 VALUES ('a');
+    INSERT INTO f3_x VALUES ('a');
+"""
+
+
+def test_the_module_is_read_from_the_stored_statement() -> None:
+    from core.work_orders.verify_executor import _using_module
+
+    for sql, module in (
+        ("CREATE VIRTUAL TABLE F5 USING fts5(a)", "fts5"),
+        ('CREATE VIRTUAL TABLE "a b" USING fts5(a)', "fts5"),
+        ("CREATE VIRTUAL TABLE q USING   rtree (id,x0,x1)", "rtree"),
+        ("CREATE VIRTUAL TABLE [x] using FTS4(a)", "fts4"),
+        ("create virtual table `x y` USING rtree_i32(a)", "rtree_i32"),
+        ('CREATE VIRTUAL TABLE "a""b" USING rtree_i32(a)', "rtree_i32"),
+        ("CREATE VIRTUAL TABLE x USINGfts5", None),
+        ("CREATE VIRTUAL TABLE x USING", None),
+        ('CREATE VIRTUAL TABLE "x USING fts5(a)', None),
+        ("CREATE TABLE x (a)", None),
+        ("", None),
+    ):
+        assert _using_module(sql) == module, sql
+
+
+def test_a_shadow_table_is_a_suffix_its_module_creates_of_a_name_nothing_else_declares(
+    tmp_path,
+) -> None:
+    import sqlite3
+
+    from core.work_orders.verify_executor import _shadow_table_names
+
+    conn = sqlite3.connect(tmp_path / "many.db")
+    try:
+        conn.executescript(_PREFIX_SHARING + """
+            CREATE VIRTUAL TABLE "a b" USING fts5(c);
+            CREATE VIRTUAL TABLE Mixed USING rtree(id, x0, x1);
+            CREATE VIEW rt_view AS SELECT 1;
+            CREATE TABLE rt_foo (x);
+            """)
+        shadows = _shadow_table_names(conn)
+    finally:
+        conn.close()
+    rtree = ("node", "rowid", "parent")
+    fts5 = ("data", "idx", "content", "docsize", "config")
+    fts34 = ("content", "segments", "segdir", "docsize", "stat")
+    expected = {
+        f"{name}_{suffix}"
+        for names, suffixes in (
+            (("rt", "rt_aux", "mixed"), rtree),
+            (("ft", "ft_x", "a b"), fts5),
+            (("f4", "f4_x", "f3", "f3_x"), fts34),
+        )
+        for name in names
+        for suffix in suffixes
+    }
+    assert shadows == expected  # lower-cased, and nothing else
+    for not_shadow in ("rt", "rt_aux", "ft_x", "f4_x", "rt_view", "rt_foo", "rt_aux_x", "ft_node"):
+        assert not_shadow not in shadows, not_shadow
+
+
+def test_a_name_another_table_or_view_already_has_is_not_a_shadow_table() -> None:
+    """SQLite will not create such a schema, so this is over the rows themselves: a virtual
+    table or a view that is called ``rt_node`` is not the rtree's shadow table, whatever the
+    case, and the shadow tables that are not taken stay."""
+    from core.work_orders.verify_executor import _shadow_tables_of
+
+    rtree = "CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1)"
+    rows = [
+        ("table", "rt", rtree),
+        ("table", "RT_node", "CREATE VIRTUAL TABLE RT_node USING fts5(a)"),
+        ("view", "Rt_Parent", "CREATE VIEW Rt_Parent AS SELECT 1"),
+        ("table", "rt_rowid", 'CREATE TABLE "rt_rowid"(rowid INTEGER PRIMARY KEY,nodeno)'),
+        ("table", "plain", None),
+    ]
+    shadows = _shadow_tables_of(rows)
+    assert "rt_node" not in shadows and "rt_parent" not in shadows
+    assert "rt_rowid" in shadows
+    assert {"rt_node_data", "rt_node_idx"} <= shadows  # the fts5 table's own shadow tables
+
+
+def test_a_virtual_table_that_shares_a_prefix_is_not_a_shadow_table(tmp_path) -> None:
+    """`rt_aux` is a second rtree table, not a shadow table of `rt`; `ft_x` is not `ft`'s. With
+    the authorizer the ONLY guard (a read-write connection that opens no transaction), a write
+    to either is refused and the database file does not change. Connecting an rtree table
+    prepares statements of its own, so such a statement can START with a SELECT: the first
+    action is not the whole test."""
+    import sqlite3
+
+    from core.work_orders.verify_executor import run_check_query
+
+    db = tmp_path / "prefix.db"
+    conn = sqlite3.connect(db)
+    conn.executescript(_PREFIX_SHARING + "CREATE VIRTUAL TABLE Mixed USING rtree(id, x0, x1);")
+    conn.execute("INSERT INTO Mixed VALUES (1, 0, 1)")
+    conn.commit()
+    conn.close()
+    before = db.read_bytes()
+
+    def run(sql: str):
+        conn = sqlite3.connect(db, isolation_level=None)
+        try:
+            return run_check_query(conn, sql)
+        finally:
+            conn.close()
+
+    # every one of them is read, whatever the case of its name
+    for table in ("rt", "rt_aux", "Mixed", "mixed", "MIXED", "ft", "ft_x", "f4", "f4_x", "f3_x"):
+        assert run(f"SELECT count(*) FROM {table}") == (1,), table
+    assert run("SELECT count(*) FROM ft_x WHERE ft_x MATCH 'a'") == (1,)
+
+    # rtree: the refusal class is the same on every SQLite (the module prepares SELECTs)
+    for sql in (
+        "DELETE FROM rt_aux",
+        "UPDATE rt_aux SET b = 9",
+        "INSERT INTO rt_aux VALUES (2, 0, 1)",
+        "DELETE FROM rt_aux_node WHERE nodeno = 1",
+    ):
+        with pytest.raises(sqlite3.DatabaseError) as refused:
+            run(sql)
+        assert str(refused.value) == _STATEMENT_REFUSAL, sql
+
+    # FTS: connecting an FTS table prepares `PRAGMA data_version`, and whether that comes before
+    # the DELETE or UPDATE that named the table depends on the SQLite version, so the statement
+    # is refused as "a PRAGMA statement" on some versions and as "not a read-only SELECT" on
+    # others. The verdict is the same everywhere; only the class is a version difference.
+    for sql in (
+        "DELETE FROM ft_x",
+        "UPDATE ft_x SET c = 'z'",
+        "DELETE FROM f4_x",
+        "UPDATE f4_x SET c = 'z'",
+        "DELETE FROM f3_x",
+        "UPDATE f3_x SET c = 'z'",
+    ):
+        with pytest.raises(sqlite3.DatabaseError) as refused:
+            run(sql)
+        assert str(refused.value) in (_STATEMENT_REFUSAL, _PRAGMA_REFUSAL), sql
+
+    # a write to a REAL shadow table is a plain table write: the statement refusal, always
+    for sql in (
+        "DELETE FROM ft_data",
+        "UPDATE ft_content SET c0 = 'q'",
+        "DELETE FROM ft_x_idx",
+        "DELETE FROM f4_segdir",
+        "UPDATE f4_content SET c0c = 'q'",
+        "UPDATE f3_x_segments SET block = x'00'",
+    ):
+        with pytest.raises(sqlite3.DatabaseError) as refused:
+            run(sql)
+        assert str(refused.value) == _STATEMENT_REFUSAL, sql
+
+    assert db.read_bytes() == before, "a refused write changed the database file"
+
+
+def test_a_write_that_is_not_to_a_shadow_table_of_main_is_refused(tmp_path) -> None:
+    """The database name and the case of the names count: `rt_node` in the temp database or an
+    attached one is not `rt`'s shadow table; a table is matched ignoring case; and a suffix the
+    module does not create is no shadow table (`rt_foo`)."""
+    import sqlite3
+
+    from core.work_orders.verify_executor import run_check_query
+
+    other = tmp_path / "other.db"
+    conn = sqlite3.connect(other)
+    conn.execute("CREATE TABLE rt_node (x)")
+    conn.commit()
+    conn.close()
+
+    db = tmp_path / "main.db"
+    conn = sqlite3.connect(db)
+    conn.executescript(
+        "CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1); INSERT INTO rt VALUES (1, 0, 1);"
+        "CREATE TABLE rt_foo (x);"
+    )
+    conn.commit()
+    conn.close()
+
+    conn = sqlite3.connect(db, isolation_level=None)
+    try:
+        conn.execute("CREATE TEMP TABLE rt_node (x)")
+        conn.execute(f"ATTACH '{other.as_posix()}' AS aux")
+        for target in ("temp.rt_node", "aux.rt_node", "rt_foo"):
+            conn.create_function(
+                "sneak", 0, lambda t=target: conn.execute(f"INSERT INTO {t} VALUES (1)").rowcount
+            )
+            with pytest.raises(sqlite3.DatabaseError) as refused:
+                run_check_query(conn, "SELECT sneak()")
+            assert str(refused.value) == _STATEMENT_REFUSAL, target
+        for table in ("temp.rt_node", "aux.rt_node", "main.rt_foo"):
+            assert conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,), table
+    finally:
+        conn.close()
+
+
+def test_a_virtual_table_declared_in_any_case_is_read(tmp_path) -> None:
+    """SQLite names the shadow tables as the table was declared (`Rt_node`) and compares names
+    without regard to case, so the check must too: refusing this read is the over-refusal."""
+    import sqlite3
+
+    from core.work_orders.verify_executor import _run_one_sql_check, _shadow_table_names
+
+    db = tmp_path / "case.db"
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute("CREATE VIRTUAL TABLE Rt USING rtree(id, x0, x1)")
+        conn.execute("INSERT INTO Rt VALUES (1, 0, 1)")
+        conn.commit()
+        assert {r[0] for r in conn.execute("SELECT name FROM sqlite_master")} >= {"Rt_node"}
+        assert _shadow_table_names(conn) == {"rt_node", "rt_rowid", "rt_parent"}
+    finally:
+        conn.close()
+    for table in ("Rt", "rt", "RT"):
+        got = _run_one_sql_check(f"SELECT count(*) FROM {table}", db)
+        assert got["error"] is None and got["result"] == 1, (table, got)
 
 
 # -- the refusal texts, in full, and the document that lists them -----------------------------

@@ -472,3 +472,88 @@ fn a_read_of_a_virtual_table_that_writes_internally_is_accepted() {
         .unwrap();
     assert_eq!(rows, 2, "the refused writes did not happen");
 }
+
+const PRAGMA_OR_STATEMENT: [&str; 2] = [STATEMENT_REFUSAL, PRAGMA_REFUSAL];
+
+/// DEF-21, and `test_a_virtual_table_that_shares_a_prefix_is_not_a_shadow_table` in
+/// `tests/unit/test_close_gates.py`. A virtual table whose name is another's plus `_<suffix>`
+/// (`rt` and `rt_aux`, `ft` and `ft_x`) is not that table's shadow table, so a write to it is a
+/// write: refused. A plain read of every one of them is accepted, whatever the case of the name.
+#[test]
+fn a_write_to_a_prefix_sharing_virtual_table_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("prefix.db");
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            "CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1); \
+             CREATE VIRTUAL TABLE rt_aux USING rtree(id, a, b); \
+             CREATE VIRTUAL TABLE Mixed USING rtree(id, x0, x1); \
+             CREATE VIRTUAL TABLE ft USING fts5(c); \
+             CREATE VIRTUAL TABLE ft_x USING fts5(c); \
+             CREATE VIRTUAL TABLE f4 USING fts4(c); \
+             CREATE VIRTUAL TABLE f4_x USING fts4(c); \
+             CREATE VIRTUAL TABLE f3 USING fts3(c); \
+             CREATE VIRTUAL TABLE f3_x USING fts3(c); \
+             INSERT INTO rt VALUES (1, 0, 1); INSERT INTO rt_aux VALUES (1, 0, 1); \
+             INSERT INTO Mixed VALUES (1, 0, 1); \
+             INSERT INTO ft VALUES ('a'); INSERT INTO ft_x VALUES ('a'); \
+             INSERT INTO f4 VALUES ('a'); INSERT INTO f4_x VALUES ('a'); \
+             INSERT INTO f3 VALUES ('a'); INSERT INTO f3_x VALUES ('a');",
+        )
+        .unwrap();
+
+    for table in [
+        "rt", "rt_aux", "Mixed", "mixed", "ft", "ft_x", "f4", "f4_x", "f3", "f3_x",
+    ] {
+        let c = run_sql_check(&format!("SELECT count(*) FROM {table}"), &db);
+        assert_eq!(c["error"], Value::Null, "{table}");
+        assert_eq!(c["result"], 1, "{table}");
+    }
+
+    // rtree: the refusal class is the same on every SQLite, because the rtree module prepares
+    // SELECTs of its own, never a PRAGMA.
+    for sql in [
+        "DELETE FROM rt_aux",
+        "UPDATE rt_aux SET b = 9",
+        "INSERT INTO rt_aux VALUES (2, 0, 1)",
+        "DELETE FROM rt_aux_node WHERE nodeno = 1",
+    ] {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["passed"], false, "{sql}");
+        assert_eq!(c["error"], STATEMENT_REFUSAL, "{sql}");
+    }
+    // FTS: a SQLite version difference. Connecting an FTS table prepares `PRAGMA data_version`,
+    // and whether that comes before the DELETE or UPDATE that named the table depends on the
+    // SQLite version, so the statement is refused as "a PRAGMA statement" on some and as "not a
+    // read-only SELECT" on others. The verdict is the same everywhere; only the class differs,
+    // which is why these are not in the live Python comparison of `executor_parity.rs`.
+    for sql in [
+        "DELETE FROM ft_x",
+        "UPDATE ft_x SET c = 'z'",
+        "DELETE FROM f4_x",
+        "UPDATE f4_x SET c = 'z'",
+        "DELETE FROM f3_x",
+        "UPDATE f3_x SET c = 'z'",
+    ] {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["passed"], false, "{sql}");
+        assert!(
+            PRAGMA_OR_STATEMENT.contains(&c["error"].as_str().unwrap()),
+            "{sql}"
+        );
+    }
+    // A write to a REAL FTS shadow table is a plain table write: the statement refusal, always.
+    for sql in [
+        "DELETE FROM ft_data",
+        "UPDATE ft_content SET c0 = 'q'",
+        "DELETE FROM ft_x_idx",
+        "DELETE FROM f4_segdir",
+        "UPDATE f4_content SET c0c = 'q'",
+        "UPDATE f3_x_segments SET block = x'00'",
+    ] {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["passed"], false, "{sql}");
+        assert_eq!(c["error"], STATEMENT_REFUSAL, "{sql}");
+    }
+}
