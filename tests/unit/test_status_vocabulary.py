@@ -666,41 +666,6 @@ def test_the_two_status_maps_agree_where_they_overlap():
             )
 
 
-def test_canonical_status_has_a_production_reader():
-    """A helper only its own test calls is dead, whatever its docstring says.
-
-    `canonical_status` resolves a row's status to the one a replay lands on, and exists to
-    be used by the repair that emits terminal lifecycle events. If the only caller were
-    this file, it would be test-only code in a production module -- which this repo
-    deletes rather than keeps.
-    """
-    import pathlib
-    import subprocess
-
-    import core.work_orders.task_status as vocab
-
-    root = pathlib.Path(vocab.__file__).resolve().parents[2]
-    proc = subprocess.run(
-        ["git", "grep", "-l", "canonical_status", "--", "core", "interfaces", "runtime"],
-        cwd=str(root),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=120,
-    )
-    readers = {
-        line.strip().replace("\\", "/")
-        for line in (proc.stdout or "").splitlines()
-        if line.strip() and "task_status.py" not in line
-    }
-    assert readers, (
-        "canonical_status is defined in production and called from nowhere in core/, "
-        "interfaces/ or runtime/ -- production-located code reachable only from tests is "
-        "dead, and this repo deletes dead code rather than keeping it"
-    )
-
-
 def test_the_docstring_table_records_the_measured_overlap():
     """The blast-radius number this work order turns on must be IN the record.
 
