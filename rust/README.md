@@ -167,7 +167,7 @@ everything else with exit 78 before the authority is opened.
 `ds-doors` also answers 30 leaf commands of `ds project`, `client`, `milestone`, `profile`,
 `design-brief` and `task` (`ds_doors::cli::answer`), and `ds-rs ds` routes the 22 that are not reads `ds-queries` owns (`cli::READS_ROUTED_ELSEWHERE`: `client list|show`, `profile list|show`, `project list|status`, `milestone list`, `design-brief show`; no verb is on two routes): the command line is
 parsed with an exact-spelling subset of argparse, anything else is declined (exit 78) before a read
-or a write, and so is an authority that is not at schema 163 (`HEAD_SCHEMA`). Parity is
+or a write, and so is an authority that is not at schema 164 (`HEAD_SCHEMA`). Parity is
 golden-fixture based, `tests/authority_parity.rs` against `tests/golden/authority_*.json`, recorded
 from Python by `tools/door_reference.py` (door `ds`); `tests/cli_grammar.rs` covers what is declined.
 The classification of every leaf command, what each decline is for and what differs is in

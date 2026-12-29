@@ -27,7 +27,7 @@ CLASSIFICATION: dict[str, str] = {
     "ai_canonical_events": "KEEP",
     "ai_usage_operational_records": "DROP",  # Dropped migration 163: legacy adapter usage table
     "alert_history": "DROP",  # Dropped migration 131: dead writer trigger_alert(), AlertEvaluator never instantiated in production
-    "alert_rules": "KEEP",
+    "alert_rules": "DROP",  # Dropped migration 164: its only reader/writer, RuleManager, was deleted in #1073; the live table held two 'Test Alert Rule' fixture rows
     "artifact_authority_records": "DROP",  # Dropped migration 131: dead writer record_artifact_authority(), test-only callers
     "artifact_records": "DROP",  # Dropped migration 130: 0 rows, no production writer, aspirational telemetry
     "audit_runs": "DROP",  # Dropped migration 149 (WO-SCHEMALEAN): 0 rows, no internal writer since the initial commit (external-write API endpoint nothing in-repo ever calls); routes referenced already-dropped sec_sarif_findings/sec_cve_matches. Superseded by the live /api/v1/security/* surface (security_events + scan_runs).
