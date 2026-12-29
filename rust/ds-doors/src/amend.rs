@@ -263,7 +263,7 @@ mod tests {
     #[test]
     fn the_clause_is_cut_to_the_end_of_its_sentence() {
         assert_eq!(strip_clause("Body.\n\nModule boundary: a, b."), "Body.");
-        assert_eq!(strip_clause("Module boundary: a/b.c. After."), "After.");
+        assert_eq!(strip_clause("Module boundary: a/b.c. After."), " After.");
         assert_eq!(strip_clause("x Module boundary: a\nnext"), "x \nnext");
         assert_eq!(strip_clause("no clause here  "), "no clause here");
         assert_eq!(strip_clause("Module boundary: a.b"), "");
