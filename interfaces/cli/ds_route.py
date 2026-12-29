@@ -46,6 +46,10 @@ implementation a command resolves to, and why, without running it.
 Adding a command is three things together: the Rust side (`rust/ds-cli/src/compat.rs`),
 this list, and a case in `tests/install_checks/test_ds_rust_routing.py` that runs both
 implementations on an isolated home and compares stdout and exit code.
+
+The command and routed counts `rust/CUTOVER.md` and `rust/README.md` state are computed from these tables and the argparse
+tree: after changing a route, run `py -m core.gates.cutover_counts --write` (rewrites the figures and the table;
+`tests/unit/test_rust_docs_agree.py` fails until you do).
 """
 
 from __future__ import annotations
