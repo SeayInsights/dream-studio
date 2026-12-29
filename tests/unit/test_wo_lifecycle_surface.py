@@ -2352,3 +2352,257 @@ def test_a_second_carry_keeps_the_first_carry_recorded(db, tmp_path, monkeypatch
     _complete_all_tasks(db, wid)
     _, failures = _gate_failures(db, wid, tmp_path)
     assert "tasks_done" not in failures, failures
+
+
+def test_a_carry_that_fails_halfway_records_what_it_moved(db, tmp_path, monkeypatch):
+    """A carry that stopped after its first task left that task deleted on the source,
+    present on the new work order and recorded nowhere: the close gate refused it forever,
+    and a retry was told 'a completed task cannot be carried', which was untrue. The record
+    is now written as each task moves, so the partial destination is named by it."""
+    from core.work_orders import mutations
+    from core.work_orders.carry_over import carried_destinations, carried_task_ids
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=4, siblings=2)
+    _, one, two, _ = (t[0] for t in _tasks_of(db, wid))
+
+    real = mutations.create_task
+    calls = {"n": 0}
+
+    def _fail_second(**kwargs):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            return {"ok": False, "error": "disk full"}
+        return real(**kwargs)
+
+    monkeypatch.setattr(mutations, "create_task", _fail_second)
+
+    failed = _carry(wid, [one, two], "Partial remainder", tmp_path)
+    assert failed["ok"] is False and "disk full" in failed["error"], failed
+    partial = failed["partial_work_order"]
+    assert partial in failed["error"]
+
+    statuses = {t: s for t, _, s in _tasks_of(db, wid)}
+    assert statuses[one] == "deleted" and statuses[two] == "pending", statuses
+    # THE POINT: what moved is recorded, so the close gate exempts it and a retry can say so.
+    assert carried_destinations(wid, db_path=db) == {one: partial}
+    assert carried_task_ids(wid, db_path=db) == {one}
+    assert [t for _, t, _ in _tasks_of(db, partial)] == ["T1"]
+    assert failed["unmoved"] == [two]
+
+    retry = _carry(wid, [one, two], "Retry remainder", tmp_path)
+    assert retry["ok"] is False
+    assert "Already carried" in retry["error"] and partial in retry["error"], retry["error"]
+    assert "completed" not in retry["error"], retry["error"]
+
+    # The task that did not move is still carriable, and nothing is lost or duplicated.
+    rest = _carry(wid, [two], "Rest of it", tmp_path)
+    assert rest["ok"] is True, rest
+    assert carried_destinations(wid, db_path=db) == {one: partial, two: rest["carried_to"]}
+
+
+def test_a_task_that_reads_deleted_with_no_record_is_not_called_completed(
+    db, tmp_path, monkeypatch
+):
+    """The 'not open' refusal blamed a completed task for every task it refused. A task
+    that is deleted without a carry record, or that is not on this work order at all, is
+    neither, and the operator who is told otherwise looks in the wrong place."""
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    _, one, _ = (t[0] for t in _tasks_of(db, wid))
+    conn = sqlite3.connect(str(db))
+    conn.execute("UPDATE business_tasks SET status='deleted' WHERE task_id=?", (one,))
+    conn.commit()
+    conn.close()
+
+    refused = _carry(wid, [one, "no-such-task"], "Nothing", tmp_path)
+    assert refused["ok"] is False
+    assert f"{one} (deleted)" in refused["error"], refused["error"]
+    assert "no-such-task (not on this work order)" in refused["error"], refused["error"]
+    assert "cannot be carried" in refused["error"] and "was removed some other way" in (
+        refused["error"]
+    )
+
+
+def test_two_concurrent_carries_of_the_same_task_cannot_both_succeed(db, tmp_path, monkeypatch):
+    """The refusal of a second carry read the record, then wrote much later, with nothing
+    between: two carries of one task could both read 'not carried' and both create it. The
+    first carry is held at the point it creates the work order until the second has either
+    arrived there (the old behaviour, so both succeed) or been kept waiting (the lock)."""
+    import threading
+
+    from core.work_orders import mutations
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    one = _tasks_of(db, wid)[1][0]
+
+    real = mutations.create_work_order
+    arrived: list[int] = []
+    both_in = threading.Event()
+    guard = threading.Lock()
+
+    def _meet(**kwargs):
+        with guard:
+            arrived.append(1)
+            if len(arrived) == 2:
+                both_in.set()
+        both_in.wait(timeout=2.0)
+        return real(**kwargs)
+
+    monkeypatch.setattr(mutations, "create_work_order", _meet)
+
+    results: list[dict | None] = [None, None]
+
+    def _go(index: int) -> None:
+        results[index] = _carry(wid, [one], f"Remainder {index}", tmp_path)
+
+    threads = [threading.Thread(target=_go, args=(i,)) for i in (0, 1)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+
+    assert all(r is not None for r in results), results
+    winners = [r for r in results if r["ok"]]
+    losers = [r for r in results if not r["ok"]]
+    assert len(winners) == 1 and len(losers) == 1, f"both carries were accepted: {results}"
+    assert "Already carried" in losers[0]["error"], losers[0]
+    assert winners[0]["carried_to"] in losers[0]["error"]
+
+    conn = sqlite3.connect(str(db))
+    try:
+        copies = conn.execute("SELECT COUNT(*) FROM business_tasks WHERE title = 'T1'").fetchone()[
+            0
+        ]
+    finally:
+        conn.close()
+    assert copies == 2, "the task exists on more than the source and one destination"
+
+
+def test_a_task_named_twice_in_one_call_is_carried_once(db, tmp_path, monkeypatch):
+    """The same id named twice is one task. Without the dedupe the loop creates it twice on
+    the new work order, and only the verifier's own test noticed it was gone."""
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    one = _tasks_of(db, wid)[1][0]
+
+    result = _carry(wid, [one, one], "Remainder", tmp_path)
+
+    assert result["ok"] is True, result
+    assert [m["from_task_id"] for m in result["moved"]] == [one]
+    assert [t for _, t, _ in _tasks_of(db, result["carried_to"])] == ["T1"]
+    assert result["remaining_tasks"] == 2
+
+
+def _stuck_authority(db: Path, tmp_path: Path, monkeypatch) -> tuple[str, str, str, dict, dict]:
+    """Two carries from one work order made the way they were before DEF-1.
+
+    Neither task's ``task.deleted`` reached the projection, so both still read 'pending' on
+    the source; and the source's record is overwritten with only the second carry's task,
+    as the upsert did, so the first task is named by its destination's record alone.
+    Returns (work order, first task, second task, first carry, second carry).
+    """
+    import spool.writer as _writer
+
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.carry_over import CARRY_KEY, CARRY_KIND, _carry_payload
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=4, siblings=2)
+    _, one, two, _ = (t[0] for t in _tasks_of(db, wid))
+
+    real = _writer.write_event
+
+    def _drop_deletions(envelope):
+        if envelope["event_type"] == "task.deleted":
+            raise OSError("spool unwritable")
+        return real(envelope)
+
+    monkeypatch.setattr(_writer, "write_event", _drop_deletions)
+    first = _carry(wid, [one], "First remainder", tmp_path)
+    second = _carry(wid, [two], "Second remainder", tmp_path)
+    monkeypatch.setattr(_writer, "write_event", real)
+    assert first["ok"] and second["ok"], (first, second)
+
+    record = _carry_payload(wid, db_path=db)
+    record["moved"] = [m for m in record["moved"] if m["from_task_id"] == two]
+    assert set_wo_artifact(wid, CARRY_KIND, json.dumps(record), instance_key=CARRY_KEY, db_path=db)
+    return wid, one, two, first, second
+
+
+def test_stuck_carried_tasks_are_found_and_repaired(db, tmp_path, monkeypatch):
+    """Tasks carried before DEF-1 still read pending on their source. They are found by
+    `ds work-order reconcile` and repaired by `ds work-order carry-repair`: a dry run, then
+    --apply for what the source's record names, then --include-unrecorded for a task that
+    only its destination's record names (a first carry the source's record forgot)."""
+    from core.work_orders.carry_over import carried_task_ids, find_stuck_carries
+    from core.work_orders.reconcile import find_drift
+
+    wid, one, two, first, second = _stuck_authority(db, tmp_path, monkeypatch)
+    status = lambda task: {t: s for t, _, s in _tasks_of(db, wid)}[task]  # noqa: E731
+    assert status(one) == status(two) == "pending"
+
+    stuck = {i["task_id"]: i for i in find_stuck_carries(db_path=db)}
+    assert set(stuck) == {one, two}
+    assert stuck[two]["basis"] == "recorded" and stuck[two]["carried_to"] == second["carried_to"]
+    assert stuck[one]["basis"] == "destination_record"
+    assert stuck[one]["carried_to"] == first["carried_to"]
+    assert all(i["destination_copy_present"] for i in stuck.values())
+
+    # reconcile reports it, and names the command; it changes nothing.
+    drift = find_drift(db_path=db)
+    assert {i["task_id"] for i in drift.stuck_carried_tasks} == {one, two}
+    assert "carry-repair" in drift.render()
+
+    code, out = _run(["work-order", "carry-repair"], tmp_path)
+    dry = json.loads(out)
+    assert code == 0 and dry["applied"] is False, out
+    assert [i["task_id"] for i in dry["would_repair"]] == [two]
+    assert [i["task_id"] for i in dry["skipped"]] == [one]
+    assert status(one) == status(two) == "pending", "a dry run changed a row"
+
+    code, out = _run(["work-order", "carry-repair", "--apply"], tmp_path)
+    applied = json.loads(out)
+    assert code == 0 and [i["task_id"] for i in applied["repaired"]] == [two], out
+    assert status(two) == "deleted" and status(one) == "pending"
+
+    code, out = _run(["work-order", "carry-repair", "--apply", "--include-unrecorded"], tmp_path)
+    assert code == 0 and [i["task_id"] for i in json.loads(out)["repaired"]] == [one], out
+    assert status(one) == "deleted"
+    assert carried_task_ids(wid, db_path=db) == {one, two}, "the source's record must name both"
+
+    assert find_stuck_carries(db_path=db) == []
+    code, out = _run(["work-order", "carry-repair", "--apply"], tmp_path)
+    assert code == 0 and json.loads(out)["found"] == 0, "a repair is not idempotent"
+
+
+def test_a_stuck_carried_task_whose_destination_copy_is_gone_is_left_alone(
+    db, tmp_path, monkeypatch
+):
+    """Repairing marks the source row moved. If the copy on the destination is not there,
+    that row is the only one left, and removing it would lose the task."""
+    from core.work_orders.carry_over import find_stuck_carries, repair_stuck_carries
+
+    wid, one, two, _, second = _stuck_authority(db, tmp_path, monkeypatch)
+    conn = sqlite3.connect(str(db))
+    conn.execute("DELETE FROM business_tasks WHERE work_order_id = ?", (second["carried_to"],))
+    conn.commit()
+    conn.close()
+
+    assert not any(
+        i["destination_copy_present"] for i in find_stuck_carries(db_path=db) if i["task_id"] == two
+    )
+    result = repair_stuck_carries(
+        source_root=tmp_path,
+        dream_studio_home=tmp_path,
+        include_destination_record=True,
+        apply=True,
+    )
+    assert two not in {i["task_id"] for i in result["repaired"]}, result
+    assert dict((t, s) for t, _, s in _tasks_of(db, wid))[two] == "pending"
