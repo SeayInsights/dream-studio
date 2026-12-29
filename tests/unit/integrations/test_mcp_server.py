@@ -1648,18 +1648,76 @@ def test_contract_lists_exactly_the_registered_tools_and_their_mutability(monkey
         assert "read-only" not in surface, surface
 
 
+_INVARIANTS_HEADING = "\n## Invariants\n"
+_STRICT_ITEM = re.compile(r"(\d+)\. (\S.*)")
+_NUMBERED_LOOKING = re.compile(r"[ \t]*\**\d+[.)]")
+
+
+def _contract_invariant_items(text: str) -> list[tuple[int, str]]:
+    """Parse the `## Invariants` list into (number, body) pairs, or fail naming what it could not
+    count. A line that looks numbered (`8)`, `**8.**`, an indented `8.`) but is not a well-formed
+    item is an error, never body text of the item above it."""
+    assert _INVARIANTS_HEADING in text, "the contract has no `## Invariants` heading"
+    section = text.split(_INVARIANTS_HEADING, 1)[1].split("\n## ", 1)[0]
+    items: list[list] = []
+    malformed: list[str] = []
+    looking = 0
+    for line in section.splitlines():
+        looks_numbered = _NUMBERED_LOOKING.match(line) is not None
+        looking += looks_numbered
+        strict = _STRICT_ITEM.fullmatch(line)
+        if strict:
+            items.append([int(strict.group(1)), strict.group(2)])
+        elif looks_numbered:
+            malformed.append(line)
+        elif items:
+            items[-1][1] += "\n" + line
+    assert not malformed, f"numbered-looking lines that are not `N. text` items: {malformed}"
+    assert len(items) == looking, (len(items), looking)
+    return [(n, body) for n, body in items]
+
+
 def test_contract_invariants_are_numbered_consecutively():
     """The contract's `## Invariants` list runs 1..N with no gap, no repeat, and no empty item.
-    Invariant 6 (a client never holds both review capabilities) was removed with the review
-    tools and the list was renumbered only as far as the item after it, leaving 1-6 then 8;
+    The former invariant 6 (a client never holds both review capabilities) was removed with the
+    review tools and the list was renumbered only as far as the item after it, leaving 1-6 then 8;
     nothing noticed, so a reader could not tell a deleted rule from a missing one."""
-    text = _CONTRACT.read_text(encoding="utf-8")
-    section = text.split("\n## Invariants\n", 1)[1].split("\n## ", 1)[0]
-    items = re.findall(r"^(\d+)\. (.*(?:\n(?!\d+\. ).+)*)", section, flags=re.MULTILINE)
-    numbers = [int(n) for n, _ in items]
+    items = _contract_invariant_items(_CONTRACT.read_text(encoding="utf-8"))
+    assert items, "the Invariants section parsed to no items"
+    numbers = [n for n, _ in items]
     assert numbers == list(range(1, len(numbers) + 1)), numbers
-    assert len(numbers) >= 7, "the list parsed short; the guard would pass on a truncated read"
     assert all(body.strip() for _, body in items), "an invariant with no text"
+
+
+@pytest.mark.parametrize(
+    "mutate, expected",
+    [
+        (lambda t: t.rstrip("\n") + "\n8) An eighth invariant\n", "numbered-looking"),
+        (lambda t: t.rstrip("\n") + "\n**8.** An eighth invariant\n", "numbered-looking"),
+        (lambda t: t.rstrip("\n") + "\n   8. An eighth invariant\n", "numbered-looking"),
+        (lambda t: t.rstrip("\n") + "\n8.An eighth invariant\n", "numbered-looking"),
+        (lambda t: t.rstrip("\n") + "\n8. \n", "numbered-looking"),
+        (lambda t: t.replace("\n## Invariants\n", "\n## Invariants (v2)\n"), "no `## Invariants`"),
+        (lambda t: t.replace("\n## Invariants\n", "\n"), "no `## Invariants`"),
+    ],
+    ids=[
+        "paren",
+        "bold",
+        "indented",
+        "no-space",
+        "empty-item",
+        "heading-edited",
+        "heading-missing",
+    ],
+)
+def test_contract_invariants_reject_malformed_item_markers(mutate, expected):
+    """The invariants guard must refuse a numbered-looking line it cannot count, and a missing
+    heading, with a message; it used to fold `8) ...` into item 7 and raise a bare IndexError."""
+    text = _CONTRACT.read_text(encoding="utf-8")
+    assert len(_contract_invariant_items(text)) >= 7  # the unmutated contract parses
+    with pytest.raises(AssertionError) as excinfo:
+        _contract_invariant_items(mutate(text))
+    assert expected in str(excinfo.value)
 
 
 # ── HTTP transport ───────────────────────────────────────────────────────────
