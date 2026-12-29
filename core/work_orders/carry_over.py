@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -77,6 +79,41 @@ def carried_task_ids(work_order_id: str, *, db_path: Path) -> set[str]:
     whole mechanism exists to avoid.
     """
     return set(carried_destinations(work_order_id, db_path=db_path))
+
+
+class CarryBusy(RuntimeError):
+    """Another carry (or a repair) holds the carry lock and did not let go in time."""
+
+
+# A carry creates a work order and a task per moved task, each of which writes an event and
+# ticks the projection, so a second caller waiting its turn can wait a while.
+_LOCK_WAIT_SECONDS = 60.0
+
+
+@contextmanager
+def _carry_lock(db_path: Path) -> Iterator[None]:
+    """One carry at a time per authority, held by the operating system.
+
+    THE REFUSAL OF A SECOND CARRY IS A READ FOLLOWED, MUCH LATER, BY A WRITE. Two carries
+    of the same task could both read "not carried yet" before either wrote its record, and
+    both then created the task on a work order of their own. The check and everything it
+    guards have to sit inside one critical section; SQLite cannot be that section here
+    because the carry writes through several connections of its own (the work order, each
+    task, the projection tick), so the lock is the operating system's, as for the other
+    one-writer-at-a-time records in this repository.
+
+    The lock is per authority, not per task: carries are rare and slow, and a lock that
+    named tasks would still need the check-then-claim it exists to replace.
+    """
+    from core.verified_runs.filelock import exclusive
+
+    lock = db_path.with_name(db_path.name + ".carry.lock")
+    with exclusive(
+        lock,
+        _LOCK_WAIT_SECONDS,
+        lambda why: CarryBusy(f"another carry-over is in progress: {why}"),
+    ):
+        yield
 
 
 def _open_tasks(conn: sqlite3.Connection, work_order_id: str) -> dict[str, sqlite3.Row]:
@@ -210,15 +247,19 @@ def carry_over(
     task_ids = list(dict.fromkeys(task_ids))
 
     db_path = _require_db(source_root, dream_studio_home)
-    return _carry_locked(
-        work_order_id=work_order_id,
-        task_ids=task_ids,
-        text=text,
-        title=title,
-        db_path=db_path,
-        source_root=source_root,
-        dream_studio_home=dream_studio_home,
-    )
+    try:
+        with _carry_lock(db_path):
+            return _carry_locked(
+                work_order_id=work_order_id,
+                task_ids=task_ids,
+                text=text,
+                title=title,
+                db_path=db_path,
+                source_root=source_root,
+                dream_studio_home=dream_studio_home,
+            )
+    except CarryBusy as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 def _carry_locked(

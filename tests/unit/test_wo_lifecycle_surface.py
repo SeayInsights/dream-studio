@@ -2349,3 +2349,60 @@ def test_a_task_that_reads_deleted_with_no_record_is_not_called_completed(
     assert "cannot be carried" in refused["error"] and "was removed some other way" in (
         refused["error"]
     )
+
+
+def test_two_concurrent_carries_of_the_same_task_cannot_both_succeed(db, tmp_path, monkeypatch):
+    """The refusal of a second carry read the record, then wrote much later, with nothing
+    between: two carries of one task could both read 'not carried' and both create it. The
+    first carry is held at the point it creates the work order until the second has either
+    arrived there (the old behaviour, so both succeed) or been kept waiting (the lock)."""
+    import threading
+
+    from core.work_orders import mutations
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    one = _tasks_of(db, wid)[1][0]
+
+    real = mutations.create_work_order
+    arrived: list[int] = []
+    both_in = threading.Event()
+    guard = threading.Lock()
+
+    def _meet(**kwargs):
+        with guard:
+            arrived.append(1)
+            if len(arrived) == 2:
+                both_in.set()
+        both_in.wait(timeout=2.0)
+        return real(**kwargs)
+
+    monkeypatch.setattr(mutations, "create_work_order", _meet)
+
+    results: list[dict | None] = [None, None]
+
+    def _go(index: int) -> None:
+        results[index] = _carry(wid, [one], f"Remainder {index}", tmp_path)
+
+    threads = [threading.Thread(target=_go, args=(i,)) for i in (0, 1)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+
+    assert all(r is not None for r in results), results
+    winners = [r for r in results if r["ok"]]
+    losers = [r for r in results if not r["ok"]]
+    assert len(winners) == 1 and len(losers) == 1, f"both carries were accepted: {results}"
+    assert "Already carried" in losers[0]["error"], losers[0]
+    assert winners[0]["carried_to"] in losers[0]["error"]
+
+    conn = sqlite3.connect(str(db))
+    try:
+        copies = conn.execute("SELECT COUNT(*) FROM business_tasks WHERE title = 'T1'").fetchone()[
+            0
+        ]
+    finally:
+        conn.close()
+    assert copies == 2, "the task exists on more than the source and one destination"
