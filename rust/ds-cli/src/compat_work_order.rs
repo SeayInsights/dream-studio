@@ -35,7 +35,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use ds_doors::{create, start, tasks, DoorError, Env as DoorEnv};
+use ds_doors::{close, create, start, tasks, DoorError, Env as DoorEnv};
 use serde_json::{json, Value};
 
 use crate::compat::{has_authority_schema, Env, Outcome};
@@ -73,6 +73,9 @@ const VERBS: &[(&str, usize, Flags)] = &[
     ("task-done", 2, NONE),
     ("create", 1, CREATE),
     ("add-task", 1, ADD_TASK),
+    // `close` takes no flag: each of Python's (`--force`, `--owner-answer`, `--skip-verify`,
+    // `--accept-structure`, `--planning-root`, `--message`) is declined.
+    ("close", 1, NONE),
 ];
 
 /// The verbs this module answers, as `["work-order", verb]` route prefixes.
@@ -82,6 +85,7 @@ pub const VERB_ROUTES: &[&[&str]] = &[
     &["work-order", "task-done"],
     &["work-order", "create"],
     &["work-order", "add-task"],
+    &["work-order", "close"],
 ];
 
 const PRIORITIES: &[&str] = &["blocker", "defect", "normal", "backlog"];
@@ -89,6 +93,13 @@ const PRIORITIES: &[&str] = &["blocker", "defect", "normal", "backlog"];
 /// The router's own code root: the directory its `core` package is in, handed over after it
 /// checked that no pack catalog is importable.
 pub const ROUTER_CODE_ROOT: &str = "DS_ROUTER_CODE_ROOT";
+
+/// The router's own interpreter (`sys.executable`): a close runs each TEST-CHECK under it, as
+/// Python's `verify_executor` does, so Rust cannot close without being told which one.
+pub const ROUTER_PYTHON: &str = "DS_ROUTER_PYTHON";
+
+/// Python's `_TEST_CHECK_TIMEOUT`, in seconds.
+const TEST_CHECK_TIMEOUT: u64 = 300;
 
 /// What the command line carried, once it fits the contract.
 #[derive(Debug, PartialEq, Eq)]
@@ -348,6 +359,8 @@ fn raised(message: &str) -> Outcome {
 fn stopped(error: DoorError) -> Option<Outcome> {
     match error {
         DoorError::Refused(_) => None,
+        // A column of a kind the port does not read (a hand-edited authority): Python's answer.
+        DoorError::Authority(ds_authority::error::AuthorityError::Unsupported(_)) => None,
         DoorError::Runtime(m) => Some(raised(&m)),
         DoorError::Sqlite(e) => Some(raised(&ds_authority::error::py_message(&e))),
         DoorError::Authority(e) => Some(raised(&e.to_string())),
@@ -400,6 +413,7 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
         }
         "create" => run_create(&line, &door_env),
         "add-task" => run_add_task(&line, &door_env, &place),
+        "close" => run_close(&line, &door_env, &place, env),
         _ => None,
     }
 }
@@ -422,6 +436,34 @@ fn run_start(line: &Line, door_env: &DoorEnv, place: &Where, env: &Env) -> Optio
             notes.stderr,
             ds_doors::is_ok(&doc),
         )),
+        Err(e) => stopped(e),
+    }
+}
+
+fn run_close(line: &Line, door_env: &DoorEnv, place: &Where, env: &Env) -> Option<Outcome> {
+    let checks = ds_checks::Options {
+        python: var(env, ROUTER_PYTHON)?,
+        timeout: std::time::Duration::from_secs(TEST_CHECK_TIMEOUT),
+    };
+    let runner = ds_checks::main_ci::RealRunner;
+    let opts = close::Options {
+        source_root: &place.source_root,
+        planning_root: None,
+        unported: close::Unported::default(),
+        runner: &runner,
+        checks: &checks,
+        actor: None,
+    };
+    match close::close_work_order(door_env, &line.positionals[0], &opts) {
+        Ok(closed) => {
+            let ok = ds_doors::is_ok(&closed.doc);
+            // The next-work-order block follows the document only on a close that happened.
+            let mut stderr = closed.stderr_before;
+            if ok {
+                stderr.extend(closed.stderr_after);
+            }
+            Some(finish(std::slice::from_ref(&closed.doc), stderr, ok))
+        }
         Err(e) => stopped(e),
     }
 }
@@ -489,13 +531,18 @@ mod tests {
         assert_eq!(line.positionals, ["w1"]);
         let line = parsed(&["task-done", "w1", "t1"]).unwrap();
         assert_eq!(line.positionals, ["w1", "t1"]);
+        let line = parsed(&["close", "w1"]).unwrap();
+        assert_eq!(
+            (line.verb, line.positionals),
+            ("close", vec!["w1".to_string()])
+        );
     }
 
     #[test]
     fn only_the_lifecycle_verbs_are_claimed() {
         for claimed in [
             &["work-order", "start", "w1"][..],
-            &["--home", "h", "work-order", "task-done", "w1", "t1"],
+            &["--home", "h", "work-order", "close", "w1"],
             &["work-order", "add-task", "w1", "--title", "T"],
         ] {
             assert!(claims(&args(claimed)), "{claimed:?}");
@@ -532,7 +579,15 @@ mod tests {
             &["task-done", "w1"],
             &["task-done", "w1", "t1", "--planning-root", "p"],
             &["task-start", "w1", "t1", "extra"],
-            &["close", "w1"], // not a verb here
+            &["close"],
+            &["close", "w1", "w2"],
+            &["close", "w1", "--force"], // every flag close takes is declined
+            &["close", "w1", "--skip-verify"],
+            &["close", "w1", "--message", "done"],
+            &["close", "w1", "--owner-answer", "yes"],
+            &["close", "w1", "--accept-structure", "why"],
+            &["close", "w1", "--planning-root", "p"],
+            &["verify", "w1"], // not a verb here
             &["tasks", "w1"],
             &[],
         ] {
@@ -649,6 +704,8 @@ mod tests {
             platform("{\n  \"ok\": false,\n  \"error\": \"boom\"\n}\n".into())
         );
         assert_eq!(stopped(DoorError::Refused("not ported".into())), None);
+        let unread = ds_authority::error::AuthorityError::Unsupported("a blob".into());
+        assert_eq!(stopped(DoorError::Authority(unread)), None);
     }
 
     fn env_with<'a>(var: &'a dyn Fn(&str) -> Option<String>, cwd: &Path) -> Env<'a> {

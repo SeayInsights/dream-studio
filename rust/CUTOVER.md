@@ -122,7 +122,7 @@ exists, when there is no database file, no table, or a name Python might not pri
 (stdout, stderr and exit code equal, the database file byte for byte unchanged on both sides) and each
 declined case (Rust exits 78, prints nothing, touches nothing; through the launcher Python answers).
 
-`ds [--home H] work-order start | task-start | task-done | create | add-task ...` also route, with
+`ds [--home H] work-order start | task-start | task-done | create | add-task | close ...` also route, with
 their own rules; see "Appendix: lifecycle doors".
 
 Why `spool ingest` is routable: the native `ds-rs spool ingest` already did the work and has a parity
@@ -301,7 +301,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `version`, `doctor`, `validate` (3) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
 | `migrate status`, `migrate activate` (2) | see `migrate init` above and "Stay on Python, and why" |
 | `project` (7 of 15), `client` (3 of 10), `milestone` (1 of 5), `design-brief` (1 of 6), `prd` (2 of 2) | the number is the leaf commands with no Rust side; the other leaf commands of these groups are routed: see "Appendix: authority doors" for the 30 that are and why these 14 stay on Python |
-| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create` and `add-task` (crate `ds-doors`) are routed (see the appendix below); `close` is ported in `ds-doors` and not routed; every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
+| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
 | `pulse --refresh`, `grader probe`, `prove` (1), `ci watch` (1), `analyze intake` (1) | `pulse` (cached read) and `grader profiles` are routed; see "Plan: the remaining groups" below for why each of these is not |
 | `eval` (9; `baseline` is routed) | `eval` is classified in the plan below |
 | `self-install` (1) | not portable as it is, because it builds a Python application; the survey and the Python-free replacement are in "Appendix: installing and updating without Python", and its activation step is ported (`ds-install::app`) |
@@ -310,7 +310,7 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: 77 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", five `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
+Counts: 78 routable commands of 150 (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
 `restore-check`, `backup`, `restore`, `files` 4, `repair`, `update`). Of the 35 groups, `spool`, `work-order`, `task`, `project`, `milestone`, `client`, `profile`, `design-brief`, `pulse`, `grader`, `eval`, `mcp`, `verified-run` and `projection` each have a routable command (and
 unported others), `config`, `diagnostics` and `escalation` are routed whole, `migrate` and `analyze` have a differing or library-only Rust
 counterpart for part of the group, and the other groups have nothing.
@@ -363,7 +363,7 @@ the integer spellings, the migration-effect rule, the opt-in, an empty or `~` ho
 write path using the tolerant gate or none): 21 run, 20 killed, 1 equivalent (non-ASCII digits are also
 rejected by the `i64` parse behind them).
 
-Routed commands in total: 60 of 150 (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the five `work-order` doors, the three of the next section and the two `projection` paths above).
+Routed commands in total: 61 of 150 (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the six `work-order` doors, the three of the next section and the two `projection` paths above).
 
 ### What the DuckDB dependency would cost
 
@@ -555,11 +555,22 @@ container or a clone, and stay Python until the harness launches them. They decl
 
 ## Appendix: lifecycle doors
 
-`ds [--home H] work-order start`, `task-start`, `task-done`, `create` and `add-task` route to
+`ds [--home H] work-order start`, `task-start`, `task-done`, `create`, `add-task` and `close` route to
 `ds-rs ds` (crate `ds-doors` for the doors; `ds-cli/src/compat_work_order.rs` for the command).
-`work-order close` is ported in `ds-doors` (`close_parity.rs`; it refuses `--force`, `--skip-verify`, `--owner-answer`,
-`--accept-structure`, `--message` and a work order whose review nobody has run) and is not routed: it runs the gate roster, which
-runs TEST-CHECKs, git and `gh`, and it prints a different document per refusal path than the three doors above; routing it is its own change.
+
+`close` is the same mechanism with two more requirements. It runs the gate roster, which runs
+TEST-CHECKs, `git` and `gh`, so Rust needs the interpreter Python would run a bare pytest target
+with: the router hands over its own (`DS_ROUTER_PYTHON`, set to `sys.executable` beside
+`DS_ROUTER_CODE_ROOT`), and without it Rust declines. It refuses, exit 78 with nothing read or
+written, every flag it does not carry (`--force`, `--skip-verify`, `--owner-answer`,
+`--accept-structure`, `--message`, `--planning-root`), and (from `ds-doors`) a work order bound to a
+checkout, a pack-declared type, a non-exempt work order with no stored review verdict (Python would
+launch LLM graders inline; this is never run against Python by the tests), an originating symptom
+whose check would search a commit diff, and a column of a kind the port does not read. Every other
+outcome is answered, including a gate failure, a TEST-CHECK that fails, a phase refusal, and the
+close that happens (its `[criteria]` line and next-work-order block on standard error, which Python
+prints after the document only when the close happened). The advisory `main_ci` read and the
+`.planning` directory (`./.planning`, from the router's working directory) are as in Python.
 
 The three things that kept them off the list are decided as follows.
 
@@ -613,8 +624,8 @@ What is not the same as Python, deliberately and visibly:
   runner, so the test sets `PYTHONWARNINGS=ignore` for both.
 
 No Python module becomes deletable because of these routes: the doors' Python (`core/work_orders`)
-is still the reference for every case Rust declines and for everything `close` and the other
-work-order commands call.
+is still the reference for every case Rust declines and for everything the other work-order
+commands call.
 
 ## Appendix: authority doors
 
@@ -693,8 +704,9 @@ different answers, and two different leftovers, apart.
 acceptance criteria and prints either the results or the verdict of `executable_ac` /
 `all_tests_pass`. It is native surface, not a replacement for a `ds` command: Python's
 `ds work-order verify` and `close` run these checks as part of flows that also resolve the project
-root, call the grader and write events, none of which is ported, so nothing routes to it and no Python
-module becomes deletable because of it. `rust/README.md` ("What `ds-checks` does not do yet") lists
+root, call the grader and write events. `work-order close` (routed, see the appendix above) is the
+one caller; the checks themselves are no Python module's replacement and none becomes deletable
+because of them. `rust/README.md` ("What `ds-checks` does not do yet") lists
 the differences.
 
 `ds_checks::main_ci` (`main_ci_status`, `main_ci_warning`, `main_ci_blocks_close`,

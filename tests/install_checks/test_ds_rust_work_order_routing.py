@@ -78,10 +78,15 @@ UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 TIME = re.compile(
     r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?",
 )
+# The duration pytest prints when a TEST-CHECK runs ("1 passed in 0.22s"), which `close` records.
+DURATION = re.compile(
+    r"((?<![0-9])\d+ (?:passed|failed|skipped|errors?)(?:, \d+ \w+)*) in \d+(?:\.\d+)?s"
+)
 
 
 class Normalizer:
-    """Replace what is volatile (uuids, timestamps from this run) and nothing else.
+    """Replace what is volatile (uuids, timestamps from this run, the seconds a pytest run took)
+    and nothing else.
 
     `output` registers the uuids it sees, in order, so `<uuid-1>` means the same id in every
     command's output; `quiet` (for rows and spool files) replaces a registered uuid by its number
@@ -124,6 +129,7 @@ class Normalizer:
             text = re.sub(
                 rf"(?<![0-9a-zA-Z-]){found[:8]}(?![0-9a-zA-Z-])", f"<uuid-{number}>", text
             )
+        text = DURATION.sub(r"\1 in <secs>s", text)
         return TIME.sub(lambda m: "<time>" if self._is_now(m.group(0)) else m.group(0), text)
 
     def output(self, text: str) -> str:
@@ -174,6 +180,18 @@ def test_a_changed_non_volatile_byte_survives_normalization(mutate):
         ' "seeded": "2020-01-02T03:04:05+00:00"}\nWork order created: 0f6e0f0e'
     )
     assert _normalizer().output(base) != _normalizer().output(mutate(base))
+
+
+def test_only_the_seconds_a_pytest_run_took_are_hidden():
+    n = _normalizer()
+    assert n.quiet("1 passed in 0.22s") == n.quiet("1 passed in 12.5s") == "1 passed in <secs>s"
+    assert n.quiet("2 failed, 1 passed in 3.00s") == "2 failed, 1 passed in <secs>s"
+    for kept in ("1 passed in 0.22s ", "1 passed", "3 passed in 1.0s"):
+        assert n.quiet(kept) != n.quiet(kept.replace("passed", "failed"))
+    assert n.quiet("1 passed in 0.22s") != n.quiet("2 passed in 0.22s")
+    assert n.quiet("took 5 in 3.0s") == "took 5 in 3.0s"  # not a pytest summary
+    # In a JSON string the summary follows a backslash-n.
+    assert n.quiet(r"[100%]\n1 passed in 0.21s\n") == r"[100%]\n1 passed in <secs>s\n"
 
 
 def test_the_same_id_in_two_places_must_stay_the_same_id():
@@ -339,6 +357,9 @@ def run_rust(
 ) -> subprocess.CompletedProcess[bytes]:
     env = _env(live, **{k: v for k, v in extra.items() if v is not None})
     env.setdefault(ds_route_code_root_env(), str(REPO_ROOT))
+    env.setdefault(
+        ds_route.PYTHON_ENV, sys.executable
+    )  # the router hands Rust Python's interpreter
     for name in [k for k, v in extra.items() if v is None]:  # a variable to leave out
         env.pop(name, None)
     line = ["--home", str(live.home), *args] if home else list(args)
@@ -355,6 +376,99 @@ def run_rust(
 
 def ds_route_code_root_env() -> str:
     return ds_route.CODE_ROOT_ENV
+
+
+# Work orders `close` can be run on: documentation work orders are exempt from the review verdict
+# (so no grader is launched), and each ends in a different place.
+CLOSABLE = {
+    "c1": "closes: a passing TEST-CHECK and a prose criterion",
+    "c2": "refused: its TEST-CHECK fails",
+    "c3": "refused: a task is still pending",
+    "c4": "refused: never started",
+    "c5": "refused: no executable criterion",
+    "c6": "not a documentation work order and no review verdict stored: Rust declines",
+}
+
+
+def prepare_closable(live: Live) -> None:
+    """Add the work orders `close` is run on, using the Python CLI, then make that the start."""
+    (live.work / "tests" / "test_b.py").write_text("def test_bad():\n    assert 1 == 2\n")
+    conn = sqlite3.connect(live.home / "state" / "studio.db")
+    old = "2020-01-01T00:00:00+00:00"
+    conn.execute(
+        "INSERT INTO business_milestones (milestone_id, project_id, title, description, status,"
+        " created_at, updated_at, order_index) VALUES ('m3', 'p1', 'Milestone m3', 'd', 'pending',"
+        " ?, ?, 3)",
+        (old, old),
+    )
+    gate = "TEST-CHECK: tests/test_a.py::test_ok"
+    # (id, sequence, [(task id, criteria)])
+    for n, (wid, tasks) in enumerate(
+        (
+            ("c1", [("c1a", gate), ("c1b", "prose only: it reads well")]),
+            ("c2", [("c2a", "TEST-CHECK: tests/test_b.py::test_bad")]),
+            ("c3", [("c3a", gate), ("c3b", None)]),
+            ("c4", [("c4a", gate)]),
+            ("c5", [("c5a", "prose only: it reads well")]),
+            ("c6", [("c6a", gate)]),
+        ),
+        start=20,
+    ):
+        conn.execute(
+            "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title,"
+            " status, created_at, description, work_order_type, updated_at, sequence_order,"
+            " last_updated_at) VALUES (?, 'p1', 'm3', ?, 'created', ?, ?, ?, ?, ?,"
+            " '2020-01-01 00:00:00')",
+            (
+                wid,
+                f"Work order {wid}",
+                old,
+                LONG,
+                "infrastructure" if wid == "c6" else "documentation",
+                old,
+                n,
+            ),
+        )
+        for k, (tid, criteria) in enumerate(tasks):
+            conn.execute(
+                "INSERT INTO business_tasks (task_id, work_order_id, project_id, title, description,"
+                " status, created_at, updated_at, acceptance_criteria) VALUES (?, ?, 'p1', ?,"
+                " 'a task', 'pending', ?, ?, ?)",
+                (tid, wid, f"Task {tid}", f"2020-01-01T00:01:{n + k:02d}+00:00", old, criteria),
+            )
+    conn.commit()
+    conn.close()
+    for wid, done in (
+        ("c1", ["c1a", "c1b"]),
+        ("c2", ["c2a"]),
+        ("c3", ["c3a"]),
+        ("c5", ["c5a"]),
+        ("c6", ["c6a"]),
+    ):
+        steps = [["start", wid]]
+        for t in done:
+            steps += [["task-start", wid, t], ["task-done", wid, t]]
+        for step in steps:
+            made = run_python(live, ["work-order", *step])
+            assert made.returncode == 0, (step, made.stdout, made.stderr)
+    conn = sqlite3.connect(live.home / "state" / "studio.db")
+    conn.execute(
+        "UPDATE business_work_orders SET status = 'pushed' WHERE work_order_id IN"
+        " ('c1', 'c2', 'c3', 'c5', 'c6')"
+    )
+    conn.commit()
+    conn.close()
+    _rmtree(live.pristine)
+    shutil.copytree(live.live, live.pristine)
+
+
+@pytest.fixture(scope="module")
+def closable(tmp_path_factory: pytest.TempPathFactory) -> Live:
+    """Built once (about twenty Python commands) and shared: every test restores it first."""
+    made = Live(tmp_path_factory.mktemp("closable"))
+    seed(made)
+    prepare_closable(made)
+    return made
 
 
 # --- What a run leaves behind ----------------------------------------------------------------
@@ -390,6 +504,13 @@ def _files(live: Live) -> dict[str, str]:
         if rel.startswith(("state/studio.db", "events/")):
             continue  # compared as rows and as spool documents
         seen[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+    # `close` runs from the working directory and reads the source root: neither may change.
+    for name, folder in (("work", live.work), ("src", live.src)):
+        for path in sorted(folder.rglob("*")):
+            if path.is_file():
+                seen[f"<{name}>/{path.relative_to(folder).as_posix()}"] = hashlib.sha256(
+                    path.read_bytes()
+                ).hexdigest()
     return seen
 
 
@@ -683,6 +804,75 @@ def test_the_lifecycle_doors_answer_as_python_does(live, rs_bin, name):
         assert marker in seen, f"{name}: never printed {marker!r}"
 
 
+CLOSE_STEPS = [
+    ["work-order", "close", "nope"],  # no such work order
+    ["work-order", "close", "c4"],  # never started
+    ["work-order", "close", "c3"],  # a task is still pending
+    ["work-order", "close", "c5"],  # no executable criterion
+    ["work-order", "close", "c2"],  # the TEST-CHECK fails
+    ["work-order", "close", "c1"],  # closes; prints the criteria and the next work order
+    ["work-order", "close", "c1"],  # and again: already closed
+]
+
+
+def test_close_answers_as_python_does(closable, rs_bin):
+    py, rust = both(closable, rs_bin, CLOSE_STEPS, {})
+    assert_same(py, rust)
+    assert [r["code"] for r in rust] == [1, 1, 1, 1, 1, 0, 1]
+    seen = [r["stdout"] + "\n" + r["stderr"] for r in rust]
+    for step, markers in (
+        (1, ['"phase_refused": true']),
+        (2, ["tasks_done: 1 task(s) not marked done"]),
+        (3, ["executable_ac: no executable checks"]),
+        (4, ["tests/test_b.py::test_bad' FAILED"]),
+        (5, ["[criteria]", '"next_work_order"', "prose_only_criteria"]),
+    ):
+        for marker in markers:
+            assert marker in seen[step], f"close step {step}: never printed {marker!r}"
+    # The close that happened changed the authority and the spool; the refusals did not.
+    closed = rust[5]["after"]["tables"]["business_work_orders"]
+    assert any("c1" in row and "closed" in row for row in closed)
+
+
+CLOSE_DECLINED = {
+    "--force": (["work-order", "close", "c1", "--force"], {}),
+    "--skip-verify": (["work-order", "close", "c1", "--skip-verify"], {}),
+    "--message": (["work-order", "close", "c1", "--message", "done"], {}),
+    "--owner-answer": (["work-order", "close", "c1", "--owner-answer", "yes"], {}),
+    "--accept-structure": (["work-order", "close", "c1", "--accept-structure", "why"], {}),
+    "--planning-root": (["work-order", "close", "c1", "--planning-root", "p"], {}),
+    "an abbreviated flag": (["work-order", "close", "c1", "--for"], {}),
+    "no work order id": (["work-order", "close"], {}),
+    "a second positional": (["work-order", "close", "c1", "c2"], {}),
+    "a work order that needs a review verdict it does not have": (
+        ["work-order", "close", "c6"],
+        {},
+    ),
+    "no interpreter handed over by the router": (
+        ["work-order", "close", "c1"],
+        {ds_route.PYTHON_ENV: None},
+    ),
+    "no router code root": (["work-order", "close", "c1"], {ds_route.CODE_ROOT_ENV: None}),
+    "a pack catalog named": (
+        ["work-order", "close", "c1"],
+        {"DREAM_STUDIO_CATALOG_ROOT": "/some/catalog"},
+    ),
+}
+
+
+@pytest.mark.parametrize("name", CLOSE_DECLINED)
+def test_a_close_rust_does_not_answer_is_declined_before_anything_is_written(
+    closable, rs_bin, name
+):
+    args, extra = CLOSE_DECLINED[name]
+    closable.restore()
+    before = raw_fingerprint(closable)
+    got = run_rust(closable, rs_bin, args, **extra)
+    assert got.returncode == NOT_ROUTED, (got.returncode, got.stdout, got.stderr)
+    assert got.stdout == b"" and got.stderr == b""
+    assert raw_fingerprint(closable) == before, "a declined close left something behind"
+
+
 # --- The comparison itself can fail -----------------------------------------------------------
 
 
@@ -785,7 +975,7 @@ DECLINED = {
     "an empty optional value": (["work-order", "add-task", "w1", "--title", "T", "--why", ""], {}),
     "a repeated flag": (["work-order", "add-task", "w1", "--title", "A", "--title", "B"], {}),
     "help": (["work-order", "start", "-h"], {}),
-    "a verb Rust does not carry": (["work-order", "close", "w1"], {}),
+    "a verb Rust does not carry": (["work-order", "gates", "w1"], {}),
     "a verb that is not ported": (["work-order", "verify", "w1"], {}),
     "a pack catalog named": (
         ["work-order", "task-start", "w6", "z1"],
@@ -936,6 +1126,27 @@ def test_the_launcher_runs_rust_for_each_verb_and_prints_what_python_prints(live
     assert_same(py, routed)
 
 
+def test_the_launcher_hands_rust_the_interpreter_so_close_runs_in_rust(closable, rs_bin, tmp_path):
+    """Each step is answered by Rust: the mutant wrapper adds a line to what Rust prints on
+    success, and the close that happens shows it; the ones Python answers do not."""
+    steps = [["work-order", "close", "c4"], ["work-order", "close", "c1"]]
+    start = dt.datetime.now(dt.timezone.utc)
+    closable.restore()
+    py = play(closable, lambda a: run_python(closable, a), steps, Normalizer(start, start))
+    closable.restore()
+    wrapper, log = _wrapper(tmp_path, rs_bin, mutate=False)
+    routed = play(
+        closable, lambda a: run_routed(closable, wrapper, a), steps, Normalizer(start, start)
+    )
+    assert len(log.read_text().splitlines()) == len(steps)
+    assert_same(py, routed)
+    closable.restore()
+    mutant, _ = _wrapper(tmp_path, rs_bin, mutate=True)
+    got = play(closable, lambda a: run_routed(closable, mutant, a), steps, Normalizer(start, start))
+    assert "mutated" not in got[0]["stdout"]  # a refusal exits 1: the wrapper adds nothing
+    assert got[1]["stdout"].rstrip().endswith("mutated"), got[1]["stdout"][-200:]
+
+
 def test_without_the_source_root_variable_the_checkout_is_the_source_root(live, rs_bin, tmp_path):
     """Python's default source root is the checkout `ds.py` runs from; the router hands the same
     directory to Rust."""
@@ -1069,7 +1280,8 @@ def test_the_router_reads_the_two_words_and_home_where_argparse_does():
     assert arg(["work-order", "start", "w1", "--in-sequence"]) == (None, ("work-order", "start"))
     assert arg(["--home", "H", "work-order", "create", "p1"]) == ("H", ("work-order", "create"))
     assert arg(["--home=H", "work-order", "add-task", "w1"]) == ("H", ("work-order", "add-task"))
-    assert arg(["work-order", "close", "w1"]) is None
+    assert arg(["work-order", "close", "w1"]) == (None, ("work-order", "close"))
+    assert arg(["work-order", "list"]) is None  # a query: another route's
     assert arg(["work-order"]) is None
     assert arg(["--debug", "work-order", "start", "w1"]) is None
     assert arg(["spool", "ingest"]) is None

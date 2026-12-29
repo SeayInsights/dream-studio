@@ -16,6 +16,7 @@ logs belong in local runtime state, not Git. See [Publication Boundary](PUBLICAT
 - [Operator Guide](operator-guide.md)
 - [CLI](CLI.md)
 - [Architecture](ARCHITECTURE.md)
+- [Kernel and glue: which language, and why](architecture/kernel-language-split.md)
 - [Database](DATABASE.md)
 
 ## Verified runs
