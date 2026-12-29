@@ -91,15 +91,12 @@ struct Rates {
     cache_read: f64,
 }
 
-/// `CLAUDE_MODEL_PRICING`, from the copy `ds-analytics` generates from it (a test there fails
-/// when it is stale).
+/// `CLAUDE_MODEL_PRICING`, from `pricing.json`, which `tools/gen_pricing.py` generates from it
+/// (`quote_parity` fails in `DS_GOLDEN=check` when it is stale).
 fn rate(model: &str) -> Option<Rates> {
     static TABLE: OnceLock<Value> = OnceLock::new();
     let table = TABLE.get_or_init(|| {
-        let ddl: Value =
-            serde_json::from_str(include_str!("../../ds-analytics/analytics_ddl.json"))
-                .expect("analytics_ddl.json is JSON");
-        ddl["pricing"].clone()
+        serde_json::from_str(include_str!("../pricing.json")).expect("pricing.json is JSON")
     });
     let p = table.get(model)?;
     Some(Rates {

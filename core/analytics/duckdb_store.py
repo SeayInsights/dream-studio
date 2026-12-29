@@ -462,27 +462,43 @@ def _quiet(conn: duckdb.DuckDBPyConnection) -> duckdb.DuckDBPyConnection:
     return conn
 
 
-def _refresh_pricing_table(conn: duckdb.DuckDBPyConnection) -> None:
-    """Materialize the Claude pricing reference into DuckDB.
+def _pricing_rows(conn: duckdb.DuckDBPyConnection) -> list[tuple]:
+    """The price rows for ``conn``'s store, read from the SQLite reference table beside it.
 
-    core/pricing/claude_models.py is the single pricing source; this table is a
-    projection of it so the token_usage_records view can derive estimated_cost
-    the same way execution_spine.record_token_usage does at SQLite insert time
-    (WO-TOKEN-VIEW-WIDEN). Refreshed on every schema ensure so price updates
-    propagate without a store rebuild.
+    A store held in memory has no neighbour, so its reference table is in memory too.
     """
-    from core.pricing.claude_models import CLAUDE_MODEL_PRICING
+    import sqlite3
+    from contextlib import closing
 
+    from core.analytics import pricing_reference as ref
+
+    path = conn.execute(
+        "SELECT path FROM duckdb_databases() WHERE database_name = current_database()"
+    ).fetchone()[0]
+    target = str(ref.pricing_db_path(Path(path))) if path else ":memory:"
+    with closing(sqlite3.connect(target)) as reference:
+        ref.seed_pricing_table(reference)
+        return ref.read_pricing_rows(reference)
+
+
+def _refresh_pricing_table(conn: duckdb.DuckDBPyConnection) -> None:
+    """Materialize the model-price reference table into DuckDB.
+
+    The rates are read from the SQLite table ``token_model_pricing`` in ``analytics.db``
+    (``core/analytics/pricing_reference.py``), which is seeded from
+    ``core/pricing/claude_models.py``; this DuckDB table is a copy of those rows so the
+    token_usage_records view can derive estimated_cost the same way
+    execution_spine.record_token_usage does at SQLite insert time (WO-TOKEN-VIEW-WIDEN).
+    Refreshed on every schema ensure so price updates propagate without a store rebuild.
+    """
+    rows = _pricing_rows(conn)
     conn.execute(
         "CREATE OR REPLACE TABLE token_model_pricing ("
         " model VARCHAR, input_per_m DOUBLE, output_per_m DOUBLE,"
         " cache_write_per_m DOUBLE, cache_read_per_m DOUBLE)"
     )
-    for model, p in CLAUDE_MODEL_PRICING.items():
-        conn.execute(
-            "INSERT INTO token_model_pricing VALUES (?, ?, ?, ?, ?)",
-            [model, p["input"], p["output"], p["cache_write"], p["cache_read"]],
-        )
+    for row in rows:
+        conn.execute("INSERT INTO token_model_pricing VALUES (?, ?, ?, ?, ?)", list(row))
 
 
 def ensure_analytics_schema(
