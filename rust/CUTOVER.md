@@ -423,7 +423,9 @@ For `spool/ingestor.py` (the only routed component):
    once from the Python reference by `rust/tools/regen-golden.sh` (mechanism: the `ds-golden` crate;
    `rust/README.md`, "Golden fixtures"). A normal `cargo test` starts no Python; CI runs
    `DS_GOLDEN=check` to prove the fixtures still equal the live reference until the Python is
-   deleted. Still live Python: the `ds-store`, `ds-projections` and `ds-analytics` parity tests.
+   deleted. `ds-store`, `ds-projections` and `ds-analytics` have golden fixtures too (`rust/README.md`, "Golden
+   fixtures"); the live-Python parts left are the ones its introduction names in `ds-authority`, `ds-doors`
+   and `ds-checks`.
 3. The creation guard (`assert_may_create_database`) is Python's. Either Rust ports it (then the
    "no authority" decline goes away) or the ingest in a fresh home stays a Python path.
 4. Other Python code imports `spool.ingestor` directly, not through `ds`; routing `ds spool ingest`
