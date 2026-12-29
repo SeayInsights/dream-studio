@@ -16,6 +16,8 @@
 //!
 //! The measured numbers are printed (`cargo test -p ds-native --test context_perf -- --nocapture`).
 
+mod common;
+
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -133,7 +135,7 @@ fn a_context_packet_over_a_warm_cache_is_fast_and_faster_than_a_cold_one() {
         "a warm packet took {warm_min:?}, over {:?}, twenty times the target",
         TARGET * 20
     );
-    if std::env::var("DS_PERF_STRICT").is_ok_and(|v| v == "1") {
+    if common::hermetic::input("DS_PERF_STRICT").is_some_and(|v| v == "1") {
         assert!(
             warm_min < TARGET,
             "a warm packet took {warm_min:?}, over the {TARGET:?} target"

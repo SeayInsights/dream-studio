@@ -355,20 +355,6 @@ def creation_status(*, work_order: bool = False) -> str:
     return status_for("work_order.created" if work_order else "task.created", work_order=work_order)
 
 
-def canonical_status(status: str | None, *, work_order: bool = False) -> str:
-    """The status a replay will actually land on for this row.
-
-    A legacy spelling resolves to the canonical one it is a synonym of; anything already
-    canonical is returned unchanged. An unrecognised value resolves to the creation
-    default, because that is what a replay would produce for it.
-    """
-    value = (status or "").strip().casefold()
-    if work_order:
-        return value if value in CANONICAL_WORK_ORDER_STATUSES else "created"
-    value = TASK_STATUS_SYNONYMS.get(value, value)
-    return value if value in CANONICAL_TASK_STATUSES else "pending"
-
-
 def is_done(status: str | None) -> bool:
     """True when this status means the task is finished."""
     return status in TASK_DONE_STATUSES

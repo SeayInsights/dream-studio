@@ -6,7 +6,7 @@
 //! refusal writes nothing.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 use rusqlite::Connection;
 
@@ -37,13 +37,10 @@ fn home() -> Home {
 }
 
 fn run(h: &Home, command: &[&str], args: &[&str]) -> Output {
-    Command::new(
-        std::env::var_os("DS_CLI_BIN")
+    ds_golden::hermetic::command(
+        ds_golden::hermetic::input("DS_CLI_BIN")
             .map_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ds-rs")), PathBuf::from),
     )
-    .env_remove("DREAM_STUDIO_DB_PATH")
-    .env_remove("DREAM_STUDIO_HOME")
-    .env_remove("DS_SPOOL_ROOT")
     .args(command)
     .args(["--db", h.db.to_str().unwrap()])
     .args(["--spool-root", h.spool.to_str().unwrap()])

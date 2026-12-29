@@ -1,6 +1,6 @@
-"""Phase 19.4 — Guided Expansion with Example Compilation.
+"""Phase 19.4/19.5 -- retroactive validation and disambiguation of extension content.
 
-Compiles extension content from observed operator behavior.
-Content is never LLM-authored unless explicitly documented as an exception
-(onboarding path, 19.4c). All other paths are pure SQL or SQL+LLM-grounded.
+The compilers that produced the content (personalization, capability, onboarding) and their
+loader had no caller outside the tests and were removed; what remains is the validation
+that event_writer_sessions runs, and the description disambiguation it reads.
 """

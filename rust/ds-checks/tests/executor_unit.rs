@@ -15,6 +15,9 @@ fn this_binary() -> String {
 }
 
 fn opts() -> Options {
+    // The checks run here inherit this process's environment, and the executor reads
+    // `DS_PYTHON`, `DS_ADAPTER_ID` and `CLAUDE_SESSION_ID` itself.
+    ds_golden::hermetic::scrub_process();
     Options {
         python: "python-that-must-not-be-used".into(),
         timeout: std::time::Duration::from_secs(60),
@@ -194,6 +197,10 @@ const PRAGMA_REFUSAL: &str = "SQL-CHECK refused: PRAGMA statements are not allow
     may not read or change connection state (the table-valued pragma_*() functions, such as \
     pragma_table_info, are allowed)";
 
+const STATEMENT_REFUSAL: &str = "SQL-CHECK refused: a check is one read-only SELECT statement -- \
+    CREATE, INSERT, UPDATE, DELETE, DROP, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are not \
+    allowed, so a check leaves nothing behind for the next check on the same connection";
+
 /// The same statements, and the same texts, as `test_attach_and_pragma_are_refused` in
 /// `tests/unit/test_close_gates.py`; `executor_parity.rs` runs Python on them too.
 #[test]
@@ -271,6 +278,94 @@ fn attach_and_pragma_are_refused_like_python() {
         run_sql_check("SELECT 1; PRAGMA user_version", &db)["error"],
         "You can only execute one statement at a time."
     );
+}
+
+/// The same statements and text as `test_a_check_cannot_create_temp_state` in
+/// `tests/unit/test_close_gates.py`, and the same read-only forms as
+/// `test_a_sql_check_that_is_a_select_is_still_accepted`. A check that leaves a temp table, a
+/// view, a trigger or an open transaction behind changes what the next check on the connection
+/// sees; `mode=ro` does not stop any of them.
+#[test]
+fn temp_state_is_refused_like_python() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("main.db");
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch("CREATE TABLE t (x); INSERT INTO t VALUES ('m');")
+        .unwrap();
+
+    for sql in [
+        "CREATE TEMP TABLE leak AS SELECT 42 AS v",
+        "CREATE TEMPORARY TABLE leak (v)",
+        "create temp table leak (v)",
+        "  /* x */ -- y\n CREATE TEMP TABLE leak (v)",
+        "CREATE TEMP VIEW leak AS SELECT 42 AS v",
+        "CREATE TEMP TRIGGER leak AFTER INSERT ON t BEGIN SELECT 1; END",
+        "CREATE TABLE leak (v)",
+        "BEGIN",
+        "begin immediate",
+        "BEGIN TRANSACTION",
+        "COMMIT",
+        "END",
+        "ROLLBACK",
+        "SAVEPOINT sp",
+        "RELEASE sp",
+        "ROLLBACK TO sp",
+        "INSERT INTO t VALUES ('x')",
+        "REPLACE INTO t VALUES ('x')",
+        "UPDATE t SET x = 'y'",
+        "DELETE FROM t",
+        "DROP TABLE t",
+        "ANALYZE",
+        "WITH c AS (SELECT 1) DELETE FROM t WHERE x IN (SELECT * FROM c)",
+        "WITH c AS (SELECT 1) INSERT INTO t SELECT * FROM c",
+        "EXPLAIN CREATE TEMP TABLE leak (v)",
+        // The refused first statement wins over "one statement at a time".
+        "BEGIN; SELECT 1",
+    ] {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["passed"], false, "{sql}");
+        assert_eq!(c["error"], STATEMENT_REFUSAL, "{sql}");
+    }
+
+    // What stays allowed: every SELECT-shaped form a real check is made of.
+    for sql in [
+        "SELECT 1",
+        "SELECT 1 WHERE EXISTS (SELECT 1 FROM t WHERE x = 'm')",
+        "SELECT COUNT(*) FROM t",
+        "SELECT 1 FROM t a JOIN t b ON a.x = b.x WHERE a.x = 'm'",
+        "SELECT 1 WHERE (SELECT COUNT(*) FROM t) = 1 AND 'm' IN (SELECT x FROM t)",
+        "WITH c AS (SELECT 1 AS v) SELECT v FROM c",
+        "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3) \
+         SELECT COUNT(*) FROM c",
+        "VALUES (1)",
+        "SELECT 1 UNION SELECT 2",
+        "SELECT json_extract('{\"a\": 1}', '$.a')",
+        "SELECT COUNT(*) FROM json_each('[1, 2]')",
+        "SELECT COUNT(*) FROM pragma_table_info('t')",
+        "SELECT COUNT(*) FROM sqlite_master WHERE name = 't'",
+        "SELECT 1 WHERE date('now') IS NOT NULL",
+    ] {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["error"], Value::Null, "{sql}");
+        assert_eq!(c["passed"], true, "{sql}");
+    }
+    assert_eq!(
+        run_sql_check("EXPLAIN SELECT 1", &db)["error"],
+        Value::Null,
+        "EXPLAIN of a read is a read"
+    );
+
+    // Nothing the refused statements asked for happened.
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    let rows: Vec<String> = conn
+        .prepare("SELECT x FROM t")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(rows, ["m"]);
 }
 
 #[test]

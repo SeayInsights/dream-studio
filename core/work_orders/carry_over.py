@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -79,6 +81,41 @@ def carried_task_ids(work_order_id: str, *, db_path: Path) -> set[str]:
     return set(carried_destinations(work_order_id, db_path=db_path))
 
 
+class CarryBusy(RuntimeError):
+    """Another carry (or a repair) holds the carry lock and did not let go in time."""
+
+
+# A carry creates a work order and a task per moved task, each of which writes an event and
+# ticks the projection, so a second caller waiting its turn can wait a while.
+_LOCK_WAIT_SECONDS = 60.0
+
+
+@contextmanager
+def _carry_lock(db_path: Path) -> Iterator[None]:
+    """One carry at a time per authority, held by the operating system.
+
+    THE REFUSAL OF A SECOND CARRY IS A READ FOLLOWED, MUCH LATER, BY A WRITE. Two carries
+    of the same task could both read "not carried yet" before either wrote its record, and
+    both then created the task on a work order of their own. The check and everything it
+    guards have to sit inside one critical section; SQLite cannot be that section here
+    because the carry writes through several connections of its own (the work order, each
+    task, the projection tick), so the lock is the operating system's, as for the other
+    one-writer-at-a-time records in this repository.
+
+    The lock is per authority, not per task: carries are rare and slow, and a lock that
+    named tasks would still need the check-then-claim it exists to replace.
+    """
+    from core.verified_runs.filelock import exclusive
+
+    lock = db_path.with_name(db_path.name + ".carry.lock")
+    with exclusive(
+        lock,
+        _LOCK_WAIT_SECONDS,
+        lambda why: CarryBusy(f"another carry-over is in progress: {why}"),
+    ):
+        yield
+
+
 def _open_tasks(conn: sqlite3.Connection, work_order_id: str) -> dict[str, sqlite3.Row]:
     conn.row_factory = sqlite3.Row
     return {
@@ -92,7 +129,14 @@ def _open_tasks(conn: sqlite3.Connection, work_order_id: str) -> dict[str, sqlit
     }
 
 
-def _recovery_advice(work_order_id: str, new_wo_id: str, *, stored_from: bool, detail: str) -> str:
+def _recovery_advice(
+    work_order_id: str,
+    new_wo_id: str,
+    *,
+    stored_from: bool,
+    detail: str,
+    unmoved: list[str] | None = None,
+) -> str:
     """What the operator can actually do, once the tasks have already moved.
 
     THE OLD ADVICE COULD NOT WORK. It said "Re-run this carry-over once the authority is
@@ -111,6 +155,11 @@ def _recovery_advice(work_order_id: str, new_wo_id: str, *, stored_from: bool, d
         f"carry-over record to exempt them, so {work_order_id} would refuse to close with "
         f"the work already gone."
     )
+    if unmoved:
+        head += (
+            f" The carry stopped there: {', '.join(unmoved)} were NOT moved and are still "
+            f"open on {work_order_id}."
+        )
     if stored_from:
         return (
             f"{head} The record DID land on {work_order_id}, so its close is not blocked "
@@ -131,6 +180,38 @@ def _recovery_advice(work_order_id: str, new_wo_id: str, *, stored_from: bool, d
     )
 
 
+def _partial_advice(
+    work_order_id: str,
+    new_wo_id: str,
+    task_id: str,
+    made: dict[str, Any],
+    moved: list[dict[str, str]],
+    unmoved: list[str],
+) -> str:
+    """What a carry that stopped partway left behind, and how to finish it.
+
+    The tasks that moved before the failure are already deleted from the source and are
+    recorded on it, so naming one of them again is refused with where it went -- which is
+    the true answer, where the old retry message said a "completed task cannot be carried".
+    """
+    head = f"Could not re-create task {task_id} on {new_wo_id}: {made}."
+    if not moved:
+        return (
+            f"{head} Nothing was moved, so nothing is recorded and {work_order_id} is "
+            f"unchanged; {new_wo_id} is an empty work order left behind and can be ignored. "
+            f"Retry once the cause is fixed."
+        )
+    done = ", ".join(entry["from_task_id"] for entry in moved)
+    return (
+        f"{head} {len(moved)} task(s) had already moved to {new_wo_id} and are recorded "
+        f"on both work orders: {done}. {new_wo_id} is therefore a PARTIAL destination, not "
+        f"an empty one. Naming any of those again is refused as already carried, with this "
+        f"work order's id. To finish, carry only what did not move ({', '.join(unmoved)}); "
+        f"that creates a second work order, so if one destination is wanted, add the "
+        f"remainder to {new_wo_id} with `ds work-order add-task` instead."
+    )
+
+
 def carry_over(
     *,
     work_order_id: str,
@@ -146,8 +227,6 @@ def carry_over(
     here would make carry-over a close path that skipped them, which is the thing being
     avoided.
     """
-    from .artifacts import set_wo_artifact
-    from .mutations import create_task, create_work_order
     from .start_shared import _require_db
 
     text = (reason or "").strip()
@@ -168,6 +247,35 @@ def carry_over(
     task_ids = list(dict.fromkeys(task_ids))
 
     db_path = _require_db(source_root, dream_studio_home)
+    try:
+        with _carry_lock(db_path):
+            return _carry_locked(
+                work_order_id=work_order_id,
+                task_ids=task_ids,
+                text=text,
+                title=title,
+                db_path=db_path,
+                source_root=source_root,
+                dream_studio_home=dream_studio_home,
+            )
+    except CarryBusy as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def _carry_locked(
+    *,
+    work_order_id: str,
+    task_ids: list[str],
+    text: str,
+    title: str,
+    db_path: Path,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> dict[str, Any]:
+    """The carry itself, run with the carry lock held so its checks and writes are one unit."""
+    from .artifacts import set_wo_artifact
+    from .mutations import create_task, create_work_order
+
     conn = sqlite3.connect(str(db_path))
     try:
         conn.row_factory = sqlite3.Row
@@ -186,6 +294,13 @@ def carry_over(
             "SELECT COUNT(*) FROM business_tasks WHERE work_order_id = ? AND status != 'deleted'",
             (work_order_id,),
         ).fetchone()[0]
+        status_of = {
+            row["task_id"]: row["status"]
+            for row in conn.execute(
+                "SELECT task_id, status FROM business_tasks WHERE work_order_id = ?",
+                (work_order_id,),
+            ).fetchall()
+        }
     finally:
         conn.close()
 
@@ -210,11 +325,14 @@ def carry_over(
 
     unknown = [t for t in task_ids if t not in open_tasks]
     if unknown:
+        named = ", ".join(f"{t} ({status_of.get(t, 'not on this work order')})" for t in unknown)
         return {
             "ok": False,
             "error": (
-                f"Not open tasks on this work order: {', '.join(unknown)}. "
-                f"A completed task cannot be carried — it already happened here."
+                f"Not open tasks on this work order: {named}. "
+                f"A task that is complete or cancelled cannot be carried; one that reads "
+                f"'deleted' with no carry record was removed some other way, and "
+                f"`ds work-order tasks {work_order_id}` shows what each one is."
             ),
         }
 
@@ -256,26 +374,126 @@ def carry_over(
 
     moved: list[dict[str, str]] = []
     unrecorded_deletions: list[str] = []
+
+    # THE ORIGINAL ACCUMULATES. The artifact is an upsert, and the close gate exempts only
+    # the tasks it names -- so a second carry that wrote only its own tasks would erase the
+    # first carry's exemption and leave those tasks blocking the close again.
+    prior = _carry_payload(work_order_id, db_path=db_path)
+    earlier = [
+        {"carried_to": prior.get("carried_to") or "", "reason": prior.get("reason"), **entry}
+        for entry in prior.get("moved", [])
+        if isinstance(entry, dict) and entry.get("from_task_id")
+    ]
+
+    def _record(entries: list[dict[str, Any]]) -> str:
+        return json.dumps(
+            {
+                "reason": text,
+                "carried_to": new_wo_id,
+                "carried_from": work_order_id,
+                "moved": entries,
+                "recorded_at": now,
+            },
+            indent=2,
+        )
+
+    def _unmoved() -> list[str]:
+        done = {entry["from_task_id"] for entry in moved}
+        return [t for t in task_ids if t not in done]
+
+    def _store_record() -> dict[str, Any] | None:
+        """Write the record for everything moved so far; None when it landed on both sides.
+
+        BOTH SIDES. The original needs it because the close gate reads it; the new work
+        order needs it because a reader who lands there must be able to get back to where
+        the work came from, and a one-way link is how provenance is lost.
+
+        THE RECORD IS LOAD-BEARING, SO ITS FAILURE CANNOT BE SILENT. `_check_tasks_done`
+        reads this artifact to exempt the carried tasks; without it the close gate refuses
+        forever. And by this point the tasks are ALREADY moved -- task.deleted is emitted
+        and the new work order exists -- so reporting ok:True on a failed write would leave
+        the original permanently unclosable while telling the operator the carry succeeded.
+
+        Measured 2026-09-02: set_wo_artifact returned False on a locked database and every
+        caller here ignored it. That is how 154 review verdicts went to disk unnoticed.
+        """
+        try:
+            stored_from = set_wo_artifact(
+                work_order_id,
+                CARRY_KIND,
+                _record(earlier + moved),
+                instance_key=CARRY_KEY,
+                db_path=db_path,
+            )
+            stored_to = set_wo_artifact(
+                new_wo_id, CARRY_KIND, _record(moved), instance_key=CARRY_KEY, db_path=db_path
+            )
+        except Exception as exc:  # noqa: BLE001 - surface it; never claim a carry that is half done
+            return {
+                "ok": False,
+                "error": _recovery_advice(
+                    work_order_id,
+                    new_wo_id,
+                    stored_from=False,
+                    detail=f"the split could not be recorded ({type(exc).__name__}: {exc})",
+                    unmoved=_unmoved(),
+                ),
+                "carried_to": new_wo_id,
+                "moved": moved,
+                "recoverable_by_rerun": False,
+            }
+        if not (stored_from and stored_to):
+            return {
+                "ok": False,
+                # WHICH SIDE LANDED CHANGES THE ADVICE. This branch blamed "the artifact
+                # table is absent" even when `stored_from` had SUCCEEDED -- in which case
+                # the table demonstrably exists and the original IS closable, while the
+                # operator was told the carry failed outright.
+                "error": _recovery_advice(
+                    work_order_id,
+                    new_wo_id,
+                    stored_from=bool(stored_from),
+                    detail=(
+                        "the record did not land on the new work order"
+                        if stored_from
+                        else "this authority's schema predates the artifact table"
+                    ),
+                    unmoved=_unmoved(),
+                ),
+                "carried_to": new_wo_id,
+                "moved": moved,
+                "recoverable_by_rerun": False,
+            }
+        return None
+
     for task_id in task_ids:
         row = open_tasks[task_id]
-        made = create_task(
-            work_order_id=new_wo_id,
-            project_id=wo["project_id"],
-            title=row["title"],
-            description=row["description"] or "",
-            acceptance_criteria=row["acceptance_criteria"],
-            # A MOVE, NOT AN AUTHORING. This task is already in the authority; the
-            # criterion floor in `create_task` would refuse the ones filed before there
-            # was a floor, and refusing here deletes work rather than raising a standard.
-            carried_from=task_id,
-            source_root=source_root,
-            dream_studio_home=dream_studio_home,
-        )
+        try:
+            made = create_task(
+                work_order_id=new_wo_id,
+                project_id=wo["project_id"],
+                title=row["title"],
+                description=row["description"] or "",
+                acceptance_criteria=row["acceptance_criteria"],
+                # A MOVE, NOT AN AUTHORING. This task is already in the authority; the
+                # criterion floor in `create_task` would refuse the ones filed before
+                # there was a floor, and refusing here deletes work rather than raising a
+                # standard.
+                carried_from=task_id,
+                source_root=source_root,
+                dream_studio_home=dream_studio_home,
+            )
+        except Exception as exc:  # noqa: BLE001 - a raise is a failed move like a refusal
+            made = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         if not made.get("ok"):
             return {
                 "ok": False,
-                "error": f"Could not re-create task {task_id} on {new_wo_id}: {made}",
+                "error": _partial_advice(
+                    work_order_id, new_wo_id, task_id, made, moved, _unmoved()
+                ),
                 "partial_work_order": new_wo_id,
+                "moved": moved,
+                "unmoved": _unmoved(),
             }
         moved.append(
             {
@@ -294,88 +512,15 @@ def carry_over(
             carried_to=new_wo_id,
         ):
             unrecorded_deletions.append(task_id)
-
-    def _record(entries: list[dict[str, Any]]) -> str:
-        return json.dumps(
-            {
-                "reason": text,
-                "carried_to": new_wo_id,
-                "carried_from": work_order_id,
-                "moved": entries,
-                "recorded_at": now,
-            },
-            indent=2,
-        )
-
-    record = _record(moved)
-    # THE ORIGINAL ACCUMULATES. The artifact is an upsert, and the close gate exempts only
-    # the tasks it names -- so a second carry that wrote only its own tasks would erase the
-    # first carry's exemption and leave those tasks blocking the close again.
-    prior = _carry_payload(work_order_id, db_path=db_path)
-    earlier = [
-        entry
-        for entry in prior.get("moved", [])
-        if isinstance(entry, dict) and entry.get("from_task_id")
-    ]
-    source_record = _record(
-        [
-            {"carried_to": prior.get("carried_to") or "", "reason": prior.get("reason"), **entry}
-            for entry in earlier
-        ]
-        + moved
-    )
-    # BOTH SIDES. The original needs it because the close gate reads it; the new work
-    # order needs it because a reader who lands there must be able to get back to where
-    # the work came from, and a one-way link is how provenance is lost.
-    # THE RECORD IS LOAD-BEARING, SO ITS FAILURE CANNOT BE SILENT. `_check_tasks_done`
-    # reads this artifact to exempt the carried tasks; without it the close gate refuses
-    # forever. And by this point the tasks are ALREADY moved -- task.deleted is emitted and
-    # the new work order exists -- so reporting ok:True on a failed write would leave the
-    # original permanently unclosable while telling the operator the carry succeeded.
-    #
-    # Measured 2026-09-02: set_wo_artifact returned False on a locked database and every
-    # caller here ignored it. That is how 154 review verdicts went to disk unnoticed.
-    try:
-        stored_from = set_wo_artifact(
-            work_order_id, CARRY_KIND, source_record, instance_key=CARRY_KEY, db_path=db_path
-        )
-        stored_to = set_wo_artifact(
-            new_wo_id, CARRY_KIND, record, instance_key=CARRY_KEY, db_path=db_path
-        )
-    except Exception as exc:  # noqa: BLE001 - surface it; never claim a carry that is half done
-        return {
-            "ok": False,
-            "error": _recovery_advice(
-                work_order_id,
-                new_wo_id,
-                stored_from=False,
-                detail=f"the split could not be recorded ({type(exc).__name__}: {exc})",
-            ),
-            "carried_to": new_wo_id,
-            "moved": moved,
-            "recoverable_by_rerun": False,
-        }
-    if not (stored_from and stored_to):
-        return {
-            "ok": False,
-            # WHICH SIDE LANDED CHANGES THE ADVICE. This branch blamed "the artifact table
-            # is absent" even when `stored_from` had SUCCEEDED -- in which case the table
-            # demonstrably exists and the original IS closable, while the operator was
-            # told the carry failed outright.
-            "error": _recovery_advice(
-                work_order_id,
-                new_wo_id,
-                stored_from=bool(stored_from),
-                detail=(
-                    "the record did not land on the new work order"
-                    if stored_from
-                    else "this authority's schema predates the artifact table"
-                ),
-            ),
-            "carried_to": new_wo_id,
-            "moved": moved,
-            "recoverable_by_rerun": False,
-        }
+        # RECORDED AS IT GOES, NOT AT THE END. The task is gone from the source the moment
+        # its task.deleted event lands, so the record that exempts it must land with it.
+        # Written once after the loop, a failure on the third task left the first two
+        # deleted from the source, present on the new work order, and recorded nowhere:
+        # the close gate then refused them forever and a retry was told the task was
+        # "completed", which is untrue.
+        failure = _store_record()
+        if failure is not None:
+            return failure
 
     result: dict[str, Any] = {
         "ok": True,
@@ -457,3 +602,244 @@ def _emit_task_deleted(
         # stale-looking task row rather than a wrong close decision -- but the caller is
         # told, because a move the event stream never saw cannot be rebuilt.
         return False
+
+
+# -- Carries made before the projection fix: find the rows still reading open, and repair them --
+
+
+def _carry_records(conn: sqlite3.Connection) -> list[tuple[str, dict[str, Any]]]:
+    """Every carry record in the authority, as (work order it is stored on, parsed payload)."""
+    from .artifact_envelope import unwrap
+
+    try:
+        rows = conn.execute(
+            "SELECT work_order_id, content FROM business_work_order_artifacts"
+            " WHERE kind = ? AND instance_key = ?",
+            (CARRY_KIND, CARRY_KEY),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    records: list[tuple[str, dict[str, Any]]] = []
+    for stored_on, content in rows:
+        try:
+            payload = json.loads(unwrap(content)[0] or "")
+        except (TypeError, ValueError):
+            continue
+        if isinstance(payload, dict):
+            records.append((stored_on, payload))
+    return records
+
+
+def find_stuck_carries(*, db_path: Path, project_id: str | None = None) -> list[dict[str, Any]]:
+    """Carried tasks whose row on the source work order still reads as open work.
+
+    Read-only. Before DEF-1 the ``task.deleted`` event that marks a move was stamped
+    behind the projection's cursor and never applied, so a task could be carried and still
+    read 'pending' where it started -- where it blocks the close and can be carried again.
+
+    TWO SOURCES, ONE ANSWER. A task is stuck when it is named by
+
+    - ``recorded``: the source work order's own carry record; or
+    - ``destination_record``: only a destination's record, never the source's. Before the
+      record accumulated, a second carry from the same source overwrote the source's
+      record, so the first carry's tasks fell out of it. Every destination kept its own
+      record, which is how a task from an overwritten first carry is still found.
+
+    A row is reported only when the copy on the destination is present
+    (``destination_copy_present``); repairing a row whose copy is gone would delete the
+    only one.
+    """
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return []
+    conn.row_factory = sqlite3.Row
+    try:
+        records = _carry_records(conn)
+        recorded_on_source: dict[str, set[str]] = {}
+        for stored_on, payload in records:
+            if payload.get("carried_from") == stored_on:
+                recorded_on_source[stored_on] = {
+                    e["from_task_id"]
+                    for e in payload.get("moved", [])
+                    if isinstance(e, dict) and e.get("from_task_id")
+                }
+
+        candidates: list[dict[str, Any]] = []
+        for stored_on, payload in records:
+            source = payload.get("carried_from")
+            if not source:
+                continue
+            on_source_side = source == stored_on
+            for entry in payload.get("moved", []):
+                if not isinstance(entry, dict) or not entry.get("from_task_id"):
+                    continue
+                task_id = entry["from_task_id"]
+                if not on_source_side and task_id in recorded_on_source.get(source, set()):
+                    continue  # the source's own record already names it
+                candidates.append(
+                    {
+                        "work_order_id": source,
+                        "task_id": task_id,
+                        "to_task_id": entry.get("to_task_id"),
+                        "carried_to": entry.get("carried_to")
+                        or payload.get("carried_to")
+                        or (None if on_source_side else stored_on),
+                        "title": entry.get("title"),
+                        "basis": "recorded" if on_source_side else "destination_record",
+                    }
+                )
+
+        stuck: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for item in candidates:
+            if item["task_id"] in seen:
+                continue
+            row = conn.execute(
+                "SELECT t.status, w.project_id FROM business_tasks t"
+                " JOIN business_work_orders w ON w.work_order_id = t.work_order_id"
+                " WHERE t.task_id = ? AND t.work_order_id = ?",
+                (item["task_id"], item["work_order_id"]),
+            ).fetchone()
+            if row is None or row["status"] in ("complete", "cancelled", "deleted"):
+                continue
+            if project_id and row["project_id"] != project_id:
+                continue
+            copy = (
+                conn.execute(
+                    "SELECT status FROM business_tasks WHERE task_id = ? AND work_order_id = ?",
+                    (item["to_task_id"], item["carried_to"]),
+                ).fetchone()
+                if item["to_task_id"] and item["carried_to"]
+                else None
+            )
+            seen.add(item["task_id"])
+            stuck.append(
+                {
+                    **item,
+                    "status": row["status"],
+                    "destination_copy_present": copy is not None and copy["status"] != "deleted",
+                }
+            )
+        return sorted(stuck, key=lambda i: (i["work_order_id"], i["task_id"]))
+    finally:
+        conn.close()
+
+
+def repair_stuck_carries(
+    *,
+    source_root: Path,
+    dream_studio_home: Path | None = None,
+    project_id: str | None = None,
+    include_destination_record: bool = False,
+    apply: bool = False,
+) -> dict[str, Any]:
+    """Mark the stuck carried tasks as moved on their source, through the event stream.
+
+    Dry run unless ``apply``. A repair writes the same ``task.deleted`` event a carry
+    writes now, so it survives a projection rebuild; it never edits a row, and it never
+    creates a task. It is idempotent: a repaired task is no longer stuck.
+
+    ``destination_record`` tasks are repaired only with ``include_destination_record``,
+    because the source's record does not name them: repairing one first adds it to the
+    source's record (the close gate exempts only what that record names), then deletes it.
+    A task whose destination copy is not present is never touched.
+    """
+    from .artifacts import set_wo_artifact
+    from .start_shared import _require_db
+
+    db_path = _require_db(source_root, dream_studio_home)
+    try:
+        with _carry_lock(db_path):
+            stuck = find_stuck_carries(db_path=db_path, project_id=project_id)
+            repaired: list[dict[str, Any]] = []
+            skipped: list[dict[str, Any]] = []
+            failed: list[dict[str, Any]] = []
+            for item in stuck:
+                reason = None
+                if not item["destination_copy_present"]:
+                    reason = "the copy on the destination is not there, so removing this row would lose the task"
+                elif item["basis"] == "destination_record" and not include_destination_record:
+                    reason = (
+                        "only the destination's record names it; pass --include-unrecorded to "
+                        "record it on the source and repair it"
+                    )
+                if reason:
+                    skipped.append({**item, "reason": reason})
+                    continue
+                if not apply:
+                    repaired.append(item)
+                    continue
+                conn = sqlite3.connect(str(db_path))
+                conn.row_factory = sqlite3.Row
+                try:
+                    wo = conn.execute(
+                        "SELECT project_id, milestone_id FROM business_work_orders"
+                        " WHERE work_order_id = ?",
+                        (item["work_order_id"],),
+                    ).fetchone()
+                finally:
+                    conn.close()
+                if item["basis"] == "destination_record":
+                    prior = _carry_payload(item["work_order_id"], db_path=db_path)
+                    entries = [e for e in prior.get("moved", []) if isinstance(e, dict)]
+                    entries.append(
+                        {
+                            "from_task_id": item["task_id"],
+                            "to_task_id": item["to_task_id"],
+                            "title": item["title"],
+                            "carried_to": item["carried_to"],
+                            "reason": "recorded by carry repair from the destination's record",
+                        }
+                    )
+                    stored = set_wo_artifact(
+                        item["work_order_id"],
+                        CARRY_KIND,
+                        json.dumps(
+                            {
+                                "reason": prior.get("reason") or "recovered by carry repair",
+                                "carried_to": prior.get("carried_to") or item["carried_to"],
+                                "carried_from": item["work_order_id"],
+                                "moved": entries,
+                                "recorded_at": prior.get("recorded_at")
+                                or datetime.now(UTC).isoformat(),
+                            },
+                            indent=2,
+                        ),
+                        instance_key=CARRY_KEY,
+                        db_path=db_path,
+                    )
+                    if not stored:
+                        failed.append(
+                            {**item, "reason": "the source's record could not be written"}
+                        )
+                        continue
+                if _emit_task_deleted(
+                    task_id=item["task_id"],
+                    work_order_id=item["work_order_id"],
+                    project_id=wo["project_id"],
+                    milestone_id=wo["milestone_id"],
+                    carried_to=item["carried_to"],
+                ):
+                    repaired.append(item)
+                else:
+                    failed.append({**item, "reason": "task.deleted could not be written"})
+            remaining = find_stuck_carries(db_path=db_path, project_id=project_id) if apply else []
+    except CarryBusy as exc:
+        return {"ok": False, "error": str(exc)}
+    still = {i["task_id"] for i in remaining}
+    if apply:
+        failed += [
+            {**i, "reason": "still reads open after the event"}
+            for i in repaired
+            if i["task_id"] in still
+        ]
+        repaired = [i for i in repaired if i["task_id"] not in still]
+    return {
+        "ok": not failed,
+        "applied": apply,
+        "found": len(stuck),
+        "repaired" if apply else "would_repair": repaired,
+        "skipped": skipped,
+        "failed": failed,
+    }

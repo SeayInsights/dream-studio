@@ -69,6 +69,10 @@ gates:
       into the pr-smoke job by interfaces/cli/impact_tests_gate.py whenever a change touches
       canonical/rules.yml, a pytest config file, a conftest.py, a test file the register
       names, or the resolver and its helpers, and Full CI runs it after every merge.
+      Also carries tests/unit/test_rust_docs_agree.py (about 1 s): the command and routed
+      counts in rust/CUTOVER.md and rust/README.md are computed from the argparse tree and
+      ds_route.py, so a command or route added without `py -m core.gates.cutover_counts
+      --write` fails here, not in review.
     command: [py, -m, pytest,
       tests/unit/test_duckdb_business_schema.py,
       tests/unit/test_schema_debt_doc.py,
@@ -96,6 +100,7 @@ gates:
       tests/unit/test_pytest_collection_agreement.py,
       tests/unit/test_rule_enforcement_gate.py,
       tests/unit/test_no_scaffolded_stub_survives.py,
+      tests/unit/test_rust_docs_agree.py,
       -q]
     fail_hint: >
       A schema/contract pin drifted — update the pin's expected set in the SAME

@@ -5,7 +5,7 @@
 //! stripped release build so the artifact that would ship is the one exercised.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -18,13 +18,13 @@ fn repo_root() -> PathBuf {
 }
 
 fn binary() -> PathBuf {
-    std::env::var_os("DS_CLI_BIN")
+    ds_golden::hermetic::input("DS_CLI_BIN")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_ds-rs")))
 }
 
 fn run(args: &[&str]) -> Output {
-    Command::new(binary())
+    ds_golden::hermetic::command(binary())
         .current_dir(repo_root())
         .args(args)
         .output()
@@ -295,7 +295,7 @@ fn the_command_line_runs_the_egress_proxy_until_its_input_closes() {
     });
     let dir = tempfile::tempdir().unwrap();
     let trace = dir.path().join("trace.jsonl");
-    let mut child = Command::new(binary())
+    let mut child = ds_golden::hermetic::command(binary())
         .args(["egress", "--allow", "127.0.0.1", "--allow-private"])
         .args(["--port", &origin_port.to_string(), "--trace", path(&trace)])
         .stdin(Stdio::piped())

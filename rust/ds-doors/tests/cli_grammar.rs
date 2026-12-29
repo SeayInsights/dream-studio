@@ -134,6 +134,9 @@ fn a_path_python_would_spell_for_itself_is_declined() {
 #[test]
 fn an_active_task_override_is_declined() {
     // The override moves the pointer to a file; the authority row is not where Python keeps it.
+    // The scrub takes `DS_*` out of the process the first time it runs; do that before setting
+    // the one variable this test means to have.
+    common::pin_environment();
     std::env::set_var("DS_ACTIVE_TASK_PATH", "somewhere.json");
     let why = declined(&["task", "active"]);
     std::env::remove_var("DS_ACTIVE_TASK_PATH");
