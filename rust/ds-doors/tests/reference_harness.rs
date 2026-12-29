@@ -59,3 +59,16 @@ fn the_reference_never_opens_the_analytics_store_or_touches_fd_one() {
     assert_eq!(got["analytics_store"], json!(false));
     assert_eq!(got["extension_dir"], json!(false));
 }
+
+/// `canonicalize` hands back a Windows extended-length path (`\\?\C:\...`); a golden recorded
+/// from a path derived from the root would then differ by platform. The root is a plain path.
+#[test]
+fn repo_root_has_no_extended_length_prefix() {
+    let root = ds_golden::repo_root();
+    let text = root.to_string_lossy();
+    assert!(
+        !text.starts_with(r"\\?\") && !text.starts_with("//?/"),
+        "repo_root() is an extended-length path: {text}"
+    );
+    assert!(root.join("core/event_store/migrations").is_dir(), "{text}");
+}
