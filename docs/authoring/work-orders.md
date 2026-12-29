@@ -34,8 +34,15 @@ query error.
 A SQL-CHECK reads the authority database and nothing else, so it is **refused** (the check
 fails with a reason naming the rule) when it is an `ATTACH`, a `DETACH`, a `VACUUM INTO`
 (which SQLite treats as an `ATTACH`), or a `PRAGMA` statement. The table-valued function form
-(`SELECT ... FROM pragma_table_info('t')`, shown below) is allowed. The Python and Rust
-runners apply the same rule and give the same refusal text.
+(`SELECT ... FROM pragma_table_info('t')`, shown below) is allowed.
+
+A check is also one read-only `SELECT` statement and nothing else: `CREATE` (a `TEMP` table or
+view included), `INSERT`, `UPDATE`, `DELETE`, `DROP`, `BEGIN`, `COMMIT`, `ROLLBACK`,
+`SAVEPOINT` and `RELEASE` are refused too. The checks of a task run one after another on one
+connection, so a check that left a temp table or an open transaction behind would change what
+the next check sees. A `WITH ... SELECT`, `VALUES`, a subquery and the `json_*` and `pragma_*`
+functions are all still a `SELECT`. The Python and Rust runners apply the same rule and give
+the same refusal text.
 
 ### Examples
 

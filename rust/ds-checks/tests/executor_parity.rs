@@ -173,6 +173,23 @@ fn sql_checks_match_python() {
         "SELECT COUNT(*) FROM pragma_table_info('business_work_orders') WHERE name = 'title'",
         "SELECT COUNT(*) FROM pragma_database_list",
         "SELECT 'PRAGMA ATTACH'",
+        // What leaves state behind for the next check (DEF-14): the same refusal text.
+        "CREATE TEMP TABLE leak AS SELECT 42 AS v",
+        "  /* c */ create temporary table leak (v)",
+        "CREATE TEMP VIEW leak AS SELECT 42 AS v",
+        "BEGIN",
+        "begin immediate",
+        "COMMIT",
+        "ROLLBACK",
+        "SAVEPOINT sp",
+        "RELEASE sp",
+        "INSERT INTO business_work_orders(work_order_id) VALUES ('x')",
+        "WITH c AS (SELECT 1) DELETE FROM business_work_orders WHERE work_order_id IN c",
+        "BEGIN; SELECT 1",
+        "SELECT 1 WHERE EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'business_work_orders')",
+        "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3) \
+         SELECT COUNT(*) FROM c",
+        "SELECT COUNT(*) FROM json_each('[1, 2]')",
     ];
     let vacuum_target = dir.path().join("vacuumed.db");
     let vacuum = format!(
@@ -205,10 +222,11 @@ fn sql_checks_match_python() {
         .as_str()
         .unwrap()
         .contains("syntax error"));
+    // A write is no longer left to the read-only connection: it is refused as not a SELECT.
     assert!(doc["sql28"][0]["error"]
         .as_str()
         .unwrap()
-        .contains("readonly"));
+        .starts_with("SQL-CHECK refused: a check is one read-only SELECT statement"));
     // The refusals are real refusals, not two runners agreeing on "no rows".
     let refused = |i: usize, what: &str| {
         let error = doc[format!("sql{i}")][0]["error"].as_str().unwrap();
@@ -230,6 +248,17 @@ fn sql_checks_match_python() {
         assert!(passed(i), "sql{i}");
     }
     refused(n, "SQL-CHECK refused: ATTACH and DETACH");
+    let first_state = at("CREATE TEMP TABLE leak AS SELECT 42 AS v");
+    let last_state = at("BEGIN; SELECT 1");
+    for i in first_state..last_state + 1 {
+        refused(
+            i,
+            "SQL-CHECK refused: a check is one read-only SELECT statement",
+        );
+    }
+    for i in last_state + 1..n {
+        assert!(passed(i), "sql{i}");
+    }
     assert!(!vacuum_target.exists(), "VACUUM INTO wrote a file");
 
     // A database that is not there.
