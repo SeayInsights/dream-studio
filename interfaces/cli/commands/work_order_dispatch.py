@@ -461,14 +461,19 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     wo_review.add_argument("work_order_id", help="Work order UUID")
     wo_review.add_argument("--note", default=None, help="What is being handed over")
 
-    wo_pushed = work_order_sub.add_parser(
-        "pushed",
-        help=(
-            "Record that the work is on GitHub and waiting for Full CI (status: pushed)."
-            " Refused while the review still holds the work order -- no dispatch, an"
-            " unanswered lane or an open finding; see `ds review --status`."
-        ),
+    # THE REFUSALS ARE THE PHASE ORDER AND NOTHING ELSE (`transition_refusal`). This text once
+    # also promised a refusal while "the review still holds the work order", from review lanes
+    # that have since been removed; no such refusal is made. It is `description` as well as
+    # `help` because `ds work-order pushed --help` prints only the description: the
+    # sentence lived in the parent's listing, truncated at the terminal width.
+    # `test_documented_refusals_match_actual_refusals` holds the sentences to the behaviour.
+    pushed_text = (
+        "Record that the work is on GitHub and waiting for Full CI (status: pushed)."
+        " Accepted from in_review; from pushed it is a no-op."
+        " Refused from created, in_progress, ci_issues, blocked, closed, cancelled and deleted,"
+        " and for a work order that does not exist."
     )
+    wo_pushed = work_order_sub.add_parser("pushed", help=pushed_text, description=pushed_text)
     wo_pushed.add_argument("work_order_id", help="Work order UUID")
     wo_pushed.add_argument("--note", default=None, help="The PR or branch it went out on")
 
