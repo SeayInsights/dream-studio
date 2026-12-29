@@ -175,3 +175,30 @@ def test_a_missing_baseline_is_an_empty_one(monkeypatch, capsys):
     monkeypatch.setattr(lint_baseline, "run_flake8", lambda: [finding])
     assert lint_baseline.main(["check", "--baseline", str(missing)]) == 1
     capsys.readouterr()
+
+
+# The number of findings the baseline file held on main when this ratchet was set. Main has no
+# baseline file at all (a missing baseline is an empty one, see the test above), so the ceiling is
+# zero. It may only be lowered, never raised: raising it is raising the amount of lint debt the
+# release gate is told to accept, and `lint_baseline.py check` compares by (path, rule, message), so
+# a vacated slot is quietly reoccupied by a real regression.
+#
+# This is a committed number rather than a read of `origin/main` on purpose: a test that reads the
+# clone's refs passes where it was written and fails on a machine whose refs are stale, which is the
+# defect class `core.gates.machine_reads` exists to refuse.
+BASELINE_CEILING = 0
+
+
+def test_baseline_did_not_grow() -> None:
+    """The flake8 baseline holds no more findings than the ceiling committed on main.
+
+    Removing code can only remove findings. This pins the other direction: nothing is
+    admitted to the baseline to make a change pass.
+    """
+    entries = lint_baseline.load_baseline(lint_baseline.DEFAULT_BASELINE)
+
+    assert len(entries) <= BASELINE_CEILING, (
+        f"{lint_baseline.DEFAULT_BASELINE.relative_to(REPO_ROOT).as_posix()} holds "
+        f"{len(entries)} findings, above the ceiling of {BASELINE_CEILING}. Fix the new "
+        "findings instead of baselining them; lower the ceiling when the baseline shrinks."
+    )

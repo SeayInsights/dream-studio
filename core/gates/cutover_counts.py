@@ -26,7 +26,16 @@ Counting rules (the whole definition; nothing else is a count):
 
 A document states a figure inside ``<!-- cc:KEY -->VALUE<!-- /cc -->``; the per-group table sits
 between ``<!-- cc-table:begin -->`` and ``<!-- cc-table:end -->`` lines. ``--write`` rewrites both
-from the code. A figure typed outside a marker is refused by the test, so it cannot rot again.
+from the code. The test refuses, so a figure cannot rot again:
+
+* a ``<!--`` fragment that is a ``cc`` marker only in intent (``<!--cc:leaves-->``, a close tag
+  with no open, ``<!-- cc:leaves -->`` never closed): a typo makes the figure inside it invisible
+  to ``--write``, so it is a failure, not a comment;
+* a figure typed outside a marker, whatever its wording: a number followed within two words by a
+  guarded noun (group, leaf, command, routable, routed, unrouted), and any number in the prose of
+  a paragraph that carries a marker (what is in parentheses or in code spans is explanation and is
+  not read). A different fact about the same nouns (the 30 leaf commands one crate answers) is
+  written in words, as the documents already write "the thirteen queries".
 
 Crates: every hyphenated ``ds-...`` name ``rust/README.md`` uses must be a workspace package or one of
 its binaries (``ds-rs`` is the binary of ``ds-cli``), so a renamed or removed crate cannot stay in the
@@ -65,20 +74,27 @@ DOCUMENTS: dict[str, tuple[str, ...]] = {
     "rust/README.md": ("groups", "leaves", "routed", "unrouted"),
 }
 
-_INLINE = re.compile(r"<!-- cc:(?P<key>[a-z_]+) -->(?P<value>.*?)<!-- /cc -->", re.DOTALL)
+#: A figure's value never contains a tag, so an open tag whose close is mistyped cannot reach out to
+#: the next marker's close tag and swallow what lies between.
+_INLINE = re.compile(r"<!-- cc:(?P<key>[a-z_]+) -->(?P<value>[^<]*)<!-- /cc -->")
 _TABLE = re.compile(
     r"(?P<head><!-- cc-table:begin[^\n]*-->\n)(?P<body>.*?)(?P<tail><!-- cc-table:end -->)",
     re.DOTALL,
 )
-#: A figure this module owns (a group total, the leaf total, the routed total) stated in prose
-#: outside a marker. Other numbers about leaf commands (the 30 the `ds-doors` grammar answers) are
-#: facts of their own and are not matched.
-_BARE_FIGURE = re.compile(
-    r"\b\d+\s+(?:command\s+)?groups?\b"
-    r"|\b(?:and|of(?:\s+the)?)\s+\d+\s+leaf\s+commands?\b"
-    r"|\b\d+\s+routable\s+commands?\b",
+#: A malformed marker: a ``<!--`` that opens like a ``cc`` marker (or the ``cc-table`` lines) and is
+#: left once every well-formed marker and table has been taken out of the text.
+_MARKER_FRAGMENT = re.compile(r"<!--\s*/?\s*cc(?![A-Za-z0-9_])[^>\n]*>?", re.IGNORECASE)
+_COUNTED_NOUN = r"(?:groups?|leaf|leaves|commands?|routable|routed|unrouted)"
+#: A figure this module owns stated in prose outside a marker, in any wording: a number followed
+#: within two words by a noun it counts.
+_UNIT_FIGURE = re.compile(
+    rf"(?<![\w.-])\d+(?:\s+[\w-]+){{0,2}}?\s+{_COUNTED_NOUN}\b",
     re.IGNORECASE,
 )
+_PROSE_NUMBER = re.compile(r"(?<![\w.-])\d+(?![\w.-])(?:\s+[\w-]+){0,2}")
+_CODE_SPAN = re.compile(r"`[^`\n]*`")
+_PARENTHESIS = re.compile(r"\([^()]*\)")
+_ELIDED = "\x00"
 
 
 def _is_placeholder(word: str) -> bool:
@@ -200,6 +216,30 @@ def render(text: str, counts: dict[str, Any]) -> str:
     )
 
 
+def _without_markers(text: str) -> str:
+    """``text`` with the generated table taken out and each well-formed marker replaced by a hole."""
+    return _INLINE.sub(_ELIDED, _TABLE.sub("", text))
+
+
+def malformed_markers(text: str) -> list[str]:
+    """Every ``<!--`` fragment that reads as a ``cc`` marker and is not a well-formed one."""
+    return [m.group(0).strip() for m in _MARKER_FRAGMENT.finditer(_without_markers(text))]
+
+
+def bare_figures(text: str) -> list[str]:
+    """Every figure the text states outside a marker, in any wording (see the module docstring)."""
+    rest = _without_markers(text)
+    found = [m.group(0) for m in _UNIT_FIGURE.finditer(rest)]
+    for paragraph in re.split(r"\n\s*\n", rest):
+        if _ELIDED not in paragraph:
+            continue
+        prose = _CODE_SPAN.sub("", paragraph)
+        while (inner := _PARENTHESIS.sub("", prose)) != prose:
+            prose = inner
+        found += [m.group(0) for m in _PROSE_NUMBER.finditer(prose)]
+    return list(dict.fromkeys(" ".join(f.split()) for f in found))
+
+
 _CRATE_NAME = re.compile(r"(?<![\w/.-])ds-[a-z0-9]+(?:-[a-z0-9]+)*")
 _UNLISTED = re.compile(r"<!-- crates-unlisted:(?P<names>[^>]*?)-->")
 
@@ -245,8 +285,8 @@ def problems(repo_root: Path = REPO_ROOT, counts: dict[str, Any] | None = None) 
             found.append(f"{name}: stated counts differ from the code (run --write)")
         if name == "rust/README.md":
             found += crate_problems(text, workspace_crates(repo_root / "rust"))
-        outside = _BARE_FIGURE.findall(_INLINE.sub("N", _TABLE.sub("", text)))
-        found += [f"{name}: a count stated outside a marker: {s!r}" for s in outside]
+        found += [f"{name}: malformed count marker {s!r}" for s in malformed_markers(text)]
+        found += [f"{name}: a count stated outside a marker: {s!r}" for s in bare_figures(text)]
     return found
 
 
