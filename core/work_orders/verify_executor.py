@@ -108,6 +108,15 @@ _TEST_CHECK_TIMEOUT = 300
 # whole of a read-only query, and any other action is refused. A second statement after the
 # first is refused by sqlite3 itself ("one statement at a time").
 #
+# One exception, because a read is not always only reads: while a SELECT runs, a virtual table
+# module can write the shadow tables it owns (SQLite's rtree INSERTs and DELETEs rt_node,
+# rt_rowid and rt_parent during ``SELECT count(*) FROM rt`` and during
+# ``pragma_integrity_check``). Those INSERT, UPDATE and DELETE actions are allowed when, and
+# only when, the statement's FIRST action is SELECT (a statement that is itself a write starts
+# with its write) AND the table written is ``<virtual table>_<suffix>`` in the main database,
+# the virtual tables being the ones the schema declares. Anything else that writes, a plain
+# table, sqlite_master, a CREATE, is still refused wherever in the statement it appears.
+#
 # One thing it cannot see: ``VACUUM temp`` performs no authorizer action at all. It rewrites
 # the temp file without changing a row, so no later check can tell, and it is left alone.
 
@@ -122,9 +131,36 @@ _REFUSE_PRAGMA = (
 )
 _REFUSE_STATEMENT = (
     "SQL-CHECK refused: a check is one read-only SELECT statement -- CREATE, INSERT, UPDATE,"
-    " DELETE, DROP, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are not allowed, so a check"
-    " leaves nothing behind for the next check on the same connection"
+    " DELETE, DROP, ALTER, ANALYZE, REINDEX, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are"
+    " not allowed, so a check leaves nothing behind for the next check on the same connection"
 )
+
+
+def _virtual_table_names(conn: Any) -> frozenset[str]:
+    """The lower-cased names of the virtual tables the main schema declares.
+
+    Read before the authorizer is installed, because the authorizer judges every statement the
+    connection prepares, this one included. A schema that cannot be read is no virtual tables;
+    the check's own statement then reports the real error.
+    """
+    import sqlite3 as _sqlite3
+
+    try:
+        rows = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+            " AND sql LIKE 'CREATE VIRTUAL TABLE%'"
+        ).fetchall()
+    except _sqlite3.DatabaseError:
+        return frozenset()
+    return frozenset(str(row[0]).lower() for row in rows)
+
+
+def _is_virtual_table_write(virtual_tables: frozenset[str], table: Any, database: Any) -> bool:
+    """Is ``table`` a shadow table (``<virtual table>_<suffix>``) in the main database?"""
+    if not isinstance(table, str) or database != "main":
+        return False
+    name = table.lower()
+    return any(name.startswith(f"{virtual}_") for virtual in virtual_tables)
 
 
 def run_check_query(conn: Any, expr: str) -> Any:
@@ -144,12 +180,23 @@ def run_check_query(conn: Any, expr: str) -> Any:
         _sqlite3.SQLITE_RECURSIVE,
     }
 
+    # A write a virtual table module makes while a SELECT runs. See the comment above.
+    module_writes = {_sqlite3.SQLITE_INSERT, _sqlite3.SQLITE_UPDATE, _sqlite3.SQLITE_DELETE}
+    virtual_tables = _virtual_table_names(conn)
+
     refused: list[str] = []
     first_action: list[int] = []
 
-    def _authorize(action: int, *_names: Any) -> int:
+    def _authorize(action: int, table: Any = None, *_names: Any) -> int:
         if not first_action:
             first_action.append(action)
+        database = _names[1] if len(_names) > 1 else None
+        if (
+            action in module_writes
+            and first_action[0] == _sqlite3.SQLITE_SELECT
+            and _is_virtual_table_write(virtual_tables, table, database)
+        ):
+            return _sqlite3.SQLITE_OK
         if action in (_sqlite3.SQLITE_ATTACH, _sqlite3.SQLITE_DETACH):
             refused.append(_REFUSE_ATTACH)
             return _sqlite3.SQLITE_DENY

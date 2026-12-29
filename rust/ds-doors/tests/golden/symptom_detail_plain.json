@@ -454,7 +454,7 @@
                 "diff_related": null,
                 "value": null,
                 "passed": false,
-                "error": "SQL-CHECK refused: a check is one read-only SELECT statement -- CREATE, INSERT, UPDATE, DELETE, DROP, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are not allowed, so a check leaves nothing behind for the next check on the same connection"
+                "error": "SQL-CHECK refused: a check is one read-only SELECT statement -- CREATE, INSERT, UPDATE, DELETE, DROP, ALTER, ANALYZE, REINDEX, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are not allowed, so a check leaves nothing behind for the next check on the same connection"
               }
             ]
           }
