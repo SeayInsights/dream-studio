@@ -8,7 +8,7 @@ Dream Studio is a local-first, AI-agnostic, federated operational intelligence p
 
 1. Projections are derived unless a later contract explicitly designates a projection-owned service state table.
 2. Rebuildable projections must be rebuildable from canonical events, canonical operational state, local source artifacts, or explicit advisory sources.
-3. Projection metadata may track cursors, checkpoints, schedules, or alert rules, but metadata does not become canonical workflow, execution, decision, governance, telemetry, or memory state.
+3. Projection metadata may track cursors, checkpoints, or schedules, but metadata does not become canonical workflow, execution, decision, governance, telemetry, or memory state.
 4. API routes may expose projections and may own explicitly classified local service state. They must not silently become canonical state writers.
 5. Exported projections are snapshots. Re-importing an export must not promote it to authority without a future import contract.
 
@@ -57,7 +57,6 @@ Dream Studio is a local-first, AI-agnostic, federated operational intelligence p
 | `security.py` GET routes | security tables and `vw_security_summary` | none | read API | Security reads do not own governance state. |
 | `security.py` SARIF import route | uploaded SARIF file | currently stubbed; parser path writes `activity_log` and `sec_sarif_findings` if enabled | governance ingestion exception | Must remain explicit before parser activation. |
 | `audits.py` | `audit_runs`, `activity_log` | `audit_runs` | governance ingestion exception | Explicit local audit write API. |
-| `alerts.py` | `alert_rules`, SLA data | `alert_rules` through `RuleManager`; `sla_definitions` table initialization through `SLATracker` | projection service state | Alert config is advisory projection state. `alert_history` dropped migration 131 — trigger_alert() writes are in-memory only. |
 | `schedules.py` | `scheduled_reports` | `scheduled_reports` through scheduler storage in the canonical local studio DB | projection service state | Report schedules do not own canonical runtime state or create a separate scheduler authority. |
 | `reports.py` | report service memory/store | in-memory report metadata | projection service state | Generated reports are derived artifacts. |
 | `exports.py` | export service memory/files | in-memory/file export metadata | projection service state | Exports are snapshots, not upstream authority. |
@@ -74,7 +73,7 @@ Dream Studio is a local-first, AI-agnostic, federated operational intelligence p
 Projection writes are allowed only when one of these classifications applies:
 
 - Derived rebuildable projection writes: `proj_*`, `workflow_executions`, `workflow_phases`, `workflow_kpis`, `phase_kpis`, `memory_fts`, `pi_components`, `pi_dependencies`, and SQL views.
-- Projection metadata writes: `projection_checkpoints`, `consumer_state`, `alert_rules`, `sla_definitions`, `scheduled_reports`, in-memory report/export/realtime metadata.
+- Projection metadata writes: `projection_checkpoints`, `consumer_state`, `sla_definitions`, `scheduled_reports`, in-memory report/export/realtime metadata.
 - Explicit local governance/API write exceptions: `audit_runs`, SARIF ingestion to `sec_sarif_findings` and `activity_log`, risk-score enrichment to `activity_log`.
 - Advisory cache writes: `research_cache` updates and invalidations; projection API route cache writes must not emit canonical events unless a future contract names that event wrapper explicitly.
 
