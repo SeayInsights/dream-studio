@@ -221,3 +221,131 @@ class _ListHandler(logging.Handler):
     @property
     def text(self) -> str:
         return "\n".join(r.getMessage() for r in self.records)
+
+
+# --------------------------------------------------------------------------
+# The price table the analytics views join to is a SQLite table, read back.
+# --------------------------------------------------------------------------
+
+_TOKEN_EVENTS = [
+    # event_id, model_id (column), payload model, input, output, cache write, cache read
+    ("e1", "claude-opus-5", None, 1_000_000, 2_000_000, 300_000, 400_000),
+    ("e2", None, "claude-haiku-4-5-20251001", 123, 456, 7, 8),
+    ("e3", None, "  CLAUDE-SONNET-5  ", 999, 1, 0, 5),
+    ("e4", "claude-fable-5-1", None, 10, 10, 10, 10),
+    ("e5", "model-nobody-prices", None, 5, 5, 5, 5),
+]
+
+
+def _store_with_token_events(path):
+    """A DuckDB analytics store at ``path`` holding ``_TOKEN_EVENTS`` as ``events_fact`` rows."""
+    import json
+
+    from core.analytics.duckdb_store import connect_analytics, ensure_analytics_schema
+
+    conn = connect_analytics(path, read_only=False)
+    ensure_analytics_schema(conn)
+    for event_id, model, payload_model, inp, out, cw, cr in _TOKEN_EVENTS:
+        payload = {"cache_creation_input_tokens": cw, "cache_read_input_tokens": cr}
+        if payload_model:
+            payload["model"] = payload_model
+        conn.execute(
+            "INSERT INTO events_fact (event_id, source, event_type, event_timestamp, model_id,"
+            " input_tokens, output_tokens, payload) VALUES (?, 'ai', 'token.consumed',"
+            " '2026-03-01T00:00:00Z', ?, ?, ?, ?)",
+            [event_id, model, inp, out, json.dumps(payload)],
+        )
+    return conn
+
+
+def _costs(conn):
+    return dict(
+        conn.execute("SELECT token_usage_id, estimated_cost FROM token_usage_records").fetchall()
+    )
+
+
+def test_pricing_rows_are_read_from_sqlite(tmp_path, monkeypatch):
+    """DuckDB's ``token_model_pricing`` holds the rows of the SQLite reference table, and the
+    ``token_usage_records`` join prices from them exactly as ``compute_cost`` does."""
+    import sqlite3
+    from contextlib import closing
+
+    from core.analytics import pricing_reference
+
+    # 1. The reference table is a SQLite file beside the store, holding the published prices,
+    #    and the DuckDB table is a copy of its rows.
+    store = tmp_path / "published" / "aggregate_metrics.db"
+    conn = _store_with_token_events(store)
+    reference = store.parent / pricing_reference.PRICING_DB_NAME
+    assert reference.read_bytes()[:15] == b"SQLite format 3"
+    with closing(sqlite3.connect(reference)) as sq:
+        sqlite_rows = pricing_reference.read_pricing_rows(sq)
+    published = [
+        (m, p["input"], p["output"], p["cache_write"], p["cache_read"])
+        for m, p in CLAUDE_MODEL_PRICING.items()
+    ]
+    assert sqlite_rows == published
+    duck_rows = conn.execute(
+        "SELECT model, input_per_m, output_per_m, cache_write_per_m, cache_read_per_m"
+        " FROM token_model_pricing"
+    ).fetchall()
+    assert sorted(duck_rows) == sorted(published)
+
+    # 2. The join prices every spelling of a model the way compute_cost does (the date suffix,
+    #    case and padding are normalised; a model with no rate has no cost, not a zero cost).
+    costs = _costs(conn)
+    for event_id, model, payload_model, inp, out, cw, cr in _TOKEN_EVENTS:
+        name = model or payload_model
+        if _normalize_model_id(name) in CLAUDE_MODEL_PRICING:
+            assert costs[event_id] == pytest.approx(compute_cost(name, inp, out, cw, cr), rel=1e-12)
+        else:
+            assert costs[event_id] is None
+    assert sum(1 for c in costs.values() if c is not None) == 4
+    conn.close()
+
+    # 3. The rates come FROM the SQLite table: rewrite it (and stop the seeding that would
+    #    restore the published ones) and the store follows the table, not the dict.
+    def seed_other_rates(sq):
+        sq.execute(
+            "CREATE TABLE IF NOT EXISTS token_model_pricing (model TEXT PRIMARY KEY,"
+            " input_per_m REAL NOT NULL, output_per_m REAL NOT NULL,"
+            " cache_write_per_m REAL NOT NULL, cache_read_per_m REAL NOT NULL)"
+        )
+        with sq:
+            sq.execute("DELETE FROM token_model_pricing")
+            sq.execute("INSERT INTO token_model_pricing VALUES ('claude-opus-5', 1, 2, 3, 4)")
+
+    monkeypatch.setattr(pricing_reference, "seed_pricing_table", seed_other_rates)
+    conn = _store_with_token_events(tmp_path / "rewritten" / "aggregate_metrics.db")
+    assert conn.execute("SELECT * FROM token_model_pricing").fetchall() == [
+        ("claude-opus-5", 1.0, 2.0, 3.0, 4.0)
+    ]
+    costs = _costs(conn)
+    assert costs["e1"] == pytest.approx(
+        (1_000_000 * 1 + 2_000_000 * 2 + 300_000 * 3 + 400_000 * 4) / 1e6
+    )
+    assert costs["e4"] is None  # priced in the dict, absent from the table
+    conn.close()
+
+
+def test_the_reference_table_is_brought_back_to_the_published_prices(tmp_path):
+    """A stale or edited reference table is corrected on the next ensure, in place."""
+    import sqlite3
+    from contextlib import closing
+
+    from core.analytics import pricing_reference
+
+    store = tmp_path / "aggregate_metrics.db"
+    _store_with_token_events(store).close()
+    reference = tmp_path / pricing_reference.PRICING_DB_NAME
+    with closing(sqlite3.connect(reference)) as sq, sq:
+        sq.execute("UPDATE token_model_pricing SET input_per_m = 99 WHERE model = 'claude-opus-5'")
+        sq.execute("DELETE FROM token_model_pricing WHERE model = 'claude-haiku-4-5'")
+    from core.analytics.duckdb_store import connect_analytics, ensure_analytics_schema
+
+    conn = connect_analytics(store, read_only=False)
+    ensure_analytics_schema(conn)
+    rates = dict(conn.execute("SELECT model, input_per_m FROM token_model_pricing").fetchall())
+    conn.close()
+    assert rates["claude-opus-5"] == CLAUDE_MODEL_PRICING["claude-opus-5"]["input"]
+    assert rates["claude-haiku-4-5"] == CLAUDE_MODEL_PRICING["claude-haiku-4-5"]["input"]

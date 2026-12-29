@@ -84,8 +84,11 @@ Cache write price = 5-minute write tier (standard).
 Model IDs with date suffixes (e.g. `claude-haiku-4-5-20251001`) are normalized before lookup.
 Unknown models log a WARNING and return $0.00 — they never appear as fabricated costs.
 
-To update pricing: edit `CLAUDE_MODEL_PRICING` in `core/pricing/claude_models.py` and
-update this table. No other files need changing.
+To update pricing: edit `CLAUDE_MODEL_PRICING` in `core/pricing/claude_models.py`, update this
+table, and run `rust/tools/regen-golden.sh record` to regenerate `rust/ds-doors/pricing.json`,
+the copy the Rust crates price from. The analytics store's price table is a SQLite table
+(`token_model_pricing` in `analytics.db`, seeded from `CLAUDE_MODEL_PRICING` the next time the
+store is ensured); it needs no edit.
 
 ## SDLC Event Trace Requirements
 
