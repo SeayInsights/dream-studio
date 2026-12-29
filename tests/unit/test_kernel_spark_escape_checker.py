@@ -34,6 +34,8 @@ def _run(directory: Path, *args: str) -> subprocess.CompletedProcess:
         [sys.executable, "-I", str(_checker(directory)), *args],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
 
