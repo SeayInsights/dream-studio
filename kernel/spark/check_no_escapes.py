@@ -33,6 +33,7 @@ Rules (each has a name; escape_fixtures/bad_<name>.* is a file that must trigger
 Comments (`--` to end of line) are ignored; string and character literals are scanned, so an
 escape cannot be hidden in a string that a macro later expands.
 """
+
 from __future__ import annotations
 
 import re
@@ -44,16 +45,33 @@ HERE = Path(__file__).resolve().parent
 ADA_RULES: list[tuple[str, re.Pattern]] = [
     ("assume", re.compile(r"\bpragma\s+Assume\w*", re.I)),
     ("annotate", re.compile(r"\bpragma\s+Annotate\b|\bAnnotate\s*=>", re.I)),
-    ("warnings_off", re.compile(r"\bpragma\s+Warnings\s*\(\s*(?:\w+\s*,\s*)?Off\b|\bpragma\s+Warnings\s*\(\s*Off\b|\bWarnings\s*=>\s*Off\b", re.I)),
+    (
+        "warnings_off",
+        re.compile(
+            r"\bpragma\s+Warnings\s*\(\s*(?:\w+\s*,\s*)?Off\b|\bpragma\s+Warnings\s*\(\s*Off\b|\bWarnings\s*=>\s*Off\b",
+            re.I,
+        ),
+    ),
     ("spark_mode_off", re.compile(r"\bSPARK_Mode\s*(?:=>\s*|\(\s*)(?:Off|False)\b", re.I)),
     ("unchecked", re.compile(r"\bUnchecked_(?:Conversion|Deallocation|Access|Union)\b", re.I)),
     ("suppress", re.compile(r"\bpragma\s+(?:Unsuppress|Suppress\w*)\b|\bSuppress\s*=>", re.I)),
     ("import", re.compile(r"\bpragma\s+(?:Import|Interface)\b|\bImport\s*=>", re.I)),
-    ("export", re.compile(r"\bpragma\s+Export\b|\bExport\s*=>|\bwith\s+Export\b|,\s*Export\s*(?:,|;|=>)", re.I)),
-    ("assertion_policy", re.compile(r"\bpragma\s+(?:Assertion_Policy|Check_Policy|Overflow_Mode)\b", re.I)),
+    (
+        "export",
+        re.compile(
+            r"\bpragma\s+Export\b|\bExport\s*=>|\bwith\s+Export\b|,\s*Export\s*(?:,|;|=>)", re.I
+        ),
+    ),
+    (
+        "assertion_policy",
+        re.compile(r"\bpragma\s+(?:Assertion_Policy|Check_Policy|Overflow_Mode)\b", re.I),
+    ),
 ]
 FLAG_RULES: list[tuple[str, re.Pattern]] = [
-    ("warnings_flag", re.compile(r"-gnatws\b|-gnatwL\b|--warnings\s*=\s*off\b|--no-warnings\b", re.I)),
+    (
+        "warnings_flag",
+        re.compile(r"-gnatws\b|-gnatwL\b|--warnings\s*=\s*off\b|--no-warnings\b", re.I),
+    ),
     ("checks_off", re.compile(r"-gnatp\b|-gnato0\b|-gnatVn\b", re.I)),
 ]
 SPARK_MODE_ANY = re.compile(r"\bSPARK_Mode\b", re.I)
@@ -117,8 +135,12 @@ def scan_text(text: str, suffix: str, in_core: bool, allow_export: bool = False)
 
 
 def scan_file(path: Path, in_core: bool, allow_export: bool = False) -> list[str]:
-    return scan_text(path.read_text(encoding="utf-8", errors="replace"), path.suffix.lower(),
-                     in_core, allow_export)
+    return scan_text(
+        path.read_text(encoding="utf-8", errors="replace"),
+        path.suffix.lower(),
+        in_core,
+        allow_export,
+    )
 
 
 def iter_files(paths: list[Path]):
@@ -132,8 +154,11 @@ def iter_files(paths: list[Path]):
 
 
 def default_targets() -> list[tuple[Path, bool]]:
-    targets: list[tuple[Path, bool]] = [(HERE / "src", True), (HERE / "capi", True),
-                                        (HERE / "driver", False)]
+    targets: list[tuple[Path, bool]] = [
+        (HERE / "src", True),
+        (HERE / "capi", True),
+        (HERE / "driver", False),
+    ]
     targets += [(f, False) for f in sorted(HERE.glob("*.gpr"))]
     targets += [(f, False) for f in sorted(HERE.glob("*.sh"))]
     return [(p, c) for p, c in targets if p.exists()]
@@ -170,7 +195,7 @@ def self_test() -> int:
         hits = scan_file(f, in_core=True)
         stem = f.stem
         if stem.startswith("bad_"):
-            rule = stem[len("bad_"):].split("__")[0]
+            rule = stem[len("bad_") :].split("__")[0]
             seen_rules.add(rule)
             if rule not in hits:
                 failures.append(f"{f.name}: expected rule {rule!r}, got {hits}")
