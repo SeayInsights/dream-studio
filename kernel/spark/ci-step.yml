@@ -1,0 +1,22 @@
+# Example CI job (NOT installed under .github/workflows; the slice is an experiment).
+# Rejects any way of silencing the prover, then builds, replays the vectors and proves.
+name: spark-kernel
+on:
+  pull_request:
+    paths: ["kernel/spark/**"]
+jobs:
+  spark:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject prover escapes (and prove the checker still catches each one)
+        shell: bash
+        run: python -I kernel/spark/check_no_escapes.py --self-test
+      - name: Fetch the pinned toolchain (SHA-256 and size verified before unpacking)
+        shell: bash
+        run: kernel/spark/fetch_toolchain.sh "$RUNNER_TEMP/spark-toolchain"
+      - name: Build, replay vectors, prove
+        shell: bash
+        env:
+          SPARK_TOOLCHAIN: ${{ runner.temp }}/spark-toolchain/install
+        run: kernel/spark/build.sh all

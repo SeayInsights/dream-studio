@@ -1,0 +1,15 @@
+--  The SPARK decision core. Everything GNATprove analyses lives in src/.
+project Spark_Core is
+   for Source_Dirs use ("src");
+   for Object_Dir use "obj/core";
+
+   package Compiler is
+      --  -gnata: contracts are executed in the replay driver as well as proved.
+      for Default_Switches ("Ada") use ("-gnat2012", "-gnata", "-gnatwa", "-O1");
+   end Compiler;
+
+   package Prove is
+      for Proof_Switches ("Ada") use
+        ("--level=4", "--prover=cvc5,z3,altergo", "--timeout=60", "-j0");
+   end Prove;
+end Spark_Core;
