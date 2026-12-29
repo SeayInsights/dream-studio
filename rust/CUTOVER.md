@@ -667,7 +667,7 @@ abbreviation handling and its help are Python's.
 Declined before writing, for every door:
 
 - the home is missing, is not a directory, or its authority has no schema;
-- the authority is not at the schema the doors were ported against (`cli::HEAD_SCHEMA`, 163): Python's
+- the authority is not at the schema the doors were ported against (`cli::HEAD_SCHEMA`, 164): Python's
   connection applies pending migrations as it opens (those at or below the released version; later
   ones only after `ds migrate activate`) and the port does not, so the doors answer an authority
   that is at that schema and Python answers every other. A test fails when a migration is added without
