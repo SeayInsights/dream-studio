@@ -10,8 +10,20 @@ project Spark_Core_Lib is
    for Library_Standalone use "standard";
    for Library_Dir use "lib";
 
+   --  Position-independent code for the PIE executables rustc links on Linux and macOS;
+   --  rust/ds-kernel-spark/build.rs sets DS_PIC=yes there.
+   type Yes_No is ("yes", "no");
+   Pic : Yes_No := external ("DS_PIC", "no");
+   Pic_Switches := ();
+   case Pic is
+      when "yes" => Pic_Switches := ("-fPIC");
+      when "no"  => null;
+   end case;
+
    package Compiler is
-      for Default_Switches ("Ada") use ("-gnat2012", "-gnatwa", "-O2");
+      for Default_Switches ("Ada") use ("-gnat2012", "-gnatwa", "-O2",
+                                       "-gnatec=" & Project'Project_Dir & "restrictions.adc")
+                                       & Pic_Switches;
    end Compiler;
 
    package Prove is

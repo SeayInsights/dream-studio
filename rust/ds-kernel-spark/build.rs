@@ -2,6 +2,10 @@
 //! the `ada` feature is on. Without the feature this script does nothing and no Ada tool is
 //! looked for.
 //!
+//! Linux and macOS: the link is the static library, the static Ada runtime (`libgnat.a`) and
+//! nothing else; no patching. Windows with the MSVC linker needs a set of repairs (the GNAT
+//! runtime is MinGW code); they are marked below and are not exercised by CI.
+//!
 //! Environment (feature `ada` only):
 //!   DS_SPARK_TOOLCHAIN  a directory whose sub-directories each contain a `bin/` or `*/bin/`
 //!                       (the layout kernel/spark/fetch_toolchain.sh creates: install/{gnat,
@@ -19,13 +23,19 @@ fn main() {
         return;
     }
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let spark = strip_verbatim(manifest.join("../../kernel/spark").canonicalize().unwrap_or_else(|e| {
-        fail(&format!("cannot find kernel/spark next to rust/: {e}"))
-    }));
+    let spark = strip_verbatim(
+        manifest
+            .join("../../kernel/spark")
+            .canonicalize()
+            .unwrap_or_else(|e| fail(&format!("cannot find kernel/spark next to rust/: {e}"))),
+    );
     for d in ["src", "capi"] {
         println!("cargo:rerun-if-changed={}", spark.join(d).display());
     }
-    println!("cargo:rerun-if-changed={}", spark.join("spark_core_lib.gpr").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        spark.join("spark_core_lib.gpr").display()
+    );
 
     let bins = toolchain_bins();
     let exe = if cfg!(windows) { ".exe" } else { "" };
@@ -51,13 +61,24 @@ fn main() {
     let path = env::join_paths(path).unwrap();
 
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    // gprlib writes a temporary linker script and names it relative to its own directory; with a
+    // deep build tree and a temp directory elsewhere that relative name does not resolve (seen on
+    // Windows: "cannot open linker script file ..\..\..\AppData\Local\Temp\.partial_link_..").
+    // A temp directory inside OUT_DIR keeps it short and valid everywhere.
+    let tmp = out.join("tmp");
+    std::fs::create_dir_all(&tmp).unwrap();
     let status = Command::new(&gprbuild)
         .env("PATH", &path)
+        .env("TMPDIR", &tmp)
+        .env("TMP", &tmp)
+        .env("TEMP", &tmp)
         .arg("-P")
         .arg(spark.join("spark_core_lib.gpr"))
         .arg("-p")
         .arg("-j0")
         .arg("-q")
+        // Position-independent objects for the PIE executables rustc makes (not needed on Windows).
+        .env("DS_PIC", if cfg!(windows) { "no" } else { "yes" })
         .arg(format!("--relocate-build-tree={}", out.display()))
         .status()
         .unwrap_or_else(|e| fail(&format!("could not run {}: {e}", gprbuild.display())));
@@ -76,7 +97,10 @@ fn main() {
     if cfg!(all(windows, target_env = "msvc")) {
         strip_unwind_chunks(&bins, &path, &lib);
     }
-    println!("cargo:rustc-link-search=native={}", lib.parent().unwrap().display());
+    println!(
+        "cargo:rustc-link-search=native={}",
+        lib.parent().unwrap().display()
+    );
     println!("cargo:rustc-link-lib=static=dsspark");
 
     // The Ada runtime (static) and libgcc come from the same GNAT as gcc. The runtime archives
@@ -87,20 +111,27 @@ fn main() {
     let libgcc = PathBuf::from(libgcc.trim());
     let gccdir = libgcc.parent().unwrap().to_path_buf();
     let adalib = gccdir.join("adalib");
-    let mingwlib = gccdir.ancestors().nth(4).map(|r| r.join("x86_64-w64-mingw32/lib"));
     let mut search = vec![adalib.clone(), gccdir.clone()];
-    search.extend(mingwlib);
+    if cfg!(windows) {
+        search.extend(
+            gccdir
+                .ancestors()
+                .nth(4)
+                .map(|r| r.join("x86_64-w64-mingw32/lib")),
+        );
+    }
     let rt = out.join("rt");
     std::fs::create_dir_all(&rt).unwrap();
+    // The GNAT binutils when the toolchain has them, else the system's: stripping only saves
+    // size, so on Linux and macOS a missing or failing strip is a warning, not an error.
     let strip = bins
         .iter()
         .map(|b| b.join(format!("strip{exe}")))
-        .find(|p| p.is_file())
-        .unwrap_or_else(|| fail("strip (GNAT binutils) not found under DS_SPARK_TOOLCHAIN"));
-    let mut libs = vec!["gnat", "gcc"];
+        .find(|p| p.is_file());
+    let mut libs = vec!["gnat"];
     if cfg!(windows) {
-        // MinGW objects inside libgnat need the unwinder, the MinGW C shims and advapi32.
-        libs.extend(["gcc_eh", "mingwex", "mingw32", "moldname"]);
+        // MinGW objects inside libgnat need libgcc, the unwinder, the MinGW C shims and advapi32.
+        libs.extend(["gcc", "gcc_eh", "mingwex", "mingw32", "moldname"]);
     }
     for l in &libs {
         let name = format!("lib{l}.a");
@@ -111,9 +142,25 @@ fn main() {
             .unwrap_or_else(|| fail(&format!("{name} not found in the GNAT installation")));
         let dst = rt.join(&name);
         std::fs::copy(&src, &dst).unwrap();
-        let ok = Command::new(&strip).arg("--strip-debug").arg(&dst).status().map(|s| s.success()).unwrap_or(false);
+        let (tool, flag) = match &strip {
+            Some(s) => (s.clone(), "--strip-debug"),
+            None if cfg!(target_os = "macos") => (PathBuf::from("strip"), "-S"),
+            None => (PathBuf::from("strip"), "--strip-debug"),
+        };
+        let ok = Command::new(&tool)
+            .arg(flag)
+            .arg(&dst)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
         if !ok {
-            fail(&format!("strip --strip-debug failed on {}", dst.display()));
+            if cfg!(windows) {
+                fail(&format!("strip --strip-debug failed on {}", dst.display()));
+            }
+            println!(
+                "cargo:warning=could not strip debug sections from {}; the binary is larger",
+                dst.display()
+            );
         }
     }
     println!("cargo:rustc-link-search=native={}", rt.display());
@@ -134,21 +181,31 @@ fn toolchain_bins() -> Vec<PathBuf> {
     let root = PathBuf::from(root);
     let mut bins = Vec::new();
     for entry in read_dirs(&root) {
-        for cand in [entry.join("bin")].into_iter().chain(read_dirs(&entry).into_iter().map(|d| d.join("bin"))) {
+        for cand in [entry.join("bin")]
+            .into_iter()
+            .chain(read_dirs(&entry).into_iter().map(|d| d.join("bin")))
+        {
             if cand.is_dir() {
                 bins.push(cand);
             }
         }
     }
     if bins.is_empty() {
-        fail(&format!("no bin/ directories under DS_SPARK_TOOLCHAIN={}", root.display()));
+        fail(&format!(
+            "no bin/ directories under DS_SPARK_TOOLCHAIN={}",
+            root.display()
+        ));
     }
     bins
 }
 
 fn read_dirs(p: &Path) -> Vec<PathBuf> {
     match std::fs::read_dir(p) {
-        Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_dir()).collect(),
+        Ok(rd) => rd
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect(),
         Err(_) => Vec::new(),
     }
 }
@@ -194,14 +251,22 @@ fn strip_unwind_chunks(bins: &[PathBuf], path: &std::ffi::OsStr, lib: &Path) {
         bins.iter()
             .map(|b| b.join(format!("{name}.exe")))
             .find(|p| p.is_file())
-            .unwrap_or_else(|| fail(&format!("{name} (GNAT binutils) not found under DS_SPARK_TOOLCHAIN")))
+            .unwrap_or_else(|| {
+                fail(&format!(
+                    "{name} (GNAT binutils) not found under DS_SPARK_TOOLCHAIN"
+                ))
+            })
     };
     let (ar, objcopy) = (tool("ar"), tool("objcopy"));
     let work = lib.parent().unwrap().join("fix");
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).unwrap();
     let run = |exe: &Path, args: &[&std::ffi::OsStr]| {
-        let s = Command::new(exe).env("PATH", path).current_dir(&work).args(args).status();
+        let s = Command::new(exe)
+            .env("PATH", path)
+            .current_dir(&work)
+            .args(args)
+            .status();
         if !s.map(|s| s.success()).unwrap_or(false) {
             fail(&format!("{} failed", exe.display()));
         }
@@ -209,7 +274,16 @@ fn strip_unwind_chunks(bins: &[PathBuf], path: &std::ffi::OsStr, lib: &Path) {
     let o = std::ffi::OsStr::new;
     run(&ar, &[o("x"), lib.as_os_str(), o("p__dsspark.o")]);
     let mut args = vec![o("p__dsspark.o"), o("q__dsspark.o")];
-    for s in [".pdata", ".xdata", ".pdata.exit", ".pdata.startup", ".pdata.unlikely", ".xdata.exit", ".xdata.startup", ".xdata.unlikely"] {
+    for s in [
+        ".pdata",
+        ".xdata",
+        ".pdata.exit",
+        ".pdata.startup",
+        ".pdata.unlikely",
+        ".xdata.exit",
+        ".xdata.startup",
+        ".xdata.unlikely",
+    ] {
         args.push(o("-R"));
         args.push(o(s));
     }

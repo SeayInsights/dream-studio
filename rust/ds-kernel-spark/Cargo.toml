@@ -1,6 +1,6 @@
-# Throwaway linking experiment (kernel/spark, docs/architecture/kernel-language-split.md).
-# NOT a member of the rust/ workspace: the empty [workspace] table below makes it its own root,
-# so `cargo build` in rust/ never sees it and never needs an Ada toolchain.
+# The SPARK decision core linked into Rust (kernel/spark, docs/architecture/kernel-language-split.md).
+# An optional component, NOT a member of the rust/ workspace: the empty [workspace] table below
+# makes it its own root, so `cargo build` in rust/ never sees it and never needs an Ada toolchain.
 [package]
 name = "ds-kernel-spark"
 version = "0.0.0"
@@ -15,6 +15,9 @@ build = "build.rs"
 ada = []
 
 [dependencies]
+# The edge: a parsed JSON event (serde_json::Value) to the core's records. Cargo.lock holds only
+# crate versions (with the same checksums) that rust/Cargo.lock already holds.
+serde_json = "1"
 
 [[bin]]
 name = "replay"

@@ -15,9 +15,8 @@
  *     holds the fail-closed value (state = DSK_TOO_LARGE, no reasons; or unregistered with both
  *     destinations). The core was not run.
  *   - dssparkinit() must be called once, before the first call from any thread, and dssparkfinal()
- *     after the last. The core uses Ada's secondary stack, which is a single process-wide
- *     stack in the non-tasking runtime: calls from several threads must be serialised by the
- *     caller (a mutex).
+ *     after the last. The core uses no Ada secondary stack (restrictions.adc makes the compiler
+ *     reject it) and keeps no global state, so calls from several threads need no lock.
  */
 #ifndef DS_SPARK_CORE_H
 #define DS_SPARK_CORE_H
