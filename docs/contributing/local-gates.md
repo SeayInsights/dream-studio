@@ -18,9 +18,8 @@ status 1. The ones you are most likely to meet:
 | `migration-risk` | `py -m core.gates.migration_risk` | Migration-class changes pushed without the matrix-watch acknowledgement |
 
 `canonical/policies/pre-push.yaml` is the authority for the full list — it also
-carries the architectural rule gates (`rule1`–`rule4`, `authority-boundary`),
-`pin-tests`, `unit-collect`, `revert-format`, `rubric-immutability`,
-`test-fixture-resurrection`, and `leanness`. Each entry has its own
+carries the architectural rule gates (`rule1`–`rule4`), `pin-tests` and
+`unit-collect`. Each entry has its own
 `description` and `fail_hint`; read the manifest rather than this table when a
 gate you do not recognise fails a run.
 
