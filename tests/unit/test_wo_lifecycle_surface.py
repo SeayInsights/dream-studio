@@ -2406,3 +2406,19 @@ def test_two_concurrent_carries_of_the_same_task_cannot_both_succeed(db, tmp_pat
     finally:
         conn.close()
     assert copies == 2, "the task exists on more than the source and one destination"
+
+
+def test_a_task_named_twice_in_one_call_is_carried_once(db, tmp_path, monkeypatch):
+    """The same id named twice is one task. Without the dedupe the loop creates it twice on
+    the new work order, and only the verifier's own test noticed it was gone."""
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    one = _tasks_of(db, wid)[1][0]
+
+    result = _carry(wid, [one, one], "Remainder", tmp_path)
+
+    assert result["ok"] is True, result
+    assert [m["from_task_id"] for m in result["moved"]] == [one]
+    assert [t for _, t, _ in _tasks_of(db, result["carried_to"])] == ["T1"]
+    assert result["remaining_tasks"] == 2
