@@ -52,6 +52,10 @@ _PYTHON_OWNED_TABLES: dict[str, str] = {
     # by the projection runner. Separate analytics store (aggregate_metrics.db),
     # not studio.db; no migration file.
     "events_fact": "core/analytics/duckdb_store.py:270",
+    # token_model_pricing — SQLite reference table of per-model rates, in analytics.db beside
+    # aggregate_metrics.db (a SQLite file, not the DuckDB one, not studio.db); no migration file.
+    # Seeded from core/pricing/claude_models.py; the DuckDB store reads its rates back from it.
+    "token_model_pricing": "core/analytics/pricing_reference.py:23",
     # ds_files — file-tracking table created by FileStore at module load.
     # Not in studio.db; no migration file.
     "ds_files": "core/files/store.py:25",

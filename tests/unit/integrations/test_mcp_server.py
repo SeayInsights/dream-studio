@@ -1648,6 +1648,20 @@ def test_contract_lists_exactly_the_registered_tools_and_their_mutability(monkey
         assert "read-only" not in surface, surface
 
 
+def test_contract_invariants_are_numbered_consecutively():
+    """The contract's `## Invariants` list runs 1..N with no gap, no repeat, and no empty item.
+    Invariant 6 (a client never holds both review capabilities) was removed with the review
+    tools and the list was renumbered only as far as the item after it, leaving 1-6 then 8;
+    nothing noticed, so a reader could not tell a deleted rule from a missing one."""
+    text = _CONTRACT.read_text(encoding="utf-8")
+    section = text.split("\n## Invariants\n", 1)[1].split("\n## ", 1)[0]
+    items = re.findall(r"^(\d+)\. (.*(?:\n(?!\d+\. ).+)*)", section, flags=re.MULTILINE)
+    numbers = [int(n) for n, _ in items]
+    assert numbers == list(range(1, len(numbers) + 1)), numbers
+    assert len(numbers) >= 7, "the list parsed short; the guard would pass on a truncated read"
+    assert all(body.strip() for _, body in items), "an invariant with no text"
+
+
 # ── HTTP transport ───────────────────────────────────────────────────────────
 
 

@@ -3,8 +3,9 @@
     py rust/ds-analytics/tools/gen_analytics_ddl.py            # rewrite analytics_ddl.json
     py rust/ds-analytics/tools/gen_analytics_ddl.py --stdout   # print it (the parity test uses this)
 
-Run from the repository root. The DDL of the rollup tables, the events fact, the read-model views
-and the pricing reference are Python's; the Rust crate runs the same text rather than a copy.
+Run from the repository root. The DDL of the rollup tables, the events fact and the read-model views
+are Python's; the Rust crate runs the same text rather than a copy. The price table is not in this
+file: it is `rust/ds-doors/pricing.json` (`rust/ds-doors/tools/gen_pricing.py`).
 """
 
 from __future__ import annotations
@@ -18,7 +19,6 @@ sys.path.insert(0, str(ROOT))
 
 from core.analytics import duckdb_store as store  # noqa: E402
 from core.findings.current_status import FINDINGS_CURRENT_STATUS_SQL  # noqa: E402
-from core.pricing.claude_models import CLAUDE_MODEL_PRICING  # noqa: E402
 
 
 def render() -> str:
@@ -28,10 +28,6 @@ def render() -> str:
         "projection_views_ddl": store._PROJECTION_VIEWS_DDL,
         "fact_dims": store._FACT_DIMS,
         "findings_current_status_sql": FINDINGS_CURRENT_STATUS_SQL,
-        "pricing": {
-            model: {k: p[k] for k in ("input", "output", "cache_write", "cache_read")}
-            for model, p in CLAUDE_MODEL_PRICING.items()
-        },
     }
     return json.dumps(table, indent=2, ensure_ascii=False) + "\n"
 
