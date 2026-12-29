@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "497dc9bd07734760",
+  "output": [
+    {
+      "settings": "{\"�\"}",
+      "raised": "UnicodeDecodeError"
+    }
+  ]
+}

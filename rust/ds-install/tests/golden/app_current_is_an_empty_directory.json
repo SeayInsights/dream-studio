@@ -1,0 +1,24 @@
+{
+  "reference": "python",
+  "inputs_digest": "c32093f7c140ab36",
+  "output": [
+    {
+      "raised": true,
+      "tree": {
+        "app": "dir",
+        "app/155-aaaaaaaaaa": "dir",
+        "app/155-aaaaaaaaaa/ds-rs": {
+          "file": "b"
+        },
+        "app/156-bbbbbbbbbb": "dir",
+        "app/156-bbbbbbbbbb/ds-rs": {
+          "file": "b"
+        },
+        "app/current": "dir",
+        "app/current.new": {
+          "link": "156-bbbbbbbbbb"
+        }
+      }
+    }
+  ]
+}

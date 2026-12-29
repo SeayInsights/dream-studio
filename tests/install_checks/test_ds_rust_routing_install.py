@@ -94,10 +94,20 @@ def tree(box: Path) -> dict[str, object]:
     return out
 
 
-def _run_python(args: list[str], box: Path) -> subprocess.CompletedProcess[bytes]:
+def _marker_time_ignored(t: dict[str, object]) -> dict[str, object]:
+    """Python stamps the version marker with the time it ran: two runs a second apart differ only
+    there, and the content is still compared."""
+    out = dict(t)
+    entry = out.get("home/state/installed-version")
+    if isinstance(entry, dict):
+        out["home/state/installed-version"] = {"sha": entry["sha"]}
+    return out
+
+
+def _run_python(args: list[str], box: Path, env=None) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(
         [sys.executable, str(DS_PY), *args],
-        env=_env(box, DS_FORCE_PYTHON="1"),
+        env=_env(box, DS_FORCE_PYTHON="1", **(env or {})),
         capture_output=True,
         timeout=300,
         check=False,
@@ -105,10 +115,10 @@ def _run_python(args: list[str], box: Path) -> subprocess.CompletedProcess[bytes
     )
 
 
-def _run_rust(rs: Path, args: list[str], box: Path) -> subprocess.CompletedProcess[bytes]:
+def _run_rust(rs: Path, args: list[str], box: Path, env=None) -> subprocess.CompletedProcess[bytes]:
     return subprocess.run(
         [str(rs), "ds", *args],
-        env=_env(box),
+        env=_env(box, **(env or {})),
         capture_output=True,
         timeout=300,
         check=False,
@@ -130,14 +140,16 @@ def restore_box(box: Path, snapshot: Path) -> None:
     shutil.copytree(snapshot, box, copy_function=shutil.copy2)
 
 
-def compare(template, tmp_path, rs, line, setup=lambda box: None):
-    """`line` (a function of the box) through both; fail on any difference."""
+def compare(template, tmp_path, rs, line, setup=lambda box: None, env=None):
+    """`line` (a function of the box) through both; fail on any difference. `env` is a function
+    of the box naming extra environment variables for both."""
     box, snapshot = make_box(template, tmp_path, setup)
     args = line(box)
-    py = _run_python(args, box)
+    extra = env(box) if env else {}
+    py = _run_python(args, box, extra)
     after_py = tree(box)
     restore_box(box, snapshot)
-    got = _run_rust(rs, args, box)
+    got = _run_rust(rs, args, box, extra)
     assert got.returncode != ds_route.NOT_ROUTED, (args, got.stderr.decode())
     assert _normalised(got.stdout) == _normalised(py.stdout), (got.stdout, py.stdout)
     assert got.returncode == py.returncode
@@ -145,18 +157,19 @@ def compare(template, tmp_path, rs, line, setup=lambda box: None):
     return py
 
 
-def declined(template, tmp_path, rs, line, setup=lambda box: None, asked=True):
+def declined(template, tmp_path, rs, line, setup=lambda box: None, asked=True, env=None):
     """`line` makes Rust decline (78, no output, no writes); the launcher then gives Python's answer."""
     box, snapshot = make_box(template, tmp_path, setup)
     args = line(box)
+    extra = env(box) if env else {}
     before = tree(box)
-    direct = _run_rust(rs, args, box)
+    direct = _run_rust(rs, args, box, extra)
     assert direct.returncode == ds_route.NOT_ROUTED and direct.stdout == b"", (args, direct)
     assert tree(box) == before, "a declined line wrote something"
     wrapper, log = recording_wrapper(tmp_path, rs)
     routed = subprocess.run(
         [sys.executable, str(DS_PY), *args],
-        env=_env(box, DS_RS_BIN=str(wrapper)),
+        env=_env(box, DS_RS_BIN=str(wrapper), **extra),
         capture_output=True,
         timeout=300,
         check=False,
@@ -165,12 +178,12 @@ def declined(template, tmp_path, rs, line, setup=lambda box: None, asked=True):
     after_routed = tree(box)
     assert log.exists() == asked, "Rust was asked first" if asked else "Rust was asked"
     restore_box(box, snapshot)
-    forced = _run_python(args, box)
+    forced = _run_python(args, box, extra)
     assert (_normalised(routed.stdout), routed.returncode) == (
         _normalised(forced.stdout),
         forced.returncode,
     )
-    assert after_routed == tree(box)
+    assert _marker_time_ignored(after_routed) == _marker_time_ignored(tree(box))
 
 
 def _with_backup(box: Path) -> None:
@@ -389,6 +402,110 @@ def test_a_line_only_python_answers_is_declined_untouched(tmp_path, template, re
         setup or (lambda box: None),
         asked=name not in NOT_CARRIED,
     )
+
+
+def _runtime(version, marker=None, *, authority=True):
+    """The source root `<box>/src` (its VERSION), the home's installed-version marker, and
+    whether the home keeps its authority."""
+
+    def setup(box: Path) -> None:
+        (box / "src").mkdir(exist_ok=True)
+        if version is not None:
+            (box / "src" / "VERSION").write_text(version, encoding="utf-8")
+        state = box / "home" / "state"
+        if marker is not None:
+            (state / "installed-version").write_text(marker, encoding="utf-8")
+        if not authority:
+            (state / "studio.db").unlink()
+
+    return setup
+
+
+def _source_root(box: Path) -> dict[str, str]:
+    return {"DREAM_STUDIO_SOURCE_ROOT": str(box / "src")}
+
+
+def _no_gh(box: Path) -> dict[str, str]:
+    """`repair` runs the doctor, which asks `gh` and `git` about main: with nothing on PATH both
+    implementations get the same, instant, answer."""
+    empty = box.parent / "empty-path"  # outside the box: the tree comparison must not see it
+    empty.mkdir(exist_ok=True)
+    return {"PATH": str(empty)}
+
+
+UPDATE = lambda *flags: lambda box: [*HOME(box), "update", *flags]  # noqa: E731
+REPAIR = lambda box: [*HOME(box), "repair"]  # noqa: E731
+
+#: name -> (line, setup, env, exit code Python answers with)
+RUNTIME = {
+    "update already current": (UPDATE(), _runtime("155\n", "155 0123abc\n"), _source_root, 0),
+    "update dry run with a bare marker": (
+        UPDATE("--dry-run"),
+        _runtime("155", "155"),
+        _source_root,
+        0,
+    ),
+    "update dry run with drift": (
+        UPDATE("--dry-run"),
+        _runtime("155\n", "154 deadbeef\n"),
+        _source_root,
+        0,
+    ),
+    "update dry run with no marker": (UPDATE("--dry-run"), _runtime("155\n"), _source_root, 0),
+    "update without a VERSION file": (UPDATE(), _runtime(None), _source_root, 1),
+    "update dry run without a VERSION file": (UPDATE("--dry-run"), _runtime(None), _source_root, 1),
+    "update with a crlf marker": (UPDATE(), _runtime("155", "155\r\nabc\r\n"), _source_root, 0),
+    "repair with an authority": (REPAIR, _runtime(None), _no_gh, 0),
+    "repair without an authority": (REPAIR, _runtime(None, authority=False), _no_gh, 0),
+}
+
+
+@pytest.mark.parametrize("name", RUNTIME)
+def test_update_and_repair_answer_as_python_does(tmp_path, template, real_rs, name):
+    line, setup, env, code = RUNTIME[name]
+    py = compare(template, tmp_path, real_rs, line, setup, env)
+    assert py.returncode == code and py.stdout, py.stderr.decode()
+
+
+RUNTIME_DECLINED = {
+    "update that would stamp the marker": (UPDATE(), _runtime("155\n", "154 abc\n"), _source_root),
+    "update that would create the marker": (UPDATE(), _runtime("155\n"), _source_root),
+    "update with no source root named": (UPDATE("--dry-run"), _runtime("155\n"), None),
+    "update with an abbreviation": (UPDATE("--dry"), _runtime("155\n"), _source_root),
+    "update with a switch given a value": (UPDATE("--dry-run=1"), _runtime("155\n"), _source_root),
+    "update with a stray positional": (UPDATE("x"), _runtime("155\n"), _source_root),
+    "update with no --home": (lambda box: ["update", "--dry-run"], _runtime("155\n"), _source_root),
+    "update with a control separator in VERSION": (
+        UPDATE("--dry-run"),
+        _runtime("155\x1f\n", "155"),
+        _source_root,
+    ),
+    "update with a marker that is not UTF-8": (
+        UPDATE("--dry-run"),
+        lambda box: (
+            _runtime("155")(box),
+            (box / "home" / "state" / "installed-version").write_bytes(b"\xff155"),
+        ),
+        _source_root,
+    ),
+    "repair with a source root named": (
+        REPAIR,
+        _runtime(None),
+        lambda box: {**_source_root(box), **_no_gh(box)},
+    ),
+    "repair with a stray argument": (
+        lambda box: [*HOME(box), "repair", "now"],
+        _runtime(None),
+        _no_gh,
+    ),
+    "repair with no --home": (lambda box: ["repair"], _runtime(None), _no_gh),
+}
+
+
+@pytest.mark.parametrize("name", RUNTIME_DECLINED)
+def test_update_and_repair_decline_what_only_python_answers(tmp_path, template, real_rs, name):
+    line, setup, env = RUNTIME_DECLINED[name]
+    declined(template, tmp_path, real_rs, line, setup, env=env)
 
 
 def test_a_routed_command_through_the_launcher_runs_rust_and_prints_what_python_prints(

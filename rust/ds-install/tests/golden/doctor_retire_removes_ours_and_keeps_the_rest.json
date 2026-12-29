@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "4cde38747e13f970",
+  "output": [
+    {
+      "value": 3,
+      "settings": "{\n  \"model\": \"caf\\u00e9 \\ud83d\\ude00\",\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(ls)\"\n    ],\n    \"n\": 3,\n    \"t\": true,\n    \"z\": null\n  },\n  \"hooks\": {\n    \"UserPromptSubmit\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"other-tool\"\n          }\n        ],\n        \"matcher\": \"*\"\n      }\n    ],\n    \"Stop\": [],\n    \"PreToolUse\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"keep me\"\n          }\n        ]\n      }\n    ],\n    \"Empty\": []\n  },\n  \"last\": [\n    1,\n    2,\n    {\n      \"a\": []\n    }\n  ]\n}\n"
+    }
+  ]
+}

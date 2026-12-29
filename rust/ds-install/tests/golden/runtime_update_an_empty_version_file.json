@@ -1,0 +1,11 @@
+{
+  "reference": "python",
+  "inputs_digest": "30bd940eed58ee75",
+  "output": [
+    {
+      "stdout": "{\n  \"dry_run\": true,\n  \"from\": \"155\",\n  \"ok\": true,\n  \"status\": \"update_available\",\n  \"to\": \"\",\n  \"would_run\": \"write the installed-version marker\"\n}\n",
+      "code": 0,
+      "marker": "155 abc"
+    }
+  ]
+}
