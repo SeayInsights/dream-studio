@@ -108,3 +108,25 @@ def test_every_pre_push_gate_command_resolves():
             if not (REPO_ROOT / command[1]).is_file():
                 broken.append(f"{gate['id']}: {command[1]} (missing file)")
     assert not broken, "pre-push gates whose command does not resolve:\n  " + "\n  ".join(broken)
+
+
+READINESS_TEST = "tests/unit/test_repo_publication_readiness.py"
+
+
+def test_publication_readiness_is_in_a_gate_set():
+    """The check that says whether the public repository is safe to publish ran in no gate
+    set, and main runs no full suite, so it went red on placeholder paths and nobody knew
+    (DEF-22). It must be named by a blocking pre-push gate AND by the pr-smoke job."""
+    assert (REPO_ROOT / READINESS_TEST).is_file()
+
+    gates = yaml.safe_load(PRE_PUSH.read_text(encoding="utf-8"))["gates"]
+    carriers = [
+        gate["id"]
+        for gate in gates
+        if READINESS_TEST in [str(token) for token in gate.get("command") or []]
+        and gate.get("tier", "blocking") == "blocking"
+    ]
+    assert carriers, f"no blocking pre-push gate runs {READINESS_TEST}"
+    assert READINESS_TEST in _named_test_paths(
+        CI.read_text(encoding="utf-8")
+    ), f"ci.yml pr-smoke does not run {READINESS_TEST}"
