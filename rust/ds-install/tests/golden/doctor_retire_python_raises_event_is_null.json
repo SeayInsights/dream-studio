@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "4e11eac97d91e61f",
+  "output": [
+    {
+      "settings": "{\"hooks\": {\"E\": null}}",
+      "raised": "TypeError"
+    }
+  ]
+}

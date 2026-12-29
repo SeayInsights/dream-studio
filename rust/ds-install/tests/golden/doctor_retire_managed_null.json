@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "e6994c76f84e32b3",
+  "output": [
+    {
+      "value": 1,
+      "settings": "{\n  \"hooks\": {\n    \"E\": [\n      {\n        \"dream_studio_managed\": null,\n        \"hooks\": [\n          {\n            \"command\": \"x\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    }
+  ]
+}

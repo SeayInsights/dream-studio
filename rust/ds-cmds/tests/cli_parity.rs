@@ -436,7 +436,16 @@ fn restore_check_and_backup_plan() {
             ds(&["backup"]),
             ds(&["backup", "--backup-dir", "{HOME}/elsewhere"]),
             ds(&["backup", "--backup-dir={HOME}/x/../y"]),
-            ds_declines(&["backup", "--execute"]),
+            // `backup --execute` is not a scenario here: its id and times are the clock's, so a
+            // fixture recorded now would be stale the next second. `ds-install/tests/parity.rs`
+            // pins the clock; `tests/install_checks/test_ds_rust_routing_install.py` compares the
+            // two implementations on one directory.
+            ds(&["restore", "{HOME}/bk-ready"]),
+            ds(&["restore", "{HOME}/not/there"]),
+            ds(&["restore", "--force", "{HOME}/not/there"]),
+            ds_declines(&["restore"]),
+            ds_declines(&["restore", "{HOME}/bk-ready", "{HOME}/bk-ready"]),
+            ds_declines(&["restore", "--exec", "{HOME}/bk-ready"]),
             ds_declines(&["backup", "--backup-dir"]),
             json!({"kind": "ds", "args": ["backup"], "home": false, "declines": true}),
             json!({"kind": "ds", "args": ["restore-check", "--backup-path", "x"], "home": false, "declines": true}),

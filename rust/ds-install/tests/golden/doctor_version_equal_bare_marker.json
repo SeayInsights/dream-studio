@@ -1,0 +1,16 @@
+{
+  "reference": "python",
+  "inputs_digest": "86e664e7567b31cc",
+  "output": [
+    {
+      "value": {
+        "repo": "155",
+        "installed": "155",
+        "installed_sha": null,
+        "code_sha": null,
+        "current": null,
+        "reason": "installed-version records no commit (an install older than ds self-install)"
+      }
+    }
+  ]
+}

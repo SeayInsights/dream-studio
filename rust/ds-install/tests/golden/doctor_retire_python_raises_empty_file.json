@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "7957521a35499a9b",
+  "output": [
+    {
+      "settings": "",
+      "raised": "JSONDecodeError"
+    }
+  ]
+}

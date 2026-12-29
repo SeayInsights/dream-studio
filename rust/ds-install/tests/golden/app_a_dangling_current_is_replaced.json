@@ -1,0 +1,45 @@
+{
+  "reference": "python",
+  "inputs_digest": "9137fd147efcab5c",
+  "output": [
+    {
+      "tree": {
+        "app": "dir",
+        "app/156-bbbbbbbbbb": "dir",
+        "app/156-bbbbbbbbbb/ds-rs": {
+          "file": "binary"
+        },
+        "app/current": {
+          "link": "156-bbbbbbbbbb"
+        },
+        "app/previous": {
+          "file": "155-aaaaaaaaaa\n"
+        },
+        "state": "dir",
+        "state/installed-version": {
+          "file": "156 bbbbbbbbbb0123456789abcdef0123456789abcdef\n"
+        }
+      }
+    },
+    {
+      "value": "156-bbbbbbbbbb",
+      "tree": {
+        "app": "dir",
+        "app/156-bbbbbbbbbb": "dir",
+        "app/156-bbbbbbbbbb/ds-rs": {
+          "file": "binary"
+        },
+        "app/current": {
+          "link": "156-bbbbbbbbbb"
+        },
+        "app/previous": {
+          "file": "155-aaaaaaaaaa\n"
+        },
+        "state": "dir",
+        "state/installed-version": {
+          "file": "156 bbbbbbbbbb0123456789abcdef0123456789abcdef\n"
+        }
+      }
+    }
+  ]
+}

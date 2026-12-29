@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "7442e2dd092ace24",
+  "output": [
+    {
+      "settings": "{\"hooks\": {\"A\": [{\"dream_studio_managed\": true}], \"B\": [\"x\"]}}",
+      "raised": "AttributeError"
+    }
+  ]
+}
