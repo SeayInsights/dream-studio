@@ -1,0 +1,19 @@
+[package]
+name = "ds-kernel-scan"
+version = "0.1.0"
+edition.workspace = true
+description = "Build-time tool of the kernel dependency check: reads the Rust source of the kernel crates with a real parser (syn) and reports what each file uses. Not a kernel crate and not linked by any."
+publish = false
+
+[lib]
+name = "ds_kernel_scan"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ds-kernel-scan"
+path = "src/main.rs"
+
+[dependencies]
+proc-macro2 = "1"
+serde_json = "1"
+syn = { version = "2", default-features = false, features = ["full", "parsing", "visit", "clone-impls"] }

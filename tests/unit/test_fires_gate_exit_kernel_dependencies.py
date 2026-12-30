@@ -1,11 +1,12 @@
 """kernel_dependencies (module core.gates.kernel_dependencies): main() exits 1 on a violation.
 
 The policy tests call ``evaluate()`` on data. The push runs ``main()``, which also reads the
-policy, the Rust sources and the workflow and turns the problems into an exit status. Cargo is
-not needed: the closure cargo would report is the one input faked (the policy's own closure plus
-one crate it does not list, with the workspace members the policy pins), and every decision after
-it is the real code. The test first runs the
-same faked input without the extra crate and requires 0, so the 1 is caused by the plant.
+policy, the Rust sources and the workflow and turns the problems into an exit status. Two inputs
+are stood in for: the closure cargo would report (the policy's own closure plus one crate it does
+not list, with the workspace members the policy pins) and the path of the source checker, which is
+the real ds-kernel-scan built once per session from a copy of rust/. Every decision after them is
+the real code. The test first runs the same input without the extra crate and requires 0, so the 1
+is caused by the plant.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from core.gates import kernel_dependencies as kd
 
 
 @pytest.fixture
-def cargo_reports(monkeypatch):
+def cargo_reports(monkeypatch, scanner):
     """``cargo_reports(extra_crate)``: what the closure holds; the extra one is not on the list."""
     policy = kd.load_policy()
 
@@ -39,6 +40,7 @@ def cargo_reports(monkeypatch):
             seen["versions"].setdefault(extra[0], set()).add(extra[1])
             seen["direct_third_party"].add(extra[0])
         monkeypatch.setattr(kd, "find_cargo", lambda: "cargo")
+        monkeypatch.setattr(kd, "scanner_binary", lambda *a, **k: scanner)
         members = {name: kd.REPO_ROOT / "rust" / name for name in policy["workspace_members"]}
         monkeypatch.setattr(kd, "workspace_members", lambda *a, **k: members)
         monkeypatch.setattr(kd, "observe", lambda *a, **k: observed)
