@@ -1906,7 +1906,7 @@
         "docs": [
           {
             "ok": false,
-            "error": "Already carried out of this work order: t1 -> 00000000-0000-0000-0000-000000000001. A task lives on one work order, so it cannot be carried a second time from here. If the scope changed again, carry the copy from the work order it went to (`ds work-order tasks <that work order>`).",
+            "error": "Already carried out of this work order: t1 -> 00000000-0000-0000-0000-000000000001. A task lives on one work order, so it cannot be carried a second time from here. If the scope changed again, carry the copy from the work order it went to (`ds work-order tasks <that work order>`). t1 still reads open here or has no record here, so the carry is unfinished: `ds work-order carry-repair --apply` finishes it.",
             "already_carried": {
               "t1": "00000000-0000-0000-0000-000000000001"
             }
@@ -6393,7 +6393,7 @@
         "docs": [
           {
             "ok": false,
-            "error": "The tasks were moved to 00000000-0000-0000-0000-00000000001b but the record did not land on the new work order. The close gate reads the carry-over record to exempt them, so w1 would refuse to close with the work already gone. The record DID land on w1, so its close is not blocked -- what is missing is the back-link on 00000000-0000-0000-0000-00000000001b, which leaves that work order without provenance. Record it with `ds work-order add-task 00000000-0000-0000-0000-00000000001b --title \"...\"` context, or re-run once the authority accepts writes and pass the same task ids; the original side is an upsert and will not duplicate.",
+            "error": "The task t12 was copied to 00000000-0000-0000-0000-00000000001b and the carry-over record DID land on w1, so its close is not blocked -- what is missing is the back-link on 00000000-0000-0000-0000-00000000001b (the write returned False), which leaves that work order without provenance. The task still reads open on w1. Repair it with `ds work-order carry-repair --apply`, which writes the back-link and marks the task moved; naming the task in another carry-over is refused as already carried.",
             "carried_to": "00000000-0000-0000-0000-00000000001b",
             "moved": [
               {
@@ -6404,6 +6404,7 @@
                 "reason": "the remaining tasks belong to the reporting rewrite"
               }
             ],
+            "unmoved": [],
             "recoverable_by_rerun": false
           }
         ],
@@ -7190,22 +7191,6 @@
                 "task_id=text:00000000-0000-0000-0000-00000000001d",
                 "severity=text:info",
                 "source=text:ingestor"
-              ],
-              [
-                "event_id=text:00000000-0000-0000-0000-00000000001f",
-                "received_at=<volatile>",
-                "event_type=text:task.deleted",
-                "event_timestamp=text:2030-01-01T00:00:14+00:00",
-                "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w1\", \"task_id\": \"t12\", \"attribution_status\": \"fully_attributed\"}",
-                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"00000000-0000-0000-0000-00000000001b\"}",
-                "correlation_id=null",
-                "project_id=text:p1",
-                "milestone_id=text:m-p1",
-                "work_order_id=text:w1",
-                "task_id=text:t12",
-                "severity=text:info",
-                "source=text:ingestor"
               ]
             ],
             "business_milestones": [
@@ -7706,31 +7691,6 @@
                 "source_type": "confirmed",
                 "raw_prompt_retained": false,
                 "raw_tool_output_retained": false
-              },
-              "00000000-0000-0000-0000-00000000001f.json": {
-                "event_id": "00000000-0000-0000-0000-00000000001f",
-                "event_type": "task.deleted",
-                "timestamp": "2030-01-01T00:00:14+00:00",
-                "schema_version": 1,
-                "session_id": null,
-                "project_id": null,
-                "severity": "info",
-                "confidence": "exact",
-                "trace": {
-                  "domain": "sdlc",
-                  "project_id": "p1",
-                  "milestone_id": "m-p1",
-                  "work_order_id": "w1",
-                  "task_id": "t12",
-                  "attribution_status": "fully_attributed"
-                },
-                "payload": {
-                  "deletion_context": "carried_to_another_work_order",
-                  "carried_to": "00000000-0000-0000-0000-00000000001b"
-                },
-                "source_type": "confirmed",
-                "raw_prompt_retained": false,
-                "raw_tool_output_retained": false
               }
             },
             "failed": {}
@@ -7741,18 +7701,19 @@
         "docs": [
           {
             "ok": false,
-            "error": "The tasks were moved to 00000000-0000-0000-0000-000000000020 but this authority's schema predates the artifact table. The close gate reads the carry-over record to exempt them, so w1 would refuse to close with the work already gone. DO NOT re-run this command: the tasks are already deleted from w1, so a re-run either reports them as not-open or creates a second work order and duplicates them. The tasks exist on 00000000-0000-0000-0000-000000000020 and that work order is usable now. To close w1, either finish the remaining tasks and let tasks_done pass on its own, or record why with `ds work-order close w1 --accept-structure \"<reason>\"` once the authority is writable.",
-            "carried_to": "00000000-0000-0000-0000-000000000020",
+            "error": "The task t6 was copied to 00000000-0000-0000-0000-00000000001f but the split could not be recorded on either work order: w1: the write returned False; 00000000-0000-0000-0000-00000000001f: the write returned False. This authority's schema predates the artifact table. Nothing was recorded and the task still reads open on w1. The close gate reads the carry-over record on w1 to exempt carried tasks, so w1 will refuse to close until that record exists. Once the authority accepts writes, re-run this carry-over naming t6: the copy already on 00000000-0000-0000-0000-00000000001f is recognised and adopted, so it is not copied again.",
+            "carried_to": "00000000-0000-0000-0000-00000000001f",
             "moved": [
               {
                 "from_task_id": "t6",
-                "to_task_id": "00000000-0000-0000-0000-000000000022",
+                "to_task_id": "00000000-0000-0000-0000-000000000021",
                 "title": "Task t6 é",
-                "carried_to": "00000000-0000-0000-0000-000000000020",
+                "carried_to": "00000000-0000-0000-0000-00000000001f",
                 "reason": "the remaining tasks belong to the reporting rewrite"
               }
             ],
-            "recoverable_by_rerun": false
+            "unmoved": [],
+            "recoverable_by_rerun": true
           }
         ],
         "stderr": [],
@@ -8490,66 +8451,34 @@
                 "source=text:ingestor"
               ],
               [
-                "event_id=text:00000000-0000-0000-0000-00000000001f",
-                "received_at=<volatile>",
-                "event_type=text:task.deleted",
-                "event_timestamp=text:2030-01-01T00:00:14+00:00",
-                "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w1\", \"task_id\": \"t12\", \"attribution_status\": \"fully_attributed\"}",
-                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"00000000-0000-0000-0000-00000000001b\"}",
-                "correlation_id=null",
-                "project_id=text:p1",
-                "milestone_id=text:m-p1",
-                "work_order_id=text:w1",
-                "task_id=text:t12",
-                "severity=text:info",
-                "source=text:ingestor"
-              ],
-              [
-                "event_id=text:00000000-0000-0000-0000-000000000021",
+                "event_id=text:00000000-0000-0000-0000-000000000020",
                 "received_at=<volatile>",
                 "event_type=text:work_order.created",
                 "event_timestamp=text:2030-01-01T00:00:12+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000020\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"00000000-0000-0000-0000-00000000001f\", \"attribution_status\": \"fully_attributed\"}",
                 "payload=text:{\"title\": \"No table\", \"status\": \"created\", \"type\": \"documentation\", \"priority\": \"normal\", \"description\": \"Carried out of work order w1 on 2030-01-01 because the scope changed.\\n\\nReason given: the remaining tasks belong to the reporting rewrite\\n\\nThese tasks were authored on 'Work order w1' and turned out to belong to different work. The original was closed at its true scope; this work order holds the remainder.\"}",
                 "correlation_id=null",
                 "project_id=text:p1",
                 "milestone_id=text:m-p1",
-                "work_order_id=text:00000000-0000-0000-0000-000000000020",
+                "work_order_id=text:00000000-0000-0000-0000-00000000001f",
                 "task_id=null",
                 "severity=text:info",
                 "source=text:ingestor"
               ],
               [
-                "event_id=text:00000000-0000-0000-0000-000000000023",
+                "event_id=text:00000000-0000-0000-0000-000000000022",
                 "received_at=<volatile>",
                 "event_type=text:task.created",
                 "event_timestamp=text:2030-01-01T00:00:12+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": null, \"work_order_id\": \"00000000-0000-0000-0000-000000000020\", \"task_id\": \"00000000-0000-0000-0000-000000000022\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": null, \"work_order_id\": \"00000000-0000-0000-0000-00000000001f\", \"task_id\": \"00000000-0000-0000-0000-000000000021\", \"attribution_status\": \"fully_attributed\"}",
                 "payload=text:{\"title\": \"Task t6 \\u00e9\", \"description\": \"sixth\", \"acceptance_criteria\": null, \"status\": \"created\"}",
                 "correlation_id=null",
                 "project_id=text:p1",
                 "milestone_id=null",
-                "work_order_id=text:00000000-0000-0000-0000-000000000020",
-                "task_id=text:00000000-0000-0000-0000-000000000022",
-                "severity=text:info",
-                "source=text:ingestor"
-              ],
-              [
-                "event_id=text:00000000-0000-0000-0000-000000000024",
-                "received_at=<volatile>",
-                "event_type=text:task.deleted",
-                "event_timestamp=text:2030-01-01T00:00:12+00:00",
-                "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w1\", \"task_id\": \"t6\", \"attribution_status\": \"fully_attributed\"}",
-                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"00000000-0000-0000-0000-000000000020\"}",
-                "correlation_id=null",
-                "project_id=text:p1",
-                "milestone_id=text:m-p1",
-                "work_order_id=text:w1",
-                "task_id=text:t6",
+                "work_order_id=text:00000000-0000-0000-0000-00000000001f",
+                "task_id=text:00000000-0000-0000-0000-000000000021",
                 "severity=text:info",
                 "source=text:ingestor"
               ]
@@ -9053,33 +8982,8 @@
                 "raw_prompt_retained": false,
                 "raw_tool_output_retained": false
               },
-              "00000000-0000-0000-0000-00000000001f.json": {
-                "event_id": "00000000-0000-0000-0000-00000000001f",
-                "event_type": "task.deleted",
-                "timestamp": "2030-01-01T00:00:14+00:00",
-                "schema_version": 1,
-                "session_id": null,
-                "project_id": null,
-                "severity": "info",
-                "confidence": "exact",
-                "trace": {
-                  "domain": "sdlc",
-                  "project_id": "p1",
-                  "milestone_id": "m-p1",
-                  "work_order_id": "w1",
-                  "task_id": "t12",
-                  "attribution_status": "fully_attributed"
-                },
-                "payload": {
-                  "deletion_context": "carried_to_another_work_order",
-                  "carried_to": "00000000-0000-0000-0000-00000000001b"
-                },
-                "source_type": "confirmed",
-                "raw_prompt_retained": false,
-                "raw_tool_output_retained": false
-              },
-              "00000000-0000-0000-0000-000000000021.json": {
-                "event_id": "00000000-0000-0000-0000-000000000021",
+              "00000000-0000-0000-0000-000000000020.json": {
+                "event_id": "00000000-0000-0000-0000-000000000020",
                 "event_type": "work_order.created",
                 "timestamp": "2030-01-01T00:00:12+00:00",
                 "schema_version": 1,
@@ -9091,7 +8995,7 @@
                   "domain": "sdlc",
                   "project_id": "p1",
                   "milestone_id": "m-p1",
-                  "work_order_id": "00000000-0000-0000-0000-000000000020",
+                  "work_order_id": "00000000-0000-0000-0000-00000000001f",
                   "attribution_status": "fully_attributed"
                 },
                 "payload": {
@@ -9105,8 +9009,8 @@
                 "raw_prompt_retained": false,
                 "raw_tool_output_retained": false
               },
-              "00000000-0000-0000-0000-000000000023.json": {
-                "event_id": "00000000-0000-0000-0000-000000000023",
+              "00000000-0000-0000-0000-000000000022.json": {
+                "event_id": "00000000-0000-0000-0000-000000000022",
                 "event_type": "task.created",
                 "timestamp": "2030-01-01T00:00:12+00:00",
                 "schema_version": 1,
@@ -9118,8 +9022,8 @@
                   "domain": "sdlc",
                   "project_id": "p1",
                   "milestone_id": null,
-                  "work_order_id": "00000000-0000-0000-0000-000000000020",
-                  "task_id": "00000000-0000-0000-0000-000000000022",
+                  "work_order_id": "00000000-0000-0000-0000-00000000001f",
+                  "task_id": "00000000-0000-0000-0000-000000000021",
                   "attribution_status": "fully_attributed"
                 },
                 "payload": {
@@ -9127,31 +9031,6 @@
                   "description": "sixth",
                   "acceptance_criteria": null,
                   "status": "created"
-                },
-                "source_type": "confirmed",
-                "raw_prompt_retained": false,
-                "raw_tool_output_retained": false
-              },
-              "00000000-0000-0000-0000-000000000024.json": {
-                "event_id": "00000000-0000-0000-0000-000000000024",
-                "event_type": "task.deleted",
-                "timestamp": "2030-01-01T00:00:12+00:00",
-                "schema_version": 1,
-                "session_id": null,
-                "project_id": null,
-                "severity": "info",
-                "confidence": "exact",
-                "trace": {
-                  "domain": "sdlc",
-                  "project_id": "p1",
-                  "milestone_id": "m-p1",
-                  "work_order_id": "w1",
-                  "task_id": "t6",
-                  "attribution_status": "fully_attributed"
-                },
-                "payload": {
-                  "deletion_context": "carried_to_another_work_order",
-                  "carried_to": "00000000-0000-0000-0000-000000000020"
                 },
                 "source_type": "confirmed",
                 "raw_prompt_retained": false,
@@ -9904,66 +9783,34 @@
                 "source=text:ingestor"
               ],
               [
-                "event_id=text:00000000-0000-0000-0000-00000000001f",
-                "received_at=<volatile>",
-                "event_type=text:task.deleted",
-                "event_timestamp=text:2030-01-01T00:00:14+00:00",
-                "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w1\", \"task_id\": \"t12\", \"attribution_status\": \"fully_attributed\"}",
-                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"00000000-0000-0000-0000-00000000001b\"}",
-                "correlation_id=null",
-                "project_id=text:p1",
-                "milestone_id=text:m-p1",
-                "work_order_id=text:w1",
-                "task_id=text:t12",
-                "severity=text:info",
-                "source=text:ingestor"
-              ],
-              [
-                "event_id=text:00000000-0000-0000-0000-000000000021",
+                "event_id=text:00000000-0000-0000-0000-000000000020",
                 "received_at=<volatile>",
                 "event_type=text:work_order.created",
                 "event_timestamp=text:2030-01-01T00:00:12+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000020\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"00000000-0000-0000-0000-00000000001f\", \"attribution_status\": \"fully_attributed\"}",
                 "payload=text:{\"title\": \"No table\", \"status\": \"created\", \"type\": \"documentation\", \"priority\": \"normal\", \"description\": \"Carried out of work order w1 on 2030-01-01 because the scope changed.\\n\\nReason given: the remaining tasks belong to the reporting rewrite\\n\\nThese tasks were authored on 'Work order w1' and turned out to belong to different work. The original was closed at its true scope; this work order holds the remainder.\"}",
                 "correlation_id=null",
                 "project_id=text:p1",
                 "milestone_id=text:m-p1",
-                "work_order_id=text:00000000-0000-0000-0000-000000000020",
+                "work_order_id=text:00000000-0000-0000-0000-00000000001f",
                 "task_id=null",
                 "severity=text:info",
                 "source=text:ingestor"
               ],
               [
-                "event_id=text:00000000-0000-0000-0000-000000000023",
+                "event_id=text:00000000-0000-0000-0000-000000000022",
                 "received_at=<volatile>",
                 "event_type=text:task.created",
                 "event_timestamp=text:2030-01-01T00:00:12+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": null, \"work_order_id\": \"00000000-0000-0000-0000-000000000020\", \"task_id\": \"00000000-0000-0000-0000-000000000022\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": null, \"work_order_id\": \"00000000-0000-0000-0000-00000000001f\", \"task_id\": \"00000000-0000-0000-0000-000000000021\", \"attribution_status\": \"fully_attributed\"}",
                 "payload=text:{\"title\": \"Task t6 \\u00e9\", \"description\": \"sixth\", \"acceptance_criteria\": null, \"status\": \"created\"}",
                 "correlation_id=null",
                 "project_id=text:p1",
                 "milestone_id=null",
-                "work_order_id=text:00000000-0000-0000-0000-000000000020",
-                "task_id=text:00000000-0000-0000-0000-000000000022",
-                "severity=text:info",
-                "source=text:ingestor"
-              ],
-              [
-                "event_id=text:00000000-0000-0000-0000-000000000024",
-                "received_at=<volatile>",
-                "event_type=text:task.deleted",
-                "event_timestamp=text:2030-01-01T00:00:12+00:00",
-                "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w1\", \"task_id\": \"t6\", \"attribution_status\": \"fully_attributed\"}",
-                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"00000000-0000-0000-0000-000000000020\"}",
-                "correlation_id=null",
-                "project_id=text:p1",
-                "milestone_id=text:m-p1",
-                "work_order_id=text:w1",
-                "task_id=text:t6",
+                "work_order_id=text:00000000-0000-0000-0000-00000000001f",
+                "task_id=text:00000000-0000-0000-0000-000000000021",
                 "severity=text:info",
                 "source=text:ingestor"
               ]
@@ -10467,33 +10314,8 @@
                 "raw_prompt_retained": false,
                 "raw_tool_output_retained": false
               },
-              "00000000-0000-0000-0000-00000000001f.json": {
-                "event_id": "00000000-0000-0000-0000-00000000001f",
-                "event_type": "task.deleted",
-                "timestamp": "2030-01-01T00:00:14+00:00",
-                "schema_version": 1,
-                "session_id": null,
-                "project_id": null,
-                "severity": "info",
-                "confidence": "exact",
-                "trace": {
-                  "domain": "sdlc",
-                  "project_id": "p1",
-                  "milestone_id": "m-p1",
-                  "work_order_id": "w1",
-                  "task_id": "t12",
-                  "attribution_status": "fully_attributed"
-                },
-                "payload": {
-                  "deletion_context": "carried_to_another_work_order",
-                  "carried_to": "00000000-0000-0000-0000-00000000001b"
-                },
-                "source_type": "confirmed",
-                "raw_prompt_retained": false,
-                "raw_tool_output_retained": false
-              },
-              "00000000-0000-0000-0000-000000000021.json": {
-                "event_id": "00000000-0000-0000-0000-000000000021",
+              "00000000-0000-0000-0000-000000000020.json": {
+                "event_id": "00000000-0000-0000-0000-000000000020",
                 "event_type": "work_order.created",
                 "timestamp": "2030-01-01T00:00:12+00:00",
                 "schema_version": 1,
@@ -10505,7 +10327,7 @@
                   "domain": "sdlc",
                   "project_id": "p1",
                   "milestone_id": "m-p1",
-                  "work_order_id": "00000000-0000-0000-0000-000000000020",
+                  "work_order_id": "00000000-0000-0000-0000-00000000001f",
                   "attribution_status": "fully_attributed"
                 },
                 "payload": {
@@ -10519,8 +10341,8 @@
                 "raw_prompt_retained": false,
                 "raw_tool_output_retained": false
               },
-              "00000000-0000-0000-0000-000000000023.json": {
-                "event_id": "00000000-0000-0000-0000-000000000023",
+              "00000000-0000-0000-0000-000000000022.json": {
+                "event_id": "00000000-0000-0000-0000-000000000022",
                 "event_type": "task.created",
                 "timestamp": "2030-01-01T00:00:12+00:00",
                 "schema_version": 1,
@@ -10532,8 +10354,8 @@
                   "domain": "sdlc",
                   "project_id": "p1",
                   "milestone_id": null,
-                  "work_order_id": "00000000-0000-0000-0000-000000000020",
-                  "task_id": "00000000-0000-0000-0000-000000000022",
+                  "work_order_id": "00000000-0000-0000-0000-00000000001f",
+                  "task_id": "00000000-0000-0000-0000-000000000021",
                   "attribution_status": "fully_attributed"
                 },
                 "payload": {
@@ -10541,31 +10363,6 @@
                   "description": "sixth",
                   "acceptance_criteria": null,
                   "status": "created"
-                },
-                "source_type": "confirmed",
-                "raw_prompt_retained": false,
-                "raw_tool_output_retained": false
-              },
-              "00000000-0000-0000-0000-000000000024.json": {
-                "event_id": "00000000-0000-0000-0000-000000000024",
-                "event_type": "task.deleted",
-                "timestamp": "2030-01-01T00:00:12+00:00",
-                "schema_version": 1,
-                "session_id": null,
-                "project_id": null,
-                "severity": "info",
-                "confidence": "exact",
-                "trace": {
-                  "domain": "sdlc",
-                  "project_id": "p1",
-                  "milestone_id": "m-p1",
-                  "work_order_id": "w1",
-                  "task_id": "t6",
-                  "attribution_status": "fully_attributed"
-                },
-                "payload": {
-                  "deletion_context": "carried_to_another_work_order",
-                  "carried_to": "00000000-0000-0000-0000-000000000020"
                 },
                 "source_type": "confirmed",
                 "raw_prompt_retained": false,
