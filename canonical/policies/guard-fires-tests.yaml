@@ -275,6 +275,12 @@ guards:
       - tests/unit/test_fires_pin_b2_docs_pins.py::test_a_committed_inventory_that_differs_from_a_fresh_run_fails_the_python_inventory_pin
 
   # ---- workflow run: steps ---------------------------------------------------------------------
+  - guard: pin:tests/unit/test_docs_name_only_existing_paths.py
+    fires:
+      - tests/unit/test_docs_name_only_existing_paths.py::test_a_planted_dead_path_is_refused
+  - guard: step:kernel-spark.yml:spark:Rust toolchain (pinned by RUSTUP_TOOLCHAIN)
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_spark_rust_toolchain_step_exits_nonzero_when_rustc_is_not_the_pinned_version
   - guard: step:kernel-spark.yml:spark:Reject prover escapes (and prove the checker catches each one)
     fires:
       - tests/unit/test_fires_ci_workflow_steps.py::test_prover_escape_step_exits_nonzero_for_a_planted_escape_and_for_a_blinded_fixture

@@ -99,6 +99,24 @@ SANCTIONED: dict[tuple[str, str], tuple[int, str]] = {
         "remove_var:DS_ACTIVE_TASK_PATH",
     ): (1, "undoes the deliberate setting above."),
     (
+        "rust/ds-kernel-spark/src/spark/probe.rs",
+        "var:DS_SPARK_REQUIRE_WITNESS",
+    ): (
+        1,
+        "the switch that turns a skipped concurrency witness into a failure: the SPARK workflow "
+        "sets it on the job, and a run without it may skip only where the core cannot be "
+        "observed. It is a test-side flag read once by `witness_required`, and the crate is its "
+        "own workspace root outside `cargo test --workspace`.",
+    ),
+    (
+        "rust/ds-kernel-spark/tests/abi.rs",
+        "var:DS_SPARK_REQUIRE_WITNESS",
+    ): (
+        1,
+        "the same switch for the scaling check: a runner with too few cores fails when the "
+        "workflow requires the check, and skips otherwise. Read once by `scaling_required`.",
+    ),
+    (
         "rust/ds-kernel-spark/build.rs",
         "var_os:DS_SPARK_TOOLCHAIN",
     ): (

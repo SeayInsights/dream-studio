@@ -70,7 +70,7 @@ with a literal) and the ways a module is started or loaded without being importe
 
 - a path built from constants and resolved against the file's own directory or one above it:
   `Path(__file__).with_name("x.py")`, `root / "interfaces" / "cli" / "x.py"`, `os.path.join(...)`;
-- a command written in a string, `python interfaces/cli/x.py`, which is also how the advice the
+- a command written in a string, `python interfaces/cli/ds.py`, which is also how the advice the
   program prints names it;
 - an argument list that starts an interpreter, `[sys.executable, "x.py", ...]`, and a module run with
   `-m` or `runpy.run_module`;

@@ -37,7 +37,7 @@ jobs:
     # for the impact step alone, 78m18s for the whole windows-latest job, both under 90
     # but by only ~12 minutes -- real margin, not the generous margin the projection
     # implied. The fix that comment named is in: the impact step runs the selection as
-    # up to four pytest processes at once (`--jobs auto`, see impact_tests_gate.py). Measured
+    # up to four pytest processes at once (`--jobs auto`, in the impact_tests_gate.py deleted in #999). Measured
     # on one selection -- 814 files, a change to tests/conftest.py, which makes every test an
     # impact test -- sequential against parallel, same commit:
     #     ubuntu    31.1 min -> 7.8   (4.0x)
@@ -75,7 +75,7 @@ jobs:
       # pre-push.yaml's manifest and ci_gate.py's isolated check env already
       # pin against.
       - name: Run core harness and eval tests
-        run: python -m pytest tests/evals tests/unit/test_rule_enforcement_gate.py tests/unit/test_security_scan_sees_real_code_shapes.py tests/unit/test_repo_publication_readiness.py tests/unit/test_every_guard_has_a_fires_test.py tests/unit/test_python_inventory.py tests/unit/test_rust_tests_clean_env.py -q
+        run: python -m pytest tests/evals tests/unit/test_rule_enforcement_gate.py tests/unit/test_security_scan_sees_real_code_shapes.py tests/unit/test_repo_publication_readiness.py tests/unit/test_every_guard_has_a_fires_test.py tests/unit/test_python_inventory.py tests/unit/test_rust_tests_clean_env.py tests/unit/test_docs_name_only_existing_paths.py -q
 
       # The `python-inventory` pre-push gate, run here as well: a push made with the hook bypassed
       # must not land a Python file no rule classifies, a stale shard or a plan figure typed by hand
