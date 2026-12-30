@@ -881,7 +881,7 @@ def test_an_undecodable_byte_does_not_hide_a_dead_path(tmp_path):
             ["core/ghost"],
         ),
         ("file:///C:/work/dream-studio/core/ghost.py", ["core/ghost.py"]),
-        ("file:///home/me/dream-studio/core/ghost.py", ["core/ghost.py"]),
+        ("file:///home/Example/dream-studio/core/ghost.py", ["core/ghost.py"]),
         # several on a line
         ("core/ghost.py and scripts/ghost.py", ["core/ghost.py", "scripts/ghost.py"]),
         ("core/real.py but core/ghost.py", ["core/ghost.py"]),
@@ -955,10 +955,10 @@ def test_every_way_a_dead_path_is_written_is_refused(text, expected):
         "https://github.com/SeayInsights/dream-studio.git#subdirectory=core/ghost.py",
         "https://github.com/SeayInsights/dream-studio/blob/main/docs/x.md",
         "https://github.com/SeayInsights/dream-studio/blob/main/core/real.py",
-        "file:///home/me/elsewhere/core/ghost.py",
+        "file:///home/Example/elsewhere/core/ghost.py",
         "the MCP methods tools/list and `tools/call`, built to rust/target/release/ds-rs",
         "built to `rust/target/release/ds-rs`",
-        "~/.dream-studio/core/ghost.py and /home/me/core/ghost.py",
+        "~/.dream-studio/core/ghost.py and /home/Example/core/ghost.py",
     ],
 )
 def test_what_is_in_the_tree_or_is_not_a_claim_is_not_refused(text):
@@ -1458,7 +1458,7 @@ def test_an_url_path_starts_at_the_first_top_level_name_known_to_the_tree():
 
 
 def test_a_file_url_names_the_path_below_the_repository_directory():
-    assert _dead("FILE:///home/me/dream-studio-v2/core/ghost.py") == ["core/ghost.py"]
+    assert _dead("FILE:///home/Example/dream-studio-v2/core/ghost.py") == ["core/ghost.py"]
     assert _dead("file:///C:/work/core/ghost.py") == ["core/ghost.py"]
 
 
