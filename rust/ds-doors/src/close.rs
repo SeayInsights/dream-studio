@@ -64,7 +64,7 @@ use rusqlite::types::Value as Sql;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 
-use crate::emit::{self, sdlc_trace};
+use crate::emit::{self, authored_trace};
 use crate::probe::GitProbe;
 use crate::start::BUILTIN_TYPES;
 use crate::symptom::{
@@ -699,7 +699,7 @@ pub fn close_work_order(env: &Env, work_order_id: &str, opts: &Options<'_>) -> R
         });
     }
 
-    let trace = sdlc_trace(
+    let trace = authored_trace(
         &[
             ("work_order_id", json!(wo)),
             (
