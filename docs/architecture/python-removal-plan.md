@@ -38,10 +38,10 @@ are listed under "What cannot be ported".
 | shipped | python-config | 4 | 335 |
 | shipped | rust-spawns-python | 2 | 2922 |
 | test | embedded-python | 1 | 35 |
-| test | python | 597 | 165732 |
-| test | rust-spawns-python | 6 | 1965 |
-| tooling | embedded-python | 13 | 1747 |
-| tooling | python | 68 | 17124 |
+| test | python | 597 | 166053 |
+| test | rust-spawns-python | 7 | 2633 |
+| tooling | embedded-python | 13 | 1757 |
+| tooling | python | 68 | 17364 |
 | tooling | python-config | 3 | 71 |
 | tooling | rust-spawns-python | 2 | 501 |
 
@@ -96,7 +96,7 @@ any file of the surface. Tests are attributed to the surface of the module they 
 | `run-api` | 2 | 0 | 452 | 0 | 0 | none yet |
 | `spool-daemon` | 7 | 0 | 1552 | 19 | 115 | ds-doors, ds-events, ds-spool |
 | `hook-emitters` | 10 | 0 | 1038 | 6 | 29 | none yet |
-| `gates` | 15 | 21 | 13598 | 41 | 767 | ds-authority, ds-doors |
+| `gates` | 15 | 21 | 13842 | 41 | 768 | ds-authority, ds-doors |
 | `event-store` | 39 | 0 | 5816 | 35 | 363 | ds-doors, ds-events |
 | `authority` | 149 | 0 | 41488 | 143 | 1696 | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries |
 | `verified-runs` | 39 | 0 | 12186 | 42 | 698 | none yet |
@@ -104,7 +104,7 @@ any file of the surface. Tests are attributed to the surface of the module they 
 | `analytics` | 25 | 0 | 4403 | 14 | 146 | ds-analytics |
 | `release-and-readiness` | 4 | 12 | 3488 | 11 | 60 | none yet |
 | `packaging` | 4 | 4 | 484 | 0 | 0 | none yet |
-| `ci-and-build` | 0 | 14 | 1685 | 1 | 7 | n/a: tooling |
+| `ci-and-build` | 0 | 14 | 1691 | 1 | 7 | n/a: tooling |
 | `golden-recorders` | 2 | 23 | 5901 | 0 | 0 | none yet |
 | `skill-templates` | 17 | 0 | 7415 | 0 | 0 | none yet |
 | `other-shipped-modules` | 65 | 2 | 13497 | 125 | 1119 | ds-checks, ds-store |
@@ -172,6 +172,7 @@ the numerical libraries is imported by shipped code.
 | `rust/ds-authority/tests/common/mod.rs` | test |
 | `rust/ds-checks/src/executor.rs` | shipped |
 | `rust/ds-checks/tests/common/mod.rs` | test |
+| `rust/ds-checks/tests/executor_parity.rs` | test |
 | `rust/ds-cli/src/main.rs` | shipped |
 | `rust/ds-doors/tests/close_parity.rs` | test |
 | `rust/ds-doors/tests/reference_harness.rs` | test |

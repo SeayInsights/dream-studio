@@ -462,6 +462,27 @@ def test_publication_readiness_pin_is_in_the_pr_smoke_job_command():
     assert not _job_runs_test(yaml.safe_dump(wide), "pr-smoke", pin)
 
 
+RUST_ENV_GUARD_TEST = "tests/unit/test_rust_tests_clean_env.py"
+
+
+def test_the_rust_tests_clean_environment_guard_is_in_a_gate_set():
+    """rust/README.md says this guard fails the build, and it was named by no gate, so nothing
+    ran it on a push or in CI. It must be named by a blocking pre-push gate AND by pr-smoke."""
+    assert (REPO_ROOT / RUST_ENV_GUARD_TEST).is_file()
+
+    gates = yaml.safe_load(PRE_PUSH.read_text(encoding="utf-8"))["gates"]
+    carriers = [
+        gate["id"]
+        for gate in gates
+        if RUST_ENV_GUARD_TEST in [str(token) for token in gate.get("command") or []]
+        and gate.get("tier", "blocking") == "blocking"
+    ]
+    assert carriers, f"no blocking pre-push gate runs {RUST_ENV_GUARD_TEST}"
+    assert RUST_ENV_GUARD_TEST in _named_test_paths(
+        CI.read_text(encoding="utf-8")
+    ), f"ci.yml pr-smoke does not run {RUST_ENV_GUARD_TEST}"
+
+
 def _gate_module_is_referenced(module: str, texts: dict[str, str]) -> bool:
     """True when anything outside the module itself and the tests names it: a manifest
     or workflow command, a `core.gates.<m>` import, a path, or a sibling import."""
