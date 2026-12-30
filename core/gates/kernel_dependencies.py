@@ -51,16 +51,18 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import re
-import shlex
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from core.gates import kernel_workflow
 from core.gates import rust_source_scan as scan
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -121,7 +123,7 @@ def _cargo(cargo: str, rust_dir: Path, *args: str) -> str:
     if done.returncode != 0:
         if "--locked" in args and _LOCK_STALE.search(done.stderr):
             raise PolicyError(
-                "rust/Cargo.lock is out of date with the manifests (cargo was run with "
+                f"{(rust_dir / 'Cargo.lock').as_posix()} is out of date with the manifests (cargo was run with "
                 "--locked, which forbids updating it): a Cargo.toml changed a dependency "
                 "without the matching Cargo.lock change. Commit the updated lock and put the "
                 "new crates on the allow-list."
@@ -159,7 +161,7 @@ def parse_tree(output: str, members: dict[str, Path]) -> dict[str, Any]:
     at (``versions``) and the sources of the ones that are not from the crates.io registry
     (``sources``). A workspace crate is told apart by name *and* directory: a crate of the same
     name from anywhere else is third-party, and is reported because its source is a path."""
-    direct_third, direct_ws, third = set(), set(), set()
+    direct_third, direct_ws, third, ws_closure = set(), set(), set(), set()
     versions: dict[str, set[str]] = {}
     sources: dict[str, set[str]] = {}
     for line in output.splitlines():
@@ -171,6 +173,7 @@ def parse_tree(output: str, members: dict[str, Path]) -> dict[str, Any]:
             continue
         source = _tree_source(m.group(4))
         if name in members and source and Path(source).resolve() == members[name]:
+            ws_closure.add(name)
             if depth == 1:
                 direct_ws.add(name)
             continue
@@ -183,6 +186,7 @@ def parse_tree(output: str, members: dict[str, Path]) -> dict[str, Any]:
     return {
         "direct_third_party": direct_third,
         "direct_workspace": direct_ws,
+        "workspace_closure": ws_closure,
         "third_party": third,
         "versions": versions,
         "sources": sources,
@@ -194,12 +198,13 @@ def _join(parts: list[dict[str, Any]]) -> dict[str, Any]:
     joined: dict[str, Any] = {
         "direct_third_party": set(),
         "direct_workspace": set(),
+        "workspace_closure": set(),
         "third_party": set(),
         "versions": {},
         "sources": {},
     }
     for part in parts:
-        for key in ("direct_third_party", "direct_workspace", "third_party"):
+        for key in ("direct_third_party", "direct_workspace", "workspace_closure", "third_party"):
             joined[key] |= part[key]
         for key in ("versions", "sources"):
             for name, values in part[key].items():
@@ -213,8 +218,9 @@ def observe(
     cargo: str,
     targets: list[str],
     locked: bool = True,
+    members: dict[str, Path] | None = None,
 ) -> dict[str, dict[str, Any]]:
-    members = workspace_members(cargo, rust_dir)
+    members = members if members is not None else workspace_members(cargo, rust_dir)
     seen: dict[str, dict[str, Any]] = {}
     for crate in crates:
         if crate not in members:
@@ -294,10 +300,15 @@ def evaluate(
                 f"{crate}: direct dependency '{dep}' has no stated reason in {POLICY_NAME}"
             )
         for dep, reason in sorted(direct.items()):
-            if not isinstance(reason, str) or not reason.strip():
+            if reason is None or (isinstance(reason, str) and not reason.strip()):
                 problems.append(
                     f"{crate}: direct dependency '{dep}' has an empty reason in {POLICY_NAME}; "
                     f"say what it is for"
+                )
+            elif not isinstance(reason, str):
+                problems.append(
+                    f"{crate}: direct dependency '{dep}' has a reason that is not text "
+                    f"({type(reason).__name__}) in {POLICY_NAME}; say what it is for"
                 )
         for dep in sorted(set(direct) - seen["direct_third_party"]):
             problems.append(
@@ -313,6 +324,16 @@ def evaluate(
             problems.append(
                 f"{crate}: the policy allows the workspace crate '{dep}', which it no longer uses"
             )
+        reach = set(entry.get("workspace_closure") or [])
+        for dep in sorted(seen["workspace_closure"] - reach):
+            problems.append(
+                f"{crate}: reaches the workspace crate '{dep}', which is not in its "
+                f"workspace_closure in {POLICY_NAME}"
+            )
+        for dep in sorted(reach - seen["workspace_closure"]):
+            problems.append(
+                f"{crate}: workspace_closure names '{dep}', which it no longer reaches; remove it"
+            )
     for crate in sorted(set(observed) - set(policy["crates"])):
         problems.append(f"{crate}: observed but not in the policy")
     return problems + list(source_problems or [])
@@ -326,40 +347,99 @@ def _under(rel: Path, name: str) -> bool:
     return rel == Path(f"{name}.rs") or rel.parts[0] == name
 
 
+def _manifest(crate_dir: Path) -> dict[str, Any]:
+    try:
+        return tomllib.loads((crate_dir / "Cargo.toml").read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise PolicyError(f"cannot read {crate_dir.name}/Cargo.toml: {exc}") from exc
+
+
+def _inside_src(path: str) -> bool:
+    """Does the manifest path ``path`` (a library or binary), once ``..`` and ``.`` are resolved
+    and backslashes read as separators, name a file under ``src/``?"""
+    flat = posixpath.normpath(path.replace("\\", "/"))
+    return flat.startswith("src/")
+
+
+def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[Path], list[str]]:
+    """The build script of ``crate``, and the targets whose source is not under ``src/``.
+
+    A build script runs at build time with the privileges of the build, so it is kernel code and
+    is scanned like the rest. A library or binary whose ``path`` leaves ``src/`` would be code
+    the scan of ``src/`` never sees."""
+    manifest = _manifest(crate_dir)
+    package = manifest.get("package") or {}
+    build = package.get("build")
+    scripts = []
+    if build is not False:
+        script = crate_dir / (build if isinstance(build, str) else "build.rs")
+        if script.is_file():
+            scripts.append(script)
+    problems = []
+    targets = [manifest.get("lib") or {}] + list(manifest.get("bin") or [])
+    for target in targets:
+        path = target.get("path")
+        if path is None:
+            continue
+        if not isinstance(path, str) or not _inside_src(path):
+            problems.append(
+                f"{crate}: Cargo.toml builds a target from {path}, outside src/, which the "
+                f"source scan does not read"
+            )
+    return scripts, problems
+
+
 def kernel_sources(rust_dir: Path, crate: str, entry: dict[str, Any]):
     """The source files of ``crate`` that are kernel code, and what is wrong with the split.
 
     A crate whose whole role is ``kernel`` is all kernel (its ``#[cfg(test)]`` code aside). For
     ``kernel-adjacent`` crates ``kernel_modules`` names the modules that are kernel (``modules``)
     and the ones that are not (``glue``); ``lib.rs`` is scanned, and a file in none of them is a
-    problem, so a new module cannot arrive unclassified and unscanned."""
+    problem, so a new module cannot arrive unclassified and unscanned. A build script is always
+    kernel. A kernel file may not pull in source by ``#[path]`` or ``include!``: the file list
+    would no longer say what is scanned."""
     crate_dir = rust_dir / crate
     src = crate_dir / "src"
     files = scan.source_files(crate_dir)
     if not files:
         raise PolicyError(f"{crate}: has no source files under src/")
-    problems: list[str] = []
+    scripts, problems = _manifest_sources(crate, crate_dir)
     skipped: set[Path] = set()
     for f in files:
         _, names = scan.read_code(f)
         skipped |= scan.external_test_files(f, names)
     files = [f for f in files if f not in skipped]
     modules = entry.get("kernel_modules")
+    chosen: list[Path] = list(scripts)
     if not modules:
-        return files, problems
-    kernel, glue = list(modules.get("modules") or []), list(modules.get("glue") or [])
-    for name in kernel + glue:
-        if not (src / f"{name}.rs").is_file() and not (src / name).is_dir():
-            raise PolicyError(f"{crate}: module '{name}' has neither src/{name}.rs nor src/{name}/")
-    chosen: list[Path] = []
-    for f in files:
-        rel = f.relative_to(src)
-        if rel == Path("lib.rs") or any(_under(rel, n) for n in kernel):
-            chosen.append(f)
-        elif not any(_under(rel, n) for n in glue):
+        chosen += files
+    else:
+        kernel, glue = list(modules.get("modules") or []), list(modules.get("glue") or [])
+        for name in kernel + glue:
+            if not (src / f"{name}.rs").is_file() and not (src / name).is_dir():
+                raise PolicyError(
+                    f"{crate}: module '{name}' has neither src/{name}.rs nor src/{name}/"
+                )
+        for f in files:
+            rel = f.relative_to(src)
+            if rel == Path("lib.rs") or any(_under(rel, n) for n in kernel):
+                chosen.append(f)
+            elif not any(_under(rel, n) for n in glue):
+                problems.append(
+                    f"{crate}: src/{rel.as_posix()} is in neither a kernel module nor a glue "
+                    f"module of {POLICY_NAME}; say which, so it is scanned or knowingly left out"
+                )
+    for f in chosen:
+        rel = f.relative_to(crate_dir).as_posix()
+        if scan.redirects(scan.read_code(f)[0]):
             problems.append(
-                f"{crate}: src/{rel.as_posix()} is in neither a kernel module nor a glue module "
-                f"of {POLICY_NAME}; say which, so it is scanned or knowingly left out"
+                f"{crate}: kernel file {rel} takes source from elsewhere with #[path] or include! "
+                f"(also behind cfg_attr), which the scan cannot follow"
+            )
+        for what in scan.include_problems(f.read_text(encoding="utf-8"), f, crate_dir):
+            problems.append(
+                f"{crate}: kernel file {rel} has {what}; an embedded file must be a literal "
+                f"path to a file inside the crate"
             )
     return chosen, problems
 
@@ -394,6 +474,8 @@ def capability_problems(rust_dir: Path, crate: str, entry: dict[str, Any]) -> li
     for path, f in sorted(scanned.items()):
         code, _ = scan.read_code(f)
         used = scan.capabilities_used(code)
+        for what in scan.ffi_problems(code):
+            problems.append(f"{crate}: kernel file {path} {what}")
         want = set(declared.get(path) or [])
         for cap in sorted(want - set(scan.CAPABILITIES)):
             problems.append(f"{crate}: {path} declares '{cap}', which is not one of the four")
@@ -408,196 +490,128 @@ def capability_problems(rust_dir: Path, crate: str, entry: dict[str, Any]) -> li
     return problems
 
 
-# --- the CI workflow ---------------------------------------------------------------------------
-
-WORKFLOW = Path(".github/workflows/rust.yml")
-WORKFLOW_NAME = WORKFLOW.as_posix()
-
-_ALWAYS = {"true", "success()", "always()"}
-_SEPARATORS = {"&&", "||", ";", "|", "&", ";;"}
-_ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_]\w*=")
+# --- who the workspace crates are, and where crates may come from ------------------------------
 
 
-def _runs_always(condition: Any) -> bool:
-    """Does ``if:`` let the step or job run whenever the workflow reaches it?"""
-    if condition is None or condition is True:
-        return True
-    if isinstance(condition, str):
-        text = condition.strip()
-        if text.startswith("${{") and text.endswith("}}"):
-            text = text[3:-2].strip()
-        return text.lower() in _ALWAYS
-    return False
+def member_problems(policy: dict[str, Any], members: dict[str, Path]) -> list[str]:
+    """The workspace crates against the policy's ``workspace_members``.
+
+    A workspace crate is not third-party, so the closure does not list it; a new one, or one
+    renamed to a registry crate's name and patched in, would otherwise be invisible. The set is
+    pinned, and no member may carry the name of a crate the kernel admits from the registry."""
+    pinned = set(policy.get("workspace_members") or [])
+    problems = []
+    for name in sorted(set(members) - pinned):
+        problems.append(
+            f"workspace crate '{name}' is not in workspace_members of {POLICY_NAME}: a new or "
+            f"renamed member is a policy change"
+        )
+    for name in sorted(pinned - set(members)):
+        problems.append(
+            f"workspace_members of {POLICY_NAME} names '{name}', which rust/ no longer has; remove it"
+        )
+    registry: dict[str, set[str]] = {}
+    for entry in policy["crates"].values():
+        for name, versions in parse_pins(entry)[0].items():
+            registry.setdefault(name, set()).update(versions)
+    for name in sorted(set(members) & set(registry)):
+        problems.append(
+            f"workspace crate '{name}' has the name of the registry crate '{name}' "
+            f"({_versions(registry[name])}) the kernel admits: a substitute under a registry name"
+        )
+    return problems
 
 
-def _switched_off(node: dict[str, Any], what: str) -> str | None:
-    """Why a job or step does not reliably run and fail the workflow, or None if it does."""
-    if not _runs_always(node.get("if")):
-        return f"{what} has `if: {node.get('if')}`"
-    if str(node.get("continue-on-error")).lower() == "true":
-        return f"{what} has `continue-on-error: true`"
-    return None
+# What a cargo config file may not set: where crates come from, and what runs in place of the
+# compiler or linker. Whole tables at the top, and the keys of ``[build]`` and ``[target.*]``.
+_CONFIG_KEYS = ("source", "patch", "replace", "paths", "registries", "env", "include")
+_BUILD_KEYS = ("rustc", "rustc-wrapper", "rustc-workspace-wrapper", "rustdoc", "rustflags")
+_TARGET_KEYS = ("linker", "runner", "rustflags")
 
 
-def _commands(run: str) -> list[list[str]]:
-    """The simple commands of a shell script that run and whose failure ends the step.
-
-    A comment, an ``echo`` of a command, a command inside ``if ...; then`` and a command on either
-    side of ``||`` are not that, so they are left out. Line continuations are joined."""
-    found: list[list[str]] = []
-    for line in run.replace("\\\n", " ").splitlines():
-        lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        try:
-            tokens = list(lexer)
-        except ValueError:
-            continue
-        segment: list[str] = []
-        segments: list[tuple[list[str], str, str]] = []
-        before = ""
-        for tok in tokens + [";"]:
-            if tok in _SEPARATORS:
-                segments.append((segment, before, tok))
-                segment, before = [], tok
-            else:
-                segment.append(tok)
-        for words, prev, nxt in segments:
-            if prev == "||" or nxt == "||":
-                continue
-            while words and _ENV_ASSIGNMENT.match(words[0]):
-                words = words[1:]
-            if words:
-                found.append(words)
+def _refused_config(config: dict[str, Any]) -> list[str]:
+    found = [key for key in _CONFIG_KEYS if key in config]
+    build = config.get("build")
+    if isinstance(build, dict):
+        found += [f"build.{key}" for key in _BUILD_KEYS if key in build]
+    target = config.get("target")
+    if isinstance(target, dict):
+        for triple, table in sorted(target.items()):
+            if isinstance(table, dict):
+                found += [f"target.{triple}.{key}" for key in _TARGET_KEYS if key in table]
     return found
 
 
-def _flags(words: list[str]) -> set[str]:
-    return {w.split("=", 1)[0] for w in words if w.startswith("-")}
+def source_config_problems(repo_root: Path, rust_dir: Path, policy: dict[str, Any]) -> list[str]:
+    """Ways to change where cargo gets a crate, or what builds it, without changing a dependency
+    line.
 
-
-def _packages(words: list[str]) -> set[str]:
-    out = set()
-    for i, w in enumerate(words):
-        if w in ("-p", "--package") and i + 1 < len(words):
-            out.add(words[i + 1])
-        elif w.startswith("--package="):
-            out.add(w.split("=", 1)[1])
-    return out
-
-
-def _cargo_command(words: list[str], sub: str) -> bool:
-    if not words or Path(words[0]).stem != "cargo":
-        return False
-    rest = [w for w in words[1:] if not w.startswith("+") and not w.startswith("-")]
-    return bool(rest) and rest[0] == sub
-
-
-def _policy_command(words: list[str]) -> bool:
-    if not words or Path(words[0]).stem not in ("python", "python3", "py"):
-        return False
-    return any(
-        a == "-m" and b == "core.gates.kernel_dependencies" for a, b in zip(words, words[1:])
-    )
-
-
-def _job_missing(job: dict[str, Any], crates: list[str]) -> list[str]:
-    """What this job lacks, one phrase each; empty when it does what the policy needs."""
-    steps = [s for s in job.get("steps") or [] if isinstance(s, dict)]
-    job_off = _switched_off(job, "the job")
-    fetches, builds, policies = [], [], []  # (position, reason it is off or None, words)
-    for index, step in enumerate(steps):
-        off = job_off or _switched_off(step, f"step {index + 1}")
-        for line, words in enumerate(_commands(str(step.get("run") or ""))):
-            pos = (index, line)
-            if _cargo_command(words, "fetch") and "--locked" in _flags(words):
-                fetches.append((pos, off, words))
-            elif _cargo_command(words, "build"):
-                builds.append((pos, off, words))
-            elif _policy_command(words):
-                policies.append((pos, off, words))
-    missing: list[str] = []
-
-    def absent(live: list, what: str, disabled: list) -> bool:
-        if live:
-            return False
-        why = f" (one is there, but {disabled[0][1]})" if disabled else ""
-        missing.append(f"no step runs {what}{why}")
-        return True
-
-    live_fetch = [x for x in fetches if x[1] is None]
-    absent(live_fetch, "`cargo fetch --locked`", [x for x in fetches if x[1]])
-    absent(
-        [x for x in policies if x[1] is None],
-        "`python -m core.gates.kernel_dependencies`",
-        [x for x in policies if x[1]],
-    )
-    live_builds = [x for x in builds if x[1] is None]
-    full = []
-    for pos, _, words in live_builds:
-        flags, pkgs = _flags(words), _packages(words)
-        gaps = [f"`{f}`" for f in ("--frozen", "--offline") if f not in flags]
-        gaps += [f"`-p {c}`" for c in crates if c not in pkgs]
-        if not gaps:
-            full.append(pos)
-        elif len(live_builds) == 1:
-            missing.append(f"the `cargo build` step lacks {', '.join(gaps)}")
-    if not full and not live_builds:
-        off = [x for x in builds if x[1]]
-        why = f" (one is there, but {off[0][1]})" if off else ""
-        missing.append(f"no step runs `cargo build --frozen --offline` for the kernel crates{why}")
-    elif not full and len(live_builds) > 1:
-        missing.append(
-            "no single `cargo build` step has --frozen, --offline and -p for every crate"
+    A ``[source]`` replacement, a ``paths`` override, a ``[patch]``, ``[registries]`` or ``[env]``
+    table, or a compiler, wrapper, linker or runner in a cargo config file of the repository or of
+    ``rust/``, hands cargo other code under the name and version of an admitted crate or runs other
+    code in its place, and ``cargo tree`` prints nothing for it. Config of that kind is refused
+    outright. In the workspace manifest a ``[replace]`` is refused outright and a ``[patch]`` is
+    allowed only for a crate the policy names under ``patches``. These are read before cargo
+    runs, so a config that breaks cargo is reported as what it is."""
+    problems = []
+    seen: set[Path] = set()
+    for base in (repo_root, rust_dir):
+        for name in (".cargo/config.toml", ".cargo/config"):
+            path = (base / name).resolve()
+            if path in seen or not path.is_file():
+                continue
+            seen.add(path)
+            try:
+                config = tomllib.loads(path.read_text(encoding="utf-8"))
+            except tomllib.TOMLDecodeError as exc:
+                raise PolicyError(f"cannot read {path}: {exc}") from exc
+            for key in _refused_config(config):
+                problems.append(
+                    f"{(base / name).relative_to(repo_root).as_posix()} sets `{key}`, which "
+                    f"changes where cargo gets crates or what builds them; the policy cannot "
+                    f"admit that"
+                )
+    manifest = _manifest(rust_dir)
+    allowed = set(policy.get("patches") or [])
+    for registry, table in sorted((manifest.get("patch") or {}).items()):
+        for crate in sorted(table):
+            if crate not in allowed:
+                problems.append(
+                    f"rust/Cargo.toml patches '{crate}' ({registry}); add it to `patches` in "
+                    f"{POLICY_NAME} if that is intended"
+                )
+    for crate in sorted(manifest.get("replace") or {}):
+        problems.append(
+            f"rust/Cargo.toml has a [replace] entry for '{crate}', which is not allowed"
         )
-    if full and live_fetch and min(p for p, _, _ in live_fetch) > min(full):
-        missing.append("`cargo fetch --locked` runs after the kernel build, not before it")
-    return missing
+    return problems
 
 
-def workflow_problems(workflow_text: str, crates: list[str]) -> list[str]:
-    """What the Rust workflow must do for the kernel crates, and does not.
+# --- the CI workflow: see core.gates.kernel_workflow ---------------------------------------------
 
-    Vendoring the kernel closure is not proportionate (see the architecture document), so the
-    verifiable part is: the lock is fetched once, every kernel crate is built with ``--frozen``
-    (the lock may not change) and ``--offline`` (no network), and this policy runs in the same
-    job. Checked per job, in step order, on commands that run: a commented-out line, a step with
-    ``if: false`` or ``continue-on-error``, and a command guarded by ``|| true`` do not count. The
-    problem names the job that came closest and what it lacks."""
-    try:
-        jobs = (yaml.safe_load(workflow_text) or {}).get("jobs") or {}
-    except yaml.YAMLError as exc:
-        return [f"{WORKFLOW_NAME} is not valid YAML: {exc}"]
-    best: tuple[int, str, list[str]] | None = None
-    for name, job in sorted(jobs.items()):
-        missing = _job_missing(job, crates)
-        if not missing:
-            return []
-        if best is None or len(missing) < best[0]:
-            best = (len(missing), name, missing)
-    if best is None:
-        return [
-            f"{WORKFLOW_NAME} has no jobs, so nothing builds the kernel crates frozen and offline"
-        ]
-    return [
-        f"{WORKFLOW_NAME}: job '{best[1]}' must run `cargo fetch --locked`, then `cargo build --frozen "
-        f"--offline` with -p for each of {', '.join(crates)}, and "
-        f"`python -m core.gates.kernel_dependencies`, as steps that always run; it does not: "
-        + "; ".join(best[2])
-    ]
+WORKFLOW = kernel_workflow.WORKFLOW
+WORKFLOW_NAME = kernel_workflow.WORKFLOW_NAME
+workflow_problems = kernel_workflow.workflow_problems
 
 
 def check(repo_root: Path = REPO_ROOT, rust_dir: Path | None = None, locked: bool = True):
     """Run the whole check; return the list of problems (empty means the policy holds)."""
     rust = rust_dir or repo_root / "rust"
     policy = load_policy(repo_root)
+    config = source_config_problems(repo_root, rust, policy)
+    if config:
+        return config  # cargo would run under this config, so what it reports could not be trusted
     cargo = find_cargo()
     if cargo is None:
         raise PolicyError(
             "cargo is not installed, so the kernel dependency policy cannot be checked "
             "(a gate that cannot run is not a pass)"
         )
-    observed = observe(sorted(policy["crates"]), rust, cargo, policy["targets"], locked=locked)
-    source: list[str] = []
+    members = workspace_members(cargo, rust)
+    observed = observe(
+        sorted(policy["crates"]), rust, cargo, policy["targets"], locked=locked, members=members
+    )
+    source = member_problems(policy, members)
     for crate, entry in sorted(policy["crates"].items()):
         _, split = kernel_sources(rust, crate, entry)
         source += split
@@ -612,7 +626,12 @@ def check(repo_root: Path = REPO_ROOT, rust_dir: Path | None = None, locked: boo
         source += capability_problems(rust, crate, entry)
     workflow = repo_root / WORKFLOW
     flow = (
-        workflow_problems(workflow.read_text(encoding="utf-8"), sorted(policy["crates"]))
+        workflow_problems(
+            workflow.read_text(encoding="utf-8"),
+            sorted(policy["crates"]),
+            policy["targets"],
+            policy.get("ci_job", kernel_workflow.CI_JOB),
+        )
         if workflow.is_file()
         else [f"{WORKFLOW_NAME} does not exist"]
     )
