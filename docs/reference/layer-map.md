@@ -12,14 +12,14 @@
 │  ADAPTER LAYER                                                               │
 │  Claude Code adapter (.claude/ hooks, skills, CLAUDE.md projections)         │
 │  Entry points: hooks/git/pre-push, hooks/context-threshold, hooks/session   │
-│  Projection: .claude/CLAUDE.md (generated from canonical/adapter_authority)  │
+│  Projection: .claude/CLAUDE.md (written by the installer)                     │
 └────────────────────────────────┬────────────────────────────────────────────┘
                                  │ invokes via function call (not subprocess)
                                  ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │  CONTROL LAYER                                                               │
-│  Skills: canonical/skills/ (routed by ds-* skill pack names)                 │
-│  Workflows: canonical/workflows/ (YAML manifests, e.g. pre-push.yaml)        │
+│  Skills: the optional dream-agent-skills catalog (ds-* skill pack names)       │
+│  Gate policy: canonical/policies/ (pre-push.yaml)                              │
 │  Gates: core/gates/ (pre_push.py, migration_risk.py)                   │
 │  Work orders: core/work_orders/ (start.py, close.py, task management)       │
 └────────────────────────────────┬────────────────────────────────────────────┘
@@ -55,7 +55,7 @@
 | `hooks/context-threshold` | Context limit hook: triggers re-projection |
 | `hooks/session-start`, `hooks/session-end` | Session lifecycle events |
 | `.claude/CLAUDE.md` | Claude Code adapter projection (generated) |
-| `canonical/skills/` | Skill spec files (referenced by ds-* packs) |
+| `canonical/policies/` | Pre-push gate policy and review criteria |
 
 ### Control Layer
 
@@ -65,7 +65,7 @@
 | `core/gates/migration_risk.py` | SQL/migration change risk classifier |
 | `core/work_orders/start.py` | Work order start: loads context, sets boundary |
 | `core/work_orders/close.py` | Work order close: checks post-build gates |
-| `core/work_orders/task.py` | Task lifecycle management |
+| `core/work_orders/task_status.py` | Task lifecycle management |
 | `core/eval/runner.py` | Behavioral eval runner (deterministic, WO-N2) |
 | `core/eval/schema.py` | EvalCase, EvalResult, MatchResult dataclasses |
 | `core/eval/matcher.py` | Event-trace matcher for deterministic scoring |
@@ -106,7 +106,7 @@
    → Advisory gate `rule3-cli-business-state-writer` (`core/gates/dependency_rules.py rule3`) — warning tier
 4. **The ingestor is the sole writer to authority event tables.** No direct INSERT to `business_canonical_events` or `ai_canonical_events` from other code.
    → Enforced by pre-push gate `rule4-ingestor-sole-event-writer` (`core/gates/dependency_rules.py rule4`)
-5. **Constitutional manifests live in the repo, not in agent-writable SQLite.** `packs.yaml`, `eval-rubric.yml`, and `canonical/skills/` are constitutional data — any modification must survive the blocking pre-push gates and a human commit. The write-path separation is enforced by git, not by runtime checks alone. This is a design guarantee, not an accident of layout.
+5. **Constitutional manifests live in the repo, not in agent-writable SQLite.** `canonical/policies/` and `canonical/rules.yml` are constitutional data — any modification must survive the blocking pre-push gates and a human commit. The write-path separation is enforced by git, not by runtime checks alone. This is a design guarantee, not an accident of layout.
    → Enforced by git history and the pre-push gate suite; no runtime path writes to constitutional files
 
 ---
