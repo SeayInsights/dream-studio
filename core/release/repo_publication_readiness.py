@@ -577,9 +577,8 @@ def _read_text(path: Path) -> str | None:
 
 def _skip_secret_scan_path(path: str) -> bool:
     # Shared exclusion policy (WO ed3aa5db): skip pattern-definition files and the scanners'
-    # own test fixtures — the SAME set core/gates/secret_scan.py skips — so the two content
-    # scanners cannot drift on WHAT they skip and neither self-trips on a pattern literal
-    # (e.g. the PEM header fixture in tests/unit/test_security_baseline.py).
+    # own test fixtures, so the content scanners cannot drift on WHAT they skip and none
+    # self-trips on a pattern literal.
     if any(sub in path for sub in SCANNER_EXCLUDED_PATH_SUBSTRINGS):
         return True
     return path.startswith("templates/security/") or path.startswith("docs/security")

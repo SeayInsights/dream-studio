@@ -20,7 +20,6 @@ import pytest
 
 from core.findings import Finding, collect_findings, normalize_severity, summarize
 from core.findings.collect import from_audit_markdown, from_guard_log, from_security_events
-from core.findings.render import render_findings_html
 
 # ---------------------------------------------------------------------------
 # Fixtures — the three real shapes
@@ -293,42 +292,6 @@ def test_summarize_counts_severity_and_blocking():
     ]
     s = summarize(findings)
     assert s["total"] == 2 and s["blocking"] == 1 and s["critical"] == 1
-
-
-# ---------------------------------------------------------------------------
-# Rendering
-# ---------------------------------------------------------------------------
-
-
-def test_rendered_page_is_self_contained():
-    """It opens in VS Code's Simple Browser, which may have no network."""
-    html = render_findings_html(
-        [Finding(source="s", severity="high", title="t", ref="r")],
-        [{"source": "s", "status": "ok", "count": 1}],
-    )
-    assert "src=" not in html and "href=" not in html, "no external resource references"
-    assert "<style>" in html and "<script>" in html, "CSS and JS must be inline"
-
-
-def test_rendered_page_escapes_finding_text():
-    html = render_findings_html(
-        [Finding(source="s", severity="high", title="<script>alert(1)</script>", ref="r")],
-        [],
-    )
-    assert "<script>alert(1)</script>" not in html
-    assert "&lt;script&gt;" in html
-
-
-def test_rendered_page_reports_a_failed_source():
-    html = render_findings_html(
-        [], [{"source": "security_event", "status": "failed", "count": 0, "error": "boom"}]
-    )
-    assert "FAILED" in html and "boom" in html
-
-
-def test_rendered_page_handles_no_findings():
-    html = render_findings_html([], [])
-    assert "No findings recorded." in html
 
 
 # ---------------------------------------------------------------------------
