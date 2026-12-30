@@ -2028,3 +2028,81 @@ def test_a_root_extern_crate_alias_is_seen_from_every_module(policy, scanner, tm
         _put(rust, "ds-store", {r: t for r, t in files.items() if r == "src/lib.rs"}, append=True)
         got = _gate(policy, scanner, rust, "ds-store")
         assert any(f"kernel file {where} uses " in p and effect in p for p in got), (name, got)
+
+
+_ALIAS_MOD = "extern crate std as s;\nmod hide { pub fn g() { s::process::exit(7); } }\n"
+
+
+def _root_problems(policy, scanner, tmp_path, manifest_edit, files):
+    """What the gate says about a copy of ``ds-store`` whose manifest is edited and given ``files``."""
+    rust = _copy_crate(tmp_path, "ds-store")
+    cargo = rust / "ds-store" / "Cargo.toml"
+    cargo.write_text(manifest_edit(cargo.read_text(encoding="utf-8")), encoding="utf-8")
+    _put(rust, "ds-store", files)
+    return _gate(policy, scanner, rust, "ds-store")
+
+
+@pytest.mark.parametrize(
+    "form, edit",
+    [
+        (
+            "a library path",
+            lambda t: t.replace('path = "src/lib.rs"', 'path = "src/core2.rs"'),
+        ),
+        (
+            "a binary path",
+            lambda t: t + '\n[[bin]]\nname = "x"\npath = "src/core2.rs"\n',
+        ),
+        (
+            "a binary in a nested directory",
+            lambda t: t + '\n[[bin]]\nname = "x"\npath = "src/bin/x/y/main.rs"\n',
+        ),
+        (
+            "an example",
+            lambda t: t + '\n[[example]]\nname = "x"\npath = "src/core2.rs"\n',
+        ),
+        ("a test", lambda t: t + '\n[[test]]\nname = "x"\npath = "src/core2.rs"\n'),
+        ("a bench", lambda t: t + '\n[[bench]]\nname = "x"\npath = "src/core2.rs"\n'),
+        (
+            "autolib off",
+            lambda t: t.replace("publish = false", "publish = false\nautolib = false", 1),
+        ),
+        (
+            "autobins off",
+            lambda t: t.replace("publish = false", "publish = false\nautobins = false", 1),
+        ),
+    ],
+)
+def test_a_root_the_scan_does_not_look_for_is_refused(policy, scanner, tmp_path, form, edit):
+    """A target whose root is a file of `src/` under another name is scanned as a module of the
+    library, so the `extern crate` alias in it reached none of its modules and the gate was clean.
+    The manifest may not move a root, or switch off the discovery of the roots in `src/`."""
+    got = _root_problems(policy, scanner, tmp_path, edit, {"src/core2.rs": _ALIAS_MOD})
+    refused = [p for p in got if "source scan" in p and "Cargo.toml" in p]
+    assert refused, (form, got)
+
+
+def test_the_default_roots_are_not_refused_and_a_root_in_src_bin_is_scanned(
+    policy, scanner, tmp_path
+):
+    def manifest(t):
+        return (
+            t.replace('path = "src/lib.rs"', 'path = "./src/lib.rs"')
+            + '\n[[bin]]\nname = "a"\npath = "src/bin/a.rs"\n'
+            + '\n[[bin]]\nname = "b"\npath = "src/bin/b/main.rs"\n'
+            + '\n[[bin]]\nname = "m"\npath = "src/main.rs"\n'
+        )
+
+    files = {
+        "src/bin/a.rs": "extern crate std as s;\nmod m { pub fn f() { s::fs::read(p).ok(); } }\n",
+        "src/bin/b/main.rs": "extern crate std as s;\nmod m { fn f() { s::process::exit(1); } }\n",
+        "src/main.rs": "extern crate std as s;\nmod m { fn f() { s::net::TcpStream::x(); } }\n",
+    }
+    got = _root_problems(policy, scanner, tmp_path, manifest, files)
+    assert not [p for p in got if "Cargo.toml" in p], got
+    for where, effect in (
+        ("src/bin/a.rs", "fs"),
+        ("src/bin/b/main.rs", "process"),
+        ("src/main.rs", "net"),
+    ):
+        assert any(f"kernel file {where} uses " in p and effect in p for p in got), (where, got)

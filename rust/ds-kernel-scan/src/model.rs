@@ -9,10 +9,10 @@
 //! takes all of them: a local item named like an import is read as the import as well, and a glob
 //! is asked a name even when an item or an import binds it (the two may live in different
 //! namespaces). That is meant to cost a false alarm at worst and never a path read as fewer than
-//! it can mean; the planted table and the differential check against rustc are what hold it to
-//! that, and an `extern crate` alias at the crate root, which every module of the crate sees,
-//! was once missed. The scan does not model rustc's namespaces, so it cannot say which one a name
-//! is in, and it does not need to: every meaning it can find is followed.
+//! it can mean. Nothing proves it: only the cases of the planted table (`tests/planted.txt`) hold
+//! the scan to it, and an `extern crate` alias at the crate root, which every module of the crate
+//! sees, was once missed. The scan does not model rustc's namespaces, so it cannot say which
+//! one a name is in, and it does not need to: every meaning it can find is followed.
 //!
 //! An external path comes out as `[root, segments..]`, `root` being the real name of the crate
 //! (a dependency renamed in `Cargo.toml` is mapped back). A path that stays inside the crate

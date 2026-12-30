@@ -380,11 +380,25 @@ def _manifest(crate_dir: Path) -> dict[str, Any]:
         raise PolicyError(f"cannot read {crate_dir.name}/Cargo.toml: {exc}") from exc
 
 
+def _flat(path: str) -> str:
+    """``path`` of a target as cargo reads it: backslashes are separators, ``.`` and ``..`` resolved."""
+    return posixpath.normpath(path.replace("\\", "/"))
+
+
 def _inside_src(path: str) -> bool:
-    """Does the manifest path ``path`` (a library or binary), once ``..`` and ``.`` are resolved
-    and backslashes read as separators, name a file under ``src/``?"""
-    flat = posixpath.normpath(path.replace("\\", "/"))
-    return flat.startswith("src/")
+    """Does the manifest path ``path``, once ``..`` and ``.`` are resolved and backslashes read as
+    separators, name a file under ``src/``?"""
+    return _flat(path).startswith("src/")
+
+
+_BIN_ROOT = re.compile(r"^src/(?:main\.rs|bin/[^/]+\.rs|bin/[^/]+/main\.rs)$")
+
+
+def _default_root(kind: str, path: str) -> bool:
+    """Is ``path`` where cargo looks for the root of a ``kind`` target (``lib`` or ``bin``) when the
+    manifest says nothing, and where the source scan looks for it too?"""
+    flat = _flat(path)
+    return flat == "src/lib.rs" if kind == "lib" else bool(_BIN_ROOT.match(flat))
 
 
 def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[str], list[str]]:
@@ -403,16 +417,38 @@ def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[str], list[str]
         if (crate_dir / name).is_file():
             scripts.append(posixpath.normpath(name.replace("\\", "/")))
     problems = []
-    targets = [manifest.get("lib") or {}] + list(manifest.get("bin") or [])
-    for target in targets:
-        path = target.get("path")
-        if path is None:
-            continue
-        if not isinstance(path, str) or not _inside_src(path):
+    # A file the scan takes for a module of the library is not read as the root it is: the names an
+    # `extern crate` there adds to every module of its crate are lost. So a root is only where the
+    # scan looks for it, and a manifest that moves one, or that turns off the discovery of the
+    # roots in `src/`, is refused.
+    for key in ("autolib", "autobins"):
+        if package.get(key) is False:
             problems.append(
-                f"{crate}: Cargo.toml builds a target from {path}, outside src/, which the "
-                f"source scan does not read"
+                f"{crate}: Cargo.toml sets {key} = false, so the roots under src/ are not the "
+                f"ones the source scan reads"
             )
+    kinds = ("lib", "bin", "example", "test", "bench")
+    for kind in kinds:
+        entries = manifest.get(kind) or []
+        for target in [entries] if isinstance(entries, dict) else entries:
+            path = target.get("path")
+            if path is None:
+                continue
+            if kind in ("lib", "bin") and (not isinstance(path, str) or not _inside_src(path)):
+                problems.append(
+                    f"{crate}: Cargo.toml builds a target from {path}, outside src/, which the "
+                    f"source scan does not read"
+                )
+            elif (
+                isinstance(path, str)
+                and _inside_src(path)
+                and not (kind in ("lib", "bin") and _default_root(kind, path))
+            ):
+                problems.append(
+                    f"{crate}: Cargo.toml builds a {kind} target from {path}, which is not where "
+                    f"the source scan looks for a root (src/lib.rs; src/main.rs, src/bin/<name>.rs "
+                    f"or src/bin/<name>/main.rs)"
+                )
     return scripts, problems
 
 
