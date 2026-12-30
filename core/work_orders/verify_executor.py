@@ -479,12 +479,10 @@ def _run_one_test_check(expr: str, project_root: Path | None = None) -> dict[str
         # run by a different agent than the one that authored them" as skill text and made
         # every result record WHETHER it ran -- but nothing recorded WHO, so an
         # author-run suite was indistinguishable from an independent runner's report in
-        # every stored artifact, and the rule sat in canonical/rules.yml as pure guidance
-        # on the stated grounds that no check could observe it. A check CAN observe it once
-        # the identity is written down; this is that half. The comparison against the
-        # AUTHOR's identity is still owed (task events carry session_id=None), which is
-        # why the rule is registered as partially enforced with the residual named rather
-        # than as satisfied.
+        # every stored artifact. A check CAN observe it once the identity is written down;
+        # this is that half. The comparison against the AUTHOR's identity is still owed
+        # (task events carry session_id=None), so canonical/rules.yml registers the rule as
+        # guidance, with the gap in its `why`, until a runner-versus-author check exists.
         "runner": _runner_identity(),
     }
 
