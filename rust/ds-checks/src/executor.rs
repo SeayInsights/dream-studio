@@ -159,6 +159,8 @@ pub fn runner_identity() -> Value {
             .unwrap_or_else(|| "unknown".into())
     };
     json!({
+        // The id the harness gave the launched run (`core/verified_runs/run_id.py`).
+        "run": var("DS_RUN_ID"),
         "session": var("CLAUDE_SESSION_ID"),
         "adapter": var("DS_ADAPTER_ID"),
         "host": hostname(),

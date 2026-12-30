@@ -95,6 +95,7 @@ fn door(env: &Env, _h: &Home, step: &Value) -> Result<DoorRun, DoorError> {
         runner: &script,
         checks: &checks,
         actor: None,
+        certify_on_authored_checks: true,
     };
     let closed = close::close_work_order(env, wo, &opts)?;
     let ok = ds_doors::is_ok(&closed.doc);
@@ -865,6 +866,7 @@ fn refuse_with(h: &Home, env: &Env, unported: Unported<'_>) -> DoorError {
         runner: &script,
         checks: &checks,
         actor: None,
+        certify_on_authored_checks: true,
     };
     match close::close_work_order(env, "w1", &opts) {
         Err(e) => e,
@@ -957,6 +959,7 @@ fn a_work_order_that_needs_a_review_nobody_has_run_is_refused_before_the_boundar
         runner: &script,
         checks: &checks,
         actor: None,
+        certify_on_authored_checks: true,
     };
     let mut env = env;
     env.cwd = Some(src.clone());
@@ -990,6 +993,7 @@ fn the_planning_root_is_where_the_disk_verdict_is_looked_for() {
             runner: &script,
             checks: &checks,
             actor: None,
+            certify_on_authored_checks: true,
         };
         close::close_work_order(&env, "w1", &opts)
     };
@@ -1102,15 +1106,42 @@ fn a_test_check_that_ran_is_what_silences_the_execution_caveat() {
             runner: &script,
             checks: &checks,
             actor: None,
+            certify_on_authored_checks: true,
         };
         close::close_work_order(&env, "w1", &opts).unwrap().doc
     };
-    let executed = close_once(&ran);
-    assert_eq!(executed["ok"], json!(true), "{executed}");
-    assert!(
-        executed.get("test_execution_warning").is_none(),
-        "the close ran a TEST-CHECK itself: {executed}"
+    // Whether a check was run by someone other than the work order's authors is compared only
+    // by the Python close, so the Rust door declines a TEST-CHECK and leaves it to Python.
+    conn.execute(
+        "UPDATE business_tasks SET acceptance_criteria = ? WHERE task_id = 'w1-a'",
+        [&ran],
+    )
+    .unwrap();
+    let mut env = common::port_env(&h);
+    env.cwd = Some(h.root.join("src"));
+    let src = h.root.join("src");
+    let script = Script::new(&json!([]));
+    let checks = ds_checks::Options::default();
+    let declined = close::close_work_order(
+        &env,
+        "w1",
+        &close::Options {
+            source_root: &src,
+            planning_root: None,
+            unported: Unported::default(),
+            runner: &script,
+            checks: &checks,
+            actor: None,
+            certify_on_authored_checks: false,
+        },
     );
+    match declined {
+        Err(DoorError::Refused(why)) => assert!(why.contains("TEST-CHECK"), "{why}"),
+        other => panic!(
+            "a TEST-CHECK close must be declined: {:?}",
+            other.map(|r| r.doc)
+        ),
+    }
     let not_executed = close_once("SQL-CHECK: SELECT 1");
     assert_eq!(not_executed["ok"], json!(true), "{not_executed}");
     assert!(
@@ -1119,4 +1150,45 @@ fn a_test_check_that_ran_is_what_silences_the_execution_caveat() {
             .is_some_and(|w| w.contains("none ran during verify")),
         "no TEST-CHECK ran in the close: {not_executed}"
     );
+}
+
+/// Python prints a phase refusal before it looks at who ran a check. A door that declined first
+/// would hand the router an exit 78 where Python answers `phase_refused`, and the two would
+/// differ on the same work order.
+#[test]
+fn a_work_order_in_a_phase_it_cannot_close_from_is_refused_before_the_authored_check_decline() {
+    let (h, _env) = seeded_for_refusal("infrastructure", false);
+    let conn = rusqlite::Connection::open(h.db()).unwrap();
+    conn.execute(
+        "UPDATE business_tasks SET acceptance_criteria = 'SQL-CHECK: SELECT 1' \
+         WHERE task_id = 'w1-a'",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE business_work_orders SET status = 'created' WHERE work_order_id = 'w1'",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let mut env = common::port_env(&h);
+    env.cwd = Some(h.root.join("src"));
+    let src = h.root.join("src");
+    let script = Script::new(&json!([]));
+    let checks = ds_checks::Options::default();
+    let closed = close::close_work_order(
+        &env,
+        "w1",
+        &close::Options {
+            source_root: &src,
+            planning_root: None,
+            unported: Unported::default(),
+            runner: &script,
+            checks: &checks,
+            actor: None,
+            certify_on_authored_checks: false,
+        },
+    )
+    .expect("a phase refusal is an answer, not a decline");
+    assert_eq!(closed.doc["phase_refused"], json!(true), "{}", closed.doc);
 }

@@ -1371,7 +1371,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:02+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r2\", \"title\": \"Work order r2\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -1515,7 +1515,8 @@
                   "work_order_id": "r2",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r2",
@@ -2157,7 +2158,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:02+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r2\", \"title\": \"Work order r2\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -2173,7 +2174,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:03+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r3\", \"title\": \"Work order r3\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -2317,7 +2318,8 @@
                   "work_order_id": "r2",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r2",
@@ -2366,7 +2368,8 @@
                   "work_order_id": "r3",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r3",
@@ -3008,7 +3011,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:02+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r2\", \"title\": \"Work order r2\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -3024,7 +3027,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:03+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r3\", \"title\": \"Work order r3\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -3040,7 +3043,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:04+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r4\", \"title\": \"Work order r4\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -3184,7 +3187,8 @@
                   "work_order_id": "r2",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r2",
@@ -3233,7 +3237,8 @@
                   "work_order_id": "r3",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r3",
@@ -3282,7 +3287,8 @@
                   "work_order_id": "r4",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r4",
@@ -3921,7 +3927,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:02+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r2\", \"title\": \"Work order r2\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -3937,7 +3943,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:03+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r3\", \"title\": \"Work order r3\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -3953,7 +3959,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:04+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r4\", \"title\": \"Work order r4\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -4121,7 +4127,8 @@
                   "work_order_id": "r2",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r2",
@@ -4170,7 +4177,8 @@
                   "work_order_id": "r3",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r3",
@@ -4219,7 +4227,8 @@
                   "work_order_id": "r4",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r4",
@@ -4861,7 +4870,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:02+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r2\", \"title\": \"Work order r2\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -4877,7 +4886,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:03+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r3\", \"title\": \"Work order r3\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -4893,7 +4902,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:04+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r4\", \"title\": \"Work order r4\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -4909,7 +4918,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:06+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"e2\", \"milestone_id\": \"me\", \"project_id\": \"elsewhere\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"e2\", \"milestone_id\": \"me\", \"project_id\": \"elsewhere\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"e2\", \"title\": \"Work order e2\", \"project_id\": \"elsewhere\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:elsewhere",
@@ -5053,7 +5062,8 @@
                   "work_order_id": "r2",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r2",
@@ -5102,7 +5112,8 @@
                   "work_order_id": "r3",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r3",
@@ -5151,7 +5162,8 @@
                   "work_order_id": "r4",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r4",
@@ -5223,7 +5235,8 @@
                   "work_order_id": "e2",
                   "milestone_id": "me",
                   "project_id": "elsewhere",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "e2",
@@ -5874,7 +5887,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:02+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r2\", \"title\": \"Work order r2\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -5890,7 +5903,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:03+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r3\", \"title\": \"Work order r3\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -5906,7 +5919,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:04+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r4\", \"title\": \"Work order r4\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -5922,7 +5935,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:06+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"e2\", \"milestone_id\": \"me\", \"project_id\": \"elsewhere\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"e2\", \"milestone_id\": \"me\", \"project_id\": \"elsewhere\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"e2\", \"title\": \"Work order e2\", \"project_id\": \"elsewhere\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:elsewhere",
@@ -5938,7 +5951,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:07+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"p1\", \"milestone_id\": \"mp\", \"project_id\": \"plain\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"p1\", \"milestone_id\": \"mp\", \"project_id\": \"plain\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"p1\", \"title\": \"Work order p1\", \"project_id\": \"plain\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:plain",
@@ -6082,7 +6095,8 @@
                   "work_order_id": "r2",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r2",
@@ -6131,7 +6145,8 @@
                   "work_order_id": "r3",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r3",
@@ -6180,7 +6195,8 @@
                   "work_order_id": "r4",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r4",
@@ -6252,7 +6268,8 @@
                   "work_order_id": "e2",
                   "milestone_id": "me",
                   "project_id": "elsewhere",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "e2",
@@ -6301,7 +6318,8 @@
                   "work_order_id": "p1",
                   "milestone_id": "mp",
                   "project_id": "plain",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "p1",
@@ -6929,7 +6947,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:02+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r2\", \"title\": \"Work order r2\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -6945,7 +6963,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:03+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r3\", \"title\": \"Work order r3\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -6961,7 +6979,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:04+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r4\", \"title\": \"Work order r4\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -6977,7 +6995,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:06+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"e2\", \"milestone_id\": \"me\", \"project_id\": \"elsewhere\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"e2\", \"milestone_id\": \"me\", \"project_id\": \"elsewhere\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"e2\", \"title\": \"Work order e2\", \"project_id\": \"elsewhere\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:elsewhere",
@@ -6993,7 +7011,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:07+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"p1\", \"milestone_id\": \"mp\", \"project_id\": \"plain\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"p1\", \"milestone_id\": \"mp\", \"project_id\": \"plain\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"p1\", \"title\": \"Work order p1\", \"project_id\": \"plain\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:plain",
@@ -7009,7 +7027,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:08+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"p2\", \"milestone_id\": \"mp\", \"project_id\": \"plain\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"p2\", \"milestone_id\": \"mp\", \"project_id\": \"plain\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"p2\", \"title\": \"Work order p2\", \"project_id\": \"plain\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:plain",
@@ -7153,7 +7171,8 @@
                   "work_order_id": "r2",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r2",
@@ -7202,7 +7221,8 @@
                   "work_order_id": "r3",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r3",
@@ -7251,7 +7271,8 @@
                   "work_order_id": "r4",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r4",
@@ -7323,7 +7344,8 @@
                   "work_order_id": "e2",
                   "milestone_id": "me",
                   "project_id": "elsewhere",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "e2",
@@ -7372,7 +7394,8 @@
                   "work_order_id": "p1",
                   "milestone_id": "mp",
                   "project_id": "plain",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "p1",
@@ -7421,7 +7444,8 @@
                   "work_order_id": "p2",
                   "milestone_id": "mp",
                   "project_id": "plain",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "p2",
@@ -8075,7 +8099,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:02+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r2\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r2\", \"title\": \"Work order r2\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -8091,7 +8115,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:03+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r3\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r3\", \"title\": \"Work order r3\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -8107,7 +8131,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:04+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"r4\", \"milestone_id\": \"mr\", \"project_id\": \"red\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"r4\", \"title\": \"Work order r4\", \"project_id\": \"red\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:red",
@@ -8123,7 +8147,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:06+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"e2\", \"milestone_id\": \"me\", \"project_id\": \"elsewhere\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"e2\", \"milestone_id\": \"me\", \"project_id\": \"elsewhere\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"e2\", \"title\": \"Work order e2\", \"project_id\": \"elsewhere\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:elsewhere",
@@ -8139,7 +8163,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:07+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"p1\", \"milestone_id\": \"mp\", \"project_id\": \"plain\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"p1\", \"milestone_id\": \"mp\", \"project_id\": \"plain\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"p1\", \"title\": \"Work order p1\", \"project_id\": \"plain\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:plain",
@@ -8155,7 +8179,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:08+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"p2\", \"milestone_id\": \"mp\", \"project_id\": \"plain\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"p2\", \"milestone_id\": \"mp\", \"project_id\": \"plain\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"p2\", \"title\": \"Work order p2\", \"project_id\": \"plain\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:plain",
@@ -8171,7 +8195,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:09+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"n1\", \"milestone_id\": \"mn\", \"project_id\": \"nowhere\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"n1\", \"milestone_id\": \"mn\", \"project_id\": \"nowhere\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"n1\", \"title\": \"Work order n1\", \"project_id\": \"nowhere\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:nowhere",
@@ -8315,7 +8339,8 @@
                   "work_order_id": "r2",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r2",
@@ -8364,7 +8389,8 @@
                   "work_order_id": "r3",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r3",
@@ -8413,7 +8439,8 @@
                   "work_order_id": "r4",
                   "milestone_id": "mr",
                   "project_id": "red",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "r4",
@@ -8485,7 +8512,8 @@
                   "work_order_id": "e2",
                   "milestone_id": "me",
                   "project_id": "elsewhere",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "e2",
@@ -8534,7 +8562,8 @@
                   "work_order_id": "p1",
                   "milestone_id": "mp",
                   "project_id": "plain",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "p1",
@@ -8583,7 +8612,8 @@
                   "work_order_id": "p2",
                   "milestone_id": "mp",
                   "project_id": "plain",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "p2",
@@ -8632,7 +8662,8 @@
                   "work_order_id": "n1",
                   "milestone_id": "mn",
                   "project_id": "nowhere",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "n1",

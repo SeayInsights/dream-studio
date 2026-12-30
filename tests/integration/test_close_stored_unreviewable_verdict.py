@@ -28,6 +28,7 @@ from unittest.mock import MagicMock, patch
 from core.config.sqlite_bootstrap import bootstrap_database
 from core.work_orders.close_gates import UNREVIEWABLE_VERDICT_PREFIX
 from core.work_orders.close_main import waive_stored_unreviewable_verdict
+from tests.helpers.independent_runner import as_independent_verifier
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-01-01T00:00:00.000000Z"
@@ -132,9 +133,10 @@ def _close(db_path: Path, work_order_id: str, tmp_path: Path, **kw):
 _PASSING_AC = f"TEST-CHECK: {_TRIVIAL_PASS_NODE}"
 
 
-def test_a_later_close_honours_a_stored_unreviewable_verdict(tmp_path: Path) -> None:
+def test_a_later_close_honours_a_stored_unreviewable_verdict(tmp_path: Path, monkeypatch) -> None:
     """The reported scenario: close, blocked on something else, close again."""
     db_path, _project, wo = _seed(tmp_path, acceptance_criteria=_PASSING_AC)
+    as_independent_verifier(monkeypatch, db_path, wo)
     _store_verdict(db_path, wo, _UNREVIEWABLE_VERDICT, tmp_path / "planning")
 
     result = _close(db_path, wo, tmp_path)
@@ -146,9 +148,12 @@ def test_a_later_close_honours_a_stored_unreviewable_verdict(tmp_path: Path) -> 
     assert "unreviewable" in result["verify_warning"].lower()
 
 
-def test_closing_twice_with_an_unreviewable_verdict_between_them(tmp_path: Path) -> None:
+def test_closing_twice_with_an_unreviewable_verdict_between_them(
+    tmp_path: Path, monkeypatch
+) -> None:
     """First close blocked by an unrelated gate, verdict stored, second close passes."""
     db_path, _project, wo = _seed(tmp_path, acceptance_criteria=_PASSING_AC)
+    as_independent_verifier(monkeypatch, db_path, wo)
     # First close: a task is not done -> blocked on tasks_done, not on the review.
     conn = sqlite3.connect(str(db_path))
     conn.execute("UPDATE business_tasks SET status='pending' WHERE work_order_id=?", (wo,))

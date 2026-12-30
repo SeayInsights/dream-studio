@@ -39,6 +39,7 @@ from core.config.sqlite_bootstrap import bootstrap_database
 from core.gates.merge_readiness import merge_readiness
 from core.work_orders.close_gates import run_gate_check
 from core.work_orders.verify_executor import _run_one_test_check, record_test_execution
+from tests.helpers.independent_runner import as_independent_verifier
 
 _REPO = Path(__file__).resolve().parents[2]
 
@@ -160,9 +161,10 @@ def test_a_self_reported_pass_does_not_satisfy_the_gate(db, tmp_path):
     assert "attest" in reason, "the honest route for a design-only WO must be named"
 
 
-def test_a_registered_check_that_runs_and_passes_satisfies_the_gate(db, tmp_path):
+def test_a_registered_check_that_runs_and_passes_satisfies_the_gate(db, tmp_path, monkeypatch):
     """The converse, so "executes" cannot be satisfied by a gate that always fails."""
     wo_id = _wo_with_acs(db, [_PASSING_AC])
+    as_independent_verifier(monkeypatch, db, wo_id)
     passed, reason = _gate("all_tests_pass", db, tmp_path, wo_id)
     assert passed is True, f"an executed, passing check must satisfy the gate: {reason}"
 
@@ -717,8 +719,12 @@ def test_the_rule_the_dissolved_modes_restated_is_still_in_the_registry():
     registry = yaml.safe_load((_REPO / "canonical" / "rules.yml").read_text(encoding="utf-8"))
     rule = next((r for r in registry["rules"] if r["id"] == "tests-run-by-a-different-agent"), None)
     assert rule is not None, "the rule the dissolved modes restated is in no registry entry"
-    assert rule.get("guidance") is True and rule.get(
-        "why"
-    ), "the rule is in the registry but is neither enforced nor classified"
+    assert not rule.get("guidance") and rule.get(
+        "enforced_by"
+    ), "the rule is in the registry but names no enforcer"
+    assert (
+        "tests/unit/test_check_records_its_runner.py::test_a_check_run_by_an_author_of_the_work_order_is_refused_at_close"
+        in (rule["enforced_by"])
+    )
     statement = " ".join(rule["statement"].split()).lower()
     assert "different agent" in statement, statement

@@ -24,6 +24,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from core.config.sqlite_bootstrap import bootstrap_database
+from tests.helpers.independent_runner import as_independent_verifier
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-01-01T00:00:00.000000Z"
@@ -104,7 +105,7 @@ def _seed_wo_with_pending_task(db_path: Path) -> tuple[str, str, str]:
     return project_id, work_order_id, task_id
 
 
-def test_sync_tick_before_status_read(tmp_path: Path) -> None:
+def test_sync_tick_before_status_read(tmp_path: Path, monkeypatch) -> None:
     """close_work_order runs sync_tick() before reading task statuses (T2).
 
     AC: tests/unit/test_tasks_done_gate.py::test_sync_tick_before_status_read
@@ -129,6 +130,7 @@ def test_sync_tick_before_status_read(tmp_path: Path) -> None:
         finally:
             conn.close()
 
+    as_independent_verifier(monkeypatch, db_path, work_order_id)
     with (
         _patch_db(db_path),
         patch("core.projections.runner.sync_tick", side_effect=_fake_sync_tick),

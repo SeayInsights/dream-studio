@@ -336,6 +336,32 @@ fn a_work_order_closes_from_the_command_line_and_the_flags_it_does_not_carry_are
         );
     }
 
+    // A work order whose criteria carry a SQL-CHECK is the Python close's: who ran the check is
+    // compared with who wrote the work there (rule `tests-run-by-a-different-agent`), and this
+    // binary never runs inside a launched run. Declined, and the work order is as it was.
+    let out = run(&db, &work, &["close", "w2", "--source-root", source]);
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("SQL-CHECK") && stderr.contains("Python"),
+        "declined to Python: {stderr}"
+    );
+    assert_eq!(
+        status(&db, "business_work_orders", "work_order_id", "w2"),
+        "pushed"
+    );
+
+    // With no check of its own, the operator's attestation is what it closes on.
+    let conn = Connection::open(&db).unwrap();
+    for sql in [
+        "UPDATE business_tasks SET acceptance_criteria = 'prose only' WHERE task_id = 'c1'",
+        "INSERT INTO business_work_order_artifacts (work_order_id, kind, instance_key, content) \
+         VALUES ('w2', 'review_verdict', '', \
+         '{\"passed\": true, \"certification_basis\": \"operator_attested\"}')",
+    ] {
+        conn.execute(sql, []).unwrap();
+    }
+    drop(conn);
     let out = run(&db, &work, &["close", "w2", "--source-root", source]);
     assert_eq!(
         out.status.code(),

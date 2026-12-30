@@ -16,6 +16,7 @@ from typing import Any
 
 from core.event_store.studio_db import _connect
 
+from .run_identity import author_trace
 from .start_shared import _check_sequence_order
 from core.work_orders.task_status import status_for, transition_refusal
 
@@ -298,7 +299,7 @@ def start_work_order(
                 "milestone_id": brief_data.get("milestone_id"),
                 "project_id": brief_data["project_id"],
                 "attribution_status": "fully_attributed",
-                **({"mcp_client": actor} if actor else {}),
+                **author_trace(actor),
             },
         )
         _spool_writer.write_event(envelope.to_dict())

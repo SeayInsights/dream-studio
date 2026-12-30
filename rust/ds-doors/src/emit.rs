@@ -35,12 +35,28 @@ pub fn envelope(
 /// The SDLC trace every door stamps: `domain`, the attribution keys it has, the status, and
 /// `mcp_client` when a client named itself. `keys` keeps the order the door spells them in.
 pub fn sdlc_trace(keys: &[(&str, Value)], actor: Option<&str>) -> Value {
+    trace_of(keys, actor, false)
+}
+
+/// `sdlc_trace` for a write that starts, completes or closes work: Python stamps these with
+/// `author_trace()`, the run that made the write. The Rust doors run only outside a launched run
+/// (inside one they decline and Python answers), and outside one that run is `unknown`, which is
+/// what Python stamps there. It goes before `mcp_client`, where Python's `**author_trace(actor)`
+/// puts it.
+pub fn authored_trace(keys: &[(&str, Value)], actor: Option<&str>) -> Value {
+    trace_of(keys, actor, true)
+}
+
+fn trace_of(keys: &[(&str, Value)], actor: Option<&str>, authored: bool) -> Value {
     let mut m = Map::new();
     m.insert("domain".into(), json!("sdlc"));
     for (k, v) in keys {
         m.insert((*k).to_string(), v.clone());
     }
     m.insert("attribution_status".into(), json!("fully_attributed"));
+    if authored {
+        m.insert("author_run".into(), json!("unknown"));
+    }
     if let Some(actor) = actor.filter(|a| !a.is_empty()) {
         m.insert("mcp_client".into(), json!(actor));
     }

@@ -671,7 +671,12 @@ def _runner_identity() -> dict[str, str]:
     import os
     import socket
 
+    from core.work_orders.run_identity import current_run
+
     return {
+        # The harness-assigned run id (core.work_orders.run_identity): the field the author
+        # set is compared against. "unknown" outside any launched run.
+        "run": current_run(),
         "session": os.environ.get("CLAUDE_SESSION_ID") or "unknown",
         "adapter": os.environ.get("DS_ADAPTER_ID") or "unknown",
         "host": socket.gethostname() or "unknown",

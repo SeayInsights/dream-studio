@@ -143,6 +143,7 @@ def _claim_defect_symptom_gate(s: _Scratch) -> tuple[bool, str]:
     then satisfy the symptom and show the SAME close succeeding — both halves, so the gate is
     proven discriminating rather than simply broken. Runs the real close_work_order path."""
     from core.work_orders.close import close_work_order
+    from core.work_orders.run_identity import launched_run
 
     sentinel = str(uuid.uuid4())
     # Symptom: the defect is "fixed" only when a row with this sentinel exists.
@@ -160,13 +161,14 @@ def _claim_defect_symptom_gate(s: _Scratch) -> tuple[bool, str]:
     conn = sqlite3.connect(str(s.db))
     try:
         # One task, marked complete; a passing executable AC so only the symptom can block.
+        task_id = str(uuid.uuid4())
         conn.execute(
             # event-backed-write: this row lives in a DISPOSABLE scratch authority that `prove` creates and tears down, so it is never rebuilt and nothing needs to replay it -- the run sets DREAM_STUDIO_HOME and DREAM_STUDIO_DB_PATH at a temp dir for the whole process. Emitting canonical events here would write to the OPERATOR's live spool, which is the defect WO 8bd297f1 fixed (4194 connections, measured).
             "INSERT INTO business_tasks"
             " (task_id, work_order_id, project_id, title, description, acceptance_criteria,"
             "  status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)",
             (
-                str(uuid.uuid4()),
+                task_id,
                 wo_id,
                 s.project_id,
                 "Fix it",
@@ -180,6 +182,16 @@ def _claim_defect_symptom_gate(s: _Scratch) -> tuple[bool, str]:
         conn.execute(
             "UPDATE business_work_orders SET originating_symptom = ? WHERE work_order_id = ?",
             (symptom, wo_id),
+        )
+        # Tests are run by a different agent than the one that wrote the work, and the close
+        # compares them, so the scenario says who did the work: one run completed the task, and the
+        # closes below are made by a separate launched verifier.
+        conn.execute(
+            # event-backed-write: scratch authority, see above -- the author stamp the close reads, planted where the projection would land it.
+            "INSERT INTO business_canonical_events"
+            " (event_id, event_type, event_timestamp, trace, payload, work_order_id, task_id)"
+            " VALUES (?, 'task.completed', ?, ?, '{}', ?, ?)",
+            (str(uuid.uuid4()), _NOW, json.dumps({"author_run": "r-prove-author"}), wo_id, task_id),
         )
         conn.commit()
     finally:
@@ -196,9 +208,10 @@ def _claim_defect_symptom_gate(s: _Scratch) -> tuple[bool, str]:
     prior_stub = os.environ.get("DS_GRADER_STUB")
     os.environ["DS_GRADER_STUB"] = str(stub)
     try:
-        blocked = close_work_order(
-            work_order_id=wo_id, source_root=REPO_ROOT, dream_studio_home=s.ds_home
-        )
+        with launched_run("r-prove-verifier"):
+            blocked = close_work_order(
+                work_order_id=wo_id, source_root=REPO_ROOT, dream_studio_home=s.ds_home
+            )
         blocked_ok = (not blocked.get("ok")) and any(
             "originating_symptom" in str(f) for f in blocked.get("failures", [])
         )
@@ -217,9 +230,10 @@ def _claim_defect_symptom_gate(s: _Scratch) -> tuple[bool, str]:
         finally:
             conn.close()
 
-        reclosed = close_work_order(
-            work_order_id=wo_id, source_root=REPO_ROOT, dream_studio_home=s.ds_home
-        )
+        with launched_run("r-prove-verifier"):
+            reclosed = close_work_order(
+                work_order_id=wo_id, source_root=REPO_ROOT, dream_studio_home=s.ds_home
+            )
         reopen_ok = bool(reclosed.get("ok"))
     finally:
         if prior_stub is None:

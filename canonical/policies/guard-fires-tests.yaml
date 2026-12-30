@@ -501,3 +501,9 @@ guards:
   - guard: rule:a-scaffolded-test-stub-cannot-outlive-its-task
     fires:
       - tests/unit/test_fires_scaffold_stub_guard.py::test_the_repository_wide_guard_fails_when_a_stub_is_planted
+  - guard: rule:tests-run-by-a-different-agent
+    fires:
+      - tests/unit/test_check_records_its_runner.py::test_a_check_run_by_an_author_of_the_work_order_is_refused_at_close
+      - tests/unit/test_check_records_its_runner.py::test_a_sql_check_run_by_an_author_is_refused_like_a_test_check
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_message_close_with_no_grant_is_refused_and_names_the_grant_command
+      - tests/unit/test_message_close_needs_the_operator.py::test_an_agent_cannot_create_a_grant

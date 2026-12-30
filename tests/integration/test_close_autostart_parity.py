@@ -26,6 +26,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from core.config.sqlite_bootstrap import bootstrap_database
+from tests.helpers.independent_runner import as_independent_verifier
 
 NOW = "2026-01-01T00:00:00+00:00"
 
@@ -140,7 +141,7 @@ def _seed_wo(
 # ---------------------------------------------------------------------------
 
 
-def test_advertised_next_is_readyset_pick(tmp_path: Path) -> None:
+def test_advertised_next_is_readyset_pick(tmp_path: Path, monkeypatch) -> None:
     """Close is REPORT-ONLY (WO-CLOSE-REPORT-ONLY): the WO advertised as
     next_work_order is the startable project-wide ready-set pick (wo_c), NOT the naive
     same-milestone wo_a that start_work_order would refuse (earlier milestone still
@@ -169,6 +170,7 @@ def test_advertised_next_is_readyset_pick(tmp_path: Path) -> None:
     )
     wo_a = _seed_wo(db, project_id=project, milestone_id=m2, status="created", sequence_order=20)
 
+    as_independent_verifier(monkeypatch, db, wo_close)
     with _patch_close_runtime(db):
         result = close_work_order(
             work_order_id=wo_close,
@@ -191,7 +193,7 @@ def test_advertised_next_is_readyset_pick(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_end_to_end(tmp_path: Path) -> None:
+def test_end_to_end(tmp_path: Path, monkeypatch) -> None:
     """When the closed WO's milestone has no further open WO, the advertised
     next_work_order falls back to the project-wide ready-set pick (an earlier
     milestone's ready WO). Report-only — advertised, not started.
@@ -222,6 +224,7 @@ def test_end_to_end(tmp_path: Path) -> None:
         with_passing_task=True,
     )
 
+    as_independent_verifier(monkeypatch, db, wo_close)
     with _patch_close_runtime(db):
         result = close_work_order(
             work_order_id=wo_close,

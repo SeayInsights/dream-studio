@@ -40,11 +40,14 @@ import sqlite3
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 import pytest
 
+from core.verified_runs.run_id import RUN_ID_ENV
 from interfaces.cli import ds_route
+from tests.helpers import independent_runner
 
 pytestmark = pytest.mark.install_check
 
@@ -381,12 +384,13 @@ def ds_route_code_root_env() -> str:
 # Work orders `close` can be run on: documentation work orders are exempt from the review verdict
 # (so no grader is launched), and each ends in a different place.
 CLOSABLE = {
-    "c1": "closes: a passing TEST-CHECK and a prose criterion",
+    "c1": "a passing TEST-CHECK and a prose criterion: Rust declines, Python closes it for an independent runner",
     "c2": "refused: its TEST-CHECK fails",
     "c3": "refused: a task is still pending",
     "c4": "refused: never started",
     "c5": "refused: no executable criterion",
     "c6": "not a documentation work order and no review verdict stored: Rust declines",
+    "c7": "closes: prose criteria and an operator attestation, no TEST-CHECK or SQL-CHECK to certify",
 }
 
 
@@ -411,6 +415,7 @@ def prepare_closable(live: Live) -> None:
             ("c4", [("c4a", gate)]),
             ("c5", [("c5a", "prose only: it reads well")]),
             ("c6", [("c6a", gate)]),
+            ("c7", [("c7a", "prose only: it reads well")]),
         ),
         start=20,
     ):
@@ -444,6 +449,7 @@ def prepare_closable(live: Live) -> None:
         ("c3", ["c3a"]),
         ("c5", ["c5a"]),
         ("c6", ["c6a"]),
+        ("c7", ["c7a"]),
     ):
         steps = [["start", wid]]
         for t in done:
@@ -454,7 +460,37 @@ def prepare_closable(live: Live) -> None:
     conn = sqlite3.connect(live.home / "state" / "studio.db")
     conn.execute(
         "UPDATE business_work_orders SET status = 'pushed' WHERE work_order_id IN"
-        " ('c1', 'c2', 'c3', 'c5', 'c6')"
+        " ('c1', 'c2', 'c3', 'c5', 'c6', 'c7')"
+    )
+    # What `ds work-order attest` stores: a person certified the work, so it needs no check run.
+    # Only a work order with no TEST-CHECK or SQL-CHECK can be closed by Rust, and the executable
+    # criteria gate refuses one with none unless a person attested it.
+    verdict = {
+        "work_order_id": "c7",
+        "passed": True,
+        "certification_basis": "operator_attested",
+        "attestation": "reviewed by hand",
+        "summary": "Operator-attested complete: reviewed by hand",
+        "scores": {},
+        "gaps": [],
+        "spawned_work_orders": [],
+    }
+    conn.execute(
+        "INSERT INTO business_work_order_artifacts (work_order_id, kind, instance_key, content,"
+        " created_at, updated_at) VALUES ('c7', 'review_verdict', '', ?, ?, ?)",
+        (
+            json.dumps(
+                {
+                    "__ds_envelope__": 1,
+                    "generator": "ds work-order attest",
+                    "created_at": old,
+                    "head_commit_sha": None,
+                    "content": json.dumps(verdict),
+                }
+            ),
+            old,
+            old,
+        ),
     )
     conn.commit()
     conn.close()
@@ -804,57 +840,134 @@ def test_the_lifecycle_doors_answer_as_python_does(live, rs_bin, name):
         assert marker in seen, f"{name}: never printed {marker!r}"
 
 
+# The closes Rust answers. A work order that registers a TEST-CHECK or SQL-CHECK (c1, c2, c3) is
+# Python's: who ran the check is compared only there (see the tests below).
 CLOSE_STEPS = [
     ["work-order", "close", "nope"],  # no such work order
-    ["work-order", "close", "c4"],  # never started
-    ["work-order", "close", "c3"],  # a task is still pending
+    ["work-order", "close", "c4"],  # never started (the phase refusal comes first)
     ["work-order", "close", "c5"],  # no executable criterion
-    ["work-order", "close", "c2"],  # the TEST-CHECK fails
-    ["work-order", "close", "c1"],  # closes; prints the criteria and the next work order
-    ["work-order", "close", "c1"],  # and again: already closed
+    ["work-order", "close", "c7"],  # closes; prints the criteria and the next work order
+    ["work-order", "close", "c7"],  # and again: already closed
 ]
 
 
 def test_close_answers_as_python_does(closable, rs_bin):
     py, rust = both(closable, rs_bin, CLOSE_STEPS, {})
     assert_same(py, rust)
-    assert [r["code"] for r in rust] == [1, 1, 1, 1, 1, 0, 1]
+    assert [r["code"] for r in rust] == [1, 1, 1, 0, 1]
     seen = [r["stdout"] + "\n" + r["stderr"] for r in rust]
     for step, markers in (
         (1, ['"phase_refused": true']),
-        (2, ["tasks_done: 1 task(s) not marked done"]),
-        (3, ["executable_ac: no executable checks"]),
-        (4, ["tests/test_b.py::test_bad' FAILED"]),
-        (5, ["[criteria]", '"next_work_order"', "prose_only_criteria"]),
+        (2, ["executable_ac: no executable checks"]),
+        (3, ["[criteria]", '"next_work_order"', "prose_only_criteria"]),
     ):
         for marker in markers:
             assert marker in seen[step], f"close step {step}: never printed {marker!r}"
     # The close that happened changed the authority and the spool; the refusals did not.
-    closed = rust[5]["after"]["tables"]["business_work_orders"]
-    assert any("c1" in row and "closed" in row for row in closed)
+    closed = rust[3]["after"]["tables"]["business_work_orders"]
+    assert any("c7" in row and "closed" in row for row in closed)
+
+
+def _as_independent_verifier(live: Live, work_order_id: str, monkeypatch) -> dict[str, str]:
+    """The two facts production uses to show a check was run by someone other than the author:
+    the work order's task events name an author run, and the runner is a different run.
+
+    The events the Python CLI wrote outside a launched run are stamped `unknown`; they are
+    replaced by ones naming the author. Returns the environment that makes the process the
+    verifier."""
+    counter = iter(range(1, 1000))
+    monkeypatch.setattr(
+        independent_runner.uuid, "uuid4", lambda: uuid.UUID(int=next(counter)), raising=True
+    )
+    conn = sqlite3.connect(live.home / "state" / "studio.db")
+    conn.execute(
+        "DELETE FROM business_canonical_events WHERE work_order_id = ?"
+        " AND event_type IN ('task.started', 'task.completed')",
+        (work_order_id,),
+    )
+    conn.commit()
+    conn.close()
+    independent_runner.record_authors(live.home / "state" / "studio.db", work_order_id)
+    return {RUN_ID_ENV: independent_runner.VERIFIER}
+
+
+def test_a_close_that_registers_an_authored_check_is_declined_by_rust_and_python_answers(
+    closable, rs_bin, tmp_path, monkeypatch
+):
+    """Rust declines (78, nothing printed or written) every work order that registers a TEST-CHECK
+    or SQL-CHECK, and the launcher then gives the answer Python gives: a refusal for a runner
+    nobody can name, or the close when the run is an independent one. Router and Python agree
+    byte for byte, tables and spool included."""
+    wrapper, log = _wrapper(tmp_path, rs_bin, mutate=False)
+    start = dt.datetime.now(dt.timezone.utc)
+    ids = ["c3", "c2", "c1"]
+    closable.restore()
+    before = raw_fingerprint(closable)
+    for wid in ids:
+        got = run_rust(closable, rs_bin, ["work-order", "close", wid])
+        assert (got.returncode, got.stdout, got.stderr) == (NOT_ROUTED, b"", b""), wid
+    assert raw_fingerprint(closable) == before, "a declined close left something behind"
+
+    # No launched run: Python refuses, and the router prints exactly that.
+    steps = [["work-order", "close", wid] for wid in ids]
+    closable.restore()
+    py = play(closable, lambda a: run_python(closable, a), steps, Normalizer(start, start))
+    closable.restore()
+    routed = play(
+        closable, lambda a: run_routed(closable, wrapper, a), steps, Normalizer(start, start)
+    )
+    assert len(log.read_text().splitlines()) == len(steps)
+    assert_same(py, routed)
+    assert [r["code"] for r in routed] == [1, 1, 1]
+    assert "the RUNNER is unknown" in routed[2]["stdout"]
+
+    # An independent launched run: Rust still declines (it never closes inside one), and Python
+    # closes the work order. The router and Python again print the same.
+    closable.restore()
+    extra = _as_independent_verifier(closable, "c1", monkeypatch)
+    py = play(
+        closable,
+        lambda a: run_python(closable, a, **extra),
+        [steps[2]],
+        Normalizer(start, start),
+    )
+    closable.restore()
+    extra = _as_independent_verifier(closable, "c1", monkeypatch)
+    routed = play(
+        closable,
+        lambda a: run_routed(closable, wrapper, a, **extra),
+        [steps[2]],
+        Normalizer(start, start),
+    )
+    assert_same(py, routed)
+    assert routed[0]["code"] == 0, routed[0]["stdout"]
+    assert any(
+        "c1" in row and "closed" in row
+        for row in routed[0]["after"]["tables"]["business_work_orders"]
+    )
 
 
 CLOSE_DECLINED = {
-    "--force": (["work-order", "close", "c1", "--force"], {}),
-    "--skip-verify": (["work-order", "close", "c1", "--skip-verify"], {}),
-    "--message": (["work-order", "close", "c1", "--message", "done"], {}),
-    "--owner-answer": (["work-order", "close", "c1", "--owner-answer", "yes"], {}),
-    "--accept-structure": (["work-order", "close", "c1", "--accept-structure", "why"], {}),
-    "--planning-root": (["work-order", "close", "c1", "--planning-root", "p"], {}),
-    "an abbreviated flag": (["work-order", "close", "c1", "--for"], {}),
+    "--force": (["work-order", "close", "c7", "--force"], {}),
+    "--skip-verify": (["work-order", "close", "c7", "--skip-verify"], {}),
+    "--message": (["work-order", "close", "c7", "--message", "done"], {}),
+    "--owner-answer": (["work-order", "close", "c7", "--owner-answer", "yes"], {}),
+    "--accept-structure": (["work-order", "close", "c7", "--accept-structure", "why"], {}),
+    "--planning-root": (["work-order", "close", "c7", "--planning-root", "p"], {}),
+    "an abbreviated flag": (["work-order", "close", "c7", "--for"], {}),
     "no work order id": (["work-order", "close"], {}),
-    "a second positional": (["work-order", "close", "c1", "c2"], {}),
+    "a second positional": (["work-order", "close", "c7", "c2"], {}),
     "a work order that needs a review verdict it does not have": (
         ["work-order", "close", "c6"],
         {},
     ),
     "no interpreter handed over by the router": (
-        ["work-order", "close", "c1"],
+        ["work-order", "close", "c7"],
         {ds_route.PYTHON_ENV: None},
     ),
-    "no router code root": (["work-order", "close", "c1"], {ds_route.CODE_ROOT_ENV: None}),
+    "no router code root": (["work-order", "close", "c7"], {ds_route.CODE_ROOT_ENV: None}),
     "a pack catalog named": (
-        ["work-order", "close", "c1"],
+        ["work-order", "close", "c7"],
         {"DREAM_STUDIO_CATALOG_ROOT": "/some/catalog"},
     ),
 }
@@ -1129,7 +1242,7 @@ def test_the_launcher_runs_rust_for_each_verb_and_prints_what_python_prints(live
 def test_the_launcher_hands_rust_the_interpreter_so_close_runs_in_rust(closable, rs_bin, tmp_path):
     """Each step is answered by Rust: the mutant wrapper adds a line to what Rust prints on
     success, and the close that happens shows it; the ones Python answers do not."""
-    steps = [["work-order", "close", "c4"], ["work-order", "close", "c1"]]
+    steps = [["work-order", "close", "c4"], ["work-order", "close", "c7"]]
     start = dt.datetime.now(dt.timezone.utc)
     closable.restore()
     py = play(closable, lambda a: run_python(closable, a), steps, Normalizer(start, start))

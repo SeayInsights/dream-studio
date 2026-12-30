@@ -50,6 +50,7 @@ from core.verified_runs.providers.base import (
     Usage,
     build_env,
 )
+from core.verified_runs.run_id import RUN_ID_ENV
 from core.verified_runs.runtime_defaults import DEFAULT_ISOLATION_BACKEND
 from core.verified_runs.wsl_sandbox import WslProviderSandbox
 
@@ -359,7 +360,10 @@ class ClaudeCodeAdapter:
     ) -> RunOutcome:
         problem = self.mediation_problem(spec)
         command = tuple(self.build_command(spec))
-        env = build_env(ENV_ALLOW if self._fixture_process else _CONTAINER_ENV, {PROVIDER_ENV: "1"})
+        env = build_env(
+            ENV_ALLOW if self._fixture_process else _CONTAINER_ENV,
+            {PROVIDER_ENV: "1", **({RUN_ID_ENV: spec.run_id} if spec.run_id else {})},
+        )
         if sidecar is not None:
             # Over the host's own proxy variables, which a provider on the internal network must not keep.
             env.update(sidecar.proxy_env())

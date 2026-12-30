@@ -57,6 +57,7 @@ from .verify_db import (
     _format_sql_checks,
 )
 from .verify_executor import resolve_project_root, record_test_execution, run_executable_checks
+from .run_identity import refusals_for
 from .verify_git import evidence_layer_note
 from .verify_gaps import (
     _falsification_to_gaps,
@@ -733,11 +734,19 @@ def verify_work_order(
         # this stays None on the git-diff path and the verdict records `not_run_at_verify`
         # rather than implying execution it did not do.
         ac_results: dict[str, list[dict[str, Any]]] | None = None
+        _independence_note = ""
         if git_diff is None and not _is_escalated:
             ac_results = run_executable_checks(
                 tasks, db_path, project_root=resolve_project_root(work_order_id, db_path)
             )
             evidence_text, has_passing = _authority_evidence(work_order_id, tasks, ac_results)
+            # Rule `tests-run-by-a-different-agent`: a check this run executed certifies the
+            # work only when it is independent of the work's authors. Otherwise the work is
+            # left unreviewable, and says why.
+            _not_independent = refusals_for(ac_results, conn, work_order_id, gate="verify")
+            if has_passing and _not_independent:
+                has_passing = False
+                _independence_note = "; ".join(_not_independent)
             if has_passing:
                 git_diff = evidence_text
                 authority_certified = True
@@ -767,6 +776,11 @@ def verify_work_order(
                 " Work is NOT certified — if the work exists, verify from the"
                 " branch/commit where it landed; if the boundary was never stamped,"
                 " re-start the work order so it is."
+                + (
+                    f" Its executable checks ran but cannot certify it: {_independence_note}"
+                    if _independence_note
+                    else ""
+                )
             )
             scores = {
                 "completion_score": 0.0,

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 from core.event_store.studio_db import _connect
 from core.work_orders.boundary import is_boundary_path
+from core.work_orders.run_identity import author_trace
 from core.work_orders.models import (
     DEFAULT_WORK_ORDER_PRIORITY,
     WORK_ORDER_PRIORITIES,
@@ -148,7 +149,7 @@ def start_task(
                 "work_order_id": work_order_id,
                 "task_id": task_id,
                 "attribution_status": "fully_attributed",
-                **({"mcp_client": actor} if actor else {}),
+                **author_trace(actor),
             },
         ).to_dict()
         _spool_writer.write_event(_envelope)
@@ -258,7 +259,7 @@ def mark_task_done(
                 "work_order_id": work_order_id,
                 "task_id": task_id,
                 "attribution_status": "fully_attributed",
-                **({"mcp_client": actor} if actor else {}),
+                **author_trace(actor),
             },
         ).to_dict()
         completed_event_id = _envelope.get("event_id")

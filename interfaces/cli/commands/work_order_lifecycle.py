@@ -148,6 +148,7 @@ def _work_order_close(
     accept_structure: str | None = None,
     operator_message: str | None = None,
     owner_answer: str | None = None,
+    reason_kind: str | None = None,
 ) -> int:
     """CLI wrapper around `core.work_orders.close.close_work_order`.
 
@@ -185,6 +186,7 @@ def _work_order_close(
         planning_root=planning_root,
         operator_message=operator_message,
         owner_answer=owner_answer,
+        reason_kind=reason_kind,
         # The terminal is where an agent that skipped the instruction would act, so the CLI
         # demands the owner's answer for --force; programmatic callers keep the default.
         require_owner_answer=True,
@@ -228,6 +230,41 @@ def _work_order_close(
     return 0 if result.get("ok") else 1
 
 
+def _work_order_verify_run(
+    *,
+    work_order_id: str,
+    action: str,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    """Run ``close`` or ``verify`` AS a freshly launched verifier run.
+
+    Rule `tests-run-by-a-different-agent`: the gates refuse checks run by an author of the work
+    order, by a run nobody launched, or against an author nobody recorded. This is the harness
+    door for the runner side. The verifier gets its own run id, a child of whichever run
+    launched it, so an author cannot launch a "verifier" and call the result independent: the
+    child of an author is still the author's. It takes no force or message argument; those
+    stay on ``close``, the operator's own override.
+    """
+    from core.work_orders.run_identity import launched_run
+
+    with launched_run() as run_id:
+        print(f"[verifier-run] {run_id}", file=sys.stderr)
+        if action == "verify":
+            from interfaces.cli.commands.work_order_query import _work_order_verify
+
+            return _work_order_verify(
+                work_order_id=work_order_id,
+                source_root=source_root,
+                dream_studio_home=dream_studio_home,
+            )
+        return _work_order_close(
+            work_order_id=work_order_id,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+
+
 def _confirm_challenge(text: str, challenge_id: str) -> bool:
     """Show the challenge and ask the owner to confirm it. Isolated so a test can answer."""
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
@@ -246,8 +283,10 @@ def _work_order_challenge(
     reason: str | None,
     source_root: Path,
     dream_studio_home: Path | None,
+    reason_kind: str | None = None,
 ) -> int:
-    """Write an owner challenge for `close --force` (naming the gates) or `attest` (the reason)."""
+    """Write an owner challenge: `close --force` (the gates), `attest` (the reason) or a
+    message close (the reason kind and the exact message the operator signs off)."""
     from core.installed_runtime import resolve_installed_runtime_paths
     from core.work_orders import owner_challenge
 
@@ -260,6 +299,7 @@ def _work_order_challenge(
         db_path=db_path,
         gates=[g for g in (gates or "").split(",") if g.strip()],
         reason=reason,
+        reason_kind=reason_kind,
     )
     if result.get("ok"):
         cid = result["challenge"]["challenge_id"]
@@ -305,6 +345,55 @@ def _work_order_challenge_answer(
         return 1
     result = owner_challenge.answer(
         work_order_id, challenge_id, db_path=db_path, answered_by=getpass.getuser()
+    )
+    print(json.dumps(result, indent=2))
+    return 0 if result.get("ok") else 1
+
+
+def _work_order_grant_close(
+    *,
+    work_order_id: str,
+    reason_kind: str,
+    reason: str,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    """The operator's grant to close this work order in words, for this reason kind.
+
+    Operator-only the same way `challenge-answer` is: it shows what is being permitted and needs
+    the work order id typed back at a real terminal, so a caller with no terminal (an agent's
+    shell tool) is refused and nothing is written. `close --message` carries no grant; it looks
+    one up in the authority.
+    """
+    import getpass
+
+    from core.installed_runtime import resolve_installed_runtime_paths
+    from core.work_orders import close_grant
+
+    db_path = resolve_installed_runtime_paths(
+        source_root=source_root, dream_studio_home=dream_studio_home
+    ).sqlite_path
+    preview = close_grant.describe(
+        {"work_order_id": work_order_id, "reason_kind": reason_kind, "reason": reason}
+    )
+    if not _confirm_challenge(
+        preview + f"\nThe 'challenge id' asked for below is this work order's id: {work_order_id}"
+        "\n" + close_grant.LIMIT_NOTE,
+        work_order_id,
+    ):
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": "a grant needs the operator at a terminal typing the work order id;"
+                    " nothing was granted",
+                },
+                indent=2,
+            )
+        )
+        return 1
+    result = close_grant.grant(
+        work_order_id, reason_kind, reason, db_path=db_path, granted_by=getpass.getuser()
     )
     print(json.dumps(result, indent=2))
     return 0 if result.get("ok") else 1

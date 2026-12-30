@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from core.work_orders.close_gates import _check_tasks_done
+from tests.helpers.independent_runner import as_independent_verifier
 from tests.integration.test_tasks_done_gate import (
     _PASS_AC,
     _add_task,
@@ -103,7 +104,7 @@ def test_close_refuses_a_work_order_with_an_unfinished_task_and_leaves_it_pushed
     assert _wo_status(db_path, work_order_id) == "pushed"
 
 
-def test_close_refuses_while_the_default_branch_is_known_red(tmp_path):
+def test_close_refuses_while_the_default_branch_is_known_red(tmp_path, monkeypatch):
     from core.work_orders.close import close_work_order
 
     db_path, project_id, work_order_id = _seeded_work_order(tmp_path)
@@ -129,6 +130,9 @@ def test_close_refuses_while_the_default_branch_is_known_red(tmp_path):
         conn.close()
 
     red = {"status": "failure", "sha": "abc1234"}
+    # The task's check passes, so who ran it matters (rule tests-run-by-a-different-agent); this
+    # test is about the red main, so the runner is an independent launched verifier.
+    as_independent_verifier(monkeypatch, db_path, work_order_id)
     with (
         _patch_close_runtime(db_path),
         patch("core.health.main_ci.main_ci_status", return_value=red) as asked,
