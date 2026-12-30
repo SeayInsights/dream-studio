@@ -88,14 +88,24 @@ def test_a_formatting_flake_uses_the_shorter_retry_budget(stub) -> None:
     assert calls[1] == verify_graders.role_retry_timeout("completion")
 
 
-def test_attempts_are_capped(stub) -> None:
-    """A provider that never answers must not retry forever."""
+def test_attempts_are_capped(stub, monkeypatch) -> None:
+    """A provider that never answers is tried exactly 20 times, counted by what it did.
+
+    The rule says 20, so the expectation is the literal 20 and the evidence is behaviour: the
+    number of processes spawned and collected. Comparing with ``_MAX_GRADER_ATTEMPTS`` would
+    follow the constant wherever it was edited, so raising the cap to 40 would still pass.
+    """
+    spawned: list[int] = []
+    monkeypatch.setattr(
+        verify_graders, "_spawn_grader", lambda *a, **k: spawned.append(1) or object()
+    )
     calls = stub([{"unreviewable": True, "reason": "grader_no_summary"}] * 40)
     result = verify_graders.collect_grader_with_retry("prompt", None, role="completion")
 
-    assert len(calls) == verify_graders._MAX_GRADER_ATTEMPTS
+    assert len(spawned) == 20, f"the grader was spawned {len(spawned)} times, not 20"
+    assert len(calls) == 20
     assert result.get("unreviewable") is True, "an exhausted retry stays unreviewable"
-    assert result.get("grader_attempts") == verify_graders._MAX_GRADER_ATTEMPTS
+    assert result.get("grader_attempts") == 20
 
 
 def test_operator_can_cap_this_run_at_one_attempt(stub, monkeypatch) -> None:

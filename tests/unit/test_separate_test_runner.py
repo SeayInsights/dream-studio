@@ -717,6 +717,8 @@ def test_the_rule_the_dissolved_modes_restated_is_still_in_the_registry():
     registry = yaml.safe_load((_REPO / "canonical" / "rules.yml").read_text(encoding="utf-8"))
     rule = next((r for r in registry["rules"] if r["id"] == "tests-run-by-a-different-agent"), None)
     assert rule is not None, "the rule the dissolved modes restated is in no registry entry"
-    assert rule.get("enforced_by"), "the rule is in the registry but nothing holds it up"
+    assert rule.get("guidance") is True and rule.get(
+        "why"
+    ), "the rule is in the registry but is neither enforced nor classified"
     statement = " ".join(rule["statement"].split()).lower()
     assert "different agent" in statement, statement
