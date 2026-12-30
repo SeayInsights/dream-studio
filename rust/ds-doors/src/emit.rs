@@ -4,7 +4,7 @@
 
 use serde_json::{json, Map, Value};
 
-use crate::{exc_text, Env};
+use crate::Env;
 
 /// The envelope Python's dataclass `to_dict()` produces, keys in its order.
 pub fn envelope(
@@ -47,16 +47,19 @@ pub fn sdlc_trace(keys: &[(&str, Value)], actor: Option<&str>) -> Value {
     Value::Object(m)
 }
 
-/// `spool.writer.write_event`: `Ok` or Python's `f"{type(exc).__name__}: {exc}"[:200]`.
-pub fn spool_event(env: &Env, envelope: &Value) -> Result<(), String> {
+/// `spool.writer.write_event`: `Ok` or Python's `f"{type(exc).__name__}: {exc}"`, whole.
+pub fn spool_event_full(env: &Env, envelope: &Value) -> Result<(), String> {
     match ds_spool::write_event(envelope, &env.spool_root) {
         Ok(_) => Ok(()),
-        Err(e @ ds_spool::SpoolError::MissingPayloadKeys { .. }) => {
-            Err(exc_text("ValueError", &e.to_string()))
-        }
-        Err(ds_spool::SpoolError::Io(e)) => Err(exc_text("OSError", &e.to_string())),
-        Err(other) => Err(exc_text("Exception", &other.to_string())),
+        Err(e @ ds_spool::SpoolError::MissingPayloadKeys { .. }) => Err(format!("ValueError: {e}")),
+        Err(ds_spool::SpoolError::Io(e)) => Err(format!("OSError: {e}")),
+        Err(other) => Err(format!("Exception: {other}")),
     }
+}
+
+/// `spool_event_full`, cut to Python's `[:200]`.
+pub fn spool_event(env: &Env, envelope: &Value) -> Result<(), String> {
+    spool_event_full(env, envelope).map_err(|text| text.chars().take(200).collect())
 }
 
 /// `sync_tick`: ingest the pending spool files, then run one cycle of the six projections.

@@ -105,7 +105,7 @@ split-ownership blockers require prompt-required state.
 
 The schema is introduced by:
 
-`core/event_store/migrations/037_execution_telemetry_traceability_spine.sql`
+migration `037_execution_telemetry_traceability_spine.sql`, since squashed into `142_lean_baseline.sql`
 
 The migration is additive only. It creates tables and indexes with
 `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`; it does not drop

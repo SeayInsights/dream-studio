@@ -11,14 +11,16 @@
 //!   exits 2);
 //! * every option spelled in full (`--project`, never `--proj`), as `--option value` or
 //!   `--option=value`; a switch takes no value; `-v` where Python defines it;
-//! * no option repeated, no operand or value that begins with `-`, no `--`;
+//! * no option repeated, unless its name ends in `[]` (argparse `action="append"`: every
+//!   occurrence is kept, in order, see [`Parsed::values`]), no operand or value that begins with `-`, no `--`;
 //! * exactly the operands the command defines.
 
 use std::collections::HashMap;
 
 /// One option of a command.
 pub struct Opt {
-    /// The name the result is looked up by.
+    /// The name the result is looked up by. A name ending in `[]` is an option argparse lets
+    /// repeat (`action="append"`).
     pub name: &'static str,
     /// Every accepted spelling: the long one, and a short one if Python defines it.
     pub spellings: &'static [&'static str],
@@ -38,14 +40,22 @@ pub struct Shape {
 pub struct Parsed {
     pub home: Option<String>,
     pub operands: Vec<String>,
-    values: HashMap<&'static str, String>,
+    values: HashMap<&'static str, Vec<String>>,
     switches: Vec<&'static str>,
 }
 
 impl Parsed {
     /// The value of a value option, if it was given.
     pub fn value(&self, name: &str) -> Option<&str> {
-        self.values.get(name).map(String::as_str)
+        self.values
+            .get(name)
+            .and_then(|v| v.first())
+            .map(String::as_str)
+    }
+
+    /// Every value an option was given, in order (one for an option that cannot repeat).
+    pub fn values(&self, name: &str) -> &[String] {
+        self.values.get(name).map_or(&[], Vec::as_slice)
     }
 
     pub fn switch(&self, name: &str) -> bool {
@@ -86,7 +96,7 @@ pub fn parse(args: &[String], shape: &Shape) -> Option<Parsed> {
         }
     }
     let mut operands = Vec::new();
-    let mut values: HashMap<&'static str, String> = HashMap::new();
+    let mut values: HashMap<&'static str, Vec<String>> = HashMap::new();
     let mut switches: Vec<&'static str> = Vec::new();
     while let Some(arg) = it.next() {
         if !dashed(arg) {
@@ -98,7 +108,8 @@ pub fn parse(args: &[String], shape: &Shape) -> Option<Parsed> {
             _ => (arg.as_str(), None),
         };
         let opt = shape.options.iter().find(|o| o.spellings.contains(&flag))?;
-        if values.contains_key(opt.name) || switches.contains(&opt.name) {
+        let repeatable = opt.name.ends_with("[]");
+        if (values.contains_key(opt.name) && !repeatable) || switches.contains(&opt.name) {
             return None;
         }
         if opt.value {
@@ -109,7 +120,7 @@ pub fn parse(args: &[String], shape: &Shape) -> Option<Parsed> {
             if dashed(&value) {
                 return None;
             }
-            values.insert(opt.name, value);
+            values.entry(opt.name).or_default().push(value);
         } else {
             if inline.is_some() {
                 return None;
@@ -186,6 +197,60 @@ mod tests {
         assert_eq!(p.operands, vec!["abc"]);
         let p = parse(&a(&["work-order", "tasks", "abc", "--verbose"]), &TASKS).unwrap();
         assert!(p.switch("verbose"));
+    }
+
+    #[test]
+    fn an_append_option_keeps_every_occurrence_and_no_other_may_repeat() {
+        const CARRY: Shape = Shape {
+            words: &["work-order", "carry-over"],
+            operands: 1,
+            options: &[
+                Opt {
+                    name: "task[]",
+                    spellings: &["--task"],
+                    value: true,
+                },
+                Opt {
+                    name: "title",
+                    spellings: &["--title"],
+                    value: true,
+                },
+            ],
+        };
+        let p = parse(
+            &a(&[
+                "work-order",
+                "carry-over",
+                "w",
+                "--task",
+                "a",
+                "--task=b",
+                "--title",
+                "T",
+            ]),
+            &CARRY,
+        )
+        .unwrap();
+        assert_eq!(p.values("task[]"), ["a", "b"]);
+        assert_eq!(p.value("task[]"), Some("a"));
+        assert!(p.values("nope").is_empty());
+        let twice = [
+            "work-order",
+            "carry-over",
+            "w",
+            "--title",
+            "a",
+            "--title",
+            "b",
+        ];
+        assert!(parse(&a(&twice), &CARRY).is_none());
+        // a dashed or dangling value is still refused
+        assert!(parse(
+            &a(&["work-order", "carry-over", "w", "--task", "-a"]),
+            &CARRY
+        )
+        .is_none());
+        assert!(parse(&a(&["work-order", "carry-over", "w", "--task"]), &CARRY).is_none());
     }
 
     #[test]

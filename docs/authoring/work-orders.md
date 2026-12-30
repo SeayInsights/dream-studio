@@ -37,12 +37,28 @@ fails with a reason naming the rule) when it is an `ATTACH`, a `DETACH`, a `VACU
 (`SELECT ... FROM pragma_table_info('t')`, shown below) is allowed.
 
 A check is also one read-only `SELECT` statement and nothing else: `CREATE` (a `TEMP` table or
-view included), `INSERT`, `UPDATE`, `DELETE`, `DROP`, `BEGIN`, `COMMIT`, `ROLLBACK`,
-`SAVEPOINT` and `RELEASE` are refused too. The checks of a task run one after another on one
-connection, so a check that left a temp table or an open transaction behind would change what
-the next check sees. A `WITH ... SELECT`, `VALUES`, a subquery and the `json_*` and `pragma_*`
-functions are all still a `SELECT`. The Python and Rust runners apply the same rule and give
-the same refusal text.
+view included), `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `ANALYZE`, `REINDEX`, `BEGIN`,
+`COMMIT`, `ROLLBACK`, `SAVEPOINT` and `RELEASE` are refused too. The checks of a task run one
+after another on one connection, so a check that left a temp table or an open transaction
+behind would change what the next check sees. A `WITH ... SELECT`, `VALUES`, a subquery and the
+`json_*` and `pragma_*` functions are all still a `SELECT`. The Python and Rust runners apply
+the same rule and give the same verdict. They give the same refusal text too, with one
+exception: a write to an FTS virtual table (`DELETE FROM <fts table>`) is refused by both, but
+connecting an FTS table prepares `PRAGMA data_version`, and whether SQLite does that before or
+after the `DELETE` depends on its version, so the text may be "a check is one read-only SELECT
+statement" on one runner and "PRAGMA statements are not allowed" on the other.
+
+Every action of the statement is judged, not only its first. The one thing allowed that is not
+a bare read: a `SELECT` may make a virtual table module write the shadow tables it owns (SQLite's
+rtree does, for `SELECT count(*) FROM <rtree table>` and for `pragma_integrity_check` on a
+database that has one). That is accepted when the statement starts as a `SELECT` and the table
+written is a shadow table of a virtual table the schema declares: `<virtual table>_<suffix>`,
+where the suffix is one SQLite creates for that table's module (`node`, `rowid`, `parent` for
+rtree; `data`, `idx`, `content`, `docsize`, `config` for fts5; `content`, `segments`, `segdir`
+for fts3; those and `docsize`, `stat` for fts4). A module not named here (`fts5vocab`,
+`dbstat`, one of your own) has no shadow table a read may write. A second virtual table whose name only starts with the
+first's (`rt` and `rt_aux`) is not a shadow table of it. A write to any other table is refused
+wherever it occurs in the statement.
 
 ### Examples
 
