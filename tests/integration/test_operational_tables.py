@@ -19,9 +19,6 @@ from core.event_store.studio_db import (  # noqa: E402
     get_session,
     get_latest_session,
     end_session,
-    insert_handoff,
-    get_latest_handoff,
-    get_handoffs_for_project,
     insert_lesson,
     get_lessons,
     promote_lesson,
@@ -125,54 +122,6 @@ class TestSessions:
         assert get_session("nope", db_path=db) is None
 
 
-# ── raw_handoffs ───────────────────────────────────────────────────────────
-
-
-class TestHandoffs:
-    def _seed(self, db):
-        upsert_project("proj-1", "/path", db_path=db)
-        insert_session("s1", "proj-1", db_path=db)
-
-    def test_insert_and_get_latest(self, db):
-        self._seed(db)
-        hid = insert_handoff(
-            "s1",
-            "proj-1",
-            "sqlite migration",
-            plan_path=".planning/specs/sqlite/tasks.md",
-            pipeline_phase="build",
-            current_task_id="T006",
-            tasks_completed=5,
-            tasks_total=13,
-            branch="feat/sqlite-pr2",
-            working=["migration runner", "indexes"],
-            broken=[],
-            next_action="implement CRUD",
-            db_path=db,
-        )
-        assert hid is not None
-        h = get_latest_handoff("proj-1", db_path=db)
-        assert h["topic"] == "sqlite migration"
-        assert h["working"] == ["migration runner", "indexes"]
-        assert h["broken"] == []
-        assert h["pipeline_phase"] == "build"
-
-    def test_multiple_handoffs(self, db):
-        self._seed(db)
-        insert_handoff("s1", "proj-1", "first handoff", db_path=db)
-        insert_handoff("s1", "proj-1", "second handoff", db_path=db)
-        handoffs = get_handoffs_for_project("proj-1", db_path=db)
-        assert len(handoffs) == 2
-
-    def test_fk_violation_bad_session(self, db):
-        upsert_project("proj-1", "/path", db_path=db)
-        result = insert_handoff("bad-session", "proj-1", "test", db_path=db)
-        assert result is None
-
-    def test_get_latest_nonexistent(self, db):
-        assert get_latest_handoff("nope", db_path=db) is None
-
-
 # ── raw_lessons ────────────────────────────────────────────────────────────
 
 
@@ -271,8 +220,3 @@ class TestFKConstraints:
         # (reg_projects deleted in 084). Sessions no longer enforce project existence.
         result = insert_session("s1", "nonexistent-project", db_path=db)
         assert result is True
-
-    def test_handoff_requires_valid_session(self, db):
-        upsert_project("proj-1", "/path", db_path=db)
-        result = insert_handoff("bad-session", "proj-1", "test", db_path=db)
-        assert result is None
