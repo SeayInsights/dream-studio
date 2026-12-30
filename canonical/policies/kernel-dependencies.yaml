@@ -16,10 +16,28 @@
 #             by name, and a second tool would be one more thing CI downloads.
 # direct:     the crate's own third-party dependencies, each with the reason it is needed.
 #             An empty reason fails the check.
-# workspace:  the workspace crates it may depend on (their third-party crates count in allow).
+# workspace:  the workspace crates it may depend on directly; workspace_closure is every
+#             workspace crate it reaches at any depth. Both are compared in both directions.
+# workspace_members: every crate of rust/, pinned: a new or renamed member is a policy change, and
+#             a member may not carry the name of a registry crate in an allow-list (a local
+#             crate patched in under a registry name).
+# patches:    the crates rust/Cargo.toml may [patch]; none. A [replace] entry is refused outright.
+#             A cargo config file (.cargo/config or .cargo/config.toml, in the repository root or
+#             in rust/) may not set [source], [patch], `paths`, [registries], [env], the build's
+#             rustc, rustc-wrapper, rustc-workspace-wrapper, rustdoc or rustflags, or a target's
+#             linker, runner or rustflags. These are read before cargo runs.
+# ci_job:     the job of .github/workflows/rust.yml that must fetch, build and check (see
+#             core/gates/kernel_workflow.py for what is read from the workflow).
 # capabilities: for each kernel source file, which of std::fs, std::net, std::process and
-#             `unsafe` it uses (a file not listed uses none). A use that is not declared and a
-#             declaration that is no longer used both fail. Code under #[cfg(test)] is not scanned.
+#             `unsafe` it uses (a file not listed uses none), through any `use` rename, imported
+#             module or glob. A use that is not declared and a declaration that is no longer used
+#             both fail. Code under #[cfg(test)] is not scanned. A glob import of libc or
+#             windows_sys, an `extern` block, inline assembly and a windows_sys path outside the
+#             few modules the scan reads (see core/gates/rust_source_scan.py) are refused.
+# A build script (build.rs, or Cargo.toml's `build`) is kernel code and listed in capabilities like
+# any other file. A library or binary whose path, with `..` resolved, is not under src/, and
+# #[path] (also under cfg_attr) or include! in a kernel file, are refused, and so is an
+# include_str! or include_bytes! whose path is not a string literal naming a file inside the crate.
 # kernel_modules: for a kernel-adjacent crate, the modules that are kernel (`modules`, scanned
 #             for crate names and capabilities with lib.rs), the ones that are not (`glue`), and
 #             the crates the kernel modules may name (`allow`). A source file in neither list
@@ -29,6 +47,9 @@
 # Print the closures cargo reports now, as pins, with
 # `python -m core.gates.kernel_dependencies --observed`.
 version: 1
+ci_job: ds-store
+workspace_members: [ds-analytics, ds-authority, ds-checks, ds-cli, ds-cmds, ds-doors, ds-events, ds-golden, ds-install, ds-native, ds-projections, ds-queries, ds-spool, ds-store]
+patches: []
 targets:
   - x86_64-unknown-linux-gnu
   - aarch64-apple-darwin
@@ -38,6 +59,7 @@ crates:
     role: kernel
     note: "Migration runner and schema inspection over SQLite."
     workspace: []
+    workspace_closure: []
     direct:
       regex: "recognising statement keywords (BEGIN) in migration SQL"
       rusqlite: "SQLite access; the bundled build is the one essential dependency of the kernel"
@@ -84,6 +106,7 @@ crates:
     role: kernel
     note: "Event validation against the canonical schema and the dual-canonical writer."
     workspace: [ds-store]
+    workspace_closure: [ds-store]
     direct:
       jsonschema: "validating an event against the canonical event JSON Schema (default features off: no HTTP resolver)"
       rusqlite: "SQLite access; the bundled build is the one essential dependency of the kernel"
@@ -176,6 +199,7 @@ crates:
     role: kernel
     note: "The spool writer, the claim and ingest state machine, and session cleanup. Depends on ds-authority (decided after the kernel experiments), so ds-authority is a declared workspace dependency here."
     workspace: [ds-authority, ds-events]
+    workspace_closure: [ds-authority, ds-events, ds-store]
     direct:
       libc: "process liveness check (kill with signal 0) on Unix"
       rusqlite: "SQLite access; the bundled build is the one essential dependency of the kernel"
@@ -187,7 +211,7 @@ crates:
     capabilities:
       src/ingest.rs: [fs]
       src/layout.rs: [fs]
-      src/liveness.rs: [fs, unsafe]
+      src/liveness.rs: [fs, process, unsafe]
     allow:
       - ahash@0.8.17
       - aho-corasick@1.1.5
@@ -279,6 +303,7 @@ crates:
     role: kernel
     note: "TEST-CHECK and SQL-CHECK execution and the close gates over their results. Links the whole of ds-native for contained execution, so its closure includes the code-analysis crates until contain and egress are split out of ds-native into a crate of their own."
     workspace: [ds-authority, ds-native]
+    workspace_closure: [ds-authority, ds-events, ds-native, ds-store]
     direct:
       rusqlite: "reads and records check results in the authority database"
       serde_json: "check results and reports"
@@ -396,6 +421,7 @@ crates:
     role: kernel-adjacent
     note: "The egress and sandbox code (contain, egress) is kernel; the tree-sitter code analysis (ast, context, repo_map) is glue. Cargo has no per-module dependencies, so the whole crate is held to its current closure, and kernel_modules additionally holds the kernel part to the crates it uses today by scanning its source."
     workspace: []
+    workspace_closure: []
     direct:
       ignore: ".gitignore-aware directory walk for the repository map (glue, not enforcement)"
       libc: "process-group kill for the contained command on Unix"
@@ -476,4 +502,10 @@ not_covered:
   - "A cargo feature that is turned on without adding a crate changes what a crate does and not the list."
   - "The contents of a crate at an admitted name and version: only the checksum in Cargo.lock pins them, and vendoring was rejected."
   - "A crate that only one shipped target needs is admitted on every shipped target."
-  - "The source scan is syntactic: an effect behind a macro, a re-export, an alias of std or a dependency renamed in Cargo.toml is not seen, so it is necessary and not sufficient."
+  - "The source scan is syntactic: an effect behind a macro, a re-export or a dependency renamed in Cargo.toml is not seen, so it is necessary and not sufficient."
+  - "The dependency-name scan reads a local module or an enum variant named like a dependency (`crate::libc::x()`, `E::libc::X`) as a use of it. The capability scan does not see an effect reached through a function a module of the crate re-exports from std, libc or windows_sys (`crate::glue::fork()`), or one that is a method of a type outside std::fs, std::net and std::process (`Path::exists`)."
+  - "A libc item that is in none of the scan's tables (a function it does not classify, such as `libc::sendfile`) is read as a type or a constant. Of windows_sys only the modules the scan reads may be named, and the rest are refused."
+  - "`#[path]`, `include!` and an `extern` block are refused where the scan can see them; a macro that expands to one, an `extern \"C\" fn` the crate defines, and the content of a file `include_str!` embeds from inside the crate are not read."
+  - "The workflow check reads each command line of a step's script as a tokenizer and not as a shell, and not what a function, a cd or another step does with it: a command that is defined and called later, an alias, `eval`, `source` or a function named `cargo` is not interpreted, and a step that changes the environment other than through `$GITHUB_ENV`, `$GITHUB_PATH` or a cargo config file, or an action that does, is not seen."
+  - "The workflow's `paths` are matched with this repository's model of GitHub's globs (`core.gates.rust_local.triggers`, negations included) and not by GitHub, and `macos-latest` is taken to be the runner for `aarch64-apple-darwin`."
+  - "Only the cargo config files of the repository root and of `rust/` are read: one above the repository, in `CARGO_HOME` or in a member crate's own `.cargo` directory, and the environment of the machine that runs the gate, are not."
