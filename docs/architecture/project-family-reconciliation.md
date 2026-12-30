@@ -48,9 +48,7 @@ The v2 architecture (`.planning/data-model-v2.md` Commitment 3) mandates `busine
 | `ds_work_orders` | `core/work_orders/mutations.py`, `core/work_orders/start.py`, `core/work_orders/close.py` | INSERT, UPDATE status/block |
 | `ds_tasks` | `core/work_orders/mutations.py` | INSERT, UPDATE status |
 | `ds_design_briefs` | `core/design_briefs/mutations.py` | INSERT, UPDATE fields, UPDATE status |
-| `ds_documents` | `core/storage/document_store.py`, `spool/session_harvester.py` | INSERT, UPDATE |
 | `ds_work_order_types` | Seeded at migration init only | No live writers |
-| `ds_technology_signals` | `spool/session_harvester.py` | UPSERT (INSERT OR IGNORE ON CONFLICT) |
 
 **Active readers:**
 
@@ -61,7 +59,7 @@ The v2 architecture (`.planning/data-model-v2.md` Commitment 3) mandates `busine
 | `ds_work_orders` | `core/work_orders/queries.py`, `core/projects/queries.py`, `core/work_orders/start.py`, `core/work_orders/close.py`, `core/milestones/close.py` | WO listing, state queries, next-WO resolution |
 | `ds_tasks` | `core/work_orders/queries.py`, `core/work_orders/mutations.py`, `core/projects/queries.py`, `core/work_orders/start.py` | Task listing, completion tracking |
 | `ds_design_briefs` | `core/design_briefs/queries.py`, `core/projects/queries.py`, `core/work_orders/start.py` | Brief state, gate checking, context loading |
-| `ds_documents` | `core/storage/document_store.py`, `core/work_orders/close.py` | Document search/retrieval, gate fallback |
+| `ds_documents` | `core/work_orders/close.py` | Gate fallback |
 | `ds_work_order_types` | `core/work_orders/start.py`, `core/work_orders/close.py`, `core/projects/queries.py` | Gate definitions, executor resolution, template lookup |
 | `ds_technology_signals` | No active readers found | Populated but unqueried in current SDLC paths |
 
@@ -238,8 +236,6 @@ Note: Drop occurs AFTER Phase 18.4 builds the replacement tables. Phase 18.6.1 e
 - `core/milestones/mutations.py`, `close.py`, `queries.py` — ds_milestones → business_milestones
 - `core/work_orders/mutations.py`, `start.py`, `close.py`, `queries.py` — ds_work_orders → business_work_orders
 - `core/design_briefs/mutations.py`, `queries.py` — ds_design_briefs → business_design_briefs
-- `core/storage/document_store.py` — ds_documents → business_documents
-- `spool/session_harvester.py` — ds_technology_signals → raw_technology_signals (namespace change)
 - All `interfaces/cli/` commands that reference ds_* tables by name
 - All `projections/api/routes/` that JOIN or query ds_* tables
 - All migration files that reference ds_* names in comments (for documentation clarity)

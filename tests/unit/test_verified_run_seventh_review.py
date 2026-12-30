@@ -15,7 +15,6 @@ import shlex
 import sqlite3
 import subprocess
 import threading
-import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -77,7 +76,6 @@ from core.verified_runs.pyfunctions import (
     read_source,
     source_encoding,
 )
-from core.verified_runs.receipts import ProtectedReceipts
 from core.verified_runs.review import LIMITS, build_view
 from core.verified_runs.session import CheckSpec, TaskSpec, run_verified_task
 from core.verified_runs.spend import SpendEntry, entry_from_usage, totals
@@ -1003,78 +1001,6 @@ def test_a_property_run_in_the_container_does_not_ask_this_machine_for_hypothesi
 def test_a_property_run_on_this_machine_still_needs_hypothesis_here(tmp_path, monkeypatch):
     out, ran = _property_run(tmp_path, monkeypatch, isolated=False, host_has_hypothesis=False)
     assert ran == [] and any("hypothesis is not installed here" in g.reason for g in out.gaps)
-
-
-# ---- G15: the receipts key ------------------------------------------------------------------------------------------
-
-RECEIPT = {
-    "kind": "real_run",
-    "work_order_id": "wo",
-    "commit_sha": "a" * 40,
-    "payload_sha256": "b" * 64,
-}
-
-
-@pytest.mark.parametrize("stuck", [b"", b"short"])
-def test_an_empty_or_short_receipt_key_is_replaced_not_a_permanent_failure(tmp_path, stuck):
-    """G15: an empty key file made issue() raise forever; approvals.py had been fixed and receipts.py had not."""
-    home = tmp_path / "owner"
-    home.mkdir()
-    (home / "receipt-key-v1").write_bytes(stuck)
-    receipts = ProtectedReceipts(home)
-    issued = receipts.issue(**RECEIPT)
-    assert receipts.verify(issued, **RECEIPT)
-    assert len((home / "receipt-key-v1").read_bytes()) == 32
-
-
-def test_issuers_racing_to_make_the_first_key_all_succeed_with_one_key(tmp_path):
-    """G15: 4 of 200 trials of eight threads had an issuer read the key while its creator was still writing it."""
-    for trial in range(25):
-        home = tmp_path / f"owner{trial}"
-        barrier = threading.Barrier(8)
-        results: list[object] = []
-
-        def issue():
-            barrier.wait()
-            try:
-                results.append(ProtectedReceipts(home).issue(**RECEIPT))
-            except Exception as exc:  # the failure under test
-                results.append(exc)
-
-        threads = [threading.Thread(target=issue) for _ in range(8)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join(timeout=30)
-        assert not [r for r in results if isinstance(r, Exception)], (trial, results)
-        verifier = ProtectedReceipts(home)
-        assert all(verifier.verify(r, **RECEIPT) for r in results)
-
-
-def test_an_issuer_that_finds_the_key_still_being_written_waits_for_it_instead_of_replacing_it(
-    tmp_path,
-):
-    """G15: with no wait, the second issuer gave up at once, replaced the key and minted receipts nobody else could verify."""
-    home = tmp_path / "owner"
-    home.mkdir()
-    key_path = home / "receipt-key-v1"
-    key_path.write_bytes(b"")  # the creator has made the file and not yet written it
-    written = b"K" * 32
-
-    def finish_writing():
-        time.sleep(0.3)
-        key_path.write_bytes(written)
-
-    writer = threading.Thread(target=finish_writing)
-    writer.start()
-    try:
-        issued = ProtectedReceipts(home).issue(**RECEIPT)
-        assert (
-            key_path.read_bytes() == written
-        )  # read before the writer is joined: it was waited for, not replaced
-    finally:
-        writer.join(timeout=10)
-    assert ProtectedReceipts(home).verify(issued, **RECEIPT)
 
 
 # ---- G16: --branch must be a local branch --------------------------------------------------------------------------

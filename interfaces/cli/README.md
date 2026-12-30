@@ -27,14 +27,12 @@ of the module's own docstring.
 | `pulse_collector.py` | Pulse collection logic extracted from on-pulse hook |
 | `pulse_memory_search.py` | SQLite FTS5-based semantic memory search for dream-studio |
 | `repo_publication_readiness.py` | Check or refresh Dream Studio repo publication readiness evidence |
-| `research_cache.py` | CLI for managing the advisory local Dream Studio research cache |
 | `resume_from_handoff.py` | reads a handoff from database or JSON and produces a structured session briefing |
 | `runtime_preflight.py` | Read-only local runtime preflight for Dream Studio |
 | `runtime_recovery.py` | Read-only local runtime recovery diagnostics for Dream Studio |
 | `session_analytics.py` | Parse historical session data, detect patterns, produce trend reports |
 | `setup.py` | first-run setup, doctor check, and update |
 | `source_ranker.py` | Automated triangulation scoring for research sources |
-| `spec_risk_check.py` | Scan for relevant prior experience before writing a spec |
 | `studio_backup.py` | Local and cloud backup CLI for dream-studio's SQLite database |
 
 Behaviour is documented where it lives: in the module docstrings, in

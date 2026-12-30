@@ -16,7 +16,7 @@ a throwaway project; it does not prove that every source edit is blocked.
 Three parts, kept small:
 
 - **Database and analytical projection engine** — the event store, the SQLite authority, the
-  spool and projections (`core/event_store/`, `core/storage/`,
+  spool and projections (`core/event_store/`,
   `core/projections/`, `projections/core/`, `spool/`).
 - **Verification and run harness** — work orders, gates and provider-agnostic verified runs
   (`core/work_orders/`, `core/gates/`, `core/verified_runs/`).
