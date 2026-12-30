@@ -123,6 +123,7 @@ jobs:
           tests/unit/test_graded_range_includes_own_commits.py
           tests/unit/test_grader_retry_policy.py
           tests/unit/test_isolation_environment_guard.py
+          tests/unit/test_kernel_dependency_policy.py
           tests/unit/test_machine_reads_gate.py
           tests/unit/test_milestone_close.py
           tests/unit/test_milestone_operator.py
