@@ -46,7 +46,6 @@ from .event_writer_sessions import (
     end_session,
     insert_handoff,
     insert_session,
-    mark_handoff_consumed,
     run_session_end_analyzers,
 )
 
@@ -74,7 +73,6 @@ __all__ = [
     "insert_operational_snapshot",
     "insert_session",
     "log_skill_execution",
-    "mark_handoff_consumed",
     "paths",
     "promote_lesson",
     "reject_lesson",

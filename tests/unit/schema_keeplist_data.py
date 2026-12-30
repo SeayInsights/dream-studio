@@ -129,9 +129,9 @@ CLASSIFICATION: dict[str, str] = {
     "raw_sentinels": "KEEP",
     "raw_sessions": "KEEP",  # Read-WRITE session-lifecycle authority, NOT a read-model:
     #                          end_session() UPDATEs ended_at/duration_s/outcome; record_session()
-    #                          INSERTs; mark_handoff_consumed() UPDATEs handoff_consumed (a mutable
-    #                          flag with NO canonical-event source). get_latest_unconsumed_handoff()
-    #                          reads handoff_consumed so a handoff is not offered twice. (DuckDB has a derived
+    #                          INSERTs. handoff_consumed is a mutable flag with NO canonical-event
+    #                          source; nothing sets it since mark_handoff_consumed() was removed, and
+    #                          get_latest_unconsumed_handoff() still reads it. (DuckDB has a derived
     #                          read VIEW for dashboards, but it cannot back the writes/flag.)
     "raw_skill_telemetry": "KEEP",
     "raw_specs": "DROP",

@@ -59,19 +59,6 @@ def insert_session(
 
 
 @_with_retry
-def mark_handoff_consumed(session_id: str, db_path: Path | None = None) -> bool:
-    try:
-        with _db_transaction(db_path) as c:
-            c.execute(
-                "UPDATE raw_sessions SET handoff_consumed=1 WHERE session_id=?", (session_id,)
-            )
-        return True
-    except Exception as e:
-        _reraise_if_busy(e)
-        return False
-
-
-@_with_retry
 def end_session(
     session_id: str,
     *,

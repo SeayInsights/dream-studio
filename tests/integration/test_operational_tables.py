@@ -18,7 +18,6 @@ from core.event_store.studio_db import (  # noqa: E402
     insert_session,
     get_session,
     get_latest_session,
-    mark_handoff_consumed,
     end_session,
     insert_handoff,
     get_latest_handoff,
@@ -103,13 +102,6 @@ class TestSessions:
         insert_session("s2", "proj-1", topic="second", db_path=db)
         latest = get_latest_session("proj-1", db_path=db)
         assert latest["session_id"] == "s2"
-
-    def test_mark_handoff_consumed(self, db):
-        self._seed_project(db)
-        insert_session("s1", "proj-1", db_path=db)
-        mark_handoff_consumed("s1", db_path=db)
-        s = get_session("s1", db_path=db)
-        assert s["handoff_consumed"] == 1
 
     def test_end_session(self, db):
         self._seed_project(db)
