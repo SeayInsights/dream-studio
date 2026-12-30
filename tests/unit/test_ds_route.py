@@ -335,6 +335,31 @@ SHAPED_LINES = [
     ["--home", "H", "work-order", "affirm-impact", "--auth", "w1", "--note=x", "--changelog"],
     ["--home", "H", "work-order", "artifact", "w1", "api_contract"],
     ["--home", "H", "work-order", "artifact", "w1", "eval", "--instance", "unit"],
+    [
+        "--home",
+        "H",
+        "work-order",
+        "carry-over",
+        "w1",
+        "--task",
+        "a",
+        "--task=b",
+        "--title",
+        "T",
+        "--reason",
+        "r",
+    ],
+    [
+        "--home",
+        "H",
+        "work-order",
+        "amend-boundary",
+        "w1",
+        "--module-boundary",
+        "a/b,c",
+        "--reason",
+        "x",
+    ],
     ["work-order", "unblock", "w1"],
 ]
 
@@ -358,6 +383,30 @@ UNSHAPED_LINES = [
     ["--home", "H", "work-order", "affirm-impact", "w1", "--chan"],  # abbreviation
     ["--home", "H", "work-order", "artifact", "w1"],  # kind missing
     ["--home", "H", "work-order", "artifact", "w1", "eval", "--instance"],  # dangling
+    [
+        "--home",
+        "H",
+        "work-order",
+        "carry-over",
+        "w1",
+        "--task",
+        "a",
+        "--title",
+        "T",
+        "--title",
+        "U",
+    ],  # only --task repeats
+    [
+        "--home",
+        "H",
+        "work-order",
+        "amend-boundary",
+        "w1",
+        "--module",
+        "a",
+        "--reason",
+        "x",
+    ],  # abbreviation
 ]
 
 

@@ -145,7 +145,7 @@ dream-studio/
 - Token usage tracking (hierarchical)
 - Performance metrics
 
-### **core/identity/**
+### **identity (planned, no package yet)**
 - Actor tracking (user, org, service account)
 - Lightweight identity (RBAC-ready but not implemented)
 
@@ -198,12 +198,12 @@ dream-studio/
 - Skill invocation
 - Event emission commands
 
-### **interfaces/api/**
+### **REST API (planned; interfaces/ holds only cli/)**
 - FastAPI REST endpoints
 - Event query API
 - Projection API (PRD)
 
-### **interfaces/webhooks/**
+### **webhooks (planned)**
 - Event subscriptions
 - External system notifications
 
@@ -228,7 +228,7 @@ core/event_store (append to ledger)
 ```
 Query Request
     ↓
-interfaces/api (REST endpoint)
+REST API (planned)
     ↓
 projections/* (rebuild from events OR cache)
     ↓
@@ -250,9 +250,9 @@ Return result
 ## FUTURE EVOLUTION (Not Yet Implemented)
 
 ### Phase 2 Enhancements
-- **core/identity:** Full RBAC (role-based access control)
+- **identity:** Full RBAC (role-based access control)
 - **core/validation:** Schema migration engine
-- **interfaces/api:** SDKs (Python, TypeScript)
+- **REST API:** SDKs (Python, TypeScript)
 - **projections/temporal:** Point-in-time state reconstruction
 
 ### Phase 3 Enhancements

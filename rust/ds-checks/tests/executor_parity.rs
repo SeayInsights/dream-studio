@@ -11,7 +11,7 @@ mod common;
 
 use std::path::Path;
 
-use common::{cmd_python, has_pytest, head_db, py, usable_python};
+use common::{cmd_python, crash_notes, describe_exit, has_pytest, head_db, py, usable_python};
 use ds_authority::close_gates::Task;
 use ds_checks::{results_json, run_executable_checks, Options};
 use regex::Regex;
@@ -96,11 +96,19 @@ impl Scenario<'_> {
         let results = run_executable_checks(tasks, self.db, self.root, &opts);
         let rust = results_json(&results);
 
+        // A child that crashed (0xC0000005 ...) fails this comparison like any other difference;
+        // say which executor's child it was and with what raw status, before the diff buries it.
+        let mut notes = crash_notes("the Rust executor (ds_native::contain::run)", &rust);
+        notes.extend(crash_notes("the Python reference executor", &python));
+        for note in &notes {
+            eprintln!("{name}: {note}");
+        }
         let (python, rust) = (normalise(python), normalise(rust));
         assert_eq!(
             serde_json::to_string_pretty(&rust).unwrap(),
             serde_json::to_string_pretty(&python).unwrap(),
-            "{name}: the port and Python disagree"
+            "{name}: the port and Python disagree. {}",
+            notes.join(" ")
         );
         rust
     }
@@ -115,6 +123,26 @@ fn sql_checks_match_python() {
     let Some(exe) = usable_python() else { return };
     let dir = tempfile::tempdir().unwrap();
     let db = head_db(dir.path());
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            "CREATE VIRTUAL TABLE zz_rt USING rtree(id, x0, x1); \
+             INSERT INTO zz_rt VALUES (1, 0, 1), (2, 5, 6); \
+             CREATE VIRTUAL TABLE zz_rt_aux USING rtree(id, a, b); \
+             INSERT INTO zz_rt_aux VALUES (1, 0, 1); \
+             CREATE VIRTUAL TABLE ZZ_Mixed USING rtree(id, x0, x1); \
+             INSERT INTO ZZ_Mixed VALUES (1, 0, 1); \
+             CREATE VIRTUAL TABLE zz_ft USING fts5(c); \
+             CREATE VIRTUAL TABLE zz_ft_x USING fts5(c); \
+             INSERT INTO zz_ft VALUES ('a'); INSERT INTO zz_ft_x VALUES ('a'); \
+             CREATE VIRTUAL TABLE zz_f4 USING fts4(c); \
+             CREATE VIRTUAL TABLE zz_f4_x USING fts4(c); \
+             INSERT INTO zz_f4 VALUES ('a'); INSERT INTO zz_f4_x VALUES ('a'); \
+             CREATE VIRTUAL TABLE zz_f3 USING fts3(c); \
+             CREATE VIRTUAL TABLE zz_f3_x USING fts3(c); \
+             INSERT INTO zz_f3 VALUES ('a'); INSERT INTO zz_f3_x VALUES ('a');",
+        )
+        .unwrap();
     let cases: &[&str] = &[
         "SELECT 1 WHERE 1 = 1",
         "SELECT 1 WHERE 1 = 0",
@@ -185,11 +213,46 @@ fn sql_checks_match_python() {
         "RELEASE sp",
         "INSERT INTO business_work_orders(work_order_id) VALUES ('x')",
         "WITH c AS (SELECT 1) DELETE FROM business_work_orders WHERE work_order_id IN c",
+        "ANALYZE",
+        "REINDEX",
+        "ALTER TABLE business_work_orders ADD COLUMN zz_added",
+        "DELETE FROM zz_rt_node WHERE nodeno = 1",
+        "INSERT INTO zz_rt_parent VALUES (7, 7)",
+        // A virtual table whose name only starts with another's is not that one's shadow table
+        // (DEF-21): writing it is refused, however the engines order the actions. DELETE and UPDATE
+        // of a prefix-sharing FTS table are not here: connecting an FTS table prepares `PRAGMA
+        // data_version` and SQLite versions differ in whether that comes before the DELETE, so the
+        // refusal TEXT (never the verdict) can differ between Python's SQLite and the bundled one
+        // (see `a_write_to_a_prefix_sharing_fts_table_is_refused` in executor_unit.rs).
+        "DELETE FROM zz_rt_aux",
+        "UPDATE zz_rt_aux SET b = 9",
+        // and a write to a REAL shadow table is refused with the same text
+        "DELETE FROM zz_rt_aux_node WHERE nodeno = 1",
+        "DELETE FROM zz_ft_data",
+        "UPDATE zz_ft_content SET c0 = 'q'",
+        "DELETE FROM zz_ft_x_idx",
+        "DELETE FROM zz_f4_segdir",
+        "UPDATE zz_f4_content SET c0c = 'q'",
+        "UPDATE zz_f3_segments SET block = x'00'",
+        "DELETE FROM zz_f3_x_content",
         "BEGIN; SELECT 1",
         "SELECT 1 WHERE EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'business_work_orders')",
         "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3) \
          SELECT COUNT(*) FROM c",
         "SELECT COUNT(*) FROM json_each('[1, 2]')",
+        // A read of a virtual table that writes its shadow tables while it runs: accepted, and
+        // the answer is the same from both runners.
+        "SELECT COUNT(*) FROM zz_rt",
+        "SELECT 1 WHERE (SELECT COUNT(*) FROM zz_rt) = 2",
+        "SELECT * FROM pragma_integrity_check",
+        "SELECT COUNT(*) FROM zz_rt_aux",
+        "SELECT COUNT(*) FROM ZZ_Mixed",
+        "SELECT COUNT(*) FROM zz_mixed",
+        "SELECT COUNT(*) FROM zz_ft_x WHERE zz_ft_x MATCH 'a'",
+        "SELECT COUNT(*) FROM zz_ft WHERE zz_ft MATCH 'a'",
+        "SELECT COUNT(*) FROM zz_f4_x WHERE zz_f4_x MATCH 'a'",
+        "SELECT COUNT(*) FROM zz_f3_x",
+        "SELECT 1 WHERE (SELECT COUNT(*) FROM zz_rt_aux) = 1 AND (SELECT COUNT(*) FROM zz_ft_x) = 1",
     ];
     let vacuum_target = dir.path().join("vacuumed.db");
     let vacuum = format!(
@@ -458,4 +521,74 @@ fn pytest_node_ids_match_python() {
         .starts_with("TEST-CHECK could not run:"));
     assert_eq!(c(4)["exit_code"], 5);
     assert_eq!(c(4)["unaddressed"], true);
+}
+
+#[test]
+fn a_crashed_child_is_named_with_its_raw_status_and_the_executor_that_ran_it() {
+    // The access violation seen once, as Python reports it, as Rust's i32 sees it, and in hex.
+    for code in [3_221_225_477_i64, -1_073_741_819] {
+        let what = describe_exit(code).expect("a crash");
+        assert!(
+            what.contains("0xC0000005") && what.contains("ACCESS_VIOLATION"),
+            "{what}"
+        );
+    }
+    assert_eq!(describe_exit(-9).unwrap(), "killed by signal 9");
+    // Verdicts a test runner returns are not crashes.
+    for code in [0, 1, 2, 3, 4, 5, 127, 255] {
+        assert_eq!(describe_exit(code), None, "{code}");
+    }
+    let doc = json!({
+        "ok": [{"exit_code": 0}],
+        "p1": [{"exit_code": 1}, {"exit_code": 3_221_225_477_i64}],
+        "p2": [{"result": "no exit code recorded"}],
+    });
+    let notes = crash_notes("the Rust executor", &doc);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].starts_with("the Rust executor: the command of task p1"),
+        "{notes:?}"
+    );
+    assert!(
+        notes[0].contains("0xC0000005") && notes[0].contains("child process"),
+        "{notes:?}"
+    );
+    assert!(crash_notes("x", &json!({"ok": [{"exit_code": 1}]})).is_empty());
+}
+
+#[test]
+fn a_child_that_ends_with_an_ntstatus_code_is_recorded_the_same_in_both_executors() {
+    // `os._exit(-1073741819)` is what a crashed process leaves, without crashing anything. Python
+    // reports a Windows exit code as an unsigned number; `ExitStatus::code` hands Rust the same
+    // 32 bits as a negative i32, so a crash was recorded as -1073741819 on one side only.
+    let Some(exe) = usable_python() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let db = head_db(dir.path());
+    let p = cmd_python(&exe);
+    let tasks = vec![task(
+        "crash",
+        &format!("TEST-CHECK: cmd: {p} -c \"import os; os._exit(-1073741819)\""),
+    )];
+    let s = Scenario {
+        exe: &exe,
+        db: &db,
+        root: Some(dir.path()),
+        timeout: 120,
+        work: dir.path(),
+    };
+    let doc = s.same("ntstatus", &tasks);
+    let check = &doc["crash"][0];
+    assert_eq!(check["passed"], false);
+    let code = check["exit_code"].as_i64().unwrap();
+    if cfg!(windows) {
+        assert_eq!(
+            code, 3_221_225_477,
+            "the unsigned status, as Python records it"
+        );
+        assert_eq!(
+            crash_notes("rust", &doc).len(),
+            1,
+            "and the diagnostic names it"
+        );
+    }
 }
