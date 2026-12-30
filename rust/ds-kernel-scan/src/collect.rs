@@ -128,6 +128,10 @@ fn flatten(tree: &UseTree, prefix: &[String], out: &mut Vec<Leaf>) {
     }
 }
 
+/// The most (module file, declaring scope) pairs one crate may have: far beyond any real crate, so
+/// reaching it is a refusal and not a limit anyone meets.
+const MODULE_LIMIT: usize = 10_000;
+
 pub struct Collector<'s> {
     pub st: &'s mut State,
     pub file: FileId,
@@ -280,11 +284,22 @@ impl Collector<'_> {
                 continue;
             };
             found = true;
-            let scope = match self.st.file_scope.get(&file) {
+            // The file is a module of the scope that declares it, and a module of its own for each
+            // scope that does: the two `mod a`s of `#[cfg(p)] mod a {..} #[cfg(not(p))] mod a {..}`
+            // or of a crate's two roots each have a `b.rs` that sees its own `super::` and
+            // `crate::`.
+            let key = (file, self.scope);
+            let scope = match self.st.file_scope.get(&key) {
                 Some(&scope) => scope,
+                None if self.st.file_scope.len() >= MODULE_LIMIT => {
+                    self.refuse(format!(
+                        "has more than {MODULE_LIMIT} module files (a file counts once for each module that declares it), more than the scan reads"
+                    ));
+                    continue;
+                }
                 None => {
                     let scope = self.new_scope(None, true);
-                    self.st.file_scope.insert(file, scope);
+                    self.st.file_scope.insert(key, scope);
                     self.st.pending.push((file, scope, child_dir.clone()));
                     scope
                 }
@@ -579,8 +594,16 @@ impl<'ast> Visit<'ast> for Collector<'_> {
             .map(|(_, n)| n.unraw().to_string())
             .unwrap_or_else(|| ident.clone());
         let scope = self.scope;
+        // An `extern crate` item at the crate root also adds its name to the extern prelude, so
+        // every module of the crate can use it; anywhere else it is bound where it stands.
+        let at_root = self.st.model.scopes[scope].root == scope;
         if ident == "self" {
             let root = self.st.model.scopes[scope].root;
+            if at_root {
+                self.st
+                    .model
+                    .bind_prelude(scope, name.clone(), Target::Module(root));
+            }
             self.st.model.bind(scope, name, Target::Module(root));
             return;
         }
@@ -591,6 +614,11 @@ impl<'ast> Visit<'ast> for Collector<'_> {
             .get(&ident)
             .cloned()
             .unwrap_or_else(|| ident.clone());
+        if at_root {
+            self.st
+                .model
+                .bind_prelude(scope, name.clone(), Target::Extern(real.clone()));
+        }
         self.st.model.bind(scope, name, Target::Extern(real));
         self.occ(vec![ident], OccKind::Use);
     }
