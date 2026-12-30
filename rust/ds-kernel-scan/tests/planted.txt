@@ -1,0 +1,2754 @@
+# Planted sources for the kernel scan: one crate per case, one verdict per file.
+#
+# This table is the specification of the scan. The Rust test `planted_cases` reads it with the
+# library; tests/unit/test_kernel_dependency_policy.py reads it too and runs every case through the
+# `ds-kernel-scan` binary the gate runs. A case the scan gets wrong fails in both.
+#
+# Format (a line that starts with `# ` outside a source block is a comment, the lines of a source
+# are copied as they are):
+#   ## <name>                a case; names are unique
+#   externs: a b=c           optional: the dependencies of the crate as `name` or `ident=crate`;
+#                            default: sha2 libc windows_sys serde_json thiserror evil
+#   ### <path>               a file of the crate (path relative to its directory), its text follows;
+#                            a crate with no src/lib.rs gets an empty one
+#   ### expect [<path>]      what the scan says about that file (default src/lib.rs):
+#     caps: fs net           exactly these capabilities (none when absent)
+#     crates: sha2           exactly these crates are named (not checked when absent; `crates:` alone
+#                            means none)
+#     refuse: <text>         one refusal contains this text; there are exactly as many refusals as
+#                            `refuse:` lines
+#     excluded: yes          the file is compiled only into a test build and is not scanned
+#
+# Sections: crate names, redirects and embedded files, capabilities, refusals, name resolution,
+# module files, cfg(test), macros, attributes, and the forms found in review that a text reading missed.
+
+## crate: extern crate
+### src/lib.rs
+extern crate sha2;
+### expect
+crates: sha2
+
+## crate: extern crate renamed
+### src/lib.rs
+extern crate sha2 as hasher;
+### expect
+crates: sha2
+
+## crate: use group of one
+### src/lib.rs
+use {sha2};
+### expect
+crates: sha2
+
+## crate: use group of two
+### src/lib.rs
+use {libc, sha2::Sha256};
+### expect
+crates: libc sha2
+
+## crate: leading colons
+### src/lib.rs
+use ::sha2::Sha256;
+### expect
+crates: sha2
+
+## crate: use renamed
+### src/lib.rs
+use sha2 as h;
+### expect
+crates: sha2
+
+## crate: nested groups
+### src/lib.rs
+pub use {serde_json::Value, sha2::{Digest, Sha256}};
+### expect
+crates: serde_json sha2
+
+## crate: a url in a string does not hide the rest of the line
+### src/lib.rs
+fn f() { let url = "http://example.com"; sha2::Sha256::new(); }
+### expect
+crates: sha2
+
+## crate: a url in a raw string
+### src/lib.rs
+fn f() { let url = r#"http://a//b"#; sha2::Sha256::new(); }
+### expect
+crates: sha2
+
+## crate: a block comment with slashes
+### src/lib.rs
+fn f() { /* a // b */ sha2::Sha256::new(); }
+### expect
+crates: sha2
+
+## crate: a quote character
+### src/lib.rs
+fn f() { let c = '"'; sha2::Sha256::new(); }
+### expect
+crates: sha2
+
+## crate: a lifetime is not a character
+### src/lib.rs
+fn f<'a>(x: &'a str) { sha2::Sha256::new(); }
+### expect
+crates: sha2
+
+## crate: a dependency renamed in the manifest is the crate it is
+externs: hasher=sha2
+### src/lib.rs
+fn f() { hasher::Sha256::new(); }
+### expect
+crates: sha2
+
+## crate: a comment is not a use
+### src/lib.rs
+// use {sha2};
+### expect
+crates:
+
+## crate: a block comment is not a use
+### src/lib.rs
+/* extern crate sha2; */
+### expect
+crates:
+
+## crate: a quote in a comment and a slash pair after it
+### src/lib.rs
+/* a "quote */ fn f() {} // "
+### expect
+crates:
+
+## crate: a path in a string is not a use
+### src/lib.rs
+fn f() { let s = "sha2::Sha256 and use {sha2}"; }
+### expect
+crates:
+
+## crate: a use in a raw string is not a use
+### src/lib.rs
+fn f() { let s = r#"extern crate sha2;"#; }
+### expect
+crates:
+
+## crate: a backslash character then a comment
+### src/lib.rs
+fn f() { let s = '\\'; } // sha2::x
+### expect
+crates:
+
+## crate: std is not a dependency
+### src/lib.rs
+use std::{fmt, io};
+### expect
+crates:
+
+## crate: a name that only ends like a dependency
+### src/lib.rs
+fn sha2x() { notsha2::f(); }
+### expect
+crates:
+
+## crate: a local module named like a dependency is the module, not the crate
+### src/lib.rs
+mod libc { pub fn x() {} }
+fn f() { crate::libc::x(); }
+### expect
+crates:
+
+## crate: an enum variant named like a dependency is not the crate
+### src/lib.rs
+enum E { libc }
+fn f() { let _ = E::libc; let _ = Self::libc; }
+### expect
+crates:
+
+## crate: a derive from a dependency is a use of it
+### src/lib.rs
+#[derive(thiserror::Error)]
+struct E;
+### expect
+crates: thiserror
+
+## crate: a derive imported by name
+### src/lib.rs
+use thiserror::Error;
+#[derive(Debug, Error)]
+enum E { #[error("x")] A }
+### expect
+crates: thiserror
+
+## crate: the arguments of a helper attribute are read
+### src/lib.rs
+#[derive(thiserror::Error)]
+#[error("{}", std::fs::read(p).is_ok())]
+struct E;
+### expect
+caps: fs
+crates: thiserror
+
+## crate: a path in a derive helper after a dot is a method
+### src/lib.rs
+#[error("{}", self.fs.read())]
+struct E;
+### expect
+
+## redirect: path attribute
+### src/lib.rs
+#[path = "context.rs"]
+mod hidden;
+### expect
+refuse: #[path] or include!
+
+## redirect: path attribute reaching another crate
+### src/lib.rs
+#[path = "../../../ds-store/src/lib.rs"] mod x;
+### expect
+refuse: #[path] or include!
+
+## redirect: include
+### src/lib.rs
+include!("context.rs");
+### expect
+refuse: #[path] or include!
+
+## redirect: include with spaces
+### src/lib.rs
+include ! ("context.rs");
+### expect
+refuse: #[path] or include!
+
+## redirect: path under cfg_attr
+### src/lib.rs
+#[cfg_attr(unix, path = "context.rs")]
+mod hidden;
+### expect
+refuse: #[path] or include!
+
+## redirect: inner path under cfg_attr
+### src/lib.rs
+#![cfg_attr(all(), path = "context.rs")]
+### expect
+refuse: #[path] or include!
+
+## redirect: include renamed with use
+### src/lib.rs
+use core::include as inc;
+inc!("context.rs");
+### expect
+refuse: #[path] or include!
+
+## redirect: include through a renamed std
+### src/lib.rs
+use std::{self as s};
+s::include!("context.rs");
+### expect
+refuse: #[path] or include!
+
+## redirect: a path attribute under cfg(test) is not compiled
+### src/lib.rs
+#[cfg(test)]
+#[path = "context.rs"]
+mod hidden;
+### expect
+
+## redirect: a path attribute on a function body module
+### src/lib.rs
+fn f() {
+    #[path = "x.rs"]
+    mod inner;
+}
+### expect
+refuse: #[path] or include!
+
+## embedded: a file inside the crate
+### src/lib.rs
+const X: &str = include_str!("../Cargo.toml");
+### expect
+
+## embedded: bytes of a file in the same directory
+### src/lib.rs
+const X: &[u8] = include_bytes!("data.bin");
+### expect
+
+## embedded: raw string path
+### src/lib.rs
+const X: &str = include_str!(r"../Cargo.toml");
+### expect
+
+## embedded: braces
+### src/lib.rs
+const X: &str = std::include_str!{"../Cargo.toml"};
+### expect
+
+## embedded: in a comment
+### src/lib.rs
+// include_str!("../../ds-store/Cargo.toml")
+### expect
+
+## embedded: in a string
+### src/lib.rs
+const X: &str = "include_str!(\"../../x\")";
+### expect
+
+## embedded: from a nested directory that is still the crate
+### src/contain/unix.rs
+const X: &str = include_str!("../../Cargo.toml");
+### expect src/contain/unix.rs
+
+## embedded: renamed and reaching out
+### src/lib.rs
+use core::include_str as i;
+const X: &str = i!("../../ds-store/Cargo.toml");
+### expect
+refuse: reaches outside the crate
+
+## embedded: renamed twice and absolute
+### src/lib.rs
+use std::include_bytes as a;
+use a as b;
+const X: &[u8] = b!("/etc/x");
+### expect
+refuse: absolute path
+
+## embedded: renamed and not a literal
+### src/lib.rs
+use std::include_str as i;
+const X: &str = i!(PATH);
+### expect
+refuse: not a plain string literal
+
+## embedded: reaches outside
+### src/lib.rs
+const X: &str = include_str!("../../ds-store/Cargo.toml");
+### expect
+refuse: reaches outside the crate
+
+## embedded: bytes reaching outside
+### src/lib.rs
+const X: &[u8] = include_bytes!("../../../x");
+### expect
+refuse: reaches outside the crate
+
+## embedded: std path reaching outside
+### src/lib.rs
+const X: &str = std::include_str!("../../ds-store/Cargo.toml");
+### expect
+refuse: reaches outside the crate
+
+## embedded: raw string reaching outside
+### src/lib.rs
+const X: &str = include_str!(r#"../../ds-store/x"#);
+### expect
+refuse: reaches outside the crate
+
+## embedded: backslashes reaching outside
+### src/lib.rs
+const X: &str = include_str!("..\\..\\ds-store\\x");
+### expect
+refuse: reaches outside the crate
+
+## embedded: winding path reaching outside
+### src/lib.rs
+const X: &str = include_str!("a/../../../x");
+### expect
+refuse: reaches outside the crate
+
+## embedded: unix absolute path
+### src/lib.rs
+const X: &str = include_str!("/etc/passwd");
+### expect
+refuse: absolute path
+
+## embedded: drive absolute path
+### src/lib.rs
+const X: &str = include_str!("C:\\x");
+### expect
+refuse: absolute path
+
+## embedded: concat
+### src/lib.rs
+const X: &str = include_str!(concat!(env!("OUT_DIR"), "/x"));
+### expect
+refuse: not a plain string literal
+
+## embedded: a name
+### src/lib.rs
+const X: &str = include_str!(PATH);
+### expect
+refuse: not a plain string literal
+
+## embedded: bytes of a concat
+### src/lib.rs
+const X: &[u8] = include_bytes!(concat!("..", "/x"));
+### expect
+refuse: not a plain string literal
+
+## embedded: as a doc attribute
+### src/lib.rs
+#[doc = include_str!("../../elsewhere/README.md")]
+fn f() {}
+### expect
+refuse: reaches outside the crate
+
+## embedded: under cfg(test) it is not compiled
+### src/lib.rs
+#[cfg(test)]
+const X: &str = include_str!("/etc/passwd");
+### expect
+
+## caps: tcp stream
+### src/lib.rs
+use std::net::TcpStream;
+### expect
+caps: net
+
+## caps: net in a group
+### src/lib.rs
+use std::{io, net};
+### expect
+caps: net
+
+## caps: net inline
+### src/lib.rs
+fn f() { let _ = std::net::TcpListener::bind(a); }
+### expect
+caps: net
+
+## caps: unix socket
+### src/lib.rs
+use std::os::unix::net::UnixStream;
+### expect
+caps: net
+
+## caps: libc socket
+### src/lib.rs
+fn f() { libc::socket(1, 2, 3); }
+### expect
+caps: net
+
+## caps: winsock
+### src/lib.rs
+use windows_sys::Win32::Networking::WinSock::socket;
+### expect
+caps: net
+
+## caps: fs module
+### src/lib.rs
+use std::fs;
+### expect
+caps: fs
+
+## caps: fs with self
+### src/lib.rs
+use std::fs::{self, File};
+### expect
+caps: fs
+
+## caps: fs inline
+### src/lib.rs
+fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## caps: fs through a std glob
+### src/lib.rs
+use std::*;
+fn f() { fs::read(p); }
+### expect
+caps: fs
+
+## caps: fs through a renamed std
+### src/lib.rs
+use std as s;
+fn f() { s::fs::read(p); }
+### expect
+caps: fs
+
+## caps: fs through extern crate std
+### src/lib.rs
+extern crate std as s;
+fn f() { s::fs::read(p); }
+### expect
+caps: fs
+
+## caps: os unix fs
+### src/lib.rs
+fn f() { std::os::unix::fs::symlink(a, b); }
+### expect
+caps: fs
+
+## caps: os windows fs
+### src/lib.rs
+use std::os::windows::fs::symlink_file;
+### expect
+caps: fs
+
+## caps: libc open
+### src/lib.rs
+fn f() { libc::open(p, 0); }
+### expect
+caps: fs
+
+## caps: libc dup2
+### src/lib.rs
+fn f() { libc::dup2(1, 2); }
+### expect
+caps: fs
+
+## caps: libc pipe
+### src/lib.rs
+fn f() { libc::pipe(a); }
+### expect
+caps: fs
+
+## caps: libc mmap
+### src/lib.rs
+fn f() { libc::mmap(a, 1, 2, 3, 4, 5); }
+### expect
+caps: fs
+
+## caps: libc read
+### src/lib.rs
+fn f() { libc::read(1, a, 1); }
+### expect
+caps: fs
+
+## caps: libc write
+### src/lib.rs
+fn f() { libc::write(1, a, 1); }
+### expect
+caps: fs
+
+## caps: libc freopen
+### src/lib.rs
+fn f() { libc::freopen(a, b, c); }
+### expect
+caps: fs
+
+## caps: libc getdents64
+### src/lib.rs
+fn f() { libc::getdents64(1, a, 1); }
+### expect
+caps: fs
+
+## caps: libc import with a type
+### src/lib.rs
+use libc::{open, pid_t};
+### expect
+caps: fs
+
+## caps: windows file system
+### src/lib.rs
+use windows_sys::Win32::Storage::FileSystem::CreateFileW;
+### expect
+caps: fs
+
+## caps: process command
+### src/lib.rs
+use std::process::Command;
+### expect
+caps: process
+
+## caps: process in a group
+### src/lib.rs
+use std::{process};
+### expect
+caps: process
+
+## caps: process exit
+### src/lib.rs
+fn f() { std::process::exit(1); }
+### expect
+caps: process
+
+## caps: os unix process
+### src/lib.rs
+use std::os::unix::process::CommandExt;
+### expect
+caps: process
+
+## caps: libc fork
+### src/lib.rs
+fn f() { libc::fork(); }
+### expect
+caps: process
+
+## caps: libc dlopen
+### src/lib.rs
+fn f() { libc::dlopen(a, 1); }
+### expect
+caps: process
+
+## caps: libc dlsym
+### src/lib.rs
+fn f() { libc::dlsym(a, b); }
+### expect
+caps: process
+
+## caps: libc unshare
+### src/lib.rs
+fn f() { libc::unshare(1); }
+### expect
+caps: process
+
+## caps: windows threading
+### src/lib.rs
+use windows_sys::Win32::System::Threading::OpenProcess;
+### expect
+caps: process
+
+## caps: windows job objects in a group
+### src/lib.rs
+use windows_sys::Win32::System::{JobObjects::TerminateJobObject, Threading::X};
+### expect
+caps: process
+
+## caps: unsafe block
+### src/lib.rs
+fn f() { unsafe { g() } }
+### expect
+caps: unsafe
+
+## caps: unsafe fn
+### src/lib.rs
+unsafe fn f() {}
+### expect
+caps: unsafe
+
+## caps: unsafe impl
+### src/lib.rs
+unsafe impl Send for X {}
+### expect
+caps: unsafe
+
+## caps: unsafe trait
+### src/lib.rs
+unsafe trait T {}
+### expect
+caps: unsafe
+
+## caps: unsafe method
+### src/lib.rs
+struct S;
+impl S { unsafe fn m(&self) {} }
+### expect
+caps: unsafe
+
+## caps: unsafe trait method
+### src/lib.rs
+trait T { unsafe fn m(&self); }
+### expect
+caps: unsafe
+
+## caps: unsafe function pointer type
+### src/lib.rs
+type F = unsafe fn(u8);
+### expect
+caps: unsafe
+
+## caps: unsafe attribute
+### src/lib.rs
+#[unsafe(no_mangle)]
+fn f() {}
+### expect
+caps: unsafe
+refuse: #[no_mangle]
+
+## caps: unsafe in a closure
+### src/lib.rs
+fn f() { let c = || unsafe { g() }; }
+### expect
+caps: unsafe
+
+## caps: the word unsafe in a string or a comment is not unsafe
+### src/lib.rs
+// unsafe
+fn f() { let _ = "unsafe"; }
+### expect
+
+## caps: libc syscall is all three
+### src/lib.rs
+fn f() { libc::syscall(1); }
+### expect
+caps: fs net process
+
+## caps: renamed libc open
+### src/lib.rs
+use libc as l;
+fn f() { l::open(p, 0); }
+### expect
+caps: fs
+crates: libc
+
+## caps: extern crate libc renamed
+### src/lib.rs
+extern crate libc as l;
+fn f() { l::open(p, 0); }
+### expect
+caps: fs
+
+## caps: libc self renamed
+### src/lib.rs
+use libc::{self as l};
+fn f() { l::open(p, 0); }
+### expect
+caps: fs
+
+## caps: windows_sys renamed
+### src/lib.rs
+use windows_sys as w;
+fn f() { w::Win32::Storage::FileSystem::CreateFileW(); }
+### expect
+caps: fs
+
+## caps: windows_sys module renamed
+### src/lib.rs
+use windows_sys::Win32::Storage as st;
+fn f() { st::FileSystem::CreateFileW(); }
+### expect
+caps: fs
+
+## caps: std self renamed
+### src/lib.rs
+use std::{self as s};
+fn f() { s::fs::read(p); }
+### expect
+caps: fs
+
+## caps: module imported on the way
+### src/lib.rs
+use std::os::unix;
+fn f() { unix::fs::symlink(a, b); }
+### expect
+caps: fs
+
+## caps: os imported on the way
+### src/lib.rs
+use std::os;
+fn f() { os::unix::fs::symlink(a, b); }
+### expect
+caps: fs
+
+## caps: os unix renamed
+### src/lib.rs
+use std::os::unix as u;
+fn f() { u::fs::symlink(a, b); }
+### expect
+caps: fs
+
+## caps: os glob
+### src/lib.rs
+use std::os::*;
+fn f() { unix::fs::symlink(a, b); }
+### expect
+caps: fs
+
+## caps: os unix glob
+### src/lib.rs
+use std::os::unix::*;
+fn f() { fs::symlink(a, b); }
+### expect
+caps: fs
+
+## caps: raw identifier in a use
+### src/lib.rs
+use std::r#fs;
+### expect
+caps: fs
+
+## caps: raw identifier in a path
+### src/lib.rs
+fn f() { std::r#fs::read(p); }
+### expect
+caps: fs
+
+## caps: raw identifier for the crate
+### src/lib.rs
+fn f() { r#std::fs::read(p); }
+### expect
+caps: fs
+
+## caps: two renames of os
+### src/lib.rs
+use std::os as o;
+use o::unix as u;
+fn f() { u::fs::symlink(a, b); }
+### expect
+caps: fs
+
+## caps: renamed libc socket
+### src/lib.rs
+use libc as l;
+fn f() { l::socket(1, 2, 3); }
+### expect
+caps: net
+
+## caps: two renames to net
+### src/lib.rs
+use std as s;
+use s::net as n;
+fn f() { n::TcpStream::connect(a); }
+### expect
+caps: net
+
+## caps: std glob net
+### src/lib.rs
+use std::*;
+fn f() { net::TcpStream::connect(a); }
+### expect
+caps: net
+
+## caps: renamed libc fork
+### src/lib.rs
+use libc as l;
+fn f() { l::fork(); }
+### expect
+caps: process
+
+## caps: libc self renamed kill
+### src/lib.rs
+use libc::{self as l};
+fn f() { l::kill(1, 2); }
+### expect
+caps: process
+
+## caps: windows_sys renamed threading
+### src/lib.rs
+use windows_sys as w;
+fn f() { w::Win32::System::Threading::OpenProcess(); }
+### expect
+caps: process
+
+## caps: os unix glob process
+### src/lib.rs
+use std::os::unix::*;
+fn f() { process::CommandExt::exec(c); }
+### expect
+caps: process
+
+## caps: a type path is a use
+### src/lib.rs
+struct S { f: std::fs::File }
+### expect
+caps: fs
+
+## caps: a trait bound is a use
+### src/lib.rs
+fn f<T: std::os::unix::fs::FileExt>(t: T) {}
+### expect
+caps: fs
+
+## caps: a qualified path is a use
+### src/lib.rs
+fn f() { <std::fs::File as std::io::Read>::read(a, b); }
+### expect
+caps: fs
+
+## caps: an impl of a std trait for a type
+### src/lib.rs
+impl std::os::unix::process::CommandExt for X {}
+### expect
+caps: process
+
+## caps: a struct expression path
+### src/lib.rs
+fn f() { let _ = std::fs::OpenOptions { a: 1 }; }
+### expect
+caps: fs
+
+## caps: a pattern path
+### src/lib.rs
+fn f(x: u8) { match x { std::net::Shutdown::Both => {} _ => {} } }
+### expect
+caps: net
+
+## caps: a const default
+### src/lib.rs
+struct S<const N: usize = { std::fs::read(p) }>;
+### expect
+caps: fs
+
+## caps: a closure body
+### src/lib.rs
+fn f() { let c = |x| std::process::exit(x); }
+### expect
+caps: process
+
+## caps: an async block
+### src/lib.rs
+fn f() { let _ = async { std::fs::read(p) }; }
+### expect
+caps: fs
+
+## caps: a match guard
+### src/lib.rs
+fn f(x: u8) { match x { 1 if std::fs::metadata(p).is_ok() => {} _ => {} } }
+### expect
+caps: fs
+
+## caps: an array length
+### src/lib.rs
+fn f() { let _ = [0u8; { std::fs::read(p); 1 }]; }
+### expect
+caps: fs
+
+## caps: a use inside a function
+### src/lib.rs
+fn f() {
+    use std::fs;
+    fs::read(p);
+}
+### expect
+caps: fs
+
+## caps: a use inside a block that renames
+### src/lib.rs
+fn f() {
+    {
+        use std as s;
+        s::process::exit(1);
+    }
+}
+### expect
+caps: process
+
+## caps: a block scope does not leak
+### src/lib.rs
+fn f() {
+    { use std as s; }
+    s::process::exit(1);
+}
+### expect
+
+## caps: a module inside a function
+### src/lib.rs
+fn f() {
+    mod inner {
+        pub fn g() { std::fs::read(p); }
+    }
+}
+### expect
+caps: fs
+
+## caps: an inline module
+### src/lib.rs
+mod inner {
+    use std::process as p;
+    pub fn g() { p::exit(1); }
+}
+### expect
+caps: process
+
+## caps: a use in one module is not seen in a sibling
+### src/lib.rs
+mod a { use std as s; }
+mod b { fn f() { s::fs::read(p); } }
+### expect
+
+## caps: a glob of the parent
+### src/lib.rs
+use std::fs;
+mod inner {
+    use super::*;
+    pub fn g() { fs::read(p); }
+}
+### expect
+caps: fs
+
+## caps: a glob of a sibling module
+### src/lib.rs
+mod a { pub use std::net as n; }
+mod b {
+    use crate::a::*;
+    pub fn g() { n::TcpStream::connect(x); }
+}
+### expect
+caps: net
+
+## ffi: extern c block
+### src/lib.rs
+extern "C" {
+    fn getpid() -> i32;
+}
+### expect
+refuse: `extern` block
+
+## ffi: unsafe extern block
+### src/lib.rs
+unsafe extern "C" {
+    pub fn getpid() -> i32;
+}
+### expect
+caps: unsafe
+refuse: `extern` block
+
+## ffi: extern block without an abi
+### src/lib.rs
+extern {
+    fn getpid() -> i32;
+}
+### expect
+refuse: `extern` block
+
+## ffi: link attribute
+### src/lib.rs
+#[link(name = "c")]
+extern "C" { fn getpid() -> i32; }
+### expect
+refuse: `extern` block
+refuse: #[link]
+
+## ffi: asm macro by path
+### src/lib.rs
+fn f() { unsafe { core::arch::asm!("syscall"); } }
+### expect
+caps: unsafe
+refuse: inline assembly
+
+## ffi: asm imported
+### src/lib.rs
+use std::arch::asm;
+fn f() { unsafe { asm!("nop"); } }
+### expect
+caps: unsafe
+refuse: inline assembly
+
+## ffi: asm renamed
+### src/lib.rs
+use core::arch::asm as a;
+### expect
+refuse: inline assembly
+
+## ffi: global asm by path
+### src/lib.rs
+core::arch::global_asm!(".text");
+### expect
+refuse: inline assembly
+
+## ffi: asm bare
+### src/lib.rs
+fn f() { unsafe { asm!("nop"); } }
+### expect
+caps: unsafe
+refuse: inline assembly
+
+## ffi: global asm bare
+### src/lib.rs
+global_asm!(".text");
+### expect
+refuse: inline assembly
+
+## ffi: libc glob through a rename
+### src/lib.rs
+use libc as l;
+use l::*;
+### expect
+crates: libc
+refuse: imports libc with a glob
+
+## ffi: libc name the tables do not know
+### src/lib.rs
+fn f() { libc::frobnicate(); }
+### expect
+refuse: libc::frobnicate, which is neither
+
+## ffi: libc sendmmsg
+### src/lib.rs
+use libc::sendmmsg;
+### expect
+refuse: libc::sendmmsg, which is neither
+
+## ffi: windows_sys glob
+### src/lib.rs
+use windows_sys::Win32::System::Threading::*;
+### expect
+caps: process
+refuse: imports windows_sys with a glob
+
+## ffi: windows_sys memory
+### src/lib.rs
+use windows_sys::Win32::System::Memory::VirtualAlloc;
+### expect
+refuse: windows_sys::Win32::System::Memory::VirtualAlloc
+
+## ffi: windows_sys debug
+### src/lib.rs
+use windows_sys::Win32::System::Diagnostics::Debug::X;
+### expect
+refuse: Diagnostics::Debug::X
+
+## ffi: windows_sys security
+### src/lib.rs
+use windows_sys::Win32::Security::X;
+### expect
+refuse: windows_sys::Win32::Security::X
+
+## ffi: windows_sys core
+### src/lib.rs
+use windows_sys::core::PCWSTR;
+### expect
+refuse: windows_sys::core::PCWSTR
+
+## ffi: windows_sys memory through a rename
+### src/lib.rs
+use windows_sys as w;
+fn f() { w::Win32::System::Memory::X; }
+### expect
+refuse: System::Memory::X
+
+## ffi: windows_sys memory through a module rename
+### src/lib.rs
+use windows_sys::Win32::System as sys;
+fn f() { sys::Memory::X; }
+### expect
+refuse: System::Memory::X
+
+## ffi: windows_sys foundation and the way to it are fine
+### src/lib.rs
+use windows_sys::Win32;
+use windows_sys::Win32::Foundation::HANDLE;
+### expect
+
+## ffi: types and constants are not effects
+### src/lib.rs
+fn f() -> libc::pid_t { libc::ESRCH }
+use libc::EINTR;
+fn g(a: libc::c_int, r: libc::rlimit) -> libc::pid_t { libc::getpid() }
+### expect
+
+## ffi: libc glob
+### src/lib.rs
+use libc::*;
+### expect
+refuse: imports libc with a glob
+
+## ffi: windows_sys glob alone
+### src/lib.rs
+use windows_sys::*;
+### expect
+refuse: imports windows_sys with a glob
+
+## ffi: a function a crate module re-exports is not seen
+### src/lib.rs
+fn f() { crate::glue::fork(); }
+### expect
+
+## ffi: no_mangle
+### src/lib.rs
+#[no_mangle]
+pub extern "C" fn open() {}
+### expect
+refuse: #[no_mangle]
+
+## ffi: export_name
+### src/lib.rs
+#[export_name = "fork"]
+pub extern "C" fn f() {}
+### expect
+refuse: #[export_name]
+
+## ffi: link_section
+### src/lib.rs
+#[link_section = ".init_array"]
+static X: u8 = 0;
+### expect
+refuse: #[link_section]
+
+## names: an alias chain of nine ends in libc
+### src/lib.rs
+use a1 as a2;
+use a2 as a3;
+use a3 as a4;
+use a4 as a5;
+use a5 as a6;
+use a6 as a7;
+use a7 as a8;
+use a8 as a9;
+use libc as a1;
+fn f() { a9::kill(1, 2); }
+### expect
+caps: process
+
+## names: a cycle of aliases ends
+### src/lib.rs
+use a as b;
+use b as a;
+fn f() { a::x(); }
+### expect
+
+## names: a name renamed to itself ends
+### src/lib.rs
+use x::y as x;
+fn f() { x::z(); }
+### expect
+
+## names: extern crate in a module reached by its path
+### src/lib.rs
+mod ffi { pub extern crate libc; }
+fn f() { ffi::libc::kill(1, 2); }
+### expect
+caps: process
+
+## names: extern crate at the root reached through crate
+### src/lib.rs
+extern crate libc;
+fn f() { crate::libc::kill(1, 2); }
+### expect
+caps: process
+
+## names: extern crate renamed in a module
+### src/lib.rs
+mod ffi { pub extern crate libc as l; }
+fn f() { ffi::l::kill(1, 2); }
+### expect
+caps: process
+
+## names: crate path to a renamed import
+### src/lib.rs
+use libc as l;
+fn f() { crate::l::kill(1, 2); }
+### expect
+caps: process
+
+## names: self path to a renamed import
+### src/lib.rs
+use libc as l;
+fn f() { self::l::kill(1, 2); }
+### expect
+caps: process
+
+## names: a module path to a re-export
+### src/lib.rs
+mod ffi { pub use libc as l; }
+fn f() { ffi::l::kill(1, 2); }
+### expect
+caps: process
+
+## names: crate and a module path to a re-export
+### src/lib.rs
+mod ffi { pub use libc as l; }
+fn f() { crate::ffi::l::kill(1, 2); }
+### expect
+caps: process
+
+## names: a rename of a rename through crate
+### src/lib.rs
+use libc as l;
+use l as m;
+fn f() { crate::m::kill(1, 2); }
+### expect
+caps: process
+
+## names: a renamed std through crate
+### src/lib.rs
+use std as s;
+fn f() { crate::s::fs::read(p); }
+### expect
+caps: fs
+
+## names: a re-exported std through a module
+### src/lib.rs
+mod m { pub use std as s; }
+fn f() { m::s::process::Command::new(c); }
+### expect
+caps: process
+
+## names: a renamed windows_sys through crate
+### src/lib.rs
+use windows_sys as w;
+fn f() { crate::w::Win32::System::Threading::X(1); }
+### expect
+caps: process
+
+## names: a renamed os through crate
+### src/lib.rs
+use std::os as o;
+fn f() { crate::o::unix::fs::symlink(a, b); }
+### expect
+caps: fs
+
+## names: a renamed windows_sys through crate to a refused module
+### src/lib.rs
+use windows_sys as w;
+fn f() { crate::w::Win32::System::Memory::X(1); }
+### expect
+refuse: System::Memory::X
+
+## names: a path in a file that has no such import is not seen
+### src/lib.rs
+fn f() { crate::l::kill(1, 2); }
+### expect
+
+## names: a rename of a name another module has
+### src/lib.rs
+use m::b as b;
+fn f() { x::b::c(); }
+### expect
+
+## names: a long cycle through crate
+### src/lib.rs
+use a::b as b;
+use b::a as a;
+fn f() { crate::a::b::a::b::c(); }
+### expect
+
+## names: super reaches the parent
+### src/lib.rs
+use libc as l;
+mod inner {
+    pub fn g() { super::l::kill(1, 2); }
+}
+### expect
+caps: process
+
+## names: super twice
+### src/lib.rs
+use libc as l;
+mod a { pub mod b { pub fn g() { super::super::l::kill(1, 2); } } }
+### expect
+caps: process
+
+## names: a crate path from a deep module
+### src/lib.rs
+use libc as l;
+mod a { pub mod b { pub fn g() { crate::l::kill(1, 2); } } }
+### expect
+caps: process
+
+## names: a use path from a sibling module
+### src/lib.rs
+mod a { pub use libc as l; }
+mod b { use crate::a::l; pub fn g() { l::kill(1, 2); } }
+### expect
+caps: process
+
+## names: a use of a super item
+### src/lib.rs
+use libc as l;
+mod b { use super::l as m; pub fn g() { m::kill(1, 2); } }
+### expect
+caps: process
+
+## names: the local name shadows the dependency only when it is local
+### src/lib.rs
+mod fs { pub fn read() {} }
+fn f() { fs::read(); }
+### expect
+
+## names: the same name imported from std is std
+### src/lib.rs
+use std::fs;
+fn f() { fs::read(); }
+mod other { pub mod fs { pub fn read() {} } }
+### expect
+caps: fs
+
+## names: a function parameter is not a name
+### src/lib.rs
+fn f(fs: u8) -> u8 { fs + 1 }
+### expect
+
+## names: a leading colon path
+### src/lib.rs
+fn f() { ::std::fs::read(p); }
+### expect
+caps: fs
+
+## names: a leading colon use of a local module is not std
+### src/lib.rs
+mod fs { pub fn read() {} }
+use ::fs::read;
+### expect
+
+## names: a dependency under its manifest name
+externs: l=libc
+### src/lib.rs
+fn f() { l::fork(); }
+### expect
+caps: process
+crates: libc
+
+## names: a dependency under its manifest name through use
+externs: l=libc
+### src/lib.rs
+use l::open;
+### expect
+caps: fs
+crates: libc
+
+## names: alias glob of libc
+### src/lib.rs
+pub use libc as l;
+use crate::l::*;
+### expect
+crates: libc
+refuse: imports libc with a glob
+
+## names: alias glob of libc through self
+### src/lib.rs
+pub use libc as l;
+use self::l::*;
+### expect
+refuse: imports libc with a glob
+
+## names: alias glob of libc through super
+### src/lib.rs
+pub use libc as l;
+mod inner { use super::l::*; }
+### expect
+refuse: imports libc with a glob
+
+## names: alias glob of libc through a module
+### src/lib.rs
+mod ffi { pub use libc as l; }
+use ffi::l::*;
+### expect
+refuse: imports libc with a glob
+
+## names: alias glob of libc through a module and crate
+### src/lib.rs
+mod ffi { pub use libc as l; }
+use crate::ffi::l::*;
+### expect
+refuse: imports libc with a glob
+
+## names: alias glob of libc through a module and self
+### src/lib.rs
+mod ffi { pub use libc as l; }
+use self::ffi::l::*;
+### expect
+refuse: imports libc with a glob
+
+## names: alias glob of libc through extern crate
+### src/lib.rs
+extern crate libc as l;
+use crate::l::*;
+### expect
+refuse: imports libc with a glob
+
+## names: alias glob of libc through a rename chain
+### src/lib.rs
+use libc as l;
+use l as m;
+use crate::m::*;
+### expect
+refuse: imports libc with a glob
+
+## names: alias glob of windows_sys
+### src/lib.rs
+pub use windows_sys as w;
+use crate::w::*;
+### expect
+refuse: imports windows_sys with a glob
+
+## names: alias glob of a windows_sys module
+### src/lib.rs
+pub use windows_sys::Win32::System as sys;
+use crate::sys::Threading::*;
+### expect
+caps: process
+refuse: imports windows_sys with a glob
+
+## names: alias glob of std reaches fs
+### src/lib.rs
+use std as s;
+use crate::s::*;
+fn f() { fs::read(p); }
+### expect
+caps: fs
+
+## names: alias glob of std through self reaches net
+### src/lib.rs
+use std as s;
+use self::s::*;
+fn f() { net::TcpStream::connect(a); }
+### expect
+caps: net
+
+## names: alias glob of std through a module reaches process
+### src/lib.rs
+mod m { pub use std as s; }
+use m::s::*;
+fn f() { process::exit(1); }
+### expect
+caps: process
+
+## names: alias glob of std os reaches unix fs
+### src/lib.rs
+mod m { pub use std::os as o; }
+use crate::m::o::*;
+fn f() { unix::fs::symlink(a, b); }
+### expect
+caps: fs
+
+## names: glob of a glob reaches fs
+### src/lib.rs
+mod a { pub use std::*; }
+mod b { pub use crate::a::*; }
+use crate::b::*;
+fn f() { fs::read(p); }
+### expect
+caps: fs
+
+## names: a glob cycle ends
+### src/lib.rs
+mod a { pub use crate::b::*; }
+mod b { pub use crate::a::*; }
+use crate::a::*;
+fn f() { fs::read(p); }
+### expect
+
+## names: a glob of itself ends
+### src/lib.rs
+use self::*;
+fn f() { fs::read(p); }
+### expect
+
+## names: across files a re-export is followed
+### src/lib.rs
+pub use libc as l;
+mod a;
+### src/a.rs
+fn f() { crate::l::kill(1, 2); }
+### expect src/a.rs
+caps: process
+
+## names: across files a module re-export is followed
+### src/lib.rs
+mod ffi;
+mod a;
+### src/ffi.rs
+pub use libc as l;
+### src/a.rs
+fn f() { crate::ffi::l::kill(1, 2); }
+### expect src/a.rs
+caps: process
+
+## names: across files a glob of a sibling file
+### src/lib.rs
+mod ffi;
+mod a;
+### src/ffi.rs
+pub use libc as l;
+### src/a.rs
+use crate::ffi::l::*;
+### expect src/a.rs
+crates: libc
+refuse: imports libc with a glob
+
+## names: across files super
+### src/lib.rs
+pub use std as s;
+mod a;
+### src/a.rs
+fn f() { super::s::fs::read(p); }
+### expect src/a.rs
+caps: fs
+
+## names: across files a nested module file
+### src/lib.rs
+mod a;
+pub use libc as l;
+### src/a.rs
+mod b;
+### src/a/b.rs
+fn f() { super::super::l::kill(1, 2); }
+### expect src/a/b.rs
+caps: process
+
+## modules: a file declared only under cfg(test) is not scanned
+### src/lib.rs
+#[cfg(test)]
+mod evil;
+### src/evil.rs
+fn f() { std::fs::read(p); }
+### expect src/evil.rs
+excluded: yes
+
+## modules: a file declared under cfg(all(test, unix)) is not scanned
+### src/lib.rs
+#[cfg(all(test, unix))] mod evil;
+### src/evil.rs
+fn f() { std::fs::read(p); }
+### expect src/evil.rs
+excluded: yes
+
+## modules: a mod.rs file declared only under cfg(test) is not scanned
+### src/lib.rs
+#[cfg(test)] mod evil;
+### src/evil/mod.rs
+fn f() { std::fs::read(p); }
+### expect src/evil/mod.rs
+excluded: yes
+
+## modules: test then not test
+### src/lib.rs
+#[cfg(test)] mod evil;
+#[cfg(not(test))] mod evil;
+### src/evil.rs
+fn f() { std::fs::read(p); }
+### expect src/evil.rs
+caps: fs
+
+## modules: not test then test
+### src/lib.rs
+#[cfg(not(test))] mod evil;
+#[cfg(test)] mod evil;
+### src/evil.rs
+fn f() { std::fs::read(p); }
+### expect src/evil.rs
+caps: fs
+
+## modules: test then plain
+### src/lib.rs
+#[cfg(test)] mod evil;
+mod evil;
+### src/evil.rs
+fn f() { std::fs::read(p); }
+### expect src/evil.rs
+caps: fs
+
+## modules: plain then test
+### src/lib.rs
+mod evil;
+#[cfg(test)] mod evil;
+### src/evil.rs
+fn f() { std::fs::read(p); }
+### expect src/evil.rs
+caps: fs
+
+## modules: test then unix
+### src/lib.rs
+#[cfg(test)] mod evil;
+#[cfg(unix)] mod evil;
+### src/evil.rs
+fn f() { std::fs::read(p); }
+### expect src/evil.rs
+caps: fs
+
+## modules: a nested module declared both ways
+### src/lib.rs
+mod a;
+### src/a.rs
+#[cfg(test)] mod b;
+mod b;
+### src/a/b.rs
+fn f() { std::fs::read(p); }
+### expect src/a/b.rs
+caps: fs
+
+## modules: a nested module declared only under cfg(test)
+### src/lib.rs
+mod a;
+### src/a.rs
+#[cfg(test)] mod b;
+### src/a/b.rs
+fn f() { std::fs::read(p); }
+### expect src/a/b.rs
+excluded: yes
+
+## modules: a module declared only inside a test-only file is not compiled
+### src/lib.rs
+#[cfg(test)] mod t;
+### src/t.rs
+mod inner;
+### src/t/inner.rs
+fn f() { std::fs::read(p); }
+### expect src/t/inner.rs
+excluded: yes
+
+## modules: a file whose own cfg says test
+### src/lib.rs
+mod t;
+### src/t.rs
+#![cfg(test)]
+fn f() { std::fs::read(p); }
+### expect src/t.rs
+excluded: yes
+
+## modules: a file no declaration names is scanned
+### src/lib.rs
+fn f() {}
+### src/fresh.rs
+fn f() { std::fs::read(p); }
+### expect src/fresh.rs
+caps: fs
+
+## modules: a file in a directory no declaration names is scanned
+### src/lib.rs
+fn f() {}
+### src/contain/new_platform.rs
+use {sha2};
+### expect src/contain/new_platform.rs
+crates: sha2
+
+## modules: a declared module with no file is refused
+### src/lib.rs
+mod gone;
+### expect
+refuse: declares `mod gone;`
+
+## modules: a module with no file under cfg(test) is not refused
+### src/lib.rs
+#[cfg(test)]
+mod gone;
+### expect
+
+## modules: both file forms are read
+### src/lib.rs
+mod m;
+### src/m.rs
+fn f() { std::fs::read(p); }
+### src/m/mod.rs
+fn g() { std::net::TcpStream::connect(a); }
+### expect src/m.rs
+caps: fs
+### expect src/m/mod.rs
+caps: net
+
+## modules: a module in a directory module
+### src/lib.rs
+mod a;
+### src/a/mod.rs
+mod b;
+### src/a/b.rs
+fn f() { std::fs::read(p); }
+### expect src/a/b.rs
+caps: fs
+
+## modules: an inline module holds a file module
+### src/lib.rs
+mod a { mod b; }
+### src/a/b.rs
+fn f() { std::fs::read(p); }
+### expect src/a/b.rs
+caps: fs
+
+## modules: a binary has its own crate root
+### src/lib.rs
+fn f() {}
+### src/main.rs
+mod only_main;
+### src/only_main.rs
+fn f() { std::process::exit(1); }
+### expect src/only_main.rs
+caps: process
+
+## modules: a binary in a directory
+### src/lib.rs
+fn f() {}
+### src/bin/tool.rs
+mod helper;
+### src/bin/helper.rs
+fn f() { std::process::exit(1); }
+### expect src/bin/helper.rs
+caps: process
+
+## modules: a build script is a root of its own
+### src/lib.rs
+fn f() {}
+### build.rs
+fn main() { std::process::exit(0); }
+### expect build.rs
+caps: process
+
+## cfg: attribute on a struct field keeps the next function
+### src/lib.rs
+struct S { #[cfg(test)] a: u8, b: u8 }
+fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, field then another
+### src/lib.rs
+struct S { b: u8, #[cfg(test)] a: u8 } fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, generic field type
+### src/lib.rs
+struct S { #[cfg(test)] a: HashMap<K, V>, b: u8 } fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, union field
+### src/lib.rs
+union U { #[cfg(test)] a: u8, b: u8 } fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, enum variant
+### src/lib.rs
+enum E { #[cfg(test)] A, B } fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, struct variant
+### src/lib.rs
+enum E { #[cfg(test)] A { x: u8 }, B } fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, tuple variant
+### src/lib.rs
+enum E { #[cfg(test)] A(u8, u8), B } fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, tuple struct field
+### src/lib.rs
+struct S(#[cfg(test)] u8, u8); fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, the next tuple field
+### src/lib.rs
+struct S(#[cfg(test)] u8, std::fs::File);
+### expect
+caps: fs
+
+## cfg: kept, the next argument
+### src/lib.rs
+fn g(#[cfg(test)] a: u8, b: std::fs::File) {}
+### expect
+caps: fs
+
+## cfg: kept, the body after an argument
+### src/lib.rs
+fn g(#[cfg(test)] a: u8, b: u8) { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, the next variant of a generic enum
+### src/lib.rs
+enum E<F: for<'a> Fn(&'a u8)> { #[cfg(test)] A, B(std::fs::File) }
+### expect
+caps: fs
+
+## cfg: kept, the next field
+### src/lib.rs
+struct S { #[cfg(test)] a: u8, b: std::fs::File }
+### expect
+caps: fs
+
+## cfg: kept, the next match arm after a block
+### src/lib.rs
+fn g() { match x { #[cfg(test)] A => { 1 } B => { std::fs::read(p); } } }
+### expect
+caps: fs
+
+## cfg: kept, the next match arm
+### src/lib.rs
+fn g() { match x { #[cfg(test)] A => 1, B => { std::fs::read(p); } } }
+### expect
+caps: fs
+
+## cfg: kept, the statement after a let
+### src/lib.rs
+fn g() { #[cfg(test)] let a = S { x: 1, y: { 2 } }; std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, the statement after a call
+### src/lib.rs
+fn g() { #[cfg(test)] h(); std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, the tail before the attribute
+### src/lib.rs
+fn g() { std::fs::read(p); #[cfg(test)] h() } fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, the next item after a use
+### src/lib.rs
+#[cfg(test)] use x::{a, b}; fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, the next item after a module
+### src/lib.rs
+#[cfg(test)] mod m { } fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, the next item after an impl
+### src/lib.rs
+#[cfg(test)] impl X { fn t() {} } fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, the next item after a const
+### src/lib.rs
+#[cfg(test)] const X: S = S { a: { 1 }, b: [1; 2] }; fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, the next item after a test-only fn
+### src/lib.rs
+#[cfg(all(test, unix))] fn t() {} fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, the next item after a test-only struct with derives
+### src/lib.rs
+#[cfg(test)] #[derive(A, B)] struct T { x: u8 } fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, an inner attribute of an empty module
+### src/lib.rs
+mod m { #![cfg(test)] } fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, not test
+### src/lib.rs
+#[cfg(not(test))] fn t() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, any of test and unix
+### src/lib.rs
+#[cfg(any(test, unix))] fn t() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, a feature
+### src/lib.rs
+#[cfg(feature = "x")] fn t() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, not all of test and unix
+### src/lib.rs
+#[cfg(not(all(test, unix)))] fn t() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, an unknown predicate and test never both true
+### src/lib.rs
+#[cfg(any(unix, windows))] fn t() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, a version predicate
+### src/lib.rs
+#[cfg(version("1.80"))] fn t() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, a malformed predicate
+### src/lib.rs
+#[cfg(all(test, ))] fn t() { std::fs::read(p); }
+#[cfg(not(test, unix))] fn u() { std::process::exit(1); }
+### expect
+caps: process
+
+## cfg: kept, an else word is a name
+### src/lib.rs
+fn f() { #[cfg(test)] { a(); } elsewhere(std::fs::read(p)); }
+### expect
+caps: fs
+
+## cfg: kept, an else flag
+### src/lib.rs
+fn f() { #[cfg(test)] { a(); } else_flag(std::fs::read(p)); }
+### expect
+caps: fs
+
+## cfg: kept, a struct literal in an if condition
+### src/lib.rs
+fn f() { if g(S { #[cfg(test)] a: 1, b: std::fs::read(p), ..D }) {} }
+### expect
+caps: fs
+
+## cfg: kept, a struct literal in a while condition
+### src/lib.rs
+fn f() { while g(S { #[cfg(test)] a: 1, b: std::fs::read(p), ..D }) {} }
+### expect
+caps: fs
+
+## cfg: kept, a struct literal in a for iterator
+### src/lib.rs
+fn f() { for x in g(S { #[cfg(test)] a: 1, b: std::fs::read(p), ..D }) {} }
+### expect
+caps: fs
+
+## cfg: kept, a struct literal in an if let
+### src/lib.rs
+fn f() { if let Some(x) = g(S { #[cfg(test)] a: 1, b: std::fs::read(p), ..D }) {} }
+### expect
+caps: fs
+
+## cfg: kept, a struct literal in an array
+### src/lib.rs
+fn f() { h([S { #[cfg(test)] a: 1, b: std::fs::read(p) }]); }
+### expect
+caps: fs
+
+## cfg: kept, a struct literal in a match arm
+### src/lib.rs
+fn f() { match y { A if g => S { #[cfg(test)] a: 1, b: std::fs::read(p) }, _ => 2 } }
+### expect
+caps: fs
+
+## cfg: kept, a struct literal in a let
+### src/lib.rs
+fn f() { let s = S { #[cfg(test)] a: 1, b: std::fs::read(p) }; }
+### expect
+caps: fs
+
+## cfg: kept, a struct literal in a return
+### src/lib.rs
+fn f() { return S { #[cfg(test)] a: 1, b: std::fs::read(p) }; }
+### expect
+caps: fs
+
+## cfg: kept, a struct literal in a static
+### src/lib.rs
+static X: S = S { #[cfg(test)] a: 1, b: std::fs::read(p) };
+### expect
+caps: fs
+
+## cfg: kept, a shift is not generics
+### src/lib.rs
+fn f() { S { #[cfg(test)] a: 1<<2, b: std::fs::read(p) }; }
+### expect
+caps: fs
+
+## cfg: kept, a less-or-equal is not generics
+### src/lib.rs
+fn f() { S { #[cfg(test)] a: n<=2, b: std::fs::read(p) }; }
+### expect
+caps: fs
+
+## cfg: kept, a spaced less-than is not generics
+### src/lib.rs
+fn f() { S { #[cfg(test)] a: n< 2, b: std::fs::read(p) }; }
+### expect
+caps: fs
+
+## cfg: kept, a comparison with a negative is not generics
+### src/lib.rs
+fn f() { S { #[cfg(test)] a: n<-1, b: std::fs::read(p) }; }
+### expect
+caps: fs
+
+## cfg: kept, a comparison of numbers
+### src/lib.rs
+fn f() { S { #[cfg(test)] a: 1<2, b: std::fs::read(p) }; }
+### expect
+caps: fs
+
+## cfg: kept, a shift of names
+### src/lib.rs
+fn f() { S { #[cfg(test)] a: n<<2, b: std::fs::read(p) }; }
+### expect
+caps: fs
+
+## cfg: dropped, a function with where clauses in a module
+### src/lib.rs
+mod m { #[cfg(test)] fn t<A>(a: A) where A: X, A: Y { std::fs::read(p); } }
+### expect
+
+## cfg: dropped, behind another attribute on the module
+### src/lib.rs
+#[allow(unused)] mod m { #[cfg(test)] fn t<A>(a: A) where A: X, A: Y { std::fs::read(p); } }
+### expect
+
+## cfg: dropped, in a restricted-visibility module
+### src/lib.rs
+pub(crate) mod m { #[cfg(test)] fn t<A>(a: A) where A: X, A: Y { std::fs::read(p); } }
+### expect
+
+## cfg: dropped, in an unsafe impl
+### src/lib.rs
+unsafe impl X for Y { #[cfg(test)] fn t<A>(a: A) where A: X, A: Y { std::fs::read(p); } }
+### expect
+caps: unsafe
+
+## cfg: dropped, in an impl with generics
+### src/lib.rs
+#[derive(A)] impl<T> X for Y<T> { #[cfg(test)] fn t<A>() where A: X, A: Y { std::fs::read(p); } }
+### expect
+
+## cfg: dropped, in a trait
+### src/lib.rs
+trait T { #[cfg(test)] fn t<A>() where A: X, A: Y { std::fs::read(p); } }
+### expect
+
+## cfg: dropped, a block in an unsafe block
+### src/lib.rs
+fn f() { unsafe { #[cfg(test)] { std::fs::read(p); } h(a, b); } }
+### expect
+caps: unsafe
+
+## cfg: dropped, in a labelled loop
+### src/lib.rs
+fn f() { 'a: loop { #[cfg(test)] fn t<A>() where A: X, A: Y { std::fs::read(p); } } }
+### expect
+
+## cfg: dropped, in a block
+### src/lib.rs
+fn f() { { #[cfg(test)] fn t<A>() where A: X, A: Y { std::fs::read(p); } } }
+### expect
+
+## cfg: dropped, in an unsafe block
+### src/lib.rs
+fn f() { unsafe { #[cfg(test)] fn t<A>() where A: X, A: Y { std::fs::read(p); } } }
+### expect
+caps: unsafe
+
+## cfg: dropped, in an extern block
+### src/lib.rs
+extern "C" { #[cfg(test)] fn t(); }
+### expect
+refuse: `extern` block
+
+## cfg: dropped, a nested function
+### src/lib.rs
+fn f() { #[cfg(test)] fn t<A>() where A: X, A: Y { std::fs::read(p); } }
+### expect
+
+## cfg: dropped, a block then a name
+### src/lib.rs
+fn f() { #[cfg(test)] { std::fs::read(p); } elsewhere(); }
+### expect
+
+## cfg: dropped, a block then an else flag
+### src/lib.rs
+fn f() { #[cfg(test)] { std::fs::read(p); } else_flag(); }
+### expect
+
+## cfg: dropped, an if else chain
+### src/lib.rs
+fn f() { #[cfg(test)] if a { std::fs::read(p); } else if b { std::fs::read(p); } else { std::fs::read(p); } }
+### expect
+
+## cfg: dropped, a function
+### src/lib.rs
+#[cfg(test)] fn t() { std::fs::read(p); }
+### expect
+
+## cfg: dropped, a generic function with where clauses
+### src/lib.rs
+#[cfg(test)] fn t<A, B>(a: A) -> HashMap<K, V> where A: X, B: Y { std::fs::read(p); }
+### expect
+
+## cfg: dropped, a module
+### src/lib.rs
+#[cfg(test)] mod m { fn t() { std::fs::read(p); } }
+### expect
+
+## cfg: dropped, an impl
+### src/lib.rs
+#[cfg(test)] impl<T> X for Y<T> where T: A, T: B { fn t() { std::fs::read(p); } }
+### expect
+
+## cfg: dropped, a const block
+### src/lib.rs
+#[cfg(test)] const X: u8 = { std::fs::read(p); 1 };
+### expect
+
+## cfg: dropped, all of test and unix
+### src/lib.rs
+#[cfg(all(test, unix))] fn t() { std::fs::read(p); }
+### expect
+
+## cfg: dropped, all of test and a feature
+### src/lib.rs
+#[cfg(all(test, feature = "x"))] fn t() { std::fs::read(p); }
+### expect
+
+## cfg: dropped, not not test
+### src/lib.rs
+#[cfg(not(not(test)))] fn t() { std::fs::read(p); }
+### expect
+
+## cfg: dropped, not any of not test and unix
+### src/lib.rs
+#[cfg(not(any(not(test), unix)))] fn t() { std::fs::read(p); }
+### expect
+
+## cfg: dropped, an empty any
+### src/lib.rs
+#[cfg(any())] fn t() { std::fs::read(p); }
+### expect
+
+## cfg: dropped, false
+### src/lib.rs
+#[cfg(false)] fn t() { std::fs::read(p); }
+### expect
+
+## cfg: dropped, a struct field type
+### src/lib.rs
+struct S { #[cfg(test)] a: HashMap<K, std::fs::File>, b: u8 }
+### expect
+
+## cfg: dropped, a use
+### src/lib.rs
+#[cfg(test)] use std::fs;
+### expect
+
+## cfg: dropped, a statement
+### src/lib.rs
+fn g() { #[cfg(test)] std::fs::read(p); }
+### expect
+
+## cfg: dropped, an if else statement then a call
+### src/lib.rs
+fn g() { #[cfg(test)] if a { std::fs::read(p); } else { std::fs::read(p); } h(); }
+### expect
+
+## cfg: dropped, a match arm with a block
+### src/lib.rs
+fn g() { match x { #[cfg(test)] A => { std::fs::read(p); } B => 1, } }
+### expect
+
+## cfg: dropped, a match arm
+### src/lib.rs
+fn g() { match x { #[cfg(test)] A => std::fs::read(p), B => 1, } }
+### expect
+
+## cfg: dropped, an inner attribute on a module
+### src/lib.rs
+mod m { #![cfg(test)] fn t() { std::fs::read(p); } }
+### expect
+
+## cfg: dropped, an inner attribute on a file
+### src/lib.rs
+#![cfg(test)]
+fn t() { std::fs::read(p); }
+### expect
+excluded: yes
+
+## cfg: dropped, an inner attribute on a function
+### src/lib.rs
+fn t() { #![cfg(test)] std::fs::read(p); }
+### expect
+
+## cfg: dropped, a test function outside a test module
+### src/lib.rs
+#[test]
+fn t() { std::fs::read(p); }
+### expect
+
+## cfg: dropped, a bench function
+### src/lib.rs
+#[bench]
+fn t() { std::fs::read(p); }
+### expect
+
+## cfg: dropped, an attribute that becomes cfg(test)
+### src/lib.rs
+#[cfg_attr(all(), cfg(test))]
+fn t() { std::fs::read(p); }
+### expect
+
+## cfg: kept, an attribute that only maybe becomes cfg(test)
+### src/lib.rs
+#[cfg_attr(unix, cfg(test))]
+fn t() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: dropped, a function argument
+### src/lib.rs
+fn g(#[cfg(test)] a: std::fs::File, b: u8) {}
+### expect
+
+## cfg: dropped, a call argument
+### src/lib.rs
+fn f() { g(#[cfg(test)] std::fs::read(p), 1); }
+### expect
+
+## cfg: dropped, an array element
+### src/lib.rs
+fn f() { let _ = [#[cfg(test)] std::fs::read(p), 1]; }
+### expect
+
+## cfg: dropped, a tuple element
+### src/lib.rs
+fn f() { let _ = (#[cfg(test)] std::fs::read(p), 1); }
+### expect
+
+## cfg: dropped, a struct expression field
+### src/lib.rs
+fn f() { let _ = S { #[cfg(test)] a: std::fs::read(p), b: 1 }; }
+### expect
+
+## cfg: dropped, a struct pattern field
+### src/lib.rs
+fn f(x: S) { let S { #[cfg(test)] a: std::fs::Foo, b } = x; }
+### expect
+
+## cfg: dropped, a generic parameter default
+### src/lib.rs
+struct S<#[cfg(test)] T = std::fs::File, U = u8>(U);
+### expect
+
+## cfg: dropped, an impl item
+### src/lib.rs
+impl S { #[cfg(test)] const X: u8 = { std::fs::read(p); 1 }; }
+### expect
+
+## cfg: dropped, an expression statement macro
+### src/lib.rs
+fn f() { #[cfg(test)] println!("{}", std::fs::read(p).is_ok()); }
+### expect
+
+## cfg: kept, an unspaced less-than in a dropped function argument
+### src/lib.rs
+fn g(#[cfg(test)] a: Vec<u8>, b: std::fs::File) {}
+### expect
+caps: fs
+
+## cfg: kept, an unspaced less-than in a dropped field
+### src/lib.rs
+struct S { #[cfg(test)] a: Vec<u8>, b: std::fs::File }
+### expect
+caps: fs
+
+## cfg: kept, an unspaced comparison in a dropped match arm
+### src/lib.rs
+fn f(a: u8, b: u8) { match a { #[cfg(test)] 1 => a<b, _ => { std::fs::read(p); false } }; }
+### expect
+caps: fs
+
+## cfg: kept, an unspaced comparison in a dropped call argument
+### src/lib.rs
+fn f(a: u8, b: u8) { g(#[cfg(test)] a<b, std::fs::read(p)); }
+### expect
+caps: fs
+
+## cfg: kept, an unspaced comparison in a dropped field value
+### src/lib.rs
+fn f(a: u8, b: u8) { let _ = S { #[cfg(test)] x: a<b, y: std::fs::read(p) }; }
+### expect
+caps: fs
+
+## cfg: kept, a pattern constant after a dropped field
+### src/lib.rs
+fn f(x: Foo) { if let Foo { a, #[cfg(test)] b, c: CONST } = x { std::fs::read(p); } }
+### expect
+caps: fs
+
+## cfg: kept, a pattern path after a dropped field
+### src/lib.rs
+fn f(x: Foo) { if let Foo { a, #[cfg(test)] b, c: std::fs::Mode::Read } = x { g(); } }
+### expect
+caps: fs
+
+## cfg: kept, a method call after a dropped statement
+### src/lib.rs
+fn f() { #[cfg(test)] foo()?.bar(); std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, a question mark after a dropped statement
+### src/lib.rs
+fn f() -> R { #[cfg(test)] foo()?; std::fs::read(p)?; Ok(()) }
+### expect
+caps: fs
+
+## cfg: kept, a dropped let with a method chain
+### src/lib.rs
+fn f() { #[cfg(test)] let x = a { b }.c(); std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: kept, a dropped block statement before a dotted one
+### src/lib.rs
+fn f() { #[cfg(test)] { a(); } (b).c(); std::fs::read(p); }
+### expect
+caps: fs
+
+## macros: println
+### src/lib.rs
+fn f() { println!("{}", 1); eprintln!("x"); print!("y"); eprint!("z"); }
+### expect
+
+## macros: format reads its arguments
+### src/lib.rs
+fn f() { format!("{}", std::fs::read(p).unwrap()); }
+### expect
+caps: fs
+
+## macros: format with a named argument
+### src/lib.rs
+fn f() { format!("{x}", x = std::process::id()); }
+### expect
+caps: process
+
+## macros: assert reads its condition
+### src/lib.rs
+fn f() { assert!(std::fs::metadata(p).is_ok()); }
+### expect
+caps: fs
+
+## macros: assert_eq reads both sides and the message
+### src/lib.rs
+fn f() { assert_eq!(std::process::id(), 1, "x {}", std::fs::read(p).is_ok()); }
+### expect
+caps: fs process
+
+## macros: debug_assert
+### src/lib.rs
+fn f() { debug_assert!(std::net::TcpStream::connect(a).is_ok()); debug_assert_ne!(1, 2); }
+### expect
+caps: net
+
+## macros: vec of elements
+### src/lib.rs
+fn f() { let v = vec![std::net::TcpStream::connect(a), 1]; }
+### expect
+caps: net
+
+## macros: vec repeat
+### src/lib.rs
+fn f() { let v = vec![0u8; { std::fs::read(p); 1 }]; }
+### expect
+caps: fs
+
+## macros: vec empty
+### src/lib.rs
+fn f() { let v: Vec<u8> = vec![]; }
+### expect
+
+## macros: matches reads the expression and the guard
+### src/lib.rs
+fn f(x: u8) -> bool { matches!(x, 0 | 1 if std::fs::read(p).is_ok()) }
+### expect
+caps: fs
+
+## macros: matches reads the pattern
+### src/lib.rs
+fn f(x: u8) -> bool { matches!(x, std::net::Shutdown::Both) }
+### expect
+caps: net
+
+## macros: write and writeln
+### src/lib.rs
+fn f() { write!(w, "{}", std::fs::read(p).unwrap()); writeln!(w); }
+### expect
+caps: fs
+
+## macros: panic and unreachable
+### src/lib.rs
+fn f() { panic!("{}", std::process::id()); unreachable!(); todo!(); unimplemented!("x"); }
+### expect
+caps: process
+
+## macros: dbg
+### src/lib.rs
+fn f() { dbg!(std::fs::read(p)); }
+### expect
+caps: fs
+
+## macros: nested macros
+### src/lib.rs
+fn f() { println!("{}", format!("{}", std::fs::read(p).unwrap())); }
+### expect
+caps: fs
+
+## macros: a macro inside a block inside an argument
+### src/lib.rs
+fn f() { println!("{}", { use std::fs as q; q::read(p).is_ok() }); }
+### expect
+caps: fs
+
+## macros: a use inside a macro argument does not leak
+### src/lib.rs
+fn f() { println!("{}", { use std as s; 1 }); s::fs::read(p); }
+### expect
+
+## macros: through a rename
+### src/lib.rs
+use std::format as fm;
+fn f() { fm!("{}", std::fs::read(p).unwrap()); }
+### expect
+caps: fs
+
+## macros: by a std path
+### src/lib.rs
+fn f() { std::println!("{}", std::process::id()); core::assert!(true); }
+### expect
+caps: process
+
+## macros: cfg and stringify do not run their tokens
+### src/lib.rs
+fn f() { let a = cfg!(windows); let b = stringify!(std::fs::read(p)); compile_error!("no"); }
+### expect
+
+## macros: concat env line file
+### src/lib.rs
+fn f() { let a = concat!("a", env!("X"), line!(), file!(), column!(), module_path!()); let b = option_env!("Y"); }
+### expect
+
+## macros: json reads its interpolations
+externs: serde_json
+### src/lib.rs
+use serde_json::json;
+fn f() { json!({"a": std::fs::read(p).unwrap(), "b": [1, null, {"c": std::process::id()}]}); }
+### expect
+caps: fs process
+crates: serde_json
+
+## macros: json by path
+externs: serde_json
+### src/lib.rs
+fn f() { serde_json::json!(null); serde_json::json!([1, true]); serde_json::json!(x); }
+### expect
+crates: serde_json
+
+## macros: json with an expression key
+externs: serde_json
+### src/lib.rs
+fn f() { serde_json::json!({ (std::process::id().to_string()): 1, "k": *x }); }
+### expect
+caps: process
+crates: serde_json
+
+## macros: json with an unreadable body
+externs: serde_json
+### src/lib.rs
+fn f() { serde_json::json!({ "a" 1 }); }
+### expect
+crates: serde_json
+refuse: arguments the scan could not read as code
+
+## macros: include is refused
+### src/lib.rs
+fn f() { let _ = include!("x.rs"); }
+### expect
+refuse: #[path] or include!
+
+## macros: thread_local is refused
+### src/lib.rs
+thread_local! { static X: u8 = { std::fs::read(p); 0 }; }
+### expect
+refuse: `thread_local!`, a macro the scan does not read
+
+## macros: thread_local by path is refused
+### src/lib.rs
+std::thread_local! { static X: u8 = 0; }
+### expect
+refuse: `std::thread_local!`, a macro the scan does not read
+
+## macros: an unknown macro is refused and its tokens are not trusted
+### src/lib.rs
+fn f() { mystery!(std::fs::read(p)); }
+### expect
+refuse: `mystery!`
+
+## macros: an unknown macro by path is refused
+### src/lib.rs
+fn f() { evil::mystery!(1); }
+### expect
+crates: evil
+refuse: `evil::mystery!`
+
+## macros: a macro defined here is refused
+### src/lib.rs
+macro_rules! m { () => { std::fs::read("x") } }
+fn f() { m!(); }
+### expect
+refuse: `macro_rules!`
+refuse: `m!`
+
+## macros: a macro defined in a function is refused
+### src/lib.rs
+fn f() { macro_rules! m { () => { std::process::exit(1) } } m!(); }
+### expect
+refuse: `macro_rules!`
+refuse: `m!`
+
+## macros: macro_use is refused
+### src/lib.rs
+#[macro_use]
+extern crate evil;
+### expect
+crates: evil
+refuse: #[macro_use]
+
+## macros: macro_export is refused
+### src/lib.rs
+#[macro_export]
+macro_rules! m { () => {} }
+### expect
+refuse: #[macro_export]
+refuse: `macro_rules!`
+
+## macros: a glob of a dependency could shadow a std macro
+### src/lib.rs
+use evil::*;
+fn f() { format!("x"); }
+### expect
+crates: evil
+refuse: resolves to `evil::format`
+
+## macros: an import of a dependency macro shadows a std macro
+### src/lib.rs
+use evil::format;
+fn f() { format!("{}", 1); }
+### expect
+crates: evil
+refuse: resolves to `evil::format`
+
+## macros: a macro in type position is refused
+### src/lib.rs
+fn f(x: mac!()) {}
+### expect
+refuse: `mac!`
+
+## macros: a macro in pattern position is refused
+### src/lib.rs
+fn f(x: u8) { match x { mac!() => {} _ => {} } }
+### expect
+refuse: `mac!`
+
+## macros: a macro in an impl is refused
+### src/lib.rs
+struct S;
+impl S { mac!(); }
+### expect
+refuse: `mac!`
+
+## macros: a macro in a trait is refused
+### src/lib.rs
+trait T { mac!(); }
+### expect
+refuse: `mac!`
+
+## macros: unreadable arguments are refused
+### src/lib.rs
+fn f() { let _ = vec![1 2]; }
+### expect
+refuse: arguments the scan could not read as code
+
+## macros: a macro with a path that resolves nowhere
+### src/lib.rs
+fn f() { crate::nothing!(); }
+### expect
+refuse: resolves to no macro
+
+## macros: under cfg(test) a macro is not read
+### src/lib.rs
+#[cfg(test)]
+mod tests { thread_local! { static X: u8 = 0; } fn t() { mystery!(); } }
+### expect
+
+## macros: a macro name in a string or comment
+### src/lib.rs
+// mystery!(1);
+fn f() { let _ = "thread_local! { }"; }
+### expect
+
+## attributes: a derive helper reads its arguments
+### src/lib.rs
+#[serde(rename = "x", default = "std::fs::read")]
+struct S;
+### expect
+crates:
+
+## attributes: a helper attribute naming a path in a call
+### src/lib.rs
+#[error("{}", std::process::id())]
+struct E;
+### expect
+caps: process
+
+## attributes: a helper attribute naming a path through a rename
+### src/lib.rs
+use std::fs as f;
+#[error("{}", f::read(p).is_ok())]
+struct E;
+### expect
+caps: fs
+
+## attributes: a helper attribute calling a macro
+### src/lib.rs
+#[error("{}", mystery!(1))]
+struct E;
+### expect
+refuse: `mystery!`
+
+## attributes: a helper attribute calling a read macro
+### src/lib.rs
+#[error("{}", format!("{}", std::fs::read(p).is_ok()))]
+struct E;
+### expect
+caps: fs
+
+## attributes: a leading colon path in a helper attribute
+### src/lib.rs
+#[error("{}", ::std::fs::read(p).is_ok())]
+struct E;
+### expect
+caps: fs
+
+## attributes: an attribute with a value expression
+### src/lib.rs
+#[doc = concat!("a", "b")]
+fn f() {}
+### expect
+
+## attributes: the arguments of an allow are not code
+### src/lib.rs
+#[allow(clippy::too_many_arguments, dead_code)]
+fn f() {}
+### expect
+crates:
+
+## parser: an item the parser does not represent is refused
+### src/lib.rs
+macro m() {}
+### expect
+refuse: has an item the parser does not represent
+
+## parser: a file that does not parse is refused
+### src/lib.rs
+fn f( {
+### expect
+refuse: cannot be parsed
+
+## parser: unicode and numbers
+### src/lib.rs
+fn f() { let _ = 'a'; let _ = '\u{1F600}'; let _ = 0x1F_u8; let _ = 1e10; let _ = b'x'; let _ = br"y"; let _ = "é"; }
+### expect
+
+## parser: let chains and new syntax
+### src/lib.rs
+fn f(a: Option<u8>) { if let Some(x) = a && x > 1 { std::fs::read(p); } }
+### expect
+caps: fs
+
+## parser: async closures and const blocks
+### src/lib.rs
+fn f() { let _ = const { std::fs::read(p) }; }
+### expect
+caps: fs
+
+## parser: raw pointers
+### src/lib.rs
+fn f(x: &u8) { let _ = &raw const *x; }
+### expect
+
+## quiet: comments, strings, test code and a test module file
+### src/lib.rs
+// std::net
+/* unsafe */
+fn f() { let _ = "std::fs unsafe std::process"; }
+#[cfg(test)]
+mod tests { use std::fs; fn t() { unsafe {} std::net::x(); } }
+#[cfg(test)]
+mod more;
+### src/more.rs
+use std::net;
+fn f() { unsafe {} }
+### expect
+### expect src/more.rs
+excluded: yes
