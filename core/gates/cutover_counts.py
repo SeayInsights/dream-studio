@@ -36,8 +36,9 @@ from the code. The test refuses, so a figure cannot rot again:
   hyphen (``150-leaf commands``), with emphasis and code marks ignored (``150 **leaf** commands``);
   a guarded noun, with an optional ``total``, followed by ``:``, ``=``, ``|`` or a spaced dash and a
   number (``Leaf commands: 150``, ``| Leaf commands | 150 |``, ``Leaf commands - 150``,
-  ``Leaf commands total: 150``), or by a number in parentheses (``leaf commands (150)``); ``150+``
-  before the noun; ``the number of leaf commands is 150``; and any number in the prose of a
+  ``Leaf commands total: 150``), or by a number in parentheses (``leaf commands (150)``, also
+  ``( 150 )``); ``150+`` or ``150 +`` before the noun; ``the number (or count, or total) of leaf
+  commands is (are, was, were) 150``, with up to two words before the noun; and any number in the prose of a
   paragraph that carries a marker, with or without a closing full stop. In a paragraph with no
   marker a number that follows a label word (``exit 78``, ``step 3``, ``version 2``, ``PR 1118``,
   ``#1118``) names an exit code, a step or an issue, not a count, and is skipped; a count after it
@@ -52,6 +53,13 @@ from the code. The test refuses, so a figure cannot rot again:
   and no rule can tell them apart; a number in one table cell and its noun in another cell other
   than the one before it. In a paragraph that carries a marker a number outside parentheses is read
   whatever follows it.
+  Refused though harmless, by design (no rule tells them from a restated figure, and a refusal is
+  the safe side: write the sentence another way or put the number in parentheses): a counted
+  noun, a spaced dash and a number that counts something else (``Commands - 2 per line are
+  shown.``, ``Leaf - 3 levels deep node.``); a number that counts something else directly before
+  a counted noun (``Order of 4 groups matter?``); and a label of the counted noun with a number
+  (``Unrouted: 0 left.``, which is also a real restated figure). More than two words between
+  ``number of`` and the noun are not read either.
 
 Crates: every hyphenated ``ds-...`` name ``rust/README.md`` uses must be a workspace package or one of
 its binaries (``ds-rs`` is the binary of ``ds-cli``), so a renamed or removed crate cannot stay in the
@@ -112,7 +120,7 @@ _NUMBER_START = r"(?<![\w.#-])\d+"
 #: optional ``total``) followed by ``:``, ``=``, ``|`` or a spaced dash and a number or a number in
 #: parentheses, and "the number of ... is N".
 _UNIT_FIGURE = re.compile(
-    rf"{_NUMBER_START}\+?(?:-|(?:\s+[\w-]+){{0,2}}?\s+){_COUNTED_NOUN}\b"
+    rf"{_NUMBER_START}(?:\s*\+)?(?:-|(?:\s+[\w-]+){{0,2}}?\s+){_COUNTED_NOUN}\b"
     rf"|\b{_COUNTED_NOUN}\b(?:\s+total)?(?:\s*[:=|]|\s+-)\s*\d+{_NUMBER_END}"
     rf"|\b{_COUNTED_NOUN}\b\s*\(\s*\d+\s*\)"
     rf"|\b(?:number|count|total)\s+of\s+(?:[\w-]+\s+){{0,2}}?{_COUNTED_NOUN}\b"
