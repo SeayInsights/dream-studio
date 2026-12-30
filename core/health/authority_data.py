@@ -37,7 +37,7 @@ def read_counts(db_path: Path) -> dict[str, int | None]:
     """Row counts per KEY_TABLES label through a read-only connection (None: no table)."""
     from core.config.sqlite_readonly import connect_read_only
 
-    conn = connect_read_only(db_path, timeout=5.0)
+    conn = connect_read_only(db_path, timeout=5.0, leave_no_trace=True)
     try:
         present = {
             row[0]
