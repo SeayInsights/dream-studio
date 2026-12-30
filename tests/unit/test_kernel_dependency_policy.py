@@ -1496,7 +1496,11 @@ def test_each_kernel_module_declares_its_capabilities(policy, tmp_path):
         f"enum E {{ #[cfg(test)] A {{ x: u8 }}, B }} fn f() {{ {probe} }}",
         f"enum E {{ #[cfg(test)] A(u8, u8), B }} fn f() {{ {probe} }}",
         f"struct S(#[cfg(test)] u8, u8); fn f() {{ {probe} }}",
-        f"fn g(#[cfg(test)] a: u8, b: u8) {{}} fn f() {{ {probe} }}",
+        "struct S(#[cfg(test)] u8, std::fs::File);",
+        "fn g(#[cfg(test)] a: u8, b: std::fs::File) {}",
+        "fn g(#[cfg(test)] a: u8, b: u8) { std::fs::read(p); }",
+        "enum E<F: for<'a> Fn(&'a u8)> { #[cfg(test)] A, B(std::fs::File) }",
+        "struct S { #[cfg(test)] a: u8, b: std::fs::File }",
         f"fn g() {{ match x {{ #[cfg(test)] A => {{ 1 }} B => {{ {probe} }} }} }}",
         f"fn g() {{ match x {{ #[cfg(test)] A => 1, B => {{ {probe} }} }} }}",
         f"fn g() {{ #[cfg(test)] let a = S {{ x: 1, y: {{ 2 }} }}; {probe} }}",
@@ -1523,6 +1527,8 @@ def test_each_kernel_module_declares_its_capabilities(policy, tmp_path):
         f"#[cfg(all(test, unix))] fn t() {{ {probe} }}",
         f'#[cfg(all(test, feature = "x"))] fn t() {{ {probe} }}',
         f"#[cfg(not(not(test)))] fn t() {{ {probe} }}",
+        f"#[cfg(not(any(not(test), unix)))] fn t() {{ {probe} }}",
+        "struct S { #[cfg(test)] a: HashMap<K, std::fs::File>, b: u8 }",
         "#[cfg(test)] use std::fs;",
         f"fn g() {{ #[cfg(test)] {probe} }}",
         f"fn g() {{ #[cfg(test)] if a {{ {probe} }} else {{ {probe} }} h(); }}",
@@ -1550,7 +1556,10 @@ def test_each_kernel_module_declares_its_capabilities(policy, tmp_path):
     # What names a type or a constant, not a call, is not an effect; a glob cannot be read.
     got = problems(
         "ds-store",
-        {"src/fresh.rs": "fn f() -> libc::pid_t { libc::ESRCH }\nuse libc::EINTR;\n"},
+        {
+            "src/fresh.rs": "fn f() -> libc::pid_t { libc::ESRCH }\nuse libc::EINTR;\n"
+            "fn g(a: libc::c_int, r: libc::rlimit) -> libc::pid_t { libc::getpid() }\n"
+        },
         name="types",
     )
     assert got == []

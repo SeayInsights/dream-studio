@@ -224,7 +224,8 @@ def _is_generic_open(code: str, i: int) -> bool:
 def _extent_end(code: str, i: int, commas: bool) -> int:
     """The end of the item, field, variant, argument, arm or statement that starts at ``i``:
     after the next ``;`` or (in a list) ``,`` outside any brackets, after a ``{..}`` that is not
-    continued (``;``, ``else``, ``.``, ``?``), or at the delimiter that closes the enclosing one."""
+    continued (``else``, ``.``, ``?``), or at the delimiter that closes the enclosing one. A
+    ``;`` or ``,`` right after the ``}`` is left behind, which is harmless to the scan."""
     n, depth, angle = len(code), 0, 0
     while i < n:
         c = code[i]
@@ -238,10 +239,7 @@ def _extent_end(code: str, i: int, commas: bool) -> int:
                 j = i + 1
                 while j < n and code[j].isspace():
                     j += 1
-                nxt = code[j : j + 1]
-                if nxt == ";" or (nxt == "," and commas):
-                    return j + 1
-                if code.startswith("else", j) or nxt in (".", "?"):
+                if code.startswith("else", j) or code[j : j + 1] in (".", "?"):
                     i = j
                     continue
                 return i + 1
