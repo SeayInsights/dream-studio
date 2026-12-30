@@ -27,28 +27,37 @@ fn python() -> Option<String> {
     })
 }
 
-/// Name an exit code that no test runner returns as a verdict: a Windows NTSTATUS error (the
-/// code a crashed process leaves, seen as an unsigned number by Python and as a negative `i32`
-/// by Rust's `ExitStatus::code`) or a Unix signal (`-N`, as the executor records one).
+/// Name an exit code that no test runner returns as a verdict.
+///
+/// On Windows that is an NTSTATUS error: severity bits set, `0xC0000000..=0xFFFFFFFE`, plus the
+/// breakpoint `0x80000003`. `0xFFFFFFFF` is `exit(-1)`, an ordinary verdict, and a small negative
+/// number is the same 32 bits seen as an `i32`, never a signal. On Unix the executor records a
+/// signal as `-N`, and a large positive number is nothing a process can return.
 pub fn describe_exit(code: i64) -> Option<String> {
-    if (-64..0).contains(&code) {
-        return Some(format!("killed by signal {}", -code));
+    describe_exit_on(cfg!(windows), code)
+}
+
+/// [`describe_exit`] for either platform, so both are testable from one.
+pub fn describe_exit_on(windows: bool, code: i64) -> Option<String> {
+    if !windows {
+        return (-64..0)
+            .contains(&code)
+            .then(|| format!("killed by signal {}", -code));
     }
     if code < i64::from(i32::MIN) || code > i64::from(u32::MAX) {
         return None;
     }
     let raw = code as u32;
-    if raw < 0xC000_0000 {
-        return None;
-    }
     let name = match raw {
+        0x8000_0003 => "STATUS_BREAKPOINT",
         0xC000_0005 => "STATUS_ACCESS_VIOLATION",
         0xC000_00FD => "STATUS_STACK_OVERFLOW",
         0xC000_0142 => "STATUS_DLL_INIT_FAILED",
         0xC000_013A => "STATUS_CONTROL_C_EXIT",
         0xC000_0374 => "STATUS_HEAP_CORRUPTION",
         0xC000_0409 => "STATUS_STACK_BUFFER_OVERRUN",
-        _ => "an NTSTATUS error",
+        0xC000_0000..=0xFFFF_FFFE => "an NTSTATUS error",
+        _ => return None,
     };
     Some(format!("exit status {raw:#010X} ({name})"))
 }
