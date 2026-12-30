@@ -26,15 +26,24 @@
 #             in rust/) may not set [source], [patch], `paths`, [registries], [env], the build's
 #             rustc, rustc-wrapper, rustc-workspace-wrapper, rustdoc or rustflags, a target's
 #             linker, runner or rustflags, or `include`. These are read before cargo runs.
-# ci_job:     the job of .github/workflows/rust.yml that must fetch, build and check (see
-#             core/gates/kernel_workflow.py for what is read from the workflow).
+# role:       kernel (every file is kernel code), kernel-adjacent (kernel_modules says which are) or
+#             tool. A tool crate (ds-kernel-scan, the source checker, which uses syn) is built and
+#             run by the gate and shipped in no binary: it has a closure of its own, pinned here
+#             like the others, and no kernel crate may depend on it or reach it. Its source is not
+#             kernel code and is not scanned.
+# ci_job:     the job of .github/workflows/rust.yml that must fetch, build and check.
+# workflow:   `steps` pins that job's first steps, in order, up to the kernel build, as the mappings
+#             the workflow has (see core/gates/kernel_workflow.py). `run` is compared whole and no
+#             line of it is read as shell; an action is pinned by name, and its version must be a
+#             full commit hash. A step that is missing, extra, reordered or changed fails.
 # capabilities: for each kernel source file, which of std::fs, std::net, std::process and
 #             `unsafe` it uses (a file not listed uses none), through any `use` rename, imported
-#             module or glob. A use that is not declared and a declaration that is no longer used
-#             both fail. Code under #[cfg(test)] is not scanned. A glob import of libc or
-#             windows_sys, an `extern` block, inline assembly, a windows_sys path outside the
-#             few modules the scan reads and a libc name the scan neither classifies nor reads as
-#             a type or a constant (see core/gates/rust_source_scan.py) are refused.
+#             module, glob, or re-export from another file of the crate. A use that is not declared
+#             and a declaration that is no longer used both fail. Code that is compiled only into a
+#             test build is not scanned. A glob import of libc or windows_sys, an `extern` block,
+#             inline assembly, a windows_sys path outside the few modules the checker reads, a libc
+#             name it neither classifies nor reads as a type or a constant, and any macro it has no
+#             grammar for are refused (the source is read by rust/ds-kernel-scan).
 # A build script (build.rs, or Cargo.toml's `build`) is kernel code and listed in capabilities like
 # any other file. A library or binary whose path, with `..` resolved, is not under src/, and
 # #[path] (also under cfg_attr) or include! in a kernel file, are refused, and so is an
@@ -49,7 +58,7 @@
 # `python -m core.gates.kernel_dependencies --observed`.
 version: 1
 ci_job: ds-store
-workspace_members: [ds-analytics, ds-authority, ds-checks, ds-cli, ds-cmds, ds-doors, ds-events, ds-golden, ds-install, ds-native, ds-projections, ds-queries, ds-spool, ds-store]
+workspace_members: [ds-analytics, ds-authority, ds-checks, ds-cli, ds-cmds, ds-doors, ds-events, ds-golden, ds-install, ds-kernel-scan, ds-native, ds-projections, ds-queries, ds-spool, ds-store]
 patches: []
 targets:
   - x86_64-unknown-linux-gnu
@@ -499,18 +508,61 @@ crates:
       - windows-targets@0.52.6
       - windows_x86_64_msvc@0.52.6
       - zmij@1.0.23
+  ds-kernel-scan:
+    role: tool
+    note: "The source checker this gate runs (rust/ds-kernel-scan): it parses the kernel crates' source with syn. A build-time tool, not a kernel dependency: no kernel crate may depend on it or reach it, and its closure is listed here only so that it is as pinned as theirs."
+    workspace: []
+    workspace_closure: []
+    direct:
+      proc-macro2: "the token streams of attribute arguments and macro calls the checker reads"
+      serde_json: "the checker's request and report, and the grammar of serde_json::json! in the code it reads"
+      syn: "the Rust parser: every kernel source file is parsed into a syntax tree (features full, parsing, visit and clone-impls; default features off)"
+    allow:
+      - itoa@1.0.19
+      - memchr@2.8.4
+      - proc-macro2@1.0.112
+      - serde_core@1.0.230
+      - serde_json@1.0.157
+      - syn@2.0.119
+      - unicode-ident@1.0.27
+      - zmij@1.0.23
+# The first steps of the ci_job, in order, each as the mapping the workflow has: the same keys with
+# the same values. `run` is compared whole (only the white space at the ends of its lines and the
+# newlines at its end are ignored) and no line of it is read as shell; an action is pinned by name,
+# and its version must be a full commit hash. See core/gates/kernel_workflow.py.
+workflow:
+  steps:
+    - uses: actions/checkout
+    - uses: actions/setup-python
+      with:
+        python-version: "3.12"
+    - name: Install the Python package
+      working-directory: .
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install -r requirements-dev.txt
+    - name: Toolchain
+      run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+    - uses: Swatinem/rust-cache
+      with:
+        workspaces: rust
+    - name: Kernel dependency policy
+      working-directory: .
+      run: python -m core.gates.kernel_dependencies
+    - name: Fetch the locked dependencies
+      run: cargo fetch --locked
+    - name: Build the kernel crates frozen and offline
+      run: cargo build --locked --frozen --offline -p ds-store -p ds-events -p ds-spool -p ds-checks -p ds-native
 not_covered:
   - "A cargo feature that is turned on without adding a crate changes what a crate does and not the list."
   - "The contents of a crate at an admitted name and version: only the checksum in Cargo.lock pins them, and vendoring was rejected."
   - "A crate that only one shipped target needs is admitted on every shipped target."
-  - "The source scan is syntactic: an effect behind a macro, a re-export or a dependency renamed in Cargo.toml is not seen, so it is necessary and not sufficient."
-  - "The dependency-name scan reads a local module or an enum variant named like a dependency (`crate::libc::x()`, `E::libc::X`) as a use of it. The capability scan does not see an effect reached through a function a module of the crate re-exports from std, libc or windows_sys (`crate::glue::fork()`), or one that is a method of a type outside std::fs, std::net and std::process (`Path::exists`)."
-  - "A name that a `use` or `extern crate` introduces is followed in the file that has it, through `crate::`, `self::` and module paths (`crate::l::kill()` and `ffi::l::kill()` after `use libc as l`). In a file without the import the path is not seen, and a local module named like an imported name is read as the import."
-  - "libc is read from the scan's tables, by name: a function the tables classify counts as its capability, and any other lower-case libc name that is not a type (`*_t`, `c_*`, a short list of structs) is refused until it is classified. A libc function reached through a macro or a name the file builds is not seen. Of windows_sys only the modules the scan reads may be named, and the rest are refused. `windows_sys::Win32::Foundation` is allowed whole and counts as no capability, so `DuplicateHandle` (it can hand a handle to another process) is unclassified."
-  - "`#[path]`, `include!` (also renamed with `use`) and an `extern` block are refused where the scan can see them; a macro that expands to one, an `extern \"C\" fn` the crate defines, and the content of a file `include_str!` embeds from inside the crate are not read."
-  - "Code under `#[cfg(test)]` is dropped by reading where the attributed thing ends. A `{ .. }` is read as a list of items or statements or as a comma-separated list by the first word of its header, after attributes and qualifiers: `mod`, `impl`, `trait`, `fn`, `if`, `while`, `for`, `loop`, `else` or nothing is a list of items, any other word (`struct`, `match`, `let`, a name) a comma list, and a `{` inside `(` or `[` is a comma list. A cfg predicate that is not a combination of `test`, `all`, `any` and `not` is kept. An unspaced `a<b` comparison between names is read as the start of generic arguments, and a macro that expands to the attribute is not seen; either may be read as ending in the wrong place. A module file (`#[cfg(test)] mod tests;`) is left out of the scan only when every declaration of it is test-only."
-  - "The workflow check reads each command line of a step's script as a tokenizer and not as a shell, and not what a function, a cd or another step does with it: a command that is defined and called later, an alias, `eval`, `source` or a function named `cargo` in another step is not interpreted, and a step that changes the environment other than through `$GITHUB_ENV`, `$GITHUB_PATH` or a cargo config file, or an action that does, is not seen."
-  - "A step that edits the tree or the toolchain after the policy step is not seen: `sed -i` on a `Cargo.toml`, appending to a kernel source file, or writing a `rust-toolchain` file into `rust/`."
+  - "The source checker reads syntax, not types, so it is necessary and not sufficient. An effect that is a method of a value (`path.exists()`, `Path::exists`), one that a derive or attribute macro of an admitted crate expands to, and one a function of a glue module performs (a kernel file that calls it is not charged with it: glue is not scanned) are not seen."
+  - "A name is resolved by where it is written, through `use`, `extern crate`, globs and the module tree of the crate, and not as rustc would: where a path could mean more than one thing (a local item named like an import, a name a glob could supply) every meaning is taken, so the checker may report a use that is not one, and never reads one fewer. A dependency whose library name differs from its package name (beyond `-` against `_`) is not known by the name its source uses."
+  - "libc is read from the checker's tables (`rust/ds-kernel-scan/src/tables.rs`), by name: a function the tables classify counts as its capability, and any other lower-case libc name that is not a type (`*_t`, `c_*`, a short list of structs) is refused until it is classified. Of windows_sys only the modules the tables name may be used, and the rest are refused. `windows_sys::Win32::Foundation` is allowed whole and counts as no capability, so `DuplicateHandle` (it can hand a handle to another process) is unclassified."
+  - "A macro is read only when the checker has a grammar for it: the standard formatting, assertion and `vec!`/`matches!`/`include_str!` family and `serde_json::json!` are, and any other macro, `macro_rules!`, `#[macro_use]` and `#[macro_export]` are refused. `#[path]`, `include!` and `extern` blocks are refused. The content of a file `include_str!` or `include_bytes!` embeds from inside the crate is not read, and an `extern \"C\" fn` the crate defines is not an effect the checker looks for."
+  - "`cfg` is evaluated with `test` off and every other option unknown: code under `cfg(unix)`, a feature or `not(test)` is scanned as if it were compiled, and only what is certainly not compiled outside a test build (`test`, `all(test, ..)`, `not(not(test))`, `any()`, a `#[test]` or `#[bench]` item) is dropped. A module file is left out of the scan only when every declaration of it is dropped; a file no `mod` declares is scanned as a root of its own."
+  - "The workflow check pins the job's steps up to and including the kernel build and interprets none of them: the steps after the build, the other jobs, and what an action pinned by hash does are not read."
   - "Only `.github/workflows/rust.yml` is read: `.github/workflows/kernel-spark.yml` and every other workflow are not."
   - "The workflow's `paths` are matched with this repository's model of GitHub's globs (`core.gates.rust_local.triggers`, negations included) and not by GitHub. Whether GitHub's filter matches a dot-directory such as `.cargo/**` has not been verified, which is why the workflow also lists `**/.cargo/**` and `.cargo/config*`. `macos-latest` is taken to be the runner for `aarch64-apple-darwin`."
   - "Only the cargo config files of the repository root and of `rust/` are read: one above the repository, in `CARGO_HOME` or in a member crate's own `.cargo` directory, and the environment of the machine that runs the gate, are not."
