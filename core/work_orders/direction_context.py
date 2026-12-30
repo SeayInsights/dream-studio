@@ -30,6 +30,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 from typing import Any
+from core.config.sqlite_readonly import connect_read_only
 
 # Sized against the same pressure that produced the boundary-end fix: a work order whose
 # evidence reached 217,524 chars timed the grader out at 360s. Direction context is
@@ -60,7 +61,7 @@ def build_direction_context(
     "no direction" instead of "nothing recorded".
     """
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
     except sqlite3.Error:
         return "", "direction context unavailable: the authority could not be opened"
 
