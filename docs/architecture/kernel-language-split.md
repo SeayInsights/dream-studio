@@ -110,11 +110,12 @@ closure.
   control allows or refuses CONNECT tunnels by host and counts bytes; it does not decrypt
   traffic. If that ever changes, a TLS library becomes a named dependency and this document
   is updated first. The list is enforced, not just written: see "Enforced today" below.
-- **The Rust glue is frozen**: its crates are vendored and pinned, a deny-list check runs in
-  CI, and a new crate needs a stated reason. The lockfile lists 254 crates today; reducing
-  that number is a goal, not a promise. The Rust glue is also where the remaining Python goes:
-  all remaining Python is to be removed, whatever is decided about the SPARK core (direction of
-  2026-12-29, not done).
+- **The Rust glue is pinned by the lock, not by a policy.** Its crates are pinned in
+  `rust/Cargo.lock` with their checksums and built with `--locked`; nothing vendors them and no
+  check names the crates the glue may use. The allow-list below covers the kernel crates only.
+  Reducing the glue's dependencies is a goal, not a promise. The Rust glue is also where the
+  remaining Python goes: all remaining Python is to be removed, whatever is decided about the
+  SPARK core (direction of 2026-12-29, not done).
 - **Proofs and tests are build-time work.** SPARK proofs, sanitizer runs and fuzzing run in
   CI and during development. They add nothing to what is shipped.
 
@@ -122,40 +123,71 @@ closure.
 
 `canonical/policies/kernel-dependencies.yaml` lists, for each of `ds-store`, `ds-events`,
 `ds-spool`, `ds-checks` and `ds-native`, every third-party crate it may depend on,
-transitively, and the reason for each direct dependency. `python -m core.gates.kernel_dependencies`
-recomputes each crate's closure with `cargo tree --locked -p <crate> -e normal,build --target all`
-and fails, naming the crate and the dependency, when:
+transitively, as `name@version`, and the reason for each direct dependency.
+`python -m core.gates.kernel_dependencies` recomputes each crate's closure with
+`cargo tree --locked -p <crate> -e normal,build --target <triple>` for each of the three platforms
+the Rust workflow builds on (`x86_64-unknown-linux-gnu`, `aarch64-apple-darwin` and
+`x86_64-pc-windows-msvc`, the `targets` of the policy) and joins them. It fails, naming the
+crate and the dependency, when:
 
 - the closure holds a crate that is not on the crate's list (a dependency was added, or an
   existing one started pulling in something new);
 - the list names a crate the closure no longer holds, so the list cannot rot;
-- a direct dependency has no stated reason, or a kernel crate starts depending on a workspace
-  crate the policy does not name (it could not link `ds-cli` or `ds-doors` unnoticed).
+- a crate is at a different version from its pin, so `cargo update --precise` is a change to the
+  policy file;
+- a crate does not come from the crates.io registry (a path or git crate under the name of a
+  registry crate), or a crate named like a workspace crate is not the one in `rust/`;
+- a direct dependency has no stated reason or an empty one, or a kernel crate starts depending on
+  a workspace crate the policy does not name (it could not link `ds-cli` or `ds-doors` unnoticed);
+- a source file of a kernel crate uses one of `std::fs`, `std::net`, `std::process` or `unsafe`
+  that the policy does not declare for that file, or the policy declares one the file no longer
+  uses;
+- a file of the egress and sandbox modules of `ds-native` (see below) names a crate outside the
+  four it declares, whether as `name::`, `use name`, `use {name}` or `extern crate name`, or a
+  source file of `ds-native` is in neither a kernel module nor a glue module of the policy;
+- `.github/workflows/rust.yml` has no job whose steps, all of which run unconditionally and fail
+  the job on error, fetch the lock with `cargo fetch --locked`, build the five kernel crates with
+  `cargo build --frozen --offline`, and run the policy check; a commented-out line, `if: false` and
+  `continue-on-error` do not count, and the message names which of these is missing.
 
 It runs in the Rust workflow (`.github/workflows/rust.yml`), in the `rust-local` pre-push gate
 when Rust files changed, and in `tests/unit/test_kernel_dependency_policy.py`, which also adds a
 dependency to a copy of a kernel manifest and requires the check to fail. Dev-dependencies are
-test-only and are not counted. The closure covers every target platform, so it is larger than the
-83 crates measured for one platform in the C experiment.
+test-only and are not counted. The closure is computed for the shipped platforms, not for every
+target cargo knows: `--target all` also counted the crates only a WebAssembly target needs.
 
-Closures today, in third-party crates: `ds-store` 45, `ds-events` 87, `ds-spool` 102, `ds-checks`
-121, `ds-native` 62; 131 in all, because `ds-checks` links all of `ds-native`.
+Closures today, in distinct third-party crates: `ds-store` 32, `ds-events` 75, `ds-spool` 83,
+`ds-checks` 102, `ds-native` 53; 107 in all, because `ds-checks` links all of `ds-native`. 110
+`name@version` pins in all, because `hashbrown`, `syn` and `windows-sys` are each at two
+versions. A test recomputes these figures from the policy.
+
+**What the check does not cover.** The policy says the same, under `not_covered`:
+
+- A cargo feature that is turned on without adding a crate changes what a crate does and not the list.
+- The contents of a crate at an admitted name and version: only the checksum in Cargo.lock pins them, and vendoring was rejected.
+- A crate that only one shipped target needs is admitted on every shipped target.
+- The source scan is syntactic: an effect behind a macro, a re-export, an alias of std or a dependency renamed in Cargo.toml is not seen, so it is necessary and not sufficient.
+
+cargo-deny was considered for the source and ban checks and is not adopted: the check above
+already reports a non-registry source and a version change by name, and a second tool would be one
+more thing CI downloads.
 
 **What the policy cannot say yet.** The egress and sandbox code of `ds-native` (`contain`,
 `egress`) is kernel, but Cargo has no per-module dependencies, so it has no closure of its own.
 The policy therefore records the whole of `ds-native` as kernel-adjacent with its current closure
 as the list, which includes `tree-sitter`, and holds the kernel modules separately: the checker
-scans their source and fails if they name any crate other than `libc`, `serde_json`, `thiserror`
-and `windows-sys`. The same fact reaches `ds-checks`, which uses `ds_native::contain` and so links
-the code-analysis crates; its list includes them. Splitting `contain` and `egress` out of
-`ds-native` into a crate of their own would take the code-analysis crates (`tree-sitter`, its
-five grammars, `ignore`, `sha2` and what they pull in) out of the kernel's lists. That is the
-follow-up this paragraph exists to point at; it is not done here.
+scans every file of them, new ones included, and fails if they name any crate other than `libc`,
+`serde_json`, `thiserror` and `windows-sys`. The same fact reaches `ds-checks`, which uses
+`ds_native::contain` and so links the code-analysis crates; its list includes them. Splitting
+`contain` and `egress` out of `ds-native` into a crate of their own would take the code-analysis
+crates (`tree-sitter`, its five grammars, `ignore`, `sha2` and what they pull in) out of the
+kernel's lists. That is the follow-up this paragraph exists to point at; it is not done here.
 
 ### Vendoring
 
 `cargo vendor --locked` on this workspace writes 241 crate directories, 384 MB and about 13,900
-files. The kernel closure alone (131 crates) is 240 MB and 7,717 files; `libsqlite3-sys`,
+files. The kernel closure alone, as it was computed for every target cargo knows (131 crate
+versions, 126 distinct crates; the closure above is smaller), is 240 MB and 7,717 files; `libsqlite3-sys`,
 `tree-sitter-typescript`, three versions of `windows-sys`, `linux-raw-sys` and the
 `windows_*` target crates are each 12 to 21 MB. This repository is public and Apache-2.0, and a
 tree that size would dwarf the 26k lines of source it supports and make every dependency bump
@@ -181,18 +213,21 @@ through these steps in one pull request:
 2. **Review.** Read what the crate and its new transitive crates do at build time (`build.rs`,
    proc macros) and at run time, who maintains them, and their license. Run
    `python -m core.gates.kernel_dependencies --observed` to see the new closure, and put every
-   new transitive crate on the list by name. The diff of that file is the review surface: a
-   reviewer sees each crate that enters the kernel.
+   new transitive crate on the list as `name@version`. The diff of that file is the review
+   surface: a reviewer sees each crate that enters the kernel, and each version that changes.
 3. **Pin.** Commit the updated `rust/Cargo.lock`. The exact version and checksum are what CI
    builds (`--locked`); a bare `cargo update` that changes the lock is a dependency change and
-   is reviewed as one.
+   is reviewed as one, and the check fails on it until the pin in the policy file is updated.
 4. **Vendor or lock.** Until vendoring is adopted (see above) the lock and the offline build are
    the pin. If the kernel closure is ever vendored, the vendored tree is committed in the same
    pull request as the crate.
 5. **Approval.** The repository owner (the operator) approves a pull request that changes the
-   policy file, a kernel `Cargo.toml` or `rust/Cargo.lock`. The check cannot pass without the
-   policy file changing, so every addition shows up in a diff the owner reads; an author does
-   not add a crate and its allow-list entry and merge on their own review.
+   policy file, a kernel `Cargo.toml` or `rust/Cargo.lock`. A new or removed crate, a new
+   version of an admitted one, a source other than the registry and a direct dependency without a
+   reason cannot pass the check without the policy file changing, so each shows up in a diff the
+   owner reads; an author does not add a crate and its allow-list entry and merge on their own
+   review. What the check cannot see is listed under "What the check does not cover" above, and
+   a reviewer reads for it: a feature that is switched on, for one.
 
 Removing a dependency also goes through the policy file: the check fails until the entries it
 no longer needs are deleted.

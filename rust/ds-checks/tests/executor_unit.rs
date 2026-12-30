@@ -198,8 +198,9 @@ const PRAGMA_REFUSAL: &str = "SQL-CHECK refused: PRAGMA statements are not allow
     pragma_table_info, are allowed)";
 
 const STATEMENT_REFUSAL: &str = "SQL-CHECK refused: a check is one read-only SELECT statement -- \
-    CREATE, INSERT, UPDATE, DELETE, DROP, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are not \
-    allowed, so a check leaves nothing behind for the next check on the same connection";
+    CREATE, INSERT, UPDATE, DELETE, DROP, ALTER, ANALYZE, REINDEX, BEGIN, COMMIT, ROLLBACK, \
+    SAVEPOINT and RELEASE are not allowed, so a check leaves nothing behind for the next check \
+    on the same connection";
 
 /// The same statements, and the same texts, as `test_attach_and_pragma_are_refused` in
 /// `tests/unit/test_close_gates.py`; `executor_parity.rs` runs Python on them too.
@@ -291,7 +292,7 @@ fn temp_state_is_refused_like_python() {
     let db = dir.path().join("main.db");
     rusqlite::Connection::open(&db)
         .unwrap()
-        .execute_batch("CREATE TABLE t (x); INSERT INTO t VALUES ('m');")
+        .execute_batch("CREATE TABLE t (x); CREATE INDEX ti ON t (x); INSERT INTO t VALUES ('m');")
         .unwrap();
 
     for sql in [
@@ -317,6 +318,11 @@ fn temp_state_is_refused_like_python() {
         "DELETE FROM t",
         "DROP TABLE t",
         "ANALYZE",
+        "ANALYZE t",
+        // REINDEX is an action only when there is an index to rebuild
+        "REINDEX",
+        "ALTER TABLE t ADD COLUMN y",
+        "ALTER TABLE t RENAME TO u",
         "WITH c AS (SELECT 1) DELETE FROM t WHERE x IN (SELECT * FROM c)",
         "WITH c AS (SELECT 1) INSERT INTO t SELECT * FROM c",
         "EXPLAIN CREATE TEMP TABLE leak (v)",
@@ -405,4 +411,149 @@ fn a_sql_check_never_writes_and_never_creates_the_database() {
         Value::String("unable to open database file".into())
     );
     assert!(!Path::new(&missing).exists());
+}
+
+/// The same statements and texts as `test_a_read_of_a_virtual_table_that_writes_internally_is_accepted`
+/// in `tests/unit/test_close_gates.py`. SQLite's rtree module INSERTs and DELETEs its shadow
+/// tables while a plain SELECT runs; that read is accepted, and a write that IS the statement is
+/// refused. (`an_rtree_read_is_accepted_only_for_a_declared_virtual_tables_shadow_tables`, in
+/// `src/executor.rs`, is the half that tells judging every action from judging the first.)
+#[test]
+fn a_read_of_a_virtual_table_that_writes_internally_is_accepted() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("rtree.db");
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            "CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1); \
+             INSERT INTO rt VALUES (1, 0, 1), (2, 5, 6); \
+             CREATE VIEW rt_view AS SELECT id FROM rt; \
+             CREATE TABLE t (x); INSERT INTO t VALUES ('m');",
+        )
+        .unwrap();
+
+    for sql in [
+        "SELECT count(*) FROM rt",
+        "SELECT 1 WHERE (SELECT count(*) FROM rt) = 2",
+        "WITH c AS (SELECT count(*) AS n FROM rt) SELECT n FROM c",
+        "SELECT count(*) FROM rt_view",
+        "SELECT id FROM rt WHERE x0 >= 0 ORDER BY id",
+        "SELECT 1 FROM pragma_integrity_check WHERE integrity_check = 'ok'",
+        "SELECT * FROM pragma_integrity_check",
+        "SELECT count(*) FROM rt JOIN t ON t.x = 'm'",
+    ] {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["error"], Value::Null, "{sql}");
+        assert_eq!(c["passed"], true, "{sql}");
+    }
+    assert_eq!(run_sql_check("SELECT count(*) FROM rt", &db)["result"], 2);
+    assert_eq!(
+        run_sql_check("SELECT * FROM pragma_integrity_check", &db)["result"],
+        "ok"
+    );
+
+    for sql in [
+        "INSERT INTO rt VALUES (3, 7, 8)",
+        "DELETE FROM rt",
+        "UPDATE rt SET x1 = 9",
+        "INSERT INTO rt_node VALUES (9, x'00')",
+        "DELETE FROM rt_node WHERE nodeno = 1",
+        "UPDATE rt_node SET data = x'00' WHERE nodeno = 1",
+        "INSERT INTO rt_parent VALUES (7, 7)",
+        "WITH c AS (SELECT 1) DELETE FROM rt WHERE id IN (SELECT * FROM c)",
+    ] {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["passed"], false, "{sql}");
+        assert_eq!(c["error"], STATEMENT_REFUSAL, "{sql}");
+    }
+    let rows: i64 = rusqlite::Connection::open(&db)
+        .unwrap()
+        .query_row("SELECT count(*) FROM rt", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(rows, 2, "the refused writes did not happen");
+}
+
+const PRAGMA_OR_STATEMENT: [&str; 2] = [STATEMENT_REFUSAL, PRAGMA_REFUSAL];
+
+/// DEF-21, and `test_a_virtual_table_that_shares_a_prefix_is_not_a_shadow_table` in
+/// `tests/unit/test_close_gates.py`. A virtual table whose name is another's plus `_<suffix>`
+/// (`rt` and `rt_aux`, `ft` and `ft_x`) is not that table's shadow table, so a write to it is a
+/// write: refused. A plain read of every one of them is accepted, whatever the case of the name.
+#[test]
+fn a_write_to_a_prefix_sharing_virtual_table_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("prefix.db");
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            "CREATE VIRTUAL TABLE rt USING rtree(id, x0, x1); \
+             CREATE VIRTUAL TABLE rt_aux USING rtree(id, a, b); \
+             CREATE VIRTUAL TABLE Mixed USING rtree(id, x0, x1); \
+             CREATE VIRTUAL TABLE ft USING fts5(c); \
+             CREATE VIRTUAL TABLE ft_x USING fts5(c); \
+             CREATE VIRTUAL TABLE f4 USING fts4(c); \
+             CREATE VIRTUAL TABLE f4_x USING fts4(c); \
+             CREATE VIRTUAL TABLE f3 USING fts3(c); \
+             CREATE VIRTUAL TABLE f3_x USING fts3(c); \
+             INSERT INTO rt VALUES (1, 0, 1); INSERT INTO rt_aux VALUES (1, 0, 1); \
+             INSERT INTO Mixed VALUES (1, 0, 1); \
+             INSERT INTO ft VALUES ('a'); INSERT INTO ft_x VALUES ('a'); \
+             INSERT INTO f4 VALUES ('a'); INSERT INTO f4_x VALUES ('a'); \
+             INSERT INTO f3 VALUES ('a'); INSERT INTO f3_x VALUES ('a');",
+        )
+        .unwrap();
+
+    for table in [
+        "rt", "rt_aux", "Mixed", "mixed", "ft", "ft_x", "f4", "f4_x", "f3", "f3_x",
+    ] {
+        let c = run_sql_check(&format!("SELECT count(*) FROM {table}"), &db);
+        assert_eq!(c["error"], Value::Null, "{table}");
+        assert_eq!(c["result"], 1, "{table}");
+    }
+
+    // rtree: the refusal class is the same on every SQLite, because the rtree module prepares
+    // SELECTs of its own, never a PRAGMA.
+    for sql in [
+        "DELETE FROM rt_aux",
+        "UPDATE rt_aux SET b = 9",
+        "INSERT INTO rt_aux VALUES (2, 0, 1)",
+        "DELETE FROM rt_aux_node WHERE nodeno = 1",
+    ] {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["passed"], false, "{sql}");
+        assert_eq!(c["error"], STATEMENT_REFUSAL, "{sql}");
+    }
+    // FTS: a SQLite version difference. Connecting an FTS table prepares `PRAGMA data_version`,
+    // and whether that comes before the DELETE or UPDATE that named the table depends on the
+    // SQLite version, so the statement is refused as "a PRAGMA statement" on some and as "not a
+    // read-only SELECT" on others. The verdict is the same everywhere; only the class differs,
+    // which is why these are not in the live Python comparison of `executor_parity.rs`.
+    for sql in [
+        "DELETE FROM ft_x",
+        "UPDATE ft_x SET c = 'z'",
+        "DELETE FROM f4_x",
+        "UPDATE f4_x SET c = 'z'",
+        "DELETE FROM f3_x",
+        "UPDATE f3_x SET c = 'z'",
+    ] {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["passed"], false, "{sql}");
+        assert!(
+            PRAGMA_OR_STATEMENT.contains(&c["error"].as_str().unwrap()),
+            "{sql}"
+        );
+    }
+    // A write to a REAL FTS shadow table is a plain table write: the statement refusal, always.
+    for sql in [
+        "DELETE FROM ft_data",
+        "UPDATE ft_content SET c0 = 'q'",
+        "DELETE FROM ft_x_idx",
+        "DELETE FROM f4_segdir",
+        "UPDATE f4_content SET c0c = 'q'",
+        "UPDATE f3_x_segments SET block = x'00'",
+    ] {
+        let c = run_sql_check(sql, &db);
+        assert_eq!(c["passed"], false, "{sql}");
+        assert_eq!(c["error"], STATEMENT_REFUSAL, "{sql}");
+    }
 }
