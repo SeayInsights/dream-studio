@@ -31,14 +31,21 @@ workspace crates the policy names, so a kernel crate cannot start linking glue (
 Part of a crate: Cargo has no per-module dependencies, so the egress and sandbox code in
 ``ds-native`` (``contain`` and ``egress``) cannot have its own closure. The policy records the
 whole of ``ds-native`` as kernel-adjacent with its current closure as the allow-list, and
-separately holds those modules to the few crates they name today: the source scan
-(``core.gates.rust_source_scan``) fails when any file of them starts using another one, and when
-a source file of the crate is in neither a kernel module nor a glue module the policy names.
+separately holds those modules to the few crates they name today: the source scan fails when any
+file of them starts using another one, and when a source file of the crate is in neither a kernel
+module nor a glue module the policy names.
 
 Every kernel source file also declares, in the policy, which of ``std::fs``, ``std::net``,
 ``std::process`` and ``unsafe`` it uses; the scan fails on one it does not declare and on a
-declaration it no longer needs. A syntactic scan cannot see every effect: what it leaves out is
-listed under ``not_covered`` in the policy and in the document.
+declaration it no longer needs.
+
+The source is read by ``rust/ds-kernel-scan``, a program that parses every file with ``syn``
+(this gate builds it with ``cargo build --locked`` and runs it once over the kernel crates), and
+not by text patterns; this module only classifies the files it reports and compares them with the
+policy. ``syn`` is a build-time tool of the checker, not a dependency of any kernel crate: the
+checker is a ``role: tool`` crate of the policy with a closure of its own, and no kernel crate may
+reach it. A syntax tree cannot see every effect: what the checker leaves out is listed under
+``not_covered`` in the policy and in the document.
 
 Usage::
 
@@ -63,7 +70,6 @@ from typing import Any
 import yaml
 
 from core.gates import kernel_workflow
-from core.gates import rust_source_scan as scan
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 POLICY = Path("canonical/policies/kernel-dependencies.yaml")
@@ -334,6 +340,18 @@ def evaluate(
             problems.append(
                 f"{crate}: workspace_closure names '{dep}', which it no longer reaches; remove it"
             )
+    tools = {c for c, e in policy["crates"].items() if e.get("role") == "tool"}
+    for crate, entry in sorted(policy["crates"].items()):
+        if crate in tools or crate not in observed:
+            continue
+        reached = (
+            set(entry.get("workspace") or []) | set(entry.get("workspace_closure") or [])
+        ) | (observed[crate]["workspace_closure"])
+        for tool in sorted(reached & tools):
+            problems.append(
+                f"{crate}: depends on the tool crate '{tool}': a build-time tool is not a kernel "
+                f"dependency, and no kernel crate may reach it"
+            )
     for crate in sorted(set(observed) - set(policy["crates"])):
         problems.append(f"{crate}: observed but not in the policy")
     return problems + list(source_problems or [])
@@ -341,10 +359,16 @@ def evaluate(
 
 # --- the source of the kernel modules -------------------------------------------------------
 
+# What a kernel file may use, besides the crates it names: the four things the policy declares.
+CAPABILITIES = ("fs", "net", "process", "unsafe")
+# The workspace crate that reads the source (rust/ds-kernel-scan, with ``syn``): built here and
+# run once over every crate that is kernel code.
+SCANNER_CRATE = "ds-kernel-scan"
 
-def _under(rel: Path, name: str) -> bool:
+
+def _under(rel: str, name: str) -> bool:
     """Is ``rel`` (relative to ``src/``) the file ``<name>.rs`` or inside the directory ``<name>``?"""
-    return rel == Path(f"{name}.rs") or rel.parts[0] == name
+    return rel == f"{name}.rs" or rel.split("/")[0] == name
 
 
 def _manifest(crate_dir: Path) -> dict[str, Any]:
@@ -361,8 +385,9 @@ def _inside_src(path: str) -> bool:
     return flat.startswith("src/")
 
 
-def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[Path], list[str]]:
-    """The build script of ``crate``, and the targets whose source is not under ``src/``.
+def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[str], list[str]]:
+    """The build script of ``crate`` (relative to the crate), and the targets whose source is not
+    under ``src/``.
 
     A build script runs at build time with the privileges of the build, so it is kernel code and
     is scanned like the rest. A library or binary whose ``path`` leaves ``src/`` would be code
@@ -372,9 +397,9 @@ def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[Path], list[str
     build = package.get("build")
     scripts = []
     if build is not False:
-        script = crate_dir / (build if isinstance(build, str) else "build.rs")
-        if script.is_file():
-            scripts.append(script)
+        name = build if isinstance(build, str) else "build.rs"
+        if (crate_dir / name).is_file():
+            scripts.append(posixpath.normpath(name.replace("\\", "/")))
     problems = []
     targets = [manifest.get("lib") or {}] + list(manifest.get("bin") or [])
     for target in targets:
@@ -389,108 +414,215 @@ def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[Path], list[str
     return scripts, problems
 
 
-def kernel_sources(rust_dir: Path, crate: str, entry: dict[str, Any]):
-    """The source files of ``crate`` that are kernel code, and what is wrong with the split.
+def _norm(name: str) -> str:
+    return name.replace("-", "_")
 
-    A crate whose whole role is ``kernel`` is all kernel (its ``#[cfg(test)]`` code aside). For
-    ``kernel-adjacent`` crates ``kernel_modules`` names the modules that are kernel (``modules``)
-    and the ones that are not (``glue``); ``lib.rs`` is scanned, and a file in none of them is a
-    problem, so a new module cannot arrive unclassified and unscanned. A build script is always
-    kernel. A kernel file may not pull in source by ``#[path]`` or ``include!``: the file list
-    would no longer say what is scanned."""
+
+def _externs(rust_dir: Path, crate_dir: Path) -> dict[str, str]:
+    """The dependencies of a crate as its source names them: ``{identifier: real crate}``, both with
+    ``-`` written ``_``. A dependency renamed in ``Cargo.toml`` (``l = { package = "libc" }``, also
+    through ``[workspace.dependencies]``) is known by the name it is renamed to, and the scan
+    reports it as the crate it is."""
+    manifest = _manifest(crate_dir)
+    inherited = ((_manifest(rust_dir).get("workspace") or {}).get("dependencies")) or {}
+    tables = []
+    for holder in [manifest, *((manifest.get("target") or {}).values())]:
+        if isinstance(holder, dict):
+            tables += [holder.get("dependencies"), holder.get("build-dependencies")]
+    out: dict[str, str] = {}
+    for table in tables:
+        for key, spec in (table or {}).items():
+            real = key
+            if isinstance(spec, dict):
+                if spec.get("workspace") is True and isinstance(inherited.get(key), dict):
+                    real = inherited[key].get("package", key)
+                real = spec.get("package", real)
+            out[_norm(key)] = _norm(str(real))
+    return out
+
+
+def scanner_binary(cargo: str, rust_dir: Path, locked: bool = True) -> Path:
+    """Build ``ds-kernel-scan`` and return the path of the program."""
+    args = ["build", "-p", SCANNER_CRATE, "--message-format=json"]
+    if locked:
+        args.append("--locked")
+    for line in _cargo(cargo, rust_dir, *args).splitlines():
+        try:
+            message = json.loads(line)
+        except ValueError:
+            continue
+        target = message.get("target") or {}
+        if (
+            message.get("reason") == "compiler-artifact"
+            and target.get("name") == SCANNER_CRATE
+            and "bin" in (target.get("kind") or [])
+            and message.get("executable")
+        ):
+            return Path(message["executable"])
+    raise PolicyError(f"cargo built {SCANNER_CRATE} but reported no program for it")
+
+
+def run_scanner(binary: Path, requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Send ``requests`` (``{"dir", "extra", "externs"}`` for each crate) to the checker and return
+    its answer for each: ``{"dir", "error", "files"}``."""
+    done = subprocess.run(
+        [str(binary)],
+        input=json.dumps({"crates": requests}),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if done.returncode != 0:
+        raise PolicyError(
+            f"{SCANNER_CRATE} failed ({done.returncode}): {done.stderr.strip()[-400:]}"
+        )
+    try:
+        answered = json.loads(done.stdout)["crates"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise PolicyError(
+            f"{SCANNER_CRATE} printed something that is not its report: {exc}"
+        ) from exc
+    if len(answered) != len(requests):
+        raise PolicyError(f"{SCANNER_CRATE} answered for {len(answered)} of {len(requests)} crates")
+    return answered
+
+
+def scan_crates(
+    binary: Path, rust_dir: Path, crates: list[str]
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """What the source checker reports for each crate: ``{crate: {file relative to the crate:
+    {crates, capabilities, refusals, excluded}}}``."""
+    requests = []
+    for crate in crates:
+        crate_dir = rust_dir / crate
+        scripts, _ = _manifest_sources(crate, crate_dir)
+        requests.append(
+            {"dir": str(crate_dir), "extra": scripts, "externs": _externs(rust_dir, crate_dir)}
+        )
+    reports = {}
+    for crate, answer in zip(crates, run_scanner(binary, requests)):
+        if answer.get("error"):
+            raise PolicyError(f"{crate}: {SCANNER_CRATE}: {answer['error']}")
+        reports[crate] = answer["files"]
+    return reports
+
+
+def kernel_sources(
+    rust_dir: Path, crate: str, entry: dict[str, Any], files: dict[str, dict[str, Any]]
+) -> tuple[list[str], list[str]]:
+    """The source files of ``crate`` that are kernel code (paths relative to the crate), and what
+    is wrong with the split.
+
+    A crate whose whole role is ``kernel`` is all kernel (the files that are compiled only into a
+    test build aside). For ``kernel-adjacent`` crates ``kernel_modules`` names the modules that are
+    kernel (``modules``) and the ones that are not (``glue``); ``lib.rs`` is scanned, and a file in
+    none of them is a problem, so a new module cannot arrive unclassified and unscanned. A build
+    script is always kernel."""
     crate_dir = rust_dir / crate
-    src = crate_dir / "src"
-    files = scan.source_files(crate_dir)
-    if not files:
-        raise PolicyError(f"{crate}: has no source files under src/")
     scripts, problems = _manifest_sources(crate, crate_dir)
-    # A module file is left out of the scan only when every declaration of it is test-only: a
-    # live ``mod evil;`` next to ``#[cfg(test)] mod evil;`` keeps it in.
-    test_only: set[Path] = set()
-    live: set[Path] = set()
-    for f in files:
-        code, names = scan.read_code(f)
-        test_only |= scan.module_files(f, names)
-        live |= scan.module_files(f, scan.declared_modules(code))
-    files = [f for f in files if f not in test_only or f in live]
+    live = sorted(path for path, report in files.items() if not report["excluded"])
+    sources = [path for path in live if path.startswith("src/")]
+    if not sources:
+        raise PolicyError(f"{crate}: has no source files under src/")
     modules = entry.get("kernel_modules")
-    chosen: list[Path] = list(scripts)
+    chosen = [path for path in live if path in scripts]
     if not modules:
-        chosen += files
+        chosen += sources
     else:
         kernel, glue = list(modules.get("modules") or []), list(modules.get("glue") or [])
+        src = crate_dir / "src"
         for name in kernel + glue:
             if not (src / f"{name}.rs").is_file() and not (src / name).is_dir():
                 raise PolicyError(
                     f"{crate}: module '{name}' has neither src/{name}.rs nor src/{name}/"
                 )
-        for f in files:
-            rel = f.relative_to(src)
-            if rel == Path("lib.rs") or any(_under(rel, n) for n in kernel):
-                chosen.append(f)
+        for path in sources:
+            rel = path[len("src/") :]
+            if rel == "lib.rs" or any(_under(rel, n) for n in kernel):
+                chosen.append(path)
             elif not any(_under(rel, n) for n in glue):
                 problems.append(
-                    f"{crate}: src/{rel.as_posix()} is in neither a kernel module nor a glue "
+                    f"{crate}: src/{rel} is in neither a kernel module nor a glue "
                     f"module of {POLICY_NAME}; say which, so it is scanned or knowingly left out"
                 )
-    for f in chosen:
-        rel = f.relative_to(crate_dir).as_posix()
-        if scan.redirects(scan.read_code(f)[0]):
-            problems.append(
-                f"{crate}: kernel file {rel} takes source from elsewhere with #[path] or include! "
-                f"(also behind cfg_attr), which the scan cannot follow"
-            )
-        for what in scan.include_problems(f.read_text(encoding="utf-8"), f, crate_dir):
-            problems.append(
-                f"{crate}: kernel file {rel} has {what}; an embedded file must be a literal "
-                f"path to a file inside the crate"
-            )
-    return chosen, problems
+    return sorted(chosen), problems
 
 
-def module_violations(rust_dir: Path, crate: str, entry: dict[str, Any], crate_deps: set[str]):
-    """Crates the kernel modules of ``crate`` name in their source beyond the ones declared.
+def module_violations(
+    entry: dict[str, Any],
+    chosen: list[str],
+    files: dict[str, dict[str, Any]],
+    crate_deps: set[str],
+) -> list[tuple[str, str]]:
+    """Crates the kernel modules of a crate name in their source beyond the ones declared.
 
     ``crate_deps`` is every direct third-party dependency of the whole crate; a kernel file that
-    names one of them (``name::``, ``use name``, ``use {name}``, ``extern crate name``) while it
-    is not in the module allow-list is reported as ``(file, dependency)``, the file relative to
-    the crate."""
-    allowed = set((entry.get("kernel_modules") or {}).get("allow") or [])
-    files, _ = kernel_sources(rust_dir, crate, entry)
+    names a crate that is not in the module allow-list is reported as ``(file, dependency)``, the
+    file relative to the crate and the dependency spelled as in ``Cargo.toml``."""
+    allowed = {_norm(name) for name in (entry.get("kernel_modules") or {}).get("allow") or []}
+    spelled = {_norm(name): name for name in crate_deps}
     found: list[tuple[str, str]] = []
-    for f in files:
-        code, _ = scan.read_code(f)
-        for dep in sorted(scan.crate_names_used(code, crate_deps - allowed)):
-            found.append((f.relative_to(rust_dir / crate).as_posix(), dep))
+    for path in chosen:
+        for name in sorted(set(files[path]["crates"]) - allowed):
+            found.append((path, spelled.get(name, name)))
     return found
 
 
-def capability_problems(rust_dir: Path, crate: str, entry: dict[str, Any]) -> list[str]:
+def capability_problems(
+    crate: str, entry: dict[str, Any], chosen: list[str], files: dict[str, dict[str, Any]]
+) -> list[str]:
     """Each kernel file's use of ``fs``, ``net``, ``process`` and ``unsafe`` against its declaration
-    in the crate's ``capabilities`` (a file not listed declares none)."""
-    crate_dir = rust_dir / crate
-    files, _ = kernel_sources(rust_dir, crate, entry)
-    scanned = {f.relative_to(crate_dir).as_posix(): f for f in files}
+    in the crate's ``capabilities`` (a file not listed declares none), and everything the scan
+    refuses to read in it."""
     declared = entry.get("capabilities") or {}
     problems: list[str] = []
-    for path in sorted(set(declared) - set(scanned)):
+    for path in sorted(set(declared) - set(chosen)):
         problems.append(f"{crate}: capabilities names {path}, which is not a kernel source file")
-    for path, f in sorted(scanned.items()):
-        code, _ = scan.read_code(f)
-        used = scan.capabilities_used(code)
-        for what in scan.ffi_problems(code):
+    for path in chosen:
+        used = set(files[path]["capabilities"])
+        for what in files[path]["refusals"]:
             problems.append(f"{crate}: kernel file {path} {what}")
         want = set(declared.get(path) or [])
-        for cap in sorted(want - set(scan.CAPABILITIES)):
+        for cap in sorted(want - set(CAPABILITIES)):
             problems.append(f"{crate}: {path} declares '{cap}', which is not one of the four")
         for cap in sorted(used - want):
             problems.append(
                 f"{crate}: kernel file {path} uses {cap}, which {POLICY_NAME} does not declare for it"
             )
-        for cap in sorted((want & set(scan.CAPABILITIES)) - used):
+        for cap in sorted((want & set(CAPABILITIES)) - used):
             problems.append(
                 f"{crate}: {path} declares {cap} but no longer uses it; remove it from capabilities"
             )
+    return problems
+
+
+def source_problems(
+    rust_dir: Path,
+    policy: dict[str, Any],
+    observed: dict[str, dict[str, Any]],
+    binary: Path,
+) -> list[str]:
+    """The kernel source of every crate of the policy that is not a tool, read by the source
+    checker: the split into kernel and glue, the crates the kernel modules name, and the
+    capabilities each file uses."""
+    crates = sorted(c for c, e in policy["crates"].items() if e.get("role") != "tool")
+    reports = scan_crates(binary, rust_dir, crates)
+    problems: list[str] = []
+    for crate in crates:
+        entry, files = policy["crates"][crate], reports[crate]
+        chosen, split = kernel_sources(rust_dir, crate, entry, files)
+        problems += split
+        if entry.get("kernel_modules"):
+            for path, dep in module_violations(
+                entry, chosen, files, observed[crate]["direct_third_party"]
+            ):
+                problems.append(
+                    f"{crate}: kernel module {path} uses '{dep}', which is not in its module "
+                    f"allow-list"
+                )
+        problems += capability_problems(crate, entry, chosen, files)
     return problems
 
 
@@ -604,8 +736,15 @@ WORKFLOW_NAME = kernel_workflow.WORKFLOW_NAME
 workflow_problems = kernel_workflow.workflow_problems
 
 
-def check(repo_root: Path = REPO_ROOT, rust_dir: Path | None = None, locked: bool = True):
-    """Run the whole check; return the list of problems (empty means the policy holds)."""
+def check(
+    repo_root: Path = REPO_ROOT,
+    rust_dir: Path | None = None,
+    locked: bool = True,
+    scanner: Path | None = None,
+):
+    """Run the whole check; return the list of problems (empty means the policy holds).
+
+    ``scanner`` is a built ``ds-kernel-scan`` to use instead of building it from ``rust_dir``."""
     rust = rust_dir or repo_root / "rust"
     policy = load_policy(repo_root)
     config = source_config_problems(repo_root, rust, policy)
@@ -622,25 +761,18 @@ def check(repo_root: Path = REPO_ROOT, rust_dir: Path | None = None, locked: boo
         sorted(policy["crates"]), rust, cargo, policy["targets"], locked=locked, members=members
     )
     source = member_problems(policy, members)
-    for crate, entry in sorted(policy["crates"].items()):
-        _, split = kernel_sources(rust, crate, entry)
-        source += split
-        if entry.get("kernel_modules"):
-            for path, dep in module_violations(
-                rust, crate, entry, observed[crate]["direct_third_party"]
-            ):
-                source.append(
-                    f"{crate}: kernel module {path} uses '{dep}', which is not in its module "
-                    f"allow-list"
-                )
-        source += capability_problems(rust, crate, entry)
+    binary = scanner or scanner_binary(cargo, rust, locked=locked)
+    source += source_problems(rust, policy, observed, binary)
     workflow = repo_root / WORKFLOW
+    kernel = sorted(c for c, e in policy["crates"].items() if e.get("role") != "tool")
+    source += kernel_workflow.coverage_problems((policy.get("workflow") or {}).get("steps"), kernel)
     flow = (
         workflow_problems(
             workflow.read_text(encoding="utf-8"),
             sorted(policy["crates"]),
             policy["targets"],
             policy.get("ci_job", kernel_workflow.CI_JOB),
+            (policy.get("workflow") or {}).get("steps"),
         )
         if workflow.is_file()
         else [f"{WORKFLOW_NAME} does not exist"]
