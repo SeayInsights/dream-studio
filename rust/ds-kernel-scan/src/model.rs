@@ -1,0 +1,234 @@
+//! Names: the scopes of a crate (its modules and the blocks that hold items), what each one binds,
+//! and the resolution of a path to the external items it may stand for.
+//!
+//! A path is resolved the way rustc resolves it, minus what is not needed to answer "does this
+//! name something outside the crate": a name is looked up in the block scopes around it up to its
+//! module (a module does not see its parent's names), `crate`, `self` and `super` walk the module
+//! tree (across files), `use` bindings and `extern crate` items are followed to the end of any chain,
+//! and a glob import supplies every name its prefix has. Where rustc picks one candidate this
+//! takes all of them: a local item named like an import is read as the import as well. That costs
+//! a false alarm at worst and never a miss.
+//!
+//! An external path comes out as `[root, segments..]`, `root` being the real name of the crate
+//! (a dependency renamed in `Cargo.toml` is mapped back). A path that stays inside the crate
+//! comes out as nothing: the code it names is scanned where it is written.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use crate::tables::{FFI_CRATES, SYSTEM_CRATES};
+
+pub type ScopeId = usize;
+
+#[derive(Clone, Debug)]
+pub enum Target {
+    /// A path as written in the scope that declares the binding (`use a::b as c` binds `c` to
+    /// `[a, b]`).
+    Path(Vec<String>),
+    /// A module of the crate, declared in this scope.
+    Module(ScopeId),
+    /// A crate: `extern crate libc as l;` binds `l` to `libc`.
+    Extern(String),
+}
+
+#[derive(Debug, Default)]
+pub struct Scope {
+    /// The block or module a block scope is inside, for the name lookup that walks outwards.
+    /// A module has none: it sees only its own names.
+    pub parent: Option<ScopeId>,
+    /// The nearest module scope (itself, for a module): what `self` means.
+    pub module: ScopeId,
+    /// The root module of the crate this scope is in: what `crate` means.
+    pub root: ScopeId,
+    /// The module this module is in: what `super` means.
+    pub mod_parent: Option<ScopeId>,
+    pub names: HashMap<String, Vec<Target>>,
+    pub globs: Vec<Vec<String>>,
+}
+
+#[derive(Debug, Default)]
+pub struct Model {
+    pub scopes: Vec<Scope>,
+    /// The names a crate may be reached by besides `std`, `core`, `alloc`, `libc` and
+    /// `windows_sys`: a dependency's name in the source, and the real crate it stands for.
+    pub externs: HashMap<String, String>,
+}
+
+/// The most steps one resolution may take: far beyond any real file, so a cap is a refusal and not
+/// a limit anyone meets.
+const STEP_LIMIT: usize = 20_000;
+
+pub struct Resolution {
+    pub paths: BTreeSet<Vec<String>>,
+    /// The step limit was reached: the answer may be incomplete.
+    pub exhausted: bool,
+}
+
+impl Model {
+    pub fn add_scope(&mut self, scope: Scope) -> ScopeId {
+        self.scopes.push(scope);
+        self.scopes.len() - 1
+    }
+
+    pub fn bind(&mut self, scope: ScopeId, name: String, target: Target) {
+        self.scopes[scope]
+            .names
+            .entry(name)
+            .or_default()
+            .push(target);
+    }
+
+    fn extern_root(&self, name: &str) -> Option<String> {
+        if SYSTEM_CRATES.contains(&name) || FFI_CRATES.contains(&name) {
+            return Some(name.to_string());
+        }
+        self.externs.get(name).cloned()
+    }
+
+    /// Every external path `segs`, written in `scope`, may stand for.
+    pub fn resolve(&self, scope: ScopeId, segs: &[String]) -> Resolution {
+        self.resolve_inside(scope, segs, false)
+    }
+
+    /// The prefix of a glob import (`use a::b::*`): the glob is not used to find its own prefix
+    /// (`use libc::*` would otherwise name `libc::libc`).
+    pub fn resolve_glob_prefix(&self, scope: ScopeId, segs: &[String]) -> Resolution {
+        self.resolve_inside(scope, segs, true)
+    }
+
+    fn resolve_inside(&self, scope: ScopeId, segs: &[String], glob_prefix: bool) -> Resolution {
+        let mut walk = Walk {
+            model: self,
+            names: HashSet::new(),
+            globs: HashSet::new(),
+            out: BTreeSet::new(),
+            steps: 0,
+        };
+        if glob_prefix {
+            for (index, glob) in self.scopes[scope].globs.iter().enumerate() {
+                if glob == segs {
+                    walk.globs.insert((scope, index));
+                }
+            }
+        }
+        walk.path(scope, segs);
+        // A glob supplies any name asked of it, so `use libc::*;` answers a lookup of `libc` with
+        // `libc::libc`. None of the crates the scan classifies has an item named like itself.
+        let mut paths = walk.out;
+        paths.retain(|p| {
+            let classified =
+                SYSTEM_CRATES.contains(&p[0].as_str()) || FFI_CRATES.contains(&p[0].as_str());
+            !(classified && p.get(1) == Some(&p[0]))
+        });
+        Resolution {
+            paths,
+            exhausted: walk.steps > STEP_LIMIT,
+        }
+    }
+}
+
+struct Walk<'a> {
+    model: &'a Model,
+    /// Bindings being followed: a name is not followed again inside its own expansion, so
+    /// `use a as b; use b as a;` and `use x::y as x;` end.
+    names: HashSet<(ScopeId, String)>,
+    /// Globs being used to look a name up: a glob is not used to resolve its own prefix.
+    globs: HashSet<(ScopeId, usize)>,
+    out: BTreeSet<Vec<String>>,
+    steps: usize,
+}
+
+fn join(head: &[String], tail: &[String]) -> Vec<String> {
+    head.iter().chain(tail).cloned().collect()
+}
+
+impl Walk<'_> {
+    fn path(&mut self, scope: ScopeId, segs: &[String]) {
+        self.steps += 1;
+        if self.steps > STEP_LIMIT {
+            return;
+        }
+        let Some((head, rest)) = segs.split_first() else {
+            return;
+        };
+        let model = self.model;
+        let sc = &model.scopes[scope];
+        match head.as_str() {
+            "::" => {
+                if let Some((first, tail)) = rest.split_first() {
+                    if let Some(root) = self.model.extern_root(first) {
+                        self.out.insert(join(&[root], tail));
+                    }
+                }
+            }
+            "crate" => self.module_path(sc.root, rest),
+            "self" => self.module_path(sc.module, rest),
+            "super" => self.module_path(sc.module, segs),
+            _ => {
+                let mut cur = Some(scope);
+                while let Some(s) = cur {
+                    self.lookup(s, head, rest);
+                    cur = self.model.scopes[s].parent;
+                }
+                if let Some(root) = self.model.extern_root(head) {
+                    self.out.insert(join(&[root], rest));
+                }
+            }
+        }
+    }
+
+    /// `segs` resolved inside the module `module`: only that module's own names, the way a path
+    /// written after `crate::`, `self::` or `super::` is read.
+    fn module_path(&mut self, module: ScopeId, segs: &[String]) {
+        self.steps += 1;
+        if self.steps > STEP_LIMIT {
+            return;
+        }
+        let Some((head, rest)) = segs.split_first() else {
+            return;
+        };
+        match head.as_str() {
+            "super" => {
+                if let Some(parent) = self.model.scopes[module].mod_parent {
+                    self.module_path(parent, rest);
+                }
+            }
+            "self" => self.module_path(module, rest),
+            _ => self.lookup(module, head, rest),
+        }
+    }
+
+    /// What `head` (followed by `rest`) names through the bindings and globs of one scope.
+    fn lookup(&mut self, scope: ScopeId, head: &str, rest: &[String]) {
+        let model = self.model;
+        let sc = &model.scopes[scope];
+        let explicit = sc.names.contains_key(head);
+        if let Some(targets) = sc.names.get(head) {
+            let key = (scope, head.to_string());
+            if self.names.insert(key.clone()) {
+                for target in targets {
+                    match target {
+                        Target::Path(path) => {
+                            let full = join(path, rest);
+                            self.path(scope, &full);
+                        }
+                        Target::Module(module) => self.module_path(*module, rest),
+                        Target::Extern(root) => {
+                            self.out.insert(join(std::slice::from_ref(root), rest));
+                        }
+                    }
+                }
+                self.names.remove(&key);
+            }
+        }
+        // A name bound by an item or an import shadows the same name a glob supplies.
+        for (index, glob) in sc.globs.iter().enumerate().filter(|_| !explicit) {
+            if self.globs.insert((scope, index)) {
+                let mut full = glob.clone();
+                full.push(head.to_string());
+                full.extend(rest.iter().cloned());
+                self.path(scope, &full);
+                self.globs.remove(&(scope, index));
+            }
+        }
+    }
+}
