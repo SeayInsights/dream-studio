@@ -904,6 +904,8 @@ def test_reachability_separates_shipped_tooling_and_unreferenced(committed):
     # The runner is shipped by one fact: core/projects/standards.py tells a user project to run it.
     assert rows["core/gates/pre_push.py"]["class"] == "shipped"
     assert rows["core/gates/pre_push.py"]["launched_by"] == ["core/projects/standards.py"]
+    # A module only a launched module imports is live but launched by nobody: no empty launcher list.
+    assert all(r.get("launched_by", ["x"]) for r in rows.values())
     assert rows["core/gates/rule_enforcement.py"]["class"] == "tooling"
     # A gate library that shipped code imports is shipped, not tooling.
     assert rows["core/gates/bypass_event.py"]["class"] == "shipped"
