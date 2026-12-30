@@ -25,16 +25,11 @@ Dream Studio is a local-first, AI-agnostic, federated operational intelligence p
 | Table or view | Writer/owner | Source | Class | Rebuild expectation | Boundary |
 | --- | --- | --- | --- | --- | --- |
 | `projection_checkpoints` | `core.projections.framework.ProjectionEngine` | projection engine progress | projection metadata | Recreated by projection engine | Cursor only; never canonical state. |
-| `consumer_state` | `core.projections.workflow_consumer.WorkflowEventConsumer` | workflow consumer progress | projection metadata | Recreated by consumer | Cursor only; never canonical state. |
 | `proj_workflow_runs` | RETIRED (migration 129, WO-READMODELS-DUCKDB) — formerly `core.projections.consumers.WorkflowProjection` | `canonical_events` workflow events | rebuildable projection | DuckDB `events_fact` VIEW replaces this | Dropped from studio.db; DuckDB serves derived workflow data. |
 | `proj_skill_stats` | RETIRED (migration 129, WO-READMODELS-DUCKDB) — formerly `core.projections.consumers.SkillRoutingProjection` | `canonical_events` skill events | rebuildable projection | DuckDB `events_fact` VIEW replaces this | Dropped from studio.db. |
 | `proj_sessions` | RETIRED (migration 129, WO-READMODELS-DUCKDB) — formerly `core.projections.consumers.SessionProjection` | `canonical_events` session events | rebuildable projection | DuckDB `events_fact` VIEW replaces this | Dropped from studio.db. |
 | `proj_decision_patterns` | RETIRED (migration 129, WO-READMODELS-DUCKDB) — formerly `core.projections.consumers.DecisionProjection` | `canonical_events` decision events | rebuildable projection | DuckDB `events_fact` VIEW replaces this | Dropped from studio.db. |
 | `proj_security_summary` | RETIRED (migration 129, WO-READMODELS-DUCKDB) — formerly `core.projections.consumers.SecurityProjection` | `canonical_events` security events | rebuildable projection | DuckDB `events_fact` VIEW replaces this | Dropped from studio.db. |
-| `workflow_executions` | `core.projections.workflow_metrics.WorkflowMetricsProjection` | workflow canonical events | rebuildable projection | Rebuild from workflow event history | Existing non-`proj_` projection table. |
-| `workflow_phases` | `core.projections.workflow_metrics.WorkflowMetricsProjection` | workflow phase events | rebuildable projection | Rebuild from workflow event history | Existing non-`proj_` projection table. |
-| `workflow_kpis` | `core.projections.workflow_metrics.WorkflowMetricsProjection` | `workflow_executions` | rebuildable projection | Recompute from workflow projection rows | Existing non-`proj_` projection table. |
-| `phase_kpis` | `core.projections.workflow_metrics.WorkflowMetricsProjection` | `workflow_phases` | rebuildable projection | Recompute from phase projection rows | Existing non-`proj_` projection table. |
 | `memory_fts` | `core.memory.retrieval.FTS5MemoryRetriever` | `memory_entries` | rebuildable projection index | Rebuild from `memory_entries` | Search acceleration only. |
 | `vw_security_summary` | SQL migration `029_analytics_views.sql` | security finding tables | rebuildable SQL view | Recreate view | Read-only projection view. |
 | `vw_activity_timeline` | SQL migration `029_analytics_views.sql` | `activity_log` | rebuildable SQL view | Recreate view | Timeline projection; not event authority. |

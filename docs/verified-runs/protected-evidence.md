@@ -36,10 +36,9 @@ characters of stderr, and only when the turn failed or timed out. The
 provider container is created with logging driver `none`, so the Docker
 daemon does not keep a second copy of either stream.
 
-The receipt signer in `core/verified_runs/receipts.py` binds a payload digest to
-an exact work order and commit. Its key is stored outside the run workspace.
-That still does **not** make a matching artifact generator string independent
-evidence. The feature admission flags `verified_independent_ai_review` and
+No receipt signer binds a payload digest to an exact work order and commit: the one
+that did was removed because nothing ran it. A matching artifact generator string is
+therefore **not** independent evidence. The feature admission flags `verified_independent_ai_review` and
 `verified_real_run` remain closed until Studio owns and binds the observed
 check and separate reviewer result to the exact tree. The Docker bridge permits
 network egress and does not yet restrict destinations to provider APIs; this

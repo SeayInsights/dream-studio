@@ -168,6 +168,8 @@ _BASE = {
     "interfaces/__init__.py": "",
     "interfaces/cli/__init__.py": "",
     "interfaces/cli/ds.py": "def main():\n    pass\n",
+    "interfaces/cli/ds_work_order.py": "def main():\n    pass\n",
+    "interfaces/cli/repo_publication_readiness.py": "def main():\n    pass\n",
     "interfaces/cli/ds_entry.py": (
         "from core.work_orders import base\nfrom core.prd import base as r\nfrom core.event_store import base as e\n"
         "from core.verified_runs import base as v\nfrom core.projections import base as p\n"
@@ -985,6 +987,153 @@ def test_the_four_modules_the_first_plan_called_unreferenced_are_live(inventory)
         assert launcher in row["launched_by"], (path, row.get("launched_by"))
         assert f"`{path}`" in blocks["launched"], path
         assert f"`{path}`" not in blocks["unreached"], path
+
+
+_GATE_MANIFESTS = {
+    "pre-push manifest": (
+        "canonical/policies/pre-push.yaml",
+        "gates:\n  - id: g\n    tier: blocking\n"
+        "    command: [py, -m, pytest, tests/unit/test_gated.py, tests/unit/test_something.py, -q]\n"
+        "    fail_hint: >\n      Also carries tests/unit/test_prose.py, which is only described here.\n",
+    ),
+    "workflow step": (
+        ".github/workflows/ci.yml",
+        "jobs:\n  t:\n    steps:\n      - run: python -m pytest tests/unit/test_gated.py "
+        "tests/unit/test_something.py -q\n"
+        "      # tests/unit/test_prose.py would run here\n",
+    ),
+}
+
+
+@pytest.mark.parametrize("form", sorted(_GATE_MANIFESTS))
+def test_a_test_a_gate_runs_that_is_named_for_a_module_makes_it_tooling(form):
+    """The publication-boundary check is a test: the pre-push manifest and CI run
+    ``tests/unit/test_repo_publication_readiness.py``, which runs the module over this repository, and
+    that module's only caller is the test. A module reached that way is run by a gate and is not dead.
+    It takes all three: a command (not prose) that runs the test, a test file named for the module,
+    and an import of the module."""
+    manifest_path, manifest = _GATE_MANIFESTS[form]
+    base = {
+        "pyproject.toml": PYPROJECT,
+        "pkg/__init__.py": "",
+        "pkg/entry.py": "def main():\n    pass\n",
+        "pkg/gated.py": "x = 1\n",
+        "pkg/prose.py": "x = 1\n",
+        "pkg/ungated.py": "x = 1\n",
+        "pkg/other.py": "x = 1\n",
+        "tests/unit/test_gated.py": "from pkg import gated\n",
+        "tests/unit/test_prose.py": "from pkg import prose\n",
+        "tests/unit/test_ungated.py": "from pkg import ungated\n",
+        "tests/unit/test_something.py": "from pkg import other\n",
+        manifest_path: manifest,
+    }
+    inv = _synthetic(base)
+    gated = _row(inv, "pkg/gated.py")
+    assert (gated["class"], gated["reach"]) == ("tooling", "tooling-command"), (form, gated)
+    for name in ("prose", "ungated", "other"):
+        row = _row(inv, f"pkg/{name}.py")
+        assert (row["class"], row["reach"]) == ("shipped", "tests-only"), (form, name, row)
+
+    # Mutant: the manifest no longer runs the test, and the module is dead again.
+    mutant = _synthetic({**base, manifest_path: "gates: []\njobs: {}\n"})
+    assert _row(mutant, "pkg/gated.py")["reach"] == "tests-only", form
+    # Mutant: the test is not named for the module (it still imports it and a gate still runs it).
+    renamed = {k: v for k, v in base.items() if k != "tests/unit/test_gated.py"}
+    renamed["tests/unit/test_checks.py"] = "from pkg import gated\n"
+    renamed[manifest_path] = manifest.replace("test_gated.py", "test_checks.py")
+    assert _row(_synthetic(renamed), "pkg/gated.py")["reach"] == "tests-only", form
+
+
+def test_no_shipped_core_shared_or_spool_module_is_reached_by_nothing(inventory):
+    """PYRM-0 step 1: code reachable from nothing, or from tests only, is dead and was deleted with its
+    tests. What a launch, a gate or a workflow reaches was not: the publication-boundary check stays.
+    """
+    unreached = sorted(
+        r["path"]
+        for r in inventory["rows"]
+        if r["kind"] == "python"
+        and r["class"] == "shipped"
+        and r.get("reach") in ("none", "tests-only")
+        and r["path"].startswith(("core/", "shared/", "spool/"))
+    )
+    assert unreached == [], "a shipped core, shared or spool module that nothing runs"
+
+    # Nothing that was reached was deleted: the module that the pre-push gate and CI reach through
+    # tests/unit/test_repo_publication_readiness.py is still here, and the inventory says why it is live.
+    row = _row(inventory, "core/release/repo_publication_readiness.py")
+    assert (row["class"], row["reach"]) == ("tooling", "tooling-command")
+    assert (REPO / "tests/unit/test_repo_publication_readiness.py").is_file()
+    for path in (
+        "core/verified_runs/probe_runner.py",
+        "core/gates/pre_push.py",
+        "interfaces/cli/studio_backup.py",
+        "interfaces/cli/runtime_recovery.py",
+        "interfaces/cli/backfill_token_sessions.py",
+    ):
+        assert (REPO / path).is_file(), f"{path} is reached by a launch and must not be deleted"
+    # The packages that held only dead modules are gone, with nothing left behind in the wheel's list.
+    for package in ("core/decisions", "core/learning", "core/research", "core/storage", "shared"):
+        assert not (REPO / package / "__init__.py").exists(), package
+    assert '"shared*"' not in (REPO / "pyproject.toml").read_text(encoding="utf-8")
+
+
+def test_no_shipped_interfaces_cli_module_is_reached_by_nothing(inventory):
+    """PYRM-0 step 1, the interfaces/cli half: a command module that no launch, gate, workflow, hook,
+    skill or `ds` command runs is dead and was deleted with its tests. What is reached was not: the
+    file-backed work-order packet command and the publication-readiness release command each have a
+    registered entry, so the inventory does not call them dead.
+    """
+    unreached = sorted(
+        r["path"]
+        for r in inventory["rows"]
+        if r["kind"] == "python"
+        and r["class"] == "shipped"
+        and r.get("reach") in ("none", "tests-only")
+        and r["path"].startswith("interfaces/cli/")
+    )
+    assert unreached == [], "a shipped interfaces/cli module that nothing runs"
+
+    # The deleted modules are gone, and with them the rows of the README that listed them.
+    deleted = (
+        "check_migrations",
+        "init_security_state",
+        "migrate_to_db",
+        "resume_from_handoff",
+        "session_analytics",
+        "session_parser",
+        "source_ranker",
+    )
+    readme = (REPO / "interfaces/cli/README.md").read_text(encoding="utf-8")
+    for name in deleted:
+        assert not (REPO / "interfaces/cli" / f"{name}.py").exists(), name
+        assert f"`{name}.py`" not in readme, name
+    listed = re.findall(r"^\| `([\w-]+\.py)` \|", readme, re.MULTILINE)
+    assert listed and all((REPO / "interfaces/cli" / n).is_file() for n in listed)
+
+    # Nothing that was reached was deleted. `ds work-order` runs through the authority-backed tree
+    # in interfaces/cli/commands, so the three ds_work_order modules are not on that path: they are
+    # the only production caller of the file-backed packet system, started by hand as
+    # docs/operations/work-orders.md says, and that is what the registered entry records.
+    for module in ("ds_work_order", "ds_work_order_core", "ds_work_order_parser"):
+        row = _row(inventory, f"interfaces/cli/{module}.py")
+        assert (row["class"], row["reach"]) == ("shipped", "entry"), module
+    assert "interfaces/cli/ds_work_order.py" in (REPO / "docs/operations/work-orders.md").read_text(
+        encoding="utf-8"
+    )
+    # The publication-readiness runner is release tooling, the only caller of the evidence refresh,
+    # and the command docs/PUBLICATION_BOUNDARY.md names. It stays, as tooling and not as shipped.
+    row = _row(inventory, "interfaces/cli/repo_publication_readiness.py")
+    assert (row["class"], row["reach"]) == ("tooling", "tooling-command")
+    assert "interfaces/cli/repo_publication_readiness.py" in (
+        REPO / "docs/PUBLICATION_BOUNDARY.md"
+    ).read_text(encoding="utf-8").replace("\\", "/")
+    for path in (
+        "interfaces/cli/runtime_preflight.py",
+        "interfaces/cli/studio_backup.py",
+        "interfaces/cli/runtime_recovery.py",
+        "interfaces/cli/backfill_token_sessions.py",
+    ):
+        assert (REPO / path).is_file(), f"{path} is reached by a launch and must not be deleted"
 
 
 # ---------------------------------------------------------------------------------------------------

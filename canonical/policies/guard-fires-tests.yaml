@@ -166,9 +166,6 @@ guards:
       - tests/unit/test_fires_gate_exit_rust_local.py::test_cargo_fmt_failing_makes_main_return_1_and_names_fmt
       - tests/unit/test_fires_gate_exit_rust_local.py::test_cargo_clippy_failing_makes_main_return_1_and_names_clippy
       - tests/unit/test_fires_gate_exit_rust_local.py::test_cargo_test_failing_makes_main_return_1_and_names_test
-  - guard: module:core.gates.secret_scan
-    fires:
-      - tests/unit/test_fires_module_gates.py::test_secret_scan_main_exits_one_for_a_tracked_file_holding_a_credential
   - guard: module:core.gates.security_scan
     fires:
       - tests/unit/test_fires_security_scan_blocks.py::test_the_gate_exits_nonzero_and_names_a_new_file_with_a_multiline_shell_true

@@ -47,14 +47,14 @@ Dream Studio governance signals are local operational evidence. They make securi
 - SARIF, CVE, manual review, hook security, prompt injection, LLM guard, and Giskard-style scanner outputs are evidence.
 - Scanner/parsing/scoring code may write only named security evidence tables or named legacy evidence surfaces: `sec_sarif_findings`, `sec_cve_matches`, `sec_manual_reviews`, and `activity_log`.
 - Scanner/parsing/scoring code must not write canonical workflow, orchestration, execution, memory, or event tables.
-- Guardrail evaluation may emit approved guardrail events, emit decision lineage through `core.decisions`, and write `guardrail_decisions`.
+- Guardrail evaluation may emit approved guardrail events and write `guardrail_decisions`.
 - Guardrail trigger matching against `activity_log` is a legacy compatibility surface aligned to supported fields: `activity_id`, `activity_type`, `stream_id`, `stream_type`, `event_data`, and `severity`. Named trigger fields map onto those columns; unsupported legacy custom-query fields such as `event_type`, `event_id`, `metadata`, and `tool_name` fail closed.
 
 ## Company And Org Boundaries
 
 Company, client, tenant, Power BI, SOC, NIST, HIPAA, PCI, and organization-specific logic is non-core unless a future contract names it. Current optional CLI/export/example surfaces may contain those terms as local-only tooling or future org/security-pack candidates, but canonical core/control/runtime authority paths must not depend on them.
 
-Current classified optional surfaces include `interfaces/cli/init_security_state.py`, and Power BI exporter/example files under `projections/exporters`. They are not canonical runtime authority.
+Current classified optional surfaces include Power BI exporter/example files under `projections/exporters`. They are not canonical runtime authority.
 
 Future org aggregation may consume selected redacted projections or aggregate governance summaries. It must not ingest raw private local state or overwrite local canonical runtime state.
 

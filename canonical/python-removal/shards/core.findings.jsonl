@@ -4,4 +4,3 @@
 {"class": "shipped", "kind": "python", "oracle": ["rust/ds-analytics/tools/gen_analytics_ddl.py"], "owner": "core/findings", "path": "core/findings/current_status.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}
 {"class": "shipped", "kind": "python", "oracle": [], "owner": "core/findings", "path": "core/findings/model.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}
 {"class": "shipped", "kind": "python", "oracle": [], "owner": "core/findings", "path": "core/findings/mutations.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}
-{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/findings", "path": "core/findings/render.py", "reach": "tests-only", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "authority"}

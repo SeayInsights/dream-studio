@@ -63,7 +63,6 @@ Dream Studio uses one policy for DB-newer-than-code readiness:
 - `runtime_preflight.py --json` is read-only and exits nonzero when the current runtime DB is `blocked_newer_than_code`.
 - `runtime_recovery.py --dry-run --json` is read-only and exits zero while reporting `action_required`; it is diagnostic, not a bootstrap gate.
 - `setup.py --check` is an advisory doctor check. It exits zero when its basic prerequisites pass, but it must print `blocked_newer_than_code` as a readiness blocker. Treat that output as a stop sign before running mutating setup.
-- `check_migrations.py` exits nonzero before opening the normal migration connection when the runtime DB is newer than the checkout.
 - `verify_migrations.py` exits nonzero after read-only inspection and does not attempt migration when the runtime DB is newer than the checkout.
 
 All DB-newer-than-code messages should include the current DB schema version, the checkout's latest migration version, and these operator actions:
