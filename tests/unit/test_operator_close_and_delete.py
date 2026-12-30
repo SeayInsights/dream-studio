@@ -87,11 +87,23 @@ def _forbid_graders(monkeypatch) -> None:
 def test_operator_message_closes_from_in_progress_and_leaves_the_task_open(home, monkeypatch):
     from core.work_orders.close import close_work_order
 
+    from core.work_orders.close_grant import grant
+
     _forbid_graders(monkeypatch)
     words = "This was finished last week. Stop grading it."
+    # A message close needs the operator's grant for this work order and reason kind
+    # (tests/unit/test_message_close_needs_the_operator.py holds the refusals).
+    assert grant(
+        WO_ID,
+        "already-concluded",
+        words,
+        db_path=home / "state" / "studio.db",
+        granted_by="operator",
+    )["ok"]
     result = close_work_order(
         work_order_id=WO_ID,
         operator_message=words,
+        reason_kind="already-concluded",
         source_root=home,
         dream_studio_home=home,
     )
@@ -223,8 +235,9 @@ def test_the_cli_exposes_delete_and_close_message():
     assert "delete" in group.choices
     close_help = " ".join(group.choices["close"].format_help().split())
     delete_help = " ".join(group.choices["delete"].format_help().split())
-    assert "agent must not supply it" in close_help
+    assert "--reason-kind" in close_help and "grant-close" in close_help
     assert "agent must not supply it" in delete_help
+    assert "grant-close" in group.choices
 
     close = parser.parse_args(["work-order", "close", WO_ID, "--message", "I am closing this."])
     assert close.operator_message == "I am closing this."

@@ -39,7 +39,7 @@ from .close_gates import (
 )
 from .close_shared import _lookup_work_order_and_gates, _require_db
 from .models import TERMINAL_WO_STATUSES, terminal_wo_status_placeholders
-from .run_identity import author_trace
+from .run_identity import author_trace, current_run
 from core.work_orders.task_status import (
     CLOSEABLE_WORK_ORDER_STATUSES,
     TASK_ABANDONED_STATUSES,
@@ -606,6 +606,8 @@ def close_on_operator_message(
     dream_studio_home: Path | None = None,
     force: bool = False,
     skip_verify: bool = False,
+    reason_kind: str | None = None,
+    owner_answer: str | None = None,
 ) -> dict[str, Any]:
     """Close because the operator said so, and record the words they used.
 
@@ -613,7 +615,21 @@ def close_on_operator_message(
     open tasks done. A task that was not finished stays unfinished. The close event
     carries ``operator_message`` and ``forced: false``, so a later reader can tell
     this from a gate close and from ``--force``.
+
+    A CLOSE WITH NO GATE NEEDS THE OPERATOR, FOR THIS WORK ORDER AND THIS REASON. The words are
+    not themselves proof the operator spoke: any caller can supply them. So the close refuses
+    unless it names one of ``CLOSE_REASON_KINDS`` (``duplicate``, ``already-concluded``,
+    ``superseded-by-operator-decision``) AND the operator has authorised it, either by a grant
+    they recorded for this work order and kind (``ds work-order grant-close``) or by signing off
+    this exact message (``owner_answer``, an answered ``message_close`` challenge). Neither is
+    something the caller can supply: the grant is looked up here, the sign-off is consumed here.
+    A message close is never an independently verified close, and says so.
     """
+    from .close_grant import GRANT_COMMAND
+    from .close_grant import consume as consume_grant
+    from .owner_challenge import CLOSE_REASON_KINDS
+    from .owner_challenge import consume as consume_signoff
+
     words = message.strip()
     if not words:
         return {"ok": False, "error": "An operator close needs the operator's message."}
@@ -621,6 +637,17 @@ def close_on_operator_message(
         return {
             "ok": False,
             "error": "An operator message close does not combine with --force or --skip-verify.",
+        }
+    if reason_kind not in CLOSE_REASON_KINDS:
+        return {
+            "ok": False,
+            "error": (
+                "A message close names why it closes without a gate: --reason-kind must be one of"
+                f" {', '.join(CLOSE_REASON_KINDS)}"
+                + (f", not {reason_kind!r}" if reason_kind else "")
+                + ". Work that is done but unverified is closed by a launched verifier:"
+                f" `ds work-order verify-run {work_order_id}`"
+            ),
         }
 
     db_path = _require_db(source_root, dream_studio_home)
@@ -649,6 +676,36 @@ def close_on_operator_message(
             f" AND status NOT IN ({sql_placeholders(finished_task_statuses)})",
             (work_order_id, *finished_task_statuses),
         ).fetchone()[0]
+
+        # THE OPERATOR AUTHORISES FIRST, BEFORE ANYTHING IS WRITTEN. A sign-off is for this exact
+        # message and kind; a grant is for this work order and kind. Each is spent here, once.
+        if owner_answer:
+            _auth = consume_signoff(
+                owner_answer,
+                work_order_id=work_order_id,
+                act="message_close",
+                db_path=db_path,
+                reason=words,
+                reason_kind=reason_kind,
+            )
+            _authority = {"signoff": _auth.get("answer"), "signed_off_by": _auth.get("answered_by")}
+        else:
+            _auth = consume_grant(work_order_id, reason_kind, db_path=db_path)
+            _authority = {"grant_id": _auth.get("grant_id"), "granted_by": _auth.get("granted_by")}
+        if not _auth["ok"]:
+            return {
+                "ok": False,
+                "error": f"A message close needs the operator: {_auth['error']}",
+                "work_order_id": work_order_id,
+                "reason_kind": reason_kind,
+                "grant_command": GRANT_COMMAND.replace("<work_order_id>", work_order_id).replace(
+                    "<kind>", reason_kind
+                ),
+                "signoff_command": (
+                    f"ds work-order challenge {work_order_id} --message-close --reason-kind"
+                    f' {reason_kind} --reason "<this message>"'
+                ),
+            }
 
         now = datetime.now(UTC).isoformat()
         landed = conn.execute(
@@ -680,6 +737,9 @@ def close_on_operator_message(
             body={
                 "decision": "close",
                 "message": words,
+                "reason_kind": reason_kind,
+                **_authority,
+                "independently_verified": False,
                 "from_status": current,
                 "recorded_at": now,
             },
@@ -701,6 +761,11 @@ def close_on_operator_message(
                     "project_id": project_id,
                     "forced": False,
                     "operator_message": words,
+                    "reason_kind": reason_kind,
+                    **_authority,
+                    # No check, review or verifier ran: this close is the operator's word.
+                    "independently_verified": False,
+                    "closed_by_run": current_run(),
                     "from_status": current,
                 },
                 timestamp=now,
@@ -725,8 +790,11 @@ def close_on_operator_message(
         "status": "closed",
         "forced": False,
         "operator_message": words,
-        "from_status": current,
+        "reason_kind": reason_kind,
+        **_authority,
+        "independently_verified": False,
         "tasks_left_open": open_tasks,
+        "from_status": current,
         "graders_convened": False,
         **({"artifact_error": artifact_error} if artifact_error else {}),
         **({"event_write_error": event_write_error} if event_write_error else {}),
@@ -784,6 +852,7 @@ def close_work_order(
     operator_message: str | None = None,
     owner_answer: str | None = None,
     require_owner_answer: bool = False,
+    reason_kind: str | None = None,
 ) -> dict[str, Any]:
     """Close a work order: evaluate gates, mutate status, emit spool events.
 
@@ -830,6 +899,8 @@ def close_work_order(
             dream_studio_home=dream_studio_home,
             force=force,
             skip_verify=skip_verify,
+            reason_kind=reason_kind,
+            owner_answer=owner_answer,
         )
 
     p_root = planning_root or Path.cwd() / ".planning"
