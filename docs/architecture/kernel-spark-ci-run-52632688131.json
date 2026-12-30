@@ -1,0 +1,147 @@
+{
+ "what": "Provenance of the figures in docs/architecture/kernel-language-split.md, section 'The K1 decision': timings of the jobs and of the three steps the document quotes, from the GitHub Actions jobs API, and facts read from the job logs of the named runs. tests/unit/test_kernel_spark_ci.py computes every pinned figure in that section from this file and fails if the document differs.",
+ "run": {
+  "id": 52632688131,
+  "url": "https://github.com/SeayInsights/dream-studio/actions/runs/52632688131",
+  "event": "push",
+  "branch": "main",
+  "head_sha": "1fae921ba654a0cacf1c3f8e58967201ec07ea56",
+  "cold": true,
+  "jobs": {
+   "spark (macos-15)": {
+    "job_id": 162874745791,
+    "conclusion": "success",
+    "started_at": "2026-12-29T23:01:10Z",
+    "completed_at": "2026-12-29T23:09:19Z",
+    "steps": [
+     {
+      "number": 6,
+      "name": "Fetch the pinned toolchain (SHA-256 and size verified before unpacking)",
+      "conclusion": "success",
+      "started_at": "2026-12-29T23:01:16Z",
+      "completed_at": "2026-12-29T23:01:28Z"
+     },
+     {
+      "number": 9,
+      "name": "Build, replay, prove (build.sh all)",
+      "conclusion": "success",
+      "started_at": "2026-12-29T23:01:29Z",
+      "completed_at": "2026-12-29T23:07:17Z"
+     },
+     {
+      "number": 14,
+      "name": "cargo test --features ada (the linked core)",
+      "conclusion": "success",
+      "started_at": "2026-12-29T23:07:52Z",
+      "completed_at": "2026-12-29T23:08:45Z"
+     }
+    ]
+   },
+   "spark (ubuntu-24.04)": {
+    "job_id": 162874746238,
+    "conclusion": "success",
+    "started_at": "2026-12-29T23:01:09Z",
+    "completed_at": "2026-12-29T23:05:12Z",
+    "steps": [
+     {
+      "number": 6,
+      "name": "Fetch the pinned toolchain (SHA-256 and size verified before unpacking)",
+      "conclusion": "success",
+      "started_at": "2026-12-29T23:01:14Z",
+      "completed_at": "2026-12-29T23:01:31Z"
+     },
+     {
+      "number": 9,
+      "name": "Build, replay, prove (build.sh all)",
+      "conclusion": "success",
+      "started_at": "2026-12-29T23:01:32Z",
+      "completed_at": "2026-12-29T23:04:22Z"
+     },
+     {
+      "number": 14,
+      "name": "cargo test --features ada (the linked core)",
+      "conclusion": "success",
+      "started_at": "2026-12-29T23:04:47Z",
+      "completed_at": "2026-12-29T23:05:00Z"
+     }
+    ]
+   }
+  },
+  "log_facts": {
+   "spark (ubuntu-24.04)": {
+    "toolchain_download_cache": "Cache not found for input keys",
+    "rust_cache": "No cache found.",
+    "checks_proved": 430,
+    "flow_checks": 78,
+    "prover_checks": 352,
+    "stripped_replay_bytes_without_ada": 425456,
+    "stripped_replay_bytes_with_ada": 679184,
+    "replay_ms": {
+     "events": 0.53,
+     "iso": 2.99,
+     "iso_calls": 44933,
+     "total": 3.56
+    },
+    "events_replayed": 122
+   },
+   "spark (macos-15)": {
+    "toolchain_download_cache": "Cache not found for input keys",
+    "rust_cache": "No cache found.",
+    "checks_proved": 430,
+    "flow_checks": 78,
+    "prover_checks": 352,
+    "stripped_replay_bytes_without_ada": 402320,
+    "stripped_replay_bytes_with_ada": 474384,
+    "replay_ms": {
+     "events": 0.65,
+     "iso": 10.23,
+     "iso_calls": 44933,
+     "total": 11.01
+    },
+    "events_replayed": 122
+   }
+  }
+ },
+ "cache_restored_run": {
+  "id": 52625239567,
+  "url": "https://github.com/SeayInsights/dream-studio/actions/runs/52625239567",
+  "event": "pull_request",
+  "head_sha": "c6dfd0dc5d3210f6429da5258ea48cc91cfd2aba",
+  "cold": false,
+  "jobs": {
+   "spark (ubuntu-24.04)": {
+    "job_id": 162849552507,
+    "conclusion": "success",
+    "started_at": "2026-12-29T22:14:02Z",
+    "completed_at": "2026-12-29T22:18:38Z"
+   },
+   "spark (macos-15)": {
+    "job_id": 162849553066,
+    "conclusion": "success",
+    "started_at": "2026-12-29T22:14:03Z",
+    "completed_at": "2026-12-29T22:21:45Z"
+   }
+  },
+  "log_facts": {
+   "spark (ubuntu-24.04)": {
+    "toolchain_download_cache": "Cache restored successfully",
+    "rust_cache": "Cache restored successfully"
+   },
+   "spark (macos-15)": {
+    "toolchain_download_cache": "Cache restored successfully",
+    "rust_cache": "Cache restored successfully"
+   }
+  }
+ },
+ "replaced_run_id": 52622272519,
+ "branch_protection_read": {
+  "on": "2026-12-29",
+  "branch": "main",
+  "required_status_checks": [
+   "pr-smoke (ubuntu-latest)",
+   "pr-smoke (macos-latest)",
+   "pr-smoke (windows-latest)"
+  ],
+  "how": "GET /repos/SeayInsights/dream-studio/branches/main/protection/required_status_checks"
+ }
+}
