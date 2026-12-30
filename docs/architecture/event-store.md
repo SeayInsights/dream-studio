@@ -117,7 +117,7 @@ All SDLC-domain events (`domain = "sdlc"`) must include the following fields in 
 ## token.consumed Event (TA3)
 
 The `token.consumed` event captures per-tool-invocation token attribution.
-Emitted by `core/telemetry/token_capture.py` via the `PostToolUse` hook shim.
+Written by `core/telemetry/session_usage.py` (the module that records one session's usage).
 
 ### Event Schema
 
@@ -250,7 +250,7 @@ Scanned all production `.py` source (excluding `tests/` and `migrations/`) for l
 UUID strings and known operator project UUIDs. **Result: 0 genuine hardcodes found.**
 
 One migration artifact was reviewed and intentionally preserved:
-- `core/event_store/migrations/056_milestone_order_index.sql:14` — backfill WHERE clause
+- migration `056_milestone_order_index.sql:14` (since squashed into `142_lean_baseline.sql`) — backfill WHERE clause
   for a specific historical project where milestones have identical `created_at` timestamps
   and rowid is the only reliable ordering signal. Correct by design.
 
