@@ -463,9 +463,11 @@ the live reference. While any check mode, any `DS_PYTHON` test or any recorder e
 cannot be deleted, and while Python can still change, a fixture can silently go stale. So, first:
 
 1. Record every fixture, review the diff once, and make the committed fixtures the source of truth.
-2. Convert each live-Python parity test (the files of class test in the Rust table above, and the
-   Python `tests/install_checks/test_ds_rust_routing*.py` files, disposition `freeze`) to a golden
-   fixture, so a plain `cargo test` needs no interpreter anywhere.
+2. Convert each live-Python parity test (the files of class test in the Rust table above) to a golden
+   fixture, so a plain `cargo test` needs no interpreter anywhere. The Python
+   `tests/install_checks/test_ds_rust_routing*.py` files are not part of this item: they drive the
+   router with the installed binary, are filed `port` (rule `D5`), and are rewritten as Rust tests at
+   step 3.
 3. Record the scenarios of the Python tests marked `freeze` as fixtures a Rust test reads, before
    any of them is deleted (see the cost of freeze above).
 4. Only then stop treating Python as a reference: keep `DS_GOLDEN=check` in CI until the last
@@ -582,6 +584,11 @@ Decided on 2026-12-30:
 - The gate verdicts above are right.
 - The HTTP transport of the MCP server and the run API is hand-written. No HTTP crate, no new
   dependency that could carry a vulnerability.
+- The optional binary readers (`pefile`, `pyelftools`, used only by the binary scan step in
+  `templates/security/etl/header_analysis.py`) are replaced by a hand-written header check in Rust for
+  the few properties the step reports (signature block present, debug symbols stripped, trusted
+  interpreter, symbols stripped, no writable executable section). It is scheduled last at step 4 with
+  the other security scripts, and no library is added.
 - The launchers' Python fallback is removed when everything has moved off Python and the tests pass
   (step 6). It is not kept for installs that have not updated.
 
@@ -594,7 +601,4 @@ Open, with the recommendation of this plan:
   none are published while the operator is the only installer; the installer builds from source with
   a locked build, which also keeps a downloaded binary out of the trust path. A release pipeline is a
   decision for the day a second machine needs one.
-- What becomes of the optional binary readers (`pefile`, `pyelftools`, used only by the binary scan
-  step in `templates/security/etl/header_analysis.py`) and of `dream_catalog`. Recommended for the
-  readers: a hand-written header check in Rust for the few properties the step reports, scheduled
-  last at step 4 with the other security scripts, or the step is dropped; no library either way.
+- What becomes of `dream_catalog`.
