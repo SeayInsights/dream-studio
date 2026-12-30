@@ -6,7 +6,9 @@
 //! a listed build script may have), and the dependencies as the source names them with the real
 //! crate each stands for. The report has one
 //! entry per crate with, for each file, the crates it names, the capabilities it uses, what it
-//! refuses and whether it is compiled only into a test build.
+//! refuses and whether it is compiled only into a test build, and `layout`: a sentence for each
+//! name under the crate that a file system could open as another file than the one the scan read
+//! (`src/MAIN.RS`, `SRC/`, a symbolic link; see `layout.rs`).
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -42,14 +44,15 @@ fn crate_report(request: &Value) -> Value {
         })
         .unwrap_or_default();
     match ds_kernel_scan::scan_dir(Path::new(dir), &extra, &build_scripts, externs) {
-        Ok(files) => {
-            let files: serde_json::Map<String, Value> = files
+        Ok(scan) => {
+            let files: serde_json::Map<String, Value> = scan
+                .files
                 .iter()
                 .map(|(path, report)| (path.clone(), report.to_json()))
                 .collect();
-            json!({"dir": dir, "error": null, "files": files})
+            json!({"dir": dir, "error": null, "files": files, "layout": scan.layout})
         }
-        Err(error) => json!({"dir": dir, "error": error.to_string(), "files": {}}),
+        Err(error) => json!({"dir": dir, "error": error.to_string(), "files": {}, "layout": []}),
     }
 }
 

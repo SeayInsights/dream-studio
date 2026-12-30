@@ -33,10 +33,23 @@ workspace, so a glue crate's feature choice would put ``futures-util`` on ``ds-s
 Dev-dependencies are test-only, never shipped, and are not counted.
 
 A path in a manifest (``build``, and the ``path`` of ``[lib]``, ``[[bin]]``, ``[[example]]``,
-``[[test]]``, ``[[bench]]``) must be plain: ``/``-separated names, with no ``.``, ``..``, empty
-component, backslash, drive or leading ``/``. Cargo resolves any other spelling by the rules of
-the platform it runs on, so the file the source scan reads may not be the file cargo builds; such a
-path is refused on every OS, never normalised.
+``[[test]]``, ``[[bench]]``) must be plain: ``/``-separated names of ASCII letters, digits, ``_``,
+``-`` and ``.``, with no ``.``, ``..``, empty component, backslash, drive, leading ``/`` or name that
+ends in a dot. Cargo resolves any other spelling by the rules of the platform it runs on, so the
+file the source scan reads may not be the file cargo builds; such a path is refused on every OS,
+never normalised.
+
+The names on disk are held to the same rule. Cargo and rustc open ``src/main.rs`` by that spelling,
+and a case-insensitive file system (Windows, macOS) answers with ``src/MAIN.RS``, a file the scan,
+which reads the names that end in exactly ``.rs``, never read, while Linux ignores it: the gate said
+two things about one tree. ``ds-kernel-scan`` lists every directory it walks and refuses, from the
+names alone and so alike on every OS, whatever a file system could answer with another file:
+a name under ``src/`` with a character outside ASCII letters, digits, ``_``, ``-`` and ``.`` or one
+that ends in a dot, a name whose lower case ends in ``.rs`` but which does not end in exactly
+``.rs``, a spelling of ``lib.rs``, ``main.rs``, ``mod.rs`` or ``build.rs`` with other case,
+``src``, ``bin``, ``Cargo.toml`` and the like spelled with other case, two names of one directory
+that differ only in case, and a link. The repository root and ``rust/`` get the same for the names
+cargo and rustup open there (``spelling_problems``).
 
 Direct dependencies carry a reason in the policy, and a kernel crate may depend only on the
 workspace crates the policy names, so a kernel crate cannot start linking glue (``ds-cli``,
@@ -381,7 +394,8 @@ def _every_target_problems(
     ):
         problems.append(
             f"{crate}: direct dependency '{dep}' (on a platform it is not shipped for) has no "
-            f"stated reason in {POLICY_NAME}"
+            f"stated reason in {POLICY_NAME}; list it under `direct` with its reason, and pin it "
+            f"in other_targets"
         )
     return problems
 
@@ -449,12 +463,18 @@ def evaluate(
                     f"{crate}: direct dependency '{dep}' has a reason that is not text "
                     f"({type(reason).__name__}) in {POLICY_NAME}; say what it is for"
                 )
-        for dep in sorted(set(direct) - seen["direct_third_party"]):
+        # A dependency declared only for a platform the binary is not shipped for is direct there:
+        # it is listed with its reason, and pinned in other_targets (a shipped one, in allow).
+        direct_anywhere = seen["direct_third_party"] | seen["every_target"]["direct_third_party"]
+        for dep in sorted(set(direct) - direct_anywhere):
             problems.append(
                 f"{crate}: the policy lists '{dep}' as direct, but it is not; remove it"
             )
-        for dep in sorted(set(direct) - allow):
-            problems.append(f"{crate}: direct dependency '{dep}' is missing from its allow-list")
+        for dep in sorted(set(direct) - allow - set(other)):
+            problems.append(
+                f"{crate}: direct dependency '{dep}' is missing from its allow-list (or, for "
+                f"one only another platform needs, from other_targets)"
+            )
         for dep in sorted(seen["direct_workspace"] - workspace):
             problems.append(
                 f"{crate}: depends on the workspace crate '{dep}', which the policy does not allow"
@@ -512,39 +532,45 @@ def _manifest(crate_dir: Path) -> dict[str, Any]:
         raise PolicyError(f"cannot read {crate_dir.name}/Cargo.toml: {exc}") from exc
 
 
-_DRIVE = re.compile(r"^[A-Za-z]:")
+# A name in a manifest path: ASCII letters, digits, ``_``, ``-`` and ``.``, the same alphabet the
+# source scan allows a name under ``src/`` (rust/ds-kernel-scan/src/layout.rs), and not ending in a
+# dot. Anything else is a character some file system reads as something else: a drive or a data
+# stream (``:``), a separator (backslash), a name folded or normalised (Unicode), a name trimmed (a
+# trailing dot or space), a line end (``$`` of a regex matches before a final newline).
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9_.-]+")
 
 
 def _plain_path(path: Any) -> bool:
-    """Is ``path`` a relative path written plainly: made of ``/``-separated names, with no ``.``,
-    ``..`` or empty component (so no leading, trailing or doubled ``/``), no backslash and no drive?
+    """Is ``path`` a relative path written plainly: made of ``/``-separated names of ASCII letters,
+    digits, ``_``, ``-`` and ``.``, with no ``.``, ``..`` or empty component (so no leading,
+    trailing or doubled ``/``), no backslash, no drive and no name that ends in a dot?
 
     Cargo resolves any other spelling by the rules of the platform it runs on: a backslash is a
-    separator on Windows and a letter of a file name on Linux and macOS, and ``nope/../x.rs`` does
-    not resolve lexically on Linux when ``nope`` does not exist. A path read one way here and the
-    other way by cargo is a file the source scan did not read, so a manifest path that is not plain
-    is refused, on every platform, and never normalised."""
-    return (
-        isinstance(path, str)
-        and not _DRIVE.match(path)
-        and "\\" not in path
-        and all(part not in ("", ".", "..") for part in path.split("/"))
+    separator on Windows and a letter of a file name on Linux and macOS, ``nope/../x.rs`` does not
+    resolve lexically on Linux when ``nope`` does not exist, ``x.rs:stream`` opens a data stream of
+    ``x.rs`` on Windows, and a Unicode name is folded or normalised by macOS. A path read one way
+    here and the other way by cargo is a file the source scan did not read, so a manifest path that
+    is not plain is refused, on every platform, and never normalised."""
+    return isinstance(path, str) and all(
+        part not in (".", "..") and _PLAIN_NAME.fullmatch(part) and not part.endswith(".")
+        for part in path.split("/")
     )
 
 
-_BIN_ROOT = re.compile(r"^src/(?:main\.rs|bin/[^/]+\.rs|bin/[^/]+/main\.rs)$")
+_BIN_ROOT = re.compile(r"src/(?:main\.rs|bin/[^/]+\.rs|bin/[^/]+/main\.rs)")
 
 
 def _default_root(kind: str, path: str) -> bool:
     """Is ``path`` where cargo looks for the root of a ``kind`` target (``lib`` or ``bin``) when the
     manifest says nothing, and where the source scan looks for it too?"""
-    return path == "src/lib.rs" if kind == "lib" else bool(_BIN_ROOT.match(path))
+    return path == "src/lib.rs" if kind == "lib" else bool(_BIN_ROOT.fullmatch(path))
 
 
 def _not_plain(crate: str, what: str, path: Any) -> str:
     return (
-        f"{crate}: Cargo.toml {what} {path!r}, which is not a plain relative path (no `.`, `..` or "
-        f"empty component, no backslash, no drive, not absolute): cargo resolves it by the rules of "
+        f"{crate}: Cargo.toml {what} {path!r}, which is not a plain relative path (names of ASCII "
+        f"letters, digits, `_`, `-` and `.` only, none ending in a dot; no `.`, `..` or empty "
+        f"component, no backslash, no drive, not absolute): cargo resolves it by the rules of "
         f"its platform and the source scan would read another file"
     )
 
@@ -705,9 +731,10 @@ def run_scanner(binary: Path, requests: list[dict[str, Any]]) -> list[dict[str, 
 
 def scan_crates(
     binary: Path, rust_dir: Path, crates: list[str]
-) -> dict[str, dict[str, dict[str, Any]]]:
+) -> tuple[dict[str, dict[str, dict[str, Any]]], dict[str, list[str]]]:
     """What the source checker reports for each crate: ``{crate: {file relative to the crate:
-    {crates, capabilities, refusals, excluded}}}``."""
+    {crates, capabilities, refusals, excluded}}}``, and ``{crate: [a sentence for each name under
+    the crate that a file system could open as another file than the one the scan read]}``."""
     requests = []
     for crate in crates:
         crate_dir = rust_dir / crate
@@ -720,12 +747,16 @@ def scan_crates(
                 "externs": _externs(rust_dir, crate_dir),
             }
         )
-    reports = {}
+    reports, layout = {}, {}
     for crate, answer in zip(crates, run_scanner(binary, requests)):
         if answer.get("error"):
             raise PolicyError(f"{crate}: {SCANNER_CRATE}: {answer['error']}")
+        if not isinstance(answer.get("layout"), list):
+            # An older program that does not report names would pass every spelling unread.
+            raise PolicyError(f"{crate}: {SCANNER_CRATE} did not report the names under the crate")
         reports[crate] = answer["files"]
-    return reports
+        layout[crate] = answer["layout"]
+    return reports, layout
 
 
 def build_script_problems(crate: str, entry: dict[str, Any], scripts: list[str]) -> list[str]:
@@ -911,8 +942,9 @@ def source_problems(
     kernel modules name, and the capabilities each file uses."""
     crates = sorted(c for c, e in policy["crates"].items() if e.get("role") != "tool")
     problems: list[str] = edition_problems(rust_dir, policy, crates)
-    reports = scan_crates(binary, rust_dir, crates)
+    reports, layout = scan_crates(binary, rust_dir, crates)
     for crate in crates:
+        problems += [f"{crate}: {item}" for item in layout[crate]]
         entry, files = policy["crates"][crate], reports[crate]
         chosen, split = kernel_sources(rust_dir, crate, entry, files)
         problems += split
@@ -1103,6 +1135,45 @@ def _manifest_flag_problems(
     return problems
 
 
+# The names cargo and rustup open by their exact spelling in the repository root and in ``rust/``,
+# and in a ``.cargo`` directory. A case-insensitive file system (Windows, macOS) answers the
+# request for ``rust-toolchain.toml`` with ``RUST-TOOLCHAIN.TOML`` and a case-sensitive one does not,
+# so the same tree is judged by what the OS makes of a name. Any other spelling is refused, on every
+# OS, and the gate never reads a file by a name it is not spelled with.
+_CONFIG_NAMES = ("Cargo.toml", "Cargo.lock", "rust-toolchain", "rust-toolchain.toml", ".cargo")
+_CARGO_DIR_NAMES = ("config", "config.toml")
+
+
+def _spelled(directory: Path, names: tuple[str, ...], repo_root: Path) -> list[str]:
+    """The entries of ``directory`` that spell one of ``names`` with other case."""
+    try:
+        listed = sorted(os.listdir(directory))
+    except OSError:
+        return []
+    found = []
+    for entry in listed:
+        for name in names:
+            if entry != name and entry.lower() == name.lower():
+                shown = (directory / entry).relative_to(repo_root).as_posix()
+                found.append(
+                    f"{shown} is spelled other than `{name}`: cargo and rustup open `{name}` by "
+                    f"that name, and a case-insensitive file system (Windows, macOS) answers with "
+                    f"this file where a case-sensitive one does not, so the gate would judge the "
+                    f"tree by the OS it runs on; rename it"
+                )
+    return found
+
+
+def spelling_problems(repo_root: Path, rust_dir: Path) -> list[str]:
+    """Names of the repository root and of ``rust/`` that cargo or rustup read, spelled with other
+    case (``RUST-TOOLCHAIN.TOML``, ``.CARGO/Config.toml``)."""
+    problems: list[str] = []
+    for base in dict.fromkeys((repo_root, rust_dir)):
+        problems += _spelled(base, _CONFIG_NAMES, repo_root)
+        problems += _spelled(base / ".cargo", _CARGO_DIR_NAMES, repo_root)
+    return problems
+
+
 def source_config_problems(repo_root: Path, rust_dir: Path, policy: dict[str, Any]) -> list[str]:
     """Ways to change where cargo gets a crate, or what builds it, without changing a dependency
     line.
@@ -1123,7 +1194,7 @@ def source_config_problems(repo_root: Path, rust_dir: Path, policy: dict[str, An
     (under resolver 1 they are, and would change what a dependency compiles without any line of
     the allow-list changing), which is why the resolver is pinned here. Build-dependencies run at
     build time and are in the closure (``-e normal,build``)."""
-    problems = []
+    problems = spelling_problems(repo_root, rust_dir)
     seen: set[Path] = set()
     for base in (repo_root, rust_dir):
         for name in (".cargo/config.toml", ".cargo/config"):
