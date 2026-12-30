@@ -92,7 +92,7 @@ direct call, almost all of it the interpreter.
 
 ## Survey
 
-Python side: `ds --help` is <!-- cc:groups -->35<!-- /cc --> command groups and <!-- cc:leaves -->158<!-- /cc --> leaf commands (`interfaces/cli/ds.py`,
+Python side: `ds --help` is <!-- cc:groups -->35<!-- /cc --> command groups and <!-- cc:leaves -->159<!-- /cc --> leaf commands (`interfaces/cli/ds.py`,
 `interfaces/cli/commands/`). Rust side: `ds-rs` (`rust/ds-cli/src/main.rs`) has `db`, `events`,
 `spool`, `projections`, `ast`, `repo-map`, `egress`, `context`. Only the first four overlap a
 Python group at all, and none of them takes Python's flags or prints Python's output. The rest of
@@ -310,7 +310,7 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: <!-- cc:routed -->80<!-- /cc --> routable commands of <!-- cc:leaves -->158<!-- /cc --> (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `amend-boundary`, `carry-over`, `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
+Counts: <!-- cc:routed -->80<!-- /cc --> routable commands of <!-- cc:leaves -->159<!-- /cc --> (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `amend-boundary`, `carry-over`, `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
 `restore-check`, `backup`, `restore`, `files` 4, `repair`, `update`). The table below is generated, not typed (`py -m core.gates.cutover_counts --write` rewrites it and every
 figure wrapped in a `cc:KEY` comment marker in this file and in `README.md`; `tests/unit/test_rust_docs_agree.py` fails when
 they differ from the code). A leaf command is a `ds` parser with no subcommands; an alias is one leaf; a
@@ -356,8 +356,8 @@ have a differing or library-only Rust counterpart for part of the group and rout
 | `validate` | 1 | 0 | 1 |
 | `verified-run` | 8 | 1 | 7 |
 | `version` | 1 | 0 | 1 |
-| `work-order` | 42 | 22 | 20 |
-| **all 35 groups** | **158** | **80** | **78** |
+| `work-order` | 43 | 22 | 21 |
+| **all 35 groups** | **159** | **80** | **79** |
 
 <!-- cc-table:end -->
 
@@ -409,7 +409,7 @@ the integer spellings, the migration-effect rule, the opt-in, an empty or `~` ho
 write path using the tolerant gate or none): 21 run, 20 killed, 1 equivalent (non-ASCII digits are also
 rejected by the `i64` parse behind them).
 
-Routed by an exact entry (`ROUTED`, `ROUTED_WITH_ARGUMENTS`) in total: <!-- cc:routed_exact -->63<!-- /cc --> of <!-- cc:leaves -->158<!-- /cc --> leaf commands (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the six `work-order` doors, the three of the next section and the two `projection` paths above). The other <!-- cc:routed_prefix -->17<!-- /cc --> routed leaves are the `ROUTED_ARGS` prefixes of "Counts" above.
+Routed by an exact entry (`ROUTED`, `ROUTED_WITH_ARGUMENTS`) in total: <!-- cc:routed_exact -->63<!-- /cc --> of <!-- cc:leaves -->159<!-- /cc --> leaf commands (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the six `work-order` doors, the three of the next section and the two `projection` paths above). The other <!-- cc:routed_prefix -->17<!-- /cc --> routed leaves are the `ROUTED_ARGS` prefixes of "Counts" above.
 
 ### What the DuckDB dependency would cost
 

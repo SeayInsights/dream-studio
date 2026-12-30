@@ -17,7 +17,8 @@ A grant can also come from an ASK (``ds work-order ask-operator --act grant-clos
 raises the ask in the chat, the operator confirms it at a terminal, and ``answer_grant_ask`` makes
 the same grant and spends the ask in ONE transaction, so a failure leaves the ask unanswered and
 answerable again, never answered with nothing granted. The grant records the ask and the label of
-how it was confirmed.
+how it was confirmed (``terminal``, or ``harness-prompt``: the operator's pick in Claude Code's
+question prompt, see ``harness_prompt``).
 
 A grant EXPIRES (``GRANT_TTL_HOURS``): the expiry is recorded on it and ``consume`` refuses it
 afterwards, so a permission the operator gave in passing does not wait for an agent for ever. A
@@ -68,11 +69,11 @@ def describe(record: dict[str, Any]) -> str:
 
 
 def _validated(
-    reason_kind: str, reason: str, granted_by: str, via: str
+    reason_kind: str, reason: str, granted_by: str, via: str, sources: tuple[str, ...] = SOURCES
 ) -> tuple[str, dict[str, Any] | None]:
     """The operator's words, whitespace-normalised, or the refusal to return."""
-    if via not in SOURCES:
-        return "", {"ok": False, "error": f"a confirmation source is one of {SOURCES}, not {via!r}"}
+    if via not in sources:
+        return "", {"ok": False, "error": f"a confirmation source is one of {sources}, not {via!r}"}
     if reason_kind not in CLOSE_REASON_KINDS:
         return "", {
             "ok": False,
@@ -148,11 +149,12 @@ def grant(
 ) -> dict[str, Any]:
     """Record the operator's grant. ``granted_by`` is the terminal's user, after confirming.
 
-    ``via`` is the LABEL the caller gives for how the operator confirmed (one of
-    ``owner_challenge.SOURCES``); it is not proof, since any code that can call this can state it.
+    ``via`` is the LABEL the caller gives for how the operator confirmed; it is not proof, since
+    any code that can call this can state it. A direct grant is the terminal command's and takes
+    no other source: a harness prompt confirms an ASK, through ``answer_grant_ask``.
     """
     try:
-        words, refused = _validated(reason_kind, reason, granted_by, via)
+        words, refused = _validated(reason_kind, reason, granted_by, via, ("terminal",))
         if refused:
             return refused
         with _connect(db_path) as conn:
@@ -181,6 +183,7 @@ def answer_grant_ask(
     answered_by: str,
     nonce: str,
     via: str,
+    evidence: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """The operator's confirmation of a ``grant_close`` ask: spend the ask and make the grant.
@@ -217,6 +220,7 @@ def answer_grant_ask(
         nonce=nonce,
         via=via,
         on_answered=write_grant,
+        evidence=evidence,
         now=now,
     )
     if not result["ok"]:

@@ -720,6 +720,10 @@ rules:
       - tests/unit/test_message_close_needs_the_operator.py::test_a_grant_records_a_source_that_can_be_proved_and_nothing_else
       - tests/unit/test_message_close_needs_the_operator.py::test_a_grant_expires_and_the_refusal_says_so
       - tests/unit/test_message_close_needs_the_operator.py::test_a_grant_ask_that_fails_to_write_its_grant_stays_answerable
+      - tests/unit/test_message_close_needs_the_operator.py::test_an_ask_confirmed_through_the_harness_prompt_closes_once_and_only_that_ask
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_payload_that_is_not_exactly_one_pending_ask_confirms_nothing
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_hook_that_could_answer_the_question_makes_the_selection_prove_nothing
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_declined_prompt_kills_the_ask
       - tests/unit/test_check_records_its_runner.py::test_the_ci_watcher_does_not_close_a_work_order_with_an_authored_check
       - tests/unit/test_verified_run_providers.py::test_adapter_contract_a_launched_run_is_given_its_run_id_and_an_unlaunched_one_is_not
       - tests/unit/test_verified_run_task_loop.py::test_the_harness_gives_the_provider_a_run_id_so_its_writes_name_it
@@ -758,13 +762,20 @@ rules:
       TEST-CHECK or SQL-CHECK and any start, task-start, task-done or close made inside a
       launched run, and the Python door does them; (9) every work order whose events predate
       the stamp has an unknown author, so it closes only by the operator's override; (10) the
-      operator's override can be RAISED from a chat (ds work-order ask-operator) but is confirmed
-      only at a real terminal (answered_via: terminal). answered_via is a recorded label, not
-      proof: any code that can call owner_challenge.answer, or write the row, can say terminal,
-      and the nonce adds nothing at the CLI. A confirmation arriving through the chat is text
-      the agent can write and is not accepted. No harness carrier is built: a hook or the SDK
-      canUseTool callback can answer AskUserQuestion without the operator, so a PostToolUse
-      payload alone does not prove the operator did (harness-prompt is a follow-up work order);
+      operator's override can be RAISED from a chat (ds work-order ask-operator) and is confirmed
+      at a real terminal (answered_via: terminal) or in Claude Code's own question prompt
+      (answered_via: harness-prompt, recorded from a PostToolUse hook payload by ds work-order
+      record-prompt-answer). answered_via is a recorded label, not proof: any code that can call
+      owner_challenge.answer, or write the row, can say terminal, any program can pipe a
+      hand-written payload into record-prompt-answer, and the nonce adds nothing at the CLI. A
+      confirmation arriving through the chat is text the agent can write and is not accepted. The
+      harness payload carries the operator's selection but not who made it: a PreToolUse hook
+      (updatedInput.answers), a PermissionRequest hook or an SDK canUseTool host answers
+      AskUserQuestion with a payload identical to a person's, so record-prompt-answer refuses
+      when such a hook is configured in a settings file ds can read, and cannot see one added
+      through a plugin, --settings, skill frontmatter or an SDK host, or one that removes
+      itself; nothing in a Bash call's payload says whether a person approved it, so no
+      confirmation is built on that;
       (11) a close grant expires 24 hours after it is given.
 
   - id: grader-retries-until-one-clean-verdict

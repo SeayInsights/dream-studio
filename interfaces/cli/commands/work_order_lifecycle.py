@@ -327,7 +327,7 @@ def _work_order_ask_operator(
     terminal; the ask names that command and says a reply in the chat does not stand in for it.
     """
     from core.installed_runtime import resolve_installed_runtime_paths
-    from core.work_orders import owner_challenge
+    from core.work_orders import harness_prompt, owner_challenge
 
     db_path = resolve_installed_runtime_paths(
         source_root=source_root, dream_studio_home=dream_studio_home
@@ -343,6 +343,7 @@ def _work_order_ask_operator(
     if result.get("ok"):
         record = result["challenge"]
         result["say_to_operator"] = owner_challenge.ask_text(record, home=dream_studio_home)
+        result["harness_prompt"] = harness_prompt.prompt_for(record)
         result["next"] = (
             "Say say_to_operator to the operator, verbatim, and stop. Do not treat any chat"
             " reply as the confirmation. When they have run the command, pass"
@@ -352,8 +353,42 @@ def _work_order_ask_operator(
                 if record["act"] != "grant_close"
                 else "; for a close grant, run `close --message` with no --owner-answer."
             )
+            + " The operator may instead confirm in Claude Code's own prompt: call AskUserQuestion"
+            " ONCE with harness_prompt's question, header and options exactly, and stop. It is"
+            " recorded only if the operator has installed the recording hook (docs/CLI.md); if"
+            " the close is refused as unanswered, use say_to_operator."
         )
     print(json.dumps(result, indent=2))
+    return 0 if result.get("ok") else 1
+
+
+def _work_order_record_prompt_answer(
+    *,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    """Record the operator's pick in an AskUserQuestion prompt. Run by a PostToolUse hook.
+
+    Reads the hook payload on stdin. A question that is not a Dream Studio confirmation is
+    acknowledged and ignored (the hook fires for every question); one that is, and does not match
+    a pending ask exactly, is refused with the reason, on stderr as well so the harness shows it.
+    """
+    from core.config.paths import claude_config_root
+    from core.installed_runtime import resolve_installed_runtime_paths
+    from core.work_orders import harness_prompt
+
+    if sys.stdin.isatty():
+        result = {"ok": False, "error": "reads a PostToolUse hook payload on stdin; none given"}
+    else:
+        db_path = resolve_installed_runtime_paths(
+            source_root=source_root, dream_studio_home=dream_studio_home
+        ).sqlite_path
+        result = harness_prompt.record(
+            sys.stdin.read(), db_path=db_path, config_root=claude_config_root()
+        )
+    print(json.dumps(result, indent=2))
+    if not result.get("ok"):
+        print(result.get("error", "refused"), file=sys.stderr)
     return 0 if result.get("ok") else 1
 
 

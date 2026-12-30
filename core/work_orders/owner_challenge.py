@@ -25,22 +25,21 @@ A challenge that cannot be written or read is a refusal, never a pass.
 AN ASK is a challenge raised from a chat (``ds work-order ask-operator``, work order 510a1093):
 the same record, plus the one act ``grant_close``, where the operator's confirmation records a
 close grant instead of marking a message signed off. The record names the source of the
-confirmation (``answered_via``) and the act's own record repeats it. Today the only source is
-``terminal``, a typed confirmation at a real terminal. ``answered_via`` is a recorded LABEL, not
-proof: any code that can call ``answer`` (or write the row) can say ``terminal``.
+confirmation (``answered_via``) and the act's own record repeats it. The sources are
+``terminal`` (a typed confirmation at a real terminal) and ``harness-prompt`` (the operator's pick in
+Claude Code's own question prompt, recorded from a hook payload: ``harness_prompt``).
+``answered_via`` is a recorded LABEL, not proof: any code that can call ``answer`` (or write the
+row) can say ``terminal``, and a program that pipes a payload into ``record-prompt-answer`` can
+say ``harness-prompt``.
 
 A confirmation that arrives through the chat itself is NOT a source: a line in the chat is text
-the agent can write, and nothing here accepts it. What a harness could deliver instead, as far as
-it has been read (not run in an interactive session): the ``PermissionRequest`` hook input
-carries the request and no decision; the ``AskUserQuestion`` result is documented as the
-``questions`` array plus an ``answers`` map, which a ``PostToolUse`` hook would receive as
-``tool_response`` (UNVERIFIED until tested interactively); the MCP ``ElicitationResult`` hook
-receives ``action`` and ``content``. None of these proves the operator answered: a
-``PreToolUse`` hook (``updatedInput.answers``) or the SDK ``canUseTool`` callback can supply the
-answers without the operator, and a ``PostToolUse`` payload alone cannot tell the two apart; an
-MCP elicitation reaches ``ds`` only if the chat's client is connected to a server ``ds`` runs,
-and ``ds mcp serve`` is a separate HTTP server. A ``harness-prompt`` carrier is the follow-up
-work order; ``SOURCES`` gains it there and nowhere else.
+the agent can write, and nothing here accepts it. The harness carrier is different, because the
+harness writes it: the ``AskUserQuestion`` ``PostToolUse`` payload carries the operator's selected
+option (measured, see ``harness_prompt``). It is accepted only through ``harness_prompt.record``,
+which refuses a payload that is not the exact question of one pending ask, and refuses when a
+``PreToolUse`` or ``PermissionRequest`` hook that could answer the question without the operator
+is configured in a settings file ``ds`` can read. It cannot tell the harness's hook from an agent
+that supplies the payload itself, so it is the same limit as the terminal.
 
 THE LIMIT, stated here and in the command output: a program running as the same user can supply
 a terminal. This stops an agent that skips the instruction. It is not a security boundary.
@@ -60,8 +59,8 @@ from typing import Any, Callable
 
 MAX_TTL_MINUTES = 15
 ACTS = ("force", "attest", "message_close", "grant_close")
-#: How the operator's confirmation reached the record. See "AN ASK" above: only a terminal.
-SOURCES = ("terminal",)
+#: How the operator's confirmation reached the record. See "AN ASK" above.
+SOURCES = ("terminal", "harness-prompt")
 #: Why a work order may be closed in words instead of by its gates. Nothing else is a reason: a
 #: work order whose work is done and unverified is closed by a launched verifier, not by words.
 CLOSE_REASON_KINDS = ("duplicate", "already-concluded", "superseded-by-operator-decision")
@@ -243,6 +242,7 @@ def answer(
     nonce: str,
     via: str,
     on_answered: Callable[[Any, dict[str, Any], datetime], None] | None = None,
+    evidence: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Mark an issued, unexpired challenge answered. The CALLER has confirmed at a terminal.
@@ -257,9 +257,15 @@ def answer(
     runs inside the same transaction, after the ask is marked used, and a failure in it rolls the
     ask back to ``issued``, so a confirmation is never left answered with nothing granted. Any
     other act is left ``answered`` for the act to consume.
+
+    ``evidence`` is what the carrier saw (the session and tool call of a harness prompt, the
+    settings files checked) and is stored on the record; a ``harness-prompt`` answer without it
+    is refused, so the label cannot be stated bare.
     """
     if via not in SOURCES:
         return {"ok": False, "error": f"a confirmation source is one of {SOURCES}, not {via!r}"}
+    if via == "harness-prompt" and not evidence:
+        return {"ok": False, "error": "a harness-prompt answer carries what the harness reported"}
     try:
         moment = _now(now)
         with _connect(db_path) as conn:
@@ -286,6 +292,7 @@ def answer(
                 answered_by=answered_by,
                 answered_via=via,
                 answered_at=moment.isoformat(),
+                **({"answered_evidence": evidence} if evidence else {}),
                 **({"used_at": moment.isoformat()} if on_answered is not None else {}),
             )
             landed = conn.execute(
@@ -301,6 +308,50 @@ def answer(
     except Exception as exc:  # noqa: BLE001 - the transaction rolls back: nothing is half-answered
         return {"ok": False, "error": f"challenge not answered: {type(exc).__name__}: {exc}"}
     return {"ok": True, "challenge": record}
+
+
+def decline(
+    work_order_id: str,
+    challenge_id: str,
+    *,
+    db_path: Path,
+    nonce: str,
+    evidence: dict[str, Any],
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """The operator chose NOT to: the ask is dead and nothing is confirmed, granted or spent."""
+    try:
+        moment = _now(now)
+        with _connect(db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            found = _read(conn, work_order_id, challenge_id)
+            if found is None:
+                return {"ok": False, "error": f"no challenge {challenge_id}"}
+            raw, record = found
+            if record.get("state") != "issued" or moment >= datetime.fromisoformat(
+                record["expires_at"]
+            ):
+                return {"ok": False, "error": "the ask is not pending; the refusal changes nothing"}
+            if not secrets.compare_digest(str(nonce).encode(), str(record.get("nonce")).encode()):
+                return {"ok": False, "error": "the nonce is not this challenge's; nothing recorded"}
+            record.update(
+                state="declined", declined_at=moment.isoformat(), answered_evidence=evidence
+            )
+            landed = conn.execute(
+                "UPDATE business_work_order_artifacts SET content = ?, updated_at = ?"
+                " WHERE work_order_id = ? AND kind = 'operator_decision' AND instance_key = ?"
+                " AND content = ?",
+                (json.dumps(record), moment.isoformat(), work_order_id, _KEY + challenge_id, raw),
+            ).rowcount
+            if landed != 1:
+                raise RuntimeError("challenge changed while declining; retry")
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"challenge not declined: {type(exc).__name__}: {exc}"}
+    return {
+        "ok": False,
+        "declined": True,
+        "error": "the operator declined this ask; nothing is confirmed",
+    }
 
 
 def consume(
