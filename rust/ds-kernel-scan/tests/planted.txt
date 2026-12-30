@@ -3492,3 +3492,117 @@ fn f() { std::fs::read(p); }
 ### expect
 ### expect src/m.rs
 caps: fs
+
+## cfg: raw true is not the literal, not on a function
+### src/lib.rs
+#[cfg(not(r#true))] pub fn a() { std::process::exit(1) }
+### expect
+caps: process
+
+## cfg: raw true is not the literal, not of all on a function
+### src/lib.rs
+#[cfg(not(all(r#true)))] pub fn a() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: raw true is not the literal, not on a module declaration
+### src/lib.rs
+#[cfg(not(r#true))] mod m;
+### src/m.rs
+pub fn a() { std::process::exit(1) }
+### expect
+### expect src/m.rs
+caps: process
+
+## cfg: raw true is not the literal, inner attribute first in a module file
+### src/lib.rs
+mod m;
+### src/m.rs
+#![cfg(not(r#true))]
+pub fn a() { std::process::exit(1) }
+### expect
+### expect src/m.rs
+caps: process
+
+## cfg: raw true is not the literal, cfg_attr that applies cfg test
+### src/lib.rs
+#[cfg_attr(r#true, cfg(test))] pub fn a() { std::process::exit(1) }
+### expect
+caps: process
+
+## cfg: raw true is not the literal, cfg_attr that applies test
+### src/lib.rs
+#[cfg_attr(r#true, test)] pub fn a() { std::process::exit(1) }
+### expect
+caps: process
+
+## cfg: raw true is not the literal, on a block statement
+### src/lib.rs
+pub fn a() {
+    #[cfg(not(r#true))]
+    { std::process::exit(1) }
+}
+### expect
+caps: process
+
+## cfg: raw true is not the literal, on an impl
+### src/lib.rs
+pub struct S;
+#[cfg(not(r#true))]
+impl S { pub fn f() { let _ = std::net::TcpStream::connect("x"); } }
+### expect
+caps: net
+
+## cfg: raw true is not the literal, false is no more the literal
+### src/lib.rs
+#[cfg(r#false)] pub fn a() { std::process::exit(1) }
+### expect
+caps: process
+
+## cfg: raw true is not the literal, not of false is not the literal
+### src/lib.rs
+#[cfg(not(r#false))] pub fn a() { std::process::exit(1) }
+### expect
+caps: process
+
+## cfg: raw true is not the literal, cfg_attr of a raw false
+### src/lib.rs
+#[cfg_attr(not(r#true), cfg(test))] pub fn a() { std::process::exit(1) }
+### expect
+caps: process
+
+## cfg: the literals are still the literals, dropped, not true
+### src/lib.rs
+#[cfg(not(true))] pub fn a() { std::process::exit(1) }
+### expect
+
+## cfg: the literals are still the literals, dropped, false
+### src/lib.rs
+#[cfg(false)] pub fn a() { std::process::exit(1) }
+### expect
+
+## cfg: the literals are still the literals, dropped, cfg_attr of true
+### src/lib.rs
+#[cfg_attr(true, cfg(test))] pub fn a() { std::process::exit(1) }
+### expect
+
+## cfg: a raw name that is not a keyword is the name, dropped, r#test
+### src/lib.rs
+#[cfg(r#test)] pub fn a() { std::process::exit(1) }
+### expect
+
+## cfg: a raw name that is not a keyword is the name, dropped, r#not of r#not of r#test
+### src/lib.rs
+#[cfg(r#not(r#not(r#test)))] pub fn a() { std::process::exit(1) }
+### expect
+
+## cfg: a raw name that is not a keyword is the name, kept, r#not of r#test
+### src/lib.rs
+#[cfg(r#not(r#test))] pub fn a() { std::process::exit(1) }
+### expect
+caps: process
+
+## cfg: a raw name that is not a keyword is the name, dropped, cfg_attr of true to r#cfg
+### src/lib.rs
+#[cfg_attr(true, r#cfg(r#test))] pub fn a() { std::process::exit(1) }
+### expect
