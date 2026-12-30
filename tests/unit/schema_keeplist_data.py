@@ -118,7 +118,7 @@ CLASSIFICATION: dict[str, str] = {
     "projection_state": "KEEP",
     "raw_approaches": "KEEP",
     "raw_claude_code_events": "KEEP",
-    "raw_handoffs": "KEEP",
+    "raw_handoffs": "KEEP",  # no writer or reader since DEF-58 removed insert_handoff(); dropping it is a migration, not part of that change
     "raw_lessons": "KEEP",
     "raw_operational_snapshots": "KEEP",
     "raw_planning_specs": "DROP",
@@ -130,9 +130,11 @@ CLASSIFICATION: dict[str, str] = {
     "raw_sessions": "KEEP",  # Read-WRITE session-lifecycle authority, NOT a read-model:
     #                          end_session() UPDATEs ended_at/duration_s/outcome; record_session()
     #                          INSERTs. handoff_consumed is a mutable flag with NO canonical-event
-    #                          source; nothing sets it since mark_handoff_consumed() was removed, and
-    #                          get_latest_unconsumed_handoff() still reads it. (DuckDB has a derived
-    #                          read VIEW for dashboards, but it cannot back the writes/flag.)
+    #                          source; nothing sets it (mark_handoff_consumed() was removed) and nothing
+    #                          reads it (get_latest_unconsumed_handoff() was removed with insert_handoff()
+    #                          and the other raw_handoffs helpers, DEF-58); the column is only a column.
+    #                          (DuckDB has a derived read VIEW for dashboards, but it cannot back the
+    #                          writes.)
     "raw_skill_telemetry": "KEEP",
     "raw_specs": "DROP",
     "raw_tasks": "DROP",
