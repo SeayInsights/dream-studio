@@ -338,8 +338,8 @@ mod tests {
 
     #[test]
     fn path_names_ignore_trailing_separators() {
-        assert_eq!(path_name("/home/u/Alpha_Project"), "Alpha_Project");
-        assert_eq!(path_name("/home/u/Alpha_Project/"), "Alpha_Project");
+        assert_eq!(path_name("/home/Example/Alpha_Project"), "Alpha_Project");
+        assert_eq!(path_name("/home/Example/Alpha_Project/"), "Alpha_Project");
         assert_eq!(path_name("/"), "");
         assert_eq!(path_name("a/./b"), "b");
     }

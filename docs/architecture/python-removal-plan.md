@@ -34,16 +34,16 @@ are listed under "What cannot be ported".
 | Class | Kind | Files | Lines |
 |---|---|---:|---:|
 | shipped | embedded-python | 12 | 1543 |
-| shipped | python | 446 | 111705 |
+| shipped | python | 446 | 111972 |
 | shipped | python-config | 4 | 335 |
 | shipped | rust-spawns-python | 2 | 2922 |
 | test | embedded-python | 1 | 35 |
-| test | python | 620 | 167209 |
+| test | python | 620 | 168877 |
 | test | rust-spawns-python | 6 | 1965 |
-| tooling | embedded-python | 12 | 1851 |
-| tooling | python | 67 | 16360 |
+| tooling | embedded-python | 12 | 1877 |
+| tooling | python | 68 | 17365 |
 | tooling | python-config | 3 | 71 |
-| tooling | rust-spawns-python | 2 | 495 |
+| tooling | rust-spawns-python | 2 | 501 |
 
 <!-- pi:end classes -->
 
@@ -67,7 +67,7 @@ They come first (see the order).
 | entry | 393 |
 | none | 21 |
 | tests-only | 21 |
-| tooling-command | 40 |
+| tooling-command | 41 |
 
 <!-- pi:end reach -->
 
@@ -96,16 +96,16 @@ any file of the surface. Tests are attributed to the surface of the module they 
 | `run-api` | 2 | 0 | 452 | 0 | 0 | none yet |
 | `spool-daemon` | 7 | 0 | 1552 | 19 | 115 | ds-doors, ds-events, ds-spool |
 | `hook-emitters` | 10 | 0 | 1038 | 6 | 29 | none yet |
-| `gates` | 15 | 20 | 12908 | 53 | 803 | ds-authority, ds-doors |
+| `gates` | 15 | 21 | 13919 | 53 | 810 | ds-authority, ds-doors |
 | `event-store` | 39 | 0 | 5815 | 37 | 385 | ds-doors, ds-events |
 | `authority` | 149 | 0 | 41478 | 145 | 1705 | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries |
 | `verified-runs` | 39 | 0 | 12186 | 42 | 698 | none yet |
 | `projections` | 27 | 0 | 5785 | 10 | 165 | ds-authority, ds-projections |
 | `analytics` | 25 | 0 | 4397 | 14 | 145 | ds-analytics |
-| `release-and-readiness` | 4 | 12 | 3221 | 12 | 53 | none yet |
+| `release-and-readiness` | 4 | 12 | 3488 | 12 | 61 | none yet |
 | `packaging` | 4 | 4 | 484 | 0 | 0 | none yet |
-| `ci-and-build` | 0 | 13 | 1715 | 1 | 7 | n/a: tooling |
-| `golden-recorders` | 2 | 23 | 5895 | 0 | 0 | none yet |
+| `ci-and-build` | 0 | 13 | 1735 | 1 | 7 | n/a: tooling |
+| `golden-recorders` | 2 | 23 | 5901 | 0 | 0 | none yet |
 | `skill-templates` | 17 | 0 | 7415 | 0 | 0 | none yet |
 | `other-shipped-modules` | 65 | 2 | 13467 | 130 | 1133 | ds-checks, ds-store |
 
@@ -230,7 +230,6 @@ order that carries its own tests.
 | `lint-check` | delete | the flake8 baseline polices Python; clippy with warnings denied is already part of `rust-local` |
 | `test-suite` | port | the evals are behaviour checks; they run as Rust tests or as recorded evals when the suite is converted |
 | `pin-tests` | port | exact-set pins of schemas and contracts survive as Rust tests over the same data files |
-| `fires-tests` | port | each guard's planting test (`canonical/policies/guard-fires-tests.yaml`) is rewritten in Rust with the guard it proves; the inventory checker learns Rust test ids |
 | `rule-enforcement` | port | `canonical/rules.yml` survives; its resolver must learn Rust test ids, and every `enforced_by` that names a pytest node is repointed first |
 | `instruction-commands` | port | an instruction may only name a command that exists; the check reads the clap tree instead of the argparse tree |
 | `python-inventory` | delete | the ratchet on new Python and the freshness of this inventory; it goes with the last Python file, and until then it is what keeps the plan true |
