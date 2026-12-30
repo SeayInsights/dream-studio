@@ -3408,11 +3408,11 @@
             "reason": "the scope grew to cover the new module",
             "searched_roots": [
               {
-                "path": "<ROOT>/box\\r1",
+                "path": "<ROOT>/box/r1",
                 "source": "project_path"
               },
               {
-                "path": "<ROOT>/box\\r2",
+                "path": "<ROOT>/box/r2",
                 "source": "project_path"
               },
               {
@@ -3876,11 +3876,11 @@
             "reason": "the scope grew to cover the new module",
             "searched_roots": [
               {
-                "path": "<ROOT>/box\\r1",
+                "path": "<ROOT>/box/r1",
                 "source": "project_path"
               },
               {
-                "path": "<ROOT>/box\\r2",
+                "path": "<ROOT>/box/r2",
                 "source": "project_path"
               },
               {
@@ -4374,11 +4374,11 @@
             "reason": "the scope grew to cover the new module",
             "searched_roots": [
               {
-                "path": "<ROOT>/box\\r1",
+                "path": "<ROOT>/box/r1",
                 "source": "project_path"
               },
               {
-                "path": "<ROOT>/box\\r2",
+                "path": "<ROOT>/box/r2",
                 "source": "project_path"
               },
               {
@@ -4891,7 +4891,7 @@
         "docs": [
           {
             "ok": false,
-            "error": "The project's registered path <ROOT>/proj\\core\\a.py could not be resolved (declared project_path is not a directory: <ROOT>/proj\\core\\a.py), so the boundary cannot be checked against it. Fix the project path; --source-root is only used for a project with no path."
+            "error": "The project's registered path <ROOT>/proj/core/a.py could not be resolved (declared project_path is not a directory: <ROOT>/proj/core/a.py), so the boundary cannot be checked against it. Fix the project path; --source-root is only used for a project with no path."
           }
         ],
         "stderr": [],
