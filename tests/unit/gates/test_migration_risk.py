@@ -41,6 +41,8 @@ def test_main_returns_zero_on_no_risk_files(monkeypatch, capsys):
 
 def test_main_returns_one_on_migration_change(monkeypatch, capsys):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    # A push that acknowledges the risk exports this; the gate under test must not see it.
+    monkeypatch.delenv("MIGRATION_RISK_ACKNOWLEDGED", raising=False)
     with patch(
         "core.gates.migration_risk._changed_files",
         return_value=["core/event_store/migrations/083_new.sql"],
@@ -55,6 +57,8 @@ def test_main_returns_one_on_migration_change(monkeypatch, capsys):
 
 def test_main_returns_one_on_sqlite_bootstrap_change(monkeypatch, capsys):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    # A push that acknowledges the risk exports this; the gate under test must not see it.
+    monkeypatch.delenv("MIGRATION_RISK_ACKNOWLEDGED", raising=False)
     with patch(
         "core.gates.migration_risk._changed_files",
         return_value=["core/config/sqlite_bootstrap.py"],
