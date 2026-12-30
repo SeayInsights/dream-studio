@@ -133,21 +133,73 @@ fn calls_run_inside_the_core_at_the_same_moment() {
     while most < 2 && Instant::now() < deadline {
         most = most.max(inside_together());
     }
-    let together = most >= 2;
     stop.store(true, Ordering::Relaxed);
     for w in workers {
         w.join().unwrap();
     }
     println!("overlap witness: most calls seen inside the core at once: {most}");
-    if most == 0 {
-        // The core never showed its first write: this build keeps `rc` out of memory until the
-        // end. The check cannot say anything here; say so rather than pass silently.
-        eprintln!("overlap witness UNOBSERVABLE: no call was ever seen inside the core");
-        return;
+    match judge(most, witness_required()) {
+        Witness::Passed => {}
+        Witness::Skipped => {
+            eprintln!("overlap witness UNOBSERVABLE: no call was ever seen inside the core");
+        }
+        Witness::Failed(why) => panic!("{why}"),
     }
-    assert!(
-        together,
-        "no two calls were ever inside the core together (most seen: {most}): the calls are \
-         serialised, is a lock held in or around validate?"
-    );
+}
+
+/// What the witness concluded.
+#[derive(Debug, PartialEq, Eq)]
+enum Witness {
+    Passed,
+    /// Nothing could be observed and the run does not require it.
+    Skipped,
+    Failed(String),
+}
+
+/// Must this run be able to observe the witness? Set by CI (`CI=true`, which GitHub Actions sets,
+/// or `DS_SPARK_REQUIRE_WITNESS=1`, which the workflow sets on the job): a run that cannot see
+/// into the core is then a failure, not a pass.
+fn witness_required() -> bool {
+    std::env::var("DS_SPARK_REQUIRE_WITNESS").is_ok_and(|v| v == "1")
+        || std::env::var("CI").is_ok_and(|v| v == "true")
+}
+
+/// `most` is the largest number of calls seen inside the core at one instant.
+fn judge(most: usize, required: bool) -> Witness {
+    match (most, required) {
+        (0, false) => Witness::Skipped,
+        (0, true) => Witness::Failed(
+            "overlap witness UNOBSERVABLE and this run requires it (CI, or \
+             DS_SPARK_REQUIRE_WITNESS=1): no call was ever seen inside the core, so a lock in or \
+             around validate would pass unseen"
+                .into(),
+        ),
+        (1, _) => Witness::Failed(
+            "no two calls were ever inside the core together (most seen: 1): the calls are \
+             serialised, is a lock held in or around validate?"
+                .into(),
+        ),
+        _ => Witness::Passed,
+    }
+}
+
+#[test]
+fn an_unobservable_witness_is_a_failure_when_the_run_requires_it() {
+    assert_eq!(judge(0, false), Witness::Skipped);
+    assert!(matches!(judge(0, true), Witness::Failed(m) if m.contains("UNOBSERVABLE")));
+}
+
+#[test]
+fn a_witness_that_saw_one_call_at_a_time_fails_whether_or_not_it_is_required() {
+    for required in [false, true] {
+        assert!(matches!(judge(1, required), Witness::Failed(m) if m.contains("serialised")));
+    }
+}
+
+#[test]
+fn a_witness_that_saw_two_calls_together_passes_whether_or_not_it_is_required() {
+    for required in [false, true] {
+        assert_eq!(judge(2, required), Witness::Passed);
+        assert_eq!(judge(8, required), Witness::Passed);
+    }
 }
