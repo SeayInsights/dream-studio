@@ -403,6 +403,7 @@ order that carries its own tests.
 | `lint-check` | delete | the flake8 baseline polices Python; clippy with warnings denied is already part of `rust-local` |
 | `test-suite` | port | the evals are behaviour checks; they run as Rust tests or as recorded evals when the suite is converted |
 | `pin-tests` | port | exact-set pins of schemas and contracts survive as Rust tests over the same data files |
+| `fires-tests` | port | the map of every guard to a test that plants its violation survives; each fires-test is rewritten as a Rust test beside the Rust guard it proves, and the checker reads the same map |
 | `rule-enforcement` | port | `canonical/rules.yml` survives; its resolver must learn Rust test ids, and every `enforced_by` that names a pytest node is repointed first |
 | `instruction-commands` | port | an instruction may only name a command that exists; the check reads the clap tree instead of the argparse tree |
 | `python-inventory` | delete | the ratchet on new Python and the freshness of this inventory; it goes with the last Python file, and until then it is what keeps the plan true |
