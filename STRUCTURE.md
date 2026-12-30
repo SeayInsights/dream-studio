@@ -25,8 +25,8 @@ dream-studio/
   spool/                             event ingestion and session harvesting
   schemas/                           JSON schemas for evals and grader verdicts
   evals/                             behavioral eval cases
-  templates/                         security templates and traceability registry
-  scripts/, tools/                   operator maintenance scripts
+  templates/                         security templates
+  scripts/                           operator maintenance scripts
   rust/                              native crates
   docs/                              public product and architecture documentation
   tests/                             unit, integration, and eval tests

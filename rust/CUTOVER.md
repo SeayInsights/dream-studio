@@ -759,7 +759,7 @@ output in `cli`). Each is a pure authority door: validate, spool the same canoni
 projection tick Python runs (or not, as Python does), print the same document. Parity is checked
 after every step of scripted scenarios, against fixtures recorded from Python
 (`ds-doors/tests/authority_parity.rs`, `golden/authority_*.json`; the reference script is
-`tools/door_reference.py`, door `ds`, which runs `interfaces.cli.ds.main`).
+`rust/ds-doors/tools/door_reference.py`, door `ds`, which runs `interfaces.cli.ds.main`).
 
 | Group | Answered by the crate (the routed ones; read verbs in italics are routed by `ds-queries`) | Left on Python, and why |
 |---|---|---|
