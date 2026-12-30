@@ -1,5 +1,12 @@
 //! `cfg` evaluation for "is this compiled into some build that is not a test build".
 //!
+//! A name is read as rustc reads it: `all`, `any`, `not`, `test` and the rest are the same name
+//! written with or without `r#` (`r#not(r#test)` is `not(test)`), except that `true` and `false`
+//! are keywords, so the literals are `true` and `false` and `r#true` and `r#false` are ordinary
+//! names that nothing defines. rustc evaluates those false; the scan reads them as unknown, which
+//! keeps the node (unknown is the safe answer: a build script is what could define a name, and the
+//! gate refuses one that the policy does not list).
+//!
 //! `test` is off. Every other predicate (`unix`, `feature = ".."`, `target_os = ".."`,
 //! `debug_assertions`, anything unknown) may be on or off, so it is *unknown*, and a node whose
 //! predicate is unknown is kept: it is compiled in some build. A node is dropped only when its
@@ -7,11 +14,10 @@
 //! `not(not(test))`, `any()`), the three-valued logic being Kleene's. `not(test)`, `any(test,
 //! unix)` and `all()` are compiled and are kept.
 
-use proc_macro2::{TokenStream, TokenTree};
-use syn::ext::IdentExt;
-use syn::parse::Parser;
+use proc_macro2::{Ident, TokenStream};
+use syn::parse::{ParseStream, Parser};
 use syn::punctuated::Punctuated;
-use syn::{Attribute, Meta, Token};
+use syn::{Attribute, LitBool, Meta, Token};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tri {
@@ -49,36 +55,39 @@ impl Tri {
 /// The comma-separated metas of a parenthesised attribute argument list, or `None` when the
 /// tokens are not a list of metas.
 pub fn meta_list(tokens: &TokenStream) -> Option<Vec<Meta>> {
-    let parser = Punctuated::<Meta, Token![,]>::parse_terminated;
+    let parser =
+        |input: ParseStream| Punctuated::<Meta, Token![,]>::parse_terminated_with(input, element);
     parser
-        .parse2(raw_booleans(tokens))
+        .parse2(tokens.clone())
         .ok()
         .map(|list| list.into_iter().collect())
 }
 
-/// `true` and `false` are keywords, which a `Meta` will not read as a name: `r#true` is read, and
-/// `ident_of` takes the `r#` off again.
-fn raw_booleans(tokens: &TokenStream) -> TokenStream {
-    tokens
-        .clone()
-        .into_iter()
-        .map(|tree| match tree {
-            TokenTree::Ident(ident) if ident == "true" || ident == "false" => TokenTree::Ident(
-                proc_macro2::Ident::new_raw(&ident.to_string(), ident.span()),
-            ),
-            TokenTree::Group(group) => {
-                let mut inner =
-                    proc_macro2::Group::new(group.delimiter(), raw_booleans(&group.stream()));
-                inner.set_span(group.span());
-                TokenTree::Group(inner)
-            }
-            other => other,
-        })
-        .collect()
+/// One element of an argument list: a `Meta`, or the literal `true` or `false`. A `Meta` will not
+/// read a keyword as a name, so the literal is built into the path it stands for, the name `true`
+/// (`false`); `r#true` is read as the name it is, with its `r#`.
+fn element(input: ParseStream) -> syn::Result<Meta> {
+    if input.peek(LitBool) {
+        let literal: LitBool = input.parse()?;
+        let word = if literal.value { "true" } else { "false" };
+        return Ok(Meta::Path(syn::Path::from(Ident::new(
+            word,
+            literal.span(),
+        ))));
+    }
+    input.parse()
 }
 
+/// The name a one-segment path is. `r#` is not part of a name (`r#cfg` is `cfg`, `r#test` is
+/// `test`), except on the keywords `true` and `false`: `r#true` is a name of its own, kept with its
+/// `r#`, which the evaluator does not know.
 fn ident_of(path: &syn::Path) -> Option<String> {
-    path.get_ident().map(|i| i.unraw().to_string())
+    let name = path.get_ident()?.to_string();
+    match name.strip_prefix("r#") {
+        Some("true") | Some("false") => Some(name),
+        Some(plain) => Some(plain.to_string()),
+        None => Some(name),
+    }
 }
 
 /// The value of a cfg predicate when `test` is off and every other option is unknown.

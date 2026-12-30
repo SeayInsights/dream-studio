@@ -223,6 +223,56 @@ fn planted_cases() {
     );
 }
 
+const CFG_TRUTH: &str = include_str!("cfg_truth.txt");
+
+/// Every predicate of `cfg_truth.txt`, in each of its forms, as rustc evaluated it once: the scan
+/// keeps exactly the functions the table says and never drops one rustc compiles. A raw `r#true`
+/// is not the literal `true`, a raw `r#test` is `test`, and `r#not(..)` is `not(..)`.
+#[test]
+fn cfg_predicates_are_evaluated_as_rustc_evaluates_them() {
+    let mut wrong = Vec::new();
+    let mut rows = 0;
+    for line in CFG_TRUTH
+        .lines()
+        .filter(|l| !l.starts_with('#') && !l.is_empty())
+    {
+        let mut parts = line.splitn(4, ' ');
+        let (form, rustc, scan, predicate) = (
+            parts.next().unwrap(),
+            parts.next().unwrap(),
+            parts.next().unwrap(),
+            parts.next().unwrap(),
+        );
+        let attribute = match form {
+            "cfg" => format!("#[cfg({predicate})]"),
+            "cfg_attr_cfg_test" => format!("#[cfg_attr({predicate}, cfg(test))]"),
+            "cfg_attr_test" => format!("#[cfg_attr({predicate}, test)]"),
+            other => panic!("unknown form {other}"),
+        };
+        let source = format!("{attribute} pub fn a() {{ std::process::exit(1) }}\n");
+        let files = BTreeMap::from([("src/lib.rs".to_string(), source.clone())]);
+        let got = &scan_sources(&files, &Options::default())["src/lib.rs"];
+        let kept = got.capabilities.contains("process");
+        if rustc == "compiled" && !kept {
+            wrong.push(format!("DROPS what rustc compiles: {source}"));
+        }
+        if kept != (scan == "kept") {
+            wrong.push(format!(
+                "scan {}, table says {scan}: {source}",
+                if kept { "kept" } else { "dropped" }
+            ));
+        }
+        rows += 1;
+    }
+    assert!(rows > 900, "the table has {rows} rows");
+    assert!(
+        wrong.is_empty(),
+        "{} wrong verdict(s):\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
 fn chain(length: usize) -> BTreeMap<String, String> {
     let mut text = String::from("use std as a0;\n");
     for i in 1..length {
@@ -242,5 +292,173 @@ fn a_chain_of_imports_is_followed_and_one_too_long_is_a_refusal_not_a_crash() {
         long.refusals.iter().any(|r| r.contains("step limit")),
         "{:?}",
         long.refusals
+    );
+}
+
+const STEP_REFUSAL: &str = "step limit";
+
+/// DEPTH_LIMIT is 200 and the document says a chain "more than 200 long" is refused: the longest
+/// chain of imports the scan follows is 199, the one of 200 and every longer one is refused.
+#[test]
+fn the_depth_limit_is_where_the_document_says() {
+    let options = Options::default();
+    let ok = &scan_sources(&chain(199), &options)["src/lib.rs"];
+    assert!(
+        ok.capabilities.contains("fs") && ok.refusals.is_empty(),
+        "{ok:?}"
+    );
+    for length in [200, 201] {
+        let got = &scan_sources(&chain(length), &options)["src/lib.rs"];
+        assert!(!got.capabilities.contains("fs"), "{length}: {got:?}");
+        assert!(
+            got.refusals.iter().any(|r| r.contains(STEP_REFUSAL)),
+            "{length}: {got:?}"
+        );
+    }
+}
+
+/// `n` modules nested as files (`src/m0.rs` declares `m1`, and so on) whose innermost function
+/// reaches an alias of `std` at the crate root through `n` `super::`.
+fn supers(n: usize) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    files.insert(
+        "src/lib.rs".to_string(),
+        "use std as s;\nmod m0;\n".to_string(),
+    );
+    let mut dir = String::from("src");
+    for i in 0..n {
+        let body = if i + 1 < n {
+            format!("mod m{};\n", i + 1)
+        } else {
+            format!("fn f() {{ {}s::fs::read(p); }}\n", "super::".repeat(n))
+        };
+        files.insert(format!("{dir}/m{i}.rs"), body);
+        dir = format!("{dir}/m{i}");
+    }
+    files
+}
+
+/// Each `super::` is a level of nesting, as each import is, and the path and the alias it ends in
+/// add three more: a path of 197 is followed and one of 198 is refused.
+#[test]
+fn a_chain_of_super_is_followed_to_the_depth_limit_and_refused_beyond_it() {
+    let options = Options::default();
+    let innermost = |n: usize| {
+        format!(
+            "src/{}m{}.rs",
+            (0..n - 1).map(|i| format!("m{i}/")).collect::<String>(),
+            n - 1
+        )
+    };
+    let ok = scan_sources(&supers(197), &options);
+    let got = &ok[&innermost(197)];
+    assert!(
+        got.capabilities.contains("fs") && got.refusals.is_empty(),
+        "{got:?}"
+    );
+    for n in [198, 199, 200] {
+        let all = scan_sources(&supers(n), &options);
+        let got = &all[&innermost(n)];
+        assert!(!got.capabilities.contains("fs"), "{n}: {got:?}");
+        assert!(
+            got.refusals.iter().any(|r| r.contains(STEP_REFUSAL)),
+            "{n}: {got:?}"
+        );
+    }
+}
+
+/// A crate whose root declares `modules` module files of their own: `modules + 1` files are read.
+fn flat(modules: usize) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    let mut root = String::new();
+    for i in 0..modules {
+        root.push_str(&format!("mod m{i};\n"));
+        files.insert(format!("src/m{i}.rs"), String::new());
+    }
+    files.insert("src/lib.rs".to_string(), root);
+    files
+}
+
+/// `outer` `cfg` alternatives of `mod g { mod h; }`, so `src/g/h.rs` is a module of each of them
+/// and its own `mod x;` makes `src/g/h/x.rs` one for each of those, and `extra` files besides: the
+/// crate is read `2 * outer + 1 + extra` times in all.
+fn repeated(outer: usize, extra: usize) -> BTreeMap<String, String> {
+    let mut root = String::new();
+    for i in 0..outer {
+        root.push_str(&format!("#[cfg(p{i})] mod g {{ mod h; }}\n"));
+    }
+    let mut files = BTreeMap::new();
+    for i in 0..extra {
+        root.push_str(&format!("mod e{i};\n"));
+        files.insert(format!("src/e{i}.rs"), String::new());
+    }
+    files.insert("src/lib.rs".to_string(), root);
+    files.insert("src/g/h.rs".to_string(), "mod x;\n".to_string());
+    files.insert(
+        "src/g/h/x.rs".to_string(),
+        "fn f() { std::fs::read(p); }\n".to_string(),
+    );
+    files
+}
+
+fn limit_refusals(files: &BTreeMap<String, String>) -> BTreeMap<String, BTreeSet<String>> {
+    scan_sources(files, &Options::default())
+        .into_iter()
+        .map(|(path, report)| {
+            let limits = report
+                .refusals
+                .into_iter()
+                .filter(|r| r.contains("module files"))
+                .collect();
+            (path, limits)
+        })
+        .filter(|(_, limits): &(String, BTreeSet<String>)| !limits.is_empty())
+        .collect()
+}
+
+/// MODULE_LIMIT is 10,000 reads of module files: 10,000 are read and one more is a refusal, the
+/// crate root counted as one of them.
+#[test]
+fn a_crate_read_10000_times_is_scanned_and_one_read_more_is_refused() {
+    assert!(
+        limit_refusals(&flat(9_999)).is_empty(),
+        "10,000 reads are within the limit"
+    );
+    let refused = limit_refusals(&flat(10_000));
+    assert_eq!(
+        refused.keys().collect::<Vec<_>>(),
+        ["src/lib.rs"],
+        "{refused:?}"
+    );
+    assert!(refused["src/lib.rs"]
+        .iter()
+        .all(|r| r.contains("more than 10000 module files")));
+}
+
+/// The limit counts a file once for each module that declares it, not once for each file: the
+/// repeated declarations of one file reach it. The refusal comes from the second and later readings
+/// of `src/g/h.rs` (`mod x;` there), and it is the report of that file that holds it.
+#[test]
+fn the_limit_counts_a_file_once_for_each_module_that_declares_it() {
+    assert!(
+        limit_refusals(&repeated(4_999, 1)).is_empty(),
+        "10,000 reads are within the limit"
+    );
+    let refused = limit_refusals(&repeated(4_999, 2));
+    assert_eq!(
+        refused.keys().collect::<Vec<_>>(),
+        ["src/g/h.rs"],
+        "{refused:?}"
+    );
+    let refused = limit_refusals(&repeated(5_000, 0));
+    assert_eq!(
+        refused.keys().collect::<Vec<_>>(),
+        ["src/g/h.rs"],
+        "{refused:?}"
+    );
+    // Few distinct files, many readings: the files are read and charged as before the limit.
+    let few = scan_sources(&repeated(10, 0), &Options::default());
+    assert!(
+        few["src/g/h/x.rs"].capabilities.contains("fs") && few["src/g/h.rs"].refusals.is_empty()
     );
 }
