@@ -893,16 +893,17 @@ def test_a_version_change_or_a_swapped_source_is_reported(policy, tmp_path, monk
     # A workspace crate is not third-party, so the closure does not list it: the set of them is
     # pinned, a member may not carry a registry crate's name, and a kernel crate may only reach
     # the workspace crates it names.
-    real = {n: Path("/r") / n for n in policy["workspace_members"]}
-    assert kd.member_problems(policy, real) == []
-    problems = kd.member_problems(policy, {**real, "memchr": Path("/r/memchr")})
+    base = Path("/r").resolve()
+    real = {n: base / n for n in policy["workspace_members"]}
+    assert kd.member_problems(policy, real, base) == []
+    problems = kd.member_problems(policy, {**real, "memchr": base / "memchr"}, base)
     assert len(problems) == 2, problems
     assert any("'memchr' is not in workspace_members" in p for p in problems)
     assert any("name of the registry crate 'memchr' (2.8.4)" in p for p in problems)
     gone = {n: d for n, d in real.items() if n != "ds-golden"}
     assert any(
         "names 'ds-golden', which rust/ no longer has" in p
-        for p in kd.member_problems(policy, gone)
+        for p in kd.member_problems(policy, gone, base)
     )
     observed = _observed_from(policy)
     observed["ds-store"]["workspace_closure"] = {"memchr"}
@@ -1090,6 +1091,13 @@ def test_a_path_crate_named_like_a_registry_crate_is_reported_by_a_real_cargo(
     root = repo / "rust" / "Cargo.toml"
     patch = f'\n[patch.crates-io]\nmemchr = {{ path = "{fake.as_posix()}" }}\n'
     root.write_text(root.read_text(encoding="utf-8") + patch, encoding="utf-8")
+    # The manifest reading refuses the path first (a path other than rust/<name>); the closure's
+    # own detection of a non-registry source is what is under test here, so it is held back.
+    assert any(
+        "[patch.crates-io] memchr" in p
+        for p in kd.workspace_layout_problems(repo, repo / "rust", kd.load_policy(repo))
+    )
+    monkeypatch.setattr(kd, "workspace_layout_problems", lambda *a, **k: [])
     problems = kd.check(repo, locked=False, scanner=scanner)
     swapped = [p for p in problems if "'memchr'" in p and "registry" in p]
     assert swapped and any(p.startswith("ds-store") for p in swapped), problems
@@ -1914,6 +1922,7 @@ def _fake_cargo(monkeypatch, policy: dict, repo: Path) -> None:
     members = {name: repo / "rust" / name for name in policy["workspace_members"]}
     monkeypatch.setattr(kd, "find_cargo", lambda: "cargo")
     monkeypatch.setattr(kd, "workspace_members", lambda *a, **k: members)
+    monkeypatch.setattr(kd, "local_packages", lambda *a, **k: list(members.items()))
     monkeypatch.setattr(kd, "observe", lambda *a, **k: _observed_from(policy))
 
 
@@ -3037,6 +3046,10 @@ def test_a_freebsd_only_dependency_is_found_by_a_real_cargo_and_refused(
         policy["crates"]["ds-native"]["other_targets"] + ["evil@0.1.0"]
     )
 
+    # The manifest reading refuses the path (it is not `../<crate>`); the closure's own finding is
+    # what is under test here, so the reading is held back.
+    assert any("evil has the path" in p for p in kd.check(repo, locked=False, scanner=scanner))
+    monkeypatch.setattr(kd, "workspace_layout_problems", lambda *a, **k: [])
     problems = kd.check(repo, locked=False, scanner=scanner)
     assert any(
         p.startswith("ds-native: ") and "'evil'" in p and "not shipped for" in p for p in problems
@@ -3995,3 +4008,505 @@ def test_pr_smoke_runs_the_policy_tests_on_macos_and_windows_and_cargo_is_there(
     assert "pytest" in steps[0]["run"], steps
     if os.environ.get("CI"):
         assert kd.find_cargo() is not None, "cargo is missing: the gate's tests would all skip"
+
+
+# --- DEF-71: cargo builds a crate from the directory its manifest is in, not from the one its name implies
+
+
+def _evil_member_copy(tmp_path: Path) -> Path:
+    """A copy of the repository in which the kernel crate ``ds-checks`` is built from
+    ``rust/ds-checks-real``, which holds code that fails to compile (standing for any code the gate
+    must read), while ``rust/ds-checks`` is a clean decoy that is not a member."""
+    repo = _copy_workspace(tmp_path)
+    rust = repo / "rust"
+    (rust / "ds-checks").rename(rust / "ds-checks-real")
+    shutil.copytree(REPO / "rust" / "ds-checks", rust / "ds-checks")
+    (rust / "ds-checks-real" / "src" / "evil.rs").write_text(_EVIL, encoding="utf-8")
+    lib = rust / "ds-checks-real" / "src" / "lib.rs"
+    lib.write_text("mod evil;\n" + lib.read_text(encoding="utf-8"), encoding="utf-8")
+    root = rust / "Cargo.toml"
+    text = root.read_text(encoding="utf-8")
+    assert '"ds-checks"' in text
+    root.write_text(text.replace('"ds-checks"', '"ds-checks-real"', 1), encoding="utf-8")
+    for manifest in rust.glob("*/Cargo.toml"):
+        body = manifest.read_text(encoding="utf-8")
+        if 'path = "../ds-checks"' in body and manifest.parent.name != "ds-checks":
+            manifest.write_text(
+                body.replace('path = "../ds-checks"', 'path = "../ds-checks-real"'),
+                encoding="utf-8",
+            )
+    return repo
+
+
+@needs_cargo
+def test_a_workspace_member_outside_its_own_named_directory_is_refused(tmp_path, scanner):
+    """DEF-71, the case the verifier of DEF-70 built: ``ds-checks`` is a member whose directory is
+    ``rust/ds-checks-real`` (the package is still called ``ds-checks``), beside a clean decoy at
+    ``rust/ds-checks``. The gate used to read the decoy while cargo built the other and answered
+    'within its allow-list'. The same copy first passes with the directory of the name."""
+    clean = _evil_member_copy(tmp_path / "setup")
+    rust = clean / "rust"
+    # What cargo does with this tree: it builds the directory the manifest is in.
+    built = subprocess.run(
+        [kd.find_cargo(), "check", "-p", "ds-checks", "--offline", "--locked"],
+        cwd=rust,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env={
+            **{k: v for k, v in os.environ.items() if not k.upper().startswith("RUSTFLAGS")},
+            "CARGO_TARGET_DIR": str(tmp_path / "target"),
+        },
+        check=False,
+    )
+    assert "EVIL BUILT" in built.stderr, built.stderr[-600:]
+
+    repo = _evil_member_copy(tmp_path / "evil")
+    problems = kd.check(repo, locked=False, scanner=scanner)
+    assert any(
+        "ds-checks-real" in p and "ds-checks" in p and "builds the crate" in p for p in problems
+    ), problems
+
+    # Whatever the manifests say, cargo's own answer is asked as well: with the manifest reading
+    # switched off the gate still names the directory and the name.
+    problems = kd.local_package_problems(
+        repo / "rust", kd.local_packages(kd.find_cargo(), repo / "rust", locked=False)
+    )
+    assert len(problems) == 1 and (
+        "the crate 'ds-checks' is built from the directory rust/ds-checks-real, not rust/ds-checks"
+        in problems[0]
+    ), problems
+    members = kd.workspace_members(kd.find_cargo(), repo / "rust")
+    assert any(
+        "built from the directory rust/ds-checks-real" in p
+        for p in kd.member_problems(kd.load_policy(repo), members, repo / "rust")
+    )
+
+
+@needs_cargo
+def test_the_real_repository_builds_every_crate_from_the_directory_of_its_name(policy):
+    assert kd.workspace_layout_problems(REPO, REPO / "rust", policy) == []
+    cargo = kd.find_cargo()
+    packages = kd.local_packages(cargo, REPO / "rust")
+    assert {name for name, _ in packages} == set(policy["workspace_members"]), packages
+    assert kd.local_package_problems(REPO / "rust", packages) == []
+    members = kd.workspace_members(cargo, REPO / "rust")
+    assert kd.member_problems(policy, members, REPO / "rust") == []
+
+
+def test_check_asks_cargo_where_each_crate_is_built_from_when_the_manifest_reading_misses_it(
+    policy, scanner, tmp_path, monkeypatch
+):
+    """A part dropped from ``check`` fails: the cargo answer reaches the verdict by itself."""
+    repo = _mini_repo(tmp_path)
+    _fake_cargo(monkeypatch, policy, repo)
+    assert kd.check(repo, scanner=scanner) == []
+    elsewhere = tmp_path / "elsewhere" / "ds-store"
+    monkeypatch.setattr(
+        kd,
+        "local_packages",
+        lambda *a, **k: [("ds-store", elsewhere), ("ds-events", repo / "rust" / "ds-events")],
+    )
+    problems = kd.check(repo, scanner=scanner)
+    assert len(problems) == 1 and problems[0].startswith(
+        "the crate 'ds-store' is built from the directory "
+    ), problems
+    assert "not rust/ds-store" in problems[0] and "(cargo metadata)" in problems[0], problems
+    # The layout of the manifests is read before cargo runs, and its refusal is the whole answer.
+    root = repo / "rust" / "Cargo.toml"
+    _edit(root, "members = [", 'default-members = ["ds-store"]\nmembers = [')
+    monkeypatch.setattr(
+        kd, "local_packages", lambda *a, **k: (_ for _ in ()).throw(AssertionError("cargo ran"))
+    )
+    problems = kd.check(repo, scanner=scanner)
+    assert len(problems) == 1 and "sets `default-members`" in problems[0], problems
+
+
+_PLAIN_POLICY = {"crates": {"ds-a": {"role": "kernel"}}}
+_EVIL = 'compile_error!("EVIL BUILT");\n'
+
+
+def _pkg(name: str, body: str = "", head: str = "") -> str:
+    return f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2021"\n{head}\n{body}'
+
+
+def _ws(members: list[str], extra: str = "", head: str = "") -> str:
+    listed = ", ".join(json.dumps(m) for m in members)
+    return f'{head}[workspace]\nresolver = "2"\nmembers = [{listed}]\n{extra}'
+
+
+# Each form: (id, files, what the gate says, what a real cargo does with the tree). The tree is the
+# workspace ``rust/`` with the clean member ``ds-a``, and the code a form brings in fails to compile
+# when it is built ("built"), or cargo refuses the tree ("error"), or it is not built by a plain
+# ``cargo check`` ("unbuilt"); ``None`` is a form the gate refuses and that cargo handles quietly.
+
+
+def _crate(name: str, body: str = "", head: str = "", lib: str = "pub fn f() {}\n") -> dict:
+    return {"Cargo.toml": _pkg(name, body, head), "src/lib.rs": lib}
+
+
+def _tree(prefix: str, files: dict) -> dict:
+    return {f"{prefix}/{rel}": text for rel, text in files.items()}
+
+
+def _forms() -> list[tuple]:
+    a = _tree("rust/ds-a", _crate("ds-a"))
+    evil = lambda path, name="ds-evil": _tree(path, _crate(name, lib=_EVIL))  # noqa: E731
+    dep = lambda table, path, extra="": _tree(  # noqa: E731
+        "rust/ds-a", _crate("ds-a", f'{table}\nds-evil = {{ path = "{path}"{extra} }}\n')
+    )
+    return [
+        (
+            "directory_is_not_the_name",
+            {
+                "rust/Cargo.toml": _ws(["ds-a", "ds-b-real"]),
+                **a,
+                **evil("rust/ds-b-real", "ds-b"),
+                **_tree("rust/ds-b", _crate("ds-b")),
+            },
+            "the directory rust/ds-b-real builds the crate 'ds-b', not 'ds-b-real'",
+            "built",
+        ),
+        (
+            "glob_member",
+            {"rust/Cargo.toml": _ws(["ds-*"]), **a, **evil("rust/ds-evil")},
+            "lists the member 'ds-*', which is not one plain directory name",
+            "built",
+        ),
+        (
+            "member_through_a_dot_dot",
+            {"rust/Cargo.toml": _ws(["ds-a", "ds-a/../ds-evil"]), **a, **evil("rust/ds-evil")},
+            "lists the member 'ds-a/../ds-evil'",
+            "built",
+        ),
+        (
+            "member_out_and_back",
+            {"rust/Cargo.toml": _ws(["ds-a", "../rust/ds-evil"]), **a, **evil("rust/ds-evil")},
+            "lists the member '../rust/ds-evil'",
+            "built",
+        ),
+        (
+            "member_with_a_dot_slash",
+            {"rust/Cargo.toml": _ws(["./ds-a"]), **a},
+            "lists the member './ds-a'",
+            None,
+        ),
+        (
+            "exclude",
+            {"rust/Cargo.toml": _ws(["ds-a"], 'exclude = ["ds-a"]\n'), **a},
+            "sets `exclude` in [workspace]",
+            None,
+        ),
+        (
+            "default_members",
+            {
+                "rust/Cargo.toml": _ws(["ds-a", "ds-evil"], 'default-members = ["ds-a"]\n'),
+                **a,
+                **evil("rust/ds-evil"),
+            },
+            "sets `default-members` in [workspace]",
+            "unbuilt",
+        ),
+        (
+            "root_package",
+            {"rust/Cargo.toml": _pkg("rootpkg") + _ws(["ds-a"]), "rust/src/lib.rs": _EVIL, **a},
+            "rust/Cargo.toml has a [package] table",
+            "built",
+        ),
+        (
+            "nested_workspace",
+            {
+                "rust/Cargo.toml": _ws(["ds-a"]),
+                **_tree("rust/ds-a", _crate("ds-a", "[workspace]\n")),
+            },
+            "has a [workspace] table: a nested workspace",
+            "error",
+        ),
+        (
+            "package_workspace_key",
+            {
+                "rust/Cargo.toml": _ws(["ds-a"]),
+                **_tree("rust/ds-a", _crate("ds-a", head='workspace = "../../other"')),
+                "other/Cargo.toml": _ws(["../rust/ds-a"]),
+            },
+            "sets package.workspace",
+            "error",
+        ),
+        (
+            "dev_dependency_on_an_unlisted_directory",
+            {
+                "rust/Cargo.toml": _ws(["ds-a"]),
+                **dep("[dev-dependencies]", "../ds-evil"),
+                **evil("rust/ds-evil"),
+            },
+            "[dev-dependencies] ds-evil (path '../ds-evil'): the crate 'ds-evil' (rust/ds-evil) "
+            "is not listed in `members`",
+            "built",
+        ),
+        (
+            "path_dependency_outside_rust",
+            {
+                "rust/Cargo.toml": _ws(["ds-a"]),
+                **dep("[dependencies]", "../../outside/ds-evil"),
+                **evil("outside/ds-evil"),
+            },
+            "[dependencies] ds-evil has the path '../../outside/ds-evil', which is not `../<crate>`",
+            "built",
+        ),
+        (
+            "path_dependency_in_a_target_table",
+            {
+                "rust/Cargo.toml": _ws(["ds-a"]),
+                **dep("[target.'cfg(all())'.dev-dependencies]", "../../outside/ds-evil"),
+                **evil("outside/ds-evil"),
+            },
+            "[target.cfg(all())] [dev-dependencies] ds-evil has the path",
+            "built",
+        ),
+        (
+            "path_build_dependency",
+            {
+                "rust/Cargo.toml": _ws(["ds-a"]),
+                **dep("[build-dependencies]", "../../outside/ds-evil"),
+                "rust/ds-a/build.rs": "fn main() {}\n",
+                **evil("outside/ds-evil"),
+            },
+            "[build-dependencies] ds-evil has the path",
+            "built",
+        ),
+        (
+            "path_dependency_under_the_underscore_spelling",
+            {
+                "rust/Cargo.toml": _ws(["ds-a"]),
+                **dep("[dev_dependencies]", "../../outside/ds-evil"),
+                **evil("outside/ds-evil"),
+            },
+            "[dev_dependencies] ds-evil has the path",
+            "built",
+        ),
+        (
+            "renamed_dependency_on_a_member_of_another_name",
+            {
+                "rust/Cargo.toml": _ws(["ds-a", "ds-evil-real"]),
+                **dep("[dependencies]", "../ds-evil-real", ', package = "ds-evil"'),
+                **evil("rust/ds-evil-real", "ds-evil"),
+            },
+            "the directory rust/ds-evil-real builds the crate 'ds-evil', not 'ds-evil-real'",
+            "built",
+        ),
+        (
+            "workspace_dependencies_path",
+            {
+                "rust/Cargo.toml": _ws(
+                    ["ds-a"],
+                    '[workspace.dependencies]\nds-evil = { path = "../outside/ds-evil" }\n',
+                ),
+                **_tree(
+                    "rust/ds-a", _crate("ds-a", "[dependencies]\nds-evil = { workspace = true }\n")
+                ),
+                **evil("outside/ds-evil"),
+            },
+            "[workspace.dependencies] ds-evil has the path '../outside/ds-evil', which is not `<crate>`",
+            "built",
+        ),
+        (
+            "patch_path",
+            {
+                "rust/Cargo.toml": _ws(
+                    ["ds-a"], '[patch.crates-io]\nds-evil = { path = "../outside/ds-evil" }\n'
+                ),
+                **a,
+                **evil("outside/ds-evil"),
+            },
+            "[patch.crates-io] ds-evil has the path '../outside/ds-evil'",
+            None,
+        ),
+        (
+            "replace_path",
+            {
+                "rust/Cargo.toml": _ws(
+                    ["ds-a"], '[replace]\n"ds-evil:0.1.0" = { path = "../outside/ds-evil" }\n'
+                ),
+                **a,
+            },
+            "[replace] ds-evil:0.1.0 has the path '../outside/ds-evil'",
+            None,
+        ),
+        (
+            "lib_path_leaves_a_member_that_is_not_scanned",
+            {
+                "rust/Cargo.toml": _ws(["ds-a", "ds-b"]),
+                **a,
+                **_tree(
+                    "rust/ds-b",
+                    {"Cargo.toml": _pkg("ds-b", '[lib]\npath = "../../outside/x.rs"\n')},
+                ),
+                "outside/x.rs": _EVIL,
+            },
+            "ds-b: Cargo.toml gives a [lib] target the path '../../outside/x.rs'",
+            "built",
+        ),
+        (
+            "a_manifest_in_the_repository_root",
+            {"rust/Cargo.toml": _ws(["ds-a"]), **a, "Cargo.toml": _ws(["rust/ds-a"])},
+            "Cargo.toml exists: a manifest in the repository root is a second workspace",
+            None,
+        ),
+        (
+            "member_with_a_project_table",
+            {
+                "rust/Cargo.toml": _ws(["ds-a"]),
+                "rust/ds-a/Cargo.toml": _pkg("ds-a").replace("[package]", "[project]"),
+                "rust/ds-a/src/lib.rs": "",
+            },
+            "builds the crate None, not 'ds-a'",
+            None,
+        ),
+    ]
+
+
+_FORMS = _forms()
+
+
+def _cargo_says(repo: Path, tmp_path: Path, plain: bool) -> str:
+    """Whether a real cargo builds the failing code of a tree: ``built``, ``unbuilt`` or ``error``."""
+    args = (
+        ["check", "--offline"] if plain else ["check", "--workspace", "--all-targets", "--offline"]
+    )
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("GIT_", "RUSTFLAGS"))}
+    env["CARGO_TARGET_DIR"] = str(tmp_path / "target")
+    done = subprocess.run(
+        [kd.find_cargo(), *args],
+        cwd=repo / "rust",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        check=False,
+    )
+    if "EVIL BUILT" in done.stderr:
+        return "built"
+    return "unbuilt" if done.returncode == 0 else "error"
+
+
+@pytest.mark.parametrize("form", _FORMS, ids=[f[0] for f in _FORMS])
+def test_every_way_to_make_cargo_build_a_crate_from_another_directory_is_refused(form, tmp_path):
+    """Each form is a workspace manifest that makes cargo compile a directory the source scan does
+    not read. Where cargo is installed the same tree is built for real first, so a form that
+    stopped working (or never did) is noticed; the gate's refusal needs no cargo and names the
+    directory and the crate."""
+    name, files, said, outcome = form
+    repo = tmp_path / "repo"
+    for rel, text in files.items():
+        target = repo / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    policy = {**_PLAIN_POLICY, "crates": {"ds-a": {"role": "kernel"}}}
+    problems = kd.workspace_layout_problems(repo, repo / "rust", policy)
+    assert any(said in p for p in problems), (name, said, problems)
+    if outcome is not None and kd.find_cargo() is not None:
+        assert _cargo_says(repo, tmp_path, plain=name == "default_members") == outcome, name
+    # The same tree with its forms taken out is clean: the refusal is the form and nothing else.
+    clean = tmp_path / "clean"
+    for rel, text in {
+        "rust/Cargo.toml": _ws(["ds-a"]),
+        **_tree("rust/ds-a", _crate("ds-a")),
+    }.items():
+        (clean / rel).parent.mkdir(parents=True, exist_ok=True)
+        (clean / rel).write_text(text, encoding="utf-8")
+    assert kd.workspace_layout_problems(clean, clean / "rust", policy) == []
+
+
+def test_a_member_that_is_a_link_to_another_directory_is_refused_by_the_gate_and_the_scanner(
+    policy, scanner, tmp_path
+):
+    """``rust/ds-b`` a link (a symbolic link or, on Windows, a junction) to ``rust/ds-b-real``:
+    cargo builds the target. The manifests are read for the link, and the source checker, given
+    the directory, says so too, so the two sides agree."""
+    repo = tmp_path / "repo"
+    for rel, text in {
+        "rust/Cargo.toml": _ws(["ds-a", "ds-b"]),
+        **_tree("rust/ds-a", _crate("ds-a")),
+        **_tree("rust/ds-b-real", _crate("ds-b", lib=_EVIL)),
+    }.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text, encoding="utf-8")
+    if not _link(repo / "rust" / "ds-b-real", repo / "rust" / "ds-b"):
+        pytest.skip("this account can make neither a symbolic link nor a junction")
+    stub = {"crates": {"ds-a": {"role": "kernel"}}}
+    problems = kd.workspace_layout_problems(repo, repo / "rust", stub)
+    assert any(
+        "workspace member 'ds-b'" in p and "rust/ds-b is a symbolic link or a junction" in p
+        for p in problems
+    ), problems
+    if kd.find_cargo() is not None:
+        assert _cargo_says(repo, tmp_path, plain=False) == "built"
+        members = kd.workspace_members(kd.find_cargo(), repo / "rust")
+        assert any(
+            "the crate 'ds-b' is built from the directory rust/ds-b-real" in p
+            for p in kd.member_problems(
+                {**stub, "workspace_members": ["ds-a", "ds-b"]}, members, repo / "rust"
+            )
+        )
+        raw = kd.local_packages(kd.find_cargo(), repo / "rust", locked=False)
+        assert any(
+            "symbolic link or a junction" in p
+            for p in kd.local_package_problems(repo / "rust", raw)
+        ), raw
+    # The checker is handed the directory itself.
+    rust = tmp_path / "rust"
+    shutil.copytree(REPO / "rust" / "ds-store", tmp_path / "real-store")
+    rust.mkdir()
+    shutil.copy2(REPO / "rust" / "Cargo.toml", rust / "Cargo.toml")
+    assert _link(tmp_path / "real-store", rust / "ds-store")
+    reports, layout = kd.scan_crates(scanner, rust, ["ds-store"])
+    assert any(
+        p.startswith(".: is a symbolic link or a junction") for p in layout["ds-store"]
+    ), layout
+    shutil.copytree(REPO / "rust" / "ds-store", rust / "ds-plain")
+    _, plain = kd.scan_crates(scanner, rust, ["ds-plain"])
+    assert plain["ds-plain"] == [], plain
+
+
+def test_the_layout_reading_is_part_of_check_and_stops_before_cargo(
+    policy, scanner, tmp_path, monkeypatch
+):
+    repo = _mini_repo(tmp_path)
+    _fake_cargo(monkeypatch, policy, repo)
+    assert kd.check(repo, scanner=scanner) == []
+    root = repo / "rust" / "Cargo.toml"
+    _edit(root, '"ds-checks",', '"ds-checks-real",')
+    (repo / "rust" / "ds-checks").rename(repo / "rust" / "ds-checks-real")
+    problems = kd.check(repo, scanner=scanner)
+    assert any(
+        "workspace member 'ds-checks-real'" in p and "builds the crate 'ds-checks'" in p
+        for p in problems
+    ), problems
+
+
+@needs_cargo
+@pytest.mark.parametrize(
+    "form_name",
+    ["path_dependency_outside_rust", "path_dependency_in_a_target_table", "path_build_dependency"],
+)
+def test_cargo_metadata_names_a_path_crate_that_is_not_a_member_and_is_not_in_its_directory(
+    form_name, tmp_path
+):
+    """The cargo half of the check, on its own: a path crate that no member list names (it is a
+    dev- or build-dependency, found only by asking cargo) is reported with its directory and name.
+    """
+    files = next(f[1] for f in _FORMS if f[0] == form_name)
+    repo = tmp_path / "repo"
+    for rel, text in files.items():
+        target = repo / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    packages = kd.local_packages(kd.find_cargo(), repo / "rust", locked=False)
+    assert {name for name, _ in packages} == {"ds-a", "ds-evil"}, packages
+    problems = kd.local_package_problems(repo / "rust", packages)
+    assert len(problems) == 1 and problems[0].startswith(
+        "the crate 'ds-evil' is built from the directory "
+    ), problems
+    assert "outside" in problems[0] and "not rust/ds-evil" in problems[0], problems

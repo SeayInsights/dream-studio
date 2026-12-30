@@ -56,6 +56,16 @@ names cargo, rustup and the gate open there, ``rust/`` also for two directories 
 case (a Windows checkout merges ``rust/K`` into ``rust/k``, which a Linux gate never saw) and for a
 directory whose name is not plain (``spelling_problems``).
 
+A crate is built from the directory of its own name: cargo builds a workspace member from the
+directory its manifest is in, whatever the package is called, and the source scan reads
+``rust/<name>``, so a member ``ds-checks`` in ``rust/ds-checks-real`` beside a clean decoy
+``rust/ds-checks`` was read as the decoy and built as the other. ``workspace_layout_problems``
+refuses, from the manifests and before cargo runs, every form that makes cargo build another
+directory (a glob or a path in ``members``, ``exclude``, ``default-members``, a root ``[package]``,
+a nested workspace, a ``path`` of a dependency, patch or replacement that is not ``../<crate>`` for
+a listed member, a link); ``local_package_problems`` then asks cargo (``cargo metadata``) where each
+path crate lives, which finds a form the manifest reading does not know.
+
 Direct dependencies carry a reason in the policy, and a kernel crate may depend only on the
 workspace crates the policy names, so a kernel crate cannot start linking glue (``ds-cli``,
 ``ds-doors``...) without the policy changing in the same review.
@@ -195,6 +205,24 @@ def workspace_members(cargo: str, rust_dir: Path) -> dict[str, Path]:
     return {
         p["name"]: Path(p["manifest_path"]).parent.resolve() for p in json.loads(out)["packages"]
     }
+
+
+def local_packages(cargo: str, rust_dir: Path, locked: bool = True) -> list[tuple[str, Path]]:
+    """Name and directory of every crate cargo builds from a path, whoever asked for it: the
+    members, a path dependency of any kind (``[dev-dependencies]``, ``[target.*.dependencies]``,
+    ``[workspace.dependencies]``) and a ``[patch]`` or ``[replace]`` path.
+
+    This is cargo's own answer (``cargo metadata`` without ``--no-deps``: a package that has no
+    ``source`` is a path crate), so a form of declaring a path that the manifest reading in
+    ``workspace_layout_problems`` does not know is still found. The directory is the one cargo
+    reports and is not resolved, so a link stays visible."""
+    args = ["metadata", "--format-version", "1"]
+    if locked:
+        args.append("--locked")
+    packages = json.loads(_cargo(cargo, rust_dir, *args))["packages"]
+    return [
+        (p["name"], Path(p["manifest_path"]).parent) for p in packages if p.get("source") is None
+    ]
 
 
 def _tree_source(rest: str) -> str:
@@ -968,14 +996,58 @@ def source_problems(
 # --- who the workspace crates are, and where crates may come from ------------------------------
 
 
-def member_problems(policy: dict[str, Any], members: dict[str, Path]) -> list[str]:
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
+
+
+def _not_its_directory(name: str, directory: Path, rust_dir: Path) -> str | None:
+    """Why ``directory`` is not where the crate ``name`` lives, ``rust/<name>``; ``None`` when it is.
+
+    Cargo builds a workspace member from the directory its manifest is in, whatever the package is
+    called, and the source scan reads ``rust/<name>``: a member ``ds-checks`` that lives in
+    ``rust/ds-checks-real`` is evil code beside a clean decoy at ``rust/ds-checks``. The parent is
+    compared resolved (``rust/`` itself may be reached through a link) and the name as spelled, and
+    the directory may not itself be a link, since a checkout without links writes a text file
+    there and the OS decides what is built."""
+    shown = _shown(directory, rust_dir.parent)
+    if directory.parent.resolve() != rust_dir.resolve() or directory.name != name:
+        return (
+            f"the crate '{name}' is built from the directory {shown}, not rust/{name}: the source "
+            f"scan reads rust/{name}, and cargo builds the directory the manifest is in; a "
+            f"crate lives in the directory of its name"
+        )
+    if _is_link(directory):
+        return (
+            f"the directory {shown} of the crate '{name}' is a symbolic link or a junction: cargo "
+            f"builds what it points at, and a checkout that cannot make links writes a text "
+            f"file there"
+        )
+    return None
+
+
+def local_package_problems(rust_dir: Path, packages: list[tuple[str, Path]]) -> list[str]:
+    """Every crate cargo builds from a path (``local_packages``) must be in ``rust/<its name>``."""
+    found = []
+    for name, directory in sorted(packages, key=lambda item: (item[0], str(item[1]))):
+        why = _not_its_directory(name, directory, rust_dir)
+        if why:
+            found.append(f"{why} (cargo metadata)")
+    return found
+
+
+def member_problems(policy: dict[str, Any], members: dict[str, Path], rust_dir: Path) -> list[str]:
     """The workspace crates against the policy's ``workspace_members``.
 
     A workspace crate is not third-party, so the closure does not list it; a new one, or one
     renamed to a registry crate's name and patched in, would otherwise be invisible. The set is
-    pinned, and no member may carry the name of a crate the kernel admits from the registry."""
+    pinned, no member may carry the name of a crate the kernel admits from the registry, and each
+    lives in ``rust/<its name>`` (the directory the source scan reads)."""
     pinned = set(policy.get("workspace_members") or [])
     problems = []
+    for name, directory in sorted(members.items()):
+        why = _not_its_directory(name, directory, rust_dir)
+        if why:
+            problems.append(why)
     for name in sorted(set(members) - pinned):
         problems.append(
             f"workspace crate '{name}' is not in workspace_members of {POLICY_NAME}: a new or "
@@ -1376,6 +1448,230 @@ def source_config_problems(repo_root: Path, rust_dir: Path, policy: dict[str, An
     return problems + toolchain_problems(repo_root, rust_dir, policy)
 
 
+# --- where cargo builds each crate from ---------------------------------------------------------
+
+# A dependency table of a manifest, and of a ``[target.<cfg>]`` table. Cargo still reads the
+# underscore spellings of the last two, so they are read as well.
+_DEPENDENCY_TABLES = (
+    "dependencies",
+    "dev-dependencies",
+    "build-dependencies",
+    "dev_dependencies",
+    "build_dependencies",
+)
+
+
+def _path_dependencies(manifest: dict[str, Any]) -> list[tuple[str, Any]]:
+    """Every ``path`` a manifest gives a crate, as ``(where it is written, the path)``: a dependency
+    of any table (also under ``[target.*]``), ``[workspace.dependencies]``, ``[patch]`` and
+    ``[replace]``."""
+    tables: list[tuple[str, Any]] = []
+    holders = [("", manifest)]
+    for cfg, table in sorted((manifest.get("target") or {}).items()):
+        holders.append((f"[target.{cfg}] ", table))
+    for label, holder in holders:
+        for name in _DEPENDENCY_TABLES:
+            tables.append((f"{label}[{name}]", (holder or {}).get(name)))
+    tables.append(
+        ("[workspace.dependencies]", (manifest.get("workspace") or {}).get("dependencies"))
+    )
+    for registry, table in sorted((manifest.get("patch") or {}).items()):
+        tables.append((f"[patch.{registry}]", table))
+    tables.append(("[replace]", manifest.get("replace")))
+    found: list[tuple[str, Any]] = []
+    for label, table in tables:
+        for key, spec in sorted((table or {}).items()) if isinstance(table, dict) else []:
+            if isinstance(spec, dict) and "path" in spec:
+                found.append((f"{label} {key}", spec["path"]))
+    return found
+
+
+def _plain_name(name: Any) -> bool:
+    return (
+        isinstance(name, str)
+        and name not in (".", "..")
+        and _PLAIN_NAME.fullmatch(name) is not None
+        and not name.endswith(".")
+    )
+
+
+def _manifest_or_none(directory: Path) -> dict[str, Any] | None:
+    try:
+        return tomllib.loads((directory / "Cargo.toml").read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+
+
+def _crate_dir_problems(
+    repo_root: Path, rust_dir: Path, name: str, why: str, members: list[str]
+) -> list[str]:
+    """What is wrong with ``rust/<name>`` as the directory of the crate ``name`` that ``why`` names:
+    it is not a real directory, it is a link, it holds no manifest, its package is called another
+    name, it is not a listed member."""
+    directory = rust_dir / name
+    shown = _shown(directory, repo_root)
+    if not directory.is_dir():
+        return [f"{why}: the directory {shown} does not exist"]
+    if _is_link(directory):
+        return [
+            f"{why}: the directory {shown} is a symbolic link or a junction: cargo builds what it "
+            f"points at, and a checkout that cannot make links writes a text file there"
+        ]
+    manifest = _manifest_or_none(directory)
+    if manifest is None:
+        return [f"{why}: {shown}/Cargo.toml cannot be read as a manifest"]
+    package = (manifest.get("package") or {}).get("name")
+    if package != name:
+        return [
+            f"{why}: the directory {shown} builds the crate {package!r}, not '{name}': a crate "
+            f"lives in the directory of its name (rust/<name>)"
+        ]
+    if name not in members:
+        return [
+            f"{why}: the crate '{name}' ({shown}) is not listed in `members` of rust/Cargo.toml; "
+            f"cargo would make it a member all the same, because it lies below the workspace root"
+        ]
+    return []
+
+
+def _target_path_problems(crate: str, manifest: dict[str, Any]) -> list[str]:
+    """The paths a manifest gives to the sources of a crate that is not scanned: none may leave the
+    crate directory or be spelled so that a platform resolves it otherwise."""
+    problems = []
+    build = (manifest.get("package") or {}).get("build")
+    if isinstance(build, str) and not _plain_path(build):
+        problems.append(_not_plain(crate, "names the build script", build))
+    for kind in ("lib", "bin", "example", "test", "bench"):
+        entries = manifest.get(kind) or []
+        for target in [entries] if isinstance(entries, dict) else entries:
+            path = target.get("path") if isinstance(target, dict) else None
+            if path is not None and not _plain_path(path):
+                problems.append(_not_plain(crate, f"gives a [{kind}] target the path", path))
+    return problems
+
+
+def workspace_layout_problems(repo_root: Path, rust_dir: Path, policy: dict[str, Any]) -> list[str]:
+    """Where cargo builds each crate from, read from the manifests before cargo runs.
+
+    The source scan reads ``rust/<name>`` for each crate of the policy, and the dependency closure
+    is cargo's. They are the same code only while every crate lives in the directory of its name,
+    so this refuses, each with the directory and the name it concerns, every manifest form that
+    lets cargo build a crate from another place than ``rust/<name>``:
+
+    * a ``members`` entry that is not one plain directory name (a glob, a path, ``.``, ``..``), a
+      directory of ``rust/`` that does not hold the package of that name, a member that is a link;
+    * an ``exclude`` or a ``default-members`` (they change what ``cargo build`` builds), a
+      ``[package]`` in ``rust/Cargo.toml`` (the root would be a member of its own, in ``rust/``),
+      a ``Cargo.toml`` in the repository root (``cargo build`` there builds that workspace);
+    * a member that has a ``[workspace]`` (a nested workspace) or a ``package.workspace``, and one
+      whose manifest has no ``[package]`` of that name (a ``[project]`` table is one);
+    * a ``path`` of a dependency of any table (``[dev-dependencies]``, ``[build-dependencies]``,
+      ``[target.*.*dependencies]``), of ``[workspace.dependencies]``, ``[patch]`` or ``[replace]``
+      that is not spelled ``../<name>`` (``<name>`` in ``rust/Cargo.toml``), or whose directory is
+      not that crate or not a member;
+    * a source path of a member that is not a kernel crate that leaves its directory or is not
+      plain (a kernel crate's are held to more by ``_manifest_sources``).
+
+    Every spelling is compared as written and never normalised. ``local_package_problems`` asks
+    cargo the same question afterwards, which finds whatever this does not know to look for."""
+    problems: list[str] = []
+    if os.path.lexists(repo_root / "Cargo.toml"):
+        problems.append(
+            f"{_shown(repo_root / 'Cargo.toml', repo_root)} exists: a manifest in the repository "
+            f"root is a second workspace, and `cargo build` run there builds it and not rust/; "
+            f"the gate reads rust/Cargo.toml only"
+        )
+    root_manifest = rust_dir / "Cargo.toml"
+    if _is_link(root_manifest):
+        problems.append(f"{_shown(root_manifest, repo_root)} is a symbolic link or a junction")
+    manifest = _manifest(rust_dir)
+    workspace = manifest.get("workspace")
+    if not isinstance(workspace, dict):
+        return problems + [f"{_shown(root_manifest, repo_root)} has no [workspace] table"]
+    if "package" in manifest or "project" in manifest:
+        problems.append(
+            f"{_shown(root_manifest, repo_root)} has a [package] table: the root would be a member "
+            f"of its own, built from rust/ and not from rust/<name>; the workspace root has none"
+        )
+    for key in ("exclude", "default-members"):
+        if workspace.get(key) not in (None, []):
+            problems.append(
+                f"{_shown(root_manifest, repo_root)} sets `{key}` in [workspace], which changes "
+                f"what `cargo build` builds from the members it lists; the policy cannot admit that"
+            )
+    listed = workspace.get("members")
+    names: list[str] = []
+    if not isinstance(listed, list) or not listed:
+        problems.append(f"{_shown(root_manifest, repo_root)} has no `members` list in [workspace]")
+    for entry in listed if isinstance(listed, list) else []:
+        if not _plain_name(entry):
+            problems.append(
+                f"{_shown(root_manifest, repo_root)} lists the member {entry!r}, which is not one "
+                f"plain directory name of rust/ (a glob, a path, `.` or `..` makes cargo build a "
+                f"directory the source scan did not read)"
+            )
+        else:
+            names.append(entry)
+    kernel = {c for c, e in policy["crates"].items() if e.get("role") != "tool"}
+    for name in names:
+        why = f"workspace member '{name}'"
+        found = _crate_dir_problems(repo_root, rust_dir, name, why, names)
+        problems += found
+        if found:
+            continue
+        member = _manifest(rust_dir / name)
+        shown = _shown(rust_dir / name / "Cargo.toml", repo_root)
+        if "workspace" in member:
+            problems.append(
+                f"{why}: {shown} has a [workspace] table: a nested workspace is a second root, and "
+                f"cargo refuses or builds what it says"
+            )
+        if "workspace" in (member.get("package") or {}):
+            problems.append(
+                f"{why}: {shown} sets package.workspace, which names another workspace root than "
+                f"rust/Cargo.toml"
+            )
+        if name not in kernel:
+            problems += _target_path_problems(name, member)
+        problems += _dependency_path_problems(repo_root, rust_dir, name, member, names)
+    problems += _dependency_path_problems(repo_root, rust_dir, None, manifest, names)
+    return problems
+
+
+def _dependency_path_problems(
+    repo_root: Path,
+    rust_dir: Path,
+    member: str | None,
+    manifest: dict[str, Any],
+    members: list[str],
+) -> list[str]:
+    """The ``path`` of each dependency, patch and replacement of one manifest (``member`` is the
+    crate it belongs to, ``None`` for ``rust/Cargo.toml``), against ``../<name>`` (``<name>`` from
+    ``rust/Cargo.toml``): a crate of the workspace, in the directory of its name."""
+    own = _shown(rust_dir / (f"{member}/Cargo.toml" if member else "Cargo.toml"), repo_root)
+    problems = []
+    for where, path in _path_dependencies(manifest):
+        if not isinstance(path, str):
+            problems.append(f"{own} {where} has a path that is not text: {path!r}")
+            continue
+        parts = path.split("/")
+        want = ".." if member else None
+        name = parts[-1]
+        spelled = _plain_name(name) and parts[:-1] == ([want] if want else [])
+        if not spelled:
+            shape = "../<crate>" if member else "<crate>"
+            problems.append(
+                f"{own} {where} has the path {path!r}, which is not `{shape}` with <crate> one "
+                f"plain directory of rust/: cargo builds the directory it names, which the source "
+                f"scan does not read unless it is rust/<its package name>"
+            )
+            continue
+        problems += _crate_dir_problems(
+            repo_root, rust_dir, name, f"{own} {where} (path {path!r})", members
+        )
+    return problems
+
+
 # --- the CI workflow: see core.gates.kernel_workflow ---------------------------------------------
 
 WORKFLOW = kernel_workflow.WORKFLOW
@@ -1397,6 +1693,9 @@ def check(
     config = source_config_problems(repo_root, rust, policy)
     if config:
         return config  # cargo would run under this config, so what it reports could not be trusted
+    layout = workspace_layout_problems(repo_root, rust, policy)
+    if layout:
+        return layout  # cargo would build crates from places the source scan does not read
     cargo = find_cargo()
     if cargo is None:
         raise PolicyError(
@@ -1407,7 +1706,8 @@ def check(
     observed = observe(
         sorted(policy["crates"]), rust, cargo, policy["targets"], locked=locked, members=members
     )
-    source = member_problems(policy, members)
+    source = member_problems(policy, members, rust)
+    source += local_package_problems(rust, local_packages(cargo, rust, locked=locked))
     binary = scanner or scanner_binary(cargo, rust, locked=locked)
     source += source_problems(rust, policy, observed, binary)
     workflow = repo_root / WORKFLOW
