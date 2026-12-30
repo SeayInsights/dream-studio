@@ -1,6 +1,6 @@
 # Removing all remaining Python: inventory and plan
 
-Status: proposed, for the operator to vet. Work order PYRM-0. Date: 2026-12-29.
+Status: the gate verdicts are vetted by the operator (2026-12-30); the rest is proposed. Work order PYRM-0. Date: 2026-12-29.
 
 Direction (operator, 2026-12-29; recorded in `kernel-language-split.md`): all remaining Python is
 removed, whatever is decided about the SPARK core. This document is the inventory that direction
@@ -223,8 +223,8 @@ The installer has a replacement that is designed but not built: it builds a Pyth
 wheel, a virtual environment and pip) and its replacement is the Python-free install in
 `rust/CUTOVER.md`, "Appendix: installing and updating without Python". The MCP server and the run
 API have no design yet: they are FastAPI applications, and their replacement needs an HTTP server in
-Rust, which is a new third-party dependency and goes through "Admitting a dependency" in
-`kernel-language-split.md` (the operator approves it), or a hand-written transport.
+Rust. The operator decided on 2026-12-30 that the transport is hand-written and adds no dependency (a
+loopback listener over the standard library), so nothing here goes through "Admitting a dependency".
 
 ### Python the shipped application imports from outside the standard library
 
@@ -369,7 +369,6 @@ command (the default stops being `python3`), or require every TEST-CHECK to name
 
 | File that names a Python file that is not tracked |
 |---|
-| `.pre-commit-config.yaml` |
 | `scripts/dev.ps1` |
 
 <!-- pi:end dangling -->
@@ -404,6 +403,7 @@ order that carries its own tests.
 | `lint-check` | delete | the flake8 baseline polices Python; clippy with warnings denied is already part of `rust-local` |
 | `test-suite` | port | the evals are behaviour checks; they run as Rust tests or as recorded evals when the suite is converted |
 | `pin-tests` | port | exact-set pins of schemas and contracts survive as Rust tests over the same data files |
+| `fires-tests` | port | the map of every guard to a test that plants its violation survives; each fires-test is rewritten as a Rust test beside the Rust guard it proves, and the checker reads the same map |
 | `rule-enforcement` | port | `canonical/rules.yml` survives; its resolver must learn Rust test ids, and every `enforced_by` that names a pytest node is repointed first |
 | `instruction-commands` | port | an instruction may only name a command that exists; the check reads the clap tree instead of the argparse tree |
 | `python-inventory` | delete | the ratchet on new Python and the freshness of this inventory; it goes with the last Python file, and until then it is what keeps the plan true |
@@ -575,11 +575,26 @@ checker is **ported to Rust** at step 4 and its vectors are frozen at step 0; ha
 component, the checker and its tests would have been deleted with it instead. Wiring the SPARK core
 into `ds-events` is a separate decision this plan does not take.
 
-## What this plan does not decide
+## Decided by the operator, and what is still open
 
-- Whether each gate verdict above is right; the operator vets that table.
-- Whether the user-project Python executor stays as a configurable command.
-- The HTTP server for the MCP server and the run API (a new dependency or a hand-written transport).
-- Where release binaries come from once the installer no longer builds an application.
-- How long the launchers keep their Python fallback for installs that have not updated.
-- What becomes of the optional binary readers (`pefile`, `pyelftools`) and of `dream_catalog`.
+Decided on 2026-12-30:
+
+- The gate verdicts above are right.
+- The HTTP transport of the MCP server and the run API is hand-written. No HTTP crate, no new
+  dependency that could carry a vulnerability.
+- The launchers' Python fallback is removed when everything has moved off Python and the tests pass
+  (step 6). It is not kept for installs that have not updated.
+
+Open, with the recommendation of this plan:
+
+- The user-project Python executor. Recommended: the default stops being Dream Studio's own
+  interpreter; a project declares its test command (`test.command` in `.dream-studio/standards.yml`,
+  already supported) and a project with Python tests declares `python -m pytest` itself.
+- Where release binaries come from once the installer no longer builds an application. Recommended:
+  none are published while the operator is the only installer; the installer builds from source with
+  a locked build, which also keeps a downloaded binary out of the trust path. A release pipeline is a
+  decision for the day a second machine needs one.
+- What becomes of the optional binary readers (`pefile`, `pyelftools`, used only by the binary scan
+  step in `templates/security/etl/header_analysis.py`) and of `dream_catalog`. Recommended for the
+  readers: a hand-written header check in Rust for the few properties the step reports, scheduled
+  last at step 4 with the other security scripts, or the step is dropped; no library either way.

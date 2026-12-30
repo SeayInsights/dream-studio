@@ -10,12 +10,13 @@ the stated grounds that no check inside the repo could observe it.
 
 A check CAN observe it once the identity is written down. This is that half.
 
-WHAT IS STILL OWED, and why the rule is registered as PARTIALLY enforced rather than
-satisfied: comparing the runner against the AUTHOR requires author identity, and
-``mark_task_done`` emits ``task.completed`` with ``session_id=None``, so the authority
-records no author for a task. Until that lands, the substrate can say who ran a check and
-cannot yet say it was someone else. That gap is named in the registry's ``residual_risk``
-instead of being left to a reader to notice.
+WHAT IS STILL OWED, and why the rule is registered as guidance rather than enforced:
+comparing the runner against the AUTHOR requires author identity, and ``mark_task_done``
+emits ``task.completed`` with ``session_id=None``, so the authority records no author for a
+task. Until that lands, the substrate can say who ran a check and cannot yet say it was
+someone else, so nothing can refuse an author-run suite and no test can plant that violation
+and see it refused. The registry's ``why`` names the gap instead of leaving it to a reader to
+notice.
 """
 
 from __future__ import annotations
