@@ -947,6 +947,32 @@ def test_the_module_is_read_from_the_stored_statement() -> None:
         ("CREATE VIRTUAL TABLE [x] using FTS4(a)", "fts4"),
         ("create virtual table `x y` USING rtree_i32(a)", "rtree_i32"),
         ('CREATE VIRTUAL TABLE "a""b" USING rtree_i32(a)', "rtree_i32"),
+        # a comment after the name is not part of it, and hides nothing
+        ("CREATE VIRTUAL TABLE x/*a USING rtree*/ USING fts5vocab(fv,'row')", "fts5vocab"),
+        ("CREATE VIRTUAL TABLE y--a USING fts5\n USING fts3tokenize", "fts3tokenize"),
+        ("CREATE VIRTUAL TABLE /*c*/ z -- c\n USING /*d*/ rtree(a)", "rtree"),
+        ("CREATE VIRTUAL TABLE z USING/*d*/rtree(a)", "rtree"),
+        ("CREATE VIRTUAL TABLE z /* USING rtree", None),
+        ("CREATE VIRTUAL TABLE z -- USING rtree", None),
+        # a quoted module is the module
+        ('CREATE VIRTUAL TABLE x USING "rtree"(a)', "rtree"),
+        ("CREATE VIRTUAL TABLE x USING [rtree](a)", "rtree"),
+        ("CREATE VIRTUAL TABLE x USING `RTree`(a)", "rtree"),
+        ("CREATE VIRTUAL TABLE x USING 'fts5'(a)", "fts5"),
+        ('CREATE VIRTUAL TABLE x USING ""(a)', None),
+        # whitespace is SQLite's five characters, not str.isspace's wider set (U+001C is one of
+        # the difference), and case folding is ASCII only (U+0130 is not an I)
+        ("CREATE VIRTUAL TABLE\x1cx USING rtree(a)", None),
+        ("CREATE VIRTUAL TABLE x\x1cUSING rtree(a)", None),
+        ("CREATE VIRTUAL TABLE x USING\x1crtree(a)", None),
+        ("CREATE VIRTUAL TABLE x\x0c USING\x0crtree(a)", "rtree"),
+        ("CREATE VIRTUAL TABLE x USING rtree\x1c(a)", "rtree"),
+        ('CREATE VIRTUAL TABLE "x"\x85USING rtree(a)', None),
+        ('CREATE VIRTUAL TABLE "x"\xa0USING rtree(a)', None),
+        ('CREATE VIRTUAL TABLE "x"\u2028USING rtree(a)', None),
+        ('CREATE VIRTUAL TABLE "x"\x1cUSING rtree(a)', None),
+        ("CREATE VIRTUAL TABLE x USING r\u0130tree(a)", "r\u0130tree"),
+        ("CR\u0130ATE VIRTUAL TABLE x USING rtree(a)", None),
         ("CREATE VIRTUAL TABLE x USINGfts5", None),
         ("CREATE VIRTUAL TABLE x USING", None),
         ('CREATE VIRTUAL TABLE "x USING fts5(a)', None),
@@ -976,13 +1002,15 @@ def test_a_shadow_table_is_a_suffix_its_module_creates_of_a_name_nothing_else_de
         conn.close()
     rtree = ("node", "rowid", "parent")
     fts5 = ("data", "idx", "content", "docsize", "config")
-    fts34 = ("content", "segments", "segdir", "docsize", "stat")
+    fts3 = ("content", "segments", "segdir")
+    fts4 = ("content", "segments", "segdir", "docsize", "stat")
     expected = {
         f"{name}_{suffix}"
         for names, suffixes in (
             (("rt", "rt_aux", "mixed"), rtree),
             (("ft", "ft_x", "a b"), fts5),
-            (("f4", "f4_x", "f3", "f3_x"), fts34),
+            (("f4", "f4_x"), fts4),
+            (("f3", "f3_x"), fts3),
         )
         for name in names
         for suffix in suffixes
@@ -990,6 +1018,95 @@ def test_a_shadow_table_is_a_suffix_its_module_creates_of_a_name_nothing_else_de
     assert shadows == expected  # lower-cased, and nothing else
     for not_shadow in ("rt", "rt_aux", "ft_x", "f4_x", "rt_view", "rt_foo", "rt_aux_x", "ft_node"):
         assert not_shadow not in shadows, not_shadow
+
+
+def test_a_module_that_is_not_listed_has_no_shadow_tables() -> None:
+    """A module outside the whitelist has no shadow table a read may write, however it is
+    spelled, and a comment or a quote cannot make a table another module's."""
+    from core.work_orders.verify_executor import _shadow_tables_of
+
+    def rows(sql: str) -> list:
+        return [("table", "t0", sql)]
+
+    for sql in (
+        "CREATE VIRTUAL TABLE t0 USING fts5vocab(ft, 'row')",
+        "CREATE VIRTUAL TABLE t0 USING fts3tokenize(simple)",
+        "CREATE VIRTUAL TABLE t0 USING dbstat",
+        "CREATE VIRTUAL TABLE t0 USING mymodule(a, b)",
+        "CREATE VIRTUAL TABLE t0 USING rtree_x(a)",
+        "CREATE VIRTUAL TABLE t0 USING \"fts5vocab\"(ft, 'row')",
+        "CREATE VIRTUAL TABLE t0/*a USING rtree*/ USING fts5vocab(ft,'row')",
+        "CREATE VIRTUAL TABLE t0--a USING fts5\n USING fts3tokenize",
+        "CREATE VIRTUAL TABLE t0 USING",
+        "CREATE VIRTUAL TABLE t0",
+        "CREATE VIRTUAL TABLE t0\x1cUSING rtree(a)",
+    ):
+        assert _shadow_tables_of(rows(sql)) == frozenset(), sql
+    # and the listed ones, spelled in the ways that used to over-refuse
+    for sql in (
+        'CREATE VIRTUAL TABLE t0 USING "rtree"(id, a, b)',
+        "CREATE VIRTUAL TABLE t0 USING [rtree](id, a, b)",
+        "CREATE VIRTUAL TABLE t0 /*c*/ USING /*c*/ rtree(id, a, b)",
+    ):
+        assert _shadow_tables_of(rows(sql)) == {"t0_node", "t0_rowid", "t0_parent"}, sql
+
+
+def test_the_predicted_shadow_tables_are_the_ones_sqlite_creates() -> None:
+    """The suffix list, checked against SQLite itself: create each module's table and compare
+    the shadow tables predicted with the tables SQLite created. For the default options they are
+    equal; an option can only make SQLite create fewer."""
+    import sqlite3
+
+    from core.work_orders.verify_executor import _shadow_table_names
+
+    def created(conn) -> set:
+        return {
+            name
+            for (name,) in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+                " AND sql NOT LIKE 'CREATE VIRTUAL TABLE%' AND name != 't'"
+            )
+        }
+
+    for sql, exactly in (
+        ("CREATE VIRTUAL TABLE v USING rtree(id, x0, x1)", True),
+        ("CREATE VIRTUAL TABLE v USING rtree_i32(id, x0, x1)", True),
+        ("CREATE VIRTUAL TABLE v USING fts5(c)", True),
+        ("CREATE VIRTUAL TABLE v USING fts4(c)", True),
+        ("CREATE VIRTUAL TABLE v USING fts3(c)", True),
+        ("CREATE VIRTUAL TABLE v USING fts5(c, content='')", False),
+        ("CREATE VIRTUAL TABLE v USING fts5(c, columnsize=0)", False),
+        ("CREATE VIRTUAL TABLE v USING fts5(c, content='t', content_rowid='id')", False),
+        ("CREATE VIRTUAL TABLE v USING fts4(c, content='')", False),
+        ("CREATE VIRTUAL TABLE v USING fts4(c, content='t')", False),
+        ("CREATE VIRTUAL TABLE v USING fts4(c, matchinfo=fts3)", False),
+        ("CREATE VIRTUAL TABLE v USING fts4(c, notindexed=c)", False),
+        ("CREATE VIRTUAL TABLE v USING fts3(c, tokenize=porter)", False),
+    ):
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, c)")
+            conn.execute(sql)
+            predicted, actual = _shadow_table_names(conn), created(conn)
+        finally:
+            conn.close()
+        assert actual <= predicted, (sql, actual, predicted)
+        if exactly:
+            assert predicted == actual, sql
+
+    # modules with no shadow tables create none, and are predicted none
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.executescript(
+            "CREATE VIRTUAL TABLE ft USING fts5(c);"
+            "CREATE VIRTUAL TABLE fv USING fts5vocab(ft, 'row');"
+            "CREATE VIRTUAL TABLE tk USING fts3tokenize(simple);"
+        )
+        ft = {f"ft_{s}" for s in ("data", "idx", "content", "docsize", "config")}
+        assert _shadow_table_names(conn) == ft
+        assert created(conn) == ft
+    finally:
+        conn.close()
 
 
 def test_a_name_another_table_or_view_already_has_is_not_a_shadow_table() -> None:
