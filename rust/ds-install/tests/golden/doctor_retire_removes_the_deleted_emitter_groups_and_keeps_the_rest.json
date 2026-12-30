@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "00c3575410ed6150",
+  "output": [
+    {
+      "value": 4,
+      "settings": "{\n  \"model\": \"keep\",\n  \"hooks\": {\n    \"UserPromptSubmit\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"other-tool\"\n          }\n        ]\n      }\n    ],\n    \"PostToolUse\": [],\n    \"PostCompact\": [],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"python -m emitters.claude_code.other\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    }
+  ]
+}

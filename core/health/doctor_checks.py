@@ -15,6 +15,10 @@ _DISPATCHER_MARKERS = (
     "runtime/dispatch/hooks",
     "-m runtime.dispatch.hooks",  # module mode (an installed app)
     "'dispatch'/'hooks.py'",
+    # The hook emitter release #879 wrote into settings.json without ``dream_studio_managed``; the
+    # module is deleted, so a group that still runs it prints "No module named" on every event.
+    "-m emitters.claude_code.run",
+    "emitters/claude_code/run.py",
 )
 
 
@@ -42,8 +46,8 @@ def retire_studio_hooks(claude_dir: Path) -> int:
     """Remove Dream Studio's hook groups from ``<claude_dir>/settings.json``; return how many.
 
     A group is Studio's when it carries ``dream_studio_managed`` or one of its hooks runs the
-    retired dispatcher. Other providers' groups, and every other key, are left as they were.
-    The file is rewritten only when something was removed.
+    retired dispatcher or the retired Claude Code hook emitter. Other providers' groups, and every
+    other key, are left as they were. The file is rewritten only when something was removed.
     """
     import json
 
