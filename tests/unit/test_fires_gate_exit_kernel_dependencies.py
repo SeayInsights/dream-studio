@@ -1,0 +1,57 @@
+"""kernel_dependencies (module core.gates.kernel_dependencies): main() exits 1 on a violation.
+
+The policy tests call ``evaluate()`` on data. The push runs ``main()``, which also reads the
+policy, the Rust sources and the workflow and turns the problems into an exit status. Cargo is
+not needed: the closure cargo would report is the one input faked (the policy's own closure plus
+one crate it does not list), and every decision after it is the real code. The test first runs the
+same faked input without the extra crate and requires 0, so the 1 is caused by the plant.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from core.gates import kernel_dependencies as kd
+
+
+@pytest.fixture
+def cargo_reports(monkeypatch):
+    """``cargo_reports(extra_crate)``: what the closure holds; the extra one is not on the list."""
+    policy = kd.load_policy()
+
+    def install(extra: tuple[str, str] | None):
+        observed = {}
+        for crate, entry in policy["crates"].items():
+            pins, bad = kd.parse_pins(entry)
+            assert not bad
+            observed[crate] = {
+                "third_party": set(pins),
+                "versions": {n: set(v) for n, v in pins.items()},
+                "sources": {},
+                "direct_third_party": set(entry["direct"]),
+                "direct_workspace": set(entry["workspace"]),
+            }
+        if extra is not None:
+            seen = observed["ds-store"]
+            seen["third_party"].add(extra[0])
+            seen["versions"].setdefault(extra[0], set()).add(extra[1])
+            seen["direct_third_party"].add(extra[0])
+        monkeypatch.setattr(kd, "find_cargo", lambda: "cargo")
+        monkeypatch.setattr(kd, "observe", lambda *a, **k: observed)
+
+    return install
+
+
+def test_a_dependency_missing_from_the_allow_list_makes_main_return_1(cargo_reports, capsys):
+    # The policy's own closure passes, so the exit status below is caused by the plant alone.
+    cargo_reports(None)
+    assert kd.main([]) == 0, capsys.readouterr().err
+    capsys.readouterr()
+
+    cargo_reports(("planted-crate", "1.0.0"))
+
+    assert kd.main([]) == 1
+
+    err = capsys.readouterr().err
+    assert "planted-crate" in err
+    assert "ds-store" in err

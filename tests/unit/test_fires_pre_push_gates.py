@@ -92,20 +92,28 @@ def test_test_suite_refuses_a_failing_eval(tmp_path):
     assert "test_eval" in result.stdout_tail
 
 
-def test_pin_tests_refuses_a_drifted_pin(tmp_path):
-    gate = _manifest_gate("pin-tests")
-    pins = [t for t in gate["command"] if t.startswith("tests/") and t.endswith(".py")]
-    assert len(pins) > 10, "the pin list is the thing under test; it must not be empty"
+def _refuses_one_failing_file_of_its_list(gate_id: str, tmp_path: Path) -> None:
+    gate = _manifest_gate(gate_id)
+    files = [t for t in gate["command"] if t.startswith("tests/") and t.endswith(".py")]
+    assert len(files) > 10, "the file list is the thing under test; it must not be empty"
     _pytest_ini(tmp_path)
-    for pin in pins:
-        _write(tmp_path, pin, "def test_pin():\n    assert {'a'} == {'a'}\n")
+    for name in files:
+        _write(tmp_path, name, "def test_pin():\n    assert {'a'} == {'a'}\n")
     assert run_gate(gate, repo_root=tmp_path).passed
 
-    drifted = pins[len(pins) // 2]
+    drifted = files[len(files) // 2]
     _write(tmp_path, drifted, "def test_pin():\n    assert {'a'} == {'a', 'b'}\n")
     result = run_gate(gate, repo_root=tmp_path)
     assert not result.passed
     assert Path(drifted).name in result.stdout_tail
+
+
+def test_pin_tests_refuses_a_drifted_pin(tmp_path):
+    _refuses_one_failing_file_of_its_list("pin-tests", tmp_path)
+
+
+def test_fires_tests_refuses_a_failing_fires_test(tmp_path):
+    _refuses_one_failing_file_of_its_list("fires-tests", tmp_path)
 
 
 def test_unit_collect_refuses_a_test_file_that_cannot_be_imported(tmp_path):
