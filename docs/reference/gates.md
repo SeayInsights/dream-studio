@@ -80,13 +80,15 @@ Events written before these fields existed have none of them. They are still cou
 
 Applied by `ds work-order close <wo_id>`. Gate checked automatically — failure blocks closure.
 
+**`executable_ac` (always on).** Every `SQL-CHECK` and `TEST-CHECK` in the work order's acceptance criteria is executed at close, and a work order with no executable check fails as UNVERIFIED. It enforces the rule that tests are run by a different agent than the one that wrote them: a check that passed only counts when it was run by a launched run (`DS_RUN_ID`) that is not an author of the work order (a run that started or completed one of its tasks) and was not launched by one. The gate refuses, naming which side is unknown, when the runner is not a launched run, when the author set is unknown (a write made outside any launched run, or one that predates the author stamp), or when the runner is or descends from an author. Both check kinds are held to it because the query in a `SQL-CHECK` is written by whoever added the task. `ds work-order verify-run <wo_id>` launches a verifier that satisfies the runner side. Only the operator's own override passes it otherwise: `close --force` with an owner answer (the gate is always among the gates it names), or a `close --message` the operator has authorised. Not covered: the originating-symptom check that close re-runs for a defect work order, and the run id being an environment variable a same-user process can set (`docs/CLI.md`, `verify-run`).
+
 | Gate | Requires | Work order types that trigger it |
 |------|---------|----------------------------------|
 | `design_brief_locked` | The project's newest design brief (the one `ds design-brief show` reads) is locked, and no UI work has closed since it was locked | `ui_component`, `ui_page`, `saas_feature` |
 | `api_contract_exists` | `.planning/work-orders/<id>/api-contract.md` | `api_endpoint`, `saas_feature` |
 | `api_contract_and_security_review` | Both files above | `authentication` |
 | `security_scan` | `.planning/work-orders/<id>/security-scan.md` with no BLOCKED findings | `infrastructure` (and any WO with security-critical changes) |
-| `all_tests_pass` | The WO's `TEST-CHECK` acceptance criteria, **executed** at close (bare pytest node-id or `cmd: ...`). A passing check also has to have been run by a launched run that is not an author of the work order (nor launched by one) -- see `ds work-order verify-run`. No TEST-CHECK registered → the gate fails as UNVERIFIED; the `test-results.md` string fallback was retired (WO-CI-COMPLETENESS). | `deployment`, `data_pipeline`, `game_mechanic`, `authentication` |
+| `all_tests_pass` | The WO's `TEST-CHECK` acceptance criteria, **executed** at close (bare pytest node-id or `cmd: ...`). A passing check also has to have been run by a launched run that is not an author of the work order (nor launched by one), the same rule as `executable_ac` above -- see `ds work-order verify-run`. No TEST-CHECK registered → the gate fails as UNVERIFIED; the `test-results.md` string fallback was retired (WO-CI-COMPLETENESS). | `deployment`, `data_pipeline`, `game_mechanic`, `authentication` |
 | `design_critique` | `.planning/work-orders/<id>/design-critique.md` with `Score: N/M ≥ 3` | `ui_component`, `ui_page` |
 | `spec_approved` | `.planning/work-orders/<id>/spec.md` | `game_mechanic` |
 

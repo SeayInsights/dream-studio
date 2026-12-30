@@ -28,6 +28,7 @@ from conftest import reviewed_verdict  # noqa: E402
 
 from core.config.sqlite_bootstrap import bootstrap_database  # noqa: E402
 from core.work_orders.verify_prompts import _QUALITY_PROMPT_TEMPLATE  # noqa: E402
+from tests.helpers.independent_runner import as_independent_verifier  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # Pre-cutover created_at: keeps these WOs grandfathered past the
@@ -219,7 +220,7 @@ def _fake_passing_verify(tmp_path: Path, db_path: Path):
     return _fake
 
 
-def test_close_autoruns_verify_when_no_verdict(tmp_path):
+def test_close_autoruns_verify_when_no_verdict(tmp_path, monkeypatch):
     """A WO whose TYPE post-gate does NOT name independent_review still gets
     verify at close (default-on) — the audit found such WOs closed with zero
     review."""
@@ -233,6 +234,7 @@ def test_close_autoruns_verify_when_no_verdict(tmp_path):
         calls.append(kwargs["work_order_id"])
         return fake(**kwargs)
 
+    as_independent_verifier(monkeypatch, db_path, work_order_id)
     with _patch_db(db_path):
         with patch("core.work_orders.verify.verify_work_order", side_effect=_recording_fake):
             from core.work_orders.close import close_work_order
@@ -248,13 +250,14 @@ def test_close_autoruns_verify_when_no_verdict(tmp_path):
     assert result["status"] == "closed"
 
 
-def test_skip_verify_is_recorded_not_silent(tmp_path):
+def test_skip_verify_is_recorded_not_silent(tmp_path, monkeypatch):
     """skip_verify still works — and leaves a gate.bypassed mark."""
     db_path = _make_db(tmp_path)
     _, _, work_order_id = _seed_wo(db_path, wo_type="cleanup")
 
     calls: list[str] = []
     recorded: list[tuple] = []
+    as_independent_verifier(monkeypatch, db_path, work_order_id)
     with _patch_db(db_path):
         with patch(
             "core.work_orders.verify.verify_work_order",
@@ -279,12 +282,13 @@ def test_skip_verify_is_recorded_not_silent(tmp_path):
     assert recorded[0][1] == {"work_order_id": work_order_id}
 
 
-def test_documentation_type_exempt(tmp_path):
+def test_documentation_type_exempt(tmp_path, monkeypatch):
     """documentation WOs (no code) close without verify and without a bypass mark."""
     db_path = _make_db(tmp_path)
     _, _, work_order_id = _seed_wo(db_path, wo_type="documentation")
 
     calls: list[str] = []
+    as_independent_verifier(monkeypatch, db_path, work_order_id)
     with _patch_db(db_path):
         with patch(
             "core.work_orders.verify.verify_work_order",

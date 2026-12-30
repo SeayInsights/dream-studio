@@ -95,6 +95,7 @@ fn door(env: &Env, _h: &Home, step: &Value) -> Result<DoorRun, DoorError> {
         runner: &script,
         checks: &checks,
         actor: None,
+        certify_on_authored_checks: true,
     };
     let closed = close::close_work_order(env, wo, &opts)?;
     let ok = ds_doors::is_ok(&closed.doc);
@@ -865,6 +866,7 @@ fn refuse_with(h: &Home, env: &Env, unported: Unported<'_>) -> DoorError {
         runner: &script,
         checks: &checks,
         actor: None,
+        certify_on_authored_checks: true,
     };
     match close::close_work_order(env, "w1", &opts) {
         Err(e) => e,
@@ -957,6 +959,7 @@ fn a_work_order_that_needs_a_review_nobody_has_run_is_refused_before_the_boundar
         runner: &script,
         checks: &checks,
         actor: None,
+        certify_on_authored_checks: true,
     };
     let mut env = env;
     env.cwd = Some(src.clone());
@@ -990,6 +993,7 @@ fn the_planning_root_is_where_the_disk_verdict_is_looked_for() {
             runner: &script,
             checks: &checks,
             actor: None,
+            certify_on_authored_checks: true,
         };
         close::close_work_order(&env, "w1", &opts)
     };
@@ -1102,6 +1106,7 @@ fn a_test_check_that_ran_is_what_silences_the_execution_caveat() {
             runner: &script,
             checks: &checks,
             actor: None,
+            certify_on_authored_checks: true,
         };
         close::close_work_order(&env, "w1", &opts).unwrap().doc
     };
@@ -1127,6 +1132,7 @@ fn a_test_check_that_ran_is_what_silences_the_execution_caveat() {
             runner: &script,
             checks: &checks,
             actor: None,
+            certify_on_authored_checks: false,
         },
     );
     match declined {

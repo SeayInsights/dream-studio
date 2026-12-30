@@ -34,6 +34,7 @@ from unittest.mock import MagicMock, patch  # noqa: E402
 
 from core.config.sqlite_bootstrap import bootstrap_database  # noqa: E402
 from core.work_orders.artifact_envelope import wrap  # noqa: E402
+from tests.helpers.independent_runner import as_independent_verifier  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-01-01T00:00:00+00:00"
@@ -326,6 +327,7 @@ def test_escalated_reclose_requires_independent_review(tmp_path: Path, monkeypat
     assert _wo_status(db, wo) == "pushed"
 
     # Provide a PASSING independent-review verdict → close now succeeds (no force).
+    as_independent_verifier(monkeypatch, db, wo)
     _write_passing_verdict(planning_root, wo, db)
     with _patch_close_runtime(db):
         ok = close_work_order(

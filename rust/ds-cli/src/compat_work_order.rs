@@ -453,6 +453,7 @@ fn run_close(line: &Line, door_env: &DoorEnv, place: &Where, env: &Env) -> Optio
         runner: &runner,
         checks: &checks,
         actor: None,
+        certify_on_authored_checks: false,
     };
     match close::close_work_order(door_env, &line.positionals[0], &opts) {
         Ok(closed) => {

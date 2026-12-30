@@ -24,6 +24,7 @@ from unittest.mock import MagicMock, patch
 
 from core.config.sqlite_bootstrap import bootstrap_database
 from core.work_orders.verify import _authority_evidence
+from tests.helpers.independent_runner import as_independent_verifier
 
 NOW = "2026-01-01T00:00:00.000000Z"
 
@@ -122,6 +123,7 @@ class TestAuthorityCertification:
             "core.work_orders.verify_git._collect_git_commits", lambda *a, **k: None
         )
 
+        as_independent_verifier(monkeypatch, db_path, wo_id)
         with _patch_db(db_path):
             from core.work_orders.verify import verify_work_order
 
@@ -186,6 +188,7 @@ class TestAuthorityCertification:
             "core.work_orders.verify_git._collect_git_commits", lambda *a, **k: None
         )
 
+        as_independent_verifier(monkeypatch, db_path, wo_id)
         with _patch_db(db_path):
             from core.work_orders.verify import verify_work_order
 

@@ -1063,6 +1063,7 @@ fn work_order(cmd: WorkOrder) -> Out {
                 runner: &runner,
                 checks: &checks,
                 actor: None,
+                certify_on_authored_checks: false,
             };
             let closed = ds_doors::close::close_work_order(&env, &work_order_id, &opts)
                 .map_err(|e| e.to_string())?;

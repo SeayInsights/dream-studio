@@ -197,6 +197,7 @@ gates:
       tests/unit/test_fires_seam_payload_key.py,
       tests/unit/test_fires_security_scan_blocks.py,
       tests/unit/test_fires_work_order_authoring.py,
+      tests/unit/test_message_close_needs_the_operator.py,
       tests/unit/test_milestone_close.py,
       tests/unit/test_milestone_operator.py,
       tests/unit/test_operator_close_and_delete.py,

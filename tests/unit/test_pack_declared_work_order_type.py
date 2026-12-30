@@ -23,6 +23,7 @@ import pytest
 from core.config.sqlite_bootstrap import bootstrap_database
 from core.work_orders import type_registry
 from core.work_orders.type_registry import scoped_pack_manifest
+from tests.helpers.independent_runner import as_independent_verifier
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-10-20T00:00:00+00:00"
@@ -230,7 +231,7 @@ def test_the_type_is_not_a_built_in_and_has_no_row_so_the_test_proves_what_it_cl
 
 
 def test_a_pack_declared_type_is_created_started_reviewed_and_closed(
-    packs_yaml, patched_paths, db_path, home
+    packs_yaml, patched_paths, db_path, home, monkeypatch
 ):
     from core.work_orders.close import close_work_order
     from core.work_orders.review_rules import (
@@ -312,6 +313,7 @@ def test_a_pack_declared_type_is_created_started_reviewed_and_closed(
             conn.commit()
         finally:
             conn.close()
+        as_independent_verifier(monkeypatch, db_path, wo_id)
         _affirm_impact(db_path, wo_id)
         closed = close_work_order(
             work_order_id=wo_id,
@@ -332,7 +334,7 @@ def test_a_pack_declared_type_is_created_started_reviewed_and_closed(
 
 
 def test_removing_the_manifest_leaves_the_work_order_readable_closable_and_unstartable(
-    packs_yaml, patched_paths, db_path, home
+    packs_yaml, patched_paths, db_path, home, monkeypatch
 ):
     """A work order of a pack type outlives the pack's manifest. Reading it never asked the
     registry, so it is still readable; starting it refuses with a message that names the
@@ -377,6 +379,7 @@ def test_removing_the_manifest_leaves_the_work_order_readable_closable_and_unsta
         conn.commit()
     finally:
         conn.close()
+    as_independent_verifier(monkeypatch, db_path, wo_id)
     _affirm_impact(db_path, wo_id)
     closed = close_work_order(
         work_order_id=wo_id,

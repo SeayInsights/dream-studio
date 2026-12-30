@@ -23,6 +23,7 @@ from conftest import reviewed_verdict  # noqa: E402
 
 from core.config.sqlite_bootstrap import bootstrap_database  # noqa: E402
 from core.work_orders.artifact_envelope import unwrap, wrap  # noqa: E402
+from tests.helpers.independent_runner import as_independent_verifier  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-01-01T00:00:00.000000Z"
@@ -807,6 +808,7 @@ def test_unreviewable_with_passing_ac_proceeds(
     # with no dispatch on record; a clean (empty) dispatch keeps this test about the
     # unreviewable-verdict-plus-passing-AC contract, not about lane review.
 
+    as_independent_verifier(monkeypatch, db_path, work_order_id)
     planning_root = tmp_path / "planning"
     mock_no_summary = {"unreviewable": True, "reason": "grader_no_summary"}
 

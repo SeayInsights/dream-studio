@@ -14,6 +14,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from tests.helpers.independent_runner import as_independent_verifier
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
@@ -204,7 +205,7 @@ def test_close_blocked_when_symptom_returns_zero(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_end_to_end(tmp_path):
+def test_end_to_end(tmp_path, monkeypatch):
     """WO with a passing originating symptom closes cleanly."""
     from core.work_orders.close import close_work_order
 
@@ -224,6 +225,7 @@ def test_end_to_end(tmp_path):
         originating_symptom=passing_symptom,
     )
 
+    as_independent_verifier(monkeypatch, db_path, work_order_id)
     with _patch_db(db_path):
         result = close_work_order(
             work_order_id=work_order_id,
@@ -234,7 +236,7 @@ def test_end_to_end(tmp_path):
     assert result["status"] == "closed"
 
 
-def test_end_to_end_no_symptom(tmp_path):
+def test_end_to_end_no_symptom(tmp_path, monkeypatch):
     """WO without an originating_symptom closes normally (symptom gate is a no-op)."""
     from core.work_orders.close import close_work_order
 
@@ -251,6 +253,7 @@ def test_end_to_end_no_symptom(tmp_path):
         originating_symptom=None,
     )
 
+    as_independent_verifier(monkeypatch, db_path, work_order_id)
     with _patch_db(db_path):
         result = close_work_order(
             work_order_id=work_order_id,
