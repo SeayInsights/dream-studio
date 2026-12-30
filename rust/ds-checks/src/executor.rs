@@ -86,6 +86,17 @@ fn pytest_exit_meaning(code: i64) -> Option<&'static str> {
     })
 }
 
+/// An exit code as Python's `subprocess` reports it. On Windows that is the process's 32-bit
+/// status as an unsigned number, while `ExitStatus::code` hands Rust the same bits as an `i32`,
+/// so a crashed child (`0xC0000005`) was recorded as -1073741819 instead of 3221225477.
+fn reported_exit_code(code: i32) -> i64 {
+    if cfg!(windows) {
+        i64::from(code as u32)
+    } else {
+        i64::from(code)
+    }
+}
+
 fn is_unaddressed(code: i64) -> bool {
     code == 4 || code == 5
 }
@@ -573,12 +584,11 @@ pub fn run_test_check(expr: &str, project_root: Option<&Path>, opts: &Options) -
         }
         Ok(outcome) => {
             let text = decode(&outcome.stdout) + &decode(&outcome.stderr);
-            let code = i64::from(
-                outcome
-                    .exit_code
-                    .or(outcome.signal.map(|s| -s))
-                    .unwrap_or(-1),
-            );
+            let code = outcome
+                .exit_code
+                .map(reported_exit_code)
+                .or(outcome.signal.map(|s| -i64::from(s)))
+                .unwrap_or(-1);
             check.insert(
                 "result".into(),
                 json!(text.chars().take(2000).collect::<String>()),
