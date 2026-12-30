@@ -123,6 +123,26 @@ fn sql_checks_match_python() {
     let Some(exe) = usable_python() else { return };
     let dir = tempfile::tempdir().unwrap();
     let db = head_db(dir.path());
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute_batch(
+            "CREATE VIRTUAL TABLE zz_rt USING rtree(id, x0, x1); \
+             INSERT INTO zz_rt VALUES (1, 0, 1), (2, 5, 6); \
+             CREATE VIRTUAL TABLE zz_rt_aux USING rtree(id, a, b); \
+             INSERT INTO zz_rt_aux VALUES (1, 0, 1); \
+             CREATE VIRTUAL TABLE ZZ_Mixed USING rtree(id, x0, x1); \
+             INSERT INTO ZZ_Mixed VALUES (1, 0, 1); \
+             CREATE VIRTUAL TABLE zz_ft USING fts5(c); \
+             CREATE VIRTUAL TABLE zz_ft_x USING fts5(c); \
+             INSERT INTO zz_ft VALUES ('a'); INSERT INTO zz_ft_x VALUES ('a'); \
+             CREATE VIRTUAL TABLE zz_f4 USING fts4(c); \
+             CREATE VIRTUAL TABLE zz_f4_x USING fts4(c); \
+             INSERT INTO zz_f4 VALUES ('a'); INSERT INTO zz_f4_x VALUES ('a'); \
+             CREATE VIRTUAL TABLE zz_f3 USING fts3(c); \
+             CREATE VIRTUAL TABLE zz_f3_x USING fts3(c); \
+             INSERT INTO zz_f3 VALUES ('a'); INSERT INTO zz_f3_x VALUES ('a');",
+        )
+        .unwrap();
     let cases: &[&str] = &[
         "SELECT 1 WHERE 1 = 1",
         "SELECT 1 WHERE 1 = 0",
@@ -193,11 +213,46 @@ fn sql_checks_match_python() {
         "RELEASE sp",
         "INSERT INTO business_work_orders(work_order_id) VALUES ('x')",
         "WITH c AS (SELECT 1) DELETE FROM business_work_orders WHERE work_order_id IN c",
+        "ANALYZE",
+        "REINDEX",
+        "ALTER TABLE business_work_orders ADD COLUMN zz_added",
+        "DELETE FROM zz_rt_node WHERE nodeno = 1",
+        "INSERT INTO zz_rt_parent VALUES (7, 7)",
+        // A virtual table whose name only starts with another's is not that one's shadow table
+        // (DEF-21): writing it is refused, however the engines order the actions. DELETE and UPDATE
+        // of a prefix-sharing FTS table are not here: connecting an FTS table prepares `PRAGMA
+        // data_version` and SQLite versions differ in whether that comes before the DELETE, so the
+        // refusal TEXT (never the verdict) can differ between Python's SQLite and the bundled one
+        // (see `a_write_to_a_prefix_sharing_fts_table_is_refused` in executor_unit.rs).
+        "DELETE FROM zz_rt_aux",
+        "UPDATE zz_rt_aux SET b = 9",
+        // and a write to a REAL shadow table is refused with the same text
+        "DELETE FROM zz_rt_aux_node WHERE nodeno = 1",
+        "DELETE FROM zz_ft_data",
+        "UPDATE zz_ft_content SET c0 = 'q'",
+        "DELETE FROM zz_ft_x_idx",
+        "DELETE FROM zz_f4_segdir",
+        "UPDATE zz_f4_content SET c0c = 'q'",
+        "UPDATE zz_f3_segments SET block = x'00'",
+        "DELETE FROM zz_f3_x_content",
         "BEGIN; SELECT 1",
         "SELECT 1 WHERE EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'business_work_orders')",
         "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3) \
          SELECT COUNT(*) FROM c",
         "SELECT COUNT(*) FROM json_each('[1, 2]')",
+        // A read of a virtual table that writes its shadow tables while it runs: accepted, and
+        // the answer is the same from both runners.
+        "SELECT COUNT(*) FROM zz_rt",
+        "SELECT 1 WHERE (SELECT COUNT(*) FROM zz_rt) = 2",
+        "SELECT * FROM pragma_integrity_check",
+        "SELECT COUNT(*) FROM zz_rt_aux",
+        "SELECT COUNT(*) FROM ZZ_Mixed",
+        "SELECT COUNT(*) FROM zz_mixed",
+        "SELECT COUNT(*) FROM zz_ft_x WHERE zz_ft_x MATCH 'a'",
+        "SELECT COUNT(*) FROM zz_ft WHERE zz_ft MATCH 'a'",
+        "SELECT COUNT(*) FROM zz_f4_x WHERE zz_f4_x MATCH 'a'",
+        "SELECT COUNT(*) FROM zz_f3_x",
+        "SELECT 1 WHERE (SELECT COUNT(*) FROM zz_rt_aux) = 1 AND (SELECT COUNT(*) FROM zz_ft_x) = 1",
     ];
     let vacuum_target = dir.path().join("vacuumed.db");
     let vacuum = format!(
