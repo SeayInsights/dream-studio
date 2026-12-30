@@ -41,7 +41,7 @@ const LIBC_PURE: &str = "getpid getppid getuid geteuid getgid getegid gettid sys
     isatty getrlimit getrusage";
 
 const LIBC_TYPES: &str = "rlimit rusage timeval timespec tm iovec pollfd sigaction sigset winsize \
-    termios sockaddr sockaddr_in sockaddr_in6 sockaddr_un sockaddr_storage in_addr in6_addr";
+    fd_set termios sockaddr sockaddr_in sockaddr_in6 sockaddr_un sockaddr_storage in_addr in6_addr";
 
 fn listed(table: &str, name: &str) -> bool {
     table.split_whitespace().any(|n| n == name)

@@ -127,10 +127,12 @@ fn applied(list: &syn::MetaList) -> Vec<Meta> {
 
 /// Is this attribute, once `cfg_attr` is expanded, one that removes the node from every build
 /// that is not a test build: `cfg(..)` that is false, `cfg_attr(true, cfg(test))`, `#[test]`,
-/// `#[bench]` (a test function is compiled only for `cargo test`)?
-fn meta_removes(meta: &Meta) -> bool {
+/// `#[bench]` (a test function is compiled only for `cargo test`)? `#[test]` and `#[bench]` are
+/// names in the macro namespace, which an import can take (`use evil::test;`): they remove the node
+/// only while `test_builtin` says they are the compiler's.
+fn meta_removes(meta: &Meta, test_builtin: bool) -> bool {
     match meta {
-        Meta::Path(path) => is_named(path, "test") || is_named(path, "bench"),
+        Meta::Path(path) => test_builtin && (is_named(path, "test") || is_named(path, "bench")),
         Meta::NameValue(_) => false,
         Meta::List(list) if is_named(&list.path, "cfg") => match meta_list(&list.tokens) {
             Some(args) if args.len() == 1 => eval(&args[0]) == Tri::False,
@@ -145,15 +147,15 @@ fn meta_removes(meta: &Meta) -> bool {
             }
             let predicate = args.remove(0);
             // Only a predicate that is certainly true applies the attribute in every build.
-            eval(&predicate) == Tri::True && args.iter().any(meta_removes)
+            eval(&predicate) == Tri::True && args.iter().any(|m| meta_removes(m, test_builtin))
         }
         Meta::List(_) => false,
     }
 }
 
 /// Do the attributes of a node remove it from every non-test build?
-pub fn removed(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|a| meta_removes(&a.meta))
+pub fn removed(attrs: &[Attribute], test_builtin: bool) -> bool {
+    attrs.iter().any(|a| meta_removes(&a.meta, test_builtin))
 }
 
 /// Every attribute of a node with `cfg_attr` expanded, the unknown predicates read as applied.

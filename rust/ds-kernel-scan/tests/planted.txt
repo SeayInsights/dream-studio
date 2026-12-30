@@ -2921,3 +2921,248 @@ mod m8 { use super::m0::*; use super::m1::*; use super::m2::*; use super::m3::*;
 mod m9 { use super::m0::*; use super::m1::*; use super::m2::*; use super::m3::*; use super::m4::*; use super::m5::*; use super::m6::*; use super::m7::*; use super::m8::*; }
 ### expect
 refuse: step limit
+
+## shadow: a function import of the name of a std module
+### src/lib.rs
+mod m { pub fn process() {} }
+use std::*;
+use m::process;
+fn g() { process::Command::new(c).status(); }
+### expect
+caps: process
+
+## shadow: a function import first, the glob after
+### src/lib.rs
+mod m { pub fn process() {} }
+use m::process;
+use std::*;
+fn g() { process::Command::new(c).status(); }
+### expect
+caps: process
+
+## shadow: a const import of the name of a std module
+### src/lib.rs
+mod m { pub const fs: u8 = 0; }
+use std::*;
+use m::fs;
+fn g() { fs::read(p); }
+### expect
+caps: fs
+
+## shadow: a static import of the name of a std module
+### src/lib.rs
+mod m { pub static net: u8 = 0; }
+use std::*;
+use m::net;
+fn g() { net::TcpStream::connect(a); }
+### expect
+caps: net
+
+## shadow: a function import beside a glob of std::os::unix
+### src/lib.rs
+mod m { pub fn process() {} }
+use std::os::unix::*;
+use m::process;
+fn g() { process::CommandExt::exec(c); }
+### expect
+caps: process
+
+## shadow: a glob through an alias of std
+### src/lib.rs
+mod m { pub fn fs() {} }
+use std as s;
+use crate::s::*;
+use m::fs;
+fn g() { fs::read(p); }
+### expect
+caps: fs
+
+## shadow: a glob and a function import in one block
+### src/lib.rs
+mod m { pub fn fs() {} }
+fn g() {
+    use std::*;
+    use m::fs;
+    fs::read(p);
+}
+### expect
+caps: fs
+
+## shadow: a block glob and a module import above it
+### src/lib.rs
+mod m { pub fn fs() {} }
+use m::fs;
+fn g() {
+    use std::*;
+    fs::read(p);
+}
+### expect
+caps: fs
+
+## shadow: a macro import under the name of a std module
+### src/lib.rs
+use std::println as fs;
+use std::*;
+fn g() { fs::read(p); }
+### expect
+caps: fs
+
+## shadow: a rename to the name of a std module beside its glob
+### src/lib.rs
+mod m { pub fn fs() {} }
+use m::fs as fs;
+use std::*;
+fn g() { fs::read(p); }
+### expect
+caps: fs
+
+## shadow: an import of a function alone is not a std path
+### src/lib.rs
+mod m { pub fn process() {} }
+use m::process;
+fn g() { process(); }
+### expect
+
+## shadow: a glob of a module of the crate that holds the import
+### src/lib.rs
+mod m {
+    pub fn fs() {}
+    pub use std::*;
+}
+use m::*;
+fn g() { fs::read(p); }
+### expect
+caps: fs
+
+## test attribute: an import named test supplies the attribute
+### src/lib.rs
+use evil::test;
+#[test]
+fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## test attribute: an import named bench supplies the attribute
+### src/lib.rs
+use evil::bench;
+#[bench]
+fn f() { std::net::TcpStream::connect(a); }
+### expect
+caps: net
+
+## test attribute: a glob of a dependency may supply it
+### src/lib.rs
+use evil::*;
+#[test]
+fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## test attribute: an import under another name does not
+### src/lib.rs
+use evil::test as t;
+#[test]
+fn f() { std::fs::read(p); }
+### expect
+
+## test attribute: an extern crate under the name test supplies it
+### src/lib.rs
+extern crate evil as test;
+#[test]
+fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## test attribute: a local module named test does not
+### src/lib.rs
+mod test {}
+#[test]
+fn f() { std::fs::read(p); }
+### expect
+
+## test attribute: cfg_attr applies the imported one
+### src/lib.rs
+use evil::test;
+#[cfg_attr(true, test)]
+fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## test attribute: an import inside another module is read as shadowing everywhere (a false alarm, not a miss)
+### src/lib.rs
+mod m { pub use evil::test; }
+#[test]
+fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## test attribute: the imported one in a nested module
+### src/lib.rs
+mod inner {
+    use evil::test;
+    #[test]
+    fn f() { std::fs::read(p); }
+}
+### expect
+caps: fs
+
+## test attribute: the compiler's is still dropped beside other imports
+### src/lib.rs
+use std::fmt::Debug;
+#[test]
+fn f() { std::fs::read(p); }
+### expect
+
+## test attribute: the compiler's cfg_attr test is still dropped
+### src/lib.rs
+#[cfg_attr(true, test)]
+fn f() { std::fs::read(p); }
+### expect
+
+## libc: the fd_set struct is a type
+### src/lib.rs
+fn f(set: &mut libc::fd_set) -> libc::c_int { 0 }
+### expect
+
+## shadow: a glob through an alias of std from the module itself
+### src/lib.rs
+mod m { pub fn fs() {} }
+mod inner {
+    use std as s;
+    use self::s::*;
+    use super::m::fs;
+    pub fn g() { fs::read(p); }
+}
+### expect
+caps: fs
+
+## attributes: unsafe in the arguments of a helper attribute
+### src/lib.rs
+#[evil(unsafe { 1 })]
+struct S;
+### expect
+caps: unsafe
+
+## attributes: unsafe in a nested group of a helper attribute
+### src/lib.rs
+#[evil(a(b, [unsafe { 1 }]))]
+struct S;
+### expect
+caps: unsafe
+
+## attributes: unsafe_code is not unsafe
+### src/lib.rs
+#![forbid(unsafe_code)]
+#[evil(unsafe_code)]
+struct S;
+### expect
+
+## test attribute: an inner test attribute does not remove a file
+### src/lib.rs
+mod m;
+### src/m.rs
+#![test]
+fn f() { std::fs::read(p); }
+### expect
+### expect src/m.rs
+caps: fs
