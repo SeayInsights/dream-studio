@@ -9,7 +9,6 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -18,10 +17,7 @@ pytestmark = pytest.mark.runtime_reliability
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-from interfaces.cli import (  # noqa: E402
-    check_migrations,
-    runtime_preflight,
-)  # noqa: E402
+from interfaces.cli import runtime_preflight  # noqa: E402
 
 
 def _schema_db(home: Path, version: int) -> Path:
@@ -108,25 +104,6 @@ def test_setup_check_json_reports_readiness_without_mutating_db(tmp_path):
     assert _fingerprint(db_path) == before
 
 
-def test_check_migrations_blocks_before_connect_on_newer_than_code(tmp_path, monkeypatch, capsys):
-    latest = runtime_preflight._latest_migration_version(REPO_ROOT)
-    fake_home = tmp_path / "home"
-    _schema_db(fake_home, latest + 2)
-    monkeypatch.setenv("HOME", str(fake_home))
-    monkeypatch.setenv("USERPROFILE", str(fake_home))
-    for name in ("DREAM_STUDIO_HOME", "DS_DREAM_STUDIO_HOME", "DS_HOME"):
-        monkeypatch.delenv(name, raising=False)
-
-    with patch(
-        "core.event_store.studio_db._connect", side_effect=AssertionError("_connect called")
-    ):
-        assert check_migrations.main() == 1
-
-    output = capsys.readouterr().out
-    assert "Schema compatibility: blocked_newer_than_code" in output
-    assert "no migration connection was opened" in output
-
-
 def test_native_readiness_checks_do_not_mutate_newer_than_code_db(tmp_path):
     latest = runtime_preflight._latest_migration_version(REPO_ROOT)
     fake_home = tmp_path / "home"
@@ -135,7 +112,6 @@ def test_native_readiness_checks_do_not_mutate_newer_than_code_db(tmp_path):
 
     commands = [
         ("interfaces/cli/setup.py", ["--check"], 0),
-        ("interfaces/cli/check_migrations.py", [], 1),
     ]
     for script, args, expected_code in commands:
         result = _run_cli(script, *args, home=fake_home)

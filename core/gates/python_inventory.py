@@ -109,12 +109,18 @@ USER_ENTRY_ROOTS: dict[str, str] = {
     "integrations.mcp.app": "the MCP server (`ds mcp serve`)",
     "integrations.run_api.app": "the run API server",
     "emitters.claude_code.run": "the Claude Code hook emitter, run as a program by a hook",
+    "interfaces.cli.ds_work_order": "the file-backed work-order packet command, started by hand as "
+    "documented in docs/operations/work-orders.md; it is the only production caller of the packet "
+    "system in core/work_orders, which is not the authority-backed `ds work-order` tree",
 }
 
 #: Files whose Python mentions are about the shipped application and its users, not the contributor.
 #: Programs that CI or a git hook starts and that no command line in the repository names.
 TOOLING_ENTRY_ROOTS: dict[str, str] = {
     "core.gates.pre_push": "the pre-push gate runner, started by the git hook and by `python -m`",
+    "interfaces.cli.repo_publication_readiness": "the release command that checks and refreshes the "
+    "publication evidence, started by hand as documented in docs/PUBLICATION_BOUNDARY.md; the only "
+    "caller of the evidence refresh",
 }
 
 USER_LAUNCHERS = (
@@ -1106,7 +1112,6 @@ SURFACES: list[tuple[str, str, tuple[str, ...]]] = [
             "core/production_readiness/*",
             "interfaces/cli/ci_gate.py",
             "interfaces/cli/lint_baseline.py",
-            "interfaces/cli/check_migrations.py",
             "interfaces/cli/repo_publication_readiness.py",
         ),
     ),
