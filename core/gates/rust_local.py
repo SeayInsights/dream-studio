@@ -22,6 +22,11 @@ workspace tests only replay the committed fixtures; a change to the Python the f
 recorded from passes them here and fails in CI, which is how a stale fixture got to a pull
 request. Check mode runs the live Python reference and fails when a fixture no longer matches.
 
+Last, it builds the debug ``ds-rs`` and runs the install checks the workflow's "Python harness against
+the ds-rs binary" step runs: the Python launcher and the Rust doors answering the same commands.
+They are marked ``install_check``, so no other gate collects them, and a change to what Python
+answers (or to what a Rust door declines) showed there first, in CI.
+
 One test is skipped here and nowhere else: ``an_unresolvable_host_is_a_refusal_not_a_hang`` in
 ``ds-native`` resolves a name that no sandbox or offline machine can resolve, so it fails for
 reasons that are not the code's. It still runs in CI.
@@ -51,6 +56,15 @@ GOLDEN_CRATES = (
     "ds-projections",
     "ds-analytics",
     "ds-install",
+)
+HARNESS_FILES = (
+    "tests/install_checks/test_native_ds_rs.py",
+    "tests/install_checks/test_native_contain.py",
+    "tests/install_checks/test_ds_rust_routing.py",
+    "tests/install_checks/test_ds_rust_routing_local_reads.py",
+    "tests/install_checks/test_ds_rust_work_order_routing.py",
+    "tests/install_checks/test_ds_rust_query_routing.py",
+    "tests/install_checks/test_ds_rs_launchers.py",
 )
 SKIPPED_TESTS = ("an_unresolvable_host_is_a_refusal_not_a_hang",)
 
@@ -181,6 +195,16 @@ def golden_commands() -> list[list[str]]:
     ]
 
 
+def harness_binary() -> Path:
+    """The debug ``ds-rs`` a pull request's harness step runs (there is no release build)."""
+    name = "ds-rs.exe" if os.name == "nt" else "ds-rs"
+    return REPO_ROOT / "rust" / "target" / "debug" / name
+
+
+def harness_command() -> list[str]:
+    return [sys.executable, "-m", "pytest", "-m", "install_check", *HARNESS_FILES, "-q"]
+
+
 def main() -> int:
     if os.environ.get("GITHUB_ACTIONS") == "true":
         print("rust-local: running in CI; the Rust workflow runs these commands itself.")
@@ -200,12 +224,21 @@ def main() -> int:
         return 1
     print(f"rust-local: {len(hit)} watched file(s) changed (first: {hit[0]}); running the checks.")
     golden_env = {"DS_GOLDEN": "check", "DS_PYTHON": sys.executable}
-    for cmd, extra in [(c, {}) for c in commands()] + [(c, golden_env) for c in golden_commands()]:
-        cmd[0] = cargo
+    harness_env = {"DS_RS_BIN": str(harness_binary())}
+    build = ["cargo", "build", "-p", "ds-cli", "--bin", "ds-rs"]
+    steps: list[tuple[list[str], dict[str, str], Path]] = [
+        *((c, {}, REPO_ROOT / "rust") for c in commands()),
+        *((c, golden_env, REPO_ROOT / "rust") for c in golden_commands()),
+        (build, {}, REPO_ROOT / "rust"),
+        (harness_command(), harness_env, REPO_ROOT),
+    ]
+    for cmd, extra, cwd in steps:
+        if cmd[0] == "cargo":
+            cmd[0] = cargo
         print("rust-local: $", *(f"{k}={v}" for k, v in extra.items()), *cmd[1:], flush=True)
         done = subprocess.run(
             cmd,
-            cwd=REPO_ROOT / "rust",
+            cwd=cwd,
             env={**clean_env(dict(os.environ)), **extra},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -216,7 +249,7 @@ def main() -> int:
         )
         if done.returncode != 0:
             print(failure_report(done.stdout or ""), file=sys.stderr)
-            print(f"rust-local: FAILED: cargo {' '.join(cmd[1:3])}", file=sys.stderr)
+            print(f"rust-local: FAILED: {Path(cmd[0]).stem} {' '.join(cmd[1:3])}", file=sys.stderr)
             return 1
     # After the cargo runs, so the sources are already fetched: about a second, no network.
     print("rust-local: kernel dependency policy", flush=True)
