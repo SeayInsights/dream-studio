@@ -2,7 +2,7 @@
 
 WO fc2916a4. ``business_milestones.status`` holds ``complete`` (45 rows), ``pending`` (43)
 and ``deleted`` (2) -- measured on the live authority 2026-09-08 -- while
-``core/work_orders/milestones_classify.py`` tested membership of
+the classifier (``milestones_classify.py``, since removed) tested membership of
 ``{"complete", "completed"}``. ``completed`` is a value the column has never held.
 
 Same trap as ``business_tasks.status`` one table over: ``completed`` reads correctly, it IS
@@ -106,16 +106,6 @@ def test_completed_is_not_in_the_vocabulary():
     assert not is_complete("completed")
 
 
-def test_the_classifier_no_longer_spells_the_vocabulary_inline():
-    source = (REPO_ROOT / "core" / "work_orders" / "milestones_classify.py").read_text(
-        encoding="utf-8"
-    )
-    assert (
-        '{"complete", "completed"}' not in source
-    ), "the inline literal is back, including the phantom 'completed'"
-    assert "_milestone_status_is_complete" in source
-
-
 def test_the_closer_no_longer_spells_the_status_inline():
     source = (REPO_ROOT / "core" / "milestones" / "close.py").read_text(encoding="utf-8")
     assert "MILESTONE_COMPLETE" in source, "close.py stopped importing the vocabulary"
@@ -141,20 +131,6 @@ def test_matching_is_case_insensitive():
     a silent False."""
     assert is_complete("Complete")
     assert is_complete("  COMPLETE  ")
-
-
-def test_the_step_vocabulary_is_deliberately_left_alone():
-    """`_first_pending_step` tests STEP status, a different domain that happens to share a
-    word. Unifying two vocabularies because they overlap is how the wrong one gets applied,
-    so this pins the separation rather than leaving it to memory."""
-    source = (REPO_ROOT / "core" / "work_orders" / "milestones_classify.py").read_text(
-        encoding="utf-8"
-    )
-    assert '{"complete", "completed", "skipped"}' in source, (
-        "the step vocabulary was folded into the milestone one; steps have their own"
-        " statuses and 'skipped' is not a milestone status"
-    )
-    assert "skipped" not in MILESTONE_STATUSES
 
 
 def test_done_statuses_are_a_subset_of_all_statuses():

@@ -44,9 +44,7 @@ from .event_writer_registry import (
 )
 from .event_writer_sessions import (
     end_session,
-    insert_handoff,
     insert_session,
-    mark_handoff_consumed,
     run_session_end_analyzers,
 )
 
@@ -67,14 +65,12 @@ __all__ = [
     "get_connection",
     "import_buffer",
     "insert_approach",
-    "insert_handoff",
     "insert_hook_execution",
     "apply_lesson",
     "insert_lesson",
     "insert_operational_snapshot",
     "insert_session",
     "log_skill_execution",
-    "mark_handoff_consumed",
     "paths",
     "promote_lesson",
     "reject_lesson",

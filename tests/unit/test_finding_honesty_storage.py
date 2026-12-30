@@ -294,63 +294,14 @@ def test_record_finding_on_a_database_without_the_columns_still_records_it(pre16
 
 def test_a_warning_escalated_to_an_error_cannot_lose_a_finding(pre161: Path):
     """-W error / filterwarnings=error must not turn "the columns are missing" into "the
-    finding is missing". Both write paths, rows read back by SQL."""
-    from core.telemetry.emitters import emit_security_finding
-
+    finding is missing". Row read back by SQL."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         fid = record_finding(severity="high", title="kept", coverage="partial", db_path=pre161)
-        with patch("spool.writer.write_event"):
-            result = emit_security_finding(
-                severity="high",
-                description="kept too",
-                rule_id="CWE-1",
-                coverage="partial",
-                limitations=["x"],
-                context={"project_id": "proj"},
-                db_path=pre161,
-            )
-    assert result.emitted
     conn = sqlite3.connect(pre161)
     ids = {r[0] for r in conn.execute("SELECT event_id FROM security_events")}
     conn.close()
-    assert {fid, result.record_id} <= ids
-
-
-# ---------------------------------------------------------------------------
-# emit_security_finding (the telemetry path)
-# ---------------------------------------------------------------------------
-
-
-def test_emit_security_finding_stores_the_fields(db: Path):
-    from core.telemetry.emitters import emit_security_finding
-
-    with patch("spool.writer.write_event") as write_event:
-        result = emit_security_finding(
-            severity="high",
-            description="d",
-            rule_id="CWE-89",
-            confidence="low",
-            coverage="complete",
-            limitations=["generated code excluded"],
-            context={"project_id": "proj"},
-            db_path=db,
-        )
-        bare = emit_security_finding(
-            severity="high",
-            description="d",
-            rule_id="CWE-90",
-            context={"project_id": "proj"},
-            db_path=db,
-        )
-    assert result.emitted and bare.emitted
-    row = _row(db, result.record_id)
-    assert (row["confidence"], row["coverage"]) == ("low", "complete")
-    assert json.loads(row["limitations"]) == ["generated code excluded"]
-    assert (_row(db, bare.record_id)["coverage"]) is None
-    logged = write_event.call_args_list[0].args[0]["payload"]
-    assert logged["coverage"] == "complete" and logged["limitations"] == ["generated code excluded"]
-    assert "coverage" not in write_event.call_args_list[1].args[0]["payload"]
+    assert fid in ids
 
 
 # ---------------------------------------------------------------------------
@@ -447,27 +398,14 @@ def test_the_collector_reads_a_blob_limitations_cell(tmp_path):
 
 def test_a_lone_surrogate_in_a_limitation_does_not_lose_the_finding(db: Path):
     """json.dumps(ensure_ascii=False) would hand SQLite a lone surrogate, which cannot be
-    encoded to UTF-8, so the INSERT raised and the finding was lost on both write paths."""
-    from core.telemetry.emitters import emit_security_finding
-
+    encoded to UTF-8, so the INSERT raised and the finding was lost."""
     bad = "scanner output \ud800 truncated"
     fid = record_finding(severity="high", title="t", limitations=[bad, "ok"], db_path=db)
-    with patch("spool.writer.write_event"):
-        result = emit_security_finding(
-            severity="high",
-            description="d",
-            rule_id="CWE-7",
-            limitations=[bad],
-            context={"project_id": "proj"},
-            db_path=db,
-        )
-    assert result.emitted, result.error
-    for finding_id in (fid, result.record_id):
-        row = _row(db, finding_id)
-        assert row is not None, "the finding was lost"
-        # Either it round-trips exactly or it degrades to NULL: never raises, never garbage.
-        stored = row["limitations"]
-        assert stored is None or bad in json.loads(stored)
+    row = _row(db, fid)
+    assert row is not None, "the finding was lost"
+    # Either it round-trips exactly or it degrades to NULL: never raises, never garbage.
+    stored = row["limitations"]
+    assert stored is None or bad in json.loads(stored)
 
 
 # ---------------------------------------------------------------------------
@@ -582,9 +520,7 @@ def _assert_row_is_well_formed(row) -> None:
 
 
 @pytest.mark.parametrize("name", sorted(_hostile_values()))
-def test_a_hostile_value_does_not_lose_the_finding_on_either_write_path(db: Path, name):
-    from core.telemetry.emitters import emit_security_finding
-
+def test_a_hostile_value_does_not_lose_the_finding(db: Path, name):
     hostile = _hostile_values()[name]
     fid = record_finding(
         severity="high",
@@ -594,22 +530,9 @@ def test_a_hostile_value_does_not_lose_the_finding_on_either_write_path(db: Path
         limitations=hostile,
         db_path=db,
     )
-    with patch("spool.writer.write_event"):
-        result = emit_security_finding(
-            severity="high",
-            description=name,
-            rule_id=f"rule-{name}",
-            confidence=hostile,
-            coverage=hostile,
-            limitations=hostile,
-            context={"project_id": "proj"},
-            db_path=db,
-        )
-    assert result.emitted, result.error
-    for finding_id in (fid, result.record_id):
-        row = _row(db, finding_id)
-        assert row is not None, f"{name}: the finding was lost"
-        _assert_row_is_well_formed(row)
+    row = _row(db, fid)
+    assert row is not None, f"{name}: the finding was lost"
+    _assert_row_is_well_formed(row)
 
 
 def test_a_failed_encoding_degrades_to_unknown_and_says_so_in_the_log(db: Path, caplog):

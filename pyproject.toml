@@ -23,10 +23,6 @@ ds = "interfaces.cli.ds_route:main"
 requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-# compat.py is a top-level module, not a package; eight runtime modules import it.
-py-modules = ["compat"]
-
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["core*", "interfaces*", "spool*", "projections*", "emitters*", "canonical*", "integrations*", "config", "config.*"]
@@ -90,8 +86,6 @@ source = [
 omit = [
     # omit: migration scripts, one-time ops — tests added in 18.7.6
     "core/config/migrations/*",
-    # omit: harvest target — tests added in 18.4.3 telemetry workstream
-    "core/telemetry/emitters.py",
 ]
 
 [tool.coverage.report]

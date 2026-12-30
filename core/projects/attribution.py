@@ -78,8 +78,8 @@ def resolve_project_uuid(key: str, conn: sqlite3.Connection) -> str | None:
 
 
 # This module is intentionally WRITE-FREE: it only RESOLVES keys to UUIDs.
-# The forward fix lives at the capture sites (core/telemetry/execution_spine.py,
-# control/analysis/synthesis.py), which resolve project_id to the UUID on insert.
-# The one-time historical remap was run as an operator action (not a committed
-# writer), so execution_events keeps its existing writers and no single-writer
-# ownership boundary is crossed.
+# execution_events rows are written in one place, the projection the spool ingestor
+# applies (projections/core/execution_events_projection.py); the capture-site
+# writers that once resolved project_id to the UUID on insert are gone. The one-time
+# historical remap was run as an operator action (not a committed writer), so no
+# second writer exists and no single-writer ownership boundary is crossed.
