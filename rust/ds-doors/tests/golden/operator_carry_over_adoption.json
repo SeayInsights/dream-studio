@@ -1,0 +1,1074 @@
+{
+  "reference": "python",
+  "inputs_digest": "ee1bb7976fd06644",
+  "output": {
+    "steps": [
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "w5",
+            "carried_to": "wo1",
+            "moved": [
+              {
+                "from_task_id": "o1",
+                "to_task_id": "c1",
+                "title": "Task o1 é",
+                "carried_to": "wo1",
+                "reason": "the remaining tasks belong to the reporting rewrite"
+              },
+              {
+                "from_task_id": "o2",
+                "to_task_id": "c2",
+                "title": "Task o2 é",
+                "carried_to": "wo1",
+                "reason": "the remaining tasks belong to the reporting rewrite"
+              },
+              {
+                "from_task_id": "o3",
+                "to_task_id": "c3",
+                "title": "Task o3 é",
+                "carried_to": "wo2",
+                "reason": "the remaining tasks belong to the reporting rewrite"
+              }
+            ],
+            "remaining_tasks": 2,
+            "next_command": "ds work-order close w5",
+            "adopted": [
+              "o1",
+              "o2",
+              "o3"
+            ]
+          },
+          "Carried 3 task(s) to wo1; 2 remain here.",
+          "The original is NOT closed. Close it through the normal gates:",
+          "ds work-order close w5"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order w5",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:a work order",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:wo1",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order wo1",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:Carried out of work order w5 on 2029-12-02 because the scope changed.\n\nReason given: the remaining tasks belong to the reporting rewrite\n\nThese tasks were authored on 'x' and turned out to belong to different work. (wo1)",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:wo2",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order wo2",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:Carried out of work order w5 on 2029-12-02 because the scope changed.\n\nReason given: the remaining tasks belong to the reporting rewrite\n\nThese tasks were authored on 'x' and turned out to belong to different work. (wo2)",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:wo3",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order wo3",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:Carried out of work order w9 on 2029-12-02 because the scope changed.\n\nReason given: the remaining tasks belong to the reporting rewrite\n\nThese tasks were authored on 'x' and turned out to belong to different work. (wo3)",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [
+              [
+                "task_id=text:c1",
+                "work_order_id=text:wo1",
+                "project_id=text:p1",
+                "title=text:Task o1 é",
+                "description=text:one",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:c2",
+                "work_order_id=text:wo1",
+                "project_id=text:p1",
+                "title=text:Task o2 é",
+                "description=text:two",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:c3",
+                "work_order_id=text:wo2",
+                "project_id=text:p1",
+                "title=text:Task o3 é",
+                "description=text:three",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:c4",
+                "work_order_id=text:wo3",
+                "project_id=text:p1",
+                "title=text:Task o4 é",
+                "description=text:four",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:o1",
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "title=text:Task o1 é",
+                "description=text:one",
+                "status=text:deleted",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2030-01-01T00:00:01+00:00",
+                "source_event_id=null",
+                "last_event_id=text:00000000-0000-0000-0000-000000000001",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:o2",
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "title=text:Task o2 é",
+                "description=text:two",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:o3",
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "title=text:Task o3 é",
+                "description=text:three",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:o4",
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "title=text:Task o4 é",
+                "description=text:four",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:o5",
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "title=text:Task o5 é",
+                "description=text:kept",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ]
+            ],
+            "business_work_order_artifacts": [
+              [
+                "work_order_id=text:w5",
+                "kind=text:report",
+                "instance_key=text:carry_over",
+                "content=text:{\n  \"reason\": \"the remaining tasks belong to the reporting rewrite\",\n  \"carried_to\": \"wo1\",\n  \"carried_from\": \"w5\",\n  \"moved\": [\n    {\n      \"from_task_id\": \"o1\",\n      \"to_task_id\": \"c1\",\n      \"title\": \"Task o1 \\u00e9\",\n      \"carried_to\": \"wo1\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\"\n    },\n    {\n      \"from_task_id\": \"o2\",\n      \"to_task_id\": \"c2\",\n      \"title\": \"Task o2 \\u00e9\",\n      \"carried_to\": \"wo1\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\"\n    },\n    {\n      \"from_task_id\": \"o3\",\n      \"to_task_id\": \"c3\",\n      \"title\": \"Task o3 \\u00e9\",\n      \"carried_to\": \"wo2\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\"\n    }\n  ],\n  \"recorded_at\": \"2030-01-01T00:00:01+00:00\"\n}",
+                "created_at=text:2030-01-01T00:00:01+00:00",
+                "updated_at=text:2030-01-01T00:00:01+00:00"
+              ],
+              [
+                "work_order_id=text:wo1",
+                "kind=text:report",
+                "instance_key=text:carry_over",
+                "content=text:{\n  \"reason\": \"the remaining tasks belong to the reporting rewrite\",\n  \"carried_to\": \"wo1\",\n  \"carried_from\": \"w5\",\n  \"moved\": [\n    {\n      \"from_task_id\": \"o1\",\n      \"to_task_id\": \"c1\",\n      \"title\": \"Task o1 \\u00e9\",\n      \"carried_to\": \"wo1\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\"\n    },\n    {\n      \"from_task_id\": \"o2\",\n      \"to_task_id\": \"c2\",\n      \"title\": \"Task o2 \\u00e9\",\n      \"carried_to\": \"wo1\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\"\n    }\n  ],\n  \"recorded_at\": \"2030-01-01T00:00:01+00:00\"\n}",
+                "created_at=text:2030-01-01T00:00:01+00:00",
+                "updated_at=text:2030-01-01T00:00:01+00:00"
+              ],
+              [
+                "work_order_id=text:wo2",
+                "kind=text:report",
+                "instance_key=text:carry_over",
+                "content=text:{\n  \"reason\": \"the remaining tasks belong to the reporting rewrite\",\n  \"carried_to\": \"wo2\",\n  \"carried_from\": \"w5\",\n  \"moved\": [\n    {\n      \"from_task_id\": \"o3\",\n      \"to_task_id\": \"c3\",\n      \"title\": \"Task o3 \\u00e9\",\n      \"carried_to\": \"wo2\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\"\n    }\n  ],\n  \"recorded_at\": \"2030-01-01T00:00:01+00:00\"\n}",
+                "created_at=text:2030-01-01T00:00:01+00:00",
+                "updated_at=text:2030-01-01T00:00:01+00:00"
+              ]
+            ],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000001",
+                "received_at=<volatile>",
+                "event_type=text:task.deleted",
+                "event_timestamp=text:2030-01-01T00:00:01+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w5\", \"task_id\": \"o1\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"wo1\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "work_order_id=text:w5",
+                "task_id=text:o1",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:task.deleted",
+                "event_timestamp=text:2030-01-01T00:00:01+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w5\", \"task_id\": \"o2\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"wo1\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "work_order_id=text:w5",
+                "task_id=text:o2",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:task.deleted",
+                "event_timestamp=text:2030-01-01T00:00:01+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w5\", \"task_id\": \"o3\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"wo2\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "work_order_id=text:w5",
+                "task_id=text:o3",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-p1",
+                "project_id=text:p1",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000001.json": {
+                "event_id": "00000000-0000-0000-0000-000000000001",
+                "event_type": "task.deleted",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m-p1",
+                  "work_order_id": "w5",
+                  "task_id": "o1",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "deletion_context": "carried_to_another_work_order",
+                  "carried_to": "wo1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "task.deleted",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m-p1",
+                  "work_order_id": "w5",
+                  "task_id": "o2",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "deletion_context": "carried_to_another_work_order",
+                  "carried_to": "wo1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "task.deleted",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m-p1",
+                  "work_order_id": "w5",
+                  "task_id": "o3",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "deletion_context": "carried_to_another_work_order",
+                  "carried_to": "wo2"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      },
+      {
+        "docs": [
+          {
+            "ok": true,
+            "work_order_id": "w5",
+            "carried_to": "00000000-0000-0000-0000-000000000004",
+            "moved": [
+              {
+                "from_task_id": "o4",
+                "to_task_id": "00000000-0000-0000-0000-000000000006",
+                "title": "Task o4 é",
+                "carried_to": "00000000-0000-0000-0000-000000000004",
+                "reason": "the remaining tasks belong to the reporting rewrite"
+              }
+            ],
+            "remaining_tasks": 3,
+            "next_command": "ds work-order close w5"
+          },
+          "Carried 1 task(s) to 00000000; 3 remain here.",
+          "The original is NOT closed. Close it through the normal gates:",
+          "ds work-order close w5"
+        ],
+        "stderr": [],
+        "code": 0,
+        "snapshot": {
+          "tables": {
+            "business_work_orders": [
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000004",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Plain",
+                "status=text:created",
+                "created_at=text:2030-01-01T00:00:02+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=text:00000000-0000-0000-0000-000000000005",
+                "last_event_id=text:00000000-0000-0000-0000-000000000005",
+                "last_updated_at=text:2030-01-01T00:00:02+00:00",
+                "description=text:Carried out of work order w5 on 2030-01-01 because the scope changed.\n\nReason given: the remaining tasks belong to the reporting rewrite\n\nThese tasks were authored on 'Work order w5' and turned out to belong to different work. The original was closed at its true scope; this work order holds the remainder.",
+                "work_order_type=text:documentation",
+                "updated_at=null",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order w5",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:a work order",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:wo1",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order wo1",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:Carried out of work order w5 on 2029-12-02 because the scope changed.\n\nReason given: the remaining tasks belong to the reporting rewrite\n\nThese tasks were authored on 'x' and turned out to belong to different work. (wo1)",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:wo2",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order wo2",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:Carried out of work order w5 on 2029-12-02 because the scope changed.\n\nReason given: the remaining tasks belong to the reporting rewrite\n\nThese tasks were authored on 'x' and turned out to belong to different work. (wo2)",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ],
+              [
+                "work_order_id=text:wo3",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "title=text:Work order wo3",
+                "status=text:in_progress",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "started_at=null",
+                "closed_at=null",
+                "blocked_at=null",
+                "unblocked_at=null",
+                "block_reason=null",
+                "source_event_id=null",
+                "last_event_id=null",
+                "last_updated_at=text:2029-12-02 00:00:00",
+                "description=text:Carried out of work order w9 on 2029-12-02 because the scope changed.\n\nReason given: the remaining tasks belong to the reporting rewrite\n\nThese tasks were authored on 'x' and turned out to belong to different work. (wo3)",
+                "work_order_type=text:documentation",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "sequence_order=null",
+                "originating_symptom=null",
+                "verify_status=null",
+                "verify_score=null",
+                "verified_at=null",
+                "priority=text:normal",
+                "blocked_from_status=null",
+                "checkout_bound=int:0"
+              ]
+            ],
+            "business_tasks": [
+              [
+                "task_id=text:00000000-0000-0000-0000-000000000006",
+                "work_order_id=text:00000000-0000-0000-0000-000000000004",
+                "project_id=text:p1",
+                "title=text:Task o4 é",
+                "description=text:four",
+                "status=text:pending",
+                "created_at=text:2030-01-01T00:00:02+00:00",
+                "updated_at=text:2030-01-01T00:00:02+00:00",
+                "source_event_id=text:00000000-0000-0000-0000-000000000007",
+                "last_event_id=text:00000000-0000-0000-0000-000000000007",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:c1",
+                "work_order_id=text:wo1",
+                "project_id=text:p1",
+                "title=text:Task o1 é",
+                "description=text:one",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:c2",
+                "work_order_id=text:wo1",
+                "project_id=text:p1",
+                "title=text:Task o2 é",
+                "description=text:two",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:c3",
+                "work_order_id=text:wo2",
+                "project_id=text:p1",
+                "title=text:Task o3 é",
+                "description=text:three",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:c4",
+                "work_order_id=text:wo3",
+                "project_id=text:p1",
+                "title=text:Task o4 é",
+                "description=text:four",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:o1",
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "title=text:Task o1 é",
+                "description=text:one",
+                "status=text:deleted",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2030-01-01T00:00:01+00:00",
+                "source_event_id=null",
+                "last_event_id=text:00000000-0000-0000-0000-000000000001",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:o2",
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "title=text:Task o2 é",
+                "description=text:two",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:o3",
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "title=text:Task o3 é",
+                "description=text:three",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:o4",
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "title=text:Task o4 é",
+                "description=text:four",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ],
+              [
+                "task_id=text:o5",
+                "work_order_id=text:w5",
+                "project_id=text:p1",
+                "title=text:Task o5 é",
+                "description=text:kept",
+                "status=text:pending",
+                "created_at=text:2029-12-02T00:00:00+00:00",
+                "updated_at=text:2029-12-02T00:00:00+00:00",
+                "source_event_id=null",
+                "last_event_id=null",
+                "acceptance_criteria=text:it works"
+              ]
+            ],
+            "business_work_order_artifacts": [
+              [
+                "work_order_id=text:00000000-0000-0000-0000-000000000004",
+                "kind=text:report",
+                "instance_key=text:carry_over",
+                "content=text:{\n  \"reason\": \"the remaining tasks belong to the reporting rewrite\",\n  \"carried_to\": \"00000000-0000-0000-0000-000000000004\",\n  \"carried_from\": \"w5\",\n  \"moved\": [\n    {\n      \"from_task_id\": \"o4\",\n      \"to_task_id\": \"00000000-0000-0000-0000-000000000006\",\n      \"title\": \"Task o4 \\u00e9\",\n      \"carried_to\": \"00000000-0000-0000-0000-000000000004\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\"\n    }\n  ],\n  \"recorded_at\": \"2030-01-01T00:00:02+00:00\"\n}",
+                "created_at=text:2030-01-01T00:00:02+00:00",
+                "updated_at=text:2030-01-01T00:00:02+00:00"
+              ],
+              [
+                "work_order_id=text:w5",
+                "kind=text:report",
+                "instance_key=text:carry_over",
+                "content=text:{\n  \"reason\": \"the remaining tasks belong to the reporting rewrite\",\n  \"carried_to\": \"00000000-0000-0000-0000-000000000004\",\n  \"carried_from\": \"w5\",\n  \"moved\": [\n    {\n      \"carried_to\": \"wo1\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\",\n      \"from_task_id\": \"o1\",\n      \"to_task_id\": \"c1\",\n      \"title\": \"Task o1 \\u00e9\"\n    },\n    {\n      \"carried_to\": \"wo1\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\",\n      \"from_task_id\": \"o2\",\n      \"to_task_id\": \"c2\",\n      \"title\": \"Task o2 \\u00e9\"\n    },\n    {\n      \"carried_to\": \"wo2\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\",\n      \"from_task_id\": \"o3\",\n      \"to_task_id\": \"c3\",\n      \"title\": \"Task o3 \\u00e9\"\n    },\n    {\n      \"from_task_id\": \"o4\",\n      \"to_task_id\": \"00000000-0000-0000-0000-000000000006\",\n      \"title\": \"Task o4 \\u00e9\",\n      \"carried_to\": \"00000000-0000-0000-0000-000000000004\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\"\n    }\n  ],\n  \"recorded_at\": \"2030-01-01T00:00:02+00:00\"\n}",
+                "created_at=text:2030-01-01T00:00:01+00:00",
+                "updated_at=text:2030-01-01T00:00:02+00:00"
+              ],
+              [
+                "work_order_id=text:wo1",
+                "kind=text:report",
+                "instance_key=text:carry_over",
+                "content=text:{\n  \"reason\": \"the remaining tasks belong to the reporting rewrite\",\n  \"carried_to\": \"wo1\",\n  \"carried_from\": \"w5\",\n  \"moved\": [\n    {\n      \"from_task_id\": \"o1\",\n      \"to_task_id\": \"c1\",\n      \"title\": \"Task o1 \\u00e9\",\n      \"carried_to\": \"wo1\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\"\n    },\n    {\n      \"from_task_id\": \"o2\",\n      \"to_task_id\": \"c2\",\n      \"title\": \"Task o2 \\u00e9\",\n      \"carried_to\": \"wo1\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\"\n    }\n  ],\n  \"recorded_at\": \"2030-01-01T00:00:01+00:00\"\n}",
+                "created_at=text:2030-01-01T00:00:01+00:00",
+                "updated_at=text:2030-01-01T00:00:01+00:00"
+              ],
+              [
+                "work_order_id=text:wo2",
+                "kind=text:report",
+                "instance_key=text:carry_over",
+                "content=text:{\n  \"reason\": \"the remaining tasks belong to the reporting rewrite\",\n  \"carried_to\": \"wo2\",\n  \"carried_from\": \"w5\",\n  \"moved\": [\n    {\n      \"from_task_id\": \"o3\",\n      \"to_task_id\": \"c3\",\n      \"title\": \"Task o3 \\u00e9\",\n      \"carried_to\": \"wo2\",\n      \"reason\": \"the remaining tasks belong to the reporting rewrite\"\n    }\n  ],\n  \"recorded_at\": \"2030-01-01T00:00:01+00:00\"\n}",
+                "created_at=text:2030-01-01T00:00:01+00:00",
+                "updated_at=text:2030-01-01T00:00:01+00:00"
+              ]
+            ],
+            "business_canonical_events": [
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000001",
+                "received_at=<volatile>",
+                "event_type=text:task.deleted",
+                "event_timestamp=text:2030-01-01T00:00:01+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w5\", \"task_id\": \"o1\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"wo1\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "work_order_id=text:w5",
+                "task_id=text:o1",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000002",
+                "received_at=<volatile>",
+                "event_type=text:task.deleted",
+                "event_timestamp=text:2030-01-01T00:00:01+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w5\", \"task_id\": \"o2\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"wo1\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "work_order_id=text:w5",
+                "task_id=text:o2",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000003",
+                "received_at=<volatile>",
+                "event_type=text:task.deleted",
+                "event_timestamp=text:2030-01-01T00:00:01+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w5\", \"task_id\": \"o3\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"wo2\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "work_order_id=text:w5",
+                "task_id=text:o3",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000005",
+                "received_at=<volatile>",
+                "event_type=text:work_order.created",
+                "event_timestamp=text:2030-01-01T00:00:02+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000004\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Plain\", \"status\": \"created\", \"type\": \"documentation\", \"priority\": \"normal\", \"description\": \"Carried out of work order w5 on 2030-01-01 because the scope changed.\\n\\nReason given: the remaining tasks belong to the reporting rewrite\\n\\nThese tasks were authored on 'Work order w5' and turned out to belong to different work. The original was closed at its true scope; this work order holds the remainder.\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000004",
+                "task_id=null",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000007",
+                "received_at=<volatile>",
+                "event_type=text:task.created",
+                "event_timestamp=text:2030-01-01T00:00:02+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"00000000-0000-0000-0000-000000000004\", \"task_id\": \"00000000-0000-0000-0000-000000000006\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"title\": \"Task o4 \\u00e9\", \"description\": \"four\", \"acceptance_criteria\": \"it works\", \"status\": \"created\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "work_order_id=text:00000000-0000-0000-0000-000000000004",
+                "task_id=text:00000000-0000-0000-0000-000000000006",
+                "severity=text:info",
+                "source=text:ingestor"
+              ],
+              [
+                "event_id=text:00000000-0000-0000-0000-000000000008",
+                "received_at=<volatile>",
+                "event_type=text:task.deleted",
+                "event_timestamp=text:2030-01-01T00:00:02+00:00",
+                "schema_version=int:1",
+                "trace=text:{\"domain\": \"sdlc\", \"project_id\": \"p1\", \"milestone_id\": \"m-p1\", \"work_order_id\": \"w5\", \"task_id\": \"o4\", \"attribution_status\": \"fully_attributed\"}",
+                "payload=text:{\"deletion_context\": \"carried_to_another_work_order\", \"carried_to\": \"00000000-0000-0000-0000-000000000004\"}",
+                "correlation_id=null",
+                "project_id=text:p1",
+                "milestone_id=text:m-p1",
+                "work_order_id=text:w5",
+                "task_id=text:o4",
+                "severity=text:info",
+                "source=text:ingestor"
+              ]
+            ],
+            "business_milestones": [
+              [
+                "milestone_id=text:m-p1",
+                "project_id=text:p1",
+                "title=text:Milestone",
+                "description=text:What the milestone delivers",
+                "due_date=null",
+                "status=text:pending",
+                "created_at=text:2029-12-01T00:00:00+00:00",
+                "updated_at=text:2029-12-01T00:00:00+00:00",
+                "order_index=int:1",
+                "stage_gate_json=null",
+                "validation_expectations_json=null",
+                "security_readiness_checks_json=null",
+                "source_event_id=null",
+                "last_event_id=null"
+              ]
+            ],
+            "work_order_dependencies": [],
+            "ds_config": []
+          },
+          "spool": {
+            "spool": {},
+            "processing": {},
+            "processed": {
+              "00000000-0000-0000-0000-000000000001.json": {
+                "event_id": "00000000-0000-0000-0000-000000000001",
+                "event_type": "task.deleted",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m-p1",
+                  "work_order_id": "w5",
+                  "task_id": "o1",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "deletion_context": "carried_to_another_work_order",
+                  "carried_to": "wo1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000002.json": {
+                "event_id": "00000000-0000-0000-0000-000000000002",
+                "event_type": "task.deleted",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m-p1",
+                  "work_order_id": "w5",
+                  "task_id": "o2",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "deletion_context": "carried_to_another_work_order",
+                  "carried_to": "wo1"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000003.json": {
+                "event_id": "00000000-0000-0000-0000-000000000003",
+                "event_type": "task.deleted",
+                "timestamp": "2030-01-01T00:00:01+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m-p1",
+                  "work_order_id": "w5",
+                  "task_id": "o3",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "deletion_context": "carried_to_another_work_order",
+                  "carried_to": "wo2"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000005.json": {
+                "event_id": "00000000-0000-0000-0000-000000000005",
+                "event_type": "work_order.created",
+                "timestamp": "2030-01-01T00:00:02+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m-p1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000004",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Plain",
+                  "status": "created",
+                  "type": "documentation",
+                  "priority": "normal",
+                  "description": "Carried out of work order w5 on 2030-01-01 because the scope changed.\n\nReason given: the remaining tasks belong to the reporting rewrite\n\nThese tasks were authored on 'Work order w5' and turned out to belong to different work. The original was closed at its true scope; this work order holds the remainder."
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000007.json": {
+                "event_id": "00000000-0000-0000-0000-000000000007",
+                "event_type": "task.created",
+                "timestamp": "2030-01-01T00:00:02+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m-p1",
+                  "work_order_id": "00000000-0000-0000-0000-000000000004",
+                  "task_id": "00000000-0000-0000-0000-000000000006",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "title": "Task o4 é",
+                  "description": "four",
+                  "acceptance_criteria": "it works",
+                  "status": "created"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              },
+              "00000000-0000-0000-0000-000000000008.json": {
+                "event_id": "00000000-0000-0000-0000-000000000008",
+                "event_type": "task.deleted",
+                "timestamp": "2030-01-01T00:00:02+00:00",
+                "schema_version": 1,
+                "session_id": null,
+                "project_id": null,
+                "severity": "info",
+                "confidence": "exact",
+                "trace": {
+                  "domain": "sdlc",
+                  "project_id": "p1",
+                  "milestone_id": "m-p1",
+                  "work_order_id": "w5",
+                  "task_id": "o4",
+                  "attribution_status": "fully_attributed"
+                },
+                "payload": {
+                  "deletion_context": "carried_to_another_work_order",
+                  "carried_to": "00000000-0000-0000-0000-000000000004"
+                },
+                "source_type": "confirmed",
+                "raw_prompt_retained": false,
+                "raw_tool_output_retained": false
+              }
+            },
+            "failed": {}
+          }
+        }
+      }
+    ]
+  }
+}

@@ -480,11 +480,13 @@ may not, and the router's table writes it `--task[]`.
 
 `ds-doors/src/carry.rs`, parity `operator_parity.rs`: `operator_carry_over` (the refusals, a work order carried from
 repeatedly, the repeat of a task already carried, the same id named twice, a record that lands on one side only, no
-artifact table) and `operator_carry_over_records` (records written before each entry named its own destination or
+artifact table), `operator_carry_over_unfinished` (a repeat of a carry that is not finished, in every state, and of a
+carry that went on to a third work order), `operator_carry_over_adoption` (a retry that adopts the copies an interrupted
+carry made) and `operator_carry_over_records` (records written before each entry named its own destination or
 reason, a record that is not JSON or not an object, a record with no destination), both recorded from the live Python
 (`DS_GOLDEN=record`), plus the tests below that cannot be a recording.
 
-It matches the Python of #1099 and #1111, and each of those is a test here:
+It matches the Python of #1099, #1111 and #1124 (DEF-20), and each of those is a test here:
 
 - A task lives on one work order: the carry record, not the task row, says whether it was carried, and a second
   carry of it is refused with where it went (`already_carried`). The work order's remaining count ignores `deleted`
@@ -492,10 +494,19 @@ It matches the Python of #1099 and #1111, and each of those is a test here:
 - The record is written on both work orders after EACH task moves, not once after the loop, and each entry names its
   own `carried_to` and `reason`; the original's record accumulates the earlier carries' entries (an entry written
   before entries named a destination is given the record's `carried_to` and `reason`). A failure on a later task
-  returns the partial-destination advice naming what moved and what did not (`partial_advice`, `recovery_advice`,
-  compared with the Python text for every branch in `the_advice_after_a_carry_stopped_is_pythons_text`; the failing
-  move cannot be reached through a home, so `carry_over_using` takes the move as a parameter, as Python's own test
-  replaces `create_task`).
+  returns the partial-destination advice naming what moved and what did not (`partial_advice`).
+- The record lands BEFORE the task leaves the source (`task.deleted` is emitted only after it), and both writes are
+  always attempted, each failure naming its cause; `record_failure_advice` says which side landed and so which repair
+  applies (compared with the Python text for every combination of causes in
+  `the_advice_after_a_carry_stopped_is_pythons_text`; the failing move cannot be reached through a home, so
+  `carry_over_using` takes the move as a parameter, as Python's own test replaces `create_task`).
+- A retry adopts the copy an interrupted carry made instead of making another (`orphan_copies`: a copy on a work order
+  whose description says it was carried out of this one, that no record names, with the same title, description and
+  criterion), creates no new work order when it finds one, and reports the adopted tasks under `adopted`.
+- A task is matched to a record by its own id, so a chain (A to D to E) keeps both links, and the "Already carried"
+  refusal says, per task, what `carry-repair` will do: `--apply` for a task it will finish, `--apply
+  --include-unrecorded` when only the destination's record names it, `task-done` for an open row whose copy is gone,
+  and no command for a deleted row whose copy is gone (`carry_stuck.rs`, the read half of `find_stuck_carries`).
 - The whole carry runs under `<authority>.carry.lock`, one holder at a time, 60 seconds of waiting, polled every 50 ms
   (`CarryBusy` in Python is the `another carry-over is in progress: ...` refusal). Python takes the lock with
   `msvcrt.locking` on byte 0 (Windows) or `flock` (elsewhere); Rust takes `File::try_lock`, which is `LockFileEx` on the
@@ -504,7 +515,7 @@ It matches the Python of #1099 and #1111, and each of those is a test here:
   `tests/install_checks/test_ds_rust_wo_routing.py::test_a_python_carry_lock_holder_makes_a_rust_carry_wait`.
 
 Not routed, and still Python: `ds work-order carry-repair` and the stuck-carry listing of `ds work-order reconcile`
-(#1111). Neither shares a code path with `carry-over` beyond the lock and the record, and the repair is a one-off for
+(#1111; `carry_stuck.rs` ports only the read the refusal advice needs, not the repair or the drift check). Neither shares a code path with `carry-over` beyond the lock and the record, and the repair is a one-off for
 carries made before #1099.
 
 The writes are in Python's order, because the document's recovery advice describes what a failure part way leaves: the
