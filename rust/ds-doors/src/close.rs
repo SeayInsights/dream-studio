@@ -283,6 +283,7 @@ pub fn close_work_order(env: &Env, work_order_id: &str, opts: &Options<'_>) -> R
     if let Some(why) = opts.unported.refusal() {
         return Err(refused(why));
     }
+    crate::refuse_inside_a_launched_run("work-order close")?;
     let planning_root: PathBuf = match opts.planning_root {
         Some(p) => p.to_path_buf(),
         None => match &env.cwd {
@@ -296,6 +297,23 @@ pub fn close_work_order(env: &Env, work_order_id: &str, opts: &Options<'_>) -> R
 
     // `_require_db` raises when the authority is not there.
     let conn = open(env)?;
+
+    // Rule `tests-run-by-a-different-agent`: a passing TEST-CHECK certifies a work order only when
+    // a launched run that is not one of its authors ran it, which only the Python close compares.
+    // A work order that registers a TEST-CHECK is therefore Python's, decided before the first
+    // write. (`LIKE` over-matches a mention that is not a check line; that declines, never closes.)
+    let registers_a_test_check: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM business_tasks \
+         WHERE work_order_id = ? AND acceptance_criteria LIKE '%TEST-CHECK%')",
+        [wo],
+        |r| r.get(0),
+    )?;
+    if registers_a_test_check {
+        return Err(refused(
+            "a TEST-CHECK must be run by someone other than the work order's authors, which \
+             only the Python close compares",
+        ));
+    }
 
     // `checkout_binding_error`: a root that cannot be resolved for a reason that is a failure
     // (an unknown work order among them) stops the close before anything is stamped.

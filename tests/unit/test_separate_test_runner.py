@@ -39,6 +39,7 @@ from core.config.sqlite_bootstrap import bootstrap_database
 from core.gates.merge_readiness import merge_readiness
 from core.work_orders.close_gates import run_gate_check
 from core.work_orders.verify_executor import _run_one_test_check, record_test_execution
+from tests.helpers.independent_runner import as_independent_verifier
 
 _REPO = Path(__file__).resolve().parents[2]
 
@@ -160,9 +161,10 @@ def test_a_self_reported_pass_does_not_satisfy_the_gate(db, tmp_path):
     assert "attest" in reason, "the honest route for a design-only WO must be named"
 
 
-def test_a_registered_check_that_runs_and_passes_satisfies_the_gate(db, tmp_path):
+def test_a_registered_check_that_runs_and_passes_satisfies_the_gate(db, tmp_path, monkeypatch):
     """The converse, so "executes" cannot be satisfied by a gate that always fails."""
     wo_id = _wo_with_acs(db, [_PASSING_AC])
+    as_independent_verifier(monkeypatch, db, wo_id)
     passed, reason = _gate("all_tests_pass", db, tmp_path, wo_id)
     assert passed is True, f"an executed, passing check must satisfy the gate: {reason}"
 

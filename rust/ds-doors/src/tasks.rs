@@ -62,6 +62,7 @@ pub fn start_task(
     task_id: &str,
     actor: Option<&str>,
 ) -> Result<Value> {
+    crate::refuse_inside_a_launched_run("task-start")?;
     let now = env.now();
     let conn = open(env)?;
     let Some(row) = read_task(&conn, task_id)? else {
@@ -178,6 +179,7 @@ pub fn mark_task_done(
     task_id: &str,
     actor: Option<&str>,
 ) -> Result<Value> {
+    crate::refuse_inside_a_launched_run("task-done")?;
     let conn = open(env)?;
     let Some(row) = read_task(&conn, task_id)? else {
         return Ok(json!({"ok": false, "error": format!("Task not found: {task_id}")}));

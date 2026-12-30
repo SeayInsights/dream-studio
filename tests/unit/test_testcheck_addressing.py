@@ -27,6 +27,7 @@ from core.work_orders.verify_executor import (
     _run_one_test_check,
     _test_check_failure_reason,
 )
+from tests.helpers.independent_runner import as_independent_verifier
 
 # ── Exit-code semantics ─────────────────────────────────────────────────────────
 
@@ -311,7 +312,7 @@ def test_no_recorded_boundary_says_so_rather_than_going_quiet(db, tmp_path):
 # ── The claim itself (task 5 of the WO): one WO, two checkouts ─────────────────
 
 
-def test_one_work_order_two_checkouts_one_verdict(db, tmp_path):
+def test_one_work_order_two_checkouts_one_verdict(db, tmp_path, monkeypatch):
     """The claim this whole work order rests on, reconstructed rather than cited.
 
     758fbedd is now closed, so it is no longer evidence of an unsatisfiable gate —
@@ -340,6 +341,7 @@ def test_one_work_order_two_checkouts_one_verdict(db, tmp_path):
     checkout_b.mkdir()
 
     wo_id = _wo_with_check(db, "test_delivered.py::test_shipped")
+    as_independent_verifier(monkeypatch, db, wo_id)
 
     def _gate(project_path: Path) -> tuple[bool, str]:
         conn = sqlite3.connect(str(db))

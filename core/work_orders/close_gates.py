@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .close_shared import _artifact_text, _artifact_with_envelope
+from .run_identity import refusals_for
 from core.config.sqlite_readonly import connect_read_only
 
 # WO-VERDICT-PARTIAL-WRITE task 2. Provenance envelopes were introduced by
@@ -431,6 +432,13 @@ def run_gate_check(
                     return False, (
                         f"all_tests_pass: {len(_failed)} TEST-CHECK(s) failed{_note} — {_detail}"
                     )
+                # Rule `tests-run-by-a-different-agent`: every check passed, and a pass only
+                # certifies when someone other than the work's author ran it.
+                _not_independent = refusals_for(
+                    _ac_results, conn, work_order_id, gate="all_tests_pass"
+                )
+                if _not_independent:
+                    return False, "; ".join(_not_independent)
                 return True, ""
         # WO-CI-COMPLETENESS: the legacy Path B fallback (test-results.md containing
         # the string "PASSED" — a hand-writable, never-freshness-checked file) is
@@ -947,10 +955,16 @@ def _run_ac_gate(
             f" sends no request and evaluates no authored query ({first}{more})"
         )
     failed = [c for c in all_checks if not c.get("passed") and not c.get("not_run")]
+    # WHO RAN THEM (rule `tests-run-by-a-different-agent`). A passing result that the author's
+    # own run produced, or that no launched run produced, certifies nothing. Joined to the
+    # check failures below so one refusal tells the whole story, and bypassed only by the
+    # operator's `close --force` (which always names this gate), never by an argument here.
+    reasons: list[str] = (
+        refusals_for(ac_results, conn, work_order_id, gate="executable_ac") if run_checks else []
+    )
     if not failed:
-        return []
+        return reasons
 
-    reasons: list[str] = []
     for c in failed[:5]:
         kind = c.get("kind", "CHECK")
         expr = c.get("expr", "")

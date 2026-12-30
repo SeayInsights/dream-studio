@@ -99,6 +99,19 @@ SANCTIONED: dict[tuple[str, str], tuple[int, str]] = {
         "remove_var:DS_ACTIVE_TASK_PATH",
     ): (1, "undoes the deliberate setting above."),
     (
+        "rust/ds-doors/tests/launched_run.rs",
+        "set_var:DS_RUN_ID",
+    ): (
+        1,
+        "the test is about this variable: a door must decline inside a launched run. The scrub "
+        "runs first (`port_env` pins the environment), so only this deliberate setting is ever in "
+        "the process, and this test binary has no other test to leak it into.",
+    ),
+    (
+        "rust/ds-doors/tests/launched_run.rs",
+        "remove_var:DS_RUN_ID",
+    ): (1, "undoes the deliberate setting above."),
+    (
         "rust/ds-kernel-spark/src/spark/probe.rs",
         "var:DS_SPARK_REQUIRE_WITNESS",
     ): (
