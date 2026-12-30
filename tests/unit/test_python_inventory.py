@@ -1,11 +1,12 @@
 """The Python inventory and the removal plan are generated from the checkout, and say so.
 
 Operator direction 2026-12-29: all remaining Python is removed. ``core/gates/python_inventory.py``
-classifies every Python-bearing tracked file, ``canonical/python-removal/inventory.json`` is what it
-produces, and ``docs/architecture/python-removal-plan.md`` quotes it. These tests hold the three
-together: a Python file that no rule places fails, a committed inventory that differs from a fresh
-run fails, and a figure typed by hand in the plan fails. Each guard is also run against a mutated
-input, so a guard that cannot fail is caught here.
+classifies every Python-bearing tracked file, ``canonical/python-removal/shards/`` is what it
+produces, and ``docs/architecture/python-removal-plan.md`` quotes it in generated tables. These tests
+hold the three together: a Python file that no rule places fails, a committed shard that differs from
+a fresh run fails (and the message names the paths), a table of the plan that differs from the code by
+one fails, and a figure typed by hand in the plan fails in any phrasing. Each guard is also run against
+a mutated input, so a guard that cannot fail is caught here.
 """
 
 from __future__ import annotations
@@ -19,8 +20,11 @@ import pytest
 import yaml
 
 from core.gates import python_inventory as pi
+from core.gates import python_inventory_plan as plan
+from core.gates import python_inventory_rust as rs
 
 REPO = Path(__file__).resolve().parents[2]
+NOWHERE = Path("/no-such-repository-root")
 
 
 @pytest.fixture(scope="module")
@@ -29,8 +33,8 @@ def inventory() -> dict:
 
 
 @pytest.fixture(scope="module")
-def committed() -> dict:
-    return json.loads((REPO / pi.INVENTORY).read_text(encoding="utf-8"))
+def committed() -> list[dict]:
+    return pi.committed_rows(REPO)
 
 
 def _git_ls(pattern: str) -> list[str]:
@@ -40,14 +44,34 @@ def _git_ls(pattern: str) -> list[str]:
     return sorted(p for p in out.decode("utf-8").split("\0") if p)
 
 
+def _synthetic(files: dict[str, str]) -> dict:
+    """An inventory over files held in memory: no repository, no disk."""
+    return pi.full(NOWHERE, sorted(files), files)
+
+
+def _row(inv: dict, path: str) -> dict:
+    return next(r for r in inv["rows"] if r["path"] == path)
+
+
+PYPROJECT = (
+    '[project]\nname = "x"\n[project.scripts]\nds = "pkg.entry:main"\n'
+    '[tool.setuptools.packages.find]\ninclude = ["pkg*"]\n'
+)
+
+
+# ---------------------------------------------------------------------------------------------------
+# Task 1: every tracked Python file is classified
+# ---------------------------------------------------------------------------------------------------
+
+
 def test_every_tracked_python_file_is_classified(inventory, committed):
     """Every ``git ls-files '*.py'`` path has a class from a stated rule, in the code and in the
-    committed file; the generator refuses a file no rule places."""
+    committed shards; the generator refuses a file no rule places."""
     tracked = _git_ls("*.py")
     assert len(tracked) > 500, "the walk reached a stub, not the repository"
-    by_path = {r["path"]: r for r in committed["rows"]}
+    by_path = {r["path"]: r for r in committed}
     missing = [p for p in tracked if p not in by_path]
-    assert not missing, f"tracked Python files absent from {pi.INVENTORY}: {missing[:5]}"
+    assert not missing, f"tracked Python files absent from {pi.SHARD_DIR}: {missing[:5]}"
     for p in tracked:
         row = by_path[p]
         assert row["kind"] == "python"
@@ -55,15 +79,15 @@ def test_every_tracked_python_file_is_classified(inventory, committed):
         assert row["rule"] and row["owner"] and row["surface"] != "unclassified", p
     assert not [r for r in inventory["rows"] if r["class"] == "unclassified"]
     assert pi.problems_in(inventory, REPO) == []
-    # Nothing in the committed file is a file git no longer tracks.
+    # Nothing in the committed shards is a file git no longer tracks.
     everything = set(_git_ls("*"))
-    assert [r["path"] for r in committed["rows"] if r["path"] not in everything] == []
+    assert [r["path"] for r in committed if r["path"] not in everything] == []
 
 
 def test_a_python_file_no_rule_places_fails_the_check(inventory):
     """Mutation: a new Python file under a directory no rule knows is unclassified, and the report
-    names it. A file under a known package is classified and changes the committed inventory
-    instead, so growth is a reviewed diff either way."""
+    names it. A file under a known package is classified and changes the shards instead, so growth
+    is a reviewed diff either way."""
     tracked = _git_ls("*")
     overlay = {"newtop/helper.py": "x = 1\n"}
     bad = pi.full(REPO, [*tracked, "newtop/helper.py"], overlay)
@@ -76,45 +100,261 @@ def test_a_python_file_no_rule_places_fails_the_check(inventory):
         {"core/work_orders/brand_new_module.py": "x = 1\n"},
     )
     assert pi.problems_in(grown, REPO) == []
-    assert pi.dumps(grown) != pi.dumps(inventory), "a new Python file must change the inventory"
+    assert pi.dumps_shards(grown) != pi.dumps_shards(inventory), "a new file must change a shard"
 
     gone = pi.full(REPO, [p for p in tracked if p != "core/gates/pre_push.py"])
-    assert pi.dumps(gone) != pi.dumps(inventory), "a removed Python file must change the inventory"
+    assert pi.dumps_shards(gone) != pi.dumps_shards(inventory), "a removed file must change a shard"
 
 
-def test_the_committed_inventory_equals_a_fresh_run(inventory):
-    committed_text = (REPO / pi.INVENTORY).read_text(encoding="utf-8").replace("\r\n", "\n")
-    assert committed_text == pi.dumps(
+def test_the_committed_shards_equal_a_fresh_run(inventory):
+    assert pi.read_shards(REPO) == pi.dumps_shards(
         inventory
-    ), "inventory.json is stale: run `py -m core.gates.python_inventory --write`, review the diff"
-    assert pi.dumps(pi.full(REPO)) == pi.dumps(inventory), "the generator is not deterministic"
+    ), "the shards are stale: run `py -m core.gates.python_inventory --write`, review the diff"
+    assert pi.dumps_shards(pi.full(REPO)) == pi.dumps_shards(inventory), "not deterministic"
+    assert not (
+        REPO / "canonical/python-removal/inventory.json"
+    ).exists(), "the single file is gone"
 
 
 def test_a_stale_inventory_is_reported(tmp_path):
     repo = tmp_path / "repo"
-    (repo / "canonical" / "python-removal").mkdir(parents=True)
-    (repo / "canonical" / "python-removal" / "inventory.json").write_text("{}\n", encoding="utf-8")
+    (repo / pi.SHARD_DIR).mkdir(parents=True)
+    (repo / pi.SHARD_DIR / "_root.jsonl").write_text("{}\n", encoding="utf-8")
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
     (repo / "tool.py").write_text("x = 1\n", encoding="utf-8")
     subprocess.run(["git", "add", "."], cwd=repo, check=True)
-    assert pi.tracked_files(repo) == ["canonical/python-removal/inventory.json", "tool.py"]
+    assert pi.tracked_files(repo) == [f"{pi.SHARD_DIR}/_root.jsonl", "tool.py"]
     found = pi.problems(repo)
     assert any("tool.py: no rule classifies" in f for f in found)
-    assert any("inventory.json is stale" in f for f in found)
+    assert any("is stale" in f for f in found)
 
 
-def test_every_shipped_surface_names_its_replacement_or_none_yet(inventory, committed):
+def test_the_stale_message_prints_the_added_removed_and_changed_paths():
+    head = '{"shard": "core"}\n'
+    old = {
+        "s/core.jsonl": head
+        + '{"path": "core/a.py", "class": "shipped"}\n'
+        + '{"path": "core/b.py", "class": "shipped"}\n'
+        + '{"path": "core/c.py", "class": "shipped"}\n'
+    }
+    new = {
+        "s/core.jsonl": head
+        + '{"path": "core/a.py", "class": "shipped"}\n'
+        + '{"path": "core/b.py", "class": "tooling"}\n'
+        + '{"path": "core/d.py", "class": "shipped"}\n'
+    }
+    (message,) = pi.shard_problems(old, new)
+    assert "added: core/d.py" in message
+    assert "removed: core/c.py" in message
+    assert "changed: core/b.py" in message
+    assert "core/a.py" not in message
+    assert pi.shard_problems(old, old) == []
+    # A formatting-only difference is still a difference, and names every row it touches.
+    reformatted = {"s/core.jsonl": old["s/core.jsonl"].replace(": ", ":")}
+    (message,) = pi.shard_problems(old, reformatted)
+    assert "changed: core/a.py, core/b.py, core/c.py" in message
+
+
+# ---------------------------------------------------------------------------------------------------
+# Item 7: two pull requests in different directories do not conflict
+# ---------------------------------------------------------------------------------------------------
+
+_BASE = {
+    "pyproject.toml": (
+        '[project]\nname = "x"\n[project.scripts]\nds = "interfaces.cli.ds_entry:main"\n'
+        "[tool.setuptools.packages.find]\n"
+        'include = ["core*", "interfaces*", "spool*", "integrations*", "emitters*"]\n'
+    ),
+    "interfaces/__init__.py": "",
+    "interfaces/cli/__init__.py": "",
+    "interfaces/cli/ds.py": "def main():\n    pass\n",
+    "interfaces/cli/ds_entry.py": (
+        "from core.work_orders import base\nfrom core.event_store import base as e\n"
+        "from core.verified_runs import base as v\nfrom core.projections import base as p\n"
+        "from core.analytics import base as a\n\n\ndef main():\n    pass\n"
+    ),
+    "spool/__init__.py": "",
+    "spool/ingestor.py": "def ingest():\n    pass\n",
+    "integrations/__init__.py": "",
+    "integrations/mcp/__init__.py": "",
+    "integrations/mcp/app.py": "def main():\n    pass\n",
+    "integrations/run_api/__init__.py": "",
+    "integrations/run_api/app.py": "def main():\n    pass\n",
+    "emitters/__init__.py": "",
+    "emitters/claude_code/__init__.py": "",
+    "emitters/claude_code/run.py": "def main():\n    pass\n",
+    "core/__init__.py": "",
+    "core/gates/__init__.py": "",
+    "core/gates/pre_push.py": "def main():\n    pass\n",
+    "core/work_orders/__init__.py": "",
+    "core/work_orders/base.py": "x = 1\n",
+    "core/event_store/__init__.py": "",
+    "core/event_store/base.py": "x = 1\n",
+    "core/verified_runs/__init__.py": "",
+    "core/verified_runs/base.py": "x = 1\n",
+    "core/projections/__init__.py": "",
+    "core/projections/base.py": "x = 1\n",
+    "core/analytics/__init__.py": "",
+    "core/analytics/base.py": "x = 1\n",
+    "tests/__init__.py": "",
+    "rust/Cargo.toml": '[workspace]\nmembers = ["ds-cli", "ds-events"]\n',
+}
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "user.name=t",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.autocrlf=false",
+            *args,
+        ],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+
+
+def _scratch_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "scratch"
+    for rel, text in _BASE.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text, encoding="utf-8", newline="\n")
+    assert _git(repo, "init", "-q", "-b", "main").returncode == 0
+    _git(repo, "add", "-A")
+    template = ["# plan\n"]
+    names = list(plan.render_blocks(pi.full(repo), repo))
+    for name in names:
+        template.append(
+            f"\n## {name}\n\nSome words about {name}.\n\n<!-- pi:begin {name} (generated) -->\n\n"
+            f"<!-- pi:end {name} -->\n"
+        )
+    plan_path = repo / pi.PLAN
+    plan_path.parent.mkdir(parents=True, exist_ok=True)
+    plan_path.write_text("".join(template), encoding="utf-8", newline="\n")
+    _git(repo, "add", "-A")
+    pi.write(repo)
+    _git(repo, "add", "-A")
+    assert _git(repo, "commit", "-qm", "base").returncode == 0
+    assert pi.problems(repo) == [], pi.problems(repo)
+    return repo
+
+
+def _change(repo: Path, branch: str, files: dict[str, str]) -> set[str]:
+    """Commit ``files`` on a branch from ``main`` with the inventory rewritten; the files it touched."""
+    assert _git(repo, "checkout", "-q", "-b", branch, "main").returncode == 0
+    for rel, text in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text, encoding="utf-8", newline="\n")
+    _git(repo, "add", "-A")
+    pi.write(repo)
+    _git(repo, "add", "-A")
+    assert _git(repo, "commit", "-qm", branch).returncode == 0
+    names = _git(repo, "diff", "--name-only", "main", branch).stdout.split()
+    assert _git(repo, "checkout", "-q", "main").returncode == 0
+    return set(names)
+
+
+def test_two_changes_in_different_directories_do_not_conflict(tmp_path):
+    """A test added under tests/unit, a module added to the MCP server, and a module added to the event
+    store, each on its own branch with ``--write`` run: the shards each branch rewrites are different
+    files, the plan rows are different rows, git merges all three without a conflict, and the merged
+    tree is current without another ``--write``."""
+    repo = _scratch_repo(tmp_path)
+    a = _change(
+        repo,
+        "a-test",
+        {
+            "tests/unit/__init__.py": "",
+            "tests/unit/test_base.py": "from core.work_orders import base\n",
+        },
+    )
+    b = _change(
+        repo,
+        "b-mcp",
+        {
+            "integrations/mcp/tools.py": "x = 1\n",
+            "integrations/mcp/app.py": "from integrations.mcp import tools\n\n\ndef main():\n    pass\n",
+        },
+    )
+    c = _change(
+        repo,
+        "c-events",
+        {
+            "core/event_store/extra.py": "x = 1\n",
+            "core/event_store/base.py": "from core.event_store import extra\n",
+        },
+    )
+    shards = lambda names: {n for n in names if n.startswith(pi.SHARD_DIR)}  # noqa: E731
+    assert shards(a) and shards(b) and shards(c)
+    assert (
+        not (shards(a) & shards(b)) and not (shards(a) & shards(c)) and not (shards(b) & shards(c))
+    )
+    assert pi.PLAN not in a, "a test file is not a row of the plan"
+    assert b & c <= {pi.PLAN}, "only the plan may be written by both, and on different rows"
+    for branch in ("a-test", "b-mcp", "c-events"):
+        merged = _git(repo, "merge", "--no-edit", branch)
+        assert merged.returncode == 0, merged.stdout + merged.stderr
+    assert pi.problems(repo) == []
+
+
+def test_a_change_to_a_shipped_surface_edits_its_own_row_and_no_other(tmp_path):
+    """Mutation of the previous test: if the plan carried a total that every change moves (the old
+    tolerance existed because it did), two branches would both write it. The rendered plan before and
+    after a new, reached module of the MCP server differs in lines about the MCP server only."""
+    import difflib
+
+    repo = _scratch_repo(tmp_path)
+    before = (repo / pi.PLAN).read_text(encoding="utf-8").splitlines()
+    _change(
+        repo,
+        "x",
+        {
+            "integrations/mcp/tools.py": "x = 1\n",
+            "integrations/mcp/app.py": "from integrations.mcp import tools\n\n\ndef main():\n    pass\n",
+        },
+    )
+    _git(repo, "checkout", "-q", "x")
+    after = (repo / pi.PLAN).read_text(encoding="utf-8").splitlines()
+    changed = [
+        ln[1:]
+        for ln in difflib.unified_diff(before, after, lineterm="", n=0)
+        if ln[:1] in "+-" and not ln.startswith(("+++", "---"))
+    ]
+    assert changed, "a new shipped module must change the plan row of its surface"
+    assert all("mcp" in ln for ln in changed), changed
+
+
+# ---------------------------------------------------------------------------------------------------
+# Task 2: every shipped surface names its replacement or "none yet"
+# ---------------------------------------------------------------------------------------------------
+
+
+def test_every_shipped_surface_names_its_replacement_or_none_yet(inventory):
     workspace = {p.name for p in (REPO / "rust").iterdir() if (p / "Cargo.toml").is_file()}
-    surfaces = {s["surface"]: s for s in committed["surfaces"]}
-    shipped = {r["surface"] for r in committed["rows"] if r["class"] == "shipped"}
+    surfaces = {s["surface"]: s for s in pi.surface_table(inventory)}
+    shipped = {r["surface"] for r in inventory["rows"] if r["class"] == "shipped"}
     assert shipped, "no shipped rows"
     for sid in shipped:
-        assert sid in surfaces, f"shipped surface {sid} is not in the committed table"
+        assert sid in surfaces, f"shipped surface {sid} is not in the table"
         s = surfaces[sid]
         names = [c.strip() for c in s["replacement"].split(",")]
-        assert names == ["none yet"] or set(names) <= workspace, (sid, s["replacement"])
-        assert s["replacement"] == "none yet" or s["crates"], sid
-    # The surfaces the work order names are all there.
+        assert (
+            names == ["none yet"] or s["replacement"].startswith("n/a") or set(names) <= workspace
+        ), (
+            sid,
+            s["replacement"],
+        )
+        assert (
+            s["replacement"] in ("none yet",) or s["replacement"].startswith("n/a") or s["crates"]
+        ), sid
+        assert s["named"] in ("all", "some", "none", "n/a"), sid
     for sid in (
         "ds-router",
         "ds-commands",
@@ -127,14 +367,10 @@ def test_every_shipped_surface_names_its_replacement_or_none_yet(inventory, comm
     ):
         assert sid in surfaces and surfaces[sid]["replacement"], sid
     assert surfaces["mcp-server"]["replacement"] == "none yet"
-    # Generated from the code: a crate is named only when rust/README.md names a file of the surface.
-    live = {s["surface"]: s for s in pi.surface_table(inventory)}
-    assert {k: v["replacement"] for k, v in live.items()} == {
-        k: v["replacement"] for k, v in surfaces.items()
-    }
-    # And the gates of the manifest are the gates of the inventory.
+    # Generated from the code, and exactly what the plan says: no tolerance.
+    assert plan.plan_problems(REPO, inventory) == []
     manifest = yaml.safe_load((REPO / "canonical/policies/pre-push.yaml").read_text("utf-8"))
-    assert [g["id"] for g in committed["gates"]] == [g["id"] for g in manifest["gates"]]
+    assert [g["id"] for g in inventory["gates"]] == [g["id"] for g in manifest["gates"]]
 
 
 def test_a_surface_naming_a_crate_that_does_not_exist_fails(inventory):
@@ -145,9 +381,99 @@ def test_a_surface_naming_a_crate_that_does_not_exist_fails(inventory):
     assert any("not in the workspace" in f for f in pi.problems_in(bad, REPO))
 
 
+def test_the_surface_table_says_what_a_named_crate_leaves_out(inventory):
+    """``verified-runs`` is not 'none yet' and nothing: ``ds-native`` is real Rust that the Python
+    harness starts as ``ds-rs``, and it ports no function. ``spool-daemon`` names ``ds-spool`` but no
+    crate names the loop that runs it. Both are generated, from the README row and from the code."""
+    surfaces = {s["surface"]: s for s in pi.surface_table(inventory)}
+    verified = " ".join(surfaces["verified-runs"]["partial"])
+    assert "ds-native" in verified and "sidecar" in verified and "native" in verified
+    spool = " ".join(surfaces["spool-daemon"]["partial"])
+    assert "no Rust daemon loop" in spool and "core/projections/runner.py" in spool
+    assert "daemon loop" in " ".join(surfaces["projections"]["partial"])
+    assert surfaces["verified-runs"]["replacement"] == "none yet"
+
+    # Mutation: with the README row that makes ds-native a companion changed into a port, the sidecar
+    # marker is gone; with no ``ds-rs`` caller in the surface, it is gone too.
+    files = {
+        "pyproject.toml": '[project]\nname = "x"\n[tool.setuptools.packages.find]\ninclude = ["core*", "interfaces*"]\n',
+        "interfaces/__init__.py": "",
+        "interfaces/cli/__init__.py": "",
+        "interfaces/cli/ds.py": "from core.verified_runs import isolation, native\n",
+        "core/__init__.py": "",
+        "core/verified_runs/__init__.py": "",
+        "core/verified_runs/isolation.py": "x = 1\n",
+        "core/verified_runs/native.py": '"""Starts ds-rs."""\nx = "ds-rs"\n',
+        "rust/README.md": "| `ds-native` | contain | none: new for the harness, whose `isolation.py` "
+        "is clone-based | `ds-native/tests/contain.rs` |\n",
+    }
+    inv = _synthetic(files)
+    assert any("sidecar" in m for m in inv["partial"].get("verified-runs", []))
+    ported = dict(
+        files,
+        **{
+            "rust/README.md": files["rust/README.md"].replace(
+                "none: new", "`core/verified_runs/isolation.py`: new"
+            )
+        },
+    )
+    assert not _synthetic(ported)["partial"].get("verified-runs")
+    quiet = dict(files, **{"core/verified_runs/native.py": "x = 1\n"})
+    assert not _synthetic(quiet)["partial"].get("verified-runs")
+
+
+def test_rust_that_runs_the_users_tests_is_its_own_surface(inventory):
+    """``rust/ds-cli/src/main.rs`` and ``rust/ds-checks/src/executor.rs`` ship, and read ``DS_PYTHON``
+    to run the user's project tests; they are not golden recorders. The catch-all that put them there
+    is gone: a Rust file no surface names is reported."""
+    for path in ("rust/ds-cli/src/main.rs", "rust/ds-checks/src/executor.rs"):
+        row = _row(inventory, path)
+        assert (row["class"], row["surface"]) == ("shipped", "user-project-python"), path
+    for r in inventory["rows"]:
+        if r["surface"] == "golden-recorders":
+            assert r["class"] in ("tooling", "test"), r["path"]
+            assert r["class"] == "tooling" or "/tests/" in r["path"], r["path"]
+        if (
+            r["kind"] == "rust-spawns-python"
+            and "tests" in r["path"].split("/")
+            and not r["path"].startswith("rust/ds-golden/")
+        ):
+            assert r["surface"] == "rust-oracle-tests", r["path"]
+    assert (
+        pi.surface_of("rust/ds-new/build.rs") is None
+    ), "no catch-all: a new kind of file is reported"
+
+
+def test_the_mitigation_templates_are_advice_not_embedded_python(inventory):
+    """All of ``templates/security/mitigations`` is classified alike: its commands are strings a report
+    shows to a person. Before, the files that quote ``python -c`` were embedded Python and the others
+    were not."""
+    files = [
+        p for p in _git_ls("templates/security/mitigations/*") if p.endswith((".yaml", ".yml"))
+    ]
+    assert len(files) > 2
+    for path in files:
+        text = (REPO / path).read_text(encoding="utf-8")
+        assert pi.python_bearing(path, text) is None, path
+        assert not [r for r in inventory["rows"] if r["path"] == path], path
+    quoting = [p for p in files if "python -c" in (REPO / p).read_text(encoding="utf-8")]
+    assert quoting, "the mutation needs a file that quotes `python -c`"
+    # Mutation: the same text one directory over is embedded Python by the old rule.
+    moved = pi.python_bearing(
+        "templates/security/other/" + Path(quoting[0]).name,
+        "verification_test:\n  command: [python, -m, x]\n",
+    )
+    assert moved == "embedded-python"
+
+
+# ---------------------------------------------------------------------------------------------------
+# Task 3: every test file has a disposition, decided per test
+# ---------------------------------------------------------------------------------------------------
+
+
 def test_every_test_file_has_a_disposition(inventory, committed):
     tracked = [p for p in _git_ls("tests/*.py")]
-    by_path = {r["path"]: r for r in committed["rows"]}
+    by_path = {r["path"]: r for r in committed}
     assert len(tracked) > 400
     counts = {"port": 0, "freeze": 0, "retire": 0}
     for p in tracked:
@@ -159,56 +485,108 @@ def test_every_test_file_has_a_disposition(inventory, committed):
     assert sum(counts.values()) == len(tracked)
     assert all(counts.values()), "a disposition no test has means a rule never fires"
     assert pi.problems_in(inventory, REPO) == []
+    # The counts are printed (the plan does not carry them) and equal the rows'.
+    printed = plan.headline(inventory, REPO)
+    assert f"port={counts['port']} freeze={counts['freeze']} retire={counts['retire']}" in printed
 
 
 def test_the_disposition_rules_decide_in_the_stated_order(inventory):
     rows = {r["path"]: r for r in inventory["rows"]}
-    # D1: a test that drives the Rust port is frozen, whatever it is about.
-    router = rows["tests/install_checks/test_ds_rust_routing.py"]
-    assert (router["disposition"], router["disposition_rule"][:2]) == ("freeze", "D1")
-    # D2: a support file retires with the suite.
+    assert rows["tests/conftest.py"]["disposition_rule"].startswith("D1")
     assert rows["tests/conftest.py"]["disposition"] == "retire"
-    assert rows["tests/conftest.py"]["disposition_rule"].startswith("D2")
-    # D3: a test of tooling retires with the tool.
     tooling_tests = [
         r
         for r in rows.values()
-        if r["kind"] == "python" and r.get("disposition_rule", "")[:2] == "D3"
+        if r["kind"] == "python" and r.get("disposition_rule", "")[:2] == "D2"
     ]
     assert tooling_tests and all(rows[t["subject"]]["class"] == "tooling" for t in tooling_tests)
-    # Each rule gives the disposition it states.
-    expected = {
-        "D1": "freeze",
-        "D2": "retire",
-        "D3": "retire",
-        "D4": "freeze",
-        "D5": "port",
-        "D6": "port",
-    }
+    stated = {key: disposition for key, disposition, _ in pi.DISPOSITION_RULES}
     for r in rows.values():
         if r["kind"] == "python" and r["class"] == "test":
-            assert r["disposition"] == expected[r["disposition_rule"][:2]], r["path"]
-    # D4 and D5 split on whether a crate or a recorder names the subject.
+            assert r["disposition"] == stated[r["disposition_rule"][:2]], r["path"]
+    # D3 is evidence from an oracle, not a mention: its subject is executed by a recorder or a Rust test,
+    # and the test takes a name the oracle takes.
     for r in rows.values():
-        if r["kind"] != "python" or r.get("disposition_rule", "")[:2] not in ("D4", "D5"):
-            continue
-        subject = rows[r["subject"]]
-        has_rust = bool(subject.get("rust") or subject.get("oracle"))
-        assert has_rust == (r["disposition_rule"][:2] == "D4"), r["path"]
-        assert subject["class"] != "tooling"
+        if r["kind"] == "python" and r.get("disposition_rule", "")[:2] == "D3":
+            assert rows[r["subject"]]["oracle"], r["path"]
+        if r["kind"] == "python" and r.get("disposition_rule", "")[:2] == "D5":
+            assert rows[r["subject"]]["class"] == "shipped", r["path"]
 
 
-def test_a_new_test_file_gets_a_disposition_and_a_support_file_retires(inventory):
-    tracked = _git_ls("*")
-    paths = {
-        "tests/unit/test_zz_new.py": "from core.work_orders import queries\n\n\ndef test_a():\n    pass\n",
-        "tests/unit/zz_helper.py": "x = 1\n",
+def test_a_test_that_only_mentions_the_port_is_not_frozen(inventory):
+    """D1 used to be a text match for ds-rs, ds_route, DS_GOLDEN and regen-golden, so a test that
+    mentioned them was frozen. These test the repository's documents, the inventory itself, or a path
+    in prose; none executes an oracle."""
+    rows = {r["path"]: r for r in inventory["rows"]}
+    for path in (
+        "tests/unit/test_python_inventory.py",
+        "tests/unit/test_golden_fixtures_hygiene.py",
+        "tests/unit/test_rust_tests_clean_env.py",
+        "tests/unit/test_docs_name_only_existing_paths.py",
+    ):
+        assert rows[path]["disposition"] != "freeze", path
+    assert rows["tests/unit/test_golden_fixtures_hygiene.py"]["disposition_rule"].startswith("D4")
+    assert rows["tests/unit/test_python_inventory.py"]["disposition_rule"].startswith("D2")
+
+
+def test_the_disposition_is_decided_per_test_not_per_module():
+    """Two tests of one module, and a module a README names. The module is executed by a recorder and by
+    a Rust test's embedded Python, but only for the names they take."""
+    files = {
+        "pyproject.toml": PYPROJECT,
+        "pkg/__init__.py": "",
+        "pkg/entry.py": "from pkg import ported, readme_only, rustrun\n\n\ndef main():\n    pass\n",
+        "pkg/ported.py": "def recorded():\n    pass\n\n\ndef other():\n    pass\n",
+        "pkg/readme_only.py": "def f():\n    pass\n",
+        "pkg/rustrun.py": "def g():\n    pass\n\n\ndef h():\n    pass\n",
+        "scripts/tool.py": "x = 1\n",
+        "rust/ds-x/tools/rec.py": "from pkg.ported import recorded\n\nrecorded()\n",
+        "rust/ds-x/tests/parity.rs": (
+            'fn t() { let py = std::env::var("DS_PYTHON"); run("from pkg.rustrun import g\\ng()"); }\n'
+        ),
+        "rust/README.md": "| `ds-x` | ports | `pkg/readme_only.py` | `ds-x/tests/parity.rs` |\n",
+        "docs/x.md": "words\n",
+        "tests/__init__.py": "",
+        "tests/conftest.py": "x = 1\n",
+        "tests/unit/__init__.py": "",
+        "tests/unit/test_recorded.py": "from pkg.ported import recorded\n\n\ndef test_a():\n    recorded()\n",
+        "tests/unit/test_other.py": "from pkg.ported import other\n\n\ndef test_a():\n    other()\n",
+        "tests/unit/test_readme_only.py": "from pkg.readme_only import f\n\n\ndef test_a():\n    f()\n",
+        "tests/unit/test_rust_run.py": "from pkg.rustrun import g\n\n\ndef test_a():\n    g()\n",
+        "tests/unit/test_rust_run_other.py": "from pkg.rustrun import h\n\n\ndef test_a():\n    h()\n",
+        "tests/unit/test_tool.py": "import scripts.tool\n\n\ndef test_a():\n    pass\n",
+        "tests/unit/test_mentions.py": (
+            '"""Runs ds-rs with DS_GOLDEN=check and regen-golden."""\n\n\ndef test_a():\n'
+            '    assert "ds-rs" in "text about ds-rs, DS_GOLDEN and regen-golden"\n'
+        ),
+        "tests/unit/test_reads_docs.py": (
+            'from pathlib import Path\n\nPAGE = Path("x") / "docs" / "x.md"\n\n\ndef test_a():\n    pass\n'
+        ),
     }
-    grown = pi.full(REPO, [*tracked, *paths], paths)
-    rows = {r["path"]: r for r in grown["rows"]}
-    assert rows["tests/unit/test_zz_new.py"]["subject"] == "core/work_orders/queries.py"
-    assert rows["tests/unit/test_zz_new.py"]["disposition"] in ("port", "freeze")
-    assert rows["tests/unit/zz_helper.py"]["disposition"] == "retire"
+    inv = _synthetic(files)
+    got = {
+        Path(r["path"]).stem: (r["disposition"], r["disposition_rule"][:2])
+        for r in inv["rows"]
+        if r["class"] == "test" and r["kind"] == "python"
+    }
+    assert got["conftest"] == ("retire", "D1")
+    assert got["test_tool"] == ("retire", "D2")
+    assert got["test_recorded"] == ("freeze", "D3"), "the recorder runs what this test uses"
+    assert got["test_other"] == ("port", "D5"), "the same module, a name no oracle runs"
+    assert got["test_readme_only"] == ("port", "D5"), "a README row is not an oracle"
+    assert got["test_rust_run"] == ("freeze", "D3"), "a Rust test's embedded Python runs it"
+    assert got["test_rust_run_other"] == ("port", "D5")
+    assert got["test_mentions"] == ("port", "D6"), "a mention of the port is not a use of it"
+    assert got["test_reads_docs"] == ("retire", "D4"), "it guards a document, not a behaviour"
+    # Mutation: without the recorder, the same test is not frozen.
+    without = {k: v for k, v in files.items() if k != "rust/ds-x/tools/rec.py"}
+    again = {r["path"]: r for r in _synthetic(without)["rows"]}
+    assert again["tests/unit/test_recorded.py"]["disposition"] == "port"
+
+
+# ---------------------------------------------------------------------------------------------------
+# Python-bearing detection
+# ---------------------------------------------------------------------------------------------------
 
 
 def test_python_bearing_detection_on_known_shapes():
@@ -242,11 +620,290 @@ def test_python_bearing_detection_on_known_shapes():
     ) == ["core.gates.x", "tools/y.py"]
 
 
+_NOTEBOOK = {
+    "metadata": {"kernelspec": {"language": "python", "name": "python3"}},
+    "cells": [
+        {"cell_type": "markdown", "source": ["# title\n"]},
+        {"cell_type": "code", "source": ["import os\n", "print(os.getcwd())\n"], "outputs": []},
+    ],
+}
+
+
+def test_pyw_ipynb_and_bash_files_are_inventoried(inventory):
+    """A windowed script, a notebook and a bash script that run Python passed the gate with no row; the
+    docstring and the task name ``.pyw``. An ``.ipynb`` is Python when its kernel is and a code cell has
+    a line that is not a comment or a magic: the code cells are the program."""
+    bearing = pi.python_bearing
+    assert bearing("tools/app.pyw", "print(1)\n") == "python"
+    assert bearing("tools/types.pyi", "x: int\n") == "python"
+    assert bearing("tools/run.bash", "#!/bin/bash\npython -m pkg.mod\n") == "embedded-python"
+    assert bearing("tools/run.zsh", "py tool.py\n") == "embedded-python"
+    assert bearing("bin/run", "#!/usr/bin/env bash\npython -m pkg\n") == "embedded-python"
+    assert bearing("tools/run.bash", "#!/bin/bash\n# python is used\necho hi\n") is None
+    note = json.dumps(_NOTEBOOK)
+    assert bearing("nb/a.ipynb", note) == "python-notebook"
+    for mutant in (
+        {**_NOTEBOOK, "cells": [_NOTEBOOK["cells"][0]]},  # no code cell
+        {
+            **_NOTEBOOK,
+            "cells": [{"cell_type": "code", "source": ["%matplotlib inline\n", "# x\n"]}],
+        },
+        {**_NOTEBOOK, "metadata": {"kernelspec": {"language": "julia"}}},
+    ):
+        assert bearing("nb/a.ipynb", json.dumps(mutant)) is None, mutant
+    assert bearing("nb/a.ipynb", "not json") is None
+
+    # Through the build: the file gets a row, a class, and a failure when no rule places it.
+    files = {
+        "scripts/app.pyw": "print(1)\n",
+        "scripts/run.bash": "#!/bin/bash\npython -m pkg.mod\n",
+        "tests/unit/nb.ipynb": note,
+        "notebooks/loose.ipynb": note,
+        "elsewhere/app.pyw": "print(2)\n",
+        "elsewhere/run.bash": "py x.py\n",
+    }
+    inv = _synthetic(files)
+    rows = {r["path"]: r for r in inv["rows"]}
+    assert (rows["scripts/app.pyw"]["kind"], rows["scripts/app.pyw"]["class"]) == (
+        "python",
+        "tooling",
+    )
+    assert rows["scripts/run.bash"]["kind"] == "embedded-python"
+    assert (rows["tests/unit/nb.ipynb"]["kind"], rows["tests/unit/nb.ipynb"]["class"]) == (
+        "python-notebook",
+        "test",
+    )
+    reported = " ".join(pi.problems_in(inv, REPO))
+    for loose in ("notebooks/loose.ipynb", "elsewhere/app.pyw", "elsewhere/run.bash"):
+        assert (
+            f"{loose}: no rule classifies" in reported or f"{loose}: no surface" in reported
+        ), loose
+
+
+# ---------------------------------------------------------------------------------------------------
+# Item 1: Rust files that run Python through a helper
+# ---------------------------------------------------------------------------------------------------
+
+
+def _rust_sources() -> dict[str, str]:
+    return {
+        p: (REPO / p).read_text(encoding="utf-8", errors="replace")
+        for p in _git_ls("*.rs")
+        if "/golden/" not in p and not p.startswith("rust/target/")
+    }
+
+
+def test_the_helpers_are_found_in_the_sources_and_a_planted_user_of_each_is_flagged():
+    """The helper names are not in the generator: they are found. For each one found in the real
+    tree, plant a Rust file that calls it the way a test would and require that it is flagged; this
+    is what kills a detector that matches only ``DS_PYTHON`` and ``Command::new("py")``."""
+    sources = _rust_sources()
+    found = rs.helpers(sources)
+    names = {name for (_path, name) in found}
+    assert {"usable_python", "golden", "when_checking", "Python"} <= names, names
+    assert len(found) >= 6
+
+    for (path, name), kind in sorted(found.items()):
+        crate = rs.crate_of(path)
+        if "common" in path.split("/") and "tests" in path.split("/"):
+            planted = f"rust/{crate}/tests/zz_planted.rs"
+            text = (
+                f"mod common;\n#[test]\nfn t() {{\n    let _ = common::{name}(1);\n}}\n"
+                if kind == "fn"
+                else f"mod common;\nfn t(x: &common::{name}) {{}}\n"
+            )
+        else:
+            ident = crate.replace("-", "_")
+            planted = "rust/zz-planted/tests/zz_planted.rs"
+            text = (
+                f"use {ident}::{name};\nfn t() {{\n    {name}(1);\n}}\n"
+                if kind == "fn"
+                else f"use {ident}::{name};\nfn t(x: &{name}) {{}}\n"
+            )
+        hits = rs.run_python({**sources, planted: text})
+        assert planted in hits and name in hits[planted].via, (path, name, kind)
+
+    # The same planted file, with the call removed or the helper only named in a comment or a string,
+    # is not flagged.
+    for harmless in (
+        "mod common;\nfn t() {}\n",
+        "mod common;\n// common::usable_python(1);\nfn t() {}\n",
+        'mod common;\nfn t() { let s = "common::usable_python(1)"; }\n',
+        "fn usable_python() {}\nfn t() { usable_python(); }\n",  # a local function of the same name
+    ):
+        hits = rs.run_python({**sources, "rust/ds-authority/tests/zz_planted.rs": harmless})
+        assert "rust/ds-authority/tests/zz_planted.rs" not in hits, harmless
+
+
+def test_every_rust_file_that_calls_the_golden_helpers_is_reported(inventory):
+    """An independent check of the scan on the real tree: any file that reaches the golden harness by
+    name (``ds_golden`` in scope and a call to ``golden(`` or ``when_checking(``) runs the Python
+    reference in check mode, so each must be a ``rust-spawns-python`` row."""
+    listed = {r["path"] for r in inventory["rows"] if r["kind"] == "rust-spawns-python"}
+    callers = []
+    for path, text in _rust_sources().items():
+        if path.startswith("rust/ds-golden/"):
+            continue
+        code = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("//"))
+        if "ds_golden" in code and re.search(
+            r"(?<![\w.])(?:ds_golden::)?(?:golden|when_checking)\s*\(", code
+        ):
+            callers.append(path)
+    assert len(callers) > 20, "the cross-check found too few callers to mean anything"
+    assert [p for p in callers if p not in listed] == []
+    # The plan's step 0 builds its conversion list from these rows, so it names every one.
+    block = plan.render_blocks(inventory, REPO)["rust-python"]
+    assert all(f"`{p}`" in block for p in callers)
+
+
+def test_a_rust_file_in_a_cfg_test_module_is_a_test_not_shipped_code(inventory):
+    row = _row(inventory, "rust/ds-cli/src/compat/pulse.rs")
+    assert row["class"] == "test", "its only use of the golden helper is inside #[cfg(test)]"
+    assert row["via"] == ["golden"]
+    code = 'fn run() {}\n#[cfg(test)]\nmod tests {\n    fn t() { let p = std::env::var("DS_PYTHON"); }\n}\n'
+    assert rs.run_python({"rust/ds-x/src/lib.rs": code})["rust/ds-x/src/lib.rs"].production is False
+    shipping = code.replace("#[cfg(test)]\n", "")
+    assert rs.run_python({"rust/ds-x/src/lib.rs": shipping})["rust/ds-x/src/lib.rs"].production
+
+
+# ---------------------------------------------------------------------------------------------------
+# Item 5: launch forms
+# ---------------------------------------------------------------------------------------------------
+
+_LAUNCH_FORMS = {
+    "with_name": (
+        "from pathlib import Path\n\nRUNNER = Path(__file__).with_name('target.py')\n",
+        "pkg/target.py",
+    ),
+    "division chain": (
+        "import subprocess, sys\nfrom pathlib import Path\n\n"
+        "def main():\n    subprocess.run([sys.executable, str(Path('.') / 'pkg' / 'target.py')])\n",
+        "pkg/target.py",
+    ),
+    "os.path.join": (
+        "import os\n\nSCRIPT = os.path.join(os.path.dirname(__file__), 'target.py')\n",
+        "pkg/target.py",
+    ),
+    "argv": (
+        "import subprocess, sys\n\ndef main():\n    subprocess.run([sys.executable, 'pkg/target.py', '--x'])\n",
+        "pkg/target.py",
+    ),
+    "command string": (
+        "ADVICE = 'Run python pkg/target.py --dry-run to inspect backup candidates.'\n",
+        "pkg/target.py",
+    ),
+    "-m list": (
+        "import subprocess, sys\n\ndef main():\n    subprocess.run([sys.executable, '-m', 'pkg.target'])\n",
+        "pkg/target.py",
+    ),
+    "-m in a string": ("HELP = 'py -m pkg.target --flag'\n", "pkg/target.py"),
+    "runpy": ("import runpy\n\ndef main():\n    runpy.run_module('pkg.target')\n", "pkg/target.py"),
+    "import_module bare name": (
+        "import importlib\n\ndef main():\n    importlib.import_module('target')\n",
+        "pkg/target.py",
+    ),
+    "bare import after sys.path": (
+        "import sys\nsys.path.insert(0, 'pkg')\nimport target\n",
+        "pkg/target.py",
+    ),
+}
+
+
+@pytest.mark.parametrize("form", sorted(_LAUNCH_FORMS))
+def test_a_module_started_without_an_import_is_live_and_says_who_starts_it(form):
+    """Each launch form, on its own: the target is reached from the user entry (not ``none``), the row
+    names its launcher, and the same entry module with the launch removed leaves it unreached."""
+    entry_source, target = _LAUNCH_FORMS[form]
+    base = {
+        "pyproject.toml": PYPROJECT,
+        "pkg/__init__.py": "",
+        "pkg/target.py": "x = 1\n",
+    }
+    inv = _synthetic({**base, "pkg/entry.py": entry_source + "\n\ndef main():\n    pass\n"})
+    row = _row(inv, target)
+    assert (row["class"], row["reach"]) == ("shipped", "entry"), (form, row)
+    assert row["launched_by"] == ["pkg/entry.py"], form
+    assert target in plan.render_blocks(inv, NOWHERE)["launched"]
+
+    mutant = _synthetic({**base, "pkg/entry.py": "def main():\n    pass\n"})
+    assert _row(mutant, target)["reach"] == "none", form
+    assert "launched_by" not in _row(mutant, target)
+
+
+def test_a_mention_is_not_a_launch():
+    """A docstring that names a module, a table of paths and a plain string are not launches: counting
+    them would keep dead code alive and, worse, put a registry's contents in the 'live' list."""
+    entry = (
+        '"""Run python pkg/doc_only.py to see it."""\n\n'
+        "REGISTRY = {'pkg/registry_only.py': 1, 'a': 'pkg/plain.py'}\n\n\n"
+        "def main():\n    pass\n"
+    )
+    inv = _synthetic(
+        {
+            "pyproject.toml": PYPROJECT,
+            "pkg/__init__.py": "",
+            "pkg/entry.py": entry,
+            "pkg/doc_only.py": "x = 1\n",
+            "pkg/registry_only.py": "x = 1\n",
+            "pkg/plain.py": "x = 1\n",
+        }
+    )
+    for name in ("doc_only", "registry_only", "plain"):
+        assert _row(inv, f"pkg/{name}.py")["reach"] == "none", name
+
+
+def test_a_script_that_starts_a_packaged_module_makes_it_tooling_and_says_so():
+    inv = _synthetic(
+        {
+            "pyproject.toml": PYPROJECT,
+            "pkg/__init__.py": "",
+            "pkg/entry.py": "def main():\n    pass\n",
+            "pkg/helper.py": "x = 1\n",
+            "scripts/check.py": (
+                "import subprocess, sys\nsubprocess.run([sys.executable, 'pkg/helper.py'])\n"
+            ),
+        }
+    )
+    row = _row(inv, "pkg/helper.py")
+    assert (row["class"], row["reach"], row["launched_by"]) == (
+        "tooling",
+        "tooling-command",
+        ["scripts/check.py"],
+    )
+
+
+def test_the_four_modules_the_first_plan_called_unreferenced_are_live(inventory):
+    """probe_runner.py (copied into a container by ``Path(__file__).with_name``), studio_backup.py
+    (spawned with ``[sys.executable, script, "--cloud", "push"]``), runtime_recovery.py (run by
+    scripts/docker_runtime_check.py and named in advice) and backfill_token_sessions.py
+    (``importlib.import_module("backfill_token_sessions")``) are not deletion candidates."""
+    four = {
+        "core/verified_runs/probe_runner.py": "core/verified_runs/probe.py",
+        "interfaces/cli/studio_backup.py": "core/config/state.py",
+        "interfaces/cli/runtime_recovery.py": "scripts/docker_runtime_check.py",
+        "interfaces/cli/backfill_token_sessions.py": "interfaces/cli/setup_steps.py",
+    }
+    blocks = plan.render_blocks(inventory, REPO)
+    for path, launcher in four.items():
+        row = _row(inventory, path)
+        assert row["reach"] in ("entry", "tooling-command"), path
+        assert launcher in row["launched_by"], (path, row.get("launched_by"))
+        assert f"`{path}`" in blocks["launched"], path
+        assert f"`{path}`" not in blocks["unreached"], path
+
+
+# ---------------------------------------------------------------------------------------------------
+# Reachability, plan and figures
+# ---------------------------------------------------------------------------------------------------
+
+
 def test_reachability_separates_shipped_tooling_and_unreferenced(committed):
-    rows = {r["path"]: r for r in committed["rows"]}
+    rows = {r["path"]: r for r in committed}
     assert rows["interfaces/cli/ds_route.py"]["reach"] == "entry"
     assert rows["spool/ingestor.py"]["reach"] == "entry"
-    assert rows["core/gates/pre_push.py"]["class"] == "tooling"
+    # The runner is shipped by one fact: core/projects/standards.py tells a user project to run it.
+    assert rows["core/gates/pre_push.py"]["class"] == "shipped"
+    assert rows["core/gates/pre_push.py"]["launched_by"] == ["core/projects/standards.py"]
     assert rows["core/gates/rule_enforcement.py"]["class"] == "tooling"
     # A gate library that shipped code imports is shipped, not tooling.
     assert rows["core/gates/bypass_event.py"]["class"] == "shipped"
@@ -260,32 +917,79 @@ def _plan_text() -> str:
 
 
 def test_the_plan_is_current_and_states_no_figure_by_hand(inventory):
-    assert pi.plan_problems(REPO, inventory) == []
-    live = pi.render_blocks(inventory, REPO)
+    assert plan.plan_problems(REPO, inventory) == []
+    live = plan.render_blocks(inventory, REPO)
     text = _plan_text()
     for name in live:
         assert f"<!-- pi:begin {name} " in text, name
 
     # Mutation: a figure typed in prose is reported.
     typed = text + "\nThere are 900 files left to port.\n"
-    assert any("typed by hand" in f for f in pi.plan_problems(REPO, inventory, typed))
-    # Mutation: a snapshot figure far from the code is reported; one within the tolerance is not.
-    shipped_row = re.search(r"\| shipped \| python \| (\d+) \| (\d+) \|", text)
-    assert shipped_row
-    old = shipped_row.group(0)
-    far = text.replace(old, old.replace(shipped_row.group(1), str(int(shipped_row.group(1)) * 3)))
-    assert any("run --write" in f for f in pi.plan_problems(REPO, inventory, far))
-    near = text.replace(old, old.replace(shipped_row.group(1), str(int(shipped_row.group(1)) + 2)))
-    assert pi.plan_problems(REPO, inventory, near) == []
-    # Mutation: a surface row dropped from a block is reported.
+    assert any("typed by hand" in f for f in plan.plan_problems(REPO, inventory, typed))
+    # Mutation: a row dropped from a block is reported.
     row = next(ln for ln in text.splitlines() if ln.startswith("| `installer` |"))
     assert any(
-        "different rows" in f
-        for f in pi.plan_problems(REPO, inventory, text.replace(row + "\n", ""))
+        "differs from the code" in f
+        for f in plan.plan_problems(REPO, inventory, text.replace(row + "\n", ""))
     )
     # Mutation: a block removed is reported.
-    cut = re.sub(r"<!-- pi:begin reach .*?<!-- pi:end reach -->\n", "", text, flags=re.DOTALL)
-    assert any("'reach' is missing" in f for f in pi.plan_problems(REPO, inventory, cut))
+    cut = re.sub(
+        r"<!-- pi:begin unreached .*?<!-- pi:end unreached -->\n", "", text, flags=re.DOTALL
+    )
+    assert any("'unreached' is missing" in f for f in plan.plan_problems(REPO, inventory, cut))
+
+
+def _bump_first_figure(body: str) -> str:
+    m = re.search(r"(?<![\w.`-])\d+(?![\w.-])", body)
+    assert m, body
+    return body[: m.start()] + str(int(m.group(0)) + 1) + body[m.end() :]
+
+
+def test_a_figure_in_the_plan_that_is_one_off_is_reported_with_no_tolerance(inventory):
+    """The old check allowed a quarter (floor of five): shipped python 446 to 540, gates 18 to 22, port
+    324 to 400, a surface 5 to 9, a dependency 0 to 4 and 21 unreferenced to 25 all passed. Every
+    figure of every block is now exact: raise the first figure of each block by one, and each block
+    that has one is reported."""
+    text = _plan_text()
+    live = plan.render_blocks(inventory, REPO)
+    checked = 0
+    for name in live:
+        m = re.search(
+            rf"(?P<head><!-- pi:begin {name} [^\n]*-->\n)(?P<body>.*?)(?P<tail><!-- pi:end {name} -->)",
+            text,
+            re.DOTALL,
+        )
+        assert m
+        if not re.search(r"(?<![\w.`-])\d+(?![\w.-])", m.group("body")):
+            continue
+        mutated = text.replace(
+            m.group(0), m.group("head") + _bump_first_figure(m.group("body")) + m.group("tail")
+        )
+        found = plan.plan_problems(REPO, inventory, mutated)
+        assert any(f"block {name!r} differs from the code" in f for f in found), name
+        checked += 1
+    assert checked >= 5, "too few blocks carry a figure for the check to mean anything"
+    # The sentences about the file lists and classes not drifting are true because of this.
+    assert "there is no tolerance" in text
+
+
+def test_the_plan_names_the_undeclared_imports_and_the_cost_of_freeze(inventory):
+    blocks = plan.render_blocks(inventory, REPO)
+    undeclared = blocks["undeclared"]
+    for needle in ("`pefile`", "pyelftools", "`duckdb`", "`dream_catalog`"):
+        assert needle in undeclared, needle
+    declared = yaml.safe_load((REPO / "pyproject.toml").read_text("utf-8")) if False else None
+    assert declared is None
+    pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+    for dist in ("pefile", "pyelftools", "duckdb"):
+        assert dist not in pyproject, f"{dist} is declared now: the table should not list it"
+    text = _plan_text()
+    assert "**What freeze costs.**" in text
+    assert "loses every behaviour of the module that the" in text.replace("\n", " ").replace(
+        "  ", " "
+    ) or ("deleting the test loses" in text.replace("\n", " "))
+    for step in ("0", "1", "2", "3", "4", "5", "7"):
+        assert any(row[0] == step for row in plan.effort(inventory)), step
 
 
 def test_the_plan_gives_a_verdict_for_every_gate_of_the_manifest():
@@ -309,5 +1013,90 @@ def test_the_plan_names_the_steps_the_work_order_requires():
         "## What depends on the SPARK decision",
         "K1 is decided",
         "No port work order and no deletion work order is filed",
+        "deletes\nonly what is on it",
     ):
         assert needle in text, needle
+    step1 = text.split("**Step 1:")[1].split("**Step 2:")[0]
+    assert "Only the modules in the" in step1 and "reached by nothing" in step1
+
+
+# ---------------------------------------------------------------------------------------------------
+# Item 3: the prose detector is structural
+# ---------------------------------------------------------------------------------------------------
+
+#: Phrasings the first version let through (the first six are the verifier's), and ones it caught.
+_DODGES = [
+    "77 of 155 ds commands run in Python.",
+    "There are 594 test modules in the suite.",
+    "About 594 python test files remain.",
+    "1107 `.py` files are inventoried.",
+    "The pre-push manifest has 18 pre-push gates.",
+    "The wheel has 446 modules.",
+    "That is over 160k lines of Python.",
+    "594 test files",
+    "27 gates",
+    "1,107 python files",
+    "There are two shipped surfaces with a design.",
+    "gates: 18",
+    "Roughly 40 packaged scripts do this.",
+]
+_LABELS = [
+    "Step 1: delete what nothing runs.",
+    "Python 3.12 is the floor.",
+    "Rules `D1` to `D6` decide it.",
+    "The date is 2026-12-29.",
+    "Draft 2020-12 of JSON Schema.",
+    "Work order PYRM-0 files none of them.",
+    "K1 is decided.",
+    "Do this first, then the file list.",
+    "A gate is one of the manifest's entries.",
+]
+
+
+@pytest.mark.parametrize("sentence", _DODGES)
+def test_a_count_next_to_a_measured_noun_is_found_in_any_phrasing(inventory, sentence):
+    blocks = plan.render_blocks(inventory, REPO)
+    found = plan.prose_figures(f"Some intro.\n\n{sentence}\n", blocks, inventory)
+    assert found, sentence
+
+
+@pytest.mark.parametrize("sentence", _LABELS)
+def test_a_label_or_a_date_is_not_a_figure(inventory, sentence):
+    blocks = plan.render_blocks(inventory, REPO)
+    assert plan.prose_figures(f"Some intro.\n\n{sentence}\n", blocks, inventory) == [], sentence
+
+
+def test_the_vocabulary_is_derived_from_the_tables(inventory):
+    """A word added to a generated table's header is a noun the detector knows without being told."""
+    blocks = plan.render_blocks(inventory, REPO)
+    vocab = plan.vocabulary(blocks, inventory)
+    for body in blocks.values():
+        lines = body.splitlines()
+        for i, ln in enumerate(lines[:-1]):
+            if ln.startswith("|") and lines[i + 1].startswith("|---"):
+                for word in re.findall(r"[A-Za-z][A-Za-z-]+", ln):
+                    if plan._stem(word) not in {plan._stem(w) for w in plan._NOT_NOUNS}:
+                        assert plan._stem(word) in vocab, word
+    assert plan.prose_figures("Intro.\n\n12 widgets here.\n", blocks, inventory) == []
+    blocks2 = {**blocks, "extra": "| Widgets | Name |\n|---|---|\n| 1 | a |\n"}
+    assert plan.prose_figures("Intro.\n\n12 widgets here.\n", blocks2, inventory)
+
+
+def test_the_plan_text_itself_has_no_hand_typed_figure(inventory):
+    blocks = plan.render_blocks(inventory, REPO)
+    assert plan.prose_figures(_plan_text(), blocks, inventory) == []
+
+
+# ---------------------------------------------------------------------------------------------------
+# Item 10: the pre-push runner does not type the gate count
+# ---------------------------------------------------------------------------------------------------
+
+
+def test_the_pre_push_runner_does_not_type_a_count_of_gates():
+    source = (REPO / "core/gates/pre_push.py").read_text(encoding="utf-8")
+    words = (
+        "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+        "sixteen seventeen eighteen nineteen twenty"
+    ).replace(" ", "|")
+    typed = re.findall(rf"(?i)\b(?:\d+|{words})\s+(?:of\s+the\s+)?(?:\w+\s+)?gates\b", source)
+    assert typed == [], "derive the count from the manifest, or leave it out"

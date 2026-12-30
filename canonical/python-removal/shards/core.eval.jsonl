@@ -1,0 +1,10 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.eval"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/eval", "path": "core/eval/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "analytics"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/eval", "path": "core/eval/baseline.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "analytics"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/eval", "path": "core/eval/events.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "analytics"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/eval", "path": "core/eval/friction.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "analytics"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/eval", "path": "core/eval/matcher.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "analytics"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/eval", "path": "core/eval/runner.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "analytics"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/eval", "path": "core/eval/runner_outcome.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "analytics"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/eval", "path": "core/eval/runner_process.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "analytics"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/eval", "path": "core/eval/schema.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "analytics"}

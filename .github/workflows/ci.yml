@@ -75,7 +75,13 @@ jobs:
       # pre-push.yaml's manifest and ci_gate.py's isolated check env already
       # pin against.
       - name: Run core harness and eval tests
-        run: python -m pytest tests/evals tests/unit/test_rule_enforcement_gate.py tests/unit/test_security_scan_sees_real_code_shapes.py tests/unit/test_repo_publication_readiness.py -q
+        run: python -m pytest tests/evals tests/unit/test_rule_enforcement_gate.py tests/unit/test_security_scan_sees_real_code_shapes.py tests/unit/test_repo_publication_readiness.py tests/unit/test_python_inventory.py -q
+
+      # The `python-inventory` pre-push gate, run here as well: a push made with the hook bypassed
+      # must not land a Python file no rule classifies, a stale shard or a plan figure typed by hand
+      # unchecked. It reads only the checkout (git ls-files, rust/README.md, the plan).
+      - name: Python inventory gate
+        run: python -m core.gates.python_inventory
 
       - name: Dependency vulnerability scan
         if: matrix.os == 'ubuntu-latest'

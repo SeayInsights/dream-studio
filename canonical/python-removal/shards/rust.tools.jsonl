@@ -1,0 +1,2 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "rust.tools"}
+{"class": "tooling", "kind": "embedded-python", "owner": "rust/tools", "path": "rust/tools/regen-golden.sh", "rule": "G4 Rust workspace or kernel tooling", "surface": "golden-recorders", "targets": ["rust/ds-analytics/tools/gen_analytics_ddl.py", "rust/ds-doors/tools/gen_pricing.py", "rust/ds-events/tools/gen_routes.py", "rust/ds-spool/tools/gen_required_keys.py"], "unresolved_targets": []}
