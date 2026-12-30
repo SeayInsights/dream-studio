@@ -38,7 +38,7 @@ are listed under "What cannot be ported".
 | shipped | python-config | 4 | 335 |
 | shipped | rust-spawns-python | 2 | 2922 |
 | test | embedded-python | 1 | 35 |
-| test | python | 596 | 164010 |
+| test | python | 597 | 164228 |
 | test | rust-spawns-python | 6 | 1965 |
 | tooling | embedded-python | 13 | 1727 |
 | tooling | python | 67 | 16359 |
@@ -107,7 +107,7 @@ any file of the surface. Tests are attributed to the surface of the module they 
 | `ci-and-build` | 0 | 14 | 1671 | 1 | 7 | n/a: tooling |
 | `golden-recorders` | 2 | 23 | 5895 | 0 | 0 | none yet |
 | `skill-templates` | 17 | 0 | 7415 | 0 | 0 | none yet |
-| `other-shipped-modules` | 65 | 2 | 13497 | 124 | 1112 | ds-checks, ds-store |
+| `other-shipped-modules` | 65 | 2 | 13497 | 125 | 1119 | ds-checks, ds-store |
 
 <!-- pi:end surfaces -->
 
@@ -262,10 +262,10 @@ a finding: those tests read documents, manifests or templates, and a reviewer ma
 
 | Disposition | Test files |
 |---|---:|
-| port | 325 |
+| port | 326 |
 | freeze | 184 |
 | retire | 87 |
-| all | 596 |
+| all | 597 |
 
 <!-- pi:end dispositions -->
 
