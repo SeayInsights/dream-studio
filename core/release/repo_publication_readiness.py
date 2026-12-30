@@ -12,10 +12,11 @@ import hashlib
 import json
 import re
 import subprocess
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from core.gates.credential_patterns import (
     CREDENTIAL_PATTERNS,
@@ -49,13 +50,81 @@ HISTORY_PRIVATE_PATH_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("backup_file", re.compile(r"\.(bak|backup|dump)$", re.IGNORECASE)),
 )
 
-PRIVATE_CONTENT_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (
-        "operator_absolute_path",
-        re.compile(r"C:[\\/]+Users[\\/]+(?!Example\b|<)[^\\/:\r\n]+", re.IGNORECASE),
-    ),
-    ("dream_studio_live_backup_path", re.compile(r"Dream Studio Live Backups", re.I)),
-    ("appdata_absolute_path", re.compile(r"C:[\\/]+Users[\\/]+[^\\/:\r\n]+[\\/]+AppData", re.I)),
+# What follows "Users" or "home" in a path: a placeholder, or a name. The ONLY names accepted are
+# the documented placeholders -- the word Example (optionally "Example User", the repository's
+# two-word convention) and a closed angle-bracket placeholder such as <you> or <given name>.
+# Everything else is a real account name, whatever it starts with: a lookahead that exempted
+# "anything beginning with Example" let Example-Jordan, Example.Jordan and a lowercase
+# "example" through, and an unclosed "<" let C:\Users\<jordan through.
+_NAME_CHAR = r"[^\\/:\s\"'`,;|()\[\]{}*?]"
+_NAME = (
+    r"(?:(?P<placeholder><[^<>\\/\r\n]*>|Example User)(?!" + _NAME_CHAR + r")"
+    r"|(?P<token>" + _NAME_CHAR + r"+))"
+)
+_PLACEHOLDER = re.compile(r"Example|Example User|<[^<>\\/\r\n]*>")
+_SPACED_NAME_TAIL = re.compile(r"[ \t]+(?!User\b)[^\\/:\s]+[\\/]")
+
+# Every spelling a person's account directory takes: a drive letter (any drive), an admin share
+# over UNC, a WSL share, the WSL / Git-Bash mounts of a drive, macOS /Users and Linux /home.
+_OPERATOR_PATH_SHAPES: tuple[re.Pattern[str], ...] = tuple(
+    re.compile(shape)
+    for shape in (
+        r"[A-Za-z]:[\\/]+(?i:users)[\\/]+" + _NAME,
+        r"[\\/]{2,}[^\\/\s\"']+[\\/]+[A-Za-z]\$[\\/]+(?i:users)[\\/]+" + _NAME,
+        r"[\\/]{2,}(?i:wsl)(?:\$|(?i:\.localhost))[\\/]+[^\\/\s\"']+[\\/]+home[\\/]+" + _NAME,
+        r"(?<![\w.\-:])/(?:(?i:(?:mnt/)?[a-z]/users)|Users|home)/" + _NAME,
+    )
+)
+_POSIX_SHAPE = len(_OPERATOR_PATH_SHAPES) - 1
+
+# Accounts that exist on a CI runner or in a container image, not on anyone's machine. Only the
+# POSIX /home and /Users shape consults this: a Windows C:\Users\<name> is always a person.
+_GENERIC_POSIX_ACCOUNTS = frozenset(
+    {"runner", "ubuntu", "vscode", "node", "user", "app", "developer"}
+)
+
+_ESCAPED_ASCII = re.compile(r"\\u00([0-7][0-9a-fA-F])|\\x([0-7][0-9a-fA-F])")
+
+
+def _spellings(text: str) -> tuple[str, ...]:
+    """The text as written, and with percent-escapes and backslash-u / backslash-x escapes of
+    ASCII decoded, so C%3A%5CUsers%5CJordan reads as the path it spells."""
+
+    decoded = _ESCAPED_ASCII.sub(lambda m: chr(int(m.group(1) or m.group(2), 16)), unquote(text))
+    return (text, decoded) if decoded != text else (text,)
+
+
+def operator_path_in(text: str) -> bool:
+    """True when the text carries a real person's account directory in any spelling."""
+
+    for spelling in _spellings(text):
+        for index, shape in enumerate(_OPERATOR_PATH_SHAPES):
+            for match in shape.finditer(spelling):
+                name = (match.group("placeholder") or match.group("token")).rstrip(".")
+                if _PLACEHOLDER.fullmatch(name):
+                    # "Example Jordan\" is a directory whose name starts with the placeholder
+                    # word; "Example for details" is a sentence. A separator tells them apart.
+                    if name == "Example" and _SPACED_NAME_TAIL.match(spelling, match.end()):
+                        return True
+                    continue
+                if index == _POSIX_SHAPE and name.lower() in _GENERIC_POSIX_ACCOUNTS:
+                    continue
+                return True
+    return False
+
+
+def _appdata_path_in(text: str) -> bool:
+    return bool(re.search(r"C:[\\/]+Users[\\/]+[^\\/:\r\n]+[\\/]+AppData", text, re.I))
+
+
+def _live_backup_path_in(text: str) -> bool:
+    return bool(re.search(r"Dream Studio Live Backups", text, re.I))
+
+
+PRIVATE_CONTENT_RULES: tuple[tuple[str, Callable[[str], bool]], ...] = (
+    ("operator_absolute_path", operator_path_in),
+    ("dream_studio_live_backup_path", _live_backup_path_in),
+    ("appdata_absolute_path", _appdata_path_in),
 )
 
 # WO ed3aa5db: derived from the single credential-pattern source rather than a local looser
@@ -64,26 +133,6 @@ PRIVATE_CONTENT_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 # and stops over-matching short non-secrets. Real credentials exceed the thresholds, so live
 # coverage only grows.
 SECRET_CONTENT_RULES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(CREDENTIAL_PATTERNS.items())
-
-TEXT_SUFFIXES = frozenset(
-    {
-        ".cfg",
-        ".css",
-        ".html",
-        ".ini",
-        ".js",
-        ".json",
-        ".md",
-        ".env",
-        ".ps1",
-        ".py",
-        ".sql",
-        ".toml",
-        ".txt",
-        ".yaml",
-        ".yml",
-    }
-)
 
 
 def build_repo_publication_readiness(
@@ -272,19 +321,16 @@ def _content_findings(repo_root: Path, tracked_files: Sequence[str]) -> list[dic
     findings: list[dict[str, Any]] = []
     for rel in tracked_files:
         path = repo_root / rel
-        if not path.is_file() or path.suffix.lower() not in TEXT_SUFFIXES:
+        if not path.is_file():
             continue
-        try:
-            text = path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
-        except OSError:
+        text = _read_text(path)
+        if text is None:
             continue
         normalized = rel.replace("\\", "/")
         if _skip_private_content_scan_path(normalized):
             continue
-        for rule_id, pattern in PRIVATE_CONTENT_RULES:
-            if pattern.search(text):
+        for rule_id, found_in in PRIVATE_CONTENT_RULES:
+            if found_in(text):
                 findings.append(
                     {
                         "path": normalized,
@@ -306,6 +352,28 @@ def _content_findings(repo_root: Path, tracked_files: Sequence[str]) -> list[dic
                     }
                 )
     return findings
+
+
+def _read_text(path: Path) -> str | None:
+    """The file's text, or None when it is not text.
+
+    Whether a file is text is a property of its bytes, not of its name: a suffix list left every
+    Rust, shell, TypeScript and extension-less file unread, and a real home path in any of them
+    shipped. A UTF-16 file (BOM) is text; anything else with a NUL byte, or that is not valid
+    UTF-8, is binary."""
+
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    try:
+        if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+            return data.decode("utf-16")
+        if b"\0" in data:
+            return None
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def _skip_secret_scan_path(path: str) -> bool:
