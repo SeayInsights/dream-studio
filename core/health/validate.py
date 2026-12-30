@@ -31,7 +31,7 @@ def run_validation(
         from core.config.sqlite_readonly import connect_read_only
 
         try:
-            conn = connect_read_only(paths.sqlite_path, timeout=30.0)
+            conn = connect_read_only(paths.sqlite_path, timeout=30.0, leave_no_trace=True)
             try:
                 # A file with no schema yet reports None, as a missing file does.
                 has_table = conn.execute(

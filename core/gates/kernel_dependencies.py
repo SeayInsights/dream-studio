@@ -524,7 +524,7 @@ def member_problems(policy: dict[str, Any], members: dict[str, Path]) -> list[st
 
 # What a cargo config file may not set: where crates come from, and what runs in place of the
 # compiler or linker. Whole tables at the top, and the keys of ``[build]`` and ``[target.*]``.
-_CONFIG_KEYS = ("source", "patch", "replace", "paths", "registries", "env")
+_CONFIG_KEYS = ("source", "patch", "replace", "paths", "registries", "env", "include")
 _BUILD_KEYS = ("rustc", "rustc-wrapper", "rustc-workspace-wrapper", "rustdoc", "rustflags")
 _TARGET_KEYS = ("linker", "runner", "rustflags")
 

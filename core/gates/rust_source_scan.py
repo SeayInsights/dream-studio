@@ -22,8 +22,13 @@ from pathlib import Path
 CAPABILITIES = ("fs", "net", "process", "unsafe")
 
 _IDENT_CHAR = re.compile(r"[A-Za-z0-9_]")
-_CFG_TEST = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]")
 _ATTRIBUTE = re.compile(r"\s*#\s*!?\s*\[")
+_ATTRIBUTE_START = re.compile(r"#\s*(!?)\s*\[")
+_CFG = re.compile(r"\s*cfg\s*\((.*)\)\s*\Z", re.S)
+# Words in the header of a ``{ .. }`` that make its body a list of items or statements, and not
+# of fields, variants, arms or struct-literal members.
+_BODY_WORDS = {"fn", "mod", "impl", "trait", "if", "else", "while", "for", "loop"}
+_FIELD_WORDS = {"struct", "enum", "union"}
 _MOD_DECL = re.compile(r"\s*(?:pub(?:\s*\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;")
 _USE = re.compile(r"\buse\s+([^;]*);")
 _EXTERN_CRATE = re.compile(r"\bextern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)")
@@ -143,33 +148,160 @@ def _balanced_end(code: str, start: int) -> int:
     return len(code)
 
 
+def _attribute_end(code: str, start: int) -> int:
+    """The index after the ``]`` that closes the ``[`` at ``start``."""
+    depth = 0
+    for j in range(start, len(code)):
+        if code[j] == "[":
+            depth += 1
+        elif code[j] == "]":
+            depth -= 1
+            if depth == 0:
+                return j + 1
+    return len(code)
+
+
+def _cfg_value(text: str, i: int = 0) -> tuple[bool | None, int]:
+    """The value of the cfg predicate at ``text[i:]`` when ``test`` is off and every other
+    option is unknown: ``False`` (never compiled outside a test), ``True``, or ``None``."""
+    m = re.compile(r"\s*([A-Za-z_][A-Za-z0-9_]*)").match(text, i)
+    if not m:
+        return None, len(text)
+    name, i = m.group(1), m.end()
+    if text[i : i + 1] == "(":
+        values: list[bool | None] = []
+        i += 1
+        while i < len(text) and text[i] != ")":
+            value, i = _cfg_value(text, i)
+            values.append(value)
+            while i < len(text) and text[i] in " \t\n\r,":
+                i += 1
+        i += 1
+        if name == "not" and len(values) == 1:
+            return (None if values[0] is None else not values[0]), i
+        if name == "all":
+            if False in values:
+                return False, i
+            return (True if all(v is True for v in values) else None), i
+        if name == "any":
+            if True in values:
+                return True, i
+            return (False if all(v is False for v in values) else None), i
+        return None, i
+    eq = re.compile(r"\s*=\s*r?\"\"").match(text, i)  # feature = ""
+    if eq:
+        return None, eq.end()
+    return (False if name == "test" else None), i
+
+
+def _test_only(attribute: str) -> bool:
+    """Is ``attribute`` (the text between ``#[`` and ``]``) a ``cfg`` that is false unless the
+    crate is built for its tests: ``cfg(test)``, ``cfg(all(test, ..))``, ``cfg(not(not(test)))``?
+    ``cfg(not(test))`` and ``cfg(any(test, unix))`` are compiled in a normal build."""
+    m = _CFG.match(attribute)
+    return bool(m) and _cfg_value(m.group(1))[0] is False
+
+
+def _header_start(code: str, brace: int) -> int:
+    return max(code.rfind(c, 0, brace) for c in ";{}") + 1
+
+
+def _lists_items(code: str, brace: int) -> bool:
+    """Does the ``{`` at ``brace`` open items or statements (a module, an impl, a function, a
+    block) and not a comma-separated list (a struct, an enum, a match, a struct literal)?"""
+    header = code[_header_start(code, brace) : brace]
+    words = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", header))
+    if words & _FIELD_WORDS:
+        return False
+    return not header.strip() or bool(words & _BODY_WORDS)
+
+
+def _is_generic_open(code: str, i: int) -> bool:
+    before, after = code[i - 1 : i], code[i + 1 : i + 2]
+    return bool(before) and (before.isalnum() or before in "_:") and after not in (" ", "=", "")
+
+
+def _extent_end(code: str, i: int, commas: bool) -> int:
+    """The end of the item, field, variant, argument, arm or statement that starts at ``i``:
+    after the next ``;`` or (in a list) ``,`` outside any brackets, after a ``{..}`` that is not
+    continued (``else``, ``.``, ``?``), or at the delimiter that closes the enclosing one. A
+    ``;`` or ``,`` right after the ``}`` is left behind, which is harmless to the scan."""
+    n, depth, angle = len(code), 0, 0
+    while i < n:
+        c = code[i]
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            if depth == 0:
+                return i
+            depth -= 1
+            if depth == 0 and c == "}":
+                j = i + 1
+                while j < n and code[j].isspace():
+                    j += 1
+                if code.startswith("else", j) or code[j : j + 1] in (".", "?"):
+                    i = j
+                    continue
+                return i + 1
+        elif depth == 0:
+            if c == ";":
+                return i + 1
+            if c == "<" and _is_generic_open(code, i):
+                angle += 1
+            elif c == ">" and angle and code[i - 1 : i] not in ("-", "="):
+                angle -= 1
+            elif c == "," and commas and not angle:
+                return i + 1
+        i += 1
+    return n
+
+
 def drop_test_code(code: str) -> tuple[str, set[str]]:
-    """``code`` without the items marked ``#[cfg(test)]``, and the names of the modules among
-    them that live in a file of their own (``#[cfg(test)] mod tests;``)."""
-    out: list[str] = []
+    """``code`` without what ``#[cfg(test)]`` (or any ``cfg`` that is false outside a test) marks,
+    and the names of the modules among them that live in a file of their own
+    (``#[cfg(test)] mod tests;``).
+
+    What an attribute marks depends on where it stands: an item, a statement, or inside a struct,
+    enum, argument list, match or tuple, one field, variant, argument or arm up to its comma. An
+    inner ``#![cfg(test)]`` marks the module or function it is in (the whole file at the top)."""
     external: set[str] = set()
-    pos = 0
-    for m in _CFG_TEST.finditer(code):
-        if m.start() < pos:
+    dropped: list[tuple[int, int]] = []
+    stack: list[int] = []  # positions of the delimiters still open
+    scanned = 0
+    for m in _ATTRIBUTE_START.finditer(code):
+        close = _attribute_end(code, m.end() - 1)
+        if not _test_only(code[m.end() : close - 1]):
             continue
-        out.append(code[pos : m.start()])
-        i = m.end()
+        for k in range(scanned, m.start()):
+            if code[k] in "([{":
+                stack.append(k)
+            elif code[k] in ")]}" and stack:
+                stack.pop()
+        scanned = m.start()
+        if m.group(1):  # #![cfg(test)]: the scope it stands in
+            if not stack:
+                return "", external
+            if code[stack[-1]] == "{":
+                dropped.append((_header_start(code, stack[-1]), _balanced_end(code, stack[-1])))
+            continue
+        enclosing = code[stack[-1]] if stack else ""
+        commas = enclosing in ("(", "[") or (enclosing == "{" and not _lists_items(code, stack[-1]))
+        i = close
         while True:  # further attributes on the same item
             a = _ATTRIBUTE.match(code, i)
             if not a:
                 break
-            close = code.find("]", a.end())
-            i = len(code) if close < 0 else close + 1
+            i = _attribute_end(code, a.end() - 1)
         decl = _MOD_DECL.match(code, i)
         if decl:
             external.add(decl.group(1))
-            pos = decl.end()
-            continue
-        brace, semi = code.find("{", i), code.find(";", i)
-        if brace >= 0 and (semi < 0 or brace < semi):
-            pos = _balanced_end(code, brace)
-        else:
-            pos = len(code) if semi < 0 else semi + 1
+        dropped.append((m.start(), _extent_end(code, close, commas)))
+    out: list[str] = []
+    pos = 0
+    for start, end in sorted(dropped):
+        if start >= pos:
+            out.append(code[pos:start])
+        pos = max(pos, end)
     out.append(code[pos:])
     return "".join(out), external
 
@@ -237,29 +369,45 @@ def crate_names_used(code: str, candidates: set[str]) -> set[str]:
     return used
 
 
-# What a call into the C library or the Win32 API is, in the four terms of the policy. A name that
-# is in no table (``libc::pid_t``, ``libc::EINTR``) is a type or a constant, not an effect.
+# What a call into the C library or the Win32 API is, in the four terms of the policy. A libc name
+# is an effect (a table below), a type or a constant (``libc::pid_t``, ``libc::EINTR``: ``_t``,
+# ``c_*``, upper case, or one of ``_LIBC_TYPES``), or harmless (``_LIBC_PURE``); any other name is
+# refused until it is classified, so a function the tables do not know cannot pass as a type.
 _LIBC = {
     "process": (
         "fork vfork execv execve execvp execvpe execl execle execlp fexecve kill killpg waitpid "
         "wait waitid wait3 wait4 setsid setpgid setpgrp setuid setgid setrlimit prlimit posix_spawn "
-        "posix_spawnp system clone prctl ptrace exit _exit abort"
+        "posix_spawnp system clone prctl ptrace exit _exit abort dlopen dlsym dlclose unshare "
+        "setns seteuid setegid setreuid setregid setresuid setresgid capset signal sigaction raise "
+        "pthread_create"
     ),
     "net": (
         "socket socketpair connect bind listen accept accept4 send sendto sendmsg recv recvfrom "
         "recvmsg shutdown getsockopt setsockopt getsockname getpeername getaddrinfo "
-        "gethostbyname getnameinfo"
+        "gethostbyname getnameinfo sendfile getifaddrs"
     ),
     "fs": (
         "open open64 openat creat unlink unlinkat rename renameat mkdir mkdirat rmdir chmod fchmod "
         "chown fchown lchown stat lstat fstat stat64 symlink symlinkat link linkat readlink "
         "readlinkat truncate ftruncate opendir readdir closedir access faccessat fopen mkfifo "
-        "mknod realpath chdir fchdir chroot mount umount statfs statvfs utimes utimensat flock"
+        "mknod realpath chdir fchdir chroot mount umount statfs statvfs utimes utimensat flock "
+        "read write readv writev pread pwrite close dup dup2 dup3 pipe pipe2 mmap munmap mprotect "
+        "msync fcntl ioctl lseek fsync fdatasync getdents getdents64 freopen fdopen fread fwrite "
+        "fclose tmpfile mkstemp mkdtemp getcwd fstatat statx lstat64 fstat64 rewinddir seekdir "
+        "telldir umask"
     ),
 }
 _LIBC_CAPABILITY = {name: cap for cap, names in _LIBC.items() for name in names.split()}
 # ``syscall`` is every one of them: the number it is given says which.
 _LIBC_ANY = ("syscall",)
+_LIBC_PURE = set(
+    "getpid getppid getuid geteuid getgid getegid gettid sysconf getpagesize isatty getrlimit "
+    "getrusage".split()
+)
+_LIBC_TYPES = set(
+    "rlimit rusage timeval timespec tm iovec pollfd sigaction sigset winsize termios sockaddr "
+    "sockaddr_in sockaddr_in6 sockaddr_un sockaddr_storage in_addr in6_addr".split()
+)
 # The parts of ``windows_sys`` a kernel file may name, and what each is for (``None``: nothing in
 # the four terms). A path outside this list is a refusal, not a guess: ``windows_sys`` is every
 # Win32 API there is, and a table of the dangerous ones would be missing the next one.
@@ -284,30 +432,51 @@ _ASM = re.compile(r"\b(?:global_asm|naked_asm|asm)\s*!")
 _ASM_NAMES = ("asm", "global_asm", "naked_asm")
 # ``#[path = ".."]``, ``#[cfg_attr(unix, path = "..")]`` and ``include!``: module source from a
 # place the file list does not show.
-_REDIRECT = re.compile(r"#\s*!?\s*\[[^\]]*\bpath\s*=|\binclude\s*!")
-_INCLUDE_DATA = re.compile(r"\binclude_(?:str|bytes)\s*!\s*([(\[{])")
+_REDIRECT = re.compile(r"#\s*!?\s*\[[^\]]*\bpath\s*=")
+_MACRO_CALL = re.compile(
+    r"((?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*[A-Za-z_][A-Za-z0-9_]*)\s*!\s*([(\[{])"
+)
 _INCLUDE_ARG = re.compile(r'\s*r?"(\d+)"\s*,?\s*[)\]}]')
 # A path that starts with one of these is not a name a ``use`` introduced.
 _ROOTS = ("std", "core", "alloc", "crate", "self", "super", *FFI_CRATES)
 
 
+def _macro_is(candidates: set[tuple[str, ...]], name: str) -> bool:
+    """Is a macro that may be any of ``candidates`` the standard library's ``name!``?"""
+    return any(c[-1] == name and (len(c) == 1 or c[0] in ("std", "core")) for c in candidates)
+
+
+def _macro_calls(code: str):
+    """Each macro call in ``code`` with every full path its name may stand for, through ``use``
+    renames and globs (``use core::include as inc; inc!(..)``): ``(match, candidates)``."""
+    names, globs, externs = _scope(code)
+    prefixes = _glob_prefixes(globs, names)
+    for m in _MACRO_CALL.finditer(code):
+        path = tuple(_IDENT.findall(m.group(1)))
+        yield m, _candidates(path, names, prefixes, externs)
+
+
 def redirects(code: str) -> bool:
     """Does ``code`` take module source from somewhere the file list does not show
-    (``#[path = "..."]``, also under ``cfg_attr``, and ``include!``)? The scan cannot follow it,
-    so a kernel file may not."""
-    return bool(_REDIRECT.search(code))
+    (``#[path = "..."]``, also under ``cfg_attr``, and ``include!``, also renamed with ``use``)?
+    The scan cannot follow it, so a kernel file may not."""
+    return bool(_REDIRECT.search(code)) or any(
+        _macro_is(c, "include") for _, c in _macro_calls(code)
+    )
 
 
 def include_problems(text: str, file: Path, crate_dir: Path) -> list[str]:
     """What is wrong with the ``include_str!`` and ``include_bytes!`` in the source ``text`` of
-    ``file``: their path must be a string literal that names a file inside the crate (the path
-    is relative to the file that has the macro). They embed a file the scan does not read, so the
-    file has to be one the crate owns."""
+    ``file`` (also renamed with ``use``): their path must be a string literal that names a file
+    inside the crate (the path is relative to the file that has the macro). They embed a file the
+    scan does not read, so the file has to be one the crate owns."""
     out: list[str] = []
     strings: list[str] = []
     code = strip_literals(text, strings)
-    for m in _INCLUDE_DATA.finditer(code):
-        name = m.group(0).split("!")[0].strip()
+    for m, candidates in _macro_calls(code):
+        name = next((n for n in ("include_str", "include_bytes") if _macro_is(candidates, n)), "")
+        if not name:
+            continue
         arg = _INCLUDE_ARG.match(code, m.end())
         if not arg:
             out.append(f"{name}! with a path that is not a plain string literal")
@@ -324,11 +493,15 @@ def include_problems(text: str, file: Path, crate_dir: Path) -> list[str]:
     return out
 
 
-def _scope(code: str) -> tuple[dict[str, set[tuple[str, ...]]], set[tuple[str, ...]]]:
+def _scope(
+    code: str,
+) -> tuple[dict[str, set[tuple[str, ...]]], set[tuple[str, ...]], dict[str, tuple[str, ...]]]:
     """The names a file's ``use`` declarations and ``extern crate`` items introduce, each with the
-    full path it stands for, and the prefixes of its glob imports."""
+    full path it stands for, the prefixes of its glob imports, and the crates it declares with
+    ``extern crate`` (which a path can name from anywhere in the crate: ``crate::libc::x``)."""
     names: dict[str, set[tuple[str, ...]]] = {}
     globs: set[tuple[str, ...]] = set()
+    externs: dict[str, tuple[str, ...]] = {}
     for path, alias in use_declarations(code):
         if path[-1] == "*":
             globs.add(path[:-1])
@@ -336,43 +509,68 @@ def _scope(code: str) -> tuple[dict[str, set[tuple[str, ...]]], set[tuple[str, .
         names.setdefault(alias or path[-1], set()).add(path)
     for crate, alias in _EXTERN_CRATE_AS.findall(code):
         names.setdefault(alias or crate, set()).add((crate,))
-    return names, globs
+        externs[alias or crate] = (crate,)
+    return names, globs, externs
 
 
-def _by_name(path: tuple[str, ...], names: dict[str, set[tuple[str, ...]]]) -> set[tuple[str, ...]]:
+def _by_name(
+    path: tuple[str, ...],
+    names: dict[str, set[tuple[str, ...]]],
+    used: frozenset[str] = frozenset(),
+) -> set[tuple[str, ...]]:
     """``path`` and what it stands for when its first segment is a name a ``use`` introduced
-    (``l::fork`` after ``use libc as l``), followed through further renames."""
+    (``l::fork`` after ``use libc as l``), followed through any number of further renames. A name
+    is followed once on a chain, so ``use a as b; use b as a;`` ends."""
     out = {path}
-    frontier = [path]
-    for _ in range(4):
-        step = []
-        for p in frontier:
-            for target in names.get(p[0], ()):
-                q = target + p[1:]
-                if q not in out:
-                    out.add(q)
-                    step.append(q)
-        frontier = step
+    if path[0] not in used:
+        for target in names.get(path[0], ()):
+            out |= _by_name(target + path[1:], names, used | {path[0]})
+    return out
+
+
+def _glob_prefixes(globs, names) -> set[tuple[str, ...]]:
+    prefixes: set[tuple[str, ...]] = set()
+    for g in globs:
+        prefixes |= _by_name(g, names)
+    return prefixes
+
+
+def _candidates(path, names, prefixes, externs) -> set[tuple[str, ...]]:
+    """Every full path ``path`` may stand for: through renames, after a glob import, and when it
+    goes by way of a module that the file ``extern crate``s a crate into."""
+    out: set[tuple[str, ...]] = set()
+    for q in _by_name(path, names):
+        out.add(q)
+        if q[0] not in _ROOTS:
+            out |= {g + q for g in prefixes}
+        out |= {externs[seg] + q[i + 1 :] for i, seg in enumerate(q) if i and seg in externs}
     return out
 
 
 def _resolved(code: str) -> tuple[set[tuple[str, ...]], set[tuple[str, ...]]]:
     """Every path ``code`` names, each in every full form it may stand for (through ``use``
     renames and glob imports), and the glob prefixes."""
-    names, globs = _scope(code)
-    prefixes: set[tuple[str, ...]] = set()
-    for g in globs:
-        prefixes |= _by_name(g, names)
+    names, globs, externs = _scope(code)
+    prefixes = _glob_prefixes(globs, names)
     paths = use_paths(code) + [
         tuple(_IDENT.findall(m.group(0))) for m in _INLINE_PATH.finditer(code)
     ]
     out: set[tuple[str, ...]] = set()
     for path in paths:
-        for q in _by_name(path, names):
-            out.add(q)
-            if q[0] not in _ROOTS:
-                out |= {g + q for g in prefixes}
+        out |= _candidates(path, names, prefixes, externs)
     return out, prefixes
+
+
+def _libc_known(name: str) -> bool:
+    return (
+        name in _LIBC_CAPABILITY
+        or name in _LIBC_ANY
+        or name in _LIBC_PURE
+        or name in _LIBC_TYPES
+        or name[0].isupper()
+        or name.endswith("_t")
+        or name.startswith("c_")
+    )
 
 
 def _windows_allowed(rest: tuple[str, ...]) -> bool:
@@ -397,6 +595,12 @@ def ffi_problems(code: str) -> list[str]:
         p[0] in ("std", "core") and p[1:2] == ("arch",) and p[-1] in _ASM_NAMES for p in paths
     ):
         out.append("uses inline assembly, which can make any system call")
+    for p in sorted(p for p in paths if p[0] == "libc" and len(p) > 1 and p[1] != "*"):
+        if not _libc_known(p[1]):
+            out.append(
+                f"names {'::'.join(p)}, which is neither a libc function the scan classifies nor "
+                f"a type or a constant; classify it in core/gates/rust_source_scan.py first"
+            )
     allowed = ", ".join("::".join(a) for a in _WINDOWS_ALLOWED)
     for p in sorted(p for p in paths if p[0] == "windows_sys" and p[-1] != "*"):
         if not _windows_allowed(p[1:]):
