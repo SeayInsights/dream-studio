@@ -6,11 +6,16 @@ name: Rust
 #   push to main  the full three-OS matrix plus the release build and smoke tests, after the
 #                 merge, so a macOS or Windows-only break is caught on main and fixed forward.
 #   dispatch      the full matrix, on demand (Actions tab, or `gh workflow run rust.yml`).
+# `.cargo/**`, `rust-toolchain` and `rust-toolchain.toml` are listed under paths because cargo and rustup
+# read them from outside rust/ (core/gates/kernel_workflow.py checks that they stay listed).
 on:
   push:
     branches: [main]
     paths:
       - "rust/**"
+      - ".cargo/**"
+      - "rust-toolchain"
+      - "rust-toolchain.toml"
       - "core/event_store/migrations/**"
       - "config/event_type_registry*.py"
       - "spool/ingestor.py"
@@ -61,12 +66,18 @@ on:
       - ".github/workflows/rust.yml"
       - "canonical/policies/kernel-dependencies.yaml"
       - "core/gates/kernel_dependencies.py"
+      - "core/gates/kernel_workflow.py"
       - "core/gates/rust_source_scan.py"
+      - "docs/architecture/kernel-language-split.md"
+      - "tests/unit/test_kernel_dependency_policy.py"
       - "!rust/**/*.md"
   pull_request:
     branches: [main]
     paths:
       - "rust/**"
+      - ".cargo/**"
+      - "rust-toolchain"
+      - "rust-toolchain.toml"
       - "core/event_store/migrations/**"
       - "core/config/sqlite_bootstrap.py"
       - "config/event_type_registry*.py"
@@ -149,7 +160,10 @@ on:
       - ".github/workflows/rust.yml"
       - "canonical/policies/kernel-dependencies.yaml"
       - "core/gates/kernel_dependencies.py"
+      - "core/gates/kernel_workflow.py"
       - "core/gates/rust_source_scan.py"
+      - "docs/architecture/kernel-language-split.md"
+      - "tests/unit/test_kernel_dependency_policy.py"
       - "!rust/**/*.md"
   workflow_dispatch:
 

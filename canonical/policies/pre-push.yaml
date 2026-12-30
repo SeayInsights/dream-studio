@@ -83,6 +83,11 @@ gates:
       directories (core, scripts, tools, interfaces, rust, canonical) that is not in the tree. It
       sat in the full suite only, so a deletion that left a stale mention in a document was
       found after merge, if at all (DEF-25).
+      Also carries tests/unit/test_kernel_dependency_policy.py (about 45 s with cargo, the data
+      tests alone in seconds without it): the guards of the kernel dependency check, its source
+      scan, its workflow reader and the document that states what it enforces. The rust-local
+      gate runs the check itself, but not these tests, so a guard could rot or a document drift
+      from the policy with every gate green.
       Also carries tests/unit/test_python_inventory.py (about 17 s): the guards of the
       `python-inventory` gate (a Python file no rule places, a surface naming a crate that
       does not exist, a stale plan table, a figure typed by hand), each run against a mutated
@@ -118,6 +123,7 @@ gates:
       tests/unit/test_rust_docs_agree.py,
       tests/unit/test_repo_publication_readiness.py,
       tests/unit/test_docs_name_only_existing_paths.py,
+      tests/unit/test_kernel_dependency_policy.py,
       tests/unit/test_python_inventory.py,
       -q]
     fail_hint: >
