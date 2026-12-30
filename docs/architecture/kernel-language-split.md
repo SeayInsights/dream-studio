@@ -78,9 +78,10 @@ beside them.
 **What stays Python, for now.** Commands and modules that are not yet ported stay Python until
 each is ported by the existing parity method (`rust/README.md`) or removed. The pre-push gates,
 the CI scripts and the test suite are contributor tooling, not the harness. Whether they too
-are converted under the direction that all remaining Python is removed is for the Python
-inventory to decide; this document does not decide it, and until then they stay Python and a
-test may drive the Rust binary to test it. A check that guards a harness rule is itself written in
+are converted under the direction that all remaining Python is removed is proposed in
+`python-removal-plan.md` (a verdict per gate, for the operator to vet); this document does not
+decide it, and until the operator has, they stay Python and a test may drive the Rust binary to
+test it. A check that guards a harness rule is itself written in
 Rust and is run by the gate manifest, so that no harness rule is enforced only by Python code.
 
 **Containment.** The Rust containment (`contain` in `ds-native`) is the only containment on the
@@ -96,6 +97,34 @@ and the repository owner approves it. The rules evaluator is chosen by a decisio
 by this document: a native Rust evaluator, or a Cedar decision program that runs outside the
 kernel and speaks the protocol above. The record makes the choice against the measured crate
 closure.
+
+## Decision record: all remaining Python is removed (2026-12-29)
+
+**Decision.** Operator direction, 2026-12-29: every piece of Python that remains in the repository
+is removed, whatever is decided about the SPARK core. The Rust glue is where the commands go, the
+harness layers are Rust from the start ("Harness layers are Rust"), and what has no Rust home
+(see the plan) is deleted or re-specified, not kept as Python.
+
+**With K1's result.** K1 is decided (see "The K1 decision"): the SPARK core is adopted as an
+optional component. That does not change the direction, because nothing in the shipped binary
+links it, and the Python of the component (the escape checker in `kernel/spark`, its tests and the
+vectors recorded from Python) is covered by the plan like any other Python: ported to Rust, or
+frozen as a fixture.
+
+**What the plan replaces.** This document previously said that the commands still in Python "are to
+be ported or removed" and left the order, the tests and the contributor tooling open. The removal
+plan, `python-removal-plan.md`, replaces that open end. It is generated from an inventory of every
+tracked Python-bearing file (`core/gates/python_inventory.py`, checked by the `python-inventory`
+pre-push gate), classifies each file as shipped, tooling or test, names the Rust replacement of each
+shipped surface or says `none yet`, gives every Python test file a disposition (port to Rust,
+freeze as a golden fixture, or retire with the code it tests), and orders the work with the
+freezing of the golden oracle first. It lists what cannot be ported and why.
+
+**What this record does not decide.** The plan is a proposal. The operator vets it before any port
+or deletion work order is filed, and its open questions (the gate verdicts, the project-side Python
+that the TEST-CHECK executor runs, the HTTP server for the MCP server, where release binaries come
+from, how long the launchers keep a Python fallback) stay open until then. Until a piece is
+removed it stays Python and stays the reference the Rust parity tests are compared with.
 
 ## Dependency policy
 
