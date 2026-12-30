@@ -87,6 +87,12 @@ checkout, Studio archives that list and records the commits in the corrected ran
 | Command | Plane | Description |
 |---------|-------|-------------|
 | `ds validate` | DB authority | Schema version, migrations, module profiles |
-| `ds doctor` | Installed runtime | Installed app, authority, retired Studio hooks, version; `--fix` retires leftover Studio hooks, requeues failed spool events and updates the version marker |
+| `ds doctor` | Installed runtime | Installed app, authority, retired Studio hooks, version; `--fix` retires leftover Studio hooks (the dispatcher group and the `-m emitters.claude_code.run` groups an older installer wrote), requeues failed spool events and updates the version marker |
 | `ds version` | — | Show Dream Studio version |
 | `ds status` | — | Show installed runtime status |
+
+No hook reads a session transcript at `Stop` any more: the module that did
+(`emitters.claude_code.run`) is deleted, and `ds doctor --fix` retires the settings groups that
+still run it, which otherwise print `No module named emitters.claude_code.run` on every event. A
+turn's token counts reach the authority only through `ds usage record`, which writes the
+`token.consumed` event.
