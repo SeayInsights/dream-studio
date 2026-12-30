@@ -404,11 +404,15 @@ def kernel_sources(rust_dir: Path, crate: str, entry: dict[str, Any]):
     if not files:
         raise PolicyError(f"{crate}: has no source files under src/")
     scripts, problems = _manifest_sources(crate, crate_dir)
-    skipped: set[Path] = set()
+    # A module file is left out of the scan only when every declaration of it is test-only: a
+    # live ``mod evil;`` next to ``#[cfg(test)] mod evil;`` keeps it in.
+    test_only: set[Path] = set()
+    live: set[Path] = set()
     for f in files:
-        _, names = scan.read_code(f)
-        skipped |= scan.external_test_files(f, names)
-    files = [f for f in files if f not in skipped]
+        code, names = scan.read_code(f)
+        test_only |= scan.module_files(f, names)
+        live |= scan.module_files(f, scan.declared_modules(code))
+    files = [f for f in files if f not in test_only or f in live]
     modules = entry.get("kernel_modules")
     chosen: list[Path] = list(scripts)
     if not modules:
@@ -524,7 +528,7 @@ def member_problems(policy: dict[str, Any], members: dict[str, Path]) -> list[st
 
 # What a cargo config file may not set: where crates come from, and what runs in place of the
 # compiler or linker. Whole tables at the top, and the keys of ``[build]`` and ``[target.*]``.
-_CONFIG_KEYS = ("source", "patch", "replace", "paths", "registries", "env", "include")
+_CONFIG_KEYS = ("source", "patch", "replace", "paths", "registries", "env", "include", "http")
 _BUILD_KEYS = ("rustc", "rustc-wrapper", "rustc-workspace-wrapper", "rustdoc", "rustflags")
 _TARGET_KEYS = ("linker", "runner", "rustflags")
 
@@ -539,6 +543,12 @@ def _refused_config(config: dict[str, Any]) -> list[str]:
         for triple, table in sorted(target.items()):
             if isinstance(table, dict):
                 found += [f"target.{triple}.{key}" for key in _TARGET_KEYS if key in table]
+                # ``[target.<triple>.<links>]``: a table that overrides a build script's output
+                found += [
+                    f"target.{triple}.{name}"
+                    for name, sub in sorted(table.items())
+                    if isinstance(sub, dict)
+                ]
     return found
 
 

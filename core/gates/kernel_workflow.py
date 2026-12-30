@@ -103,7 +103,67 @@ class Line:
 def _tokens(text: str) -> list[str]:
     lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
+    lexer.commenters = ""  # comments are already gone (``_strip_comments``); ``a#b`` is a word
     return list(lexer)
+
+
+_WORD_START = " \t\n;|&("
+_HEREDOC_START = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def _strip_comments(script: str) -> str:
+    """``script`` without its comments. A ``#`` starts one only at the start of a word, outside
+    quotes and not escaped (``$#`` and ``a#b`` are not comments); the newline stays. This has to
+    come before the continuation lines are joined: a comment that ends in a backslash does not
+    continue onto the next line, so a command there still runs where it stands. A here-document's
+    body is copied as it is."""
+    out: list[str] = []
+    i, n, quote = 0, len(script), ""
+    heredocs: list[str] = []
+    while i < n:
+        c = script[i]
+        if quote == "'":
+            quote = "" if c == "'" else quote
+        elif c == "\\":
+            out.append(script[i : i + 2])
+            i += 2
+            continue
+        elif quote == '"':
+            quote = "" if c == '"' else quote
+        elif c in "'\"":
+            quote = c
+        elif c == "#" and (i == 0 or script[i - 1] in _WORD_START):
+            while i < n and script[i] != "\n":
+                i += 1
+            continue
+        elif c == "<" and script.startswith("<<<", i):  # a here-string has no body
+            out.append("<<<")
+            i += 3
+            continue
+        elif c == "<" and script.startswith("<<", i):
+            start = _HEREDOC_START.match(script, i)
+            if start:
+                heredocs.append(start.group(2))
+                out.append(start.group(0))
+                i = start.end()
+                continue
+        elif c == "\n" and heredocs:
+            out.append(c)
+            i += 1
+            for word in heredocs:
+                while i < n:
+                    end = script.find("\n", i)
+                    end = n if end < 0 else end
+                    out.append(script[i : end + 1])
+                    done = script[i:end].strip() == word
+                    i = end + 1
+                    if done:
+                        break
+            heredocs = []
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def _logical_lines(script: str) -> list[str]:
@@ -126,7 +186,7 @@ def script_lines(script: str) -> list[Line]:
     depth, parens, confused, dead = 0, 0, False, ""
     heredoc: str | None = None
     carried = ""
-    for number, raw in enumerate(_logical_lines(script), 1):
+    for number, raw in enumerate(_logical_lines(_strip_comments(script)), 1):
         if heredoc is not None:
             if raw.strip() == heredoc:
                 heredoc = None
