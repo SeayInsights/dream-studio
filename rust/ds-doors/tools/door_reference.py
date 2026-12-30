@@ -133,6 +133,53 @@ def _norm_text(text: str) -> str:
     return text
 
 
+def _path_char(c: str) -> bool:
+    return (c.isascii() and c.isalnum()) or c in "_.-/"
+
+
+def _slashes_after_root(text: str) -> str:
+    """The separators INSIDE a path under the root, as `/`: Python joins with the platform's, so
+    `<ROOT>/box` + `r1` is `<ROOT>/box\\r1` on Windows and `<ROOT>/box/r1` elsewhere. Only a single
+    backslash between two path characters is one (`\\"` and the doubled backslashes of text that
+    went through JSON are not). Twin of `norm_text` in `tests/common/mod.rs`: change one, change both.
+    """
+    out = []
+    i = 0
+    while True:
+        j = text.find("<ROOT>", i)
+        if j < 0:
+            out.append(text[i:])
+            return "".join(out)
+        k = j + len("<ROOT>")
+        out.append(text[i:k])
+        while k < len(text):
+            c = text[k]
+            if _path_char(c):
+                out.append(c)
+            elif (
+                c == "\\"
+                and k > j + 6
+                and _path_char(text[k - 1])
+                and k + 1 < len(text)
+                and _path_char(text[k + 1])
+            ):
+                out.append("/")
+            else:
+                break
+            k += 1
+        i = k
+
+
+def _map_strings(value, fn):
+    if isinstance(value, str):
+        return fn(value)
+    if isinstance(value, list):
+        return [_map_strings(v, fn) for v in value]
+    if isinstance(value, dict):
+        return {k: _map_strings(v, fn) for k, v in value.items()}
+    return value
+
+
 def _cell(v):
     if v is None:
         return "null"
@@ -144,7 +191,7 @@ def _cell(v):
         return f"real:{v}"
     if isinstance(v, bytes):
         return "blob"
-    return "text:" + _norm_text(v)
+    return "text:" + _slashes_after_root(_norm_text(v))
 
 
 TABLES = {
@@ -406,6 +453,27 @@ def _run_door(step):
                     source_root=SOURCE_ROOT,
                     dream_studio_home=HOME,
                 )
+            elif name == "amend-boundary":
+                from interfaces.cli.commands.work_order_query import _work_order_amend_boundary
+
+                code = _work_order_amend_boundary(
+                    work_order_id=step["wo"],
+                    module_boundary=step["boundary"],
+                    reason=step["reason"],
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                )
+            elif name == "carry-over":
+                from interfaces.cli.commands.work_order_query import _work_order_carry_over
+
+                code = _work_order_carry_over(
+                    work_order_id=step["wo"],
+                    task_ids=step["tasks"],
+                    title=step["title"],
+                    reason=step["reason"],
+                    source_root=SOURCE_ROOT,
+                    dream_studio_home=HOME,
+                )
             elif name in ("review", "pushed", "ci-failed"):
                 # The dispatch of `ds work-order review|pushed|ci-failed`, inline in Python.
                 from core.work_orders.mutations import advance_work_order
@@ -473,9 +541,11 @@ def _run_door(step):
     if gh_calls is not None:
         # What main_ci was asked, last: the commands and the directory they ran in.
         docs.append(json.loads(_norm_text(json.dumps({"gh_calls": gh_calls}))))
+    # Applied to the decoded strings, never to the JSON text they were printed as, where a path
+    # separator is a doubled backslash and an escaped newline after a path would be taken for one.
     return {
-        "docs": docs,
-        "stderr": [_norm_text(line) for line in err.getvalue().splitlines()],
+        "docs": _map_strings(docs, _slashes_after_root),
+        "stderr": [_slashes_after_root(_norm_text(line)) for line in err.getvalue().splitlines()],
         "code": code,
     }
 
