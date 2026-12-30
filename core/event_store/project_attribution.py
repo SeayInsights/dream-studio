@@ -55,6 +55,7 @@ import json
 import sqlite3
 from pathlib import Path
 from typing import Any
+from core.config.sqlite_readonly import connect_read_only
 
 #: Path segments that name a client, checked as whole directory components so
 #: "rebuilds" never matches "builds". Order matters only in that the first hit
@@ -293,7 +294,7 @@ def client_rollup(*, db_path: Path | None = None) -> dict[str, Any]:
     from core.pricing.claude_models import compute_cost
 
     db = _resolve_db(db_path)
-    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    conn = connect_read_only(db)
     try:
         rows = conn.execute(
             "SELECT COALESCE(c.name, CASE WHEN e.project_id IS NULL THEN '(unattributed)'"

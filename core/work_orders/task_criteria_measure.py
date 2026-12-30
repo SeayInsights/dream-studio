@@ -21,6 +21,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+from core.config.sqlite_readonly import connect_read_only
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -51,7 +53,7 @@ def measure(db_path: Path | None = None) -> dict[str, object]:
     if not Path(path).is_file():
         return {"status": "unknown", "reason": f"no authority database at {path}"}
     try:
-        conn = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+        conn = connect_read_only(path)
     except sqlite3.Error as exc:
         return {"status": "unknown", "reason": f"authority could not be opened ({exc})"}
     try:
@@ -140,7 +142,7 @@ def declared_reason_tasks(
         params.append(project_id)
     sql += " ORDER BY t.work_order_id, t.created_at"
     try:
-        conn = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+        conn = connect_read_only(path)
     except sqlite3.Error as exc:
         return {"status": "unknown", "reason": f"authority could not be opened ({exc})"}
     try:
