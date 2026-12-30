@@ -2781,6 +2781,18 @@ _NOT_PLAIN_PATHS = [
     "c:src/lib.rs",
     "..",
     ".",
+    # DEF-69: a name that is read as something else by a file system, or that a regex anchored
+    # with `$` took for a plain one.
+    "src/lib.rs\n",
+    "src/main.rs\n",
+    "src/bin/x.rs\n",
+    "src/bin/x.rs:evil.rs",
+    "src/lib.rs::$DATA",
+    "src/bin/\u00e9.rs",
+    "src/lib.rs.",
+    "src/lib.rs ",
+    "src/ma\u017fn.rs",
+    "src/bin/a b.rs",
 ]
 
 
@@ -3412,3 +3424,335 @@ def test_no_kernel_crate_has_a_build_script_and_the_policy_lists_none(policy):
         scripts, _ = kd._manifest_sources(crate, REPO / "rust" / crate)
         assert scripts == [], crate
         assert "build_script" not in entry, crate
+
+
+# --- DEF-69: what a case-insensitive or normalising file system lets cargo find ---------------------
+#
+# The scan lists a directory and reads the names that end in exactly `.rs`; cargo and rustc open
+# `src/main.rs` by that spelling, and Windows and macOS answer with `src/MAIN.RS`. The scan refuses
+# every spelling it could be fooled by, from the names alone, so the answer is the same on every OS.
+
+
+def _case_insensitive(directory: Path) -> bool:
+    """Does the file system of ``directory`` treat two spellings of a name as one file?"""
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "Probe-Case").write_text("", encoding="utf-8")
+    return (directory / "probe-case").exists()
+
+
+def _spell(rust: Path, crate: str, name: str, text: str) -> None:
+    """Make ``name`` (relative to the crate) a file of that spelling. A file of the crate that only
+    differs from it in case (``src/lib.rs`` for ``src/LIB.RS``) is renamed, not written beside: a
+    case-insensitive file system would take the second for the first."""
+    target = rust / crate / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    same = [p for p in target.parent.iterdir() if p.name.lower() == target.name.lower()]
+    if same:
+        same[0].rename(target)
+    else:
+        target.write_text(text, encoding="utf-8")
+
+
+def _layout_of(policy, scanner, rust: Path, crate: str = "ds-store") -> list[str]:
+    """The gate's sentences about names under ``crate`` (the ones that name a path), or the gate's
+    own error when it cannot go on (a ``src`` it cannot find on a case-sensitive file system)."""
+    try:
+        return _gate(policy, scanner, rust, crate)
+    except kd.PolicyError as exc:
+        return [f"PolicyError: {exc}"]
+
+
+_EXTENSION_CASES = [
+    "src/MAIN.RS",
+    "src/LIB.RS",
+    "src/lib.RS",
+    "src/main.RS",
+    "src/main.Rs",
+    "src/bin/x/MAIN.RS",
+    "src/bin/X.RS",
+    "src/a/MOD.RS",
+    "src/anything.rS",
+]
+
+
+def test_a_source_file_whose_extension_differs_only_in_case_is_refused(policy, scanner, tmp_path):
+    """The escape of DEF-69: ``rust/ds-store/src/MAIN.RS`` holding ``fn main(){ let _ =
+    std::process::exit(7); }`` printed "within its allow-list" on Windows and macOS, where cargo
+    builds it, because the scan read only names ending in exactly ``.rs``. On Linux cargo ignores
+    it, so the gate's answer depended on the OS. It is refused on every OS, from the name."""
+    for n, name in enumerate(_EXTENSION_CASES):
+        rust = _copy_crate(tmp_path / f"c{n}", "ds-store")
+        _spell(rust, "ds-store", name, "fn main() { let _ = std::process::exit(7); }\n")
+        got = [
+            p
+            for p in _gate(policy, scanner, rust, "ds-store")
+            if p.startswith(f"ds-store: {name}:")
+        ]
+        assert any("ends in `.rs` only when case is ignored" in p for p in got), (name, got)
+    # What is spelled exactly is clean, so the refusal is the case and not the file.
+    rust = _copy_crate(tmp_path / "ok", "ds-store")
+    _put(rust, "ds-store", {"src/bin/x/main.rs": "fn main() {}\n", "src/Upper.rs": ""})
+    assert not [p for p in _gate(policy, scanner, rust, "ds-store") if "ends in" in p]
+
+
+def test_a_name_spelled_as_a_root_or_module_file_with_other_case_is_refused(
+    policy, scanner, tmp_path
+):
+    for n, (name, canon) in enumerate(
+        [
+            ("src/Lib.rs", "lib.rs"),
+            ("src/Main.rs", "main.rs"),
+            ("src/a/Mod.rs", "mod.rs"),
+            ("src/Build.rs", "build.rs"),
+            ("src/bin/x/Main.rs", "main.rs"),
+        ]
+    ):
+        rust = _copy_crate(tmp_path / f"c{n}", "ds-store")
+        # Not beside the exact name, which a case-insensitive file system would take for it.
+        _spell(rust, "ds-store", name, "fn main() {}\n")
+        got = [
+            p
+            for p in _gate(policy, scanner, rust, "ds-store")
+            if p.startswith(f"ds-store: {name}:")
+        ]
+        assert any(f"is spelled other than `{canon}`" in p for p in got), (name, got)
+
+
+def test_a_directory_or_manifest_spelled_with_other_case_is_refused(policy, scanner, tmp_path):
+    """``SRC/``, ``src/BIN/`` and ``CARGO.TOML``: on a case-insensitive file system cargo reads them
+    for ``src``, ``src/bin`` and ``Cargo.toml``; where it is case-sensitive there is no ``src`` for the
+    scan to find and the gate stops with its own error. It never answers "clean"."""
+    for n, (rename, shown) in enumerate(
+        [
+            (("src", "SRC"), "SRC"),
+            (("Cargo.toml", "CARGO.TOML"), "CARGO.TOML"),
+            (("Cargo.toml", "cargo.toml"), "cargo.toml"),
+        ]
+    ):
+        rust = _copy_crate(tmp_path / f"c{n}", "ds-store")
+        (rust / "ds-store" / rename[0]).rename(rust / "ds-store" / rename[1])
+        got = _layout_of(policy, scanner, rust)
+        spelled = [p for p in got if p.startswith(f"ds-store: {shown}: is spelled other than")]
+        failed = [p for p in got if p.startswith("PolicyError")]
+        assert spelled or failed, (shown, got)
+    rust = _copy_crate(tmp_path / "bin", "ds-store")
+    _put(rust, "ds-store", {"src/BIN/x.rs": "fn main() {}\n"})
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert any(p.startswith("ds-store: src/BIN: is spelled other than `bin`") for p in got), got
+
+
+def test_two_names_that_differ_only_in_case_are_refused_where_the_file_system_keeps_both(
+    policy, scanner, tmp_path
+):
+    rust = _copy_crate(tmp_path / "pair", "ds-store")
+    src = rust / "ds-store" / "src"
+    (src / "a.rs").write_text("", encoding="utf-8")
+    (src / "A.rs").write_text("", encoding="utf-8")
+    (src / "d").mkdir()
+    (src / "D").mkdir(exist_ok=True)
+    got = [p for p in _gate(policy, scanner, rust, "ds-store") if "differ only in case" in p]
+    if _case_insensitive(tmp_path / "probe"):
+        assert got == [], "one file, and one directory, listed once each: nothing to pair"
+    else:
+        assert len(got) == 2 and any("a.rs" in p and "A.rs" in p for p in got), got
+
+
+def test_a_name_a_file_system_may_fold_or_trim_is_refused(policy, scanner, tmp_path):
+    """The names the scan cannot trust to be the file cargo opens: Unicode (macOS folds the long s
+    to ``s`` and normalises accents), a trailing dot or space (Windows drops them), a colon (a data
+    stream on Windows). Only the ones the OS can create here are written; the rest are the Rust
+    unit tests' ``layout::tests``."""
+    made = 0
+    names = ["src/main.r\u017f", "src/caf\u00e9.rs", "src/a b.rs", "src/x.rs.", "src/x;y.rs"]
+    for n, name in enumerate(names):
+        rust = _copy_crate(tmp_path / f"c{n}", "ds-store")
+        try:
+            _put(rust, "ds-store", {name: "fn main() {}\n"})
+        except OSError:
+            continue
+        if name.rsplit("/", 1)[1] not in os.listdir(rust / "ds-store" / "src"):
+            continue  # Windows dropped the trailing dot: the name is not one this file system holds
+        made += 1
+        got = _gate(policy, scanner, rust, "ds-store")
+        assert any(p.startswith(f"ds-store: {name}:") for p in got), (name, got)
+    assert made >= 3, "the file system took too few of the names to say anything"
+
+
+def _link(target: Path, link: Path) -> bool:
+    """Make ``link`` a directory link to ``target``: a symlink, or on Windows a junction."""
+    try:
+        os.symlink(target, link, target_is_directory=True)
+        return True
+    except (OSError, NotImplementedError):
+        pass
+    if os.name == "nt":
+        import _winapi
+
+        try:
+            _winapi.CreateJunction(str(target), str(link))
+            return True
+        except OSError:
+            return False
+    return False
+
+
+def test_a_link_under_src_is_refused_and_a_loop_cannot_hang_the_scan(policy, scanner, tmp_path):
+    rust = _copy_crate(tmp_path / "link", "ds-store")
+    src = rust / "ds-store" / "src"
+    if not _link(src, src / "loop"):
+        pytest.skip("this account can make neither a symbolic link nor a junction")
+    # A second loop would have made the old walk exponential (two links: 2**32 visits).
+    assert _link(src, src / "loop2")
+    got = _gate(policy, scanner, rust, "ds-store")
+    refused = [p for p in got if "symbolic link or a junction" in p]
+    assert len(refused) == 2 and {p.split(":")[1].strip() for p in refused} == {
+        "src/loop",
+        "src/loop2",
+    }, got
+
+
+@needs_cargo
+def test_a_real_cargo_builds_the_file_the_names_hide_exactly_where_the_file_system_folds_case(
+    tmp_path,
+):
+    """The ground truth under the guard: with ``src/MAIN.RS`` and no ``src/main.rs``, cargo compiles
+    the file on a case-insensitive file system (so its ``compile_error!`` fails the build) and does
+    not on a case-sensitive one. The guard above refuses the name on both."""
+    crate = tmp_path / "k"
+    (crate / "src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text(
+        '[package]\nname = "k"\nversion = "0.1.0"\nedition = "2021"\n[workspace]\n',
+        encoding="utf-8",
+    )
+    (crate / "src" / "lib.rs").write_text("pub fn a() {}\n", encoding="utf-8")
+    (crate / "src" / "MAIN.RS").write_text(
+        'compile_error!("MAIN.RS was built");\n', encoding="utf-8"
+    )
+    done = _cargo_build(crate)
+    built = "MAIN.RS was built" in done.stderr
+    assert built == _case_insensitive(tmp_path / "probe"), done.stderr[-400:]
+
+
+def test_the_names_cargo_and_rustup_read_in_the_repository_are_not_spelled_with_other_case(
+    policy, tmp_path
+):
+    clean = _workspace_with(tmp_path / "clean")
+    assert kd.spelling_problems(clean, clean / "rust") == []
+    assert kd.spelling_problems(REPO, REPO / "rust") == []
+    for n, (where, name, canon) in enumerate(
+        [
+            ("", "RUST-TOOLCHAIN.TOML", "rust-toolchain.toml"),
+            ("rust", "Rust-Toolchain", "rust-toolchain"),
+            ("rust", "cargo.lock", "Cargo.lock"),
+            ("", ".CARGO", ".cargo"),
+        ]
+    ):
+        repo = _workspace_with(tmp_path / f"spelled{n}")
+        target = repo / where / name
+        if (repo / where / canon).exists():  # one file system holds one spelling of it
+            (repo / where / canon).rename(target)
+        elif name.startswith(".CARGO"):
+            target.mkdir()
+        else:
+            target.write_text('[toolchain]\nchannel = "stable"\n', encoding="utf-8")
+        got = kd.spelling_problems(repo, repo / "rust")
+        shown = target.relative_to(repo).as_posix()
+        assert any(p.startswith(f"{shown} is spelled other than `{canon}`") for p in got), got
+        assert kd.source_config_problems(repo, repo / "rust", policy)[0].startswith(shown)
+    repo = _workspace_with(tmp_path / "config")
+    (repo / "rust" / ".cargo").mkdir()
+    (repo / "rust" / ".cargo" / "CONFIG.TOML").write_text("", encoding="utf-8")
+    got = kd.spelling_problems(repo, repo / "rust")
+    assert len(got) == 1 and "rust/.cargo/CONFIG.TOML is spelled other than `config.toml`" in got[0]
+
+
+def test_a_path_a_regex_anchored_with_a_dollar_took_for_a_root_is_not_one():
+    """``re.match(r"^src/main\\.rs$", "src/main.rs\\n")`` matches: a manifest path with a final
+    newline named a file the scan does not read (a name that ends in a newline, not in ``.rs``)."""
+    for kind, path in (
+        ("bin", "src/main.rs\n"),
+        ("bin", "src/bin/x.rs\n"),
+        ("lib", "src/lib.rs\n"),
+    ):
+        assert not kd._default_root(kind, path), path
+        assert not kd._plain_path(path), path
+    for path in ("src/bin/x.rs:evil.rs", "src/lib.rs::$DATA", "src/bin/\u00e9.rs", "src/x.rs."):
+        assert not kd._plain_path(path), path
+
+
+# --- DEF-69: the verifier's findings on DEF-66 ---------------------------------------------------
+
+
+def test_a_direct_dependency_only_another_platform_needs_can_be_admitted(policy):
+    """It said 'has no stated reason'; writing the reason said 'lists it as direct, but it is not'.
+    Now the policy says it in one shape: under ``direct`` with its reason, pinned in
+    ``other_targets``."""
+    crate = "ds-store"
+    observed = _observed_from(policy)
+    seen = observed[crate]["every_target"]
+    seen["third_party"].add("evil")
+    seen["versions"]["evil"] = {"0.1.0"}
+    seen["direct_third_party"].add("evil")
+    # Unlisted: one problem, and its words say what to write.
+    got = kd.evaluate(policy, observed)
+    assert any("'evil'" in p and "not shipped for" in p for p in got), got
+    # Pinned, but with no reason: asked for the reason, in the shape that is accepted.
+    pinned = copy.deepcopy(policy)
+    pinned["crates"][crate]["other_targets"].append("evil@0.1.0")
+    got = kd.evaluate(pinned, observed)
+    assert len(got) == 1 and "no stated reason" in got[0], got
+    assert "under `direct`" in got[0] and "other_targets" in got[0], got
+    # Pinned and with a reason: admitted, with nothing said.
+    pinned["crates"][crate]["direct"]["evil"] = "only a freebsd build uses it"
+    assert kd.evaluate(pinned, observed) == []
+    # A reason with no pin is not enough, and a reason for something no platform uses directly is
+    # still refused.
+    unpinned = copy.deepcopy(policy)
+    unpinned["crates"][crate]["direct"]["evil"] = "only a freebsd build uses it"
+    got = kd.evaluate(unpinned, observed)
+    assert any("direct dependency 'evil' is missing from its allow-list" in p for p in got), got
+    seen["direct_third_party"].discard("evil")
+    got = kd.evaluate(pinned, observed)
+    assert any("lists 'evil' as direct, but it is not" in p for p in got), got
+
+
+def test_a_pin_in_one_crates_other_targets_does_not_admit_another_crate(policy):
+    """``other_targets`` is per crate: ``ds-store`` pinning a crate only another platform needs does
+    not admit it for ``ds-events``, which the same platform also pulls it into."""
+    a, b = "ds-store", "ds-events"
+    observed = _observed_from(policy)
+    for crate in (a, b):
+        seen = observed[crate]["every_target"]
+        seen["third_party"].add("evil")
+        seen["versions"]["evil"] = {"0.1.0"}
+    pinned = copy.deepcopy(policy)
+    pinned["crates"][a]["other_targets"].append("evil@0.1.0")
+    got = kd.evaluate(pinned, observed)
+    assert len(got) == 1 and got[0].startswith(f"{b}: depends on 'evil'"), got
+    # Pinned for both: nothing left to say.
+    pinned["crates"][b]["other_targets"].append("evil@0.1.0")
+    assert kd.evaluate(pinned, observed) == []
+
+
+def test_pr_smoke_runs_the_policy_tests_on_macos_and_windows_and_cargo_is_there(policy):
+    """The case-variant cases and the real repository's closure for every target are judged by the
+    file system and cargo of the machine, and no verifier ran them on macOS. ``pr-smoke`` does, on
+    all three: the file is in its guard-fires step, which has no ``if`` and no ``continue-on-error``.
+    A runner with no cargo would skip every test of this file and the step would stay green, so in
+    CI a missing cargo is a failure here, not a skip."""
+    job = yaml.safe_load((REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"][
+        "pr-smoke"
+    ]
+    assert {"ubuntu-latest", "macos-latest", "windows-latest"} <= set(
+        job["strategy"]["matrix"]["os"]
+    )
+    steps = [
+        s
+        for s in job["steps"]
+        if "tests/unit/test_kernel_dependency_policy.py" in str(s.get("run", ""))
+    ]
+    assert len(steps) == 1, steps
+    assert "if" not in steps[0] and "continue-on-error" not in steps[0], steps
+    assert "pytest" in steps[0]["run"], steps
+    if os.environ.get("CI"):
+        assert kd.find_cargo() is not None, "cargo is missing: the gate's tests would all skip"

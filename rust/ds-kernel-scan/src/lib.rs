@@ -14,6 +14,7 @@
 mod build_script;
 mod cfg;
 mod collect;
+mod layout;
 mod macros;
 mod model;
 mod tables;
@@ -558,17 +559,28 @@ fn include_data(st: &mut State, occ: &Occ, tokens: &TokenStream, name: &str) {
     }
 }
 
-fn read_tree(
+/// The kind of an entry, from its own metadata (a link is not followed).
+fn kind_of(path: &Path) -> std::io::Result<layout::Kind> {
+    let file_type = std::fs::symlink_metadata(path)?.file_type();
+    Ok(if file_type.is_symlink() {
+        layout::Kind::Link
+    } else if file_type.is_dir() {
+        layout::Kind::Dir
+    } else if file_type.is_file() {
+        layout::Kind::File
+    } else {
+        layout::Kind::Other
+    })
+}
+
+/// The entries of `dir` (`rel` is its path from the crate directory), sorted by name.
+fn list(
     dir: &Path,
     rel: &str,
-    depth: usize,
-    out: &mut BTreeMap<String, String>,
-) -> std::io::Result<()> {
-    if depth > 32 {
-        return Ok(());
-    }
+) -> std::io::Result<Vec<(String, std::path::PathBuf, layout::Entry)>> {
     let mut entries: Vec<_> = std::fs::read_dir(dir)?.collect::<Result<_, _>>()?;
     entries.sort_by_key(|e| e.file_name());
+    let mut out = Vec::new();
     for entry in entries {
         let name = entry.file_name().to_string_lossy().into_owned();
         let path = entry.path();
@@ -577,14 +589,45 @@ fn read_tree(
         } else {
             format!("{rel}/{name}")
         };
-        let meta = std::fs::metadata(&path)?;
-        if meta.is_dir() {
-            read_tree(&path, &here, depth + 1, out)?;
-        } else if meta.is_file() && name.ends_with(".rs") {
-            out.insert(here, std::fs::read_to_string(&path)?);
+        let kind = kind_of(&path)?;
+        out.push((name, path, layout::Entry { path: here, kind }));
+    }
+    Ok(out)
+}
+
+/// Read every file under `dir` whose name ends in exactly `.rs`, and record every name met (a link
+/// is recorded and not followed, a directory too deep is recorded and not listed).
+fn read_tree(
+    dir: &Path,
+    rel: &str,
+    depth: usize,
+    out: &mut BTreeMap<String, String>,
+    names: &mut Vec<layout::Entry>,
+) -> std::io::Result<()> {
+    for (name, path, mut entry) in list(dir, rel)? {
+        match entry.kind {
+            layout::Kind::Dir if depth >= layout::MAX_DEPTH => entry.kind = layout::Kind::Deep,
+            layout::Kind::Dir => {
+                let here = entry.path.clone();
+                names.push(entry);
+                read_tree(&path, &here, depth + 1, out, names)?;
+                continue;
+            }
+            layout::Kind::File if name.ends_with(".rs") => {
+                out.insert(entry.path.clone(), std::fs::read_to_string(&path)?);
+            }
+            _ => {}
         }
+        names.push(entry);
     }
     Ok(())
+}
+
+/// What the scan of one crate directory found: a report for each file it read, and the names
+/// (`layout.rs`) under the crate that a file system could spell as another file.
+pub struct DirScan {
+    pub files: BTreeMap<String, FileReport>,
+    pub layout: BTreeSet<String>,
 }
 
 /// Scan the crate in `dir`: every `.rs` file under `src/`, and the `extra` files (a build script).
@@ -594,13 +637,30 @@ pub fn scan_dir(
     extra: &[String],
     build_scripts: &[String],
     externs: HashMap<String, String>,
-) -> std::io::Result<BTreeMap<String, FileReport>> {
+) -> std::io::Result<DirScan> {
     let mut sources = BTreeMap::new();
+    let mut names: Vec<layout::Entry> = list(dir, "")?.into_iter().map(|(_, _, e)| e).collect();
     let src = dir.join("src");
     if src.is_dir() {
-        read_tree(&src, "src", 0, &mut sources)?;
+        read_tree(&src, "src", 0, &mut sources, &mut names)?;
     }
+    // The directory of a script outside `src/`: cargo opens the script by the name the manifest
+    // gives, so a sibling spelled another way is what a case-insensitive file system could answer.
+    let mut beside = BTreeSet::new();
     for file in extra.iter().chain(build_scripts) {
+        let parent = parent_dir(file);
+        if !parent.is_empty() && parent != "src" && !parent.starts_with("src/") {
+            beside.insert(parent);
+        }
+    }
+    for parent in beside {
+        let listing = dir.join(&parent);
+        if listing.is_dir() {
+            names.extend(list(&listing, &parent)?.into_iter().map(|(_, _, e)| e));
+        }
+    }
+    let scripts: Vec<String> = extra.iter().chain(build_scripts).cloned().collect();
+    for file in &scripts {
         sources.insert(file.clone(), std::fs::read_to_string(dir.join(file))?);
     }
     let options = Options {
@@ -608,5 +668,8 @@ pub fn scan_dir(
         roots: extra.to_vec(),
         build_scripts: build_scripts.to_vec(),
     };
-    Ok(scan_sources(&sources, &options))
+    Ok(DirScan {
+        files: scan_sources(&sources, &options),
+        layout: layout::problems(&names, &scripts),
+    })
 }

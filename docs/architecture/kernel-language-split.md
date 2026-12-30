@@ -186,7 +186,10 @@ crate and the dependency, when:
   workflow installs) or a `path`. These files are read before cargo runs, so a config that breaks cargo is
   reported as the config;
 - a direct dependency has no stated reason or an empty one, or a kernel crate starts depending on
-  a workspace crate the policy does not name (it could not link `ds-cli` or `ds-doors` unnoticed);
+  a workspace crate the policy does not name (it could not link `ds-cli` or `ds-doors` unnoticed).
+  A dependency declared only for a platform outside `targets` is direct there: it is listed under
+  `direct` with its reason like any other and pinned in `other_targets` (not `allow`), and a
+  `direct` entry that no platform uses directly fails;
 - a kernel crate's manifest moves or hides a crate root from the source scan: a `[lib]` whose `path` is
   not `src/lib.rs`, a `[[bin]]` whose `path` is not `src/main.rs`, `src/bin/<name>.rs` or
   `src/bin/<name>/main.rs` (the places the scan looks for a root: a root anywhere else is read as a
@@ -195,10 +198,28 @@ crate and the dependency, when:
   whose `path` is inside `src/`, or `autolib` or `autobins` set to `false`;
 - a `build` or a target `path` (`[lib]`, `[[bin]]`, `[[example]]`, `[[test]]`, `[[bench]]`) that is not
   a plain relative path: one with a `.` or `..` component, an empty component (`a//b`, a trailing `/`),
-  a backslash, a drive or a leading `/` is refused on every OS and never normalised, because cargo
+  a backslash, a drive or a leading `/`, a name with a character other than an ASCII letter, digit,
+  `_`, `-` or `.`, or one that ends in a dot, is refused on every OS and never normalised, because cargo
   resolves it by the rules of its platform (a backslash is a separator on Windows and a letter of a
-  file name on Linux and macOS, and `./sub/../gen.rs` need not name the file a lookup of the literal
-  text finds), so the file the scan reads could be another one;
+  file name on Linux and macOS, `./sub/../gen.rs` need not name the file a lookup of the literal
+  text finds, `x.rs:s` is a data stream of `x.rs` on Windows and macOS folds a Unicode name), so the
+  file the scan reads could be another one;
+- a name under a kernel crate that a file system could answer with another file than the one the scan
+  read. Cargo and rustc open `src/main.rs`, `src/lib.rs`, `src/bin/<x>/main.rs`, `<mod>.rs` and
+  `<mod>/mod.rs` by the spelling they are given, and a case-insensitive file system (Windows, macOS)
+  answers with `src/MAIN.RS`, which the scan, reading the names that end in exactly `.rs`, never read
+  (Linux ignores it, so the same tree passed on one OS and compiled on another). `ds-kernel-scan`
+  lists the names and refuses, on every OS and from the name alone, never by folding case when
+  reading: a name under `src/` with a character other than an ASCII letter, digit, `_`, `-` or `.`
+  (macOS folds the long s to `s` and normalises accents, Windows drops a trailing dot or space and
+  reads `:` as a data stream), a name that ends in a dot, a name whose lower case ends in `.rs` and
+  that does not end in exactly `.rs`, `Lib.rs`, `Main.rs`, `Mod.rs` and `Build.rs` (a spelling of a
+  name rustc opens with other case), `src/BIN`, two names of one directory that differ only in case,
+  a symbolic link or a junction (a checkout that cannot make links writes a text file, and a link can
+  loop), and a directory nested deeper than the scan lists; in the crate directory, `SRC`,
+  `CARGO.TOML`, `BUILD.RS`, `.CARGO` and the toolchain files spelled with other case; and in the
+  repository root and `rust/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain`, `rust-toolchain.toml` and
+  `.cargo/config*` spelled with other case;
 - a kernel crate has a build script (`build.rs`, or the file `build` in `Cargo.toml` names) that the
   policy does not list under `build_script` with a reason: a build script can print
   `cargo:rustc-cfg=test` and switch on a `cfg` the source scan reads as off, so the code under it is
@@ -238,8 +259,8 @@ crate and the dependency, when:
 - a kernel file takes source from elsewhere with `#[path = "..."]` (also inside `cfg_attr`) or
   `include!` (also renamed with `use`); it has an `include_str!` or `include_bytes!` whose path is not a string literal
   naming a file inside the crate (relative to the file that has it); or a `Cargo.toml` builds a
-  library or binary from a path that, with `..` resolved and `\` read as `/`, is not under `src/`,
-  which the checker would not read;
+  library or binary from a path that is not under `src/` (any `..` is refused, none is resolved), which
+  the checker would not read;
 - a file of the egress and sandbox modules of `ds-native` (see below) names a crate outside the
   four it declares, however it is written (`name::`, `use name`, `use {name}`, `extern crate name`,
   a rename, a glob, or a dependency renamed in `Cargo.toml`, which is reported as the crate it
@@ -317,6 +338,7 @@ versions. A test recomputes these figures from the policy.
 - A macro is read only when the checker has a grammar for it: the standard formatting, assertion and `vec!`/`matches!`/`include_str!` family and `serde_json::json!` are, and any other macro, `macro_rules!`, `#[macro_use]` and `#[macro_export]` are refused. `#[path]`, `include!` and `extern` blocks are refused. The content of a file `include_str!` or `include_bytes!` embeds from inside the crate is not read, and an `extern "C" fn` the crate defines is not an effect the checker looks for.
 - `cfg` is evaluated with `test` off and every other option unknown: code under `cfg(unix)`, a feature or `not(test)` is scanned as if it were compiled, and only what is certainly not compiled outside a test build (`test`, `all(test, ..)`, `not(not(test))`, `any()`, a `#[test]` or `#[bench]` item while no import or glob of the crate could supply a `test` or `bench`) is dropped. A name in a predicate is read as rustc reads it: `r#test`, `r#not` and `r#all` are `test`, `not` and `all`, while `true` and `false` are the literals and `r#true` and `r#false` are names nothing defines, which rustc evaluates false and the scan reads as unknown, keeping the node. What a build script switches on (`cargo:rustc-cfg=test`) is not read, and is not guessed from its text: a kernel crate with a build script is refused unless the policy lists it under `build_script` with a reason, and a listed one must be exactly `fn main()` holding `println!` and `print!` calls of one plain string literal (no escape, no raw string) that is a `cargo:rerun-if-changed=<path>` or `cargo:rerun-if-env-changed=<name>` line, which the checker parses and refuses every other shape of (another item, attribute, macro or statement, `include*!`, `concat!`, a constant, a format argument). `rustc-flags` is refused with the rest, not because it could switch on a `cfg` (cargo allows only `-l` and `-L` there) but because those flags change linking. A module file is left out of the scan only when every declaration of it is dropped; a file no `mod` declares is not compiled, so it is not an escape, and is scanned as a module of `src/lib.rs` (`src/main.rs` when there is no library) so that a declaration added later is already read.
 - The workflow check pins the job's steps up to and including the kernel build and interprets none of them: the steps after the build and the other jobs are not read. An action pinned by a 40-hex commit hash is read for that format and its name, not for being the commit it says or for what it does (the checkout action included).
+- A name is judged as the directory lists it, never as a file system might answer for it, and a name that a case-insensitive, normalising or trimming file system could answer with another file is refused on every OS, so the result does not depend on the machine. Not covered: a short (8.3) name set by hand to another file's spelling (`SetFileShortName`, which needs a privilege and cannot come from a checkout) and a mount that folds names in a way none of Linux, macOS or Windows does.
 - Only `.github/workflows/rust.yml` is read: `.github/workflows/kernel-spark.yml` and every other workflow are not.
 - The workflow's `paths` are matched with this repository's model of GitHub's globs (`core.gates.rust_local.triggers`, negations included) and not by GitHub. Whether GitHub's filter matches a dot-directory such as `.cargo/**` has not been verified, which is why the workflow also lists `**/.cargo/**` and `.cargo/config*`. `macos-latest` is taken to be the runner for `aarch64-apple-darwin`.
 - Only the cargo config files and the `rust-toolchain` and `rust-toolchain.toml` files of the repository root and of `rust/` are read: one above the repository, in `CARGO_HOME` or in a member crate's own `.cargo` directory, a toolchain override above the repository, and the environment of the machine that runs the gate (`RUSTUP_TOOLCHAIN`, `RUSTC_BOOTSTRAP`, `RUSTFLAGS`, `cargo +nightly`), are not.
