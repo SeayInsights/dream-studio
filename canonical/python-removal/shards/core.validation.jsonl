@@ -1,0 +1,3 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.validation"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/validation", "path": "core/validation/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "other-shipped-modules"}
+{"class": "shipped", "kind": "python", "oracle": ["rust/ds-events/tests/parity.rs", "rust/ds-events/tests/validator_parity.rs"], "owner": "core/validation", "path": "core/validation/event_validator.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "other-shipped-modules"}

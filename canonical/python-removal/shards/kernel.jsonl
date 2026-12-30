@@ -1,0 +1,3 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "kernel"}
+{"class": "tooling", "kind": "embedded-python", "owner": "kernel/spark", "path": "kernel/spark/build.sh", "rule": "G4 Rust workspace or kernel tooling", "surface": "ci-and-build", "targets": ["check_no_escapes.py"], "unresolved_targets": []}
+{"class": "tooling", "kind": "python", "oracle": [], "owner": "kernel/spark", "path": "kernel/spark/check_no_escapes.py", "rule": "G2 scripts, kernel, recorder or build hook outside the wheel", "rust": [], "surface": "ci-and-build"}
