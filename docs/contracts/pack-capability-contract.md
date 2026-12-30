@@ -74,7 +74,7 @@ pack-contributed gate waits on `gate:register`, below.
 
 | Item | What exists |
 | --- | --- |
-| Finding honesty fields | The unified `Finding` read model (`core/findings/model.py`) carries `confidence` (`high` \| `medium` \| `low` \| `unknown`), `coverage` (`complete` \| `partial` \| `unknown`) and `limitations` (list, or null when not recorded). They appear in `Finding.to_dict`, and the HTML page (`core/findings/render.py`). `security_events` stores them (migration 161: nullable `confidence`, `coverage`, `limitations` columns, the last a JSON array), and `record_finding` / `emit_security_finding` take them as optional parameters. There is no `finding:record` / `finding:list` capability yet. |
+| Finding honesty fields | The unified `Finding` read model (`core/findings/model.py`) carries `confidence` (`high` \| `medium` \| `low` \| `unknown`), `coverage` (`complete` \| `partial` \| `unknown`) and `limitations` (list, or null when not recorded). They appear in `Finding.to_dict`. `security_events` stores them (migration 161: nullable `confidence`, `coverage`, `limitations` columns, the last a JSON array), and `record_finding` / `emit_security_finding` take them as optional parameters. There is no `finding:record` / `finding:list` capability yet. |
 
 The defaults are `unknown`, `unknown`, and null: a finding whose producer recorded nothing
 never reads as high-confidence or complete. In `security_events` NULL is unknown: a row written

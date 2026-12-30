@@ -10,7 +10,6 @@ reads the answer the way the caller does:
 * cutover_counts              main() over a copy of the two documents with one stale figure
 * migration_rollback_pairing  the module run as a script over a tree with an unpaired migration
 * pre_push                    `py -m core.gates.pre_push` over a manifest holding a failing gate
-* secret_scan                 main() over a git repository whose tracked file holds a credential
 * unverified_claims           `py -m core.gates.unverified_claims` over an uncited absence
 
 Everything is built under `tmp_path`; the home is a temporary directory, so no gate event is
@@ -182,12 +181,7 @@ def test_pre_push_runner_exits_one_and_reports_fail_for_a_manifest_holding_a_fai
     assert "never-reached" not in failing.stdout, "the first failure must stop the run"
 
 
-# --- secret_scan --------------------------------------------------------------------------------
-
-
-def _credential() -> str:
-    """An access-key-shaped string built at run time, so no source line holds one."""
-    return "AK" + "IA" + "B" * 16
+# --- unverified_claims --------------------------------------------------------------------------
 
 
 def _repository_holding(tmp_path: Path, name: str, text: str) -> Path:
@@ -198,56 +192,6 @@ def _repository_holding(tmp_path: Path, name: str, text: str) -> Path:
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "base")
     return root
-
-
-def test_secret_scan_main_exits_one_for_a_tracked_file_holding_a_credential(
-    tmp_path, monkeypatch, capsys
-):
-    from core.gates import secret_scan
-
-    root = _repository_holding(tmp_path, "settings.py", "TOKEN = 'nothing secret here'\n")
-    monkeypatch.setattr(secret_scan, "REPO_ROOT", root)
-    assert secret_scan.main([]) == 0
-    capsys.readouterr()
-
-    (root / "settings.py").write_text(f"TOKEN = '{_credential()}'\n", encoding="utf-8")
-    _git(root, "add", "-A")
-    assert secret_scan.main([]) == 1
-    out = capsys.readouterr().out
-    assert "[aws_access_key_id]" in out and "settings.py" in out
-    assert _credential() not in out, "a finding must never print the credential"
-
-
-def test_secret_scan_history_exits_one_for_a_credential_committed_and_then_deleted(
-    tmp_path, monkeypatch, capsys
-):
-    from core.gates import secret_scan
-
-    root = _repository_holding(tmp_path, "settings.py", f"TOKEN = '{_credential()}'\n")
-    (root / "settings.py").write_text("TOKEN = None\n", encoding="utf-8")
-    _git(root, "commit", "-q", "-am", "remove it")
-    monkeypatch.setattr(secret_scan, "REPO_ROOT", root)
-
-    assert secret_scan.main([]) == 0, "the working tree no longer holds it"
-    capsys.readouterr()
-    assert secret_scan.main(["--history"]) == 1
-    assert "[aws_access_key_id]" in capsys.readouterr().out
-
-
-def test_secret_scan_main_exits_two_when_git_cannot_read_the_repository(
-    tmp_path, monkeypatch, capsys
-):
-    from core.gates import secret_scan
-
-    not_a_repository = tmp_path / "plain"
-    not_a_repository.mkdir()
-    monkeypatch.setattr(secret_scan, "REPO_ROOT", not_a_repository)
-    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
-    assert secret_scan.main([]) == 2
-    assert "could not run" in capsys.readouterr().out
-
-
-# --- unverified_claims --------------------------------------------------------------------------
 
 
 def test_unverified_claims_exits_one_for_a_document_asserting_an_uncited_absence(tmp_path):

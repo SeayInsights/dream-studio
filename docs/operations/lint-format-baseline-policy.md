@@ -41,8 +41,7 @@ The linter/format pin has **exactly one definition** — no duplicate to drift o
 - **Format pin:** `[tool.black]` in `pyproject.toml` is the sole Black config, read by
   `python -m black --check .`.
 
-`tests/unit/test_security_baseline.py::test_scheduled_scan_and_single_source_config` fails
-if a second baseline pin appears or a surface stops reading the single source. (The
+(The
 pre-push test-subset vs CI-full-suite difference is a deliberate performance tradeoff and
 is out of scope here — see `docs/operations/lightweight-github-ci-strategy.md`.)
 
