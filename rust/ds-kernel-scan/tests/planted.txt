@@ -1842,6 +1842,130 @@ fn f() { std::process::exit(1); }
 ### expect src/only_main.rs
 caps: process
 
+## two roots: a module two roots declare is read once for each, the alias in the second
+### src/lib.rs
+mod s { pub mod process { pub fn exit(_: i32) {} } }
+mod common;
+pub fn f() { common::g() }
+### src/main.rs
+extern crate std as s;
+mod common;
+fn main() { common::g() }
+### src/common.rs
+pub fn g() { crate::s::process::exit(1); }
+### expect
+### expect src/common.rs
+caps: process
+
+## two roots: a module two roots declare is read once for each, the alias in the first
+### src/lib.rs
+extern crate std as s;
+mod common;
+pub fn f() { common::g() }
+### src/main.rs
+mod s { pub mod process { pub fn exit(_: i32) {} } }
+mod common;
+fn main() { common::g() }
+### src/common.rs
+pub fn g() { crate::s::process::exit(1); }
+### expect
+### expect src/common.rs
+caps: process
+
+## two roots: a binary declares the module that another binary is the root of
+### src/bin/x.rs
+extern crate std as s;
+mod helper;
+fn main() { helper::g() }
+### src/bin/helper.rs
+mod s { pub mod process { pub fn exit(_: i32) {} } }
+pub fn g() { crate::s::process::exit(1); }
+fn main() {}
+### expect
+### expect src/bin/helper.rs
+caps: process
+
+## two roots: a binary declares the module that another binary is the root of, named to sort last
+### src/bin/x.rs
+extern crate std as s;
+mod zhelper;
+fn main() { zhelper::g() }
+### src/bin/zhelper.rs
+mod s { pub mod process { pub fn exit(_: i32) {} } }
+pub fn g() { crate::s::process::exit(1); }
+fn main() {}
+### expect
+### expect src/bin/zhelper.rs
+caps: process
+
+## two roots: a binary declares the module of a binary that has no stub of its own
+### src/bin/x.rs
+extern crate std as s;
+mod helper;
+fn main() { helper::g() }
+### src/bin/helper.rs
+pub fn g() { crate::s::process::exit(1); }
+fn main() {}
+### expect
+### expect src/bin/helper.rs
+caps: process
+
+## two roots: a build script kept in src shares a module with the library
+roots: src/b.rs
+### src/lib.rs
+mod s { pub mod process { pub fn exit(_: i32) {} } }
+mod h;
+### src/b.rs
+extern crate std as s;
+mod h;
+fn main() { h::g() }
+### src/h.rs
+pub fn g() { crate::s::process::exit(1); }
+### expect
+### expect src/h.rs
+caps: process
+
+## two roots: two binaries share a module that is also a binary of its own
+### src/bin/a.rs
+extern crate std as s;
+mod common;
+fn main() { common::g() }
+### src/bin/b.rs
+mod s { pub mod process { pub fn exit(_: i32) {} } }
+mod common;
+fn main() { common::g() }
+### src/bin/common.rs
+pub fn g() { crate::s::process::exit(1); }
+fn main() {}
+### expect
+### expect src/bin/common.rs
+caps: process
+
+## two roots: what one root refuses is the module's whether or not the other root reads it clean
+### src/lib.rs
+mod common;
+### src/main.rs
+extern crate libc as l;
+mod common;
+fn main() {}
+### src/common.rs
+use crate::l as q;
+pub fn g() { q::zzz_not_in_the_tables(1); }
+### expect
+### expect src/common.rs
+refuse: names libc::zzz_not_in_the_tables
+
+## two roots: a module of one root is not given the other root's alias
+### src/lib.rs
+mod only_lib;
+### src/main.rs
+extern crate std as s;
+fn main() {}
+### src/only_lib.rs
+pub fn g() { crate::s::process::exit(1); }
+### expect
+### expect src/only_lib.rs
+
 ## modules: a binary in a directory
 ### src/lib.rs
 fn f() {}

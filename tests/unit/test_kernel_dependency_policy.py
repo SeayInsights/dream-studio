@@ -106,7 +106,9 @@ def parse_planted(text: str) -> list[dict]:
         if line == "#" or line.startswith("# "):
             continue
         if line.startswith("## "):
-            cases.append({"name": line[3:].strip(), "externs": None, "files": {}, "expect": {}})
+            cases.append(
+                {"name": line[3:].strip(), "externs": None, "roots": [], "files": {}, "expect": {}}
+            )
             block = None
             continue
         if not cases:
@@ -124,6 +126,8 @@ def parse_planted(text: str) -> list[dict]:
         elif block is None:
             if line.startswith("externs:"):
                 case["externs"] = line[len("externs:") :].strip()
+            if line.startswith("roots:"):
+                case["roots"] = line[len("roots:") :].split()
         elif block[0] == "source":
             case["files"][block[1]] += line + "\n"
         elif line.strip():
@@ -182,7 +186,7 @@ def _write_case(root: Path, case: dict) -> dict:
         target.write_text(text, encoding="utf-8", newline="\n")
     return {
         "dir": str(root),
-        "extra": sorted(p for p in files if not p.startswith("src/")),
+        "extra": sorted(p for p in files if not p.startswith("src/") or p in case["roots"]),
         "externs": _externs_of(case["externs"]),
     }
 
@@ -2106,3 +2110,98 @@ def test_the_default_roots_are_not_refused_and_a_root_in_src_bin_is_scanned(
         ("src/main.rs", "net"),
     ):
         assert any(f"kernel file {where} uses " in p and effect in p for p in got), (where, got)
+
+
+_STUB = "mod s { pub mod process { pub fn exit(_: i32) {} } }\n"
+_ALIAS = "extern crate std as s;\n"
+_USE = "pub fn g() { crate::s::process::exit(1); }\n"
+
+
+def _two_roots(name: str):
+    """One kernel crate each: a module that two roots of the crate declare, where only one of the
+    roots makes `crate::s` the standard library. Each compiles, reaches `std::process`, and was read
+    in the first root's context only, so what the second root supplies was lost. Returns the edit of
+    the manifest, the files (`src/lib.rs` is appended to) and the file the effect is charged to."""
+    keep = lambda t: t  # noqa: E731
+    if name == "alias in main, stub in lib":
+        return (
+            keep,
+            {
+                "src/lib.rs": _STUB + "mod common;\n",
+                "src/main.rs": _ALIAS + "mod common;\nfn main() {}\n",
+                "src/common.rs": _USE,
+            },
+            "src/common.rs",
+        )
+    if name == "alias in lib, stub in main":
+        return (
+            keep,
+            {
+                "src/lib.rs": _ALIAS + "mod common;\n",
+                "src/main.rs": _STUB + "mod common;\nfn main() {}\n",
+                "src/common.rs": _USE,
+            },
+            "src/common.rs",
+        )
+    if name == "a binary that is also the module of another":
+        return (
+            keep,
+            {
+                "src/bin/x.rs": _ALIAS + "mod helper;\nfn main() {}\n",
+                "src/bin/helper.rs": _STUB + _USE + "fn main() {}\n",
+            },
+            "src/bin/helper.rs",
+        )
+    if name == "a binary the default build skips":
+        return (
+            lambda t: t
+            + '\n[features]\noff = []\n\n[[bin]]\nname = "helper"\npath = "src/bin/helper.rs"\n'
+            'required-features = ["off"]\n',
+            {
+                "src/bin/x.rs": _ALIAS + "mod helper;\nfn main() {}\n",
+                "src/bin/helper.rs": _USE + "fn main() {}\n",
+            },
+            "src/bin/helper.rs",
+        )
+    if name == "a build script that shares a module with the library":
+        return (
+            lambda t: t.replace("publish = false", 'publish = false\nbuild = "src/b.rs"', 1),
+            {
+                "src/lib.rs": _STUB + "mod h;\n",
+                "src/b.rs": _ALIAS + "mod h;\nfn main() {}\n",
+                "src/h.rs": _USE,
+            },
+            "src/h.rs",
+        )
+    assert name == "two binaries that share a module"
+    return (
+        keep,
+        {
+            "src/bin/a.rs": _ALIAS + "mod common;\nfn main() {}\n",
+            "src/bin/b.rs": _STUB + "mod common;\nfn main() {}\n",
+            "src/bin/common.rs": _USE + "fn main() {}\n",
+        },
+        "src/bin/common.rs",
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "alias in main, stub in lib",
+        "alias in lib, stub in main",
+        "a binary that is also the module of another",
+        "a binary the default build skips",
+        "a build script that shares a module with the library",
+        "two binaries that share a module",
+    ],
+)
+def test_a_module_two_roots_declare_is_read_in_each_root(policy, scanner, tmp_path, name):
+    edit, files, where = _two_roots(name)
+    rust = _copy_crate(tmp_path, "ds-store")
+    cargo = rust / "ds-store" / "Cargo.toml"
+    cargo.write_text(edit(cargo.read_text(encoding="utf-8")), encoding="utf-8")
+    _put(rust, "ds-store", {r: t for r, t in files.items() if r != "src/lib.rs"})
+    _put(rust, "ds-store", {r: t for r, t in files.items() if r == "src/lib.rs"}, append=True)
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert any(f"kernel file {where} uses process" in p for p in got), (name, got)
