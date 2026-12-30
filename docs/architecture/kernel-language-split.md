@@ -1,6 +1,6 @@
 # Kernel and glue: which language, and why
 
-Status: direction, updated 2026-12-29 with the results of the experiments below and the decision on the SPARK core (work order K1). Date: 2026-12-28.
+Status: direction, updated 2026-12-29 with the results of the experiments below, the decision on the SPARK core (work order K1) and the rule that the harness layers are Rust (see "Harness layers are Rust"). Date: 2026-12-28.
 
 This document says which parts of the harness are written in which language, what the
 dependency policy is, and what has to be measured before a part is moved. It describes
@@ -28,11 +28,12 @@ The harness has to be:
 
 | Layer | Language | What it holds | Ships in the binary |
 |---|---|---|---|
-| Policy specification | TLA+ or Alloy | The work-order state machine, who may write the ledger, when a gate must fail. | No. Generates test cases. |
+| Policy specification | Quint, or TLA+ with Apalache (a decision record chooses; Alloy was the earlier alternative) | The work-order state machine, who may write the ledger, when a gate must fail. | No. Generates test cases. |
 | Decision core | Rust (`ds-events`), with SPARK (Ada) as an optional component: decided 2026-12-29, see "The K1 decision" | Pure logic with no I/O: event validation, gate evaluation, state transitions. | Rust: yes. SPARK: only when built with the `ada` feature of `rust/ds-kernel-spark`; nothing depends on it yet. |
 | I/O edge of the kernel | Rust (the C slice did not pass its gates) | SQLite access, spool and file handling, applying the OS sandbox. | Yes |
 | OS confinement | seccomp-BPF with Landlock (Linux), job objects and AppContainer (Windows), sandbox profile (macOS) | Where enforcement is actually applied. The operating system enforces it. | Configuration |
 | Command glue | Rust (what exists). The commands still in Python are to be ported or removed: all remaining Python goes (direction of 2026-12-29, not done). | Argument parsing, routing, report formatting. It makes no security decision. | Yes |
+| Harness layers: tool contracts, rules evaluator, supervisor, enforcement receipts, workflow interpreter | Rust | Pure decision logic (contract checks, rule evaluation) sits with the decision core; process control and event writes sit on the I/O edge; the commands that expose them are glue. See "Harness layers are Rust". | Yes |
 | Python (what remains today) | To be removed, whatever is decided about SPARK (direction of 2026-12-29, not done) | The harness, the commands not yet ported, the hooks, and the reference implementation the Rust ports are compared with. | No |
 | Provider adapters and outside components | Any language, as separate programs | One program per provider or component. They speak newline-delimited JSON over stdin and stdout. | Separate processes |
 
@@ -52,6 +53,49 @@ the kernel experiments. Everything else (`ds-doors`, `ds-cli`, `ds-queries`, `ds
 Code analysis (`tree-sitter` and its five language grammars in `ds-native`) is the largest
 foreign code in the tree and is not enforcement. It stays outside the kernel as an optional
 component.
+
+## Harness layers are Rust
+
+Operator direction, 2026-12-29: the harness has no Python implementation. A launched run is
+governed by Rust code only.
+
+**Scope.** The rule covers the layers that govern a launched run, and nothing wider:
+
+- the tool contracts and their checks at the tool boundary;
+- the rules evaluator and the decisions it writes to the event log;
+- the supervisor: budgets, the restart policy, stuck-run detection and run isolation;
+- the enforcement receipts (the authority a run asked for, what decided, what enforced it and
+  what happened);
+- the workflow plan format and its interpreter;
+- the event-log guarantees these depend on (replay, append-only tables, the causal chain and
+  history reads);
+- the contained execution of the run itself.
+
+These are new code, not ports of Python commands, so they do not wait for the ports.
+They are written in Rust from the start, with no Python implementation of the same check
+beside them.
+
+**What stays Python, for now.** Commands and modules that are not yet ported stay Python until
+each is ported by the existing parity method (`rust/README.md`) or removed. The pre-push gates,
+the CI scripts and the test suite are contributor tooling, not the harness. Whether they too
+are converted under the direction that all remaining Python is removed is for the Python
+inventory to decide; this document does not decide it, and until then they stay Python and a
+test may drive the Rust binary to test it. A check that guards a harness rule is itself written in
+Rust and is run by the gate manifest, so that no harness rule is enforced only by Python code.
+
+**Containment.** The Rust containment (`contain` in `ds-native`) is the only containment on the
+launched-run path and is on by default. Today the Python bounded-run path
+(`run_bounded` in `core/verified_runs/proc.py`) uses it only when `DS_NATIVE_CONTAIN=1` and runs
+the check itself when the Rust binary is missing. That Python path is removed from the
+launched-run path. Until it is, a run that the Rust containment did not contain says so in its
+receipt.
+
+**Dependencies.** Nothing about "Dependency policy" and "Admitting a dependency" changes for
+these layers: a new third-party crate needs a stated reason and an entry in the allow-list,
+and the repository owner approves it. The rules evaluator is chosen by a decision record, not
+by this document: a native Rust evaluator, or a Cedar decision program that runs outside the
+kernel and speaks the protocol above. The record makes the choice against the measured crate
+closure.
 
 ## Dependency policy
 
@@ -374,11 +418,20 @@ the direction that all remaining Python is to be removed, the ports are how that
 ports go first, and what becomes of the finished ones that sit unmerged on branches, is the
 operator's decision. The glue still takes no new dependencies.
 
+The harness layers in "Harness layers are Rust" are new Rust code, not ports, so they never
+waited for the ports, and they include the Rust halves of the event-log work (replay and the
+append-only migration) that they depend on. A new third-party crate for any of them still goes
+through "Admitting a dependency".
+
 ## What this document does not decide
 
 - Whether `ds-authority` moves to C or SPARK.
 - Whether the SPARK core ever replaces the Rust validator in the shipped binary, or is wired into
   `ds-events` at all. It is an optional component that builds and is proved in CI, nothing more.
+- Which rules evaluator the harness uses (a native Rust one, or a Cedar decision program
+  outside the kernel). A decision record in the rules work order decides.
+- Whether the lifecycle model is written in Quint or in TLA+ with Apalache. A decision record in
+  the verified-core work order decides.
 - Which TLS library, if one is ever needed.
 - The final shape of the analytics rollup tables.
 - Which provider adapters are built first.
