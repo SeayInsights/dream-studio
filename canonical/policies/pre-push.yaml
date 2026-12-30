@@ -80,6 +80,11 @@ gates:
       Also carries tests/unit/test_rust_tests_clean_env.py (about 3 s): the guard that fails when a
       Rust test starts a process or reads DS_*/GIT_*/DREAM_STUDIO_*/CLAUDE* outside
       ds_golden::hermetic. rust/README.md says it fails the build; it was named by no gate.
+      Also carries tests/unit/test_python_inventory.py (about 17 s): the guards of the
+      `python-inventory` gate (a Python file no rule places, a surface naming a crate that
+      does not exist, a stale plan table, a figure typed by hand), each run against a mutated
+      input. The gate itself runs the freshness check on every push; these are what keep the
+      gate able to fail.
     command: [py, -m, pytest,
       tests/unit/test_duckdb_business_schema.py,
       tests/unit/test_schema_debt_doc.py,
@@ -110,6 +115,7 @@ gates:
       tests/unit/test_rust_docs_agree.py,
       tests/unit/test_repo_publication_readiness.py,
       tests/unit/test_rust_tests_clean_env.py,
+      tests/unit/test_python_inventory.py,
       -q]
     fail_hint: >
       A schema/contract pin drifted — update the pin's expected set in the SAME
@@ -158,6 +164,20 @@ gates:
       disproportionately checks.
     command: [py, -m, core.gates.instruction_commands]
     fail_hint: "A canonical instruction names a command that cannot run. Write the thing, correct the path or the ds subcommand, or remove the instruction."
+
+  - id: python-inventory
+    tier: blocking
+    description: >
+      Operator direction 2026-12-29: all remaining Python is removed. This gate holds the inventory
+      the removal plan (docs/architecture/python-removal-plan.md) is written from: every tracked
+      Python-bearing file is classified (shipped, tooling or test) by a stated rule, every shipped
+      surface names its Rust replacement or `none yet`, every Python test file has a disposition
+      (port, freeze or retire), and canonical/python-removal/inventory.json and the plan's
+      generated tables equal what the code now says. A new Python file that no rule places fails
+      here instead of landing unnoticed, and any added or removed Python file changes the
+      committed inventory, so growth is a reviewed diff.
+    command: [py, -m, core.gates.python_inventory]
+    fail_hint: "Run `py -m core.gates.python_inventory --write`, review the inventory diff, and commit it. A file no rule classifies needs a rule in core/gates/python_inventory.py."
 
   - id: unit-collect
     tier: blocking
