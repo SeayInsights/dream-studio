@@ -1151,3 +1151,44 @@ fn a_test_check_that_ran_is_what_silences_the_execution_caveat() {
         "no TEST-CHECK ran in the close: {not_executed}"
     );
 }
+
+/// Python prints a phase refusal before it looks at who ran a check. A door that declined first
+/// would hand the router an exit 78 where Python answers `phase_refused`, and the two would
+/// differ on the same work order.
+#[test]
+fn a_work_order_in_a_phase_it_cannot_close_from_is_refused_before_the_authored_check_decline() {
+    let (h, _env) = seeded_for_refusal("infrastructure", false);
+    let conn = rusqlite::Connection::open(h.db()).unwrap();
+    conn.execute(
+        "UPDATE business_tasks SET acceptance_criteria = 'SQL-CHECK: SELECT 1' \
+         WHERE task_id = 'w1-a'",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE business_work_orders SET status = 'created' WHERE work_order_id = 'w1'",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let mut env = common::port_env(&h);
+    env.cwd = Some(h.root.join("src"));
+    let src = h.root.join("src");
+    let script = Script::new(&json!([]));
+    let checks = ds_checks::Options::default();
+    let closed = close::close_work_order(
+        &env,
+        "w1",
+        &close::Options {
+            source_root: &src,
+            planning_root: None,
+            unported: Unported::default(),
+            runner: &script,
+            checks: &checks,
+            actor: None,
+            certify_on_authored_checks: false,
+        },
+    )
+    .expect("a phase refusal is an answer, not a decline");
+    assert_eq!(closed.doc["phase_refused"], json!(true), "{}", closed.doc);
+}

@@ -305,25 +305,6 @@ pub fn close_work_order(env: &Env, work_order_id: &str, opts: &Options<'_>) -> R
     // `_require_db` raises when the authority is not there.
     let conn = open(env)?;
 
-    // Rule `tests-run-by-a-different-agent`: a passing TEST-CHECK or SQL-CHECK (the query is the
-    // author's text too) certifies a work order only when a launched run that is not one of its
-    // authors ran it, which only the Python close compares. This door never runs inside a launched
-    // run, so every such check it ran would be the unknown runner's. A work order that registers
-    // one is therefore Python's, decided before the first write. (`LIKE` over-matches a mention
-    // that is not a check line; that declines, never closes.)
-    let registers_an_authored_check: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM business_tasks WHERE work_order_id = ? \
-         AND (acceptance_criteria LIKE '%TEST-CHECK%' OR acceptance_criteria LIKE '%SQL-CHECK%'))",
-        [wo],
-        |r| r.get(0),
-    )?;
-    if registers_an_authored_check && !opts.certify_on_authored_checks {
-        return Err(refused(
-            "a TEST-CHECK or SQL-CHECK must be run by someone other than the work order's \
-             authors, which only the Python close compares",
-        ));
-    }
-
     // `checkout_binding_error`: a root that cannot be resolved for a reason that is a failure
     // (an unknown work order among them) stops the close before anything is stamped.
     let probe = GitProbe { db: &env.db };
@@ -363,6 +344,26 @@ pub fn close_work_order(env: &Env, work_order_id: &str, opts: &Options<'_>) -> R
                 stderr_after: vec![],
             });
         }
+    }
+
+    // Rule `tests-run-by-a-different-agent`: a passing TEST-CHECK or SQL-CHECK (the query is the
+    // author's text too) certifies a work order only when a launched run that is not one of its
+    // authors ran it, which only the Python close compares. This door never runs inside a launched
+    // run, so every such check it ran would be the unknown runner's. A work order that registers
+    // one is therefore Python's, decided before the first write and after the phase refusal,
+    // which Python prints first and so Python's answer to a phase refusal stays this door's.
+    // (`LIKE` over-matches a mention that is not a check line; that declines, never closes.)
+    let registers_an_authored_check: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM business_tasks WHERE work_order_id = ? \
+         AND (acceptance_criteria LIKE '%TEST-CHECK%' OR acceptance_criteria LIKE '%SQL-CHECK%'))",
+        [wo],
+        |r| r.get(0),
+    )?;
+    if registers_an_authored_check && !opts.certify_on_authored_checks {
+        return Err(refused(
+            "a TEST-CHECK or SQL-CHECK must be run by someone other than the work order's \
+             authors, which only the Python close compares",
+        ));
     }
 
     // What this port cannot do is decided here, before the first write. Python reaches the
