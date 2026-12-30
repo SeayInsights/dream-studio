@@ -4,17 +4,20 @@ Rules are documented in docs/reference/layer-map.md.
 
 Rule 1: Adapters never write to authority tables. runtime/hooks/ emits via spool only.
 Rule 2: Projections are read-only. No INSERT/UPDATE/DELETE from projections/ modules.
-Rule 3: CLI is the designated writer for business state (advisory tier — route handlers only).
+Rule 3: CLI is the designated writer for business state (route handlers only). Its ADVISORY
+status is the manifest's tier, not an exit code: main() exits 1 on a violation like every
+rule, and canonical/policies/pre-push.yaml marks the gate advisory so a push surfaces a
+warning instead of refusing.
 Rule 4: The ingestor is the sole writer to canonical_events (the compat VIEW alias).
 
 Usage:
     py -m core.gates.dependency_rules rule1   # adapters-no-authority (blocking)
     py -m core.gates.dependency_rules rule2   # projections-readonly (blocking)
-    py -m core.gates.dependency_rules rule3   # cli-business-state-writer (advisory)
+    py -m core.gates.dependency_rules rule3   # cli-business-state-writer (advisory tier)
     py -m core.gates.dependency_rules rule4   # ingestor-sole-event-writer (blocking)
     py -m core.gates.dependency_rules         # run rules 1, 2, 4 (all blocking)
 
-Exit 0 = pass. Exit 1 = violation(s) found.
+Exit 0 = pass. Exit 1 = violation(s) found (for every rule, including rule3).
 """
 
 from __future__ import annotations
@@ -159,10 +162,10 @@ def main(argv: list[str] | None = None) -> int:
     rule = args[0].lower() if args else None
 
     dispatch = {
-        "rule1": ("rule1-adapters-no-authority", check_rule1, False),
-        "rule2": ("rule2-projections-readonly", check_rule2, False),
-        "rule3": ("rule3-cli-business-state-writer", check_rule3, True),
-        "rule4": ("rule4-ingestor-sole-event-writer", check_rule4, False),
+        "rule1": ("rule1-adapters-no-authority", check_rule1),
+        "rule2": ("rule2-projections-readonly", check_rule2),
+        "rule3": ("rule3-cli-business-state-writer", check_rule3),
+        "rule4": ("rule4-ingestor-sole-event-writer", check_rule4),
     }
 
     if rule and rule not in dispatch:
@@ -170,17 +173,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     if rule:
-        label, check_fn, is_advisory = dispatch[rule]
+        label, check_fn = dispatch[rule]
         violations = check_fn(REPO_ROOT)
         _print_violations(label, violations)
-        if violations and not is_advisory:
-            return 1
-        return 0
+        return 1 if violations else 0
 
     # Run all blocking rules when no rule specified.
     overall = 0
     for key in ("rule1", "rule2", "rule4"):
-        label, check_fn, _ = dispatch[key]
+        label, check_fn = dispatch[key]
         violations = check_fn(REPO_ROOT)
         _print_violations(label, violations)
         if violations:
