@@ -37,7 +37,9 @@ is ``unclassified``):
   launchers ``ds.cmd`` ``ds.ps1`` ``install.*`` and the dependency manifests of the shipped
   application are ``shipped`` too.
 * ``tooling``: build, CI or contributor tooling. A packaged file that no user entry reaches but a CI,
-  gate or script command names (``-m module`` or a ``.py`` path) or a tooling file imports or starts;
+  gate or script command names (``-m module`` or a ``.py`` path) or a tooling file imports or starts, or
+  that a test imports when a gate or CI command runs that test and its file name carries the module's
+  name (``manifest_tests``: ``test_x.py`` for ``x``: the test is the module's gate);
   the Python under ``scripts/``, ``kernel/`` and ``rust/*/tools/`` (the golden recorders); ``setup.py``;
   and the workflow, manifest, Docker and script files that run Python.
 * A packaged Python file that neither reaches is ``shipped`` with ``reach: tests-only`` or ``none``: it
@@ -365,6 +367,46 @@ def embedded_targets(text: str) -> list[str]:
     found = {m.group(1) for m in _TARGET_MODULE.finditer(text)}
     found |= {m.group(1).replace("\\", "/") for m in _TARGET_SCRIPT.finditer(text)}
     return sorted(t for t in found if t != "pytest" and not t.startswith("tests/"))
+
+
+_TEST_PATH = re.compile(r"(?<![\w./-])(tests/[\w./-]+\.py)\b")
+
+
+def manifest_tests(path: str, text: str) -> set[str]:
+    """The test files a gate manifest or a workflow hands to pytest: the ``command`` of a gate, the
+    ``run`` of a workflow step, the ``entry`` of a hook. Prose beside them (a ``fail_hint``) names tests
+    too and is not a command."""
+    if PurePosixPath(path).suffix not in (".yml", ".yaml"):
+        return set()
+    import yaml
+
+    try:
+        doc = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return set()
+    found: set[str] = set()
+
+    def walk(node: Any, key: str = "") -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                walk(v, str(k))
+        elif isinstance(node, list):
+            if key == "command":
+                found.update(_TEST_PATH.findall(" ".join(str(x) for x in node)))
+            else:
+                for v in node:
+                    walk(v, key)
+        elif isinstance(node, str) and key in ("command", "run", "entry"):
+            found.update(_TEST_PATH.findall(node))
+
+    walk(doc)
+    return found
+
+
+def _named_for(test_path: str, module: str) -> bool:
+    """Whether the test's file name carries the module's name (``test_x.py`` for ``x``)."""
+    stem = module.rsplit(".", 1)[-1]
+    return f"_{stem}_" in f"_{PurePosixPath(test_path).stem}_"
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -1040,7 +1082,6 @@ SURFACES: list[tuple[str, str, tuple[str, ...]]] = [
             "core/profiles/*",
             "core/design_briefs/*",
             "core/prd/*",
-            "core/decisions/*",
             "core/findings/*",
             "core/sdlc/*",
         ),
@@ -1067,7 +1108,6 @@ SURFACES: list[tuple[str, str, tuple[str, ...]]] = [
             "interfaces/cli/lint_baseline.py",
             "interfaces/cli/check_migrations.py",
             "interfaces/cli/repo_publication_readiness.py",
-            "interfaces/cli/spec_risk_check.py",
         ),
     ),
     (
@@ -1117,11 +1157,10 @@ SURFACES: list[tuple[str, str, tuple[str, ...]]] = [
     ),
     (
         "other-shipped-modules",
-        "remaining shipped modules of `core`, `interfaces` and `shared`",
+        "remaining shipped modules of `core` and `interfaces`",
         (
             "core/*",
             "interfaces/*",
-            "shared/*",
             "integrations/*",
         ),
     ),
@@ -1327,16 +1366,45 @@ def build(
     user_roots = sorted({*pack.console_roots(), *USER_ENTRY_ROOTS})
     user_reach = pkg_graph.reach(user_roots)
 
+    # What each test imports.
+    lookup = Graph({**packaged, **all_mods}, {})
+    path_to_mod = {path: mod for mod, path in all_mods.items()}
+    test_imports: dict[str, Counter[str]] = {}
+    for p in py_paths:
+        if p.startswith("tests/"):
+            c: Counter[str] = Counter()
+            for n in facts[p].imports:
+                leaf = lookup.leaf(n)
+                if leaf:
+                    c[leaf] += 1
+            # A test that runs a module as a program or loads it by path names it in a string.
+            for value in facts[p].strings:
+                named = value.replace("\\", "/")
+                if named in all_mods:
+                    c[named] += 1
+                elif named in path_to_mod:
+                    c[path_to_mod[named]] += 1
+                else:
+                    for tok in _TARGET_SCRIPT.findall(named):
+                        if tok in path_to_mod:
+                            c[path_to_mod[tok]] += 1
+            test_imports[p] = c
     # Tooling roots: what a CI, gate or script command names, and what a tooling script imports or starts.
     tool_roots: set[str] = set()
+    gate_tests: set[str] = set()
     for p, k in bearing.items():
         if k != "embedded-python" or p in USER_LAUNCHERS or p.startswith(("tests/", "templates/")):
             continue
+        gate_tests |= manifest_tests(p, text(p) or "")
         for t in embedded_targets("\n".join(_code_lines(p, text(p) or ""))):
             mod = module_name(t) if t.endswith(PY_SUFFIXES) else t
             for candidate in (mod, f"{mod}.__main__"):  # ``python -m pkg`` runs ``pkg.__main__``
                 if candidate in packaged:
                     tool_roots.add(candidate)
+    # A test that a gate or CI command runs, and that is named for a module it imports, is that
+    # module's gate: the test runs the module over this repository and the push or CI reads the answer.
+    for p in gate_tests & test_imports.keys():
+        tool_roots |= {m for m in test_imports[p] if m in packaged and _named_for(p, m)}
     tooling_scripts = [
         p for p in py_paths if p.startswith(("scripts/", "kernel/", "rust/")) or p == "setup.py"
     ]
@@ -1367,29 +1435,6 @@ def build(
         if launchers:
             launched[m] = launchers
 
-    # What each test imports.
-    lookup = Graph({**packaged, **all_mods}, {})
-    path_to_mod = {path: mod for mod, path in all_mods.items()}
-    test_imports: dict[str, Counter[str]] = {}
-    for p in py_paths:
-        if p.startswith("tests/"):
-            c: Counter[str] = Counter()
-            for n in facts[p].imports:
-                leaf = lookup.leaf(n)
-                if leaf:
-                    c[leaf] += 1
-            # A test that runs a module as a program or loads it by path names it in a string.
-            for value in facts[p].strings:
-                named = value.replace("\\", "/")
-                if named in all_mods:
-                    c[named] += 1
-                elif named in path_to_mod:
-                    c[path_to_mod[named]] += 1
-                else:
-                    for tok in _TARGET_SCRIPT.findall(named):
-                        if tok in path_to_mod:
-                            c[path_to_mod[tok]] += 1
-            test_imports[p] = c
     graphs = {
         "user_reach": user_reach,
         "tool_reach": tool_reach,

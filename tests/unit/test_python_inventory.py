@@ -987,6 +987,94 @@ def test_the_four_modules_the_first_plan_called_unreferenced_are_live(inventory)
         assert f"`{path}`" not in blocks["unreached"], path
 
 
+_GATE_MANIFESTS = {
+    "pre-push manifest": (
+        "canonical/policies/pre-push.yaml",
+        "gates:\n  - id: g\n    tier: blocking\n"
+        "    command: [py, -m, pytest, tests/unit/test_gated.py, tests/unit/test_something.py, -q]\n"
+        "    fail_hint: >\n      Also carries tests/unit/test_prose.py, which is only described here.\n",
+    ),
+    "workflow step": (
+        ".github/workflows/ci.yml",
+        "jobs:\n  t:\n    steps:\n      - run: python -m pytest tests/unit/test_gated.py "
+        "tests/unit/test_something.py -q\n"
+        "      # tests/unit/test_prose.py would run here\n",
+    ),
+}
+
+
+@pytest.mark.parametrize("form", sorted(_GATE_MANIFESTS))
+def test_a_test_a_gate_runs_that_is_named_for_a_module_makes_it_tooling(form):
+    """The publication-boundary check is a test: the pre-push manifest and CI run
+    ``tests/unit/test_repo_publication_readiness.py``, which runs the module over this repository, and
+    that module's only caller is the test. A module reached that way is run by a gate and is not dead.
+    It takes all three: a command (not prose) that runs the test, a test file named for the module,
+    and an import of the module."""
+    manifest_path, manifest = _GATE_MANIFESTS[form]
+    base = {
+        "pyproject.toml": PYPROJECT,
+        "pkg/__init__.py": "",
+        "pkg/entry.py": "def main():\n    pass\n",
+        "pkg/gated.py": "x = 1\n",
+        "pkg/prose.py": "x = 1\n",
+        "pkg/ungated.py": "x = 1\n",
+        "pkg/other.py": "x = 1\n",
+        "tests/unit/test_gated.py": "from pkg import gated\n",
+        "tests/unit/test_prose.py": "from pkg import prose\n",
+        "tests/unit/test_ungated.py": "from pkg import ungated\n",
+        "tests/unit/test_something.py": "from pkg import other\n",
+        manifest_path: manifest,
+    }
+    inv = _synthetic(base)
+    gated = _row(inv, "pkg/gated.py")
+    assert (gated["class"], gated["reach"]) == ("tooling", "tooling-command"), (form, gated)
+    for name in ("prose", "ungated", "other"):
+        row = _row(inv, f"pkg/{name}.py")
+        assert (row["class"], row["reach"]) == ("shipped", "tests-only"), (form, name, row)
+
+    # Mutant: the manifest no longer runs the test, and the module is dead again.
+    mutant = _synthetic({**base, manifest_path: "gates: []\njobs: {}\n"})
+    assert _row(mutant, "pkg/gated.py")["reach"] == "tests-only", form
+    # Mutant: the test is not named for the module (it still imports it and a gate still runs it).
+    renamed = {k: v for k, v in base.items() if k != "tests/unit/test_gated.py"}
+    renamed["tests/unit/test_checks.py"] = "from pkg import gated\n"
+    renamed[manifest_path] = manifest.replace("test_gated.py", "test_checks.py")
+    assert _row(_synthetic(renamed), "pkg/gated.py")["reach"] == "tests-only", form
+
+
+def test_no_shipped_core_shared_or_spool_module_is_reached_by_nothing(inventory):
+    """PYRM-0 step 1: code reachable from nothing, or from tests only, is dead and was deleted with its
+    tests. What a launch, a gate or a workflow reaches was not: the publication-boundary check stays.
+    """
+    unreached = sorted(
+        r["path"]
+        for r in inventory["rows"]
+        if r["kind"] == "python"
+        and r["class"] == "shipped"
+        and r.get("reach") in ("none", "tests-only")
+        and r["path"].startswith(("core/", "shared/", "spool/"))
+    )
+    assert unreached == [], "a shipped core, shared or spool module that nothing runs"
+
+    # Nothing that was reached was deleted: the module that the pre-push gate and CI reach through
+    # tests/unit/test_repo_publication_readiness.py is still here, and the inventory says why it is live.
+    row = _row(inventory, "core/release/repo_publication_readiness.py")
+    assert (row["class"], row["reach"]) == ("tooling", "tooling-command")
+    assert (REPO / "tests/unit/test_repo_publication_readiness.py").is_file()
+    for path in (
+        "core/verified_runs/probe_runner.py",
+        "core/gates/pre_push.py",
+        "interfaces/cli/studio_backup.py",
+        "interfaces/cli/runtime_recovery.py",
+        "interfaces/cli/backfill_token_sessions.py",
+    ):
+        assert (REPO / path).is_file(), f"{path} is reached by a launch and must not be deleted"
+    # The packages that held only dead modules are gone, with nothing left behind in the wheel's list.
+    for package in ("core/decisions", "core/learning", "core/research", "core/storage", "shared"):
+        assert not (REPO / package / "__init__.py").exists(), package
+    assert '"shared*"' not in (REPO / "pyproject.toml").read_text(encoding="utf-8")
+
+
 # ---------------------------------------------------------------------------------------------------
 # Reachability, plan and figures
 # ---------------------------------------------------------------------------------------------------
