@@ -66,6 +66,21 @@ fn emit_and_project(env: &Env, event_type: &str, payload: Value, trace: Value, n
     emit::sync_tick(env);
 }
 
+/// A work order type that is not a built-in one is left to Python, which reads the pack manifests
+/// to say whether a pack declares it. Nothing has been written when this answers.
+pub fn left_to_python_unless_builtin(work_order_type: Option<&str>) -> Result<()> {
+    if let Some(ty) = work_order_type.filter(|t| !t.is_empty()) {
+        if !BUILTIN_TYPES.contains(&ty) {
+            return Err(DoorError::Refused(format!(
+                "work order type {ty:?} is not one of the built-in types; pack manifests are \
+                 not read, so whether a pack declares it is not known here (run the Python \
+                 `ds`)"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// `create_work_order`: emit `work_order.created`, project it, report.
 pub fn create_work_order(env: &Env, w: &NewWorkOrder<'_>) -> Result<Value> {
     let Some(milestone_id) = w.milestone_id else {
@@ -79,15 +94,7 @@ pub fn create_work_order(env: &Env, w: &NewWorkOrder<'_>) -> Result<Value> {
              work is picked up.",
             pytext::repr_str(w.priority), PRIORITIES.join(", "))}));
     }
-    if let Some(ty) = w.work_order_type.filter(|t| !t.is_empty()) {
-        if !BUILTIN_TYPES.contains(&ty) {
-            return Err(DoorError::Refused(format!(
-                "work order type {ty:?} is not one of the built-in types; pack manifests are \
-                 not read, so whether a pack declares it is not known here (run the Python \
-                 `ds`)"
-            )));
-        }
-    }
+    left_to_python_unless_builtin(w.work_order_type)?;
     let described = pytext::strip(w.description).chars().count();
     if described < MIN_DESCRIPTION_CHARS {
         return Ok(json!({"ok": false, "error": format!(
