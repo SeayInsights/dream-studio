@@ -22,13 +22,15 @@ use crate::backup::Declined;
 use crate::pyfmt::dumps_ordered;
 use crate::runtime::{installed_version, read_text};
 
-/// What marks a hook command as the retired Dream Studio dispatcher.
-const DISPATCHER_MARKERS: [&str; 5] = [
+/// What marks a hook command as the retired Dream Studio dispatcher or hook emitter.
+const DISPATCHER_MARKERS: [&str; 7] = [
     "hooks\\dispatch\\hooks.py",
     "hooks/dispatch/hooks.py",
     "runtime/dispatch/hooks",
     "-m runtime.dispatch.hooks",
     "'dispatch'/'hooks.py'",
+    "-m emitters.claude_code.run",
+    "emitters/claude_code/run.py",
 ];
 
 /// `json.loads(text)` for the documents Python and `serde_json` read alike. `Ok(None)` is a text

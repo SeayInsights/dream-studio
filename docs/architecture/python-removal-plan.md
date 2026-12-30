@@ -51,10 +51,11 @@ whole definition; a Python file no rule places fails the check.
 
 What the inventory cannot see: the pack catalog (`dream_catalog`) is installed from outside this
 repository and its Python is not in this tree; the shipped code imports it (it is in the undeclared
-imports table below). The hook commands a user's `~/.claude/settings.json` holds are written by the
-installer and are not tracked here either; `emitters/claude_code/run.py` says in its own comments
-that a hook runs it as a module. Both are in scope of the direction and are listed under "What
-cannot be ported".
+imports table below). The hook commands a user's `~/.claude/settings.json` holds are written by an
+installer that no longer exists and are not tracked here either: an older installer wrote
+`-m emitters.claude_code.run` groups, the module is deleted, and `ds doctor --fix`
+(`retire_studio_hooks`) retires any that remain. Both are in scope of the direction and are
+listed under "What cannot be ported".
 
 Classes: **shipped** reaches a user (the wheel's modules reachable from the `ds` console script or
 a daemon or server entry, the launchers, the dependency manifests, shipped data, and Rust code that
