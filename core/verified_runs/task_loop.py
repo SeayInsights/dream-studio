@@ -45,6 +45,7 @@ from core.verified_runs.providers.base import (
     RunSpec,
     run_mediated,
 )
+from core.verified_runs.run_id import new_run_id
 from core.verified_runs.spend import SpendLedger, Totals, entry_from_usage
 from core.verified_runs.verdict import PASS, PASS_BY_EXCEPTION, Gate, Verdict
 
@@ -322,6 +323,9 @@ def run_task(
     printed ("" for none). It never reaches a verdict: it is asked for only to build the next prompt.
     """
     task_id = task_id or uuid.uuid4().hex[:12]
+    # The id the harness gives this launched run, handed to the provider process so every authority
+    # write it causes names it (a child of whichever run launched this one, if any).
+    launch_id = new_run_id(task_id)
     ledger = SpendLedger()
     result = TaskResult("retry_limit", f"{budget.max_attempts} attempt(s) made and none passed")
     started = time.monotonic()
@@ -408,7 +412,7 @@ def run_task(
         try:
             outcome = run_mediated(
                 adapter,
-                RunSpec(prompt, workspace.path, model, timeout),
+                RunSpec(prompt, workspace.path, model, timeout, run_id=launch_id),
                 policy,
                 stop_check=stop_check,
             )

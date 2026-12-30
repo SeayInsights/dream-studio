@@ -217,6 +217,21 @@ def test_adapter_contract_the_provider_process_gets_only_the_allow_listed_enviro
     assert build_env(["NOT_SET_ANYWHERE_X"]) == {}
 
 
+def test_adapter_contract_a_launched_run_is_given_its_run_id_and_an_unlaunched_one_is_not(
+    tmp_path: Path, ws: Path
+):
+    """The harness stamps the run id on the process it launches (rule
+    `tests-run-by-a-different-agent`): every authority write that process causes then names it."""
+    from core.verified_runs.run_id import RUN_ID_ENV
+
+    _, launched = run_scenario(
+        tmp_path, ws, {"steps": [{"result": {}}]}, run_id="r-launched/abc123"
+    )
+    assert RUN_ID_ENV in launched.env_names_passed
+    _, unlaunched = run_scenario(tmp_path, ws, {"steps": [{"result": {}}]})
+    assert RUN_ID_ENV not in unlaunched.env_names_passed
+
+
 # ---- mediation ----------------------------------------------------------------------------------------------------
 
 

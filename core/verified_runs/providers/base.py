@@ -197,6 +197,9 @@ class RunSpec:
     timeout_s: float = 600.0
     # Arguments the caller wants added to the provider command. A bypass flag in here makes the run unmediated.
     extra_args: tuple[str, ...] = ()
+    #: The id the harness gave this launched run; the provider process gets it as ``DS_RUN_ID``, so
+    #: every authority write it causes names it (core.verified_runs.run_id).
+    run_id: str | None = None
 
 
 @dataclass

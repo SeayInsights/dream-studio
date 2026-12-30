@@ -130,6 +130,25 @@ pub enum DoorError {
 
 pub type Result<T> = std::result::Result<T, DoorError>;
 
+/// The environment variable the harness sets in every run it launches
+/// (`core/verified_runs/run_id.py`).
+pub const RUN_ID_ENV: &str = "DS_RUN_ID";
+
+/// Rule `tests-run-by-a-different-agent`. Inside a launched run the Python door stamps the run id
+/// on the events it writes (`trace.author_run`), and that stamp is what the close gates derive a
+/// work order's authors from. This port does not write it, so an event written here from inside a
+/// launched run would read as an unknown author and the run could never be shown to be someone
+/// other than the verifier. It declines, before it has written anything, and Python answers.
+pub fn refuse_inside_a_launched_run(door: &str) -> Result<()> {
+    if std::env::var(RUN_ID_ENV).is_ok_and(|v| !v.trim().is_empty()) {
+        return Err(DoorError::Refused(format!(
+            "{door} runs inside a launched run ({RUN_ID_ENV} is set); the Python door records \
+             which run made the write, this one does not (run the Python `ds`)"
+        )));
+    }
+    Ok(())
+}
+
 /// `f"{type(exc).__name__}: {exc}"[:200]`.
 pub fn exc_text(class: &str, message: &str) -> String {
     let full = format!("{class}: {message}");

@@ -39,6 +39,7 @@ from .close_gates import (
 )
 from .close_shared import _lookup_work_order_and_gates, _require_db
 from .models import TERMINAL_WO_STATUSES, terminal_wo_status_placeholders
+from .run_identity import author_trace
 from core.work_orders.task_status import (
     CLOSEABLE_WORK_ORDER_STATUSES,
     TASK_ABANDONED_STATUSES,
@@ -710,6 +711,7 @@ def close_on_operator_message(
                     "milestone_id": milestone_id,
                     "project_id": project_id,
                     "attribution_status": "fully_attributed",
+                    **author_trace(),
                 },
             ).to_dict()
         )
@@ -1513,7 +1515,7 @@ def close_work_order(
                     "milestone_id": wo_milestone_id,
                     "project_id": project_id,
                     "attribution_status": "fully_attributed",
-                    **({"mcp_client": actor} if actor else {}),
+                    **author_trace(actor),
                 },
             )
             _spool_writer.write_event(envelope.to_dict())

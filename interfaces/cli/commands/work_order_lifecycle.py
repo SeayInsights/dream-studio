@@ -228,6 +228,41 @@ def _work_order_close(
     return 0 if result.get("ok") else 1
 
 
+def _work_order_verify_run(
+    *,
+    work_order_id: str,
+    action: str,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    """Run ``close`` or ``verify`` AS a freshly launched verifier run.
+
+    Rule `tests-run-by-a-different-agent`: the gates refuse checks run by an author of the work
+    order, by a run nobody launched, or against an author nobody recorded. This is the harness
+    door for the runner side. The verifier gets its own run id, a child of whichever run
+    launched it, so an author cannot launch a "verifier" and call the result independent: the
+    child of an author is still the author's. It takes no force or message argument; those
+    stay on ``close``, the operator's own override.
+    """
+    from core.work_orders.run_identity import launched_run
+
+    with launched_run() as run_id:
+        print(f"[verifier-run] {run_id}", file=sys.stderr)
+        if action == "verify":
+            from interfaces.cli.commands.work_order_query import _work_order_verify
+
+            return _work_order_verify(
+                work_order_id=work_order_id,
+                source_root=source_root,
+                dream_studio_home=dream_studio_home,
+            )
+        return _work_order_close(
+            work_order_id=work_order_id,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+
+
 def _confirm_challenge(text: str, challenge_id: str) -> bool:
     """Show the challenge and ask the owner to confirm it. Isolated so a test can answer."""
     if not (sys.stdin.isatty() and sys.stdout.isatty()):

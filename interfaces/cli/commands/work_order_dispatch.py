@@ -30,6 +30,7 @@ from interfaces.cli.commands.work_order_lifecycle import (
     _work_order_delete,
     _work_order_start,
     _work_order_unblock,
+    _work_order_verify_run,
 )
 from interfaces.cli.commands.work_order_query import (
     _work_order_amend_boundary,
@@ -606,6 +607,20 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="Verification protocol name (docs/verification-protocols/<name>.md) to review under",
     )
 
+    wo_verify_run = work_order_sub.add_parser(
+        "verify-run",
+        help=(
+            "Run close (default) or verify as a separate, freshly launched verifier run: its"
+            " own run id, recorded as the runner of every check. A work order whose checks"
+            " were not run by someone other than its authors cannot close without the"
+            " operator's override"
+        ),
+    )
+    wo_verify_run.add_argument("work_order_id", help="Work order UUID")
+    wo_verify_run.add_argument(
+        "--action", choices=("close", "verify"), default="close", help="What the verifier runs"
+    )
+
     # WO-GAP-FANOUT: the drain's operator surface. Written as "the repeatable
     # replacement for a one-off script" and shipped with no call site -- caught on
     # the push by the reachability gate added in this same milestone. Preview is the
@@ -1071,6 +1086,13 @@ def dispatch(
             source_root=source_root,
             dream_studio_home=dream_studio_home,
             protocol=args.protocol,
+        )
+    if args.work_order_command == "verify-run":
+        return _work_order_verify_run(
+            work_order_id=args.work_order_id,
+            action=args.action,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
         )
     if args.work_order_command == "drain-gaps":
         return _work_order_drain_gaps(

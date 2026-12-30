@@ -26,6 +26,9 @@ import core.work_orders.verify_executor as ve
 from core.work_orders import close_gates as cg
 ve._emit_validation_result_event = lambda check: None
 ve._TEST_CHECK_TIMEOUT = 120
+# Who ran a check is compared only by the Python close; the Rust close declines every work
+# order that registers a TEST-CHECK, so this parity covers the checks themselves.
+cg.refusals_for = lambda *a, **k: []
 spec = json.load(open(sys.argv[1], encoding="utf-8"))
 db = Path(spec["db"])
 out = {}

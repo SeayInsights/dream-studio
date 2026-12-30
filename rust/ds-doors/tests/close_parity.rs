@@ -1105,12 +1105,37 @@ fn a_test_check_that_ran_is_what_silences_the_execution_caveat() {
         };
         close::close_work_order(&env, "w1", &opts).unwrap().doc
     };
-    let executed = close_once(&ran);
-    assert_eq!(executed["ok"], json!(true), "{executed}");
-    assert!(
-        executed.get("test_execution_warning").is_none(),
-        "the close ran a TEST-CHECK itself: {executed}"
+    // Whether a check was run by someone other than the work order's authors is compared only
+    // by the Python close, so the Rust door declines a TEST-CHECK and leaves it to Python.
+    conn.execute(
+        "UPDATE business_tasks SET acceptance_criteria = ? WHERE task_id = 'w1-a'",
+        [&ran],
+    )
+    .unwrap();
+    let mut env = common::port_env(&h);
+    env.cwd = Some(h.root.join("src"));
+    let src = h.root.join("src");
+    let script = Script::new(&json!([]));
+    let checks = ds_checks::Options::default();
+    let declined = close::close_work_order(
+        &env,
+        "w1",
+        &close::Options {
+            source_root: &src,
+            planning_root: None,
+            unported: Unported::default(),
+            runner: &script,
+            checks: &checks,
+            actor: None,
+        },
     );
+    match declined {
+        Err(DoorError::Refused(why)) => assert!(why.contains("TEST-CHECK"), "{why}"),
+        other => panic!(
+            "a TEST-CHECK close must be declined: {:?}",
+            other.map(|r| r.doc)
+        ),
+    }
     let not_executed = close_once("SQL-CHECK: SELECT 1");
     assert_eq!(not_executed["ok"], json!(true), "{not_executed}");
     assert!(

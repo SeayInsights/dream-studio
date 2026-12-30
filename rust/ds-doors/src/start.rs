@@ -564,6 +564,7 @@ pub fn start_work_order(
     opts: &Options<'_>,
 ) -> Result<(Value, Notes)> {
     let mut notes = Notes::default();
+    crate::refuse_inside_a_launched_run("work-order start")?;
     if opts.checkout.is_some() {
         return Err(DoorError::Refused(
             "`--checkout` binds the work order to a checkout and records the binding; not \

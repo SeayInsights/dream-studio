@@ -18,6 +18,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from core.config.sqlite_bootstrap import bootstrap_database
+from tests.helpers.independent_runner import as_independent_verifier
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-01-01T00:00:00.000000Z"
@@ -293,7 +294,7 @@ def test_close_requires_at_least_one_executable_ac(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_close_ac_gate_end_to_end(tmp_path: Path) -> None:
+def test_close_ac_gate_end_to_end(tmp_path: Path, monkeypatch) -> None:
     """Seed a WO with a passing SQL-CHECK + TEST-CHECK; close without force → ok=True.
     Then seed a second WO with a failing check; close → blocked.
 
@@ -323,6 +324,8 @@ def test_close_ac_gate_end_to_end(tmp_path: Path) -> None:
             f"TEST-CHECK: {_TRIVIAL_PASS_NODE}"
         ),
     )
+    # The TEST-CHECK passes, so who ran it matters (rule tests-run-by-a-different-agent).
+    as_independent_verifier(monkeypatch, db_path, wo_id_pass)
 
     with _patch_db(db_path):
         from core.work_orders.close import close_work_order

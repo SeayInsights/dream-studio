@@ -687,19 +687,39 @@ rules:
     statement: >
       Tests and evals are always run by a different agent than the one that authored them.
     source: tests/unit/test_check_records_its_runner.py
-    guidance: true
-    why: >
-      No code compares a check's runner against its author, so nothing can refuse an
-      author-run suite, and a rule that names an enforcer that cannot refuse is the claim
-      this register exists to end (TR-0 found no test that plants a violation of it). What
-      exists is the recording half: every check result records WHO ran it (session,
-      adapter, host, pid; test_check_records_its_runner.py), so an author-run suite is no
-      longer indistinguishable from an independent runner's report in the stored artifact.
-      Comparing needs author identity on every authority write: mark_task_done and
-      start_task emit their events with session_id=None, and only a task mutated through
-      the MCP server's work_order:task_mutate tools carries the calling client's name in
-      trace.mcp_client. That is tracked as WO fb7375d9. Until it lands the rule is an
-      instruction to the agents that author and run work, answered by an eval, not a gate.
+    enforced_by:
+      - tests/unit/test_check_records_its_runner.py::test_every_check_result_carries_a_runner
+      - tests/unit/test_check_records_its_runner.py::test_an_absent_session_is_recorded_as_unknown_not_omitted
+      - tests/unit/test_check_records_its_runner.py::test_a_check_run_by_an_author_of_the_work_order_is_refused_at_close
+      - tests/unit/test_check_records_its_runner.py::test_a_check_run_outside_any_launched_run_is_refused_naming_the_runner
+      - tests/unit/test_check_records_its_runner.py::test_work_done_outside_any_launched_run_has_an_unknown_author_and_is_refused
+      - tests/unit/test_check_records_its_runner.py::test_an_independent_launched_runner_passes_and_the_close_is_stamped
+      - tests/unit/test_check_records_its_runner.py::test_the_all_tests_pass_gate_applies_the_same_rule
+      - tests/unit/test_check_records_its_runner.py::test_verify_does_not_certify_from_a_check_the_author_ran
+      - tests/unit/test_check_records_its_runner.py::test_verify_run_launches_a_separate_run_through_the_real_cli
+      - tests/unit/test_verified_run_providers.py::test_adapter_contract_a_launched_run_is_given_its_run_id_and_an_unlaunched_one_is_not
+    residual_risk: >
+      Enforced for LAUNCHED runs only, by design (the harness governs the runs it launches).
+      The harness gives every run it launches an id (DS_RUN_ID, a child id carries its
+      parent's as a prefix), every authority write that starts, completes or closes a task or
+      work order stamps it on the event (trace.author_run, or the explicit value unknown), the
+      author set is derived from the task start and completion events, and the executable_ac,
+      all_tests_pass and verify paths refuse a passing TEST-CHECK whose runner is an author or
+      an author's descendant, is unknown, or whose author set is unknown. The only way past is
+      the operator's own close --force (the owner answers a challenge naming the gate) or
+      operator-message close, both recorded on the close event. What is NOT enforced: (1) a
+      mutation made outside any launched run is attributed to no one -- the close REFUSES for
+      it, but nothing says who actually did it, so today's interactive terminal work closes
+      only by the operator's override until author runs are launched by the harness; (2) the
+      run id is an environment variable, so a program running as the same user can set, unset
+      or invent one, exactly as with the owner challenge -- this stops an agent that skips the
+      instruction, it is not a security boundary; (3) commits are attributed to work orders,
+      not to runs, so a run that pushed commits but never started or completed a task is not
+      in the author set; (4) the originating-symptom TEST-CHECK that close re-runs for a
+      defect work order is not compared against the author, nor is any check kind but
+      TEST-CHECK (SQL-CHECK runs no agent-authored test); (5) only the provider processes the
+      verified-run harness launches are given a run id, so graders and other helper
+      subprocesses are not runs in this sense.
 
   - id: grader-retries-until-one-clean-verdict
     statement: >
