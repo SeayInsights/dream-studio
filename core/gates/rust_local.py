@@ -16,6 +16,12 @@ After the cargo commands it runs the kernel dependency policy
 (``core.gates.kernel_dependencies``): the kernel crates may depend only on the crates
 ``canonical/policies/kernel-dependencies.yaml`` names.
 
+After the workspace tests it re-runs the golden-fixture parity tests in check mode, the same
+commands the Rust workflow's "Golden fixtures match the Python reference" step runs. The
+workspace tests only replay the committed fixtures; a change to the Python the fixtures were
+recorded from passes them here and fails in CI, which is how a stale fixture got to a pull
+request. Check mode runs the live Python reference and fails when a fixture no longer matches.
+
 One test is skipped here and nowhere else: ``an_unresolvable_host_is_a_refusal_not_a_hang`` in
 ``ds-native`` resolves a name that no sandbox or offline machine can resolve, so it fails for
 reasons that are not the code's. It still runs in CI.
@@ -34,6 +40,18 @@ from core.gates import kernel_dependencies
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = Path(".github/workflows/rust.yml")
+GOLDEN_CRATES = (
+    "ds-events",
+    "ds-spool",
+    "ds-authority",
+    "ds-doors",
+    "ds-cmds",
+    "ds-queries",
+    "ds-store",
+    "ds-projections",
+    "ds-analytics",
+    "ds-install",
+)
 SKIPPED_TESTS = ("an_unresolvable_host_is_a_refusal_not_a_hang",)
 
 
@@ -146,6 +164,23 @@ def commands() -> list[list[str]]:
     ]
 
 
+def golden_commands() -> list[list[str]]:
+    """The commands of the workflow's golden-fixture step, each run with ``DS_GOLDEN=check``."""
+    return [
+        [
+            "cargo",
+            "test",
+            *("-p " + " -p ".join(GOLDEN_CRATES)).split(),
+            "--tests",
+            "--",
+            "--test-threads=4",
+        ],
+        ["cargo", "test", "-p", "ds-checks", "--test", "main_ci_parity"],
+        ["cargo", "test", "-p", "ds-cli", "--test", "local_reads_parity"],
+        ["cargo", "test", "-p", "ds-cli", "--bin", "ds-rs", "pulse"],
+    ]
+
+
 def main() -> int:
     if os.environ.get("GITHUB_ACTIONS") == "true":
         print("rust-local: running in CI; the Rust workflow runs these commands itself.")
@@ -164,13 +199,14 @@ def main() -> int:
         )
         return 1
     print(f"rust-local: {len(hit)} watched file(s) changed (first: {hit[0]}); running the checks.")
-    for cmd in commands():
+    golden_env = {"DS_GOLDEN": "check", "DS_PYTHON": sys.executable}
+    for cmd, extra in [(c, {}) for c in commands()] + [(c, golden_env) for c in golden_commands()]:
         cmd[0] = cargo
-        print("rust-local: $", " ".join(cmd[1:]), flush=True)
+        print("rust-local: $", *(f"{k}={v}" for k, v in extra.items()), *cmd[1:], flush=True)
         done = subprocess.run(
             cmd,
             cwd=REPO_ROOT / "rust",
-            env=clean_env(dict(os.environ)),
+            env={**clean_env(dict(os.environ)), **extra},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
