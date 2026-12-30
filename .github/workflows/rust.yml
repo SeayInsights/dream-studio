@@ -7,13 +7,17 @@ name: Rust
 #                 merge, so a macOS or Windows-only break is caught on main and fixed forward.
 #   dispatch      the full matrix, on demand (Actions tab, or `gh workflow run rust.yml`).
 # `.cargo/**`, `rust-toolchain` and `rust-toolchain.toml` are listed under paths because cargo and rustup
-# read them from outside rust/ (core/gates/kernel_workflow.py checks that they stay listed).
+# read them from outside rust/ (core/gates/kernel_workflow.py checks that they stay listed). Whether
+# GitHub's path filter matches a dot-directory is not verified, so `**/.cargo/**` and
+# `.cargo/config*` are listed as well.
 on:
   push:
     branches: [main]
     paths:
       - "rust/**"
       - ".cargo/**"
+      - "**/.cargo/**"
+      - ".cargo/config*"
       - "rust-toolchain"
       - "rust-toolchain.toml"
       - "core/event_store/migrations/**"
@@ -76,6 +80,8 @@ on:
     paths:
       - "rust/**"
       - ".cargo/**"
+      - "**/.cargo/**"
+      - ".cargo/config*"
       - "rust-toolchain"
       - "rust-toolchain.toml"
       - "core/event_store/migrations/**"

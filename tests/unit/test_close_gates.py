@@ -11,6 +11,7 @@ import re
 import pytest
 
 from core.work_orders import close_gates
+from tests.helpers.odd_home_authority import PROJECT_ID, WORK_ORDER_ID
 
 
 @pytest.fixture
@@ -1310,3 +1311,46 @@ def test_the_refusal_text_is_asserted_in_full_and_documented() -> None:
     section = section[: section.index("### Examples")]
     for kind in _REFUSED_KINDS:
         assert f"`{kind}`" in section, f"docs/authoring/work-orders.md does not list {kind}"
+
+
+# -- the authority is read from a home path that is not URL-safe -----------------------
+
+
+def test_the_readers_open_an_authority_in_a_home_path_with_a_hash_or_percent(odd_home) -> None:
+    """The close-gate, queries and structural-invariant readers read the real authority.
+
+    They opened ``file:{path}?mode=ro`` with the path unescaped. A ``#`` ends the path
+    there, so a home named ``h#sh`` opened a different, empty database and every reader
+    judged "nothing recorded"; ``%41`` is read as ``A``, so a home named ``p%41`` could
+    not be opened at all. Each assertion below holds only when the reader saw the rows
+    seeded into the database at ``odd_home.db``.
+    """
+    from core.work_orders import close_gates, structural_invariants, verify_db, verify_executor
+    from core.work_orders.close_main import project_repo_root
+    from core.work_orders.queries import work_order_project
+
+    db = odd_home.db
+    count = "SELECT COUNT(*) FROM business_work_orders"
+
+    # queries: the project lookup answers from the row, not "no such work order".
+    assert work_order_project(WORK_ORDER_ID, db_path=db) == PROJECT_ID
+
+    # close_main: the project's checkout is read from business_projects.
+    assert project_repo_root(PROJECT_ID, db_path=db) == odd_home.repo
+
+    # close_gates: the originating-symptom gate, and the advisory detail beside it.
+    assert close_gates._check_originating_symptom(f"SQL-CHECK: {count}", db) is None
+    details = close_gates.symptom_check_detail(f"SQL-CHECK: {count}", db)
+    assert [d["tables"] for d in details] == [["business_work_orders"]]
+
+    # verify_db / verify_executor: a SQL-CHECK runs against the authority it names.
+    checks = verify_db._run_sql_checks(
+        [{"title": "t", "acceptance_criteria": f"SQL-CHECK: {count}"}], db
+    )
+    assert [(c["passed"], c["error"]) for c in checks["t"]] == [(True, None)]
+    one = verify_executor._run_one_sql_check(count, db)
+    assert (one["passed"], one["error"], one["result"]) == (True, None, 2)
+
+    # structural invariants: the gate evaluated the work order; it did not fail to read it.
+    violations = structural_invariants.check_structure(WORK_ORDER_ID, db_path=db)
+    assert violations == []

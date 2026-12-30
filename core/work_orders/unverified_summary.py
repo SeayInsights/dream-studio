@@ -17,6 +17,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 from typing import Any
+from core.config.sqlite_readonly import connect_read_only
 
 
 def project_unverified_summary(
@@ -39,7 +40,7 @@ def project_unverified_summary(
 
     summary: dict[str, Any] = {"total": 0, "work_orders": [], "unreadable": []}
     try:
-        conn = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True, timeout=2.0)
+        conn = connect_read_only(db_path, timeout=2.0)
     except sqlite3.Error:
         summary["note"] = "authority DB unavailable"
         return summary
