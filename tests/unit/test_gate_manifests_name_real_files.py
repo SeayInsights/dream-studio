@@ -523,24 +523,105 @@ def test_revert_commit_format_guard_is_wired_or_deleted():
     )
 
 
+def _never(condition: object) -> bool:
+    """``if: false``, ``if: ${{ false }}``, ``if: 0``: a condition that can never be true."""
+    return str(condition).strip().removeprefix("${{").removesuffix("}}").strip().lower() in {
+        "false",
+        "0",
+        "''",
+        '""',
+    }
+
+
+def _live_commands(ci: dict, job: str) -> list[str]:
+    """The ``run`` commands of one job that can really run: a job or a step with a condition that is
+    never true, or with ``continue-on-error``, is not a check."""
+    spec = ci["jobs"][job]
+    if _never(spec.get("if", True)) or spec.get("continue-on-error") is True:
+        return []
+    return [
+        str(step.get("run", ""))
+        for step in spec.get("steps", [])
+        if not _never(step.get("if", True)) and step.get("continue-on-error") is not True
+    ]
+
+
+def _inventory_wiring_problems(ci: dict, manifest: dict) -> list[str]:
+    out = []
+    live = _live_commands(ci, "pr-smoke")
+    if not any(c.strip() == "python -m core.gates.python_inventory" for c in live):
+        out.append("pr-smoke has no live step that runs python -m core.gates.python_inventory")
+    if not any(
+        "python -m pytest" in c and "tests/unit/test_python_inventory.py" in c for c in live
+    ):
+        out.append("pr-smoke has no live step that runs tests/unit/test_python_inventory.py")
+    gates = {g["id"]: g for g in manifest["gates"]}
+    gate = gates.get("python-inventory")
+    if gate is None or "core.gates.python_inventory" not in map(str, gate.get("command", [])):
+        out.append("pre-push.yaml has no python-inventory gate that runs the module")
+    elif gate.get("tier", "blocking") != "blocking":
+        out.append("the python-inventory gate is advisory: a failure would not block a push")
+    pins = gates.get("pin-tests")
+    if pins is None or "tests/unit/test_python_inventory.py" not in " ".join(
+        map(str, pins.get("command", []))
+    ):
+        out.append("pin-tests does not run tests/unit/test_python_inventory.py")
+    return out
+
+
 def test_python_inventory_gate_runs_in_pr_smoke_and_pre_push():
-    """A gate that only the local hook runs is skipped by `--no-verify`; the inventory gate is also a
-    pr-smoke step, with its test file, and every path both manifests name for it exists."""
+    """A gate that only the local hook runs is skipped by `--no-verify`: the inventory gate and its test
+    are live steps of the pr-smoke job, and a blocking gate of the manifest."""
     import importlib
 
     ci = yaml.safe_load(CI.read_text(encoding="utf-8"))
-    steps = [step for job in ci["jobs"].values() for step in job.get("steps", [])]
-    commands = [str(step.get("run", "")) for step in steps]
-    assert any(c.strip() == "python -m core.gates.python_inventory" for c in commands), commands
-    assert any(
-        "python -m pytest" in c and "tests/unit/test_python_inventory.py" in c for c in commands
-    )
+    manifest = yaml.safe_load(PRE_PUSH.read_text(encoding="utf-8"))
+    assert _inventory_wiring_problems(ci, manifest) == []
     assert (REPO_ROOT / "tests" / "unit" / "test_python_inventory.py").is_file()
     assert importlib.util.find_spec("core.gates.python_inventory") is not None
-    gates = yaml.safe_load(PRE_PUSH.read_text(encoding="utf-8"))["gates"]
-    gate = next(g for g in gates if g["id"] == "python-inventory")
-    assert gate["command"][-2:] == ["-m", "core.gates.python_inventory"] or (
-        "core.gates.python_inventory" in gate["command"]
+
+
+def test_the_wiring_check_refuses_a_step_that_cannot_run_or_a_gate_that_cannot_block():
+    """Mutants of the wiring: each is reported by name, so the check is not satisfied by text that
+    sits in the file without running."""
+    import copy
+
+    ci = yaml.safe_load(CI.read_text(encoding="utf-8"))
+    manifest = yaml.safe_load(PRE_PUSH.read_text(encoding="utf-8"))
+
+    def steps(doc: dict) -> list[dict]:
+        return doc["jobs"]["pr-smoke"]["steps"]
+
+    for condition in ("${{ false }}", "false", False, "0"):
+        mutant = copy.deepcopy(ci)
+        for step in steps(mutant):
+            if "core.gates.python_inventory" in str(step.get("run", "")):
+                step["if"] = condition
+        assert any(
+            "no live step" in p for p in _inventory_wiring_problems(mutant, manifest)
+        ), condition
+
+    mutant = copy.deepcopy(ci)
+    for step in steps(mutant):
+        if "test_python_inventory.py" in str(step.get("run", "")):
+            step["continue-on-error"] = True
+    assert any(
+        "tests/unit/test_python_inventory.py" in p
+        for p in _inventory_wiring_problems(mutant, manifest)
     )
-    pins = next(g for g in gates if g["id"] == "pin-tests")
-    assert "tests/unit/test_python_inventory.py" in " ".join(map(str, pins["command"]))
+
+    mutant = copy.deepcopy(ci)
+    mutant["jobs"]["pr-smoke"]["if"] = "${{ false }}"
+    assert len(_inventory_wiring_problems(mutant, manifest)) == 2
+
+    # The step moved to another job is not pr-smoke.
+    mutant = copy.deepcopy(ci)
+    mutant["jobs"]["elsewhere"] = {"steps": steps(mutant)}
+    mutant["jobs"]["pr-smoke"]["steps"] = []
+    assert len(_inventory_wiring_problems(mutant, manifest)) == 2
+
+    advisory = copy.deepcopy(manifest)
+    for gate in advisory["gates"]:
+        if gate["id"] == "python-inventory":
+            gate["tier"] = "advisory"
+    assert any("advisory" in p for p in _inventory_wiring_problems(ci, advisory))

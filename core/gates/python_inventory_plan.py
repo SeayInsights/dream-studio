@@ -5,10 +5,13 @@
 ``py -m core.gates.python_inventory --write``. The check compares each block with what the code
 renders **exactly**: there is no tolerance, so a figure in the plan is either generated or exact.
 
-Two things keep that from making every Python change rewrite the plan. A figure that moves with every
-edit (lines, test functions, test files per surface) is not in the plan at all: ``--print`` shows it
-and the per-directory shards carry the rows it is summed from. And a table lists rows (files, rows of a
-surface) rather than totals, so a change in one directory changes the row that names it and no other.
+No figure that moves with an edit is in the plan. Git merges the plan by lines: two pull requests that
+each add a shipped file to one surface would both rewrite a count on that surface's line (65 to 66),
+merge without a conflict to the wrong total and leave the base stale until someone ran ``--write``. So
+the committed tables list rows (surfaces, files, names), never totals; ``--report`` computes the
+totals (files and lines per class, per surface, per step) from the shards and the checkout on demand.
+Adjacent rows of one table, or two files whose names sort next to each other in one shard, can still
+conflict when two pull requests add both; that is an ordinary textual conflict, never a silent one.
 
 Prose carries no count. ``prose_figures`` finds a number written next to a noun the inventory
 measures, in any phrasing, outside the generated blocks.
@@ -126,8 +129,8 @@ def _is_recorder(path: str) -> bool:
 
 
 def effort(inv: dict[str, Any]) -> list[list[str]]:
-    """Per step of the order of work, what it touches and how many files. Only figures that move when
-    the work itself moves are here (a file added to a surface does not change them)."""
+    """Per step of the order of work, what it touches and how many files (``--report`` prints it; the
+    committed plan lists the steps without the counts)."""
     rows = inv["rows"]
     rust_tests = [r for r in rows if r["kind"] == "rust-spawns-python" and r["class"] == "test"]
     recorders = [r for r in rows if r["kind"] == "python" and _is_recorder(r["path"])]
@@ -155,19 +158,10 @@ def render_blocks(inv: dict[str, Any], repo_root: Path = REPO_ROOT) -> dict[str,
     blocks: dict[str, str] = {}
 
     blocks["surfaces"] = _table(
-        [
-            "Surface",
-            "Shipped files",
-            "Tooling files",
-            "Rust replacement",
-            "Named by a crate",
-            "Not covered",
-        ],
+        ["Surface", "Rust replacement", "Named by a crate", "Not covered"],
         [
             [
                 f"`{s['surface']}`",
-                str(s["shipped_files"]),
-                str(s["tooling_files"]),
                 s["replacement"],
                 s["named"],
                 "; ".join(s["partial"]) or "-",
@@ -175,14 +169,6 @@ def render_blocks(inv: dict[str, Any], repo_root: Path = REPO_ROOT) -> dict[str,
             for s in pi.surface_table(inv)
         ],
     )
-
-    cut = inv.get("cutover") or {}
-    if cut:
-        blocks["ds-commands"] = (
-            f"`ds` has {cut['groups']} command groups and {cut['leaves']} leaf commands; "
-            f"{cut['routed']} are routed to Rust and {cut['unrouted']} run only in Python "
-            "(`py -m core.gates.cutover_counts --print`).\n"
-        )
 
     blocks["unreached"] = _table(
         ["Packaged module", "Reached from"],
@@ -223,32 +209,41 @@ def render_blocks(inv: dict[str, Any], repo_root: Path = REPO_ROOT) -> dict[str,
         ],
     )
     blocks["dangling"] = _table(
-        ["File", "Python files it names that are not tracked"],
-        [
-            [f"`{r['path']}`", str(len(r["unresolved_targets"]))]
-            for r in rows
-            if r.get("unresolved_targets")
-        ],
+        ["File that names a Python file that is not tracked"],
+        [[f"`{r['path']}`"] for r in rows if r.get("unresolved_targets")],
     )
 
-    g = inv.get("gates", [])
-    n_py = sum(1 for x in g if x["runs"] == "python")
+    other = [x["id"] for x in inv.get("gates", []) if x["runs"] != "python"]
     blocks["gates"] = (
-        f"{len(g)} gates in `canonical/policies/pre-push.yaml`; {n_py} of them are started as Python "
-        "commands.\n"
+        "Gates of `canonical/policies/pre-push.yaml` that are not started as a Python command: "
+        + (", ".join(f"`{i}`" for i in other) or "none")
+        + ".\n"
     )
     blocks["disposition-rules"] = _table(
         ["Rule", "Disposition", "Decided by"],
         [[f"`{k}`", d, text] for k, d, text in pi.DISPOSITION_RULES],
     )
-    blocks["effort"] = _table(["Step", "What it touches", "Files"], effort(inv))
+    blocks["effort"] = _table(
+        ["Step", "What it touches"], [[f"Step {row[0]}", row[1]] for row in effort(inv)]
+    )
     return blocks
 
 
 def headline(inv: dict[str, Any], repo_root: Path = REPO_ROOT) -> str:
-    """The figures the plan does not carry, for ``--print``: classes, lines, tests, dispositions."""
+    """The figures the plan does not carry, for ``--report``: classes, lines, tests, dispositions,
+    the effort per step and the ``ds`` command counts."""
     rows = inv["rows"]
-    out = ["[classes] class kind files lines"]
+    out = ["[effort] step what files"]
+    out += [f"  {step} {what} {n}" for step, what, n in effort(inv)]
+    cut = inv.get("cutover") or {}
+    if cut:
+        out.append(
+            f"[ds-commands] groups={cut['groups']} leaves={cut['leaves']} "
+            f"routed={cut['routed']} unrouted={cut['unrouted']}"
+        )
+    g = inv.get("gates", [])
+    out.append(f"[gates] total={len(g)} python={sum(1 for x in g if x['runs'] == 'python')}")
+    out.append("[classes] class kind files lines")
     c: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
     for r in rows:
         k = (r["class"], r["kind"])
@@ -373,6 +368,12 @@ UNIT_NOUNS = (
     "import",
     "library",
     "class",
+    "subcommand",
+    "verb",
+    "entry",
+    "wheel",
+    "suite",
+    "case",
 )
 
 _NUMBER_WORDS = set(
@@ -382,6 +383,11 @@ _NUMBER_WORDS = set(
         "hundred thousand dozen"
     ).split()
 )
+_UNIT_WORDS = {"one", "two", "three", "four", "five", "six", "seven", "eight", "nine"}
+#: A word before a number that says "the figure is" (``Files in the wheel: 446``, ``The number of test
+#: files is 594``, ``Test files total 594``): the noun is then looked for behind the number.
+_LINKS = {":", "is", "are", "was", "were", "total", "totals", "totalling", "totaling", "=", "count"}
+_LOOK_BACK = 6
 #: A number after one of these words is a label, not a count (``Step 1``, ``Python 3``).
 _LABEL_BEFORE = {
     "step",
@@ -424,7 +430,7 @@ def _stem(word: str) -> str:
     w = word.lower().strip("-_")
     if w.endswith("ies") and len(w) > 4:
         return w[:-3] + "y"
-    if w.endswith(("ses", "xes")):
+    if w.endswith(("sses", "xes", "ches", "shes")):
         return w[:-2]
     if w.endswith("s") and not w.endswith("ss") and len(w) > 3:
         return w[:-1]
@@ -445,6 +451,31 @@ def vocabulary(blocks: dict[str, str], inv: dict[str, Any] | None = None) -> set
     return words - {_stem(w) for w in _NOT_NOUNS}
 
 
+def _is_number(tok: str) -> bool:
+    """``594``, ``1,107``, ``160k``, ``two``, ``Twenty-two``, ``twenty-two`` (hyphenated number words)."""
+    if tok[0].isdigit():
+        return True
+    low = tok.lower()
+    if low in _NUMBER_WORDS:
+        return True
+    parts = low.split("-")
+    return (
+        len(parts) == 2
+        and parts[0] in _NUMBER_WORDS
+        and (parts[1] in _UNIT_WORDS or parts[1] in _NUMBER_WORDS)
+    )
+
+
+def _noun_in(tok: str, vocab: set[str]) -> bool:
+    """Whether a word is, or ends in, a noun the inventory measures, whatever the hyphens and spaces:
+    ``files``, ``test-modules``, ``testfiles``, ``subcommands``."""
+    low = tok.lower().strip("-_")
+    if _stem(low) in vocab:
+        return True
+    stemmed = _stem(low.replace("-", "").replace("_", ""))
+    return any(len(w) >= 4 and stemmed.endswith(w) and stemmed != w for w in vocab)
+
+
 def prose_figures(
     text: str, blocks: dict[str, str], inv: dict[str, Any] | None = None
 ) -> list[str]:
@@ -460,25 +491,24 @@ def prose_figures(
     for para in re.split(r"\n\s*\n", stripped):
         tokens = [(m.group(0), m.start()) for m in _TOKEN.finditer(para)]
         for i, (tok, pos) in enumerate(tokens):
-            is_number = tok[0].isdigit()
-            if not (is_number or tok.lower() in _NUMBER_WORDS):
+            if not _is_number(tok):
                 continue
-            if is_number and i and tokens[i - 1][0].lower() in _LABEL_BEFORE:
+            if tok[0].isdigit() and i and tokens[i - 1][0].lower() in _LABEL_BEFORE:
                 continue
             hit = None
             for nxt, _p in tokens[i + 1 : i + 1 + _WINDOW]:
                 if nxt in (".", "!", "?", ";", ":"):
                     break
-                if _stem(nxt) in vocab:
+                if _noun_in(nxt, vocab):
                     hit = nxt
                     break
-            if (
-                hit is None
-                and i >= 2
-                and tokens[i - 1][0] == ":"
-                and _stem(tokens[i - 2][0]) in vocab
-            ):
-                hit = tokens[i - 2][0]
+            if hit is None and i and tokens[i - 1][0].lower() in _LINKS:
+                for prev, _p in reversed(tokens[max(0, i - _LOOK_BACK) : i - 1]):
+                    if prev in (".", "!", "?", ";"):
+                        break
+                    if _noun_in(prev, vocab):
+                        hit = prev
+                        break
             if hit is not None:
                 snippet = " ".join(para[max(0, pos - 20) : pos + 40].split())
                 found.append(
