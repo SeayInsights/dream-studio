@@ -644,13 +644,22 @@ pub fn scan_dir(
     if src.is_dir() {
         read_tree(&src, "src", 0, &mut sources, &mut names)?;
     }
-    // The directory of a script outside `src/`: cargo opens the script by the name the manifest
-    // gives, so a sibling spelled another way is what a case-insensitive file system could answer.
+    // Each directory above a script outside `src/` (the crate directory is listed already): cargo
+    // opens the script by the path the manifest gives, so a sibling of any part of it spelled
+    // another way is what a case-insensitive file system could answer.
     let mut beside = BTreeSet::new();
     for file in extra.iter().chain(build_scripts) {
         let parent = parent_dir(file);
-        if !parent.is_empty() && parent != "src" && !parent.starts_with("src/") {
-            beside.insert(parent);
+        if parent == "src" || parent.starts_with("src/") {
+            continue;
+        }
+        let mut above = String::new();
+        for part in parent.split('/').filter(|part| !part.is_empty()) {
+            if !above.is_empty() {
+                above.push('/');
+            }
+            above.push_str(part);
+            beside.insert(above.clone());
         }
     }
     for parent in beside {

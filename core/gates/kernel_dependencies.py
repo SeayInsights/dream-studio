@@ -48,8 +48,13 @@ a name under ``src/`` with a character outside ASCII letters, digits, ``_``, ``-
 that ends in a dot, a name whose lower case ends in ``.rs`` but which does not end in exactly
 ``.rs``, a spelling of ``lib.rs``, ``main.rs``, ``mod.rs`` or ``build.rs`` with other case,
 ``src``, ``bin``, ``Cargo.toml`` and the like spelled with other case, two names of one directory
-that differ only in case, and a link. The repository root and ``rust/`` get the same for the names
-cargo and rustup open there (``spelling_problems``).
+that differ only in case, and a link; and, in the crate directory and beside a build script, an
+entry a file system could take for one of those names (``Cargo.toml.``, ``src ``, a stream, a
+character that is not ASCII: ``could_spell``). The repository root, ``rust/``, a ``.cargo``
+directory and the directories the policy and the workflow are read through get the same for the
+names cargo, rustup and the gate open there, ``rust/`` also for two directories that differ only in
+case (a Windows checkout merges ``rust/K`` into ``rust/k``, which a Linux gate never saw) and for a
+directory whose name is not plain (``spelling_problems``).
 
 Direct dependencies carry a reason in the policy, and a kernel crate may depend only on the
 workspace crates the policy names, so a kernel crate cannot start linking glue (``ds-cli``,
@@ -1135,43 +1140,172 @@ def _manifest_flag_problems(
     return problems
 
 
-# The names cargo and rustup open by their exact spelling in the repository root and in ``rust/``,
-# and in a ``.cargo`` directory. A case-insensitive file system (Windows, macOS) answers the
-# request for ``rust-toolchain.toml`` with ``RUST-TOOLCHAIN.TOML`` and a case-sensitive one does not,
-# so the same tree is judged by what the OS makes of a name. Any other spelling is refused, on every
-# OS, and the gate never reads a file by a name it is not spelled with.
+# The names cargo, rustup and the gate open by their exact spelling. A file system can answer a
+# request for ``rust-toolchain.toml`` with ``RUST-TOOLCHAIN.TOML`` (Windows, macOS fold case), with
+# ``rust-toolchain.toml.`` (Windows drops a trailing dot or space), with ``rust-toolchain.toml::$DATA``
+# (a data stream) or with a Unicode spelling (macOS normalises and folds), and a case-sensitive one
+# answers none of them, so the same tree would be judged by the OS that holds it. Any such entry is
+# refused, on every OS, and the gate never reads a file by a name it is not spelled with.
 _CONFIG_NAMES = ("Cargo.toml", "Cargo.lock", "rust-toolchain", "rust-toolchain.toml", ".cargo")
 _CARGO_DIR_NAMES = ("config", "config.toml")
+# How many ASCII characters one that is not ASCII may stand for (the Rust side says the same).
+_UNICODE_STANDS_FOR = 3
 
 
-def _spelled(directory: Path, names: tuple[str, ...], repo_root: Path) -> list[str]:
-    """The entries of ``directory`` that spell one of ``names`` with other case."""
-    try:
-        listed = sorted(os.listdir(directory))
-    except OSError:
-        return []
+def could_spell(name: str, canon: str) -> bool:
+    """Could a file system answer a request for ``canon`` with the entry ``name``, which is not
+    spelled as ``canon``?
+
+    From the first ``:`` on is a data stream and is dropped; a trailing dot or space is dropped;
+    ASCII case is ignored; and a character that is not ASCII stands for any text of up to three
+    characters, or none (macOS ignores some code points and folds or normalises others). It is
+    decided from the names alone, wider than any one file system's rule, so that the answer is the
+    same on every OS: ``rust/ds-kernel-scan/src/layout.rs`` has the same function (``could_spell``)
+    and the same table of cases."""
+    if name == canon:
+        return False
+    key = name.split(":", 1)[0].rstrip(". ")
+    want = canon.lower()
+    reached = {0}
+    for char in key:
+        if char.isascii():
+            reached = {i + 1 for i in reached if i < len(want) and want[i] == char.lower()}
+        else:
+            reached = {
+                j for i in reached for j in range(i, min(i + _UNICODE_STANDS_FOR, len(want)) + 1)
+            }
+    return len(want) in reached
+
+
+def _beside(shown: str, entry: str) -> str:
+    return entry if shown in ("", ".") else f"{shown}/{entry}"
+
+
+def reserved_name_problems(shown: str, names: list[str], reserved: tuple[str, ...]) -> list[str]:
+    """The entries of a directory (``shown`` is its path from the repository root, ``names`` what
+    it lists) that a file system could take for one of the ``reserved`` names, which are spelled
+    otherwise: the names cargo, rustup and this gate open by their exact spelling there."""
     found = []
-    for entry in listed:
-        for name in names:
-            if entry != name and entry.lower() == name.lower():
-                shown = (directory / entry).relative_to(repo_root).as_posix()
+    for entry in sorted(names):
+        for name in reserved:
+            if could_spell(entry, name):
                 found.append(
-                    f"{shown} is spelled other than `{name}`: cargo and rustup open `{name}` by "
-                    f"that name, and a case-insensitive file system (Windows, macOS) answers with "
-                    f"this file where a case-sensitive one does not, so the gate would judge the "
-                    f"tree by the OS it runs on; rename it"
+                    f"{_beside(shown, entry)} is spelled other than `{name}`: cargo, rustup and "
+                    f"this gate open `{name}` by that name, and a file system that folds case, "
+                    f"drops a trailing dot or space, reads `:` as a data stream or folds Unicode "
+                    f"(Windows, macOS) can answer with this entry where a case-sensitive one does "
+                    f"not, so the gate would judge the tree by the OS it runs on; rename it"
                 )
     return found
 
 
-def spelling_problems(repo_root: Path, rust_dir: Path) -> list[str]:
-    """Names of the repository root and of ``rust/`` that cargo or rustup read, spelled with other
-    case (``RUST-TOOLCHAIN.TOML``, ``.CARGO/Config.toml``)."""
-    problems: list[str] = []
+def case_pair_problems(shown: str, names: list[str]) -> list[str]:
+    """Two of ``names`` (the entries of one directory that cargo or the gate use) that differ only
+    in case: two entries on Linux, and on Windows or macOS a checkout merges them into one, which
+    is whichever the checkout wrote last. Decided from the names alone."""
+    groups: dict[str, list[str]] = {}
+    for entry in names:
+        groups.setdefault(entry.lower(), []).append(entry)
+    return [
+        f"{_beside(shown, group[0])} and {', '.join(_beside(shown, e) for e in group[1:])} differ "
+        f"only in case: two entries where the file system keeps case and one where it does not "
+        f"(a Windows or macOS checkout merges them), so the gate would judge the tree by the OS "
+        f"it runs on; keep one"
+        for _, entries in sorted(groups.items())
+        for group in [sorted(entries)]
+        if len(group) > 1
+    ]
+
+
+def crate_directory_problems(shown: str, names: list[str]) -> list[str]:
+    """Names of the directories of ``rust/`` (a workspace member is one of them) that are not
+    plain: ASCII letters, digits, ``_``, ``-`` and ``.``, none ending in a dot. Cargo opens a crate
+    directory by the name the workspace gives it, and a file system may fold, trim or normalise
+    another spelling to it."""
+    return [
+        f"{_beside(shown, entry)} is a directory of {shown}/ with a name that is not plain (ASCII "
+        f"letters, digits, `_`, `-` and `.`, none ending in a dot): cargo opens a crate directory "
+        f"by the name the workspace gives it, and a file system may fold, trim or normalise this "
+        f"one to another directory"
+        for entry in sorted(names)
+        if not (_PLAIN_NAME.fullmatch(entry) and not entry.endswith("."))
+    ]
+
+
+def _listing(directory: Path) -> tuple[list[str], list[str]]:
+    """The names in ``directory``, and those of them that are not regular files (directories and
+    links). Nothing when it cannot be listed."""
+    try:
+        with os.scandir(directory) as scan:
+            entries = sorted(scan, key=lambda e: e.name)
+        return [e.name for e in entries], [
+            e.name for e in entries if not e.is_file(follow_symlinks=False)
+        ]
+    except OSError:
+        return [], []
+
+
+def _names_read(repo_root: Path, rust_dir: Path, crates: tuple[str, ...]) -> dict[Path, set[str]]:
+    """Every directory whose entries the gate or cargo open by their spelling, and those names:
+    the repository root and ``rust/`` (the configuration names, and ``rust``, the policy's and
+    the workflow's path from the root, and the crates of the policy), a ``.cargo`` of each, the
+    directories the policy and the workflow are read through, and each crate's ``Cargo.toml``."""
+    reserved: dict[Path, set[str]] = {}
     for base in dict.fromkeys((repo_root, rust_dir)):
-        problems += _spelled(base, _CONFIG_NAMES, repo_root)
-        problems += _spelled(base / ".cargo", _CARGO_DIR_NAMES, repo_root)
+        reserved.setdefault(base, set()).update(_CONFIG_NAMES)
+        reserved.setdefault(base / ".cargo", set()).update(_CARGO_DIR_NAMES)
+    reserved.setdefault(repo_root, set()).add("rust")
+    reserved.setdefault(rust_dir, set()).update(crates)
+    for crate in crates:
+        reserved.setdefault(rust_dir / crate, set()).add("Cargo.toml")
+    for rel in (POLICY, WORKFLOW):
+        here = repo_root
+        for part in rel.parts:
+            reserved.setdefault(here, set()).add(part)
+            here = here / part
+    return reserved
+
+
+def _shown(directory: Path, repo_root: Path) -> str:
+    """``directory`` as a path from the repository root; a ``--rust-dir`` elsewhere shows as it is."""
+    try:
+        return directory.relative_to(repo_root).as_posix()
+    except ValueError:
+        return directory.as_posix()
+
+
+def spelling_problems(repo_root: Path, rust_dir: Path, crates: tuple[str, ...] = ()) -> list[str]:
+    """Names of the repository root, ``rust/``, a ``.cargo`` directory, the directories the policy
+    and the workflow are read through, and the crates of the policy that a file system could take
+    for one cargo, rustup or the gate open by their exact spelling (``RUST-TOOLCHAIN.TOML``,
+    ``Cargo.toml.``, ``.CARGO/Config.toml``, ``Rust/``, ``K/`` beside ``k/``); two crate directories
+    of ``rust/`` that differ only in case; and a crate directory of ``rust/`` whose name is not
+    plain. A refusal is from the names alone, so it is the same on every OS."""
+    problems: list[str] = []
+    for directory, reserved in _names_read(repo_root, rust_dir, crates).items():
+        names, others = _listing(directory)
+        problems += directory_name_problems(
+            _shown(directory, repo_root),
+            names,
+            others if directory == rust_dir else [],
+            tuple(sorted(reserved)),
+        )
     return problems
+
+
+def directory_name_problems(
+    shown: str, names: list[str], crate_dirs: list[str], reserved: tuple[str, ...]
+) -> list[str]:
+    """What is wrong with the ``names`` a directory lists (``shown`` is its path from the repository
+    root): an entry a file system could take for a ``reserved`` name; two entries of the ones cargo
+    or the gate use that differ only in case (the reserved names, and ``crate_dirs``, which for
+    ``rust/`` are all its directories: any of them may be a workspace member); and a crate
+    directory whose name is not plain. It reads no file system, so the same names are refused on
+    every OS."""
+    problems = reserved_name_problems(shown, names, reserved)
+    used = {n for n in names if n in reserved or any(could_spell(n, r) for r in reserved)}
+    problems += crate_directory_problems(shown, crate_dirs)
+    return problems + case_pair_problems(shown, sorted(used | set(crate_dirs)))
 
 
 def source_config_problems(repo_root: Path, rust_dir: Path, policy: dict[str, Any]) -> list[str]:
@@ -1194,7 +1328,7 @@ def source_config_problems(repo_root: Path, rust_dir: Path, policy: dict[str, An
     (under resolver 1 they are, and would change what a dependency compiles without any line of
     the allow-list changing), which is why the resolver is pinned here. Build-dependencies run at
     build time and are in the closure (``-e normal,build``)."""
-    problems = spelling_problems(repo_root, rust_dir)
+    problems = spelling_problems(repo_root, rust_dir, tuple(sorted(policy["crates"])))
     seen: set[Path] = set()
     for base in (repo_root, rust_dir):
         for name in (".cargo/config.toml", ".cargo/config"):

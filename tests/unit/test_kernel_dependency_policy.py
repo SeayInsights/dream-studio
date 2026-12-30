@@ -3666,6 +3666,245 @@ def test_the_names_cargo_and_rustup_read_in_the_repository_are_not_spelled_with_
     assert len(got) == 1 and "rust/.cargo/CONFIG.TOML is spelled other than `config.toml`" in got[0]
 
 
+# --- DEF-70: the same names, wherever the gate or cargo reads one --------------------------------------
+
+COULD_SPELL = REPO / "rust" / "ds-kernel-scan" / "tests" / "could_spell.json"
+
+
+def test_a_name_is_taken_for_another_exactly_as_the_table_the_rust_side_reads_says():
+    """``could_spell`` is written twice (here and in ``layout.rs``); both are held to one table."""
+    table = json.loads(COULD_SPELL.read_text(encoding="utf-8"))
+    assert len(table) > 30, len(table)
+    for name, canon, expected in table:
+        assert kd.could_spell(name, canon) is expected, (name, canon)
+    assert kd.could_spell("\u00e9" * 10_000, "src"), "decided at once, not searched for"
+
+
+def test_a_pair_of_crate_directories_differing_only_in_case_is_refused(policy, tmp_path):
+    """DEF-70: ``rust/k`` beside ``rust/K/src/bin/k_evil.rs`` (an ``fn main`` calling
+    ``std::process::exit``) passed on Linux, where cargo builds only ``k``, and a Windows checkout
+    merged ``K/`` into ``k/``, where cargo built the binary. The pair is refused from the names, on
+    every OS. A file system that keeps one of the two cannot be shown both, so what it holds is
+    judged by what it lists, and the pair is also asserted on a list, which needs no file system."""
+    # From a list of names: no file system needed, so this runs everywhere.
+    got = kd.case_pair_problems("rust", ["ds-store", "DS-STORE", "k", "K", "other"])
+    assert len(got) == 2, got
+    assert got[0].startswith("rust/DS-STORE and rust/ds-store differ only in case"), got
+    assert got[1].startswith("rust/K and rust/k differ only in case"), got
+    assert kd.case_pair_problems("rust", ["ds-store", "ds-events", "k", "tools"]) == []
+    assert kd.case_pair_problems("", ["rust", "Cargo.toml"]) == []
+    # A directory listing as the gate reads it, still without a file system: every directory of
+    # rust/ may be a workspace member, so two of them are a pair whether or not the policy names
+    # them; at the repository root only the names the gate reads are looked at.
+    rust_names = ["Cargo.toml", "ds-store", "k", "K", "tools", "notes.md", "NOTES.md"]
+    rust_dirs = ["ds-store", "k", "K", "tools"]
+    got = kd.directory_name_problems("rust", rust_names, rust_dirs, ("Cargo.toml", "ds-store"))
+    assert len(got) == 1 and got[0].startswith("rust/K and rust/k differ only in case"), got
+    assert kd.directory_name_problems("", ["rust", "NOTES.md", "notes.md"], [], ("rust",)) == []
+    got = kd.directory_name_problems("", ["rust", "Rust", "NOTES.md"], [], ("rust",))
+    assert any(p.startswith("Rust is spelled other than `rust`") for p in got), got
+    assert any(p.startswith("Rust and rust differ only in case") for p in got), got
+    got = kd.directory_name_problems(
+        "rust", ["ds-store", "k"], ["ds-store", "k\u00e9"], ("ds-store",)
+    )
+    assert any(p.startswith("rust/k\u00e9 is a directory of rust/") for p in got), got
+
+    # The tree the verifier built, where the file system keeps both spellings.
+    crates = tuple(sorted(policy["crates"]))
+    repo = _workspace_with(tmp_path / "pair")
+    evil = repo / "rust" / "DS-STORE" / "src" / "bin"
+    evil.mkdir(parents=True)
+    (evil / "k_evil.rs").write_text("fn main() { std::process::exit(1); }\n", encoding="utf-8")
+    kept = [p for p in os.listdir(repo / "rust") if p.lower() == "ds-store"]
+    got = kd.spelling_problems(repo, repo / "rust", crates)
+    pair = [p for p in got if "differ only in case" in p]
+    if len(kept) == 2:
+        assert len(pair) == 1 and "rust/DS-STORE" in pair[0] and "rust/ds-store" in pair[0], got
+        # It stops the gate before cargo runs, like any other refusal of a name.
+        assert any("differ only in case" in p for p in _config_problems(repo, policy))
+    else:
+        # The checkout merged them into one entry: there is nothing to pair.
+        assert kept == ["ds-store"] and pair == [], (kept, got)
+    # Whatever the file system, a crate directory spelled with other case is refused on its own.
+    renamed = _workspace_with(tmp_path / "renamed")
+    (renamed / "rust" / "ds-store").rename(renamed / "rust" / "DS-STORE")
+    got = kd.spelling_problems(renamed, renamed / "rust", crates)
+    assert any(p.startswith("rust/DS-STORE is spelled other than `ds-store`") for p in got), got
+    assert _config_problems(renamed, policy)[0].startswith("rust/DS-STORE")
+    # A crate directory the policy does not know is paired all the same.
+    other = _workspace_with(tmp_path / "other")
+    (other / "rust" / "evil").mkdir()
+    (other / "rust" / "Evil").mkdir(exist_ok=True)
+    kept = [p for p in os.listdir(other / "rust") if p.lower() == "evil"]
+    got = [p for p in kd.spelling_problems(other, other / "rust", crates) if "only in case" in p]
+    assert len(got) == (1 if len(kept) == 2 else 0), (kept, got)
+
+
+def _names_by_directory(policy: dict) -> dict[str, tuple[str, ...]]:
+    """Each directory the gate or cargo reads a name in, and the names, as ``spelling_problems`` has
+    them."""
+    return {
+        "": (*kd._CONFIG_NAMES, "rust"),
+        "rust": (*kd._CONFIG_NAMES, *sorted(policy["crates"])),
+        "rust/.cargo": kd._CARGO_DIR_NAMES,
+        "canonical": ("policies",),
+        "canonical/policies": ("kernel-dependencies.yaml",),
+        ".github": ("workflows",),
+        ".github/workflows": ("rust.yml",),
+        "rust/ds-store": ("Cargo.toml",),
+    }
+
+
+# For each name, spellings a file system could take for it: case, a trailing dot or space, a data
+# stream, and a character that is not ASCII (the long s of the verifier's ``\u017frc``).
+_SPELLED_AS = {
+    "Cargo.toml": [
+        "Cargo.toml.",
+        "Cargo.toml ",
+        "Cargo.toml::$DATA",
+        "CARGO.TOML",
+        "Cargo.tom\u0142",
+    ],
+    "rust-toolchain.toml": ["rust-toolchain.toml.", "rust-toolchain.toml ", "RUST-TOOLCHAIN.TOML"],
+    ".cargo": [".cargo.", ".CARGO", ".c\u00e1rgo"],
+    "rust": ["rust.", "rust ", "Rust", "\u0159ust"],
+    "config.toml": ["config.toml.", "CONFIG.TOML", "c\u00f3nfig.toml"],
+    "policies": ["policies.", "Policies", "pol\u00edcies"],
+    "workflows": ["workflows.", "Workflows", "w\u00f6rkflows"],
+    "kernel-dependencies.yaml": ["kernel-dependencies.yaml.", "Kernel-Dependencies.yaml"],
+    "rust.yml": ["rust.yml.", "Rust.yml", "rust.y\u0271l"],
+    "ds-store": ["ds-store.", "DS-STORE", "ds-st\u00f3re"],
+}
+_DIRECTORIES = ("rust", "policies", "workflows", ".cargo", "ds-store")
+
+
+def test_a_name_the_gate_or_cargo_opens_is_refused_for_every_spelling_a_file_system_could_take(
+    policy, tmp_path
+):
+    """The verifier's list: ``Cargo.toml.``, ``rust-toolchain.toml.``, ``.cargo./config.toml``, the
+    long s for the ``s`` of ``src``. The repository root, ``rust/``, ``.cargo/``, the directories
+    the policy and the workflow are read through, and each crate directory are read. Every spelling
+    is tried as a list of names (the same on every OS); the ones this OS can make are also made on
+    disk, where a trailing dot is dropped and a colon is not a name, so they are fewer."""
+    crates = tuple(sorted(policy["crates"]))
+    cases = [
+        (where, canon, variant)
+        for where, names in _names_by_directory(policy).items()
+        for canon in names
+        for variant in _SPELLED_AS.get(canon, [])
+    ]
+    assert len(cases) > 40, len(cases)
+    for where, canon, variant in cases:
+        shown = f"{where}/{variant}" if where else variant
+        got = kd.reserved_name_problems(where or ".", [variant], (canon,))
+        assert len(got) == 1 and got[0].startswith(f"{shown} is spelled other than `{canon}`"), (
+            where,
+            canon,
+            variant,
+            got,
+        )
+        assert kd.reserved_name_problems(where or ".", [canon], (canon,)) == [], canon
+    made = 0
+    for n, (where, canon, variant) in enumerate(cases):
+        repo = _workspace_with(tmp_path / f"disk{n}")
+        (repo / "rust" / ".cargo").mkdir(exist_ok=True)
+        directory = repo / where
+        target = directory / variant
+        try:
+            if target.exists():
+                continue  # the file system takes this spelling for the name that is there
+            if canon in _DIRECTORIES:
+                target.mkdir()
+            else:
+                target.write_text("", encoding="utf-8")
+        except OSError:
+            continue  # a name this file system cannot hold (a colon on Windows)
+        if variant not in os.listdir(directory):
+            continue  # it dropped or folded the spelling: there is no such name to refuse
+        made += 1
+        shown = f"{where}/{variant}" if where else variant
+        got = kd.spelling_problems(repo, repo / "rust", crates)
+        assert any(p.startswith(f"{shown} is spelled other than `{canon}`") for p in got), (
+            shown,
+            got,
+        )
+    assert made >= 10, f"the file system took {made} of {len(cases)} spellings: too few to say"
+
+
+def test_the_real_names_and_ordinary_neighbours_are_not_refused(policy, tmp_path):
+    """What the gate reads is clean as spelled, in the real repository and in a copy with ordinary
+    names beside them: a README, a dot-file, notes with accents, ``Cargo.lock`` (next to
+    ``Cargo.toml`` and not it)."""
+    crates = tuple(sorted(policy["crates"]))
+    assert kd.spelling_problems(REPO, REPO / "rust", crates) == []
+    repo = _workspace_with(tmp_path / "neighbours")
+    for rel in (
+        "README.md",
+        "r\u00e9sum\u00e9.md",
+        "rust/README.md",
+        "rust/.gitignore",
+        "rust/ds-store/README.md",
+        "rust/ds-store/notes-\u00e9.md",
+        "rust/.cargo/notes.md",
+        ".github/CODEOWNERS",
+        "canonical/other.yaml",
+    ):
+        target = repo / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("", encoding="utf-8")
+    assert kd.spelling_problems(repo, repo / "rust", crates) == []
+    # ``--rust-dir`` may name a copy of rust/ outside the repository (the workflow step's own test
+    # does): its names are read all the same, and shown as they are.
+    outside = tmp_path / "outside" / "rust"
+    shutil.copytree(repo / "rust", outside)
+    assert kd.spelling_problems(repo, outside, crates) == []
+    (outside / "Cargo.tom\u0142").write_text("", encoding="utf-8")
+    got = kd.spelling_problems(repo, outside, crates)
+    assert any("Cargo.tom\u0142 is spelled other than `Cargo.toml`" in p for p in got), got
+    assert kd.crate_directory_problems("rust", ["ds-store", "ds-kernel-scan", ".cargo"]) == []
+
+
+def test_a_directory_of_rust_that_is_not_a_plain_name_is_refused(policy, tmp_path):
+    bad = ["ds store", "d\u00e9s", "a:b", "x.", "a\\b", "tab\t"]
+    got = kd.crate_directory_problems("rust", ["ds-store", *bad, "ok_1.2-x"])
+    assert len(got) == len(bad), got
+    for name in bad:
+        assert any(p.startswith(f"rust/{name} is a directory of rust/") for p in got), (name, got)
+    repo = _workspace_with(tmp_path / "accent")
+    (repo / "rust" / "ds-st\u00f3re").mkdir()
+    crates = tuple(sorted(policy["crates"]))
+    got = kd.spelling_problems(repo, repo / "rust", crates)
+    assert any(p.startswith("rust/ds-st\u00f3re is a directory of rust/") for p in got), got
+    assert any(
+        p.startswith("rust/ds-st\u00f3re is spelled other than `ds-store`") for p in got
+    ), got
+
+
+def test_a_scanner_that_reports_no_names_is_not_trusted(monkeypatch):
+    """``scan_crates`` refuses an answer without ``layout``, or with one that is not a list: an
+    older program, or one that lost the field, would otherwise pass every spelling unread. The
+    mutant ``layout[crate] = answer.get("layout", [])`` passed silently (133 tests stayed green)."""
+    good = {"dir": "x", "error": None, "files": {}, "layout": ["a sentence"]}
+    crates = ["ds-store"]
+
+    def run(answer: dict):
+        monkeypatch.setattr(kd, "run_scanner", lambda binary, requests: [answer for _ in requests])
+        return kd.scan_crates(Path("unused"), REPO / "rust", crates)
+
+    assert run(good) == ({"ds-store": {}}, {"ds-store": ["a sentence"]})
+    for bad in (
+        {**good, "layout": None},
+        {**good, "layout": "src/MAIN.RS"},
+        {**good, "layout": {}},
+    ):
+        with pytest.raises(kd.PolicyError, match="did not report the names"):
+            run(bad)
+    with pytest.raises(kd.PolicyError, match="did not report the names"):
+        run({k: v for k, v in good.items() if k != "layout"})
+    with pytest.raises(kd.PolicyError, match="boom"):
+        run({**good, "error": "boom"})
+
+
 def test_a_path_a_regex_anchored_with_a_dollar_took_for_a_root_is_not_one():
     """``re.match(r"^src/main\\.rs$", "src/main.rs\\n")`` matches: a manifest path with a final
     newline named a file the scan does not read (a name that ends in a newline, not in ``.rs``)."""

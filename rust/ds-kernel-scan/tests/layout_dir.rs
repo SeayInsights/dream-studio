@@ -148,3 +148,48 @@ fn a_directory_nested_too_deep_is_refused_and_not_silently_dropped() {
         "{got:?}"
     );
 }
+
+#[test]
+fn a_name_with_a_character_that_is_not_ascii_is_taken_for_the_name_cargo_opens() {
+    // Creatable on every file system, unlike a trailing dot (Windows drops it): the long s, a
+    // letter with an accent and an `l` with a stroke each stand for the ASCII letter beside them.
+    for (name, flagged) in [
+        ("\u{17f}rc/lib.rs", "\u{17f}rc"),
+        ("Cargo.tom\u{142}", "Cargo.tom\u{142}"),
+        ("t\u{e9}sts/x.rs", "t\u{e9}sts"),
+    ] {
+        let dir = crate_dir("unicode", &[("src/lib.rs", ""), (name, "")]);
+        let got = layout_of(&dir, &[]);
+        assert!(
+            got.iter()
+                .any(|p| p.starts_with(flagged) && p.contains("is spelled other than")),
+            "{flagged}: {got:?}"
+        );
+    }
+    // A name beside them that is not near one cargo opens is left alone.
+    let dir = crate_dir("far", &[("src/lib.rs", ""), ("r\u{e9}sum\u{e9}.md", "")]);
+    assert_eq!(layout_of(&dir, &[]), BTreeSet::new());
+}
+
+#[test]
+fn the_directories_above_a_build_script_are_listed_for_a_variant_of_their_names() {
+    // `tools/gen/make.rs` is the script; `t\u{f3}ols` could be `tools` and `tools/g\u{e9}n` could be
+    // `gen`, both on a file system that folds names and neither on one that does not.
+    let dir = crate_dir(
+        "above",
+        &[
+            ("src/lib.rs", ""),
+            ("tools/gen/make.rs", "fn main() {}\n"),
+            ("tools/g\u{e9}n/x.rs", ""),
+            ("t\u{f3}ols/x.rs", ""),
+        ],
+    );
+    let got = layout_of(&dir, &["tools/gen/make.rs"]);
+    for flagged in ["t\u{f3}ols", "tools/g\u{e9}n"] {
+        assert!(
+            got.iter().any(|p| p.starts_with(flagged)
+                && p.contains("a directory of the build script `tools/gen/make.rs`")),
+            "{flagged}: {got:?}"
+        );
+    }
+}
