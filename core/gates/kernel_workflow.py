@@ -184,6 +184,29 @@ def _ends_script(tokens: list[str]) -> str:
     return ""
 
 
+class _UniqueKeys(yaml.SafeLoader):
+    """``yaml.safe_load`` that refuses a mapping with the same key twice (PyYAML keeps the last,
+    so a second ``run:`` would replace the one the reader checked)."""
+
+
+def _no_duplicate_keys(loader: yaml.SafeLoader, node: yaml.MappingNode, deep: bool = False):
+    seen: set[Any] = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        try:
+            if key in seen:
+                raise yaml.constructor.ConstructorError(
+                    None, None, f"the key {key!r} appears twice", key_node.start_mark
+                )
+            seen.add(key)
+        except TypeError:  # a key that cannot be hashed cannot be a duplicate of one that was
+            continue
+    return yaml.SafeLoader.construct_mapping(loader, node, deep)
+
+
+_UniqueKeys.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_duplicate_keys)
+
+
 def _off(value: Any) -> bool:
     return value is None or value is False or (isinstance(value, str) and value.strip() == "false")
 
@@ -335,7 +358,8 @@ def _requirement(
     for index, step in enumerate(steps):
         if not isinstance(step, dict) or "run" not in step:
             continue
-        for line in script_lines(str(step["run"])):
+        lines = script_lines(str(step["run"]))
+        for line in lines:
             if not _mentions(kind, line.tokens, crates):
                 continue
             where = f"step {index + 1}"
@@ -352,6 +376,13 @@ def _requirement(
             elif not _wanted(kind, line.tokens, crates):
                 reasons.append(
                     f"the line `{' '.join(line.tokens)}` of {where} is not {_COMMAND[kind]}"
+                )
+                continue
+            if len(lines) != 1:
+                reasons.append(
+                    f"{where} runs {len(lines)} command lines, and the {kind} line is not the "
+                    f"only one: anything before or after it (an export, a ulimit, a function, a "
+                    f"cd, a source) can change what it does"
                 )
                 continue
             blocked = _blockers(step, where)
@@ -443,7 +474,7 @@ def workflow_problems(
 ) -> list[str]:
     """What the Rust workflow must do for the kernel crates, and does not (see the module docstring)."""
     try:
-        doc = yaml.safe_load(workflow_text) or {}
+        doc = yaml.load(workflow_text, Loader=_UniqueKeys) or {}
     except yaml.YAMLError as exc:
         return [f"{WORKFLOW_NAME} is not valid YAML: {exc}"]
     jobs = doc.get("jobs") if isinstance(doc, dict) else None
@@ -455,6 +486,11 @@ def workflow_problems(
     missing += _blockers({k: v for k, v in job.items() if k != "steps"}, "the job")
     missing += _blockers({k: v for k, v in doc.items() if k in ("env", "defaults")}, "the workflow")
     missing += _job_problems(job_name, jobs)
+    for key in ("container", "services"):
+        if key in job:
+            missing.append(
+                f"the job has `{key}`, which runs it somewhere other than on the runner it names"
+            )
     missing += _step_problems(steps)
     missing += _runner_problems(job, targets or list(RUNNER_FOR_TARGET))
     found: dict[str, tuple[int, int] | None] = {}

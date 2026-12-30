@@ -32,6 +32,7 @@ PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from core.config import paths  # noqa: E402
+from core.config.sqlite_readonly import connect_read_only  # noqa: E402
 
 BACKUP_PRIVACY_WARNING = (
     "WARNING: Full DB backups are not redacted exports. This operation can copy "
@@ -70,8 +71,7 @@ def _sqlite_metadata(db_path: Path) -> dict:
 
     resolved = db_path.resolve()
     stat = resolved.stat()
-    uri = f"file:{resolved.as_posix()}?mode=ro"
-    with sqlite3.connect(uri, uri=True) as conn:
+    with connect_read_only(resolved) as conn:
         table_count = conn.execute(
             "SELECT count(*) FROM sqlite_master WHERE type='table'"
         ).fetchone()[0]

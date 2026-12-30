@@ -35,6 +35,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
+from core.config.sqlite_readonly import connect_read_only
 
 MIN_TASKS_PER_WORK_ORDER = 2
 MIN_WORK_ORDERS_PER_MILESTONE = 2
@@ -59,7 +60,7 @@ class Violation:
 
 
 def _connect(db_path: Path) -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    return connect_read_only(db_path)
 
 
 def _unevaluated(exc: Exception) -> Violation:
