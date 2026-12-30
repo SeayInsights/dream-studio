@@ -48,8 +48,8 @@ IMPORT_NAMES = {
 DISTRIBUTION = {"elftools": "pyelftools", "yaml": "PyYAML", "sklearn": "scikit-learn"}
 
 
-def _read(repo_root: Path, rel: str) -> str:
-    return pi._read(repo_root, rel, None) or ""
+def _read(repo_root: Path, rel: str, texts: dict[str, str] | None = None) -> str:
+    return pi._read(repo_root, rel, texts) or ""
 
 
 def _owners(rows: list[dict[str, Any]]) -> str:
@@ -61,8 +61,8 @@ def _owners(rows: list[dict[str, Any]]) -> str:
 # ---------------------------------------------------------------------------------------------------
 
 
-def _declared(repo_root: Path) -> list[str]:
-    data = tomllib.loads(_read(repo_root, "pyproject.toml") or "")
+def _declared(repo_root: Path, texts: dict[str, str] | None = None) -> list[str]:
+    data = tomllib.loads(_read(repo_root, "pyproject.toml", texts))
     project = data.get("project", {})
     deps = list(project.get("dependencies", []))
     for extra in project.get("optional-dependencies", {}).values():
@@ -74,12 +74,14 @@ def _import_key(dist: str) -> str:
     return IMPORT_NAMES.get(dist.lower(), dist.lower().replace("-", "_"))
 
 
-def _shipped_imports(inv: dict[str, Any], repo_root: Path) -> dict[str, list[dict[str, Any]]]:
+def _shipped_imports(
+    inv: dict[str, Any], repo_root: Path, texts: dict[str, str] | None = None
+) -> dict[str, list[dict[str, Any]]]:
     """``{top-level import name: shipped Python rows that import it}``."""
     out: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in inv["rows"]:
         if r["kind"] == "python" and r["class"] == "shipped":
-            src = _read(repo_root, r["path"])
+            src = _read(repo_root, r["path"], texts)
             facts = pi.file_facts(src, pi.module_name(r["path"]), r["path"].endswith("__init__.py"))
             for top in {n.split(".")[0].lower() for n in facts.imports if n}:
                 out[top].append(r)
@@ -111,6 +113,99 @@ def third_party(
         if name not in stdlib and name not in first_party and name not in declared_keys
     ]
     return used, missing
+
+
+# ---------------------------------------------------------------------------------------------------
+# Dependencies nothing imports, and files that name a Python file that is not there
+# ---------------------------------------------------------------------------------------------------
+
+#: The requirement files that declare what the SHIPPED application needs. ``requirements-dev.txt`` is
+#: not one of them: it holds tools that are run by name (black, flake8, pytest) and the libraries the
+#: tests import, so "nothing imports it" does not make a dev requirement dead.
+_DEV_REQUIREMENTS = "requirements-dev.txt"
+_REQUIREMENTS = re.compile(r"^requirements[\w.-]*\.txt$")
+_REQUIREMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def _normal(dist: str) -> str:
+    return dist.lower().replace("_", "-").replace(".", "-")
+
+
+def _requirement_names(text: str) -> list[str]:
+    """The distribution each requirement line of a ``requirements*.txt`` names (not options, not
+    comments)."""
+    names: list[str] = []
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        m = _REQUIREMENT_NAME.match(line) if line and not line.startswith("-") else None
+        if m:
+            names.append(m.group(0))
+    return names
+
+
+def declarations(
+    inv: dict[str, Any], repo_root: Path, texts: dict[str, str] | None = None
+) -> list[tuple[str, str]]:
+    """``(file, distribution)`` for everything the shipped application declares: the dependencies and
+    optional dependencies of ``pyproject.toml`` and every ``requirements*.txt`` but the dev one."""
+    out = [("pyproject.toml", d) for d in _declared(repo_root, texts)]
+    for r in inv["rows"]:
+        path = r["path"]
+        if "/" not in path and _REQUIREMENTS.match(path) and path != _DEV_REQUIREMENTS:
+            out += [(path, d) for d in _requirement_names(_read(repo_root, path, texts))]
+    return out
+
+
+def _lock_roots(text: str) -> list[str]:
+    """The distributions ``requirements.lock`` pins because ``requirements.txt`` asks for them (the
+    entries annotated ``# via -r requirements.txt``)."""
+    roots: list[str] = []
+    name = None
+    for line in text.splitlines():
+        m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==", line)
+        if m:
+            name = m.group(1)
+        elif name and re.search(r"#\s*(via\s+)?-r requirements\.txt\s*$", line):
+            roots.append(name)
+    return roots
+
+
+def dependency_problems(
+    inv: dict[str, Any], repo_root: Path, texts: dict[str, str] | None = None
+) -> list[str]:
+    """Problems the declared dependencies and the dangling references make.
+
+    * A dependency the shipped application declares that no shipped Python file imports. It costs an
+      install and a CVE surface for nothing; a library only the tests import belongs in
+      ``requirements-dev.txt``.
+    * ``requirements.lock`` out of step with ``requirements.txt``: a pinned root nobody asks for, or a
+      requirement the lock does not pin.
+    * A tracked file (a script, a workflow, a Dockerfile) that names a Python file that is not tracked.
+    """
+    out: list[str] = []
+    imports = _shipped_imports(inv, repo_root, texts)
+    for file, dist in declarations(inv, repo_root, texts):
+        if not imports.get(_import_key(dist)):
+            out.append(
+                f"{file} declares {dist}, which no shipped Python file imports; remove it "
+                f"(a library only the tests import belongs in {_DEV_REQUIREMENTS})"
+            )
+    wanted = {_normal(d) for d in _requirement_names(_read(repo_root, "requirements.txt", texts))}
+    locked = {_normal(d) for d in _lock_roots(_read(repo_root, "requirements.lock", texts))}
+    out += [
+        f"requirements.lock pins {d} for requirements.txt, which does not ask for it"
+        for d in sorted(locked - wanted)
+    ]
+    out += [
+        f"requirements.txt asks for {d}, which requirements.lock does not pin"
+        for d in sorted(wanted - locked)
+    ]
+    for r in inv["rows"]:
+        out += [
+            f"{r['path']} names the Python file {t}, which is not tracked"
+            for t in r.get("unresolved_targets", [])
+        ]
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------
