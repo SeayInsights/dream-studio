@@ -6,8 +6,11 @@
 //! module (a module does not see its parent's names), `crate`, `self` and `super` walk the module
 //! tree (across files), `use` bindings and `extern crate` items are followed to the end of any chain,
 //! and a glob import supplies every name its prefix has. Where rustc picks one candidate this
-//! takes all of them: a local item named like an import is read as the import as well. That costs
-//! a false alarm at worst and never a miss.
+//! takes all of them: a local item named like an import is read as the import as well, and a glob
+//! is asked a name even when an item or an import binds it (the two may live in different
+//! namespaces). That costs a false alarm at worst, never a path read as fewer than it can mean.
+//! The scan does not model rustc's namespaces, so it cannot say which one a name is in, and it
+//! does not need to: every meaning it can find is followed.
 //!
 //! An external path comes out as `[root, segments..]`, `root` being the real name of the crate
 //! (a dependency renamed in `Cargo.toml` is mapped back). A path that stays inside the crate
@@ -94,16 +97,8 @@ impl Model {
             steps: 0,
         };
         walk.path(scope, segs);
-        // A glob supplies any name asked of it, so `use libc::*;` answers a lookup of `libc` with
-        // `libc::libc`. None of the crates the scan classifies has an item named like itself.
-        let mut paths = walk.out;
-        paths.retain(|p| {
-            let classified =
-                SYSTEM_CRATES.contains(&p[0].as_str()) || FFI_CRATES.contains(&p[0].as_str());
-            !(classified && p.get(1) == Some(&p[0]))
-        });
         Resolution {
-            paths,
+            paths: walk.out,
             exhausted: walk.steps > STEP_LIMIT,
         }
     }
@@ -183,7 +178,6 @@ impl Walk<'_> {
     fn lookup(&mut self, scope: ScopeId, head: &str, rest: &[String]) {
         let model = self.model;
         let sc = &model.scopes[scope];
-        let explicit = sc.names.contains_key(head);
         if let Some(targets) = sc.names.get(head) {
             let key = (scope, head.to_string());
             if self.names.insert(key.clone()) {
@@ -202,8 +196,11 @@ impl Walk<'_> {
                 self.names.remove(&key);
             }
         }
-        // A name bound by an item or an import shadows the same name a glob supplies.
-        for (index, glob) in sc.globs.iter().enumerate().filter(|_| !explicit) {
+        // A name an item or an import binds does not hide what a glob supplies: rustc keeps a
+        // separate namespace for types and modules, values and macros, and an import of a
+        // function named `process` leaves `process` the module a glob brings, so the glob is
+        // always asked as well.
+        for (index, glob) in sc.globs.iter().enumerate() {
             if self.globs.insert((scope, index)) {
                 let mut full = glob.clone();
                 full.push(head.to_string());

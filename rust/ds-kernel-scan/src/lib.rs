@@ -99,6 +99,9 @@ pub struct State {
     /// Module files found and not yet walked: the file, its scope, the directory its own `mod x;`
     /// declarations are looked up in.
     pub pending: Vec<(FileId, ScopeId, String)>,
+    /// `#[test]` and `#[bench]` are the compiler's: no import or glob supplies a name `test` or
+    /// `bench`. Read as true first; a crate where that is not so is walked again with it false.
+    pub test_builtin: bool,
 }
 
 fn parent_dir(rel: &str) -> String {
@@ -164,7 +167,8 @@ fn walk_file(
     let Some(ast) = asts[file].take() else {
         return;
     };
-    if cfg::removed(&ast.attrs) {
+    // Only `cfg` removes a whole file: an inner `#![test]` is not an attribute a module takes.
+    if cfg::removed(&ast.attrs, false) {
         st.reports[file].excluded = true;
         return;
     }
@@ -202,6 +206,26 @@ pub fn scan_sources(
     sources: &BTreeMap<String, String>,
     options: &Options,
 ) -> BTreeMap<String, FileReport> {
+    let mut st = scan_pass(sources, options, true);
+    // `#[test]` drops a function from the scan only where `test` is the compiler's attribute. If
+    // any scope of the crate can reach an item named `test` or `bench` through an import or a
+    // glob, the attribute may be someone else's: the crate is walked again with it read as an
+    // ordinary attribute, so the code under it counts.
+    let shadowed = (0..st.model.scopes.len()).any(|scope| {
+        ["test", "bench"].iter().any(|name| {
+            !st.model
+                .resolve(scope, &[name.to_string()])
+                .paths
+                .is_empty()
+        })
+    });
+    if shadowed {
+        st = scan_pass(sources, options, false);
+    }
+    st.files.iter().cloned().zip(st.reports).collect()
+}
+
+fn scan_pass(sources: &BTreeMap<String, String>, options: &Options, test_builtin: bool) -> State {
     let mut st = State {
         model: Model {
             scopes: Vec::new(),
@@ -213,6 +237,7 @@ pub fn scan_sources(
         index: HashMap::new(),
         file_scope: HashMap::new(),
         pending: Vec::new(),
+        test_builtin,
     };
     let mut asts: Vec<Option<syn::File>> = Vec::new();
     let mut parsed = Vec::new();
@@ -294,7 +319,21 @@ pub fn scan_sources(
         resolve(&mut st, &occ);
     }
 
-    st.files.iter().cloned().zip(st.reports).collect()
+    // A glob of libc or windows_sys is refused and the items must be named. Every name the glob
+    // could supply is asked of it (the alias `l` of `use libc as l; use libc::*;` among them),
+    // and those answers are not worth a refusal of their own: the file is refused already, and
+    // once the items are named the names that are left are read.
+    for report in &mut st.reports {
+        for krate in FFI_CRATES {
+            let glob = format!("imports {krate} with a glob");
+            if report.refusals.iter().any(|r| r.starts_with(&glob)) {
+                let names = format!("names {krate}::");
+                report.refusals.retain(|r| !r.starts_with(&names));
+            }
+        }
+    }
+
+    st
 }
 
 fn resolved(st: &mut State, occ: &Occ) -> Vec<Vec<String>> {

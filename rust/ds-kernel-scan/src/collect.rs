@@ -155,7 +155,7 @@ impl Collector<'_> {
     }
 
     fn removed(&self, attrs: &[Attribute]) -> bool {
-        cfg::removed(attrs)
+        cfg::removed(attrs, self.st.test_builtin)
     }
 
     /// The attributes of a node that is compiled: what they refuse, and the code they carry.
@@ -214,7 +214,12 @@ impl Collector<'_> {
                         i += 2;
                     }
                 }
-                TokenTree::Ident(_) => {
+                TokenTree::Ident(word) => {
+                    // The tokens are not parsed, so `unsafe { .. }` in an argument of a helper
+                    // attribute is not seen as a block: the word alone is enough to count.
+                    if word == "unsafe" {
+                        self.unsafe_used();
+                    }
                     let after_dot =
                         i > 0 && matches!(&toks[i - 1], TokenTree::Punct(p) if p.as_char() == '.');
                     let (segs, next) = path_at(&toks, i, Vec::new());
