@@ -2173,6 +2173,16 @@ def _two_roots(name: str):
             },
             "src/h.rs",
         )
+    if name == "a refusal that only the second root causes":
+        return (
+            keep,
+            {
+                "src/lib.rs": "mod common;\n",
+                "src/main.rs": "extern crate libc as l;\nmod common;\nfn main() {}\n",
+                "src/common.rs": "use crate::l as q;\npub fn g() { q::zzz_not_in_the_tables(1); }\n",
+            },
+            "src/common.rs",
+        )
     assert name == "two binaries that share a module"
     return (
         keep,
@@ -2194,6 +2204,7 @@ def _two_roots(name: str):
         "a binary the default build skips",
         "a build script that shares a module with the library",
         "two binaries that share a module",
+        "a refusal that only the second root causes",
     ],
 )
 def test_a_module_two_roots_declare_is_read_in_each_root(policy, scanner, tmp_path, name):
@@ -2204,4 +2215,49 @@ def test_a_module_two_roots_declare_is_read_in_each_root(policy, scanner, tmp_pa
     _put(rust, "ds-store", {r: t for r, t in files.items() if r != "src/lib.rs"})
     _put(rust, "ds-store", {r: t for r, t in files.items() if r == "src/lib.rs"}, append=True)
     got = _gate(policy, scanner, rust, "ds-store")
-    assert any(f"kernel file {where} uses process" in p for p in got), (name, got)
+    said = "names libc::zzz_not_in_the_tables" if "refusal" in name else "uses process"
+    assert any(f"kernel file {where} {said}" in p for p in got), (name, got)
+
+
+_Q_STUB = "pub mod q { pub mod process { pub fn exit(_: i32) {} } }"
+_Q_STD = "pub use std as q;"
+
+
+@pytest.mark.parametrize("stub_first", [True, False], ids=["stub first", "alias first"])
+@pytest.mark.parametrize("form", ["two inline modules", "inline and file", "nested and file"])
+def test_a_module_file_declared_from_two_scopes_of_one_root_is_read_in_each(
+    policy, scanner, tmp_path, form, stub_first
+):
+    """The `cfg` alternatives `#[cfg(p)] mod a {..}` and `#[cfg(not(p))] mod a {..}` (or `mod a;`)
+    each declare `b`; the file was read once, in the first declaring module's context, so what the
+    second one makes of `super::q` was lost."""
+    one, two = (_Q_STUB, _Q_STD) if stub_first else (_Q_STD, _Q_STUB)
+    use = "pub fn g() { super::q::process::exit(1); }\n"
+    if form == "two inline modules":
+        files = {
+            "src/lib.rs": f"#[cfg(p1)] mod hide {{ {one} mod b; pub fn go() {{ b::g() }} }}\n"
+            f"#[cfg(not(p1))] mod hide {{ {two} mod b; pub fn go() {{ b::g() }} }}\n",
+            "src/hide/b.rs": use,
+        }
+        where = "src/hide/b.rs"
+    elif form == "inline and file":
+        files = {
+            "src/lib.rs": f"#[cfg(p1)] mod hide {{ {one} mod b; pub fn go() {{ b::g() }} }}\n"
+            "#[cfg(not(p1))] mod hide;\n",
+            "src/hide.rs": f"{two}\nmod b;\npub fn go() {{ b::g() }}\n",
+            "src/hide/b.rs": use,
+        }
+        where = "src/hide/b.rs"
+    else:
+        files = {
+            "src/lib.rs": f"#[cfg(p1)] mod hide {{ {one} pub mod a {{ mod b; }} }}\n"
+            "#[cfg(not(p1))] mod hide;\n",
+            "src/hide.rs": f"{two}\npub mod a {{ mod b; }}\n",
+            "src/hide/a/b.rs": "pub fn g() { super::super::q::process::exit(1); }\n",
+        }
+        where = "src/hide/a/b.rs"
+    rust = _copy_crate(tmp_path, "ds-store")
+    _put(rust, "ds-store", {r: t for r, t in files.items() if r != "src/lib.rs"})
+    _put(rust, "ds-store", {"src/lib.rs": files["src/lib.rs"]}, append=True)
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert any(f"kernel file {where} uses process" in p for p in got), (form, stub_first, got)

@@ -222,3 +222,25 @@ fn planted_cases() {
         failures.join("\n")
     );
 }
+
+fn chain(length: usize) -> BTreeMap<String, String> {
+    let mut text = String::from("use std as a0;\n");
+    for i in 1..length {
+        text.push_str(&format!("use a{} as a{i};\n", i - 1));
+    }
+    text.push_str(&format!("fn f() {{ a{}::fs::read(p); }}\n", length - 1));
+    BTreeMap::from([("src/lib.rs".to_string(), text)])
+}
+
+#[test]
+fn a_chain_of_imports_is_followed_and_one_too_long_is_a_refusal_not_a_crash() {
+    let options = Options::default();
+    let short = &scan_sources(&chain(50), &options)["src/lib.rs"];
+    assert!(short.capabilities.contains("fs") && short.refusals.is_empty());
+    let long = &scan_sources(&chain(3000), &options)["src/lib.rs"];
+    assert!(
+        long.refusals.iter().any(|r| r.contains("step limit")),
+        "{:?}",
+        long.refusals
+    );
+}

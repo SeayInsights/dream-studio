@@ -94,10 +94,11 @@ pub struct State {
     pub reports: Vec<FileReport>,
     pub occs: Vec<Occ>,
     pub index: HashMap<String, FileId>,
-    /// The module scope of each file that has been reached, once for each crate root that reaches
-    /// it: a file two roots declare (`mod common;` in `src/lib.rs` and in `src/main.rs`) is two
-    /// modules, one in each crate, each with that crate's `crate::` and extern prelude. Keyed by
-    /// the file and the root scope.
+    /// The module scope of each file that has been reached, once for each scope that declares it:
+    /// a file two roots declare (`mod common;` in `src/lib.rs` and in `src/main.rs`) or that two
+    /// modules declare (the `mod a;` of two `cfg` alternatives) is two modules, each with its own
+    /// `super::`, `crate::` and extern prelude. Keyed by the file and the declaring scope (a crate
+    /// root, which nothing declares, by its own scope).
     pub file_scope: HashMap<(FileId, ScopeId), ScopeId>,
     /// Module files found and not yet walked: the file, its scope, the directory its own `mod x;`
     /// declarations are looked up in.
@@ -305,8 +306,7 @@ fn scan_pass(sources: &BTreeMap<String, String>, options: &Options, test_builtin
             continue;
         }
         let scope = new_root(&mut st, main_root, main_root);
-        let root = st.model.scopes[scope].root;
-        st.file_scope.insert((id, root), scope);
+        st.file_scope.insert((id, scope), scope);
         walk_file(&mut st, &asts, id, scope, module_dir(&rel, false));
         drain(&mut st, &asts);
     }
