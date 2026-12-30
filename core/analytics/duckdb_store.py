@@ -305,6 +305,11 @@ _FACT_DIMS = [
 ]
 
 
+def _sql_string(value) -> str:
+    """*value* as a SQL string literal: a ``'`` in a home path (``o'brien``) must not end it."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 def derive_events_fact(conn, studio_db_path, *, full_rebuild: bool = False) -> int:
     """Derive the wide events_fact in DuckDB from the SQLite dual canonical events.
 
@@ -323,10 +328,10 @@ def derive_events_fact(conn, studio_db_path, *, full_rebuild: bool = False) -> i
     # with no environment lookup. A new home fetches the extension once.
     ext_dir = Path(studio_db_path).resolve().parent.parent / "duckdb_extensions"
     ext_dir.mkdir(parents=True, exist_ok=True)
-    conn.execute(f"SET extension_directory = '{ext_dir.as_posix()}'")
+    conn.execute(f"SET extension_directory = {_sql_string(ext_dir.as_posix())}")
     conn.execute("INSTALL sqlite")
     conn.execute("LOAD sqlite")
-    conn.execute(f"ATTACH '{studio_db_path}' AS s (TYPE SQLITE, READ_ONLY)")
+    conn.execute(f"ATTACH {_sql_string(studio_db_path)} AS s (TYPE SQLITE, READ_ONLY)")
     try:
         if full_rebuild:
             conn.execute("DELETE FROM events_fact")
