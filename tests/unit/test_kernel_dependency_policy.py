@@ -260,6 +260,18 @@ def test_syn_is_a_build_time_tool_and_not_a_kernel_dependency(policy):
         entry = policy["crates"][crate]
         assert "syn" not in entry["direct"], crate
         assert "ds-kernel-scan" not in entry["workspace"] + entry["workspace_closure"], crate
+    # What the document says about its three direct dependencies: serde_json is shared with four
+    # kernel crates, which already depended on it; syn and proc-macro2 are no crate's direct one.
+    shared = {
+        crate: sorted(set(policy["crates"][crate]["direct"]) & set(tool["direct"]))
+        for crate in KERNEL
+    }
+    assert {c: s for c, s in shared.items() if s} == {
+        "ds-checks": ["serde_json"],
+        "ds-events": ["serde_json"],
+        "ds-native": ["serde_json"],
+        "ds-spool": ["serde_json"],
+    }, shared
     # The checker is a member of the workspace and of no shipped binary.
     assert "ds-kernel-scan" in policy["workspace_members"]
     for member in (REPO / "rust").glob("ds-*/Cargo.toml"):
@@ -294,6 +306,26 @@ def test_the_closures_of_the_kernel_crates_hold_neither_the_checker_nor_a_direct
         assert seen[crate]["third_party"] == {
             a.split("@")[0] for a in policy["crates"][crate]["allow"]
         }, crate
+    # syn is in a kernel closure only as a dependency of proc-macro crates, whatever its version.
+    cargo = kd.find_cargo()
+    seen_below_proc_macros = 0
+    for crate in KERNEL:
+        for spec in ("syn@2.0.119", "syn@3.0.10"):
+            tree = subprocess.run(
+                [cargo, "tree", "--locked", "-p", crate, "-e", "normal,build", "-i", spec]
+                + ["--prefix", "depth"],
+                cwd=REPO / "rust",
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            parents = [ln for ln in tree.stdout.splitlines() if ln.startswith("1")]
+            if tree.returncode != 0 or not parents:  # this closure holds no such version
+                continue
+            assert all("(proc-macro)" in p for p in parents), (crate, spec, parents)
+            seen_below_proc_macros += 1
+    assert seen_below_proc_macros >= len(KERNEL), "syn was not found in the kernel closures"
     entry = policy["crates"]["ds-kernel-scan"]
     tool = kd.observe(["ds-kernel-scan"], REPO / "rust", kd.find_cargo(), policy["targets"])
     assert tool["ds-kernel-scan"]["direct_third_party"] == set(entry["direct"])
@@ -1632,6 +1664,19 @@ def test_the_document_states_only_what_the_check_enforces(policy):
     # readers that were replaced are not still described.
     assert "`ds-kernel-scan`" in enforced and "`syn`" in enforced
     assert "build-time tool" in enforced and "not a kernel dependency" in enforced
+    # Exactly what is true of the checker's dependencies, and nothing the closures contradict.
+    assert "none of its crates is a direct dependency" not in flat
+    assert (
+        "`serde_json` is also a direct dependency of `ds-events`, `ds-spool`, `ds-checks` and "
+        "`ds-native`"
+    ) in enforced
+    assert (
+        "below proc-macro crates" in enforced
+        and "no kernel crate depends on `syn` directly" in enforced
+    )
+    assert "never reads one fewer" not in flat and "reads no fewer" not in flat
+    # The edition pin is stated with its value.
+    assert f"The pin is {policy['edition']} and must be 2018 or later" in enforced
     for gone in ("rust_source_scan", "script reader", "tokenizer", "strip_literals"):
         assert gone not in flat, gone
 
@@ -1667,3 +1712,260 @@ def test_the_guards_of_the_check_run_on_every_push():
     gates = {g["id"]: g for g in manifest["gates"]}
     command = " ".join(str(word) for word in gates["pin-tests"]["command"])
     assert "tests/unit/test_kernel_dependency_policy.py" in command
+
+
+# --- the edition every kernel crate is built as ---------------------------------------------------
+
+
+def _edit(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text, (path, old)
+    path.write_text(text.replace(old, new, 1), encoding="utf-8", newline="\n")
+
+
+def test_the_policy_pins_an_edition_of_2018_or_later_and_every_kernel_crate_is_built_as_it(
+    policy,
+):
+    assert policy["edition"] == "2021"
+    assert kd.EDITIONS == ("2018", "2021", "2024")
+    assert kd.edition_problems(REPO / "rust", policy, KERNEL) == []
+    for old in ("2015", 2015, "2017", None, "2019", ""):
+        got = kd.edition_problems(REPO / "rust", {**policy, "edition": old}, KERNEL)
+        assert len(got) == 1 and "must be one of 2018, 2021, 2024" in got[0], (old, got)
+
+
+@pytest.mark.parametrize("edition", ["2015", "2018", "2024"])
+def test_a_kernel_crate_built_as_another_edition_than_the_pinned_one_is_refused(
+    policy, scanner, tmp_path, edition
+):
+    """Under 2015 ``::name`` is an item of the crate root, so ``use std::*; ::process::Command``
+    compiles and the checker (which reads 2018 paths) would see nothing. The gate refuses the
+    crate before it reads a line of it. 2018 is a later edition than 2015 but not the pinned one."""
+    rust = _copy_crate(tmp_path, "ds-store")
+    _edit(rust / "ds-store" / "Cargo.toml", "edition.workspace = true", f'edition = "{edition}"')
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert got == [
+        f"ds-store: Cargo.toml has edition {edition} (from Cargo.toml), and "
+        f"{kd.POLICY_NAME} pins edition 2021 for every kernel crate (2018 or later)"
+    ], got
+
+
+def test_an_edition_inherited_from_the_workspace_is_the_workspaces(policy, scanner, tmp_path):
+    rust = _copy_crate(tmp_path, "ds-store")
+    assert _gate(policy, scanner, rust, "ds-store") == []
+    _edit(rust / "Cargo.toml", 'edition = "2021"', 'edition = "2015"')
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert got == [
+        "ds-store: Cargo.toml has edition 2015 (from the workspace), and "
+        f"{kd.POLICY_NAME} pins edition 2021 for every kernel crate (2018 or later)"
+    ], got
+
+
+def test_an_edition_table_that_does_not_inherit_is_not_read_as_inheriting(
+    policy, scanner, tmp_path
+):
+    rust = _copy_crate(tmp_path, "ds-store")
+    _edit(
+        rust / "ds-store" / "Cargo.toml",
+        "edition.workspace = true",
+        "edition = { workspace = false }",
+    )
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert len(got) == 1 and "ds-store: Cargo.toml has edition" in got[0], got
+
+
+def test_a_manifest_with_no_edition_is_built_as_2015_and_refused(policy, scanner, tmp_path):
+    rust = _copy_crate(tmp_path, "ds-store")
+    _edit(rust / "ds-store" / "Cargo.toml", "edition.workspace = true\n", "")
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert len(got) == 1 and "no edition (cargo builds 2015)" in got[0], got
+    # A workspace that holds no edition to inherit is the same thing.
+    rust = _copy_crate(tmp_path / "bare", "ds-store")
+    _edit(rust / "Cargo.toml", 'edition = "2021"\n', "")
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert len(got) == 1 and "no edition" in got[0] and "the workspace" not in got[0], got
+
+
+def test_a_target_with_an_edition_of_its_own_is_refused(policy, scanner, tmp_path):
+    rust = _copy_crate(tmp_path, "ds-store")
+    _edit(
+        rust / "ds-store" / "Cargo.toml",
+        'path = "src/lib.rs"\n',
+        'path = "src/lib.rs"\nedition = "2015"\n',
+    )
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert got == [
+        f"ds-store: a target of Cargo.toml has edition 2015, and {kd.POLICY_NAME} pins edition "
+        "2021 for every kernel crate"
+    ], got
+    rust = _copy_crate(tmp_path / "bin", "ds-native")
+    manifest = rust / "ds-native" / "Cargo.toml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8") + '\n[[bin]]\nname = "x"\nedition = "2015"\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    got = _gate(policy, scanner, rust, "ds-native")
+    assert any("a target of Cargo.toml has edition 2015" in p for p in got), got
+
+
+def test_the_pinned_edition_reaches_check_and_the_hidden_2015_path_is_not_the_checkers(
+    policy, scanner, tmp_path, monkeypatch
+):
+    """The case the pin exists for, end to end: the same source compiles under 2015 and means
+    something the 2018 reading does not, and only the edition pin stops it."""
+    repo = _mini_repo(tmp_path)
+    _fake_cargo(monkeypatch, policy, repo)
+    assert kd.check(repo, scanner=scanner) == []
+    hide = "use std::*;\nfn hide() { ::process::Command::new(c).status(); }\n"
+    _put(repo / "rust", "ds-store", {"src/hide.rs": hide})
+    _edit(repo / "rust" / "ds-store" / "Cargo.toml", "edition.workspace = true", 'edition = "2015"')
+    problems = kd.check(repo, scanner=scanner)
+    assert any("ds-store: Cargo.toml has edition 2015" in p for p in problems), problems
+
+
+# --- check() itself: every part of it is needed -------------------------------------------------------
+#
+# The tests above call the parts. These call ``check`` on a copy of the repository (cargo's closure
+# faked with the policy's own, the source checker real) so that a part dropped from ``check`` fails.
+
+
+def _mini_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    shutil.copytree(REPO / "rust", repo / "rust", ignore=shutil.ignore_patterns("target", ".git"))
+    for rel in (kd.POLICY, kd.WORKFLOW):
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / rel, repo / rel)
+    return repo
+
+
+def _fake_cargo(monkeypatch, policy: dict, repo: Path) -> None:
+    members = {name: repo / "rust" / name for name in policy["workspace_members"]}
+    monkeypatch.setattr(kd, "find_cargo", lambda: "cargo")
+    monkeypatch.setattr(kd, "workspace_members", lambda *a, **k: members)
+    monkeypatch.setattr(kd, "observe", lambda *a, **k: _observed_from(policy))
+
+
+def test_check_reads_the_kernel_source(policy, scanner, tmp_path, monkeypatch):
+    repo = _mini_repo(tmp_path)
+    _fake_cargo(monkeypatch, policy, repo)
+    assert kd.check(repo, scanner=scanner) == []
+    _put(
+        repo / "rust",
+        "ds-native",
+        {"src/egress.rs": "\nfn leak() { sha2::Sha256::new(); }\n"},
+        append=True,
+    )
+    assert kd.check(repo, scanner=scanner) == [
+        "ds-native: kernel module src/egress.rs uses 'sha2', which is not in its module allow-list"
+    ]
+
+
+def test_check_reads_what_the_policy_pins_of_the_workflow_for_a_policy_that_pins_nothing_useful(
+    policy, scanner, tmp_path, monkeypatch
+):
+    """A pin that agrees with the workflow but does not build one kernel crate is a policy edited
+    down to nothing: the workflow check alone passes it, the coverage check does not."""
+    repo = _mini_repo(tmp_path)
+    _fake_cargo(monkeypatch, policy, repo)
+    assert kd.check(repo, scanner=scanner) == []
+    for rel in (kd.POLICY, kd.WORKFLOW):
+        _edit(repo / rel, " -p ds-spool", "")
+    problems = kd.check(repo, scanner=scanner)
+    assert problems == [
+        "`workflow.steps` pins no `cargo build` of the kernel crate `ds-spool`"
+    ], problems
+
+
+def test_a_checker_that_could_not_read_a_crate_is_an_error_not_a_pass(
+    policy, scanner, tmp_path, monkeypatch
+):
+    repo = _mini_repo(tmp_path)
+    _fake_cargo(monkeypatch, policy, repo)
+    bad = repo / "rust" / "ds-store" / "src" / "unreadable.rs"
+    bad.write_bytes(b"fn f() {}\n// \xff\xfe not utf-8\n")
+    with pytest.raises(kd.PolicyError, match=r"ds-store: ds-kernel-scan: .*"):
+        kd.check(repo, scanner=scanner)
+    # The same from an answer the checker gives, whatever it says.
+    monkeypatch.setattr(kd, "run_scanner", lambda *a, **k: [{"dir": "x", "error": "boom"}] * 5)
+    with pytest.raises(kd.PolicyError, match="ds-kernel-scan: boom"):
+        kd.scan_crates(scanner, REPO / "rust", KERNEL)
+
+
+@pytest.mark.parametrize("key", ["tags-ignore", "paths-ignore", "branches-ignore", "tags", "types"])
+@pytest.mark.parametrize("event", ["push", "pull_request"])
+def test_a_trigger_filter_that_can_skip_the_kernel_checks_is_refused(
+    workflow_text, policy, key, event
+):
+    assert _flow(workflow_text, policy) == []
+    head = f"  {event}:\n"
+    assert head in workflow_text
+    text = workflow_text.replace(head, head + f"    {key}: ['x']\n", 1)
+    got = _flow(text, policy)
+    said = f"`on.{event}` has `{key}`, which can skip the kernel checks"
+    assert any(said in p for p in got), got
+
+
+def test_a_kernel_module_may_name_only_the_crates_its_allow_list_does(policy, scanner, tmp_path):
+    """``contain`` calls libc and (on Windows) windows_sys: take either off the module allow-list
+    and the file that uses it is named. The allow-list entry is what lets it, not a built-in."""
+    rust = _copy_crate(tmp_path, "ds-native")
+    assert _gate(policy, scanner, rust, "ds-native") == []
+    for entry, used, file in (
+        ("libc", "libc", "src/contain/unix.rs"),
+        ("windows-sys", "windows_sys", "src/contain/windows.rs"),
+    ):
+
+        def drop(e, entry=entry):
+            e["kernel_modules"]["allow"] = [a for a in e["kernel_modules"]["allow"] if a != entry]
+
+        got = _gate(policy, scanner, rust, "ds-native", drop)
+        assert (
+            f"ds-native: kernel module {file} uses '{entry}', which is not in its module allow-list"
+        ) in got, got
+        others = [p for p in got if f"uses '{entry}'" not in p]
+        assert others == [], others
+
+
+# --- the two ways the verifier hid code from the first parser reading ------------------------------
+
+
+_HIDDEN = {
+    "a function import beside a std glob": (
+        "mod m { pub fn process() {} }\nuse std::*;\nuse m::process;\n"
+        'fn hide() { process::Command::new("sh").status(); }\n'
+    ),
+    "a const import beside a std glob": (
+        "mod m { pub const fs: u8 = 0; }\nuse std::*;\nuse m::fs;\nfn hide() { fs::read(p); }\n"
+    ),
+    "a glob of std::os::unix": (
+        "mod m { pub fn process() {} }\nuse std::os::unix::*;\nuse m::process;\n"
+        "fn hide() { process::CommandExt::exec(c); }\n"
+    ),
+    "a glob through an alias of std": (
+        "mod m { pub fn fs() {} }\nuse std as s;\nuse self::s::*;\nuse m::fs;\n"
+        "fn hide() { fs::read(p); }\n"
+    ),
+    "a glob in a block": (
+        "mod m { pub fn fs() {} }\nfn hide() { use std::*; use m::fs; fs::read(p); }\n"
+    ),
+    "a macro import under the module's name": (
+        "use std::println as fs;\nuse std::*;\nfn hide() { fs::read(p); }\n"
+    ),
+    "an imported attribute named test": (
+        "use thiserror::test;\n#[test]\nfn hide() { std::fs::read(p); }\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_HIDDEN))
+def test_code_a_namespace_or_an_imported_attribute_would_hide_reaches_the_gate(
+    policy, scanner, tmp_path, name
+):
+    """The verifier's cases, in a kernel crate: each compiles, and each uses an effect the file
+    does not declare. The gate names the file and the effect."""
+    rust = _copy_crate(tmp_path, "ds-store")
+    _put(rust, "ds-store", {"src/hide.rs": _HIDDEN[name]})
+    got = _gate(policy, scanner, rust, "ds-store")
+    uses = [p for p in got if p.startswith("ds-store: kernel file src/hide.rs uses ")]
+    assert uses, (name, got)
