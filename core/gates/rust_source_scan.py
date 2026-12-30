@@ -25,11 +25,16 @@ _IDENT_CHAR = re.compile(r"[A-Za-z0-9_]")
 _ATTRIBUTE = re.compile(r"\s*#\s*!?\s*\[")
 _ATTRIBUTE_START = re.compile(r"#\s*(!?)\s*\[")
 _CFG = re.compile(r"\s*cfg\s*\((.*)\)\s*\Z", re.S)
-# Words in the header of a ``{ .. }`` that make its body a list of items or statements, and not
-# of fields, variants, arms or struct-literal members.
-_BODY_WORDS = {"fn", "mod", "impl", "trait", "if", "else", "while", "for", "loop"}
-_FIELD_WORDS = {"struct", "enum", "union"}
+# The first word of the header of a ``{ .. }`` (after attributes and qualifiers) that makes its
+# body a list of items or statements; any other first word (``struct``, ``enum``, ``match``,
+# ``let``, ``return``, a name) makes it a comma-separated list of fields, variants, arms or
+# struct-literal members.
+_ITEM_HEADS = {"mod", "impl", "trait", "fn", "if", "while", "for", "loop", "else"}
+_QUALIFIERS = {"pub", "unsafe", "async", "const", "extern", "default"}
+_GROUP = re.compile(r"\([^()\[\]]*\)|\[[^()\[\]]*\]")
+_ELSE = re.compile(r"else\b")
 _MOD_DECL = re.compile(r"\s*(?:pub(?:\s*\([^)]*\))?\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;")
+_DECLARED_MOD = re.compile(r"\bmod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;")
 _USE = re.compile(r"\buse\s+([^;]*);")
 _EXTERN_CRATE = re.compile(r"\bextern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)")
 _USE_TOKEN = re.compile(r"::|[{},*]|[A-Za-z_][A-Za-z0-9_]*")
@@ -206,19 +211,35 @@ def _header_start(code: str, brace: int) -> int:
     return max(code.rfind(c, 0, brace) for c in ";{}") + 1
 
 
-def _lists_items(code: str, brace: int) -> bool:
+def _lists_items(code: str, brace: int, parent: str = "") -> bool:
     """Does the ``{`` at ``brace`` open items or statements (a module, an impl, a function, a
-    block) and not a comma-separated list (a struct, an enum, a match, a struct literal)?"""
-    header = code[_header_start(code, brace) : brace]
-    words = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", header))
-    if words & _FIELD_WORDS:
+    block) and not a comma-separated list (a struct, an enum, a match, a struct literal)? It is
+    decided by the first word of the header, after attributes, qualifiers and what stands in
+    brackets; a ``{`` inside ``(`` or ``[`` (``parent``) is always an expression. Calling a list
+    of items a comma list ends an extent early, which is safe; the other way round is not."""
+    if parent in ("(", "["):
         return False
-    return not header.strip() or bool(words & _BODY_WORDS)
+    header = re.sub(r"'\w+\s*:", " ", code[_header_start(code, brace) : brace])  # a loop label
+    while True:
+        shorter = _GROUP.sub(" ", header)
+        if shorter == header:
+            break
+        header = shorter
+    words = [w for w in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", header) if w not in _QUALIFIERS]
+    return not words or words[0] in _ITEM_HEADS
 
 
 def _is_generic_open(code: str, i: int) -> bool:
+    """Is the ``<`` at ``i`` the start of generic arguments, and not an operator (``<<``, ``<=``,
+    ``<-``) or a comparison with a number (``1<2``)? ``a<b`` written without spaces is taken for
+    generic arguments."""
     before, after = code[i - 1 : i], code[i + 1 : i + 2]
-    return bool(before) and (before.isalnum() or before in "_:") and after not in (" ", "=", "")
+    if not before or not (before.isalnum() or before in "_:") or after in ("", " ", "=", "-", "<"):
+        return False
+    start = i
+    while start and _IDENT_CHAR.match(code[start - 1]):
+        start -= 1
+    return not code[start : start + 1].isdigit()
 
 
 def _extent_end(code: str, i: int, commas: bool) -> int:
@@ -239,7 +260,7 @@ def _extent_end(code: str, i: int, commas: bool) -> int:
                 j = i + 1
                 while j < n and code[j].isspace():
                     j += 1
-                if code.startswith("else", j) or code[j : j + 1] in (".", "?"):
+                if _ELSE.match(code, j) or code[j : j + 1] in (".", "?"):
                     i = j
                     continue
                 return i + 1
@@ -285,7 +306,10 @@ def drop_test_code(code: str) -> tuple[str, set[str]]:
                 dropped.append((_header_start(code, stack[-1]), _balanced_end(code, stack[-1])))
             continue
         enclosing = code[stack[-1]] if stack else ""
-        commas = enclosing in ("(", "[") or (enclosing == "{" and not _lists_items(code, stack[-1]))
+        parent = code[stack[-2]] if len(stack) > 1 else ""
+        commas = enclosing in ("(", "[") or (
+            enclosing == "{" and not _lists_items(code, stack[-1], parent)
+        )
         i = close
         while True:  # further attributes on the same item
             a = _ATTRIBUTE.match(code, i)
@@ -438,7 +462,8 @@ _MACRO_CALL = re.compile(
 )
 _INCLUDE_ARG = re.compile(r'\s*r?"(\d+)"\s*,?\s*[)\]}]')
 # A path that starts with one of these is not a name a ``use`` introduced.
-_ROOTS = ("std", "core", "alloc", "crate", "self", "super", *FFI_CRATES)
+_EXTERNAL = ("std", "core", "alloc", *FFI_CRATES)
+_ROOTS = (*_EXTERNAL, "crate", "self", "super")
 
 
 def _macro_is(candidates: set[tuple[str, ...]], name: str) -> bool:
@@ -449,11 +474,11 @@ def _macro_is(candidates: set[tuple[str, ...]], name: str) -> bool:
 def _macro_calls(code: str):
     """Each macro call in ``code`` with every full path its name may stand for, through ``use``
     renames and globs (``use core::include as inc; inc!(..)``): ``(match, candidates)``."""
-    names, globs, externs = _scope(code)
+    names, globs = _scope(code)
     prefixes = _glob_prefixes(globs, names)
     for m in _MACRO_CALL.finditer(code):
         path = tuple(_IDENT.findall(m.group(1)))
-        yield m, _candidates(path, names, prefixes, externs)
+        yield m, _candidates(path, names, prefixes)
 
 
 def redirects(code: str) -> bool:
@@ -493,15 +518,11 @@ def include_problems(text: str, file: Path, crate_dir: Path) -> list[str]:
     return out
 
 
-def _scope(
-    code: str,
-) -> tuple[dict[str, set[tuple[str, ...]]], set[tuple[str, ...]], dict[str, tuple[str, ...]]]:
+def _scope(code: str) -> tuple[dict[str, set[tuple[str, ...]]], set[tuple[str, ...]]]:
     """The names a file's ``use`` declarations and ``extern crate`` items introduce, each with the
-    full path it stands for, the prefixes of its glob imports, and the crates it declares with
-    ``extern crate`` (which a path can name from anywhere in the crate: ``crate::libc::x``)."""
+    full path it stands for, and the prefixes of its glob imports."""
     names: dict[str, set[tuple[str, ...]]] = {}
     globs: set[tuple[str, ...]] = set()
-    externs: dict[str, tuple[str, ...]] = {}
     for path, alias in use_declarations(code):
         if path[-1] == "*":
             globs.add(path[:-1])
@@ -509,8 +530,7 @@ def _scope(
         names.setdefault(alias or path[-1], set()).add(path)
     for crate, alias in _EXTERN_CRATE_AS.findall(code):
         names.setdefault(alias or crate, set()).add((crate,))
-        externs[alias or crate] = (crate,)
-    return names, globs, externs
+    return names, globs
 
 
 def _by_name(
@@ -535,29 +555,38 @@ def _glob_prefixes(globs, names) -> set[tuple[str, ...]]:
     return prefixes
 
 
-def _candidates(path, names, prefixes, externs) -> set[tuple[str, ...]]:
-    """Every full path ``path`` may stand for: through renames, after a glob import, and when it
-    goes by way of a module that the file ``extern crate``s a crate into."""
+def _candidates(path, names, prefixes) -> set[tuple[str, ...]]:
+    """Every full path ``path`` may stand for: through renames, after a glob import, and when a
+    segment after the first is a name a ``use`` introduced (``crate::l::kill`` and ``ffi::l::kill``
+    after ``use libc as l``, in this file or in a module of the crate). The file is read as one
+    scope, so a local module that has the name of an imported one is reported as the import."""
     out: set[tuple[str, ...]] = set()
-    for q in _by_name(path, names):
-        out.add(q)
-        if q[0] not in _ROOTS:
-            out |= {g + q for g in prefixes}
-        out |= {externs[seg] + q[i + 1 :] for i, seg in enumerate(q) if i and seg in externs}
+    work: list[tuple[tuple[str, ...], frozenset[str]]] = [(path, frozenset())]
+    while work:
+        start, used = work.pop()
+        for q in _by_name(start, names):
+            if q in out:
+                continue
+            out.add(q)
+            if q[0] not in _ROOTS:
+                out |= {g + q for g in prefixes}
+            for i, seg in enumerate(q[1:], 1):
+                if seg in names and seg not in used:
+                    work += [(t + q[i + 1 :], used | {seg}) for t in names[seg]]
     return out
 
 
 def _resolved(code: str) -> tuple[set[tuple[str, ...]], set[tuple[str, ...]]]:
     """Every path ``code`` names, each in every full form it may stand for (through ``use``
     renames and glob imports), and the glob prefixes."""
-    names, globs, externs = _scope(code)
+    names, globs = _scope(code)
     prefixes = _glob_prefixes(globs, names)
     paths = use_paths(code) + [
         tuple(_IDENT.findall(m.group(0))) for m in _INLINE_PATH.finditer(code)
     ]
     out: set[tuple[str, ...]] = set()
     for path in paths:
-        out |= _candidates(path, names, prefixes, externs)
+        out |= _candidates(path, names, prefixes)
     return out, prefixes
 
 
@@ -656,7 +685,12 @@ def read_code(path: Path) -> tuple[str, set[str]]:
     return drop_test_code(strip_literals(path.read_text(encoding="utf-8")))
 
 
-def external_test_files(path: Path, names: set[str]) -> set[Path]:
-    """The files of ``#[cfg(test)] mod <name>;`` declared in ``path``."""
+def declared_modules(code: str) -> set[str]:
+    """The names of the ``mod name;`` declarations in ``code`` (already without test code)."""
+    return set(_DECLARED_MOD.findall(code))
+
+
+def module_files(path: Path, names: set[str]) -> set[Path]:
+    """The files of the modules ``names`` (``mod <name>;``) declared in ``path``."""
     here = path.parent if path.name in ("lib.rs", "main.rs", "mod.rs") else path.parent / path.stem
     return {f for n in names for f in (here / f"{n}.rs", here / n / "mod.rs")}

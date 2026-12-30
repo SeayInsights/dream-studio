@@ -642,6 +642,11 @@ def test_a_version_change_or_a_swapped_source_is_reported(policy, tmp_path, monk
             ('[registries.mine]\nindex = "https://x.invalid"\n', "registries"),
             ('[env]\nRUSTC_BOOTSTRAP = "1"\n', "env"),
             ('include = ["extra.toml"]\n', "include"),
+            ('[http]\nproxy = "http://x.invalid"\n', "http"),
+            (
+                '[target.x86_64-unknown-linux-gnu.mylib]\nrustc-link-lib = ["x"]\n',
+                "target.x86_64-unknown-linux-gnu.mylib",
+            ),
             ('[build]\nrustc-wrapper = "w"\n', "build.rustc-wrapper"),
             ('[build]\nrustc-workspace-wrapper = "w"\n', "build.rustc-workspace-wrapper"),
             ('[build]\nrustc = "r"\n', "build.rustc"),
@@ -919,6 +924,23 @@ def _mutations(base: str) -> dict[str, str]:
         "alias before the build": block(f"alias cargo=true\n{BUILD}"),
         "function cargo before the build": block(f"cargo() {{ :; }}\n{BUILD}"),
         "cd before the build": block(f"cd ..\n{BUILD}"),
+        # A comment that ends in a backslash continues nothing: bash runs the next line.
+        "export after a comment ending in a backslash": block(
+            f"# note \\\nexport CARGO_NET_OFFLINE=false\n{BUILD}"
+        ),
+        "cd after a comment ending in a backslash": block(f"# note \\\ncd ..\n{BUILD}"),
+        "function cargo after a comment ending in a backslash": block(
+            f"# note \\\ncargo() {{ :; }}\n{BUILD}"
+        ),
+        "alias after a comment ending in a backslash": block(
+            f"# note \\\nalias cargo=true\n{BUILD}"
+        ),
+        "a command after a trailing comment ending in a backslash": block(
+            f"{BUILD} # note \\\nexport CARGO_NET_OFFLINE=false"
+        ),
+        "a # inside a word is not a comment": build(
+            f"        run: {BUILD.replace('--offline', '--offline#x')}\n"
+        ),
         "source before the build": block(f"source ./env.sh\n{BUILD}"),
         "eval before the build": block(f"eval 'x=1'\n{BUILD}"),
         "echo before the build": block(f"echo building\n{BUILD}"),
@@ -1147,6 +1169,12 @@ def test_a_commented_out_or_disabled_build_step_does_not_satisfy_the_check(workf
         "paths without core/gates/kernel_workflow.py": "kernel_workflow.py",
         "exit after a semicolon before the build": "after `exit`",
         "export before the build": "not the only one",
+        "export after a comment ending in a backslash": "not the only one",
+        "cd after a comment ending in a backslash": "not the only one",
+        "function cargo after a comment ending in a backslash": "2 command lines",
+        "alias after a comment ending in a backslash": "not the only one",
+        "a command after a trailing comment ending in a backslash": "not the only one",
+        "a # inside a word is not a comment": "lacks `--offline`",
         "function cargo before the build": "2 command lines",
         "fetch and build in one step": "not the only one",
         "job container": "`container`",
@@ -1184,6 +1212,10 @@ def test_a_commented_out_or_disabled_build_step_does_not_satisfy_the_check(workf
     ok = [
         workflow_text.replace(
             RUN_BUILD, f"        run: |\n          # {BUILD}\n          {BUILD}\n"
+        ),
+        # A comment, with or without a backslash at its end, around the one command is no command.
+        workflow_text.replace(
+            RUN_BUILD, f"        run: |\n          # note \\\n          {BUILD} # note \\\n"
         ),
         workflow_text.replace(
             RUN_BUILD,
@@ -1223,6 +1255,23 @@ def test_the_script_reader_agrees_with_its_docstring():
         "exit 1": True,
         "after": False,
     }
+    # A comment ends at its line, a backslash in it continues nothing, and what is not a comment
+    # (`$#`, `a#b`, a quoted or escaped `#`, a here-document's text) is left alone.
+    strip = kd_workflow._strip_comments
+    assert strip("# a \\\nexport X=1\nb # c \\\nd") == "\nexport X=1\nb \nd"
+    assert (
+        strip("echo $# a#b 'x # y' \"p # q\" \\# z ;# w") == "echo $# a#b 'x # y' \"p # q\" \\# z ;"
+    )
+    assert (
+        strip("cat <<'EOF'\ndon't # keep\nEOF\n# gone\nx") == "cat <<'EOF'\ndon't # keep\nEOF\n\nx"
+    )
+    assert strip("a <<-X <<Y\n# x\nX\n# y\nY\nz # c") == "a <<-X <<Y\n# x\nX\n# y\nY\nz "
+    assert strip("cat <<<x\n# y\nz") == "cat <<<x\n\nz"  # a here-string has no body
+    assert strip("echo 'a \\\n# b' # c") == "echo 'a \\\n# b' "
+    assert strip('echo "a \\" # b" # c') == 'echo "a \\" # b" '
+    after = kd_workflow.script_lines("cat <<EOF\ndon't\nEOF\n# note \\\nexport X=1\n")
+    assert [line.tokens for line in after][-1] == ["export", "X=1"]
+    assert kd_workflow.script_lines("echo a#b; export X=1")[0].tokens[:2] == ["echo", "a#b"]
     assert "inside a block" in next(ln.why for ln in lines if ln.tokens == ["x"])
     assert "after `exit`" in next(ln.why for ln in lines if ln.tokens == ["after"])
 
@@ -1483,6 +1532,82 @@ def test_each_kernel_module_declares_its_capabilities(policy, tmp_path):
         got = problems("ds-store", {"src/fresh.rs": line + "\n"}, name=f"ext{n}")
         assert len(got) == 1 and "uses process" in got[0], (line, got)
 
+    # A name a `use` introduces is followed after `crate::`, `self::` and a module path, and a
+    # second rename ends in the same place.
+    for n, (line, cap) in enumerate(
+        [
+            ("use libc as l;\nfn f() { crate::l::kill(1, 2); }", "process"),
+            ("use libc as l;\nfn f() { self::l::kill(1, 2); }", "process"),
+            ("mod ffi { pub use libc as l; }\nfn f() { ffi::l::kill(1, 2); }", "process"),
+            ("mod ffi { pub use libc as l; }\nfn f() { crate::ffi::l::kill(1, 2); }", "process"),
+            ("use libc as l;\nuse l as m;\nfn f() { crate::m::kill(1, 2); }", "process"),
+            ("use std as s;\nfn f() { crate::s::fs::read(p); }", "fs"),
+            ("mod m { pub use std as s; }\nfn f() { m::s::process::Command::new(c); }", "process"),
+            (
+                "use windows_sys as w;\nfn f() { crate::w::Win32::System::Threading::X(1); }",
+                "process",
+            ),
+            ("use std::os as o;\nfn f() { crate::o::unix::fs::symlink(a, b); }", "fs"),
+        ]
+    ):
+        got = problems("ds-store", {"src/fresh.rs": line + "\n"}, name=f"s4-{n}")
+        assert len(got) == 1 and f"uses {cap}" in got[0], (line, got)
+    got = problems(
+        "ds-store",
+        {
+            "src/fresh.rs": "use windows_sys as w;\nfn f() { crate::w::Win32::System::Memory::X(1); }\n"
+        },
+        name="s4-w",
+    )
+    assert any("System::Memory::X" in p for p in got), got
+    # Declared: a path in a file that does not have the import is not seen, and a name that goes
+    # round in a circle ends.
+    for n, line in enumerate(
+        [
+            "fn f() { crate::l::kill(1, 2); }",
+            "use m::b as b;\nfn f() { x::b::c(); }",
+            "use a::b as b;\nuse b::a as a;\nfn f() { crate::a::b::a::b::c(); }",
+        ]
+    ):
+        assert problems("ds-store", {"src/fresh.rs": line + "\n"}, name=f"s4-no{n}") == [], line
+
+    # A module file is out of the scan only when every declaration of it is test-only.
+    evil = "fn f() { std::fs::read(p); }\n"
+    for n, (decls, extra) in enumerate(
+        [
+            ("#[cfg(test)] mod evil;\n#[cfg(not(test))] mod evil;\n", {}),
+            ("#[cfg(not(test))] mod evil;\n#[cfg(test)] mod evil;\n", {}),
+            ("#[cfg(test)] mod evil;\nmod evil;\n", {}),
+            ("mod evil;\n#[cfg(test)] mod evil;\n", {}),
+            ("#[cfg(test)] mod evil;\n#[cfg(unix)] mod evil;\n", {}),
+            ("mod a;\n", {"src/fresh/a.rs": "#[cfg(test)] mod b;\nmod b;\n"}),
+        ]
+    ):
+        files = {"src/fresh.rs": decls, "src/fresh/evil.rs": evil, **extra}
+        if extra:
+            files["src/fresh/a/b.rs"] = evil
+            del files["src/fresh/evil.rs"]
+        got = problems("ds-store", files, name=f"mod{n}")
+        assert len(got) == 1 and "uses fs" in got[0] and "src/fresh/" in got[0], (decls, got)
+    # ...whether the module is `evil.rs` or `evil/mod.rs`.
+    got = problems(
+        "ds-store",
+        {"src/fresh.rs": "#[cfg(test)] mod evil;\nmod evil;\n", "src/fresh/evil/mod.rs": evil},
+        name="mod-rs",
+    )
+    assert len(got) == 1 and "src/fresh/evil/mod.rs" in got[0], got
+    got = problems(
+        "ds-store",
+        {"src/fresh.rs": "#[cfg(test)] mod evil;\n", "src/fresh/evil/mod.rs": evil},
+        name="mod-rs-ok",
+    )
+    assert got == [], got
+    for n, decls in enumerate(["#[cfg(test)] mod evil;\n", "#[cfg(all(test, unix))] mod evil;\n"]):
+        got = problems(
+            "ds-store", {"src/fresh.rs": decls, "src/fresh/evil.rs": evil}, name=f"modok{n}"
+        )
+        assert got == [], (decls, got)
+
     # What is not a use: an attribute on a field, variant, argument, arm, statement or expression
     # marks only that one, so the code after it is scanned. Each line has a use of std::fs after
     # the attributed thing (kept), or inside it (dropped).
@@ -1517,8 +1642,43 @@ def test_each_kernel_module_declares_its_capabilities(policy, tmp_path):
         f"#[cfg(any(test, unix))] fn t() {{ {probe} }}",
         f'#[cfg(feature = "x")] fn t() {{ {probe} }}',
         f"#[cfg(not(all(test, unix)))] fn t() {{ {probe} }}",
+        # `else` is a word: `elsewhere(..)` is the next statement, not a continuation.
+        f"fn f() {{ #[cfg(test)] {{ a(); }} elsewhere({probe[:-1]}); }}",
+        f"fn f() {{ #[cfg(test)] {{ a(); }} else_flag({probe[:-1]}); }}",
+        # A struct literal in a condition or an argument is a comma list, whatever the keyword.
+        f"fn f() {{ if g(S {{ #[cfg(test)] a: 1, b: {probe[:-1]}, ..D }}) {{}} }}",
+        f"fn f() {{ while g(S {{ #[cfg(test)] a: 1, b: {probe[:-1]}, ..D }}) {{}} }}",
+        f"fn f() {{ for x in g(S {{ #[cfg(test)] a: 1, b: {probe[:-1]}, ..D }}) {{}} }}",
+        f"fn f() {{ if let Some(x) = g(S {{ #[cfg(test)] a: 1, b: {probe[:-1]}, ..D }}) {{}} }}",
+        f"fn f() {{ h([S {{ #[cfg(test)] a: 1, b: {probe[:-1]} }}]); }}",
+        f"fn f() {{ match y {{ A if g => S {{ #[cfg(test)] a: 1, b: {probe[:-1]} }}, _ => 2 }} }}",
+        f"fn f() {{ let s = S {{ #[cfg(test)] a: 1, b: {probe[:-1]} }}; }}",
+        f"fn f() {{ return S {{ #[cfg(test)] a: 1, b: {probe[:-1]} }}; }}",
+        f"static X: S = S {{ #[cfg(test)] a: 1, b: {probe[:-1]} }};",
+        # `<<`, `<=`, `<-` and a number before `<` are operators, not generic arguments.
+        f"fn f() {{ S {{ #[cfg(test)] a: 1<<2, b: {probe[:-1]} }}; }}",
+        f"fn f() {{ S {{ #[cfg(test)] a: n<=2, b: {probe[:-1]} }}; }}",
+        f"fn f() {{ S {{ #[cfg(test)] a: n< 2, b: {probe[:-1]} }}; }}",
+        f"fn f() {{ S {{ #[cfg(test)] a: n<-1, b: {probe[:-1]} }}; }}",
+        f"fn f() {{ S {{ #[cfg(test)] a: 1<2, b: {probe[:-1]} }}; }}",
+        f"fn f() {{ S {{ #[cfg(test)] a: n<<2, b: {probe[:-1]} }}; }}",
     ]
     dropped = [
+        f"mod m {{ #[cfg(test)] fn t<A>(a: A) where A: X, A: Y {{ {probe} }} }}",
+        f"#[allow(unused)] mod m {{ #[cfg(test)] fn t<A>(a: A) where A: X, A: Y {{ {probe} }} }}",
+        f"pub(crate) mod m {{ #[cfg(test)] fn t<A>(a: A) where A: X, A: Y {{ {probe} }} }}",
+        f"unsafe impl X for Y {{ #[cfg(test)] fn t<A>(a: A) where A: X, A: Y {{ {probe} }} }}",
+        f"#[derive(A)] impl<T> X for Y<T> {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }}",
+        f"trait T {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }}",
+        f"fn f() {{ unsafe {{ #[cfg(test)] {{ {probe} }} h(a, b); }} }}",
+        f"fn f() {{ 'a: loop {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }} }}",
+        f"fn f() {{ {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }} }}",
+        f"fn f() {{ unsafe {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }} }}",
+        f'extern "C" {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }}',
+        f"fn f() {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }}",
+        f"fn f() {{ #[cfg(test)] {{ {probe} }} elsewhere(); }}",
+        f"fn f() {{ #[cfg(test)] {{ {probe} }} else_flag(); }}",
+        f"fn f() {{ #[cfg(test)] if a {{ {probe} }} else if b {{ {probe} }} else {{ {probe} }} }}",
         f"#[cfg(test)] fn t() {{ {probe} }}",
         f"#[cfg(test)] fn t<A, B>(a: A) -> HashMap<K, V> where A: X, B: Y {{ {probe} }}",
         f"#[cfg(test)] mod m {{ fn t() {{ {probe} }} }}",
