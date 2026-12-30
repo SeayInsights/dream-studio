@@ -7,6 +7,8 @@ use ds_kernel_spark::model::{Entry, EventIn, Value, Verdict};
 use ds_kernel_spark::spark::{self, Error, Taxonomy};
 use ds_kernel_spark::vectors;
 use std::path::PathBuf;
+use std::sync::{Arc, Barrier};
+use std::time::{Duration, Instant};
 
 fn spark_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../kernel/spark")
@@ -135,26 +137,103 @@ fn vectors_replay_through_the_json_conversion() {
     }
 }
 
-/// The core is callable from many threads at once with no lock: it has no Ada secondary stack
-/// and no global state (`restrictions.adc`; with the stack, the same eight threads without a lock
-/// crashed 3 of 3 runs on Windows with an unhandled Ada exception, exit code 0x20474343). Eight
-/// threads, 20,000 calls each, every answer checked.
-#[test]
-fn unserialised_threads_hazard() {
-    let tax = std::sync::Arc::new(tax());
-    let hs: Vec<_> = (0..8)
+const THREADS: usize = 8;
+const CALLS: usize = 20_000;
+
+/// `threads` threads of `CALLS` calls each, released together, every answer checked. Returns the
+/// time from release to the last join. Nothing in here takes a lock or shares anything but a
+/// read-only taxonomy.
+fn run_threads(threads: usize) -> Duration {
+    let tax = Arc::new(tax());
+    let start = Arc::new(Barrier::new(threads + 1));
+    let hs: Vec<_> = (0..threads)
         .map(|_| {
-            let tax = tax.clone();
+            let (tax, start) = (tax.clone(), start.clone());
             std::thread::spawn(move || {
                 let e = good_event();
-                for _ in 0..20000 {
+                start.wait();
+                for _ in 0..CALLS {
                     assert_eq!(spark::validate(&e, &tax).unwrap(), Verdict::Accepted);
                 }
             })
         })
         .collect();
+    start.wait();
+    let t = Instant::now();
     for h in hs {
         h.join().unwrap();
+    }
+    t.elapsed()
+}
+
+/// The core is callable from many threads at once with no lock: it has no Ada secondary stack
+/// and no global state (`restrictions.adc`; with the stack, the same eight threads without a lock
+/// crashed 3 of 3 runs on Windows with an unhandled Ada exception, exit code 0x20474343). Eight
+/// threads, 20,000 calls each, every answer checked.
+///
+/// Passing proves nothing about locks: the same eight threads pass when something serialises
+/// them, which is the very thing being ruled out. What detects a lock in THIS file is the scaling
+/// below, on three or more cores only (on fewer the threads cannot run together and the ratio
+/// says nothing), and the Python test that allows this file only the imports it needs. It does
+/// NOT see a lock held inside `spark::validate`; the lib unit test
+/// `spark::probe::calls_run_inside_the_core_at_the_same_moment` does, on any number of cores, by
+/// seeing two calls inside the core at one instant.
+///
+/// The scaling: eight threads of work take well under eight times the time of one thread (a lock
+/// anywhere around the call makes them take about eight times as long).
+#[test]
+fn unserialised_threads_hazard() {
+    run_threads(THREADS);
+
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    println!("{cores} cores available to the scaling check (it needs 3)");
+    if scaling_runs(cores, scaling_required()).unwrap() {
+        let best = |threads: usize| (0..3).map(|_| run_threads(threads)).min().unwrap();
+        let (one, many) = (best(1), best(THREADS));
+        println!("{THREADS} threads {many:?}, one thread {one:?}, on {cores} cores");
+        // Serialised: about THREADS times one thread's time. Parallel on three or more cores: at
+        // most about THREADS / 3. Between the two, so that noise does not decide it.
+        assert!(
+            many < one * (THREADS as u32 * 3 / 4),
+            "{THREADS} threads took {many:?} against {one:?} for one: the calls are serialised \
+             (is a lock held across the call?)"
+        );
+    } else {
+        println!("{cores} cores: the scaling check does not run, only the answers were checked");
+    }
+}
+
+/// Must this run be able to run the scaling check? CI sets `CI=true` (GitHub Actions does) or
+/// `DS_SPARK_REQUIRE_WITNESS=1` (the workflow does, on the job): a runner with too few cores is
+/// then a failure, not a quiet skip.
+fn scaling_required() -> bool {
+    std::env::var("DS_SPARK_REQUIRE_WITNESS").is_ok_and(|v| v == "1")
+        || std::env::var("CI").is_ok_and(|v| v == "true")
+}
+
+/// Does the scaling check run on a machine with `cores` cores? Err when it cannot and must.
+fn scaling_runs(cores: usize, required: bool) -> Result<bool, String> {
+    match (cores >= 3, required) {
+        (true, _) => Ok(true),
+        (false, false) => Ok(false),
+        (false, true) => Err(format!(
+            "{cores} cores and this run requires the scaling check (CI, or \
+             DS_SPARK_REQUIRE_WITNESS=1), which needs 3: a lock in the test would pass unseen"
+        )),
+    }
+}
+
+#[test]
+fn the_scaling_check_cannot_skip_when_the_run_requires_it() {
+    assert_eq!(scaling_runs(2, false), Ok(false));
+    assert_eq!(scaling_runs(1, false), Ok(false));
+    assert!(scaling_runs(2, true)
+        .unwrap_err()
+        .contains("requires the scaling check"));
+    assert!(scaling_runs(1, true).is_err());
+    for required in [false, true] {
+        assert_eq!(scaling_runs(3, required), Ok(true));
+        assert_eq!(scaling_runs(16, required), Ok(true));
     }
 }
 
