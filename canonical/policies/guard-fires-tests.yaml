@@ -1,0 +1,309 @@
+name: guard-fires-tests
+description: >
+  Every guard this repository declares, and the test that PLANTS a violation of it and sees
+  it refused. The failure this repository repeats is a correct check wired to nothing, so a
+  guard is not counted as a guard until a test proves it fires.
+version: 1
+
+# THE GUARDS ARE DERIVED, NOT LISTED HERE. tests/unit/test_every_guard_has_a_fires_test.py
+# reads them from the code:
+#
+#   gate:<id>            every gate in canonical/policies/pre-push.yaml
+#   rule:<id>            every rule in canonical/rules.yml that claims an enforcer
+#                        (`enforced_by`). A rule that declares itself `guidance` or `unenforced`
+#                        claims no guard; rule_enforcement holds that classification, and
+#                        tests/unit/test_rule_enforcement_gate.py pins the sets.
+#   module:core.gates.X  every core/gates module a manifest (pre-push.yaml, .github/workflows)
+#                        runs with `-m core.gates.X` or `core/gates/X.py`
+#
+# A guard derived from the code that has no entry below fails that test and names the guard.
+# An entry below naming no guard fails it too, so removing a guard removes its entry.
+#
+# THERE IS NO EXEMPTION LIST AND NO BASELINE. An entry has exactly two keys, `guard` and
+# `fires`. `fires` lists pytest node ids; each must be collected by a default pytest run
+# (an install_check test, a skipped or xfailed one, a node that does not exist, or a test in the
+# gate's own file does not count).
+#
+# WHAT A FIRES-TEST IS. The gate cannot check this mechanically, so a reviewer reads it: the
+# test builds a violating situation in a temporary tree, database or repository, runs the
+# REAL guard on it, and asserts that the guard refused (exit status, raised error, or the
+# named finding). A test that only imports the guard, asserts on its configuration, passes a
+# clean tree, or mocks the guard's decision is not one. A control (the same tree without the
+# violation passes) is welcome and is not itself the fires-test.
+#
+#   gate:<tool>   a gate that is a third-party tool (black, flake8, pytest) is run the way the
+#                 push runs it, with the manifest's own command, over a tree holding one
+#                 violation (tests/unit/test_fires_pre_push_gates.py).
+#   gate:<ours>   a gate module of this repository is run over a temporary tree holding the
+#                 violation it exists to catch, or, for a gate that reads git or cargo, with
+#                 that one input replaced by the violating answer.
+#   rule:<id>     the real code the rule's `source` names is driven into the situation the
+#                 rule forbids, and its refusal is asserted. A rule with several enforcers
+#                 lists the ones that plant; recording and clean-tree tests are not listed.
+guards:
+  # ---- pre-push gates -------------------------------------------------------------------
+  - guard: gate:format-check
+    fires:
+      - tests/unit/test_fires_pre_push_gates.py::test_format_check_refuses_an_unformatted_file
+  - guard: gate:lint-check
+    fires:
+      - tests/unit/test_fires_pre_push_gates.py::test_lint_check_refuses_a_finding_the_baseline_does_not_hold
+  - guard: gate:test-suite
+    fires:
+      - tests/unit/test_fires_pre_push_gates.py::test_test_suite_refuses_a_failing_eval
+  - guard: gate:pin-tests
+    fires:
+      - tests/unit/test_fires_pre_push_gates.py::test_pin_tests_refuses_a_drifted_pin
+  - guard: gate:rule-enforcement
+    fires:
+      - tests/unit/test_rule_enforcement_gate.py::test_the_command_exits_nonzero_and_names_a_dangling_node
+  - guard: gate:instruction-commands
+    fires:
+      - tests/unit/test_instruction_commands_gate.py::test_the_scan_reports_a_ds_subcommand_that_does_not_exist
+      - tests/unit/test_instruction_commands_gate.py::test_the_scan_actually_reports_a_missing_function
+  - guard: gate:unit-collect
+    fires:
+      - tests/unit/test_fires_pre_push_gates.py::test_unit_collect_refuses_a_test_file_that_cannot_be_imported
+  - guard: gate:locale-decode
+    fires:
+      - tests/unit/test_fires_pre_push_gates.py::test_locale_decode_exits_nonzero_for_a_call_that_decodes_with_the_locale
+  - guard: gate:migration-risk
+    fires:
+      - tests/unit/gates/test_migration_risk.py::test_main_returns_one_on_migration_change
+      - tests/unit/gates/test_migration_risk.py::test_main_returns_one_on_sqlite_bootstrap_change
+  - guard: gate:rule1-adapters-no-authority
+    fires:
+      - tests/unit/test_release_gates_dependency_rules.py::test_rule1_fires_on_synthetic_violation
+  - guard: gate:rule2-projections-readonly
+    fires:
+      - tests/unit/test_release_gates_dependency_rules.py::test_rule2_fires_on_synthetic_violation
+      - tests/unit/test_release_gates_dependency_rules.py::test_blocking_rules_exit_nonzero_on_violation
+  - guard: gate:rule3-cli-business-state-writer
+    fires:
+      - tests/unit/test_release_gates_dependency_rules.py::test_rule3_fires_on_synthetic_violation
+  - guard: gate:security-scan
+    fires:
+      - tests/unit/test_fires_security_scan_blocks.py::test_the_gate_exits_nonzero_and_names_a_new_file_with_a_multiline_shell_true
+      - tests/unit/test_fires_security_scan_blocks.py::test_the_gate_exits_nonzero_for_a_credential_in_a_valid_python_file
+  - guard: gate:test-isolation
+    fires:
+      - tests/unit/test_test_isolation_gate.py::test_catches_the_patch_that_aborted_the_suite
+      - tests/unit/test_machine_reads_gate.py::test_reintroducing_a_home_read_fails_the_gate
+  - guard: gate:fixture-schema-parity
+    fires:
+      - tests/unit/test_fixture_schema_parity_gate.py::test_invented_column_fails
+  - guard: gate:rule4-ingestor-sole-event-writer
+    fires:
+      - tests/unit/test_release_gates_dependency_rules.py::test_rule4_fires_on_synthetic_violation
+  - guard: gate:rust-local
+    fires:
+      - tests/unit/test_rust_local_gate.py::test_a_kernel_dependency_violation_fails_the_gate_after_cargo_passes
+      - tests/unit/test_rust_local_gate.py::test_a_machine_without_cargo_fails_the_gate_rather_than_passing_it
+
+  # ---- gate modules a manifest runs -----------------------------------------------------
+  - guard: module:core.gates.dependency_rules
+    fires:
+      - tests/unit/test_release_gates_dependency_rules.py::test_blocking_rules_exit_nonzero_on_violation
+      - tests/unit/test_release_gates_dependency_rules.py::test_rule4_fires_on_synthetic_violation
+  - guard: module:core.gates.fixture_schema_parity
+    fires:
+      - tests/unit/test_fixture_schema_parity_gate.py::test_invented_column_fails
+  - guard: module:core.gates.instruction_commands
+    fires:
+      - tests/unit/test_instruction_commands_gate.py::test_the_scan_reports_a_ds_subcommand_that_does_not_exist
+  - guard: module:core.gates.kernel_dependencies
+    fires:
+      - tests/unit/test_kernel_dependency_policy.py::test_a_kernel_module_that_starts_using_another_crate_fails
+  - guard: module:core.gates.locale_decode_gate
+    fires:
+      - tests/unit/test_fires_pre_push_gates.py::test_locale_decode_exits_nonzero_for_a_call_that_decodes_with_the_locale
+  - guard: module:core.gates.migration_risk
+    fires:
+      - tests/unit/gates/test_migration_risk.py::test_main_returns_one_on_migration_change
+  - guard: module:core.gates.rule_enforcement
+    fires:
+      - tests/unit/test_rule_enforcement_gate.py::test_the_command_exits_nonzero_and_names_a_dangling_node
+  - guard: module:core.gates.rust_local
+    fires:
+      - tests/unit/test_rust_local_gate.py::test_a_kernel_dependency_violation_fails_the_gate_after_cargo_passes
+  - guard: module:core.gates.security_scan
+    fires:
+      - tests/unit/test_fires_security_scan_blocks.py::test_the_gate_exits_nonzero_and_names_a_new_file_with_a_multiline_shell_true
+  - guard: module:core.gates.test_isolation
+    fires:
+      - tests/unit/test_test_isolation_gate.py::test_catches_the_patch_that_aborted_the_suite
+
+  # ---- rules in canonical/rules.yml that claim an enforcer -------------------------------
+  - guard: rule:external-board-writes-check-scope-version-and-readback
+    fires:
+      - tests/unit/test_board_changes.py::test_board_write_is_versioned_scoped_and_read_back
+      - tests/unit/test_board_changes.py::test_commit_failure_cannot_emit_a_rolled_back_board_event
+      - tests/unit/test_board_changes.py::test_dependency_scope_and_cycles_are_refused
+  - guard: rule:an-unrecognised-gate-name-fails-closed
+    fires:
+      - tests/unit/test_close_gates.py::test_an_unrecognised_gate_name_fails_closed
+  - guard: rule:a-work-order-closes-only-over-finished-tasks
+    fires:
+      - tests/unit/test_fires_close_refusals.py::test_a_task_that_is_not_done_is_refused_by_the_tasks_done_check
+      - tests/unit/test_fires_close_refusals.py::test_close_refuses_a_work_order_with_an_unfinished_task_and_leaves_it_pushed
+  - guard: rule:a-task-nobody-can-check-cannot-be-filed
+    fires:
+      - tests/unit/test_admission.py::test_a_task_with_no_criterion_is_refused
+      - tests/unit/test_admission.py::test_prose_that_merely_mentions_a_check_is_still_prose
+      - tests/unit/test_admission.py::test_a_shrug_is_not_a_declared_reason
+  - guard: rule:a-failed-completion-is-not-a-completion
+    fires:
+      - tests/unit/test_task_done_write_honesty.py::test_event_write_failure_is_surfaced
+      - tests/unit/test_task_done_write_honesty.py::test_stalled_projection_is_reported_as_not_done
+  - guard: rule:a-work-order-type-is-refused-at-the-door
+    fires:
+      - tests/unit/test_work_order_types_one_definition.py::test_the_door_refuses_an_undeclared_type
+  - guard: rule:a-pack-declares-work-order-types-in-its-manifest
+    fires:
+      - tests/unit/test_work_order_type_manifest.py::test_a_manifest_with_one_bad_entry_registers_none_of_its_entries
+      - tests/unit/test_work_order_type_manifest.py::test_a_type_two_packs_both_declare_is_refused_naming_both
+  - guard: rule:a-pack-manifest-cannot-lower-how-its-work-is-reviewed
+    fires:
+      - tests/unit/test_work_order_type_manifest.py::test_a_manifest_cannot_exempt_its_own_work_from_independent_review
+      - tests/unit/test_work_order_type_manifest.py::test_a_pack_cannot_allow_itself
+      - tests/unit/test_broken_manifest_does_not_break_ds.py::test_a_command_that_reads_a_type_fails_in_one_line_naming_the_manifest
+  - guard: rule:a-work-order-is-not-done-until-main-is-green
+    fires:
+      - tests/unit/test_fires_close_refusals.py::test_close_refuses_while_the_default_branch_is_known_red
+  - guard: rule:a-work-order-moves-through-its-phases-in-order
+    fires:
+      - tests/unit/test_work_order_phases_run_in_order.py::test_advance_refuses_to_skip_review
+      - tests/unit/test_work_order_phases_run_in_order.py::test_close_refuses_from_in_progress_even_forced
+      - tests/unit/test_work_order_phases_run_in_order.py::test_start_refuses_a_work_order_past_in_progress
+  - guard: rule:an-operator-speaks-for-a-close-or-a-delete
+    fires:
+      - tests/unit/test_operator_close_and_delete.py::test_a_blank_message_does_not_close
+      - tests/unit/test_operator_close_and_delete.py::test_operator_message_does_not_combine_with_force
+      - tests/unit/test_operator_close_and_delete.py::test_delete_refuses_a_blank_reason_and_a_missing_work_order
+  - guard: rule:an-operator-speaks-for-a-milestone-close-or-a-delete
+    fires:
+      - tests/unit/test_milestone_operator.py::test_a_blank_message_does_not_close_the_milestone
+      - tests/unit/test_milestone_operator.py::test_delete_refuses_a_blank_reason_and_an_already_deleted_milestone
+  - guard: rule:the-queue-is-ordered-by-priority-then-age
+    fires:
+      - tests/unit/test_fires_work_order_authoring.py::test_the_real_queue_lists_a_new_defect_ahead_of_older_ordinary_work
+      - tests/unit/test_work_order_priority.py::test_an_undeclared_priority_is_refused_where_it_can_be_reported
+  - guard: rule:several-projects-stay-active-together
+    fires:
+      - tests/unit/test_ds_project_cli.py::test_set_active_leaves_the_other_project_active
+      - tests/unit/test_project_start_extraction.py::test_start_project_leaves_the_other_project_active
+      - tests/unit/test_project_spine_wiring.py::test_get_active_project_id_returns_none_when_several_are_active
+  - guard: rule:a-cascade-delete-previews-what-it-destroys
+    fires:
+      - tests/unit/test_delete_project_cascade.py::test_delete_project_refuses_when_dependents_and_no_confirm
+  - guard: rule:a-milestone-closes-only-over-finished-work
+    fires:
+      - tests/unit/test_milestone_close.py::test_close_fails_when_work_orders_not_all_completed
+      - tests/unit/test_milestone_close.py::test_force_does_not_bypass_open_work_orders
+  - guard: rule:a-bypassed-gate-is-recorded-by-name
+    fires:
+      - tests/unit/test_milestone_close.py::test_close_force_bypasses_and_records_the_bypass
+  - guard: rule:every-node-in-the-prompt-chain-carries-its-own-prompt
+    fires:
+      - tests/unit/test_fires_work_order_authoring.py::test_a_milestone_with_no_description_is_refused_at_the_door
+      - tests/unit/test_fires_work_order_authoring.py::test_a_work_order_with_no_description_is_refused_at_the_door
+  - guard: rule:carried-work-is-exempt-by-record-never-by-status
+    fires:
+      - tests/unit/test_close_gates.py::test_an_uncarried_deleted_task_still_blocks_on_its_criterion
+      - tests/unit/test_close_gates.py::test_an_unreadable_carry_record_exempts_nothing
+  - guard: rule:work-order-declares-module-boundary
+    fires:
+      - tests/unit/test_fires_work_order_authoring.py::test_the_cli_refuses_to_create_a_work_order_without_a_module_boundary
+  - guard: rule:work-order-description-is-persisted
+    fires:
+      - tests/unit/test_fires_work_order_authoring.py::test_a_description_given_to_the_door_is_stored_on_the_row
+  - guard: rule:no-fabricated-data
+    fires:
+      - tests/unit/test_unverified_claims.py::test_an_asserted_absence_with_no_citation_is_flagged
+      - tests/unit/test_unverified_claims.py::test_real_unchecked_claims_from_this_session_are_caught
+  - guard: rule:grader-retries-until-one-clean-verdict
+    fires:
+      - tests/unit/test_grader_retry_policy.py::test_a_transient_miss_is_retried_until_a_clean_verdict
+      - tests/unit/test_grader_retry_policy.py::test_a_timeout_keeps_the_full_collect_budget
+      - tests/unit/test_grader_retry_policy.py::test_attempts_are_capped
+  - guard: rule:recoverable-bookkeeping-is-not-escalated
+    fires:
+      - tests/unit/test_close_self_heals_stale_verdict.py::test_a_failing_review_is_not_healed_into_a_pass
+      - tests/unit/test_close_self_heals_stale_verdict.py::test_only_staleness_triggers_the_re_verify
+  - guard: rule:a-test-may-not-fake-a-stdlib-method-process-wide
+    fires:
+      - tests/unit/test_test_isolation_gate.py::test_catches_the_patch_that_aborted_the_suite
+  - guard: rule:a-test-may-not-read-the-machine-it-runs-on
+    fires:
+      - tests/unit/test_machine_reads_gate.py::test_reintroducing_a_home_read_fails_the_gate
+      - tests/unit/test_machine_reads_gate.py::test_reintroducing_the_sibling_repository_read_fails_the_gate
+  - guard: rule:a-test-may-not-leave-the-isolation-environment-changed
+    fires:
+      - tests/unit/test_isolation_environment_guard.py::test_a_test_that_unsets_the_session_home_is_failed_by_name_and_the_next_is_protected
+      - tests/unit/test_isolation_environment_guard.py::test_a_test_that_replaces_the_session_home_is_failed
+  - guard: rule:a-test-starts-in-the-repository-root-wherever-pytest-was-launched
+    fires:
+      - tests/unit/test_fires_runner_starts_in_repository_root.py::test_a_test_launched_from_another_directory_starts_in_the_repository_root
+  - guard: rule:the-repo-guard-compares-what-the-escape-changed-not-the-shared-config
+    fires:
+      - tests/unit/test_test_suite_cannot_reach_the_real_repo.py::test_a_bare_flip_is_still_named_with_the_setting_that_changed
+      - tests/unit/test_test_suite_cannot_reach_the_real_repo.py::test_the_guard_aborts_the_session_and_names_the_test_that_did_it
+  - guard: rule:a-fixture-may-not-invent-a-column
+    fires:
+      - tests/unit/test_fixture_schema_parity_gate.py::test_invented_column_fails
+  - guard: rule:a-payload-key-must-reach-its-projection
+    fires:
+      - tests/unit/test_fires_seam_payload_key.py::test_an_emitter_key_the_projection_drops_is_refused_by_name
+  - guard: rule:a-vocabulary-has-one-definition
+    fires:
+      - tests/unit/test_status_vocabulary.py::test_the_mutation_proof_runs_the_real_finder
+      - tests/unit/test_status_vocabulary.py::test_the_enumeration_is_driven_through_the_real_finder
+  - guard: rule:a-refusal-names-what-objected
+    fires:
+      - tests/unit/test_fires_close_review_gate.py::test_a_failed_review_refusal_names_the_role_its_score_and_one_objection
+  - guard: rule:a-bypass-flag-must-reach-the-gate-it-names
+    fires:
+      - tests/unit/test_fires_close_review_gate.py::test_skip_verify_removes_an_unreviewable_verdict_from_a_post_gate_close
+      - tests/unit/test_fires_close_review_gate.py::test_skip_verify_does_not_remove_a_failed_review_from_a_post_gate_close
+  - guard: rule:a-symptom-must-be-able-to-fail
+    fires:
+      - tests/unit/test_originating_symptom_is_executable.py::test_a_test_check_is_evaluated_not_skipped
+      - tests/unit/test_originating_symptom_is_executable.py::test_symptom_test_check_uses_project_runner_at_close_and_a_failing_target_still_blocks
+  - guard: rule:a-vocabulary-has-one-definition-per-domain
+    fires:
+      - tests/unit/test_fires_milestone_vocabulary.py::test_a_writer_that_stores_a_status_the_vocabulary_omits_is_refused
+      - tests/unit/test_fires_milestone_vocabulary.py::test_a_reader_does_not_take_the_phantom_member_for_a_finished_milestone
+  - guard: rule:a-verdict-declares-what-it-did-not-execute
+    fires:
+      - tests/unit/test_unexecuted_checks_are_declared.py::test_a_verdict_says_when_its_checks_did_not_run
+      - tests/unit/test_unexecuted_checks_are_declared.py::test_a_partially_executed_verdict_still_declares_the_gap
+  - guard: rule:attachment-pressure-is-relievable
+    fires:
+      - tests/unit/test_attachment_pressure_is_relievable.py::test_drain_gaps_sees_attached_tasks
+      - tests/unit/test_attachment_pressure_is_relievable.py::test_apply_cancels_the_duplicate_and_records_why
+  - guard: rule:a-graded-range-states-its-basis
+    fires:
+      - tests/unit/test_graded_range_includes_own_commits.py::test_a_range_missing_its_own_commits_fails_loudly
+      - tests/unit/test_delivery_boundary.py::test_a_neighbour_commit_that_could_be_in_the_range_still_raises_the_caveat
+  - guard: rule:a-security-pattern-is-found-by-parsing
+    fires:
+      - tests/unit/test_security_scan_sees_real_code_shapes.py::test_the_vulnerable_file_that_was_reported_clean_is_now_found
+      - tests/unit/test_security_scan_sees_real_code_shapes.py::test_a_credential_in_valid_python_is_found
+      - tests/unit/test_fires_security_scan_blocks.py::test_the_gate_exits_nonzero_and_names_a_new_file_with_a_multiline_shell_true
+  - guard: rule:a-read-only-gate-preview-executes-nothing
+    fires:
+      - tests/unit/test_close_gate_preview_no_exec.py::test_the_non_executing_preview_starts_no_subprocess_makes_no_request_writes_nothing
+      - tests/unit/test_close_gate_preview_no_exec.py::test_a_sql_check_is_never_evaluated_so_it_cannot_be_a_read_oracle
+      - tests/unit/test_close_gate_preview_no_exec.py::test_a_non_executing_evaluation_without_a_not_run_sink_is_refused
+  - guard: rule:an-mcp-client-never-chooses-the-authority
+    fires:
+      - tests/unit/integrations/test_mcp_home_is_the_servers.py::test_a_mutating_tool_cannot_write_to_another_home
+      - tests/unit/integrations/test_mcp_home_is_the_servers.py::test_a_handler_is_never_reached_with_an_argument_the_schema_does_not_name
+  - guard: rule:a-work-order-reviews-its-bound-checkout
+    fires:
+      - tests/unit/test_delivery_boundary.py::test_checkout_binding_rejects_another_repository_and_missing_worktree
+      - tests/unit/test_delivery_boundary.py::test_bound_work_order_survives_a_lost_boundary_by_refusing_review
+      - tests/unit/test_delivery_boundary.py::test_bound_checkout_rejects_unrelated_head_and_empty_repaired_range
+  - guard: rule:a-scaffolded-test-stub-cannot-outlive-its-task
+    fires:
+      - tests/unit/test_fires_scaffold_stub_guard.py::test_the_repository_wide_guard_fails_when_a_stub_is_planted
