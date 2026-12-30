@@ -9,8 +9,10 @@ workflow does.
 
 from __future__ import annotations
 
+import copy
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -155,109 +157,338 @@ def test_the_core_is_built_and_proved_with_no_secondary_stack(gpr: str):
         assert not re.search(r"\breturn\s+String\b", code, re.I), source.name
 
 
-def test_the_rust_wrapper_takes_no_lock():
-    """Calling the core from threads is safe because the core is, so the wrapper holds no mutex."""
-    lib = (CRATE / "src" / "lib.rs").read_text(encoding="utf-8")
-    assert "Mutex" not in lib and "LOCK" not in lib
-    abi = (CRATE / "tests" / "abi.rs").read_text(encoding="utf-8")
-    assert "fn unserialised_threads_hazard" in abi
-    assert "#[ignore]" not in abi, "the threads test must run in CI"
-    assert "fn vectors_replay_through_the_json_conversion" in abi
+EVIDENCE = REPO / "docs" / "architecture" / "kernel-spark-ci-run-52632688131.json"
+ADVISORY_STEP_CONDITION = "runner.os == 'macOS'"
 
 
-def _k1_section() -> str:
-    """The K1 decision section of the architecture document, whitespace collapsed."""
+def _k1_raw() -> str:
+    """The K1 decision section of the architecture document, as written."""
     text = DOC.read_text(encoding="utf-8")
     start = text.index("## The K1 decision")
     end = text.find("\n## ", start + 1)
-    return " ".join(text[start : end if end != -1 else len(text)].split())
+    return text[start : end if end != -1 else len(text)]
 
 
-def _path_filters(triggers: dict) -> list[str]:
-    """Every trigger that narrows the workflow by path, as `event.key`."""
-    return [
-        f"{event}.{key}"
-        for event, config in triggers.items()
-        if isinstance(config, dict)
-        for key in ("paths", "paths-ignore")
-        if key in config
+def _k1_section() -> str:
+    """The same, whitespace collapsed so that a wrapped sentence reads as one line."""
+    return " ".join(_k1_raw().split())
+
+
+def _trigger_narrowing(triggers: dict) -> list[str]:
+    """Everything that makes a trigger fire for less than every pull request or push to main.
+
+    A trigger passes only as `{branches: [main]}` exactly; any other key (`paths`,
+    `paths-ignore`, `types`, `branches-ignore`, `tags`, ...) or other value is reported, whatever
+    its name, so a filter spelled in a way nobody listed is still refused.
+    """
+    found = []
+    for event in ("pull_request", "push"):
+        config = triggers.get(event)
+        if config != {"branches": ["main"]}:
+            found.append(f"{event}: {config!r}")
+    found += [
+        f"event {e}" for e in triggers if e not in ("pull_request", "push", "workflow_dispatch")
     ]
+    return found
 
 
 def test_spark_jobs_trigger_on_every_path_that_can_break_them(workflow: dict, job: dict):
-    """No path filter: what the jobs build is the repository on a runner, not two directories.
+    """No filter of any kind: what the jobs build is the repository on a runner.
 
     The first version ran only for kernel/spark, rust/ds-kernel-spark and the workflow file, so a
     change anywhere else that broke the build was not seen, and a path-filtered workflow cannot
     be a required check either (a skipped one stays pending and blocks the merge).
     """
-    triggers = _triggers(workflow)
-    assert {"pull_request", "push"} <= set(triggers)
-    assert triggers["pull_request"]["branches"] == ["main"]
-    assert triggers["push"]["branches"] == ["main"]
-    assert _path_filters(triggers) == [], "a path filter hides the changes that break the build"
-    assert "if" not in job, "a job-level condition is a path filter by another name"
-    # the checker sees what it is for: the old trigger, and an ignore list, are both found
-    old = {"pull_request": {"branches": ["main"], "paths": ["kernel/spark/**"]}}
-    assert _path_filters(old) == ["pull_request.paths"]
-    assert _path_filters({"push": {"paths-ignore": ["docs/**"]}}) == ["push.paths-ignore"]
+    assert _trigger_narrowing(_triggers(workflow)) == []
+    # the checker sees each way of narrowing, including ones nobody named
+    plain = {"pull_request": {"branches": ["main"]}, "push": {"branches": ["main"]}}
+    assert _trigger_narrowing(plain) == []
+    for event, extra in (
+        ("pull_request", {"paths": ["kernel/spark/**"]}),
+        ("pull_request", {"paths-ignore": ["docs/**"]}),
+        ("pull_request", {"types": ["labeled"]}),
+        ("pull_request", {"branches-ignore": ["wip/**"]}),
+        ("push", {"tags": ["v*"]}),
+        ("push", {"paths": ["rust/**"]}),
+    ):
+        narrowed = {**plain, event: {**plain[event], **extra}}
+        assert _trigger_narrowing(narrowed), (event, extra)
+    assert _trigger_narrowing({**plain, "schedule": [{"cron": "0 0 * * *"}]})
+    assert _trigger_narrowing({"push": {"branches": ["main"]}})
 
-    # The document says which of the two the jobs are, and says the same thing everywhere.
+    # no job or step can switch a run off on the event, the branch or the changed files
+    assert "if" not in job, "a job-level condition is a filter by another name"
+    for step in job["steps"]:
+        assert step.get("if", ADVISORY_STEP_CONDITION) == ADVISORY_STEP_CONDITION, step
+    assert "continue-on-error" not in job
+
+    # The document says which of the two the jobs are, from a dated list it names.
     section = _k1_section()
-    answer = re.search(r"\*\*Required check: (yes|no)\b", section)
-    assert answer, "the architecture document must say whether the spark jobs are required"
-    assert ("advisory" in section) == (answer.group(1) == "no")
-    assert "no path filter" in section
+    answer = re.findall(r"\*\*Required check: (yes|no)\b", section)
+    assert (
+        len(answer) == 1
+    ), "the architecture document must say once whether the spark jobs are required"
+    listed = re.search(
+        r"required status checks of branch protection on `main`, as read from the GitHub API on "
+        r"(\d{4}-\d{2}-\d{2}), were exactly (.+?); (?:neither|both)",
+        section,
+    )
+    assert listed, "the document must name, with a date, the required checks it read"
+    required = re.findall(r"`([^`]+)`", listed.group(2))
+    assert required and len(set(required)) == len(required)
+    spark_jobs = {f"spark ({os_})" for os_ in job["strategy"]["matrix"]["os"]}
+    assert job["name"] == "spark (${{ matrix.os }})"
+    on_the_list = spark_jobs & set(required)
+    assert (answer[0] == "yes") == (on_the_list == spark_jobs), "the answer disagrees with the list"
+    assert on_the_list in (set(), spark_jobs), "one of the two jobs is required and not the other"
+    assert ("advisory" in section) == (answer[0] == "no")
+    assert section.count("no path filter") == 1, "the no-filter claim is made once, in one place"
 
     # Windows is not in the matrix, and the document calls its build unsupported rather than
     # leaving a reader to infer it from a missing job.
     assert not any("windows" in os_ for os_ in job["strategy"]["matrix"]["os"])
-    assert "The Windows build is unsupported" in section
+    assert section.count("The Windows build is unsupported") == 1
     assert "LNK4078" in section and "LNK4254" in section
 
 
+RUST_VARIABLE = re.compile(r"\b(RUSTUP\w*|RUSTC\w*|RUSTFLAGS|RUSTDOC\w*|RUST_\w+|CARGO_\w+)\b")
+INSTALL = (
+    'rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy'
+)
+VERSION = 'rustc --version | grep -F "rustc $RUSTUP_TOOLCHAIN "'
+SDK_ENV = 'echo "SDKROOT=$(xcrun --show-sdk-path)" >> "$GITHUB_ENV"'
+
+
+def _toolchain_overrides(workflow: dict, job: dict, shell_scripts: list[str]) -> list[str]:
+    """Every way, in the workflow or in a script it runs, to run cargo on another Rust release.
+
+    The one allowed setter is the workflow-level `RUSTUP_TOOLCHAIN` and the one allowed install
+    reads it. Anything else that names a rust or cargo variable, writes the job environment or
+    path (but the one macOS SDK line), picks a channel with `+name`, runs rustup at all, or uses
+    an action that is not on the short list is reported, at workflow, job and step level.
+    """
+    found = []
+    scopes = [("job", job.get("env", {}))]
+    scopes += [(f"step {s.get('name')}", s.get("env", {})) for s in job["steps"]]
+    for scope, env in scopes:
+        found += [f"{scope} env {k}" for k in env if RUST_VARIABLE.search(k)]
+    found += [
+        f"workflow env {k}"
+        for k in workflow.get("env", {})
+        if RUST_VARIABLE.search(k) and k != "RUSTUP_TOOLCHAIN"
+    ]
+    for step in job["steps"]:
+        uses = step.get("uses", "")
+        allowed = r"(actions/(checkout|setup-python|cache)|Swatinem/rust-cache)@[0-9a-f]{40}"
+        if uses and not re.match(allowed, uses):
+            found.append(f"uses {uses}")
+        run = step.get("run", "")
+        if ("GITHUB_ENV" in run or "GITHUB_PATH" in run) and run.strip() != SDK_ENV:
+            found.append(f"environment file written by {step.get('name')}")
+        for line in run.splitlines():
+            code = line.split("#", 1)[0].strip()
+            if re.search(r"\brustup\b", code) and code != INSTALL:
+                found.append(f"rustup: {code}")
+            if RUST_VARIABLE.search(code) and code not in (INSTALL, VERSION):
+                found.append(f"rust variable: {code}")
+            if re.search(r"\b(cargo|rustc|rustdoc|rustfmt|clippy-driver)\s+\+", code):
+                found.append(f"channel selected: {code}")
+    for script in shell_scripts:
+        found += [
+            f"script names {w}"
+            for w in re.findall(r"RUSTUP\w*|\brustup\b|GITHUB_ENV|GITHUB_PATH|\bcargo\s+\+", script)
+        ]
+    return found
+
+
+def _figures() -> dict:
+    return json.loads(EVIDENCE.read_text(encoding="utf-8"))
+
+
+def _seconds(start: str, end: str) -> int:
+    def parse(stamp: str) -> datetime:
+        return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")
+
+    return round((parse(end) - parse(start)).total_seconds())
+
+
+def _per_call(replay_ms: dict) -> tuple[float, float]:
+    """Microseconds per event and nanoseconds per grammar check, from the replay timer."""
+    return replay_ms["events"] / 122 * 1000, replay_ms["iso"] / replay_ms["iso_calls"] * 1e6
+
+
+def _minutes(seconds: int) -> str:
+    return f"{seconds // 60} min {seconds % 60} s"
+
+
+def _step_seconds(job: dict, prefix: str) -> int:
+    (step,) = [s for s in job["steps"] if s["name"].startswith(prefix)]
+    return _seconds(step["started_at"], step["completed_at"])
+
+
+def _table_row(raw: str, label: str) -> list[str]:
+    (line,) = [ln for ln in raw.splitlines() if ln.startswith(f"| {label}")]
+    return [cell.strip() for cell in line.strip().strip("|").split("|")][1:]
+
+
+def _lock_megabytes() -> dict[str, tuple[int, int]]:
+    """(gnat + gprbuild, with gnatprove) in decimal megabytes per platform, from the lock."""
+    size: dict[tuple[str, str], int] = {}
+    for line in (SPARK / "toolchain.lock").read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("#"):
+            name, platform, _sha, nbytes, _url = line.split()
+            size[(name, platform)] = int(nbytes)
+    out = {}
+    for platform in ("windows-x86_64", "linux-x86_64", "macos-arm64"):
+        base = size[("gnat", platform)] + size[("gprbuild", platform)]
+        out[platform] = (round(base / 1e6), round((base + size[("gnatprove", platform)]) / 1e6))
+    return out
+
+
 def test_the_linked_crate_toolchain_is_pinned_and_timings_name_their_run(workflow: dict, job: dict):
-    """The Rust compiler is a release, not `stable`; a timing names the run it was read from."""
+    """The Rust compiler is a release nothing can override; every figure is from a named run."""
     pin = workflow["env"]["RUSTUP_TOOLCHAIN"]
     assert re.fullmatch(r"\d+\.\d+\.\d+", pin), f"{pin!r} is not a release"
-    steps = job["steps"]
-    assert "RUSTUP_TOOLCHAIN" not in job.get("env", {})
-    assert not any("RUSTUP_TOOLCHAIN" in step.get("env", {}) for step in steps)
+    scripts = [p.read_text(encoding="utf-8") for p in sorted(SPARK.glob("*.sh"))]
+    assert _toolchain_overrides(workflow, job, scripts) == []
+    assert not list(CRATE.glob("rust-toolchain*")), "a toolchain file would be a second pin"
+    assert "rustup" not in (CRATE / "build.rs").read_text(encoding="utf-8").lower()
 
+    steps = job["steps"]
     install = next(i for i, s in enumerate(steps) if "rustup toolchain install" in s.get("run", ""))
-    script = steps[install]["run"]
-    assert '"$RUSTUP_TOOLCHAIN"' in script
-    assert (
-        'rustc --version | grep -F "rustc $RUSTUP_TOOLCHAIN "' in script
-    ), "check what was installed"
+    assert 'rustc --version | grep -F "rustc $RUSTUP_TOOLCHAIN "' in steps[install]["run"]
     for number, step in enumerate(steps):
-        run = step.get("run", "")
-        # no step asks for a moving channel, by install, by `cargo +channel`, or as the default
-        assert not re.search(
-            r"toolchain install\s+(stable|beta|nightly)|\+(stable|beta|nightly)\b|--default-toolchain",
-            run,
-        ), step
-        if re.search(r"\b(cargo|rustc)\b", run) and number != install:
+        if re.search(r"\b(cargo|rustc)\b", step.get("run", "")) and number != install:
             assert number > install, f"{step.get('name')} runs before the toolchain is installed"
         if "rust-cache" in step.get("uses", ""):
             assert number > install
 
-    section = _k1_section()
-    assert "RUSTUP_TOOLCHAIN" in section and f"release {pin}" in section
+    # the checker finds each way round the pin, in a workflow that is otherwise this one
+    def broken(edit):
+        wf, jb = copy.deepcopy(workflow), copy.deepcopy(job)
+        edit(wf, jb)
+        return _toolchain_overrides(wf, jb, scripts)
 
-    # The numbers: one named run, and what its caches were, before any table that says "cold".
-    run_link = re.search(
-        r"\[run (\d+)\]\(https://github\.com/SeayInsights/dream-studio/actions/runs/\1\)", section
+    def add_step(run):
+        return lambda wf, jb: jb["steps"].insert(install + 1, {"name": "x", "run": run})
+
+    for run in (
+        'echo "RUSTUP_TOOLCHAIN=stable" >> "$GITHUB_ENV"',
+        'echo "RUSTUP_TOOLCHAIN=stable" >> ${GITHUB_ENV}',
+        'echo "RUSTUP_TOOLCHAIN=stable" | Out-File -Append $env:GITHUB_ENV',
+        'echo "/x/bin" >> "$GITHUB_PATH"',
+        "rustup default stable",
+        "rustup override set nightly",
+        "rustup toolchain install stable",
+        "cargo +stable test",
+        "cargo +nightly clippy",
+        "RUSTUP_TOOLCHAIN=stable cargo test",
+        "export RUSTUP_TOOLCHAIN=stable",
+        "RUSTC=/usr/bin/rustc cargo test",
+    ):
+        assert broken(add_step(run)), run
+    assert broken(lambda wf, jb: jb.setdefault("env", {}).update(RUSTUP_TOOLCHAIN="stable"))
+    assert broken(
+        lambda wf, jb: jb["steps"][install].setdefault("env", {}).update(RUSTUP_TOOLCHAIN="stable")
     )
-    assert run_link, "the measured numbers must link the run they were read from"
-    table = section.index("| | Windows x86_64")
-    assert run_link.start() < table
-    caption = section[run_link.start() : table]
-    assert "`Cache not found`" in caption and "`No cache found`" in caption, "say what 'cold' was"
-    assert "cache-restored" in caption, "say which run restored a cache"
-    for word in re.finditer(r"\bcold\b", section, re.I):
-        assert word.start() > run_link.start(), "'cold' is used before its run is named"
-    assert "(cold run)" in section[table : table + 200]
+    assert broken(lambda wf, jb: wf["env"].update(RUSTUP_HOME="/x"))
+    assert broken(
+        lambda wf, jb: jb["steps"].insert(install + 1, {"uses": "dtolnay/rust-toolchain@stable"})
+    )
+
+    # the document states the pin, and every figure in it is the stored run's
+    raw = _k1_raw()
+    section = _k1_section()
+    assert section.count("RUSTUP_TOOLCHAIN") >= 1 and f"release {pin}" in section
+    data = _figures()
+    run, cached = data["run"], data["cache_restored_run"]
+
+    # one run id, in the link text, the link target, the stored file, and the commit
+    link = re.findall(
+        r"\[run (\d+)\]\((https://github\.com/SeayInsights/dream-studio/actions/runs/(\d+))\)",
+        section,
+    )
+    assert [(text, target) for text, _url, target in link] == [
+        (str(run["id"]), str(run["id"])),
+        (str(cached["id"]), str(cached["id"])),
+    ]
+    assert [url for _t, url, _i in link] == [run["url"], cached["url"]]
+    assert (
+        f"commit `{run['head_sha'][:8]}`" in section
+        and f"commit `{cached['head_sha'][:8]}`" in section
+    )
+    assert f"({data['replaced_run_id']})" in section
+    assert run["event"] == "push" and run["cold"] and not cached["cold"]
+    assert "the push to `main` that merged #1116" in section
+
+    # what "cold" was, from the stored log facts, and what the other run restored
+    for name, facts in run["log_facts"].items():
+        assert facts["toolchain_download_cache"] == "Cache not found for input keys"
+        assert facts["rust_cache"] == "No cache found."
+    for name, facts in cached["log_facts"].items():
+        assert (
+            facts["toolchain_download_cache"]
+            == facts["rust_cache"]
+            == "Cache restored successfully"
+        )
+    assert "`Cache not found`" in section and "`No cache found`" in section
+    assert "cache-restored" in section
+    first_cold = re.search(r"\bcold\b", section, re.I)
+    assert first_cold and first_cold.start() > section.index("[run ")
+
+    # the table, cell by cell, from the stored step timings
+    ubuntu, macos = run["jobs"]["spark (ubuntu-24.04)"], run["jobs"]["spark (macos-15)"]
+    assert _table_row(raw, "Toolchain fetch")[1:] == [
+        f"{_step_seconds(j, 'Fetch the pinned toolchain')} s" for j in (ubuntu, macos)
+    ]
+    assert _table_row(raw, "`build.sh all`")[1:] == [
+        f"{_step_seconds(j, 'Build, replay, prove')} s" for j in (ubuntu, macos)
+    ]
+    assert _table_row(raw, "Rust crate, cold")[1] == (
+        f"`cargo test --features ada` step (Ada build, link, tests): "
+        f"{_step_seconds(ubuntu, 'cargo test --features ada')} s"
+    )
+    assert _table_row(raw, "Rust crate, cold")[2] == (
+        f"the same step: {_step_seconds(macos, 'cargo test --features ada')} s"
+    )
+    assert _table_row(raw, "Whole CI job")[1:] == [
+        _minutes(_seconds(j["started_at"], j["completed_at"])) for j in (ubuntu, macos)
+    ]
+    sizes = []
+    for name in ("spark (ubuntu-24.04)", "spark (macos-15)"):
+        f = run["log_facts"][name]
+        a, b = f["stripped_replay_bytes_without_ada"], f["stripped_replay_bytes_with_ada"]
+        sizes.append(f"{a:,} B / {b:,} B (+{b - a:,})")
+    assert _table_row(raw, "Stripped `replay` binary")[1:] == sizes
+    megabytes = _lock_megabytes()
+    assert _table_row(raw, "Toolchain download")[0:] == [
+        f"{megabytes[p][0]} MB ({megabytes[p][1]} MB)"
+        for p in ("windows-x86_64", "linux-x86_64", "macos-arm64")
+    ]
+    # the header names the runs the columns came from
+    assert (
+        "| | Windows x86_64 (by hand) | Linux x86_64 (cold run) | macOS ARM64 (cold run) |" in raw
+    )
+
+    # the prose figures
+    linux, mac = (
+        run["log_facts"][n]["replay_ms"] for n in ("spark (ubuntu-24.04)", "spark (macos-15)")
+    )
+    (le, lg), (me, mg) = _per_call(linux), _per_call(mac)
+    assert (
+        f"{le:.1f} microseconds per event and {lg:.0f} nanoseconds per grammar check on Linux, "
+        f"{me:.1f} microseconds and {mg:.0f} nanoseconds on macOS, and {linux['total']:.1f} ms and "
+        f"{mac['total']:.1f} ms for the replay of 45,095 calls"
+    ) in section
+    cached_jobs = cached["jobs"]
+    assert (
+        f"the whole job took {_minutes(_seconds(cached_jobs['spark (ubuntu-24.04)']['started_at'], cached_jobs['spark (ubuntu-24.04)']['completed_at']))} on Linux "
+        f"and {_minutes(_seconds(cached_jobs['spark (macos-15)']['started_at'], cached_jobs['spark (macos-15)']['completed_at']))} on macOS"
+    ) in section
+    for name in run["log_facts"]:
+        f = run["log_facts"][name]
+        assert (f["checks_proved"], f["flow_checks"], f["prover_checks"]) == (430, 78, 352)
+    assert "430 of 430 checks (78 by flow analysis, 352 by provers)" in section
 
 
 def _payload_uses(root: Path) -> list[str]:
@@ -353,15 +584,143 @@ def test_the_corpus_coverage_is_stated_and_non_finite_floats_are_refused():
     assert "spark::non_finite_doubles" in section
 
 
-LOCK_USE = re.compile(
-    r"\bMutex\b|\bRwLock\b|\bCondvar\b|\bSemaphore\b|\bparking_lot\b|\.lock\s*\(|\bspin::"
+# ---- no synchronisation anywhere a call to the core can wait ------------------------------
+#
+# A list of lock names (Mutex, RwLock, ...) misses the next spelling: an atomic flag spun on, a
+# channel used as a token, a Once, a crate nobody listed. So the rule is the other way round:
+# each Rust file on the path of a call names exactly the imports, std paths and statics it needs,
+# and anything else is reported. A lock needs a type from somewhere, a static to live in, or a
+# crate, and every one of those is a name this list has to contain.
+def _rust_code(source: str) -> str:
+    """The code of a Rust file with comments and the inside of string and char literals blanked."""
+    out, i, n = [], 0, len(source)
+    while i < n:
+        two = source[i : i + 2]
+        if two == "//":
+            while i < n and source[i] != "\n":
+                i += 1
+        elif two == "/*":
+            depth = 1
+            i += 2
+            while i < n and depth:
+                depth += source.startswith("/*", i) - source.startswith("*/", i)
+                i += 2 if source.startswith(("/*", "*/"), i) else 1
+        elif source[i] == '"':
+            i += 1
+            while i < n and source[i] != '"':
+                i += 2 if source[i] == "\\" else 1
+            i += 1
+            out.append('""')
+        elif source[i] == "'" and re.match(r"'(\\.|[^\\'])'", source[i:]):
+            i += len(re.match(r"'(\\.|[^\\'])'", source[i:]).group(0))
+            out.append("' '")
+        else:
+            out.append(source[i])
+            i += 1
+    return "".join(out)
+
+
+_USE = re.compile(r"\buse\s+([^;]+);")
+_PATH = re.compile(r"\b([A-Za-z_]\w*)((?:\s*::\s*[A-Za-z_]\w*)+)")
+_STATIC = re.compile(r"\bstatic\s+(?:mut\s+)?([A-Za-z_]\w*)")
+_ROOTS = {"self", "crate", "super", "std", "core", "alloc"}
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", "", text)
+
+
+def _sync_violations(
+    source: str,
+    *,
+    uses: set[str],
+    std_paths: set[str],
+    statics: set[str],
+    roots: set[str],
+    thread_local: bool = False,
+) -> list[str]:
+    """What a Rust file names that its allow-lists do not."""
+    code = _rust_code(source)
+    found = [
+        f"use {_squash(m.group(1))}" for m in _USE.finditer(code) if _squash(m.group(1)) not in uses
+    ]
+    rest = _USE.sub("", code)
+    for m in _PATH.finditer(rest):
+        path, root = _squash(m.group(0)), m.group(1)
+        if root in ("std", "core", "alloc"):
+            if not any(path == p or path.startswith(p + "::") for p in std_paths):
+                found.append(path)
+        elif root[0].islower() and root not in roots | _ROOTS:
+            found.append(path)  # a crate or module nobody allowed
+    found += [f"static {m.group(1)}" for m in _STATIC.finditer(code) if m.group(1) not in statics]
+    if re.search(r"\bthread_local\s*!", code) and not thread_local:
+        found.append("thread_local")
+    return found
+
+
+# What each file on the path of a call to the core may name. abi.rs has no atomic, no lock, no
+# static, and nothing but a barrier to wait on; lib.rs one OnceLock (the runtime initialised once);
+# probe.rs (test only) the atomics that read the core's own field.
+ABI_RULES = dict(
+    uses={
+        "ds_kernel_spark::model::{Entry,EventIn,Value,Verdict}",
+        "ds_kernel_spark::spark::{self,Error,Taxonomy}",
+        "ds_kernel_spark::vectors",
+        "std::path::PathBuf",
+        "std::sync::{Arc,Barrier}",
+        "std::time::{Duration,Instant}",
+    },
+    std_paths={
+        "std::fs::read_to_string",
+        "std::thread::spawn",
+        "std::thread::available_parallelism",
+        "std::thread::Builder",
+    },
+    statics=set(),
+    roots={"ds_kernel_spark", "spark", "vectors", "f64"},
+)
+LIB_RULES = dict(
+    uses={
+        "crate::model::{Entry,EventIn,Value}",
+        "serde_json::Value as Json".replace(" ", ""),
+        "crate::model::{Destinations,Entry,EventIn,Value,Verdict}",
+        "std::sync::OnceLock",
+        "std::ffi::c_void",
+        "super::*",
+    },
+    std_paths={
+        "std::str::from_utf8",
+        "std::collections::HashMap",
+        "std::alloc::Layout",
+        "std::alloc::alloc_zeroed",
+        "std::mem::size_of",
+    },
+    statics={"READY"},
+    roots={"serde_json", "probe", "f64", "u8", "i32"},
+)
+PROBE_RULES = dict(
+    uses={
+        "super::{validate,Taxonomy}",
+        "crate::model::{Entry,EventIn,Value,Verdict}",
+        "std::ptr",
+        "std::sync::atomic::{AtomicBool,AtomicI32,AtomicPtr,AtomicUsize,Ordering}",
+        "std::sync::Arc",
+        "std::time::{Duration,Instant}",
+    },
+    std_paths={"std::thread::spawn"},
+    statics={"NEXT_SLOT", "IN_FLIGHT", "GENERATION", "SLOT"},
+    roots={"ptr", "f64"},
+    thread_local=True,
 )
 
 
-def _lock_uses(rust_source: str) -> list[str]:
-    """Every lock primitive in the code of a Rust file (comments left out)."""
-    code = "\n".join(line.split("//", 1)[0] for line in rust_source.splitlines())
-    return LOCK_USE.findall(code)
+def _rules_for(name: str) -> dict:
+    return {"abi.rs": ABI_RULES, "lib.rs": LIB_RULES, "probe.rs": PROBE_RULES}[name]
+
+
+def _crate_source(name: str) -> str:
+    where = {"abi.rs": "tests", "lib.rs": "src", "probe.rs": "src/spark"}[name]
+    return (CRATE / where / name).read_text(encoding="utf-8")
 
 
 def _function(source: str, name: str) -> str:
@@ -369,46 +728,112 @@ def _function(source: str, name: str) -> str:
     return source[start : source.index("\n}\n", start) + 3]
 
 
-def test_the_threads_test_rejects_a_mutex_held_across_the_call():
-    """The threads test must fail when the calls are serialised, not merely fail to crash.
+def test_the_rust_wrapper_takes_no_lock():
+    """Calling the core from threads is safe because the core is, so nothing here may wait.
 
-    The Rust test (`unserialised_threads_hazard`) demands two calls inside the core at once and,
-    on three or more cores, scaling; its mutation runs are in the pull request that wrote it.
-    This test is the part that does not need Ada: it rejects any lock primitive in the file, and
-    shows that the rejection fires on the mutations that matter.
+    Not a search for the words Mutex and LOCK: lib.rs, the test-only probe beside it and the
+    threads test may name only what they need, so any other import, std path, crate, static or
+    thread-local is a failure whatever it is called.
     """
-    abi = (CRATE / "tests" / "abi.rs").read_text(encoding="utf-8")
-    assert "#[ignore]" not in abi
-    assert _lock_uses(abi) == [], "a lock in the test file can serialise the threads"
+    for name in ("lib.rs", "probe.rs", "abi.rs"):
+        assert _sync_violations(_crate_source(name), **_rules_for(name)) == [], name
+    abi = _crate_source("abi.rs")
+    assert "fn unserialised_threads_hazard" in abi
+    assert "#[ignore]" not in abi, "the threads test must run in CI"
+    assert "fn vectors_replay_through_the_json_conversion" in abi
 
+    # the allow-lists themselves are not a lock: no synchronisation primitive other than the one
+    # OnceLock of lib.rs, the barrier of abi.rs and the probe's atomics is allowed anywhere
+    allowed = set().union(
+        *(r["uses"] | r["std_paths"] for r in (ABI_RULES, LIB_RULES, PROBE_RULES))
+    )
+    sync = {a for a in allowed if "sync" in a}
+    assert sync == {
+        "std::sync::OnceLock",
+        "std::sync::{Arc,Barrier}",
+        "std::sync::Arc",
+        "std::sync::atomic::{AtomicBool,AtomicI32,AtomicPtr,AtomicUsize,Ordering}",
+    }
+    assert "atomic" not in " ".join(ABI_RULES["uses"] | LIB_RULES["uses"])
+
+
+def test_the_checker_refuses_every_way_to_serialise_the_calls():
+    """The checker above, shown on snippets: it is not a search for names, so a new spelling fails."""
+    empty = dict(uses=set(), std_paths=set(), statics=set(), roots=set())
+    ways = {
+        "use": "use std::sync::Mutex;\nfn f() {}",
+        "rwlock": "use std::sync::{Arc, RwLock};\nfn f() {}",
+        "inline std path": "fn f() { let m = std::sync::Mutex::new(1); }",
+        "core atomic": "fn f() { core::sync::atomic::AtomicBool::new(false); }",
+        "atomic use": "use std::sync::atomic::AtomicBool;\nfn f() {}",
+        "spin lock": "use std::sync::atomic::{AtomicBool, Ordering};\nstatic B: AtomicBool = AtomicBool::new(false);",
+        "channel": "fn f() { let (t, r) = std::sync::mpsc::channel::<()>(); }",
+        "once": "use std::sync::Once;\nfn f() {}",
+        "oncelock": "use std::sync::OnceLock;\nfn f() {}",
+        "other crate": "fn f() { let g = parking_lot::Mutex::new(1); }",
+        "other crate by use": "use crossbeam::channel::bounded;\nfn f() {}",
+        "static alone": "static GATE: u8 = 0;\nfn f() {}",
+        "thread local": "thread_local! { static X: u8 = 0; }",
+        "reformatted": "use  std :: sync ::\n    Mutex ;\nfn f() {}",
+    }
+    for name, snippet in ways.items():
+        assert _sync_violations(snippet, **empty), name
+    # comments and strings are not code
+    quiet = 'fn f() { println!("std::sync::Mutex"); } // use std::sync::Mutex;\n/* static X */'
+    assert _sync_violations(quiet, **empty) == []
+    # and an allow-list entry lets exactly that through
+    assert _sync_violations("use std::sync::Arc;", **{**empty, "uses": {"std::sync::Arc"}}) == []
+
+
+def test_the_threads_test_rejects_a_mutex_held_across_the_call():
+    """The threads tests must fail when the calls are serialised, not merely fail to crash.
+
+    What fails them is run, not inferred: two real runs of cargo with the linked core are in the
+    pull request (a mutex, a read-write lock, an atomic spin lock and a channel token, around the
+    call and before it, in lib.rs and in abi.rs). What this test holds is the part that does not
+    need Ada: the evidence the Rust tests demand is still demanded, in the form it was shown to
+    work in, and the sentinel they read is still what the core does.
+    """
+    abi, lib, probe = _crate_source("abi.rs"), _crate_source("lib.rs"), _crate_source("probe.rs")
+
+    # abi.rs: the scaling, on three or more cores, and no counter that waiting threads can fake
     runner = _function(abi, "run_threads")
     threads_test = _function(abi, "unserialised_threads_hazard")
-    # the evidence the test demands: overlap, and scaling where the machine can show it
-    assert "run_threads(THREADS, true)" in threads_test
-    assert re.search(r"assert!\(\s*most > 1", threads_test)
-    assert "available_parallelism" in threads_test and "if cores >= 3 {" in threads_test
-    assert re.search(r"many\s*<\s*one\s*\*", threads_test)
-    assert "fetch_add" in runner and "fetch_max" in runner
-    assert "Barrier" in runner, "the threads are released together"
+    assert "Barrier" in runner and "Atomic" not in abi, "a waiting thread counted as inside"
+    assert "if cores >= 3 {" in threads_test and "available_parallelism" in threads_test
+    assert re.search(r"many\s*<\s*one\s*\*\s*\(THREADS as u32 \* 3 / 4\)", threads_test)
+    assert abi.count("spark::validate(&e, &tax)") == 1, "one call site, inside the timed loop"
 
-    call = "let v = spark::validate(&e, &tax).unwrap();"
-    assert call in runner
-    for mutated in (
-        # a mutex around the call, inside the counted region
-        runner.replace(
-            call,
-            "static L: std::sync::Mutex<()> = std::sync::Mutex::new(());\n"
-            "let g = L.lock().unwrap();\n" + call + "\ndrop(g);",
-        ),
-        # a mutex around the loop body
-        runner.replace("for _ in 0..CALLS {", "for _ in 0..CALLS {\nlet _g = L.lock().unwrap();"),
-        # a read-write lock, taken for writing
-        runner.replace(call, "let _g = RW.write().unwrap();\n" + call).replace(
-            "start.wait();",
-            "static RW: std::sync::RwLock<()> = std::sync::RwLock::new(());\nstart.wait();",
-        ),
-    ):
-        assert mutated != runner
-        assert _lock_uses(mutated), mutated
-    # the wrapper takes none either (test_the_rust_wrapper_takes_no_lock names the strings)
-    assert _lock_uses((CRATE / "src" / "lib.rs").read_text(encoding="utf-8")) == []
+    # lib.rs: validate publishes its verdict for exactly the length of the call to the core
+    validate = _function(lib, "validate")
+    order = [
+        validate.index("rc: RC_NOT_RUN"),
+        validate.index("probe::publish(&mut v.rc)"),
+        validate.index("dsk_validate(&*e, &*tax.0, &mut v)"),
+        validate.index("probe::retire(slot)"),
+    ]
+    assert order == sorted(order), "publish, call, retire, in that order"
+    assert "const RC_NOT_RUN: i32 = 99;" in lib
+
+    # probe.rs: the witness reads one instant, from the core's own writes, on any number of cores
+    witness = _function(probe, "calls_run_inside_the_core_at_the_same_moment")
+    assert "inside_together()" in witness and "most >= 2" in witness
+    assert "available_parallelism" not in witness, "the witness does not depend on the core count"
+    assert "validate(&e, &tax)" in witness, "through the wrapper that the probe is part of"
+    together = _function(probe, "inside_together")
+    assert "GENERATION" in together and together.count("inside(p)") == 2, "two passes"
+    assert "% 2 == 1" in together
+
+    # the premise: the core writes rc = BAD_INPUT first and OK last into the verdict it is handed
+    body = (SPARK / "capi" / "dsk_abi.adb").read_text(encoding="utf-8")
+    validate_ada = body[body.index("procedure Validate (E : C_Event") :]
+    first = validate_ada.index("V := (Rc => Rc_Bad_Input")
+    assert first < validate_ada.index("Convert_Object (E.Top")
+    assert first < validate_ada.index("V.Rc := Rc_Ok")
+    assert "rc == 99" not in lib
+
+    # CI runs both, five times, on both runners
+    workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    run = _step(workflow["jobs"]["spark"], "unserialised_threads_hazard")["run"]
+    assert "--test abi unserialised_threads_hazard" in run
+    assert "--lib calls_run_inside_the_core_at_the_same_moment" in run

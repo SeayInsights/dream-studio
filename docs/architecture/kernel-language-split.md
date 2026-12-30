@@ -353,16 +353,19 @@ by a rule fixed beforehand. The evidence is the two CI jobs of pull request #111
 (`.github/workflows/kernel-spark.yml`): `spark (ubuntu-24.04)` and `spark (macos-15)`, an x86_64
 and an Apple-silicon runner, each running the same steps.
 
-**Required check: no. The two jobs are advisory.** Branch protection on `main` requires only
-the three `pr-smoke` jobs (read from the GitHub API on 2026-12-29), so a red `spark` job does not
-block a merge. They run on every pull request to `main` and on every push to `main`, with no path
+**Required check: no. The two jobs are advisory.** The required status checks of branch
+protection on `main`, as read from the GitHub API on 2026-12-29, were exactly
+`pr-smoke (ubuntu-latest)`, `pr-smoke (macos-latest)` and `pr-smoke (windows-latest)`; neither
+`spark (ubuntu-24.04)` nor `spark (macos-15)` is among them, so a red `spark` job does not block a
+merge. They run on every pull request to `main` and on every push to `main`, with no path
 filter: the workflow first ran only for `kernel/spark/**`, `rust/ds-kernel-spark/**` and itself,
 and a change anywhere else that broke the build (a runner image, a cargo setting, an action, a
 `.gitattributes` rule) was never seen. Requiring the jobs is a branch-protection setting an
-administrator makes on GitHub, not a change to this repository; with no path filter it can be
-made without the "pending forever" a filtered workflow gives a required check. Until that is
-done, whoever merges is the check. `tests/unit/test_kernel_spark_ci.py` fails if a path filter
-comes back or if this paragraph stops saying which of the two it is.
+administrator makes on GitHub, not a change to this repository; unfiltered, they can be made
+required without the "pending forever" a filtered workflow gives a required check. Until that
+is done, whoever merges is the check. The list above is dated provenance: a test cannot reach
+GitHub, so it checks that the answer given here agrees with the list given here and that the
+workflow carries no filter, and it cannot tell that branch protection has since changed.
 
 **Decision: adopt as an optional component.** The rule said adopt only if all four clauses hold,
 and otherwise delete `kernel/spark` and `rust/ds-kernel-spark`. All four held; none failed. The
@@ -371,11 +374,13 @@ two that could not be known without CI, (a) and (d), held on the first run that 
 | Clause | Result |
 |---|---|
 | (a) The pinned-toolchain build, replay and proof pass in CI on ubuntu x86_64 and macOS ARM64, every obligation discharged, no `pragma Assume` or suppressing `Annotate` | Met. Both jobs: 430 of 430 checks (78 by flow analysis, 352 by provers), 0 unproved, 0 justified, with `--checks-as-errors=on`; the escape checker's 12-rule self-test and its scan of the shipped sources pass; the replay gives 122 of 122 events, 28 of 28 UUIDs, 44,933 of 44,933 timestamps and 12 of 12 routes. |
-| (b) The multi-thread test passes without the global lock | Met. The secondary stack is removed from the core and the library re-proved; the compiler rejects it (`pragma Restrictions (No_Secondary_Stack)` in `kernel/spark/restrictions.adc`). Eight threads times 20,000 calls with no lock pass in the suite and five more times on each CI job, and ten of ten times on Windows. With the previous core and no lock the same test crashed on every run (exit code 0x20474343), reproduced again for this decision. The test is not satisfied by passing: it also fails unless two calls were inside the core at the same moment and, on three or more cores, eight threads take well under eight times the time of one, so a lock held across the call fails it (shown by putting a mutex around the call, then around the loop body, and watching it fail both ways). |
+| (b) The multi-thread test passes without the global lock | Met. The secondary stack is removed from the core and the library re-proved; the compiler rejects it (`pragma Restrictions (No_Secondary_Stack)` in `kernel/spark/restrictions.adc`). Eight threads times 20,000 calls with no lock pass in the suite and five more times on each CI job, and ten of ten times on Windows. With the previous core and no lock the same test crashed on every run (exit code 0x20474343), reproduced again for this decision. Passing is not the evidence, since the same threads pass when something serialises them. Two tests carry it. `spark::probe::calls_run_inside_the_core_at_the_same_moment` (a unit test of the wrapper, on any number of cores) sees two calls inside the core at one instant, by reading the `rc` field the core writes first and last into the verdict it is handed, so a lock held in or around `spark::validate`, of any kind, keeps the count at one; it fails for a mutex, a read-write lock, an atomic spin lock and a channel token. `unserialised_threads_hazard` (in `tests/abi.rs`) checks the answers and, only on three or more cores, that eight threads take well under eight times the time of one, which is what catches a lock in the test file itself; on fewer cores it checks the answers only. |
 | (c) A real JSON to records conversion exists and the 122 event vectors replay through it | Met. `convert::event_from_json` takes a `serde_json::Value`; `kernel/spark/events.jsonl` holds the 122 events as JSON text; the replay binary and `tests/abi.rs::vectors_replay_through_the_json_conversion` parse them, convert them, run the linked core and compare with the recorded verdict. A second test shows the conversion reproduces the records `vectors.tsv` recorded for 121 of the 122 (the 122nd is the over-size case, which becomes the core's overflow flag). What the 122 events do and do not cover is stated under "What this does not show" below. |
 | (d) The link step needs no hand patching on any platform in CI | Met on both. On Linux and macOS `build.rs` links the static library and `libgnat.a` and nothing else, with position-independent objects; no object is edited, no shim is written, and the Rust build and link print no warning. The Windows repairs (an `objcopy` pass on the partially linked object, two C runtime shims, five extra libraries) are still in `build.rs`; Windows is not in the CI matrix, so this clause is not tested there, and the Windows build is unsupported (below): a local link there still prints the linker warnings LNK4078 and LNK4254. |
 
-Measured numbers. The Linux and macOS columns are the jobs of one named run:
+Measured numbers. Every figure below is computed from the stored step timings and log facts in
+`docs/architecture/kernel-spark-ci-run-52632688131.json` by `tests/unit/test_kernel_spark_ci.py`,
+which fails if a figure here differs. The Linux and macOS columns are the jobs of one named run:
 [run 52632688131](https://github.com/SeayInsights/dream-studio/actions/runs/52632688131), the push to
 `main` that merged #1116 (commit `1fae921b`). It is a cold run in the sense used below: its log shows
 `Cache not found` for the toolchain downloads and `No cache found` for the Rust build cache on both
