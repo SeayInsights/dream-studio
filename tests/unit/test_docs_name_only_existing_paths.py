@@ -8,9 +8,10 @@ repository compares code with code; nothing compared a document with the tree, s
 its mentions behind and they were found by accident.
 
 This reads the tracked documents (see `is_document`) and fails on a path under one of the
-repository's top-level source directories (``core scripts tools interfaces rust canonical``) that
-names neither a tracked file nor a directory holding one. It is wired into the blocking pre-push
-gate `pin-tests` and the `pr-smoke` job; a test below fails if either reference is removed.
+repository's top-level source directories (``core scripts tools interfaces rust canonical
+emitters``) that names neither a tracked file nor a directory holding one. It is wired into the
+blocking pre-push gate `pin-tests` and the `pr-smoke` job; a test below fails if either reference
+is removed.
 
 Documents read: every ``.md`` outside tests/; ``.md .yaml .yml .mmd .json .txt .j2 .html`` under
 docs/ and templates/; the workflow YAML under .github/; the YAML under canonical/policies/. The
@@ -74,7 +75,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-TOP = ("core", "scripts", "tools", "interfaces", "rust", "canonical")
+TOP = ("core", "scripts", "tools", "interfaces", "rust", "canonical", "emitters")
 
 # Whole files that describe the tree as it was: path -> (reason, banner the file must still carry).
 HISTORICAL_FILES: dict[str, tuple[str, str | None]] = {

@@ -61,6 +61,15 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
         ("runtime", "node runtime/dispatch/hooks"),
         ("module", "python -m runtime.dispatch.hooks"),
         ("quoted", "python 'dispatch'/'hooks.py'"),
+        (
+            "emitter_module",
+            "C:\\app\\python.exe -I -X utf8 -m emitters.claude_code.run UserPromptSubmit",
+        ),
+        ("emitter_path", "python /x/emitters/claude_code/run.py Stop"),
+        (
+            "emitter_other_module",
+            "python -m emitters.claude_code.other",
+        ),
         ("other", "python something_else.py"),
     ] {
         s.push((
@@ -155,6 +164,29 @@ fn retire_scenarios(s: &mut Vec<Scenario>) {
     "Empty": []
   },
   "last": [1, 2, {"a": []}]
+}"#,
+        ),
+        step(),
+    ));
+    // What release #879 wrote for four events, with no `dream_studio_managed` flag: the module it
+    // runs is deleted, so `ds doctor --fix` must retire these groups and keep the neighbours.
+    s.push((
+        "retire_removes_the_deleted_emitter_groups_and_keeps_the_rest",
+        settings(
+            r#"{
+  "model": "keep",
+  "hooks": {
+    "UserPromptSubmit": [
+      {"hooks": [{"type": "command", "command": "C:\\app\\python.exe -I -X utf8 -m emitters.claude_code.run UserPromptSubmit"}]},
+      {"hooks": [{"type": "command", "command": "other-tool"}]}
+    ],
+    "PostToolUse": [{"hooks": [{"command": "python -I -X utf8 -m emitters.claude_code.run PostToolUse"}]}],
+    "PostCompact": [{"hooks": [{"command": "python -I -X utf8 -m emitters.claude_code.run PostCompact"}]}],
+    "Stop": [
+      {"hooks": [{"command": "python /x/emitters/claude_code/run.py Stop"}]},
+      {"hooks": [{"command": "python -m emitters.claude_code.other"}]}
+    ]
+  }
 }"#,
         ),
         step(),
