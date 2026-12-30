@@ -34,16 +34,16 @@ are listed under "What cannot be ported".
 | Class | Kind | Files | Lines |
 |---|---|---:|---:|
 | shipped | embedded-python | 12 | 1543 |
-| shipped | python | 446 | 111707 |
+| shipped | python | 446 | 111974 |
 | shipped | python-config | 4 | 335 |
 | shipped | rust-spawns-python | 2 | 2922 |
 | test | embedded-python | 1 | 35 |
-| test | python | 594 | 164519 |
+| test | python | 594 | 166023 |
 | test | rust-spawns-python | 6 | 1965 |
-| tooling | embedded-python | 13 | 1752 |
-| tooling | python | 67 | 16359 |
+| tooling | embedded-python | 13 | 1772 |
+| tooling | python | 68 | 17124 |
 | tooling | python-config | 3 | 71 |
-| tooling | rust-spawns-python | 2 | 495 |
+| tooling | rust-spawns-python | 2 | 501 |
 
 <!-- pi:end classes -->
 
@@ -67,7 +67,7 @@ They come first (see the order).
 | entry | 393 |
 | none | 21 |
 | tests-only | 21 |
-| tooling-command | 40 |
+| tooling-command | 41 |
 
 <!-- pi:end reach -->
 
@@ -96,16 +96,16 @@ any file of the surface. Tests are attributed to the surface of the module they 
 | `run-api` | 2 | 0 | 452 | 0 | 0 | none yet |
 | `spool-daemon` | 7 | 0 | 1552 | 19 | 115 | ds-doors, ds-events, ds-spool |
 | `hook-emitters` | 10 | 0 | 1038 | 6 | 29 | none yet |
-| `gates` | 15 | 20 | 12827 | 41 | 758 | ds-authority, ds-doors |
+| `gates` | 15 | 21 | 13598 | 41 | 765 | ds-authority, ds-doors |
 | `event-store` | 39 | 0 | 5815 | 35 | 363 | ds-doors, ds-events |
 | `authority` | 149 | 0 | 41480 | 141 | 1691 | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries |
 | `verified-runs` | 39 | 0 | 12186 | 42 | 698 | none yet |
 | `projections` | 27 | 0 | 5785 | 10 | 165 | ds-authority, ds-projections |
 | `analytics` | 25 | 0 | 4397 | 14 | 145 | ds-analytics |
-| `release-and-readiness` | 4 | 12 | 3221 | 11 | 52 | none yet |
+| `release-and-readiness` | 4 | 12 | 3488 | 11 | 60 | none yet |
 | `packaging` | 4 | 4 | 484 | 0 | 0 | none yet |
-| `ci-and-build` | 0 | 14 | 1696 | 2 | 20 | n/a: tooling |
-| `golden-recorders` | 2 | 23 | 5895 | 0 | 0 | none yet |
+| `ci-and-build` | 0 | 14 | 1710 | 2 | 20 | n/a: tooling |
+| `golden-recorders` | 2 | 23 | 5901 | 0 | 0 | none yet |
 | `skill-templates` | 17 | 0 | 7415 | 0 | 0 | none yet |
 | `other-shipped-modules` | 65 | 2 | 13467 | 124 | 1112 | ds-checks, ds-store |
 
