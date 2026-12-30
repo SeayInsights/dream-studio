@@ -139,7 +139,7 @@ rg -n '"ds:' control tests projections core interfaces
 rg -n "name:\s*ds-" skills
 Test-Path hooks\lib
 Test-Path runtime\hooks
-Test-Path core\event_store\migrations\034_execution_graph.sql
+Test-Path core\event_store\migrations\142_lean_baseline.sql
 git diff --name-only 1efa3d6..HEAD | Select-String -Pattern 'docker-compose|compose\.ya?ml|Dockerfile|\.dockerignore'
 git diff --name-only 1efa3d6..HEAD | Select-String -Pattern 'core/event_store/migrations/0[3-9][0-9]_'
 ```
@@ -149,7 +149,7 @@ Expected:
 - no forbidden skill identifier matches;
 - `hooks/lib` is absent;
 - `runtime/hooks` exists;
-- migration `034_execution_graph.sql` exists;
+- migration `142_lean_baseline.sql` exists (it folds in the former `034_execution_graph.sql`, squashed in #462);
 - no Docker or compose expansion;
 - no schema migration expansion.
 
