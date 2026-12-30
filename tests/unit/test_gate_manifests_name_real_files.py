@@ -191,3 +191,26 @@ def test_revert_commit_format_guard_is_wired_or_deleted():
         " runs them:\n  " + "\n  ".join(orphans) + "\nWire each into"
         " canonical/policies/pre-push.yaml or delete it with its test."
     )
+
+
+def test_python_inventory_gate_runs_in_pr_smoke_and_pre_push():
+    """A gate that only the local hook runs is skipped by `--no-verify`; the inventory gate is also a
+    pr-smoke step, with its test file, and every path both manifests name for it exists."""
+    import importlib
+
+    ci = yaml.safe_load(CI.read_text(encoding="utf-8"))
+    steps = [step for job in ci["jobs"].values() for step in job.get("steps", [])]
+    commands = [str(step.get("run", "")) for step in steps]
+    assert any(c.strip() == "python -m core.gates.python_inventory" for c in commands), commands
+    assert any(
+        "python -m pytest" in c and "tests/unit/test_python_inventory.py" in c for c in commands
+    )
+    assert (REPO_ROOT / "tests" / "unit" / "test_python_inventory.py").is_file()
+    assert importlib.util.find_spec("core.gates.python_inventory") is not None
+    gates = yaml.safe_load(PRE_PUSH.read_text(encoding="utf-8"))["gates"]
+    gate = next(g for g in gates if g["id"] == "python-inventory")
+    assert gate["command"][-2:] == ["-m", "core.gates.python_inventory"] or (
+        "core.gates.python_inventory" in gate["command"]
+    )
+    pins = next(g for g in gates if g["id"] == "pin-tests")
+    assert "tests/unit/test_python_inventory.py" in " ".join(map(str, pins["command"]))

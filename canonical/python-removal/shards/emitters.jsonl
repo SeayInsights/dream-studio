@@ -1,0 +1,10 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "emitters"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "emitters", "path": "emitters/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "hook-emitters"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "emitters", "path": "emitters/claude_code/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "hook-emitters"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "emitters", "path": "emitters/claude_code/emitter.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "hook-emitters"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "emitters", "path": "emitters/claude_code/project.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "hook-emitters"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "emitters", "path": "emitters/claude_code/run.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "hook-emitters"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "emitters", "path": "emitters/claude_code/session.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "hook-emitters"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "emitters", "path": "emitters/claude_code/token_transcript.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "hook-emitters"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "emitters", "path": "emitters/shared/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "hook-emitters"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "emitters", "path": "emitters/shared/spool_writer.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "hook-emitters"}
