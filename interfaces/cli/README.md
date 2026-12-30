@@ -8,7 +8,6 @@ of the module's own docstring.
 | Script | Purpose |
 |--------|---------|
 | `backfill_token_sessions.py` | Backfill raw_sessions with attribution and duration data from token-log.md |
-| `check_migrations.py` | Check migration status and verify tables/views |
 | `ci_gate.py` | run all quality checks and report pass/fail as JSON |
 | `ds.py` | Global Dream Studio command surface |
 | `ds_entry.py` | Global entry point for the ds CLI |
@@ -19,20 +18,15 @@ of the module's own docstring.
 | `ds_spool.py` | ds spool subcommands (Slice 3 + lifecycle commands) |
 | `ds_usage.py` | one turn that reported its own token counts |
 | `ds_work_order.py` | File-backed Work Order CLI for Phase 16B |
-| `init_security_state.py` | init_security_state.py |
 | `lesson_queue.py` | CLI for draft lesson triage (DB-backed) |
 | `lint_baseline.py` | Compare flake8 output against the committed Dream Studio lint baseline |
-| `migrate_to_db.py` | One-time migration: ingest existing metadata files into SQLite |
 | `projection_cli.py` | CLI command handler for `ds projection ...` commands |
 | `pulse_collector.py` | Pulse collection logic extracted from on-pulse hook |
 | `pulse_memory_search.py` | SQLite FTS5-based semantic memory search for dream-studio |
 | `repo_publication_readiness.py` | Check or refresh Dream Studio repo publication readiness evidence |
-| `resume_from_handoff.py` | reads a handoff from database or JSON and produces a structured session briefing |
 | `runtime_preflight.py` | Read-only local runtime preflight for Dream Studio |
 | `runtime_recovery.py` | Read-only local runtime recovery diagnostics for Dream Studio |
-| `session_analytics.py` | Parse historical session data, detect patterns, produce trend reports |
 | `setup.py` | first-run setup, doctor check, and update |
-| `source_ranker.py` | Automated triangulation scoring for research sources |
 | `studio_backup.py` | Local and cloud backup CLI for dream-studio's SQLite database |
 
 Behaviour is documented where it lives: in the module docstrings, in
