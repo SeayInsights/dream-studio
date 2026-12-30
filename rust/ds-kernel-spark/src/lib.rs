@@ -645,6 +645,95 @@ pub mod spark {
     pub fn timestamp_ok(s: &[u8]) -> Result<bool, Error> {
         check(dsk_timestamp_ok, s)
     }
+
+    /// The ABI refuses a double that is not finite by itself. GNATprove cannot show this: it
+    /// assumes `'Valid` is True for the incoming double (the proof output says so), so the
+    /// refusal in `dsk_abi.adb` is covered here. The safe `validate` clamps an infinity before
+    /// the call, so these tests build the C record by hand and hand the core the raw bits.
+    #[cfg(test)]
+    mod non_finite_doubles {
+        use super::*;
+
+        /// A good event whose `confidence_score` (a number between 0 and 1) is `x`, stored
+        /// without the clamp the edge applies.
+        fn raw_event(x: f64) -> Box<CEvent> {
+            let s = |k: &str, v: &str| Entry {
+                key: k.into(),
+                value: Value::Str(v.into()),
+            };
+            let obj = |nonempty| Value::Object { nonempty };
+            let ev = EventIn {
+                top: vec![
+                    s("event_id", "123e4567-e89b-12d3-a456-426614174000"),
+                    s("event_type", "agent.execution.completed"),
+                    s("timestamp", "2026-02-01T10:00:00Z"),
+                    Entry {
+                        key: b"trace".to_vec(),
+                        value: obj(true),
+                    },
+                    s("severity", "info"),
+                    Entry {
+                        key: b"payload".to_vec(),
+                        value: obj(true),
+                    },
+                    Entry {
+                        key: b"confidence_score".to_vec(),
+                        value: Value::Number(0.5),
+                    },
+                ],
+                trace: vec![s("project_id", "p1")],
+                actor: vec![],
+                overflow: false,
+            };
+            let mut of = false;
+            let mut e: Box<CEvent> = zeroed();
+            e.top = object(&ev.top, &mut of);
+            e.trace = object(&ev.trace, &mut of);
+            e.actor = object(&ev.actor, &mut of);
+            assert!(!of);
+            e.top.items[ev.top.len() - 1].num = x;
+            e
+        }
+
+        fn call(e: &CEvent) -> CVerdict {
+            ready().unwrap();
+            let tax = Taxonomy::new(&[b"agent.execution.completed".to_vec()]);
+            let mut v = CVerdict {
+                rc: 99,
+                state: 99,
+                count: 0,
+                reasons: [0; 9],
+            };
+            unsafe { dsk_validate(e, &*tax.0, &mut v) };
+            v
+        }
+
+        #[test]
+        fn nan_and_both_infinities_are_refused_through_the_abi() {
+            // The control: the same record with a finite value is accepted, so a refusal below
+            // is the double's doing and not something else wrong with the record.
+            let v = call(&raw_event(0.5));
+            assert_eq!((v.rc, v.state), (0, 0), "a finite value is accepted");
+            for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                let v = call(&raw_event(x));
+                assert_eq!(
+                    v.rc, 1,
+                    "{x} must be refused as BAD_INPUT (DSK_RC_BAD_INPUT)"
+                );
+                assert_ne!(v.state, 0, "{x} must never be read as Accepted");
+            }
+        }
+
+        #[test]
+        fn a_non_finite_double_is_refused_in_an_entry_of_any_kind() {
+            // The check is on every entry's `num`, whatever its kind: a string entry whose
+            // unused double holds a NaN is a malformed record, not a good one.
+            let mut e = raw_event(0.5);
+            e.top.items[0].num = f64::NAN;
+            let v = call(&e);
+            assert_eq!(v.rc, 1);
+        }
+    }
 }
 
 /// The two CRT names the MinGW-built Ada runtime (libgnat's adaint.o) uses that the MSVC UCRT
