@@ -369,7 +369,7 @@ WO to decommission the consumers before the tables can be dropped.
 | Table | Live consumers (non-exhaustive) |
 |-------|---------------------------------|
 | `capability_route_records` | `core/shared_intelligence/capability_routing.py` (writer + reader) |
-| `artifact_records` | `core/telemetry/read_models.py`, `core/telemetry/execution_spine.py` |
+| `artifact_records` | `core/telemetry/read_models.py`, `core/telemetry/execution_spine.py` (since deleted; the table was dropped by migration 130) |
 | `raw_research` | `core/event_store/studio_db.py` (writer), `control/research/engine.py` (reader) |
 | `hook_findings` | `core/event_store/studio_db.py` (writer), `projections/api/routes/hooks.py` (reader) |
 | `github_repo_attribution_records` | `core/module_contracts.py` |

@@ -74,7 +74,7 @@ pack-contributed gate waits on `gate:register`, below.
 
 | Item | What exists |
 | --- | --- |
-| Finding honesty fields | The unified `Finding` read model (`core/findings/model.py`) carries `confidence` (`high` \| `medium` \| `low` \| `unknown`), `coverage` (`complete` \| `partial` \| `unknown`) and `limitations` (list, or null when not recorded). They appear in `Finding.to_dict`. `security_events` stores them (migration 161: nullable `confidence`, `coverage`, `limitations` columns, the last a JSON array), and `record_finding` / `emit_security_finding` take them as optional parameters. There is no `finding:record` / `finding:list` capability yet. |
+| Finding honesty fields | The unified `Finding` read model (`core/findings/model.py`) carries `confidence` (`high` \| `medium` \| `low` \| `unknown`), `coverage` (`complete` \| `partial` \| `unknown`) and `limitations` (list, or null when not recorded). They appear in `Finding.to_dict`. `security_events` stores them (migration 161: nullable `confidence`, `coverage`, `limitations` columns, the last a JSON array), and `record_finding` takes them as optional parameters. There is no `finding:record` / `finding:list` capability yet. |
 
 The defaults are `unknown`, `unknown`, and null: a finding whose producer recorded nothing
 never reads as high-confidence or complete. In `security_events` NULL is unknown: a row written
@@ -89,13 +89,10 @@ it had to recover from prose. The SARIF importer records what the file states
 limitation) and nothing else. A producer that passes nothing, such as
 `core/projects/intake.py`, has its findings read unknown. A write that cannot encode a value (an object whose
 `__str__` raises) records the finding with the three fields unknown and logs it; a finding
-is never lost to its annotations. `emit_security_finding` reports whether a row was written:
-a failed write returns `emitted=False, failed=True` with a logged reason (the exception class,
-never the data) and leaves no row; `failed=False` with `emitted=False` is a skip (telemetry
-disabled, or a duplicate id, including losing a race for the same id). A write that a
-trigger silently ignores is a failure, not a duplicate. The spool envelopes for a finding or a
-resolution are written only after the row is stored and the transaction has committed, so a
-failed write leaves nothing on the spool. The SARIF importer uses a result's `ruleIndex` only when the
+is never lost to its annotations. `record_finding` returns the new finding id after the row is
+stored; the `finding.recorded` spool envelope is written only after the transaction has
+committed, so a failed write leaves nothing on the spool, and a failure to write the envelope
+(observability only) never loses the row. The SARIF importer uses a result's `ruleIndex` only when the
 indexed rule's id matches the result's `ruleId`.
 
 ### Present today (work-order types: declared in a pack manifest)
