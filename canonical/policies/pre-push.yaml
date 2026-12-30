@@ -65,10 +65,11 @@ gates:
       run of tests/unit) and 7 s for the agreement file, 24 s together on a quiet machine and
       up to about 38 s on a loaded one. The bare run from
       `testpaths` as a whole (tests/unit/test_rule_enforcement_bare_run.py, about 45 s) is
-      deliberately NOT here. GitHub CI never runs the pre-push gates: the bare run is selected
-      into the pr-smoke job by interfaces/cli/impact_tests_gate.py whenever a change touches
-      canonical/rules.yml, a pytest config file, a conftest.py, a test file the register
-      names, or the resolver and its helpers, and Full CI runs it after every merge.
+      deliberately NOT here. GitHub CI never runs the pre-push gates, and no workflow selects the
+      bare run now (the impact selector that put it into the pr-smoke job, impact_tests_gate.py,
+      was deleted in #999): it runs with the full unit suite, and by hand when canonical/rules.yml,
+      a pytest config file, a conftest.py, a test file the register names, or the resolver and
+      its helpers change.
       Also carries tests/unit/test_rust_docs_agree.py (about 1 s): the command and routed
       counts in rust/CUTOVER.md and rust/README.md are computed from the argparse tree and
       ds_route.py, so a command or route added without `py -m core.gates.cutover_counts
@@ -139,7 +140,7 @@ gates:
       import graph of the tests and takes about 0.8 s. An
       empty or unreadable register fails. The register exists to separate the
       statements something enforces from the ones nothing does; its previous checker
-      (core/gates/rule_registry.py) was culled in the same sweep that removed several of
+      (rule_registry.py) was culled in the same sweep that removed several of
       the enforcers it would have been checking, and 21 of 102 references went stale.
     command: [py, -m, core.gates.rule_enforcement]
     fail_hint: "A rule names an enforcer that is not there (a missing file, module, or a test that was renamed or deleted). Point it at the one that survived, or add `unenforced: <20+ characters saying what is gone and why>` and remove its enforced_by."

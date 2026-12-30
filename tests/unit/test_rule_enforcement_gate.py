@@ -253,10 +253,10 @@ def test_the_resolver_agrees_with_a_directory_run_over_tests_unit_on_the_real_re
     files live (about eleven seconds); `tests/integration` alone takes thirty-five to collect.
     The bare run from the configured `testpaths` as a whole, which sees every referenced file
     and also what `testpaths` itself leaves out, is
-    tests/unit/test_rule_enforcement_bare_run.py: GitHub CI never runs the pre-push gates, so
-    interfaces/cli/impact_tests_gate.py selects it into the pr-smoke job when the register, a
-    pytest config file, a conftest, a register-named test or the resolver changes, and Full CI
-    runs it after every merge."""
+    tests/unit/test_rule_enforcement_bare_run.py: GitHub CI never runs the pre-push gates and no
+    workflow selects it now (the impact selector that did, impact_tests_gate.py, was deleted in
+    #999): it runs with the full unit suite, and by hand when the register, a pytest config
+    file, a conftest, a register-named test or the resolver changes."""
     from core.gates.pytest_node_resolver import NodeResolver
     from tests.helpers.directory_run import directory_run_nodes, disagreements, register_nodes
 

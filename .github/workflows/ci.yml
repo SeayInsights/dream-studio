@@ -37,7 +37,7 @@ jobs:
     # for the impact step alone, 78m18s for the whole windows-latest job, both under 90
     # but by only ~12 minutes -- real margin, not the generous margin the projection
     # implied. The fix that comment named is in: the impact step runs the selection as
-    # up to four pytest processes at once (`--jobs auto`, see impact_tests_gate.py). Measured
+    # up to four pytest processes at once (`--jobs auto`, in the impact_tests_gate.py deleted in #999). Measured
     # on one selection -- 814 files, a change to tests/conftest.py, which makes every test an
     # impact test -- sequential against parallel, same commit:
     #     ubuntu    31.1 min -> 7.8   (4.0x)
