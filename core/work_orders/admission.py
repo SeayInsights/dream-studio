@@ -34,6 +34,7 @@ from __future__ import annotations
 import re as _re
 from pathlib import Path
 from typing import Any, Iterable, Mapping
+from core.config.sqlite_readonly import connect_read_only
 
 #: Minimum characters for a declared reason. Mirrors the `security-scan` exemption
 #: contract deliberately: one repo, one shape for "I cannot enforce this, and here is why",
@@ -517,7 +518,7 @@ def attribution_reach(db_path: "Path | None" = None) -> dict[str, Any]:
     if not Path(db_path).is_file():
         return {"status": "unknown", "reason": f"no authority database at {db_path}"}
     try:
-        conn = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
     except sqlite3.Error as exc:
         return {"status": "unknown", "reason": f"authority could not be opened ({exc})"}
     try:

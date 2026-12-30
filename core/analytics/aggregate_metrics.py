@@ -17,6 +17,7 @@ from core.analytics.duckdb_store import (
     connect_analytics,
     ensure_analytics_schema,
 )
+from core.config.sqlite_readonly import connect_read_only
 
 
 def aggregate_metrics_db_path() -> Path:
@@ -36,7 +37,7 @@ def _connect_source() -> sqlite3.Connection:
     from core.config.database import _default_db_path
 
     db_path = _default_db_path()
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    conn = connect_read_only(db_path)
     conn.row_factory = sqlite3.Row
     return conn
 
