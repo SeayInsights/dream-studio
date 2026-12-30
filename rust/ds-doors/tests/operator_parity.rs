@@ -706,8 +706,174 @@ fn a_spool_that_cannot_be_written_is_a_warning_not_a_failure() {
         .starts_with("task.deleted could not be recorded for 2 moved task(s) (t1, t2);"));
 }
 
+/// A carry record as `carry_over` writes it: `moved` entries are (from, to, destination).
+fn record_json(from_wo: &str, carried_to: &str, moved: &[(&str, &str, &str)]) -> String {
+    json!({
+        "reason": "an earlier carry, long enough to weigh",
+        "carried_to": carried_to,
+        "carried_from": from_wo,
+        "moved": moved.iter().map(|(from, to, dest)| json!({
+            "from_task_id": from, "to_task_id": to, "title": format!("Task {from}"),
+            "carried_to": dest, "reason": "an earlier carry, long enough to weigh",
+        })).collect::<Vec<_>>(),
+        "recorded_at": "2029-12-03T00:00:00+00:00",
+    })
+    .to_string()
+}
+
+/// A repeated carry is told what `carry-repair` will really do with each task it names: finish it,
+/// finish it with `--include-unrecorded`, nothing it can do for an open row whose copy is gone (finish
+/// the work, `task-done`), nothing for a deleted row whose copy is gone, and nothing at all for a
+/// carry that is finished, including one that went on to a third work order.
+#[test]
+fn a_repeated_carry_is_told_what_carry_repair_will_do_with_each_task() {
+    let scenario = seeded(vec![
+        work_order("w1", "in_progress"),
+        work_order("wd", "in_progress"),
+        work_order("wa", "in_progress"),
+        work_order("wm", "in_progress"),
+        work_order("we", "in_progress"),
+        sql_step(
+            "UPDATE business_work_orders SET work_order_type = 'documentation'",
+            vec![],
+        ),
+        task_of("a1", "w1", "pending", Some("one"), Some("it works")),
+        task_of("a2", "w1", "pending", Some("two"), Some("it works")),
+        task_of("a3", "w1", "in_progress", Some("three"), Some("it works")),
+        task_of("a4", "w1", "deleted", Some("four"), Some("it works")),
+        task_of("a5", "w1", "deleted", Some("five"), Some("it works")),
+        task_of("a6", "w1", "deleted", Some("six"), Some("it works")),
+        task_of("a7", "w1", "pending", Some("kept"), Some("it works")),
+        // the copies that are there: e1 and e2 open, e6 open; e3, e4, e5 are not
+        task_of("e1", "wd", "pending", Some("one"), Some("it works")),
+        task_of("e2", "wd", "pending", Some("two"), Some("it works")),
+        task_of("e6", "wd", "pending", Some("six"), Some("it works")),
+        carry_record(
+            "w1",
+            &record_json(
+                "w1",
+                "wd",
+                &[
+                    ("a1", "e1", "wd"),
+                    ("a3", "e3", "wd"),
+                    ("a4", "e4", "wd"),
+                    ("a5", "e5", "wd"),
+                    ("a6", "e6", "wd"),
+                ],
+            ),
+        ),
+        // a2 is named by the destination's record alone; a5's copy was never linked back
+        carry_record(
+            "wd",
+            &record_json(
+                "w1",
+                "wd",
+                &[
+                    ("a1", "e1", "wd"),
+                    ("a2", "e2", "wd"),
+                    ("a3", "e3", "wd"),
+                    ("a4", "e4", "wd"),
+                    ("a6", "e6", "wd"),
+                ],
+            ),
+        ),
+        // a chain: x1 went wa -> wm, and its copy y1 went on wm -> we as z1
+        task_of("x1", "wa", "deleted", Some("chain"), Some("it works")),
+        task_of("x2", "wa", "pending", Some("stays"), Some("it works")),
+        task_of("y1", "wm", "deleted", Some("chain"), Some("it works")),
+        task_of("z1", "we", "pending", Some("chain"), Some("it works")),
+        carry_record("wa", &record_json("wa", "wm", &[("x1", "y1", "wm")])),
+        carry_record(
+            "wm",
+            &record_json("wm", "we", &[("x1", "y1", "wm"), ("y1", "z1", "we")]),
+        ),
+        carry_record("we", &record_json("wm", "we", &[("y1", "z1", "we")])),
+        carry_step(1, "w1", &["a1"], "Again", CARRY_WHY),
+        carry_step(2, "w1", &["a2"], "Again", CARRY_WHY),
+        carry_step(3, "w1", &["a3"], "Again", CARRY_WHY),
+        carry_step(4, "w1", &["a4"], "Again", CARRY_WHY),
+        carry_step(5, "w1", &["a5"], "Again", CARRY_WHY),
+        carry_step(6, "w1", &["a6"], "Again", CARRY_WHY),
+        carry_step(7, "w1", &["a1", "a2", "a3", "a5", "a7"], "Again", CARRY_WHY),
+        carry_step(8, "wa", &["x1"], "Again", CARRY_WHY),
+        carry_step(9, "wm", &["y1"], "Again", CARRY_WHY),
+    ]);
+    check("operator_carry_over_unfinished", &scenario, door);
+}
+
+/// A carry that was killed after it copied a task and before it recorded anything leaves the copy
+/// on a work order of its own; the retry adopts it (and its work order) instead of making a third.
+#[test]
+fn a_retry_adopts_the_copies_an_interrupted_carry_made() {
+    let carried = |on: &str| {
+        format!(
+            "Carried out of work order w5 on 2029-12-02 because the scope changed.\n\nReason given: \
+             {CARRY_WHY}\n\nThese tasks were authored on 'x' and turned out to belong to \
+             different work. ({on})"
+        )
+    };
+    let scenario = seeded(vec![
+        work_order("w5", "in_progress"),
+        work_order("wo1", "in_progress"),
+        work_order("wo2", "in_progress"),
+        work_order("wo3", "in_progress"),
+        sql_step(
+            "UPDATE business_work_orders SET work_order_type = 'documentation'",
+            vec![],
+        ),
+        sql_step(
+            "UPDATE business_work_orders SET description = ? WHERE work_order_id = 'wo1'",
+            vec![json!(carried("wo1"))],
+        ),
+        sql_step(
+            "UPDATE business_work_orders SET description = ? WHERE work_order_id = 'wo2'",
+            vec![json!(carried("wo2"))],
+        ),
+        // a work order carried out of a different one is not a candidate
+        sql_step(
+            "UPDATE business_work_orders SET description = ? WHERE work_order_id = 'wo3'",
+            vec![json!(carried("wo3").replace("w5", "w9"))],
+        ),
+        task_of("o1", "w5", "pending", Some("one"), Some("it works")),
+        task_of("o2", "w5", "pending", Some("two"), Some("it works")),
+        task_of("o3", "w5", "pending", Some("three"), Some("it works")),
+        task_of("o4", "w5", "pending", Some("four"), Some("it works")),
+        task_of("o5", "w5", "pending", Some("kept"), Some("it works")),
+        // copies made by a carry that died: same title, description and criterion
+        task_of("c1", "wo1", "pending", Some("one"), Some("it works")),
+        task_of("c2", "wo1", "pending", Some("two"), Some("it works")),
+        task_of("c3", "wo2", "pending", Some("three"), Some("it works")),
+        // the copy of o4 sits on a work order that is not an interrupted carry's
+        task_of("c4", "wo3", "pending", Some("four"), Some("it works")),
+        sql_step(
+            "UPDATE business_tasks SET title = 'Task o1 \u{e9}', description = 'one' \
+             WHERE task_id = 'c1'",
+            vec![],
+        ),
+        sql_step(
+            "UPDATE business_tasks SET title = 'Task o2 \u{e9}', description = 'two' \
+             WHERE task_id = 'c2'",
+            vec![],
+        ),
+        sql_step(
+            "UPDATE business_tasks SET title = 'Task o3 \u{e9}', description = 'three' \
+             WHERE task_id = 'c3'",
+            vec![],
+        ),
+        sql_step(
+            "UPDATE business_tasks SET title = 'Task o4 \u{e9}', description = 'four' \
+             WHERE task_id = 'c4'",
+            vec![],
+        ),
+        carry_step(1, "w5", &["o1", "o2", "o3"], "Retried", CARRY_WHY),
+        // o4's copy is not on an interrupted carry's work order: a new copy is made
+        carry_step(2, "w5", &["o4"], "Plain", CARRY_WHY),
+    ]);
+    check("operator_carry_over_adoption", &scenario, door);
+}
+
 /// The sentences a carry that stopped part way, or could not record itself, ends in, against
-/// `_partial_advice` and `_recovery_advice`. Neither can be reached through a home alone (Python's
+/// `_partial_advice` and `_record_failure_advice`. Neither can be reached through a home alone (Python's
 /// `create_task` does not fail on a locked or odd database, it swallows), so the text is compared
 /// directly, for every branch and for `repr` of what the failed move answered.
 #[test]
@@ -725,13 +891,22 @@ fn the_advice_after_a_carry_stopped_is_pythons_text() {
             );
         }
     }
-    for from in [true, false] {
-        for unmoved in [vec![], vec!["t2"], vec!["t2", "t3"]] {
-            cases.push(
-                json!({"fn": "recovery", "wo": "w1", "new": "n1", "from": from,
-                "detail": "the split could not be recorded (OperationalError: x)",
-                "unmoved": unmoved}),
-            );
+    let causes = [
+        Value::Null,
+        json!("the write returned False"),
+        json!("OperationalError: database is locked"),
+    ];
+    for source in &causes {
+        for destination in &causes {
+            if source.is_null() && destination.is_null() {
+                continue; // both landed: there is no advice to give
+            }
+            for unmoved in [vec![], vec!["t2"], vec!["t2", "t3"]] {
+                cases.push(
+                    json!({"fn": "failure", "wo": "w1", "new": "n1", "task": "t1",
+                    "source": source, "destination": destination, "unmoved": unmoved}),
+                );
+            }
         }
     }
     let inputs = json!({"cases": cases});
@@ -742,14 +917,14 @@ fn the_advice_after_a_carry_stopped_is_pythons_text() {
         |py| {
             let printed = py.run(
             "import json, sys\n\
-             from core.work_orders.carry_over import _partial_advice, _recovery_advice\n\
+             from core.work_orders.carry_over import _partial_advice, _record_failure_advice\n\
              out = []\n\
              for c in json.loads(sys.argv[1]):\n\
              \x20   if c['fn'] == 'partial':\n\
              \x20       moved = [{'from_task_id': t} for t in c['moved']]\n\
              \x20       out.append(_partial_advice(c['wo'], c['new'], c['task'], c['made'], moved, c['unmoved']))\n\
              \x20   else:\n\
-             \x20       out.append(_recovery_advice(c['wo'], c['new'], stored_from=c['from'], detail=c['detail'], unmoved=c['unmoved'] or None))\n\
+             \x20       out.append(_record_failure_advice(c['wo'], c['new'], c['task'], source_cause=c['source'], destination_cause=c['destination'], unmoved=c['unmoved']))\n\
              print(json.dumps(out))\n",
             &[&inputs["cases"].to_string()],
         );
@@ -780,11 +955,12 @@ fn the_advice_after_a_carry_stopped_is_pythons_text() {
                     &strings("unmoved"),
                 )
             } else {
-                carry::recovery_advice(
+                carry::record_failure_advice(
                     "w1",
                     "n1",
-                    c["from"].as_bool().unwrap(),
-                    c["detail"].as_str().unwrap(),
+                    "t1",
+                    c["source"].as_str(),
+                    c["destination"].as_str(),
                     &strings("unmoved"),
                 )
             };
