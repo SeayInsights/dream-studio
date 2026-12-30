@@ -1648,33 +1648,107 @@ def test_contract_lists_exactly_the_registered_tools_and_their_mutability(monkey
         assert "read-only" not in surface, surface
 
 
-_INVARIANTS_HEADING = "\n## Invariants\n"
-_STRICT_ITEM = re.compile(r"(\d+)\. (\S.*)")
-_NUMBERED_LOOKING = re.compile(r"[ \t]*\**\d+[.)]")
+_INVARIANTS_HEADING = "## Invariants"
+# A committed floor, not a count read from the text under test: deleting the last invariant (or
+# every one) must fail here, and only a reviewed change to this number can lower the contract's
+# promise. Raise it when an invariant is added.
+_MIN_INVARIANTS = 7
+_FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_STRICT_ITEM = re.compile(r"(\d+)\. +(\S.*)")
+_PLAIN_NUMBERED = re.compile(r"[ \t]+(\d+)\. +\S.*")
+_HEADING_END = re.compile(r"#{1,2} ")
+# Any spelling of "this line is numbered": `8.`, `8)`, `8 )`, `(8)`, `**8**.`, `__8.__`, behind
+# an indent, a `>` quote or a `-` bullet. A digit after the delimiter is a decimal (`3.5`).
+_NUMBERED_LOOKING = re.compile(
+    r"""^(?P<indent>[ \t]*)(?:>[ \t]*)*(?:[-*+][ \t]+)?
+        (?:\((?P<paren>\d+)\)|[*_~`]*(?P<num>\d+)[*_~`]*[ \t]*[.)][*_~`]*(?!\d))""",
+    re.VERBOSE,
+)
+
+
+def _fenced_lines(lines: list[str]) -> list[bool]:
+    """True for every line inside a fenced code block, fence lines included."""
+    flags: list[bool] = []
+    closer: re.Pattern | None = None
+    for line in lines:
+        if closer is None:
+            opened = _FENCE_OPEN.match(line)
+            if opened:
+                mark = opened.group(1)
+                closer = re.compile(rf"^ {{0,3}}{re.escape(mark[0])}{{{len(mark)},}}[ \t]*$")
+            flags.append(opened is not None)
+        else:
+            flags.append(True)
+            if closer.match(line):
+                closer = None
+    assert closer is None, "an unclosed code fence hides every line after it from the parser"
+    return flags
 
 
 def _contract_invariant_items(text: str) -> list[tuple[int, str]]:
     """Parse the `## Invariants` list into (number, body) pairs, or fail naming what it could not
-    count. A line that looks numbered (`8)`, `**8.**`, an indented `8.`) but is not a well-formed
-    item is an error, never body text of the item above it."""
-    assert _INVARIANTS_HEADING in text, "the contract has no `## Invariants` heading"
-    section = text.split(_INVARIANTS_HEADING, 1)[1].split("\n## ", 1)[0]
+    count. The parse is a small Markdown block parse: fenced code (``` and ~~~) is body text, so a
+    `## ` line or a numbered line inside a fence neither ends the section nor is counted; an item
+    is a column-0 `N. text` (any run of spaces after the dot). A line that looks numbered in any
+    other spelling (`8)`, `8 )`, `(8)`, `**8**.`, `__8.__`, `> 8.`, `- 8.`, a bare or empty `8.`,
+    `8.text`) is an error when it is at column 0 or is the next number the list expects, never body
+    text of the item above it. What it deliberately does not flag: an indented `N. text` that is
+    not the next expected number (a year, a cross-reference, a nested list that starts at 1 and
+    counts up), and an indented non-canonical spelling of any other number."""
+    lines = text.splitlines()
+    fenced = _fenced_lines(lines)
+    headings = [
+        i for i, ln in enumerate(lines) if not fenced[i] and ln.rstrip() == _INVARIANTS_HEADING
+    ]
+    assert headings, "the contract has no `## Invariants` heading"
+    assert len(headings) == 1, "the contract has more than one `## Invariants` heading"
+    start = headings[0] + 1
+    end = next(
+        (i for i in range(start, len(lines)) if not fenced[i] and _HEADING_END.match(lines[i])),
+        len(lines),
+    )
     items: list[list] = []
     malformed: list[str] = []
-    looking = 0
-    for line in section.splitlines():
-        looks_numbered = _NUMBERED_LOOKING.match(line) is not None
-        looking += looks_numbered
+    nested_last = 0
+    for i in range(start, end):
+        line = lines[i]
+        if fenced[i] or not line.strip():
+            if items:
+                items[-1][1] += "\n" + line
+            continue
         strict = _STRICT_ITEM.fullmatch(line)
         if strict:
             items.append([int(strict.group(1)), strict.group(2)])
-        elif looks_numbered:
-            malformed.append(line)
-        elif items:
+            nested_last = 0
+            continue
+        looking = _NUMBERED_LOOKING.match(line)
+        if looking:
+            number = int(looking.group("paren") or looking.group("num"))
+            expected = items[-1][0] + 1 if items else 1
+            nested = _PLAIN_NUMBERED.fullmatch(line) is not None and number in (1, nested_last + 1)
+            if nested:
+                nested_last = number
+            if not line[0].isspace() or (number == expected and not nested):
+                malformed.append(line)
+                continue
+        if items:
             items[-1][1] += "\n" + line
     assert not malformed, f"numbered-looking lines that are not `N. text` items: {malformed}"
-    assert len(items) == looking, (len(items), looking)
     return [(n, body) for n, body in items]
+
+
+def _checked_contract_invariants(text: str) -> list[tuple[int, str]]:
+    """Everything the contract's invariants list must satisfy: it parses, runs 1..N with no gap or
+    repeat, has no empty item, and has at least `_MIN_INVARIANTS` of them."""
+    items = _contract_invariant_items(text)
+    assert items, "the Invariants section parsed to no items"
+    numbers = [n for n, _ in items]
+    assert numbers == list(range(1, len(numbers) + 1)), numbers
+    assert all(body.strip() for _, body in items), "an invariant with no text"
+    assert (
+        len(items) >= _MIN_INVARIANTS
+    ), f"the contract states {len(items)} invariants; at least {_MIN_INVARIANTS} are committed"
+    return items
 
 
 def test_contract_invariants_are_numbered_consecutively():
@@ -1682,11 +1756,80 @@ def test_contract_invariants_are_numbered_consecutively():
     The former invariant 6 (a client never holds both review capabilities) was removed with the
     review tools and the list was renumbered only as far as the item after it, leaving 1-6 then 8;
     nothing noticed, so a reader could not tell a deleted rule from a missing one."""
-    items = _contract_invariant_items(_CONTRACT.read_text(encoding="utf-8"))
-    assert items, "the Invariants section parsed to no items"
-    numbers = [n for n, _ in items]
-    assert numbers == list(range(1, len(numbers) + 1)), numbers
-    assert all(body.strip() for _, body in items), "an invariant with no text"
+    _checked_contract_invariants(_CONTRACT.read_text(encoding="utf-8"))
+
+
+def test_a_deleted_trailing_invariant_and_a_vacuous_count_are_caught():
+    """Deleting the last invariant leaves 1..N-1, which is consecutive, so only a count anchored
+    outside the text can notice. The count used to be compared with the number of numbered-looking
+    lines, which after the malformed check is the number of items: it could not differ. Cut the
+    list back one invariant at a time, down to none, and each cut must fail."""
+    text = _CONTRACT.read_text(encoding="utf-8")
+    items = _checked_contract_invariants(text)
+    heading_end = text.index("\n## Invariants\n") + len("\n## Invariants\n")
+    for keep in range(len(items)):
+        cut = text[:heading_end]
+        if keep:
+            cut = text[: text.index(f"\n{keep + 1}. ", heading_end)] + "\n"
+        with pytest.raises(AssertionError):
+            _checked_contract_invariants(cut)
+
+
+def _invariants_doc(section: str) -> str:
+    return f"# Contract\n\nintro\n\n## Invariants\n\n{section}\n## After\n\nprose\n"
+
+
+_SEVEN = "".join(f"{n}. rule {n}\n   continued\n" for n in range(1, 8))
+
+
+def test_contract_invariants_parse_handles_fences_and_numbering_spellings():
+    """The parser is a block parse, not a line regex. Spellings of an eighth item that Markdown
+    renders as part of item 7 are refused (each would otherwise fold in silently); text that is
+    only shaped like a number, or sits in a code fence, is not mistaken for an item, and a fence
+    holding a `## ` line does not cut the section short."""
+    folded = [
+        "8) x",
+        "8 ) x",
+        "(8) x",
+        "**8.** x",
+        "**8**. x",
+        "__8.__ x",
+        "> 8. x",
+        "- 8. x",
+        "   8. x",
+        "8.x",
+        "8. ",
+        "8.",
+        "9) skips a number",
+        "(3) a column-0 cross-reference is a list item to Markdown",
+    ]
+    for spelling in folded:
+        with pytest.raises(AssertionError, match="numbered-looking"):
+            _contract_invariant_items(_invariants_doc(_SEVEN + spelling + "\n"))
+
+    fence = "```\n## not a heading\n9. not an item\n```\n"
+    tilde = "~~~~\n## not a heading\n~~~\n7. still inside\n~~~~\n"
+    accepted = {
+        "two spaces after the dot": (_SEVEN + "8.  text\n", 8),
+        "a year inside a body": (_SEVEN + "   2026. A year.\n", 7),
+        "a nested list": (_SEVEN + "   1. one\n   2. two\n   3. three\n", 7),
+        "a nested list under item 1": (
+            "1. rule\n   1. a\n   2. b\n" + "".join(f"{n}. r\n" for n in range(2, 8)),
+            7,
+        ),
+        "a decimal": (_SEVEN + "   3.5 percent\n3.5 percent\n", 7),
+        "numbered lines in a fence": (_SEVEN + fence, 7),
+        "an invariant after a fence with a heading": (_SEVEN + fence + "8. after\n", 8),
+        "a tilde fence holding a shorter tilde line": (_SEVEN + tilde + "8. after\n", 8),
+    }
+    for label, (section, count) in accepted.items():
+        items = _contract_invariant_items(_invariants_doc(section))
+        assert [n for n, _ in items] == list(range(1, count + 1)), label
+
+    with pytest.raises(AssertionError, match="unclosed code fence"):
+        _contract_invariant_items(_invariants_doc(_SEVEN + "```\n8. hidden\n"))
+    with pytest.raises(AssertionError, match="more than one"):
+        _contract_invariant_items(_invariants_doc(_SEVEN) + "\n## Invariants\n\n1. x\n")
 
 
 @pytest.mark.parametrize(
@@ -1714,7 +1857,9 @@ def test_contract_invariants_reject_malformed_item_markers(mutate, expected):
     """The invariants guard must refuse a numbered-looking line it cannot count, and a missing
     heading, with a message; it used to fold `8) ...` into item 7 and raise a bare IndexError."""
     text = _CONTRACT.read_text(encoding="utf-8")
-    assert len(_contract_invariant_items(text)) >= 7  # the unmutated contract parses
+    assert (
+        len(_checked_contract_invariants(text)) >= _MIN_INVARIANTS
+    )  # the unmutated contract passes
     with pytest.raises(AssertionError) as excinfo:
         _contract_invariant_items(mutate(text))
     assert expected in str(excinfo.value)
