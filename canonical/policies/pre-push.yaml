@@ -83,12 +83,15 @@ gates:
       directories (core, scripts, tools, interfaces, rust, canonical) that is not in the tree. It
       sat in the full suite only, so a deletion that left a stale mention in a document was
       found after merge, if at all (DEF-25).
+      Also carries tests/unit/test_rust_tests_clean_env.py (about 3 s): the guard that fails when a
+      Rust test starts a process or reads DS_*/GIT_*/DREAM_STUDIO_*/CLAUDE* outside
+      ds_golden::hermetic. rust/README.md says it fails the build; it was named by no gate.
       Also carries tests/unit/test_kernel_dependency_policy.py (about 45 s with cargo, the data
       tests alone in seconds without it): the guards of the kernel dependency check, its source
       scan, its workflow reader and the document that states what it enforces. The rust-local
       gate runs the check itself, but not these tests, so a guard could rot or a document drift
       from the policy with every gate green.
-      Also carries tests/unit/test_python_inventory.py (about 17 s): the guards of the
+      Also carries tests/unit/test_python_inventory.py (about 2 minutes: it builds scratch repositories and inventories the checkout several times): the guards of the
       `python-inventory` gate (a Python file no rule places, a surface naming a crate that
       does not exist, a stale plan table, a figure typed by hand), each run against a mutated
       input. The gate itself runs the freshness check on every push; these are what keep the
@@ -123,6 +126,7 @@ gates:
       tests/unit/test_rust_docs_agree.py,
       tests/unit/test_repo_publication_readiness.py,
       tests/unit/test_docs_name_only_existing_paths.py,
+      tests/unit/test_rust_tests_clean_env.py,
       tests/unit/test_kernel_dependency_policy.py,
       tests/unit/test_python_inventory.py,
       -q]
@@ -181,7 +185,7 @@ gates:
       the removal plan (docs/architecture/python-removal-plan.md) is written from: every tracked
       Python-bearing file is classified (shipped, tooling or test) by a stated rule, every shipped
       surface names its Rust replacement or `none yet`, every Python test file has a disposition
-      (port, freeze or retire), and canonical/python-removal/inventory.json and the plan's
+      (port, freeze or retire), and the committed shards under canonical/python-removal/shards and the plan's
       generated tables equal what the code now says. A new Python file that no rule places fails
       here instead of landing unnoticed, and any added or removed Python file changes the
       committed inventory, so growth is a reviewed diff.

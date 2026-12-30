@@ -1,0 +1,5 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.events"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/events", "path": "core/events/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "event-store"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/events", "path": "core/events/canonical.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "event-store"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/events", "path": "core/events/trace.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "event-store"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/events", "path": "core/events/types.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "event-store"}

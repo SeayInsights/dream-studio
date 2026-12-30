@@ -1,0 +1,8 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "spool"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "spool", "path": "spool/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "spool-daemon"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "spool", "path": "spool/config.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "spool-daemon"}
+{"class": "shipped", "kind": "python", "oracle": ["rust/ds-events/tests/parity.rs", "rust/ds-spool/tests/parity.rs"], "owner": "spool", "path": "spool/ingestor.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": ["ds-events", "ds-spool"], "surface": "spool-daemon"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "spool", "path": "spool/lifecycle.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "spool-daemon"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "spool", "path": "spool/session_harvester.py", "reach": "tests-only", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "spool-daemon"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "spool", "path": "spool/states.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "spool-daemon"}
+{"class": "shipped", "kind": "python", "oracle": ["rust/ds-spool/tests/parity.rs"], "owner": "spool", "path": "spool/writer.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": ["ds-doors", "ds-spool"], "surface": "spool-daemon"}

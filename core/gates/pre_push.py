@@ -308,9 +308,11 @@ def emit_gate_outcome_event(result: GateResult, repo_root: Path | None = None) -
     WHY A SECOND EVENT. ``gate.pre_push.failed`` records blocking failures only,
     so the authority held 649 failures, 408 bypasses and zero passes. That is a
     numerator without a denominator: a gate with no recorded failures might be
-    perfect prevention or might be dead, and nothing could tell them apart. Nine
-    of the seventeen gates wired today have never once appeared in a failure
-    record, and no query could say which kind of nine they are.
+    perfect prevention or might be dead, and nothing could tell them apart. Many
+    of the gates wired when this was written had never once appeared in a failure
+    record, and no query could say which kind each of them was. (No count of the
+    gates is written here: it is the length of the manifest, and a typed figure
+    goes stale on the next gate added.)
 
     ADVISORY FAILURES WERE RECORDED NOWHERE AT ALL. The run loop read
     ``if result.is_advisory: pass``, so an advisory gate that failed produced no

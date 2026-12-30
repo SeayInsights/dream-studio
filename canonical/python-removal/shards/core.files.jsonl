@@ -1,0 +1,3 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.files"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/files", "path": "core/files/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "other-shipped-modules"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/files", "path": "core/files/store.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "other-shipped-modules"}
