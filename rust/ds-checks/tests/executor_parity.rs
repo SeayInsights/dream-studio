@@ -11,7 +11,7 @@ mod common;
 
 use std::path::Path;
 
-use common::{cmd_python, has_pytest, head_db, py, usable_python};
+use common::{cmd_python, crash_notes, describe_exit, has_pytest, head_db, py, usable_python};
 use ds_authority::close_gates::Task;
 use ds_checks::{results_json, run_executable_checks, Options};
 use regex::Regex;
@@ -96,11 +96,19 @@ impl Scenario<'_> {
         let results = run_executable_checks(tasks, self.db, self.root, &opts);
         let rust = results_json(&results);
 
+        // A child that crashed (0xC0000005 ...) fails this comparison like any other difference;
+        // say which executor's child it was and with what raw status, before the diff buries it.
+        let mut notes = crash_notes("the Rust executor (ds_native::contain::run)", &rust);
+        notes.extend(crash_notes("the Python reference executor", &python));
+        for note in &notes {
+            eprintln!("{name}: {note}");
+        }
         let (python, rust) = (normalise(python), normalise(rust));
         assert_eq!(
             serde_json::to_string_pretty(&rust).unwrap(),
             serde_json::to_string_pretty(&python).unwrap(),
-            "{name}: the port and Python disagree"
+            "{name}: the port and Python disagree. {}",
+            notes.join(" ")
         );
         rust
     }
@@ -458,4 +466,74 @@ fn pytest_node_ids_match_python() {
         .starts_with("TEST-CHECK could not run:"));
     assert_eq!(c(4)["exit_code"], 5);
     assert_eq!(c(4)["unaddressed"], true);
+}
+
+#[test]
+fn a_crashed_child_is_named_with_its_raw_status_and_the_executor_that_ran_it() {
+    // The access violation seen once, as Python reports it, as Rust's i32 sees it, and in hex.
+    for code in [3_221_225_477_i64, -1_073_741_819] {
+        let what = describe_exit(code).expect("a crash");
+        assert!(
+            what.contains("0xC0000005") && what.contains("ACCESS_VIOLATION"),
+            "{what}"
+        );
+    }
+    assert_eq!(describe_exit(-9).unwrap(), "killed by signal 9");
+    // Verdicts a test runner returns are not crashes.
+    for code in [0, 1, 2, 3, 4, 5, 127, 255] {
+        assert_eq!(describe_exit(code), None, "{code}");
+    }
+    let doc = json!({
+        "ok": [{"exit_code": 0}],
+        "p1": [{"exit_code": 1}, {"exit_code": 3_221_225_477_i64}],
+        "p2": [{"result": "no exit code recorded"}],
+    });
+    let notes = crash_notes("the Rust executor", &doc);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].starts_with("the Rust executor: the command of task p1"),
+        "{notes:?}"
+    );
+    assert!(
+        notes[0].contains("0xC0000005") && notes[0].contains("child process"),
+        "{notes:?}"
+    );
+    assert!(crash_notes("x", &json!({"ok": [{"exit_code": 1}]})).is_empty());
+}
+
+#[test]
+fn a_child_that_ends_with_an_ntstatus_code_is_recorded_the_same_in_both_executors() {
+    // `os._exit(-1073741819)` is what a crashed process leaves, without crashing anything. Python
+    // reports a Windows exit code as an unsigned number; `ExitStatus::code` hands Rust the same
+    // 32 bits as a negative i32, so a crash was recorded as -1073741819 on one side only.
+    let Some(exe) = usable_python() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let db = head_db(dir.path());
+    let p = cmd_python(&exe);
+    let tasks = vec![task(
+        "crash",
+        &format!("TEST-CHECK: cmd: {p} -c \"import os; os._exit(-1073741819)\""),
+    )];
+    let s = Scenario {
+        exe: &exe,
+        db: &db,
+        root: Some(dir.path()),
+        timeout: 120,
+        work: dir.path(),
+    };
+    let doc = s.same("ntstatus", &tasks);
+    let check = &doc["crash"][0];
+    assert_eq!(check["passed"], false);
+    let code = check["exit_code"].as_i64().unwrap();
+    if cfg!(windows) {
+        assert_eq!(
+            code, 3_221_225_477,
+            "the unsigned status, as Python records it"
+        );
+        assert_eq!(
+            crash_notes("rust", &doc).len(),
+            1,
+            "and the diagnostic names it"
+        );
+    }
 }
