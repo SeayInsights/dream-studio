@@ -273,15 +273,6 @@ def _uri_findings(source: str, path: str) -> list[str]:
     return found
 
 
-#: The two readers PR #1124 (DEF-20) rewrites to ``Path.as_uri()``. They are named here only
-#: until that merges, because this change must not touch them; once it has, the scan passes
-#: them on its own merits and this constant is deleted.
-_FIXED_BY_DEF20 = (
-    ("core/work_orders/carry_over.py", "find_stuck_carries"),
-    ("core/work_orders/reconcile.py", "find_drift"),
-)
-
-
 def test_the_scan_catches_every_spelling_of_a_hand_built_uri() -> None:
     """The scan itself: each way to assemble the URI is refused, each escaped way allowed."""
     refused = {
@@ -330,14 +321,7 @@ def test_no_module_builds_a_sqlite_file_uri_by_hand() -> None:
     for path, text in _non_test_sources().items():
         if not path.endswith(".py"):
             continue
-        findings.extend(
-            finding
-            for finding in _uri_findings(text, path)
-            if not any(
-                finding.startswith(f"{module}:") and f" in {function}() " in finding
-                for module, function in _FIXED_BY_DEF20
-            )
-        )
+        findings.extend(_uri_findings(text, path))
     assert not findings, (
         "a SQLite file: URI built by hand (a '#' or '%' in the path breaks it); open the"
         " database with core.config.sqlite_readonly.connect_read_only, or build the URI"

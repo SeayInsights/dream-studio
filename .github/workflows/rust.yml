@@ -61,6 +61,7 @@ on:
       - ".github/workflows/rust.yml"
       - "canonical/policies/kernel-dependencies.yaml"
       - "core/gates/kernel_dependencies.py"
+      - "core/gates/rust_source_scan.py"
       - "!rust/**/*.md"
   pull_request:
     branches: [main]
@@ -148,6 +149,7 @@ on:
       - ".github/workflows/rust.yml"
       - "canonical/policies/kernel-dependencies.yaml"
       - "core/gates/kernel_dependencies.py"
+      - "core/gates/rust_source_scan.py"
       - "!rust/**/*.md"
   workflow_dispatch:
 
@@ -199,8 +201,10 @@ jobs:
           workspaces: rust
 
       # The kernel crates may depend only on the crates canonical/policies/kernel-dependencies.yaml
-      # names, transitively, and the list may not name a crate they no longer use. Recomputed from
-      # `cargo tree --locked` on every run, so a dependency added to a kernel crate fails here.
+      # names, at the versions it pins, from the crates.io registry, on the platforms this workflow
+      # builds on (the matrix of the ds-store job; a test ties the policy's `targets` to it), and the list may
+      # not name a crate they no longer use. Recomputed from `cargo tree --locked` on every run, so
+      # a dependency added to or re-versioned in a kernel crate fails here.
       - name: Kernel dependency policy
         working-directory: .
         run: python -m core.gates.kernel_dependencies
