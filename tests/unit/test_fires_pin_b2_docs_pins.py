@@ -82,15 +82,22 @@ def test_a_committed_inventory_that_differs_from_a_fresh_run_fails_the_python_in
     tmp_path, monkeypatch
 ):
     """Drift: a Python file was added and ``python_inventory --write`` was not run, so the
-    committed inventory is stale. The pin is pointed at a copy with one row removed."""
-    import json
-
-    committed = json.loads((REPO_ROOT / pi.INVENTORY).read_text(encoding="utf-8"))
-    committed["rows"] = committed["rows"][1:]
-    stale = tmp_path / pi.INVENTORY
-    stale.parent.mkdir(parents=True)
-    stale.write_text(pi.dumps(committed), encoding="utf-8")
+    committed shards are stale. The pin is pointed at a copy of the shards with one row removed."""
+    fresh = pi.full(REPO_ROOT)
+    shards = pi.dumps_shards(fresh)
+    victim = sorted(shards)[0]
+    for name, text in shards.items():
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8", newline="")
     monkeypatch.setattr(inventory_pin, "REPO", tmp_path)
+    assert pi.read_shards(tmp_path) == shards  # control: the copy is what a fresh run writes
 
-    with pytest.raises(AssertionError, match=r"inventory\.json is stale"):
-        inventory_pin.test_the_committed_inventory_equals_a_fresh_run(pi.full(REPO_ROOT))
+    lines = shards[victim].splitlines(keepends=True)
+    assert len(lines) > 2, "the shard to damage has no row to remove"
+    (tmp_path / victim).write_text(
+        "".join(lines[:1] + lines[2:]), encoding="utf-8", newline=""
+    )  # the header stays; the first row goes
+
+    with pytest.raises(AssertionError, match=r"shards are stale"):
+        inventory_pin.test_the_committed_shards_equal_a_fresh_run(fresh)
