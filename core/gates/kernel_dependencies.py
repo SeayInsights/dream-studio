@@ -547,6 +547,61 @@ def scan_crates(
     return reports
 
 
+# What a build script may print to cargo: where to rerun it and nothing else. Every other directive
+# changes the build the source scan did not read: `rustc-cfg` (also in `rustc-flags`) switches on a
+# `cfg(..)` the scan reads as off (`test` included), `rustc-env`, `rustc-link-*` and `rustc-check-cfg`
+# change what is compiled and linked, `KEY=value` is read by the crates that depend on this one.
+_BUILD_OUTPUT_ALLOWED = ("rerun-if-changed", "rerun-if-env-changed")
+_BUILD_OUTPUT = re.compile(r"cargo\s*:{1,2}\s*([^=\s\"'\\]*)")
+
+
+def build_script_problems(
+    crate: str, entry: dict[str, Any], crate_dir: Path, scripts: list[str]
+) -> list[str]:
+    """What is wrong with the build scripts of ``crate``.
+
+    A build script can switch a ``cfg`` predicate on for the library it builds (``println!
+    ("cargo:rustc-cfg=test")``), so code the source scan drops as test-only is compiled in. A kernel
+    crate therefore has none, unless the policy lists it under ``build_script`` with the reason it
+    is needed, and what such a script prints is held to ``rerun-if-changed`` and
+    ``rerun-if-env-changed``. The script's text is read for what it prints, so a directive built from
+    pieces is not seen: that is why having one is a decision of the policy and not only a scan."""
+    reason = entry.get("build_script")
+    problems: list[str] = []
+    if not scripts:
+        if reason is not None:
+            problems.append(
+                f"{crate}: {POLICY_NAME} lists a build script ({reason}), but the crate has none; "
+                f"remove build_script"
+            )
+        return problems
+    if not isinstance(reason, str) or not reason.strip():
+        problems.append(
+            f"{crate}: has a build script ({', '.join(scripts)}), which can switch on a cfg the "
+            f"source scan reads as off; a kernel crate has none unless {POLICY_NAME} lists it as "
+            f"build_script with a reason"
+        )
+    for script in scripts:
+        try:
+            text = (crate_dir / script).read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            raise PolicyError(f"{crate}: cannot read the build script {script}: {exc}") from exc
+        printed = {m.group(1) for m in _BUILD_OUTPUT.finditer(text)} - set(_BUILD_OUTPUT_ALLOWED)
+        for key in sorted(printed):
+            problems.append(
+                f"{crate}: build script {script} prints cargo:{key or '<a name built at run time>'}, "
+                f"which can change the build the source scan read; only "
+                f"{' and '.join(_BUILD_OUTPUT_ALLOWED)} are allowed"
+            )
+        if not printed and "rustc-" in text:
+            problems.append(
+                f"{crate}: build script {script} names a rustc-* directive of cargo "
+                f"(rustc-cfg, rustc-flags, rustc-env, rustc-link-*), which can change the build "
+                f"the source scan read"
+            )
+    return problems
+
+
 def kernel_sources(
     rust_dir: Path, crate: str, entry: dict[str, Any], files: dict[str, dict[str, Any]]
 ) -> tuple[list[str], list[str]]:
@@ -560,6 +615,7 @@ def kernel_sources(
     script is always kernel."""
     crate_dir = rust_dir / crate
     scripts, problems = _manifest_sources(crate, crate_dir)
+    problems += build_script_problems(crate, entry, crate_dir, scripts)
     live = sorted(path for path, report in files.items() if not report["excluded"])
     sources = [path for path in live if path.startswith("src/")]
     if not sources:
