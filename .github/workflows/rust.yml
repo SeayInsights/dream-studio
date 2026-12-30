@@ -61,7 +61,10 @@ on:
       - ".github/workflows/rust.yml"
       - "canonical/policies/kernel-dependencies.yaml"
       - "core/gates/kernel_dependencies.py"
+      - "core/gates/kernel_workflow.py"
       - "core/gates/rust_source_scan.py"
+      - "docs/architecture/kernel-language-split.md"
+      - "tests/unit/test_kernel_dependency_policy.py"
       - "!rust/**/*.md"
   pull_request:
     branches: [main]
@@ -149,7 +152,10 @@ on:
       - ".github/workflows/rust.yml"
       - "canonical/policies/kernel-dependencies.yaml"
       - "core/gates/kernel_dependencies.py"
+      - "core/gates/kernel_workflow.py"
       - "core/gates/rust_source_scan.py"
+      - "docs/architecture/kernel-language-split.md"
+      - "tests/unit/test_kernel_dependency_policy.py"
       - "!rust/**/*.md"
   workflow_dispatch:
 

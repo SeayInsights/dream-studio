@@ -77,6 +77,11 @@ gates:
       says whether this PUBLIC repository is safe to publish (a real operator path, a
       secret, a private artifact in the tracked tree). It was in no workflow and main runs no
       full suite, so it sat red, unnoticed, on placeholder paths until DEF-22.
+      Also carries tests/unit/test_kernel_dependency_policy.py (about 45 s with cargo, the data
+      tests alone in seconds without it): the guards of the kernel dependency check, its source
+      scan, its workflow reader and the document that states what it enforces. The rust-local
+      gate runs the check itself, but not these tests, so a guard could rot or a document drift
+      from the policy with every gate green.
     command: [py, -m, pytest,
       tests/unit/test_duckdb_business_schema.py,
       tests/unit/test_schema_debt_doc.py,
@@ -106,6 +111,7 @@ gates:
       tests/unit/test_no_scaffolded_stub_survives.py,
       tests/unit/test_rust_docs_agree.py,
       tests/unit/test_repo_publication_readiness.py,
+      tests/unit/test_kernel_dependency_policy.py,
       -q]
     fail_hint: >
       A schema/contract pin drifted — update the pin's expected set in the SAME

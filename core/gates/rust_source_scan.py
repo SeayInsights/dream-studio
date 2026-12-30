@@ -8,8 +8,9 @@ inside a string hid the rest of the line, ``use {sha2};`` and ``extern crate sha
 without the ``name::`` or ``use name`` shapes the pattern knew, and a block comment was read as code.
 
 This is a lexer and a ``use`` expander, not a Rust parser. It does not see an effect that has no
-spelling in the file (a macro that expands to ``std::fs``, ``use std as s;`` followed by ``s::fs``),
-so what it proves is *necessary*, not sufficient: the policy says so under ``not_covered``.
+spelling in the file (a macro that expands to ``std::fs``), and it reads a local module or enum
+variant named like a dependency (``crate::libc::x()``) as the dependency, so what it proves is
+*necessary*, not sufficient: the policy says so under ``not_covered``.
 """
 
 from __future__ import annotations
@@ -205,15 +206,85 @@ def crate_names_used(code: str, candidates: set[str]) -> set[str]:
     return used
 
 
+# What a call into the C library or the Win32 API is, in the four terms of the policy. A name that
+# is in no table (``libc::pid_t``, ``libc::EINTR``) is a type or a constant, not an effect.
+_LIBC = {
+    "process": (
+        "fork vfork execv execve execvp execvpe execl execle execlp fexecve kill killpg waitpid "
+        "wait waitid wait3 wait4 setsid setpgid setpgrp setuid setgid setrlimit prlimit posix_spawn "
+        "posix_spawnp system clone prctl ptrace exit _exit abort"
+    ),
+    "net": (
+        "socket socketpair connect bind listen accept accept4 send sendto sendmsg recv recvfrom "
+        "recvmsg shutdown getsockopt setsockopt getsockname getpeername getaddrinfo "
+        "gethostbyname getnameinfo"
+    ),
+    "fs": (
+        "open open64 openat creat unlink unlinkat rename renameat mkdir mkdirat rmdir chmod fchmod "
+        "chown fchown lchown stat lstat fstat stat64 symlink symlinkat link linkat readlink "
+        "readlinkat truncate ftruncate opendir readdir closedir access faccessat fopen mkfifo "
+        "mknod realpath chdir fchdir chroot mount umount statfs statvfs utimes utimensat flock"
+    ),
+}
+_LIBC_CAPABILITY = {name: cap for cap, names in _LIBC.items() for name in names.split()}
+# A segment of a ``windows_sys`` path that says what the API is for.
+_WINDOWS_SEGMENT = {
+    "JobObjects": "process",
+    "Threading": "process",
+    "ToolHelp": "process",
+    "ProcessStatus": "process",
+    "WinSock": "net",
+    "Networking": "net",
+    "FileSystem": "fs",
+    "Storage": "fs",
+}
+FFI_CRATES = ("libc", "windows_sys")
+_STD_ALIAS = re.compile(r"\b(?:use|extern\s+crate)\s+std\s+as\s+([A-Za-z_][A-Za-z0-9_]*)")
+_INLINE_PATH = re.compile(
+    r"(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*(?:\s*::\s*[A-Za-z_][A-Za-z0-9_]*)+"
+)
+_REDIRECT = re.compile(r"#\s*!?\s*\[\s*path\s*=|\binclude\s*!")
+
+
+def ffi_globs(code: str) -> set[str]:
+    """The FFI crates (``libc``, ``windows_sys``) ``code`` imports with a glob: what they are used
+    for cannot be read from the file, so the policy asks for the names."""
+    return {p[0] for p in use_paths(code) if p[-1] == "*" and p[0] in FFI_CRATES}
+
+
+def redirects(code: str) -> bool:
+    """Does ``code`` take module source from somewhere the file list does not show
+    (``#[path = "..."]``, ``include!``)? The scan cannot follow it, so a kernel file may not."""
+    return bool(_REDIRECT.search(code))
+
+
 def capabilities_used(code: str) -> set[str]:
-    """Which of ``fs``, ``net``, ``process`` (the ``std`` modules) and ``unsafe`` ``code`` uses."""
-    used = set()
-    for path in use_paths(code):
-        if len(path) > 1 and path[0] == "std" and path[1] in ("fs", "net", "process"):
-            used.add(path[1])
-    for name in ("fs", "net", "process"):
-        if re.search(rf"\bstd\s*::\s*{name}\b", code):
-            used.add(name)
+    """Which of ``fs``, ``net``, ``process`` and ``unsafe`` ``code`` uses.
+
+    The first three are the ``std`` modules of that name (also under ``std::os::<platform>``, and
+    after ``use std::*`` or ``use std as s``) and the calls into ``libc`` and ``windows_sys`` that
+    do the same thing at the system level."""
+    used: set[str] = set()
+    roots = {"std", *_STD_ALIAS.findall(code)}
+    paths = use_paths(code)
+    glob_std = any(p[-1] == "*" and p[0] in roots for p in paths)
+    paths += [
+        tuple(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", m.group(0)))
+        for m in _INLINE_PATH.finditer(code)
+    ]
+    for path in paths:
+        root, rest = path[0], path[1:]
+        if root in roots and rest:
+            if rest[0] in ("fs", "net", "process"):
+                used.add(rest[0])
+            elif rest[0] == "os" and len(rest) > 2 and rest[2] in ("fs", "net", "process"):
+                used.add(rest[2])
+        elif glob_std and root in ("fs", "net", "process"):
+            used.add(root)
+        elif root == "libc" and rest and rest[0] in _LIBC_CAPABILITY:
+            used.add(_LIBC_CAPABILITY[rest[0]])
+        elif root == "windows_sys":
+            used.update(_WINDOWS_SEGMENT[seg] for seg in rest if seg in _WINDOWS_SEGMENT)
     if re.search(r"\bunsafe\b", code):
         used.add("unsafe")
     return used
