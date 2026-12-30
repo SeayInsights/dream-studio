@@ -168,12 +168,39 @@ _TARGET_SCRIPT = re.compile(r"(?<![\w.])((?:[\w.-]+[/\\])*[\w.-]+\.py[w]?)\b")
 # ---------------------------------------------------------------------------------------------------
 
 
-def tracked_files(repo_root: Path) -> list[str]:
-    """``git ls-files`` of ``repo_root``, sorted, POSIX separators."""
+def _ls_files(repo_root: Path, *flags: str) -> list[str]:
     out = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=repo_root, capture_output=True, check=True
+        ["git", "ls-files", "-z", *flags], cwd=repo_root, capture_output=True, check=True
     ).stdout
-    return sorted(p for p in out.decode("utf-8").split("\0") if p)
+    return [p for p in out.decode("utf-8").split("\0") if p]
+
+
+def tracked_files(repo_root: Path) -> list[str]:
+    """``git ls-files`` of ``repo_root``, sorted, once each, POSIX separators. An unmerged path is
+    listed once per stage (1, 2, 3), so the list is a set: a path is one row, never three."""
+    return sorted(set(_ls_files(repo_root)))
+
+
+class UnmergedIndex(RuntimeError):
+    """The index holds a merge in progress; the inventory is computed from the index."""
+
+
+def unmerged_paths(repo_root: Path) -> list[str]:
+    """The paths a merge has left unresolved (``git ls-files -u``)."""
+    return sorted({line.partition("\t")[2] for line in _ls_files(repo_root, "-u")})
+
+
+def refuse_unmerged(repo_root: Path) -> None:
+    """Raise ``UnmergedIndex`` while any path is unmerged. Run during a conflicted merge, ``--write``
+    once wrote the conflicted file's row three times (15 embedded-python files, 2397 lines, for 13 and
+    1731) and the committed inventory then differed from a clean index."""
+    unmerged = unmerged_paths(repo_root)
+    if unmerged:
+        raise UnmergedIndex(
+            "resolve the merge first; the inventory is computed from the index and "
+            f"{len(unmerged)} path(s) are unmerged: {', '.join(unmerged[:5])}"
+            + (" ..." if len(unmerged) > 5 else "")
+        )
 
 
 def _read(repo_root: Path, rel: str, overlay: dict[str, str] | None) -> str | None:
@@ -1721,6 +1748,12 @@ def shard_problems(committed: dict[str, str], fresh: dict[str, str]) -> list[str
 def problems_in(inv: dict[str, Any], repo_root: Path = REPO_ROOT) -> list[str]:
     """Defects of a built inventory, independent of what is committed."""
     out: list[str] = []
+    seen = Counter(r["path"] for r in inv["rows"])
+    out.extend(
+        f"{p}: appears {n} times in the inventory, once is allowed"
+        for p, n in sorted(seen.items())
+        if n > 1
+    )
     for r in inv["rows"]:
         if r["class"] == "unclassified":
             out.append(
@@ -1767,6 +1800,10 @@ def _designed_exists(repo_root: Path, ref: str) -> bool:
 def problems(repo_root: Path = REPO_ROOT) -> list[str]:
     from core.gates import python_inventory_plan as plan
 
+    try:
+        refuse_unmerged(repo_root)
+    except UnmergedIndex as e:
+        return [str(e)]
     inv = full(repo_root)
     found = problems_in(inv, repo_root)
     found.extend(shard_problems(read_shards(repo_root), dumps_shards(inv)))
@@ -1778,6 +1815,7 @@ def write(repo_root: Path = REPO_ROOT) -> list[str]:
     """Rewrite the shards and the plan's blocks; the files touched."""
     from core.gates import python_inventory_plan as plan
 
+    refuse_unmerged(repo_root)
     inv = full(repo_root)
     touched = []
     fresh = dumps_shards(inv)
@@ -1814,7 +1852,11 @@ def main(argv: list[str] | None = None) -> int:
         print(plan.headline(full()))
         return 0
     if args.write:
-        touched = write()
+        try:
+            touched = write()
+        except UnmergedIndex as e:
+            print(e, file=sys.stderr)
+            return 1
         print("rewrote: " + (", ".join(touched) if touched else "nothing (already current)"))
     found = problems()
     for line in found:
