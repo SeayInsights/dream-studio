@@ -547,7 +547,7 @@ def _refused_config(config: dict[str, Any]) -> list[str]:
                 found += [
                     f"target.{triple}.{name}"
                     for name, sub in sorted(table.items())
-                    if isinstance(sub, dict) and name not in _TARGET_KEYS
+                    if isinstance(sub, dict)
                 ]
     return found
 

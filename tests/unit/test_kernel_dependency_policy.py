@@ -1266,6 +1266,7 @@ def test_the_script_reader_agrees_with_its_docstring():
         strip("cat <<'EOF'\ndon't # keep\nEOF\n# gone\nx") == "cat <<'EOF'\ndon't # keep\nEOF\n\nx"
     )
     assert strip("a <<-X <<Y\n# x\nX\n# y\nY\nz # c") == "a <<-X <<Y\n# x\nX\n# y\nY\nz "
+    assert strip("cat <<-X\n# x\nX\n# y") == "cat <<-X\n# x\nX\n"
     assert strip("cat <<<x\n# y\nz") == "cat <<<x\n\nz"  # a here-string has no body
     assert strip("echo 'a \\\n# b' # c") == "echo 'a \\\n# b' "
     assert strip('echo "a \\" # b" # c') == 'echo "a \\" # b" '
