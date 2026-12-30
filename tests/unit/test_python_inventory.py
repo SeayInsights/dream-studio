@@ -237,10 +237,9 @@ def test_python_bearing_detection_on_known_shapes():
     assert bearing("rust/a/src/lang.rs", 'Lang::Python => "python",\n') is None
     assert bearing("rust/a/tests/golden/x.json", "python -m x") is None
     assert bearing("docs/x.md", "run python -m x\n") is None
-    assert pi.embedded_targets("python -m core.gates.x --flag\npy tools/y.py\n") == [
-        "core.gates.x",
-        "tools/y.py",
-    ]
+    assert pi.embedded_targets(
+        "python -m core.gates.x --flag\npy tools/y.py\npython -m pytest tests/unit/test_a.py\n"
+    ) == ["core.gates.x", "tools/y.py"]
 
 
 def test_reachability_separates_shipped_tooling_and_unreferenced(committed):
