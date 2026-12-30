@@ -18,7 +18,7 @@ use regex::Regex;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 
-use crate::emit::{self, sdlc_trace};
+use crate::emit::{self, authored_trace};
 use crate::roots::{self, py_path_str};
 use crate::{boundary, open, DoorError, Env, Result};
 
@@ -750,7 +750,7 @@ pub fn start_work_order(
         ));
     }
 
-    let trace = sdlc_trace(
+    let trace = authored_trace(
         &[
             ("work_order_id", json!(work_order_id)),
             ("milestone_id", opt(&brief.milestone_id)),

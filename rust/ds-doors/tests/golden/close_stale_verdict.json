@@ -904,7 +904,7 @@
                 "event_type=text:work_order.closed",
                 "event_timestamp=text:2030-01-01T00:00:03+00:00",
                 "schema_version=int:1",
-                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"st-ok\", \"milestone_id\": \"m1\", \"project_id\": \"p1\", \"attribution_status\": \"fully_attributed\"}",
+                "trace=text:{\"domain\": \"sdlc\", \"work_order_id\": \"st-ok\", \"milestone_id\": \"m1\", \"project_id\": \"p1\", \"attribution_status\": \"fully_attributed\", \"author_run\": \"unknown\"}",
                 "payload=text:{\"work_order_id\": \"st-ok\", \"title\": \"Work order st-ok\", \"project_id\": \"p1\", \"forced\": false}",
                 "correlation_id=null",
                 "project_id=text:p1",
@@ -1023,7 +1023,8 @@
                   "work_order_id": "st-ok",
                   "milestone_id": "m1",
                   "project_id": "p1",
-                  "attribution_status": "fully_attributed"
+                  "attribution_status": "fully_attributed",
+                  "author_run": "unknown"
                 },
                 "payload": {
                   "work_order_id": "st-ok",

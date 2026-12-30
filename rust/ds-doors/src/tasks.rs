@@ -4,7 +4,7 @@
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 
-use crate::emit::{self, sdlc_trace};
+use crate::emit::{self, authored_trace};
 use crate::{boundary, open, roots, sqlite_exc_text, DoorError, Env, Result};
 
 const DONE: &[&str] = &["complete", "done"];
@@ -98,7 +98,7 @@ pub fn start_task(
     )?;
     drop(conn);
 
-    let trace = sdlc_trace(
+    let trace = authored_trace(
         &[
             ("project_id", opt(&row.project_id)),
             ("milestone_id", opt(&row.milestone_id)),
@@ -216,7 +216,7 @@ pub fn mark_task_done(
     )? - 1;
     drop(conn);
 
-    let trace = sdlc_trace(
+    let trace = authored_trace(
         &[
             ("project_id", opt(&row.project_id)),
             ("milestone_id", opt(&row.milestone_id)),

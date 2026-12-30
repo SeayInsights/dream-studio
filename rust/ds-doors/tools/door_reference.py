@@ -510,6 +510,13 @@ def _run_door(step):
                 gh_calls = []
                 _install_gh(step.get("gh", []), gh_calls)
                 _no_inline_verify()
+                # Who ran an authored check is compared only by the Python close. The Rust
+                # close declines every work order that registers a TEST-CHECK or SQL-CHECK
+                # unless it is told to certify (the parity tests tell it to), so this parity
+                # covers the gates themselves and the independence rule is not in it.
+                from core.work_orders import close_gates as _cg
+
+                _cg.refusals_for = lambda *a, **k: []
                 code = _work_order_close(
                     work_order_id=step["wo"],
                     source_root=SOURCE_ROOT,
