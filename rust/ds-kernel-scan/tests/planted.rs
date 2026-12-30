@@ -21,6 +21,8 @@ struct Expect {
 struct Case {
     name: String,
     externs: Option<String>,
+    /// Files under `src/` that are roots of their own (a build script kept in `src/`).
+    roots: Vec<String>,
     files: BTreeMap<String, String>,
     expect: BTreeMap<String, Expect>,
 }
@@ -69,6 +71,9 @@ fn parse(table: &str) -> Vec<Case> {
             Block::None => {
                 if let Some(value) = line.strip_prefix("externs:") {
                     case.externs = Some(value.trim().to_string());
+                }
+                if let Some(value) = line.strip_prefix("roots:") {
+                    case.roots = value.split_whitespace().map(str::to_string).collect();
                 }
             }
             Block::Source(path) => {
@@ -120,7 +125,7 @@ fn run(case: &Case) -> BTreeMap<String, FileReport> {
     files.entry("src/lib.rs".to_string()).or_default();
     let roots: Vec<String> = files
         .keys()
-        .filter(|p| !p.starts_with("src/"))
+        .filter(|p| !p.starts_with("src/") || case.roots.contains(p))
         .cloned()
         .collect();
     let options = Options {

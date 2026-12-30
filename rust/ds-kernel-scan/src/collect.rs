@@ -280,11 +280,13 @@ impl Collector<'_> {
                 continue;
             };
             found = true;
-            let scope = match self.st.file_scope.get(&file) {
+            // The file is a module of the crate this scope is in: once for each crate that has it.
+            let key = (file, self.st.model.scopes[self.scope].root);
+            let scope = match self.st.file_scope.get(&key) {
                 Some(&scope) => scope,
                 None => {
                     let scope = self.new_scope(None, true);
-                    self.st.file_scope.insert(file, scope);
+                    self.st.file_scope.insert(key, scope);
                     self.st.pending.push((file, scope, child_dir.clone()));
                     scope
                 }
