@@ -13,6 +13,8 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
+from tests.helpers.odd_home_authority import odd_home  # noqa: F401 - shared fixture
+
 
 @pytest.fixture(autouse=True)
 def _verified_run_unit_check_runner(monkeypatch, request):
