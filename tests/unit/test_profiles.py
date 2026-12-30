@@ -121,13 +121,13 @@ def test_create_profile_stores_optional_fields(patched_paths, db_path: Path, tmp
     result = create_profile(
         name="Fulcrum",
         client_id="fulcrum",
-        claude_config_dir="/home/op/.claude-fulcrum",
+        claude_config_dir="/home/Example/.claude-fulcrum",
         mcp_client_name="fulcrum-mcp",
         source_root=REPO_ROOT,
         dream_studio_home=tmp_path,
     )
     stored = get_profile(result["profile_id"], db_path=db_path)
-    assert stored["claude_config_dir"] == "/home/op/.claude-fulcrum"
+    assert stored["claude_config_dir"] == "/home/Example/.claude-fulcrum"
     assert stored["mcp_client_name"] == "fulcrum-mcp"
 
 
