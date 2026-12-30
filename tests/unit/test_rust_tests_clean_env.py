@@ -158,6 +158,25 @@ LIBC_RISKY = frozenset(
         "posix_spawn",
         "posix_spawnp",
         "fork",
+        "syscall",  # syscall(SYS_execve, ..) starts a process without naming exec
+    }
+)
+# Windows process creation, from `windows-sys` / `windows` / `winapi` (ds-native and ds-spool depend
+# on windows-sys; ds-native enables Win32_System_Threading). Matched on the last path segment, so
+# a bare name from a glob import or a locally declared `extern` function is caught too.
+WIN_SPAWN = frozenset(
+    {
+        "CreateProcessA",
+        "CreateProcessW",
+        "CreateProcessAsUserA",
+        "CreateProcessAsUserW",
+        "CreateProcessWithLogonW",
+        "CreateProcessWithTokenW",
+        "ShellExecuteA",
+        "ShellExecuteW",
+        "ShellExecuteExA",
+        "ShellExecuteExW",
+        "WinExec",
     }
 )
 # Crates that start processes on their own; none is in Cargo.lock, so one appearing in a
@@ -366,13 +385,9 @@ class Imports:
             return self.expand(segs[1:], depth + 1)
         return [segs]
 
-    def env_glob(self, idx: Index) -> bool:
-        """Does a glob import bring the functions of ``std::env`` into scope?"""
-        return any(
-            full[-1:] == ("env",) or full[-1:] and full[-1] in idx.env_names
-            for g in self.globs
-            for full in self.expand(g)
-        )
+    def glob_of(self, names: set[str]) -> bool:
+        """Does a glob import bring the items of a module called one of ``names`` into scope?"""
+        return any(full[-1:] and full[-1] in names for g in self.globs for full in self.expand(g))
 
 
 def parse_use_tree(tokens: list[Token], i: int, prefix: tuple[str, ...], imp: Imports, pub: bool):
@@ -571,7 +586,7 @@ def classify(path: tuple[str, ...], imp: Imports, idx: Index) -> str | None:
         prev == "env"
         or prev in idx.env_names
         or prev.startswith("$")
-        or (len(path) == 1 and imp.env_glob(idx))
+        or (len(path) == 1 and imp.glob_of({"env"} | idx.env_names))
     ):
         return f"env:{last}"
     if prev == "env" and last.startswith("$"):  # std::env::$f, a function chosen by a macro
@@ -584,7 +599,9 @@ def classify(path: tuple[str, ...], imp: Imports, idx: Index) -> str | None:
         or (prev.startswith("$") and prev != "$crate")
     ):
         return "spawn"
-    if prev == "libc" and last in LIBC_RISKY:
+    if last in WIN_SPAWN:
+        return f"winapi:{last}"
+    if last in LIBC_RISKY and (prev == "libc" or (len(path) == 1 and imp.glob_of({"libc"}))):
         return f"libc:{last}"
     return None
 
@@ -666,7 +683,7 @@ def scan_tokens(
             kind_, _, call = what.partition(":")
             if what == "spawn":
                 found["spawn"] += 1
-            elif kind_ == "libc":
+            elif kind_ in ("libc", "winapi"):
                 found[what] += 1
             elif call in ENV_LISTS:
                 found["vars:*"] += 1
@@ -734,8 +751,37 @@ def attr_gates_test(attr: list[Token]) -> bool:
         # a test build compiles too, `cfg(test)` and `cfg(any(test, feature = ..))` are not.
         on, off = cfg_values(attr, 2, True)[0], cfg_values(attr, 2, False)[0]
         return True in on and on != off
+    if attr[0][1] == "cfg_attr" and len(attr) > 2:
+        # `#[cfg_attr(test, test)]`: the attributes after the predicate apply when it holds.
+        values, j = cfg_values(attr, 2, True)
+        return True in values and any(attr_gates_test(a) for a in split_attrs(attr[j + 1 : -1]))
     path = [t for k, t in attr if k == "id"]
     return len(attr) == 2 * len(path) - 1 and path[-1] in ("test", "bench")
+
+
+def split_attrs(tokens: list[Token]) -> list[list[Token]]:
+    """The comma-separated attributes of a ``cfg_attr`` after its predicate."""
+    out: list[list[Token]] = [[]]
+    depth = 0
+    for kind, text in tokens:
+        if kind == "p" and text in OPENERS:
+            depth += 1
+        elif kind == "p" and text in OPENERS.values():
+            depth -= 1
+        if (kind, text) == ("p", ",") and depth == 0:
+            out.append([])
+        else:
+            out[-1].append((kind, text))
+    return [a for a in out if a]
+
+
+def attr_path(attr: list[Token]) -> str | None:
+    """The file of ``path = ".."`` in an attribute, also inside ``cfg_attr(.., path = "..")``."""
+    for i, tok in enumerate(attr):
+        if tok == ("id", "path") and attr[i + 1 : i + 2] == [("p", "=")] and attr[i + 2 : i + 3]:
+            if attr[i + 2][0] == "str":
+                return attr[i + 2][1]
+    return None
 
 
 def item_end(tokens: list[Token], i: int) -> int:
@@ -852,9 +898,9 @@ def out_of_line_files(
     for i in wanted:
         kind, text = tokens[i]
         if (kind, text) == ("p", "#") and is_p(tokens, i + 1, "["):
-            attr = tokens[i + 2 : close_of(tokens, i + 1)]
-            if len(attr) >= 3 and attr[0] == ("id", "path") and attr[2][0] == "str":
-                pending = attr[2][1]
+            found_path = attr_path(tokens[i + 2 : close_of(tokens, i + 1)])
+            if found_path is not None:
+                pending = found_path
         elif kind == "p" and text in (";", "{", "}"):
             pending = None
         elif (kind, text) == ("id", "mod") and is_id(tokens, i + 1) and is_p(tokens, i + 2, ";"):
@@ -943,20 +989,34 @@ def unescape(text: str) -> str:
     )
 
 
-def attribute_docs(tokens: list[Token], path: Path) -> tuple[list[str], dict[Path, str]]:
-    """Doc text given as ``#[doc = ".."]`` and the files ``#![doc = include_str!(..)]`` pulls in."""
+def attribute_docs(tokens: list[Token], path: Path) -> tuple[list[str], dict[Path, str], int]:
+    """Doc text given as ``#[doc = ".."]`` (a literal or ``concat!`` of literals, also inside
+    ``cfg_attr``), the files ``#![doc = include_str!(..)]`` pulls in, and how many of either could
+    not be evaluated (``include_str!(concat!(env!("OUT_DIR"), ..))``)."""
     docs: list[str] = []
     files: dict[Path, str] = {}
+    unresolved = 0
+    crate_dir = crate_dir_of(path)
     for i, tok in enumerate(tokens):
-        if tok == ("id", "doc") and is_p(tokens, i + 1, "=") and is_p(tokens, i - 1, "["):
-            if tokens[i + 2 : i + 3] and tokens[i + 2][0] == "str":
-                docs.append(unescape(tokens[i + 2][1]))
-            elif is_id(tokens, i + 2, "include_str") and is_p(tokens, i + 4, "("):
-                if tokens[i + 5 : i + 6] and tokens[i + 5][0] == "str":
-                    target = (path.parent / tokens[i + 5][1]).resolve()
-                    if target.is_file():
-                        files[target] = target.read_text(encoding="utf-8")
-    return docs, files
+        if tok != ("id", "doc") or not is_p(tokens, i + 1, "="):
+            continue
+        if not (is_p(tokens, i - 1, "[") or is_p(tokens, i - 1, ",")):
+            continue
+        if is_id(tokens, i + 2, "include_str") and is_p(tokens, i + 3, "!"):
+            value, _ = path_expr(tokens, i + 5, crate_dir)
+            if value is None:
+                unresolved += 1
+                continue
+            target = (path.parent / value).resolve()
+            if target.is_file():
+                files[target] = target.read_text(encoding="utf-8")
+            continue
+        value, _ = path_expr(tokens, i + 2, crate_dir)
+        if value is not None:
+            docs.append(unescape(value))
+        elif is_id(tokens, i + 2, "concat"):
+            unresolved += 1
+    return docs, files, unresolved
 
 
 # ----------------------------------------------------------------------------- the units
@@ -1054,7 +1114,9 @@ def scan_unit(
         found["include!:<unresolved>"] += unresolved
     extra: dict[Path, Counter[str]] = {}
     if is_src:
-        attr_docs, included = attribute_docs(tokens, path)
+        attr_docs, included, unresolved_docs = attribute_docs(tokens, path)
+        if unresolved_docs:
+            found["doc:<unresolved>"] += unresolved_docs
         for block in doctests(source.docs + attr_docs):
             found.update(snippet_findings(block, index))
         for target, text in included.items():
@@ -1429,6 +1491,49 @@ SPELLINGS = [
     ("libc getenv", 'unsafe { libc::getenv(c"DS_X".as_ptr()); }', {"libc:getenv": 1}),
     ("libc setenv", "unsafe { libc::setenv(a, b, 1); }", {"libc:setenv": 1}),
     ("libc execvp", "unsafe { libc::execvp(a, b); }", {"libc:execvp": 1}),
+    # -- Windows process creation (windows-sys is in Cargo.lock: ds-native and ds-spool use it)
+    (
+        "windows-sys CreateProcessW",
+        "unsafe { windows_sys::Win32::System::Threading::CreateProcessW(a, b); }",
+        {"winapi:CreateProcessW": 1},
+    ),
+    (
+        "imported CreateProcessA",
+        "use windows_sys::Win32::System::Threading::CreateProcessA;\nfn t() { unsafe { CreateProcessA(a); } }",
+        {"winapi:CreateProcessA": 1},
+    ),
+    (
+        "glob import of the threading module",
+        "use windows_sys::Win32::System::Threading::*;\nfn t() { unsafe { CreateProcessAsUserW(a); } }",
+        {"winapi:CreateProcessAsUserW": 1},
+    ),
+    (
+        "the windows crate, ShellExecuteW",
+        "unsafe { windows::Win32::UI::Shell::ShellExecuteW(a); }",
+        {"winapi:ShellExecuteW": 1},
+    ),
+    ("WinExec", "unsafe { WinExec(cmd, 0); }", {"winapi:WinExec": 1}),
+    (
+        "a function the test declares itself",
+        'extern "system" { fn CreateProcessW(a: u32); }\nfn t() { unsafe { CreateProcessW(1); } }',
+        {"winapi:CreateProcessW": 2},  # the declaration is itself a finding, and so is the call
+    ),
+    # -- libc by glob and by raw syscall
+    (
+        "libc glob, bare system",
+        'use libc::*;\nfn t() { unsafe { system(c"git".as_ptr()); } }',
+        {"libc:system": 1},
+    ),
+    (
+        "libc glob, bare getenv",
+        'use libc::*;\nfn t() { unsafe { getenv(c"DS_X".as_ptr()); } }',
+        {"libc:getenv": 1},
+    ),
+    (
+        "libc syscall",
+        "unsafe { libc::syscall(libc::SYS_execve, a, b, c); }",
+        {"libc:syscall": 1},
+    ),
 ]
 
 CLEAN = [
@@ -1450,6 +1555,8 @@ CLEAN = [
     'let v = os.environ.var("DS_X");',
     'let v = self.var("DS_X");',
     "let v: Vec<Command> = Vec::new();",
+    "fn system(x: u8) {}\nfn t() { system(1); }",
+    "let _ = libc::SYS_execve;",
     "use std::process::Command;\nmod m { pub fn f(c: &mut super::Command) {} }",
     'macro_rules! m { ($x:expr) => { $x.var("DS_X") }; }',
     'let name = "\\x44S_X";',
@@ -1531,7 +1638,15 @@ def test_the_guard_scans_every_unit_and_counts_sanctioned_reads(tmp_path):
         tmp_path,
         {
             "c/Cargo.toml": manifest
-            + 'build = "build.rs"\n[[test]]\nname = "odd"\npath = "src/odd.rs"\n',
+            + 'build = "src/custom_build.rs"\n[[test]]\nname = "odd"\npath = "src/odd.rs"\n'
+            + '[dependencies]\nlib_x = { path = "../../outside/lib_x" }\n',
+            # a build script the manifest places inside src/
+            "c/src/custom_build.rs": READ,
+            # a crate named by a path dependency, outside rust/, and one named by a workspace
+            # `members` list; the tests of either are tests
+            "d/Cargo.toml": manifest.replace('"c"', '"d"'),
+            "d/build.rs": READ,
+            "w/Cargo.toml": '[workspace]\nmembers = ["../../outside/member_y"]\n',
             # a test target the manifest places inside src/
             "c/src/odd.rs": READ,
             # a re-export hands the guarded std items to modules this scan cannot follow
@@ -1554,8 +1669,14 @@ def test_the_guard_scans_every_unit_and_counts_sanctioned_reads(tmp_path):
             "c/src/e.rs": "#![cfg(test)]\n" + READ,
             "c/examples/ex.rs": READ,
             "c/benches/bench.rs": SPAWN_IT,
-            "c/build.rs": READ,
             "c/tests/it.rs": READ,
+            # ds-golden is test support from top to bottom, whatever the file says
+            "ds-golden/Cargo.toml": manifest.replace('"c"', '"ds-golden"'),
+            "ds-golden/src/support.rs": READ,
+            # a test-only attribute through cfg_attr, and a module path chosen through one
+            "c/src/ca.rs": "#[cfg_attr(test, test)]\n" + READ,
+            "c/src/attr.rs": '#[cfg(test)]\n#[cfg_attr(test, path = "attr_impl.rs")]\nmod x;\n',
+            "c/src/attr_impl.rs": SPAWN_IT,
             "c/tests/common/mod.rs": SPAWN_IT,
             # a doctest is compiled and run by `cargo test`; an `ignore` one is not
             "c/src/doc.rs": '/// ```\n/// let _ = std::env::var("DS_X");\n/// ```\npub fn f() {}\n'
@@ -1569,9 +1690,24 @@ def test_the_guard_scans_every_unit_and_counts_sanctioned_reads(tmp_path):
             '#[doc = "```\\nlet _ = std::env::var(\\"DS_E\\");\\n```"]\npub fn e() {}\n'
             '/**\n```\nlet _ = std::env::var("DS_F");\n```\n*/\npub fn f() {}\n'
             '//! ```\n//! let _ = std::env::var("DS_G");\n//! ```\n'
-            '/// ```text\n/// std::env::var("DS_H")\n/// ```\npub fn h() {}\n',
+            '/// ```text\n/// std::env::var("DS_H")\n/// ```\npub fn h() {}\n'
+            '#[doc = "\\x60\\x60\\x60\\nlet _ = std::env::var(\\"DS_J\\");\\n\\x60\\x60\\x60"]\npub fn j() {}\n'
+            '#[doc = "\\u{60}\\u{60}\\u{60}\\nlet _ = std::env::var(\\"DS_K\\");\\n\\u{60}\\u{60}\\u{60}"]\npub fn k() {}\n'
+            '/// ```rust,no_run\n/// let _ = std::env::var("DS_L");\n/// ```\npub fn l() {}\n'
+            '/// ```should_panic,edition2021\n/// let _ = std::env::var("DS_S");\n/// ```\npub fn m() {}\n',
+            # doc text that is not one literal: concat!, include_str! by manifest path, cfg_attr
+            "c/src/docs2.rs": '#![doc = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/DOCS.md"))]\n',
+            "c/DOCS.md": '```rust\nlet _ = std::env::var("DS_N");\n```\n',
+            "c/src/docs3.rs": '#![cfg_attr(doc, doc = include_str!("../DOCS3.md"))]\n',
+            "c/DOCS3.md": '```rust\nlet _ = std::env::var("DS_O");\n```\n',
+            "c/src/docs4.rs": '#[doc = concat!("```", "\\nlet _ = std::env::var(\\"DS_P\\");\\n", "```")]\npub fn p() {}\n'
+            '#![doc = include_str!(concat!(env!("OUT_DIR"), "/x.md"))]\n',
             # a crate README pulled in as the crate documentation is tested too
             "c/README.md": '# c\n\n```rust\nlet _ = std::env::var("DS_R");\n```\n',
+            "../outside/lib_x/Cargo.toml": '[package]\nname = "lib_x"\nversion = "0.1.0"\n',
+            "../outside/lib_x/tests/it.rs": READ,
+            "../outside/member_y/Cargo.toml": '[package]\nname = "y"\nversion = "0.1.0"\n',
+            "../outside/member_y/tests/it.rs": READ,
             "c/src/readme.rs": '#![doc = include_str!("../README.md")]\n',
             # an out-of-line module declared inside an inline cfg(test) module lives in its directory
             "c/src/host.rs": "#[cfg(test)]\nmod support {\n    mod inner;\n}\n",
@@ -1607,7 +1743,16 @@ def test_the_guard_scans_every_unit_and_counts_sanctioned_reads(tmp_path):
         "rust/c/src/e.rs": {"var:DS_X": 1},
         "rust/c/examples/ex.rs": {"var:DS_X": 1},
         "rust/c/benches/bench.rs": {"spawn": 1},
-        "rust/c/build.rs": {"var:DS_X": 1},
+        "rust/c/src/custom_build.rs": {"var:DS_X": 1},
+        "rust/d/build.rs": {"var:DS_X": 1},
+        "rust/ds-golden/src/support.rs": {"var:DS_X": 1},
+        "rust/c/src/ca.rs": {"var:DS_X": 1},
+        "rust/c/src/attr_impl.rs": {"spawn": 1},
+        "outside/lib_x/tests/it.rs": {"var:DS_X": 1},
+        "outside/member_y/tests/it.rs": {"var:DS_X": 1},
+        "rust/c/DOCS.md": {"var:DS_N": 1},
+        "rust/c/DOCS3.md": {"var:DS_O": 1},
+        "rust/c/src/docs4.rs": {"var:DS_P": 1, "doc:<unresolved>": 1},
         "rust/c/tests/it.rs": {"var:DS_X": 1},
         "rust/c/tests/common/mod.rs": {"spawn": 1},
         "rust/c/tests/re.rs": {"reexport": 2},
@@ -1622,6 +1767,10 @@ def test_the_guard_scans_every_unit_and_counts_sanctioned_reads(tmp_path):
             "var:DS_F": 1,
             "var:DS_G": 1,
             "var:DS_I": 1,
+            "var:DS_J": 1,
+            "var:DS_K": 1,
+            "var:DS_L": 1,
+            "var:DS_S": 1,
         },
         "rust/c/README.md": {"var:DS_R": 1},
         "rust/c/src/host/support/inner.rs": {"var:DS_X": 1},
@@ -1690,12 +1839,9 @@ DECLARED_GAPS = [
         'fn t() { let c = ds_x::make_command("git"); }',
     ),
     (
-        "a C function the test declares itself",
+        "a C function the test declares itself and calls without a libc path (a bare `getenv` may "
+        "be the test's own)",
         'extern "C" { fn getenv(k: *const u8) -> *const u8; }\nfn t() { unsafe { getenv(b"DS_X\\0".as_ptr()); } }',
-    ),
-    (
-        "a Windows process-creation call (windows-sys is not in Cargo.lock)",
-        "fn t() { unsafe { windows_sys::Win32::System::Threading::CreateProcessW(a); } }",
     ),
     (
         "a third-party spawn: refused as a dependency by name, not read as a call",
