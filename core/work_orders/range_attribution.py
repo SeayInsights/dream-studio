@@ -40,6 +40,7 @@ import re as _re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
+from core.config.sqlite_readonly import connect_read_only
 
 _GIT_TIMEOUT = 15
 OWNERSHIP_KIND = "report"
@@ -302,7 +303,7 @@ def _ownership_index(db_path: Path, exclude: str, *, strict: bool = False) -> di
 
     index: dict[str, str] = {}
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
     except sqlite3.Error as exc:
         if strict:
             raise CommitOwnershipNotRecorded(

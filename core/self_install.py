@@ -582,14 +582,16 @@ _MIGRATE_PROBE = (
 )
 
 #: Run by the PREVIOUS app, which may predate any helper module, so it is self-contained.
-#: Immutable when there is no WAL content to read, so it leaves no -wal/-shm behind.
+#: Immutable when nothing can be writing (no WAL content, no -shm), so it leaves no -wal/-shm
+#: behind; a live writer's -shm sends it to a plain mode=ro open.
 _SCHEMA_PROBE = (
     "import json, os, sqlite3, sys\n"
     "from pathlib import Path\n"
     "from core.config.sqlite_bootstrap import latest_migration_version\n"
     "db = Path(sys.argv[1])\n"
     "wal = Path(str(db) + '-wal')\n"
-    "busy = wal.is_file() and wal.stat().st_size > 0\n"
+    "shm = Path(str(db) + '-shm')\n"
+    "busy = (wal.is_file() and wal.stat().st_size > 0) or shm.exists()\n"
     "flags = 'mode=ro' if busy else 'mode=ro&immutable=1'\n"
     "c = sqlite3.connect(db.as_uri() + '?' + flags, uri=True)\n"
     "v = c.execute('SELECT MAX(version) FROM _schema_version').fetchone()[0] or 0\n"
@@ -833,7 +835,7 @@ class SelfInstallPlan:
             released = max(released, int(activated.read_text(encoding="utf-8").strip()))
         from core.config.sqlite_readonly import connect_read_only
 
-        conn = connect_read_only(self.db_path)
+        conn = connect_read_only(self.db_path, leave_no_trace=True)
         try:
             has = conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='_schema_version'"
@@ -868,7 +870,7 @@ class SelfInstallPlan:
             return None
         from core.config.sqlite_readonly import connect_read_only
 
-        conn = connect_read_only(self.db_path)
+        conn = connect_read_only(self.db_path, leave_no_trace=True)
         try:
             has = conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='_schema_version'"
