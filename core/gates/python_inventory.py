@@ -1267,10 +1267,10 @@ def render_blocks(inv: dict[str, Any], repo_root: Path = REPO_ROOT) -> dict[str,
         if r["kind"] == "rust-spawns-python":
             t.append(f"| `{r['path']}` | {r['class']} |")
     blocks["rust-python"] = "\n".join(t) + "\n"
-    t = ["| File | Names a Python file that is not tracked |", "|---|---|"]
+    t = ["| File | Python files it names that are not tracked |", "|---|---:|"]
     for r in rows:
-        for target in r.get("unresolved_targets", []):
-            t.append(f"| `{r['path']}` | `{target}` |")
+        if r.get("unresolved_targets"):
+            t.append(f"| `{r['path']}` | {len(r['unresolved_targets'])} |")
     blocks["dangling"] = "\n".join(t) + "\n"
 
     # gates
