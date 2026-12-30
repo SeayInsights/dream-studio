@@ -11,19 +11,30 @@
 //! could be a different file on another file system is refused, on every one, and a refusal is
 //! made from the names alone, so it is the same on Linux, macOS and Windows:
 //!
-//! * a name under `src/` that is not made of ASCII letters, digits, `_`, `-` and `.`: macOS
-//!   treats a Unicode name by its normalised and case-folded form (`main.rs` is also `main.rſ`),
-//!   Windows drops a trailing dot or space and reads `:` as the start of a data stream;
+//! * a name under `src/` that is not made of ASCII letters, digits, `_`, `-` and `.`: macOS may
+//!   normalise and case-fold a Unicode name (not verified here), Windows drops a trailing dot or
+//!   space and reads `:` as the start of a data stream (verified);
 //! * a name that ends in `.` (Windows drops it);
 //! * a name whose lower-case form ends in `.rs` but which does not end in exactly `.rs`
 //!   (`MAIN.RS`, `lib.RS`), and a spelling of `lib.rs`, `main.rs`, `mod.rs` or `build.rs` that is
 //!   not that one (`Lib.rs`);
 //! * `src`, `Cargo.toml`, `build.rs`, `.cargo`, `rust-toolchain(.toml)`, `examples`, `tests`,
-//!   `benches` of the crate directory and `bin` of `src/` spelled with other case (`SRC/`,
-//!   `CARGO.TOML`), and a build script's own name spelled so beside it;
+//!   `benches` of the crate directory and `bin` of `src/` spelled in any way a file system could
+//!   take for the name (`SRC/`, `CARGO.TOML`, `Cargo.toml.`, `src `, `build.rs::$DATA`, `ſrc`),
+//!   and a build script's own name and the directories above it spelled so;
 //! * two names of one directory that differ only in case (they are two files here and one there);
 //! * a symbolic link or a junction (a checkout that cannot make links writes a text file instead,
 //!   and a link can loop), and a directory nested deeper than the scan walks.
+//!
+//! A name is taken for another by `could_spell`: from the first `:` on is a data stream and is
+//! dropped, a trailing dot or space is dropped, ASCII case is ignored, and a character that is not
+//! ASCII stands for any text of up to three characters (or none: macOS ignores some code points and
+//! folds or normalises others). This is a decision from the names alone, wider than any one file
+//! system's rule, so that the answer is the same on every OS. It is not a claim about what a given
+//! file system does: Windows trimming, data streams and the lack of any Unicode folding on NTFS were
+//! checked, and what macOS does with a Unicode name was not (no macOS machine was available), which
+//! is why the rule refuses and does not try to model it. `could_spell` is also written in
+//! `core/gates/kernel_dependencies.py`, and both are held to `tests/could_spell.json`.
 //!
 //! What is not closed here: an 8.3 alias (`MAIN~1.RS`) is not a name cargo is ever asked for, since
 //! it can only be the alias of a file that is listed, and a short name set by hand to another file's
@@ -79,6 +90,36 @@ fn plain_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')
 }
 
+/// How many ASCII characters a character that is not ASCII may stand for.
+const UNICODE_STANDS_FOR: usize = 3;
+
+/// Could a file system answer a request for `canon` with the entry `name`, which is not spelled as
+/// `canon`? See the module documentation for the rule.
+pub fn could_spell(name: &str, canon: &str) -> bool {
+    if name == canon {
+        return false;
+    }
+    let stream = name.split(':').next().unwrap_or(name);
+    let key = stream.trim_end_matches(['.', ' ']);
+    let want: Vec<char> = canon.to_ascii_lowercase().chars().collect();
+    // The positions of `want` that the characters read so far can have reached.
+    let mut at: BTreeSet<usize> = BTreeSet::from([0]);
+    for c in key.chars() {
+        let mut next = BTreeSet::new();
+        for &i in &at {
+            if c.is_ascii() {
+                if want.get(i) == Some(&c.to_ascii_lowercase()) {
+                    next.insert(i + 1);
+                }
+            } else {
+                next.extend(i..=(i + UNICODE_STANDS_FOR).min(want.len()));
+            }
+        }
+        at = next;
+    }
+    at.contains(&want.len())
+}
+
 fn lower_rs_not_exact(name: &str) -> bool {
     name.to_lowercase().ends_with(".rs") && !name.ends_with(".rs")
 }
@@ -99,10 +140,7 @@ pub fn problems(entries: &[Entry], scripts: &[String]) -> BTreeSet<String> {
         let under_src = entry.path.starts_with("src/");
         let path = &entry.path;
         if top {
-            if let Some(canon) = TOP
-                .iter()
-                .find(|canon| canon.eq_ignore_ascii_case(name) && **canon != name)
-            {
+            for canon in TOP.iter().filter(|canon| could_spell(name, canon)) {
                 out.insert(format!("{path}: is spelled other than `{canon}`; {WHY}"));
             }
             if entry.kind == Kind::Link && TOP.contains(&name) {
@@ -111,15 +149,19 @@ pub fn problems(entries: &[Entry], scripts: &[String]) -> BTreeSet<String> {
                 ));
             }
         }
+        // A build script's own name, and each directory above it, is opened by its spelling too.
         for script in scripts {
-            let (script_parent, script_name) = split(script);
-            if parent == script_parent
-                && name.eq_ignore_ascii_case(script_name)
-                && name != script_name
-            {
-                out.insert(format!(
-                    "{path}: is spelled other than the build script `{script}`; {WHY}"
-                ));
+            let parts: Vec<&str> = script.split('/').collect();
+            for (depth, part) in parts.iter().enumerate() {
+                if parent == parts[..depth].join("/") && could_spell(name, part) {
+                    out.insert(if depth + 1 == parts.len() {
+                        format!("{path}: is spelled other than the build script `{script}`; {WHY}")
+                    } else {
+                        format!(
+                            "{path}: is spelled other than `{part}`, a directory of the build script `{script}`; {WHY}"
+                        )
+                    });
+                }
             }
         }
         if !under_src {
@@ -358,5 +400,105 @@ mod tests {
         // A link outside src/ that cargo never opens by a reserved name is not the scan's concern.
         let got = said(&[entry("docs", Kind::Link)]);
         assert!(got.is_empty(), "{got:?}");
+    }
+
+    /// `tests/could_spell.json` is read here and by `tests/unit/test_kernel_dependency_policy.py`
+    /// (the same function, in Python), so the two cannot drift apart.
+    #[test]
+    fn a_name_is_taken_for_another_exactly_as_the_shared_table_says() {
+        let table: Vec<(String, String, bool)> =
+            serde_json::from_str(include_str!("../tests/could_spell.json")).unwrap();
+        assert!(table.len() > 30, "{}", table.len());
+        for (name, canon, expected) in table {
+            assert_eq!(
+                could_spell(&name, &canon),
+                expected,
+                "{name:?} for {canon:?}"
+            );
+        }
+        // A name of nothing but characters that are not ASCII could stand for anything, and a long
+        // one is decided at once (the positions reached are few), not searched for.
+        assert!(could_spell(&"\u{e9}".repeat(10_000), "src"));
+    }
+
+    #[test]
+    fn a_crate_directory_name_taken_for_a_name_cargo_opens_is_refused() {
+        for name in [
+            "Cargo.toml.",
+            "Cargo.toml ",
+            "src ",
+            "src.",
+            "build.rs.",
+            "build.rs::$DATA",
+            "\u{17f}rc",
+            "\u{c5}\u{17f}rc",
+            ".cargo.",
+            "rust-toolchain.toml.",
+            "Tests",
+            "BENCHES",
+        ] {
+            let got = said(&[entry(name, Kind::Dir)]);
+            assert!(
+                got.iter()
+                    .any(|p| p.starts_with(name) && p.contains("is spelled other than")),
+                "{name:?}: {got:?}"
+            );
+        }
+        // Names of the crate directory that are not near one cargo opens are left alone, whatever
+        // their characters.
+        let mut entries = files(&[
+            "Cargo.toml",
+            "Cargo.lock",
+            "README.md",
+            "r\u{e9}sum\u{e9}.md",
+        ]);
+        entries.extend([
+            entry(".cargo", Kind::Dir),
+            entry("src", Kind::Dir),
+            entry("rust-toolchain.toml", Kind::File),
+            entry("docs", Kind::Dir),
+        ]);
+        assert_eq!(said(&entries), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_directories_above_a_build_script_and_its_name_are_not_spelled_two_ways() {
+        let scripts = vec!["tools/gen/make.rs".to_string()];
+        let entries = files(&[
+            "Tools/x.rs",
+            "tools/gen/make.rs.",
+            "tools/GEN",
+            "tools/gen/MAKE.RS",
+            "other/gen/MAKE.RS",
+            "tools/other.rs",
+        ]);
+        let got: Vec<String> = problems(&entries, &scripts).into_iter().collect();
+        // `Tools` is a directory of the crate: cargo opens `tools/gen/make.rs` through it.
+        let tools = [entry("Tools", Kind::Dir)];
+        let above: Vec<String> = problems(&tools, &scripts).into_iter().collect();
+        assert!(
+            above
+                .iter()
+                .any(|p| p.starts_with("Tools:") && p.contains("a directory of the build script")),
+            "{above:?}"
+        );
+        for path in ["tools/gen/make.rs.", "tools/GEN", "tools/gen/MAKE.RS"] {
+            assert!(got.iter().any(|p| p.starts_with(path)), "{path}: {got:?}");
+        }
+        for path in ["other/gen/MAKE.RS", "tools/other.rs"] {
+            assert!(!got.iter().any(|p| p.starts_with(path)), "{path}: {got:?}");
+        }
+    }
+
+    #[test]
+    fn two_names_of_the_crate_directory_that_differ_only_in_case_are_a_pair() {
+        for pair in [["Tests", "tests"], ["examples", "EXAMPLES"], ["a", "A"]] {
+            let entries: Vec<Entry> = pair.iter().map(|p| entry(p, Kind::Dir)).collect();
+            let got = said(&entries);
+            assert!(
+                got.iter().any(|p| p.contains("differ only in case")),
+                "{pair:?}: {got:?}"
+            );
+        }
     }
 }
