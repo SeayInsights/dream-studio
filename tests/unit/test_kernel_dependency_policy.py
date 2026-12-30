@@ -2261,3 +2261,89 @@ def test_a_module_file_declared_from_two_scopes_of_one_root_is_read_in_each(
     _put(rust, "ds-store", {"src/lib.rs": files["src/lib.rs"]}, append=True)
     got = _gate(policy, scanner, rust, "ds-store")
     assert any(f"kernel file {where} uses process" in p for p in got), (form, stub_first, got)
+
+
+# --- cfg predicates are read as rustc reads them, and a build script cannot switch one on --------
+
+
+def test_a_raw_identifier_in_a_cfg_predicate_is_not_the_literal(policy, scanner, tmp_path):
+    """`true` and `false` are keywords, so `r#true` is a name nothing defines: rustc evaluates it
+    false, and `not(r#true)` compiles. The scan took `r#true` for the literal and dropped each of
+    these as dead; every one builds with cargo and reaches the effect, and the gate said nothing.
+    Each goes through the real gate on a copy of ``ds-events``, which declares no capability for
+    ``src/lib.rs``, and must be charged with the effect."""
+    raw = "r#true"
+    forms = {
+        "not on a function": (
+            {"src/lib.rs": f"#[cfg(not({raw}))] pub fn a() {{ std::process::exit(1) }}\n"},
+            "src/lib.rs",
+            "process",
+        ),
+        "not of all on a function": (
+            {"src/lib.rs": f"#[cfg(not(all({raw})))] pub fn a() {{ std::fs::read(p).ok(); }}\n"},
+            "src/lib.rs",
+            "fs",
+        ),
+        "not on a module declaration": (
+            {
+                "src/lib.rs": f"#[cfg(not({raw}))] mod m;\n",
+                "src/m.rs": "pub fn a() { std::process::exit(1) }\n",
+            },
+            "src/m.rs",
+            "process",
+        ),
+        "an inner attribute first in a module file": (
+            {
+                "src/lib.rs": "mod m;\n",
+                "src/m.rs": f"#![cfg(not({raw}))]\npub fn a() {{ std::process::exit(1) }}\n",
+            },
+            "src/m.rs",
+            "process",
+        ),
+        "a cfg_attr that applies cfg(test)": (
+            {
+                "src/lib.rs": f"#[cfg_attr({raw}, cfg(test))] pub fn a() {{ std::process::exit(1) }}\n"
+            },
+            "src/lib.rs",
+            "process",
+        ),
+        "a cfg_attr that applies test": (
+            {"src/lib.rs": f"#[cfg_attr({raw}, test)] pub fn a() {{ std::process::exit(1) }}\n"},
+            "src/lib.rs",
+            "process",
+        ),
+        "a block statement": (
+            {"src/lib.rs": f"pub fn a() {{ #[cfg(not({raw}))] {{ std::process::exit(1) }} }}\n"},
+            "src/lib.rs",
+            "process",
+        ),
+        "an impl": (
+            {
+                "src/lib.rs": "pub struct S;\n"
+                f'#[cfg(not({raw}))] impl S {{ pub fn f() {{ let _ = std::net::TcpStream::connect("x"); }} }}\n'
+            },
+            "src/lib.rs",
+            "net",
+        ),
+        "r#false is not the literal either": (
+            {"src/lib.rs": "#[cfg(r#false)] pub fn a() { std::process::exit(1) }\n"},
+            "src/lib.rs",
+            "process",
+        ),
+    }
+    for n, (name, (files, where, effect)) in enumerate(forms.items()):
+        rust = _copy_crate(tmp_path / f"raw{n}", "ds-events")
+        _put(rust, "ds-events", {r: t for r, t in files.items() if r != "src/lib.rs"})
+        _put(rust, "ds-events", {"src/lib.rs": files["src/lib.rs"]}, append=True)
+        got = _gate(policy, scanner, rust, "ds-events")
+        assert any(f"kernel file {where} uses {effect}" in p for p in got), (name, got)
+
+    # What is dead stays dead: the literals, and a raw name that is not a keyword (`r#test` is
+    # `test`, `r#not` is `not`).
+    for n, predicate in enumerate(
+        ["not(true)", "false", "r#test", "r#not(r#not(r#test))", "all(test, r#true)"]
+    ):
+        rust = _copy_crate(tmp_path / f"dead{n}", "ds-events")
+        source = f"#[cfg({predicate})] pub fn a() {{ std::process::exit(1) }}\n"
+        _put(rust, "ds-events", {"src/lib.rs": source}, append=True)
+        assert _gate(policy, scanner, rust, "ds-events") == [], predicate
