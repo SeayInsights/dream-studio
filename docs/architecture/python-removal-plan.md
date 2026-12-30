@@ -38,9 +38,9 @@ are listed under "What cannot be ported".
 | shipped | python-config | 4 | 335 |
 | shipped | rust-spawns-python | 2 | 2240 |
 | test | embedded-python | 1 | 35 |
-| test | python | 593 | 158755 |
+| test | python | 593 | 159004 |
 | test | rust-spawns-python | 5 | 1831 |
-| tooling | embedded-python | 13 | 1712 |
+| tooling | embedded-python | 13 | 1717 |
 | tooling | python | 66 | 15696 |
 | tooling | python-config | 3 | 71 |
 | tooling | rust-spawns-python | 2 | 564 |
@@ -90,19 +90,19 @@ any file of the surface. Tests are attributed to the surface of the module they 
 | Surface | Shipped files | Tooling files | Lines | Test files | Test functions | Rust replacement |
 |---|---:|---:|---:|---:|---:|---|
 | `ds-router` | 5 | 0 | 1028 | 19 | 224 | ds-cli, ds-queries |
-| `ds-commands` | 37 | 0 | 9933 | 36 | 451 | ds-cli, ds-cmds, ds-doors, ds-queries |
+| `ds-commands` | 37 | 0 | 9933 | 36 | 453 | ds-cli, ds-cmds, ds-doors, ds-queries |
 | `installer` | 12 | 10 | 5002 | 10 | 119 | ds-cmds, ds-install |
 | `mcp-server` | 5 | 0 | 1503 | 7 | 46 | none yet |
 | `run-api` | 2 | 0 | 452 | 0 | 0 | none yet |
 | `spool-daemon` | 7 | 0 | 1552 | 19 | 115 | ds-doors, ds-events, ds-spool |
 | `hook-emitters` | 10 | 0 | 1038 | 6 | 29 | none yet |
-| `gates` | 15 | 19 | 12223 | 41 | 747 | ds-authority, ds-doors |
+| `gates` | 15 | 19 | 12228 | 41 | 748 | ds-authority, ds-doors |
 | `event-store` | 39 | 0 | 5815 | 34 | 358 | ds-doors, ds-events |
 | `authority` | 149 | 0 | 41028 | 141 | 1670 | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries |
 | `verified-runs` | 39 | 0 | 12186 | 41 | 687 | none yet |
 | `projections` | 27 | 0 | 5785 | 10 | 165 | ds-authority, ds-projections |
 | `analytics` | 25 | 0 | 4397 | 14 | 145 | ds-analytics |
-| `release-and-readiness` | 4 | 12 | 3221 | 11 | 50 | none yet |
+| `release-and-readiness` | 4 | 12 | 3221 | 11 | 52 | none yet |
 | `packaging` | 4 | 4 | 484 | 0 | 0 | none yet |
 | `ci-and-build` | 0 | 14 | 1667 | 1 | 7 | n/a: tooling |
 | `golden-recorders` | 2 | 23 | 5212 | 0 | 0 | none yet |
