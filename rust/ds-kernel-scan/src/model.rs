@@ -8,9 +8,11 @@
 //! and a glob import supplies every name its prefix has. Where rustc picks one candidate this
 //! takes all of them: a local item named like an import is read as the import as well, and a glob
 //! is asked a name even when an item or an import binds it (the two may live in different
-//! namespaces). That costs a false alarm at worst, never a path read as fewer than it can mean.
-//! The scan does not model rustc's namespaces, so it cannot say which one a name is in, and it
-//! does not need to: every meaning it can find is followed.
+//! namespaces). That is meant to cost a false alarm at worst and never a path read as fewer than
+//! it can mean; the planted table and the differential check against rustc are what hold it to
+//! that, and an `extern crate` alias at the crate root, which every module of the crate sees,
+//! was once missed. The scan does not model rustc's namespaces, so it cannot say which one a name
+//! is in, and it does not need to: every meaning it can find is followed.
 //!
 //! An external path comes out as `[root, segments..]`, `root` being the real name of the crate
 //! (a dependency renamed in `Cargo.toml` is mapped back). A path that stays inside the crate
@@ -46,6 +48,10 @@ pub struct Scope {
     pub mod_parent: Option<ScopeId>,
     pub names: HashMap<String, Vec<Target>>,
     pub globs: Vec<Vec<String>>,
+    /// The crate names an `extern crate` item at the crate root adds to the extern prelude, which
+    /// every module of the crate sees (`extern crate std as s;` lets any module write `s::fs`).
+    /// Only a crate root has any.
+    pub prelude: HashMap<String, Vec<Target>>,
 }
 
 #[derive(Debug, Default)]
@@ -75,6 +81,15 @@ impl Model {
     pub fn bind(&mut self, scope: ScopeId, name: String, target: Target) {
         self.scopes[scope]
             .names
+            .entry(name)
+            .or_default()
+            .push(target);
+    }
+
+    /// Add `name` to the extern prelude of the crate whose root module is `root`.
+    pub fn bind_prelude(&mut self, root: ScopeId, name: String, target: Target) {
+        self.scopes[root]
+            .prelude
             .entry(name)
             .or_default()
             .push(target);
@@ -136,6 +151,7 @@ impl Walk<'_> {
                     if let Some(root) = self.model.extern_root(first) {
                         self.out.insert(join(&[root], tail));
                     }
+                    self.prelude(sc.root, first, tail);
                 }
             }
             "crate" => self.module_path(sc.root, rest),
@@ -150,6 +166,25 @@ impl Walk<'_> {
                 if let Some(root) = self.model.extern_root(head) {
                     self.out.insert(join(&[root], rest));
                 }
+                self.prelude(sc.root, head, rest);
+            }
+        }
+    }
+
+    /// `head` (followed by `rest`) read as a name of the extern prelude of the crate whose root
+    /// module is `root`: what an `extern crate` item at that root binds, seen from any module.
+    fn prelude(&mut self, root: ScopeId, head: &str, rest: &[String]) {
+        let model = self.model;
+        let Some(targets) = model.scopes[root].prelude.get(head) else {
+            return;
+        };
+        for target in targets {
+            match target {
+                Target::Extern(real) => {
+                    self.out.insert(join(std::slice::from_ref(real), rest));
+                }
+                Target::Module(module) => self.module_path(*module, rest),
+                Target::Path(_) => {}
             }
         }
     }

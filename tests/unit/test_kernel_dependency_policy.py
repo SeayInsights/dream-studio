@@ -1969,3 +1969,62 @@ def test_code_a_namespace_or_an_imported_attribute_would_hide_reaches_the_gate(
     got = _gate(policy, scanner, rust, "ds-store")
     uses = [p for p in got if p.startswith("ds-store: kernel file src/hide.rs uses ")]
     assert uses, (name, got)
+
+
+# --- an `extern crate` alias at the crate root is seen from every module of the crate ------------
+
+
+def test_a_root_extern_crate_alias_is_seen_from_every_module(policy, scanner, tmp_path):
+    """rustc puts a crate-root `extern crate X as s;` in the extern prelude, so any module writes
+    `s::...`. The scan once resolved the alias in the root scope only: each of these compiled, used
+    an effect the file does not declare, and came back clean."""
+    alias = "extern crate std as s;\n"
+    # name: (files; src/lib.rs is appended to the crate's own, the others are new, the file whose
+    # verdict is read, the effect it must be charged with)
+    cases = {
+        "an inline module": (
+            {"src/lib.rs": alias + "mod hide { pub fn g() { s::process::exit(7); } }\n"},
+            "src/lib.rs",
+            "process",
+        ),
+        "a module in another file": (
+            {
+                "src/lib.rs": alias + "mod hide;\n",
+                "src/hide.rs": "fn g() { s::process::exit(7); }\n",
+            },
+            "src/hide.rs",
+            "process",
+        ),
+        "a nested module in another file": (
+            {
+                "src/lib.rs": alias + "mod hide;\n",
+                "src/hide.rs": "mod inner { fn g() { s::fs::remove_dir_all(p).ok(); } }\n",
+            },
+            "src/hide.rs",
+            "fs",
+        ),
+        "the root of a binary": (
+            {"src/main.rs": alias + "mod m { fn g() { s::process::exit(7); } }\nfn main() {}\n"},
+            "src/main.rs",
+            "process",
+        ),
+        "a path that starts with two colons": (
+            {"src/lib.rs": alias + "mod hide { fn g() { ::s::process::exit(7); } }\n"},
+            "src/lib.rs",
+            "process",
+        ),
+        "libc": (
+            {
+                "src/lib.rs": "extern crate libc as l;\n"
+                "mod hide { fn g() { unsafe { l::fork(); } } }\n"
+            },
+            "src/lib.rs",
+            "process",
+        ),
+    }
+    for n, (name, (files, where, effect)) in enumerate(cases.items()):
+        rust = _copy_crate(tmp_path / f"alias{n}", "ds-store")
+        _put(rust, "ds-store", {r: t for r, t in files.items() if r != "src/lib.rs"})
+        _put(rust, "ds-store", {r: t for r, t in files.items() if r == "src/lib.rs"}, append=True)
+        got = _gate(policy, scanner, rust, "ds-store")
+        assert any(f"kernel file {where} uses " in p and effect in p for p in got), (name, got)

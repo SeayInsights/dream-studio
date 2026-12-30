@@ -579,8 +579,16 @@ impl<'ast> Visit<'ast> for Collector<'_> {
             .map(|(_, n)| n.unraw().to_string())
             .unwrap_or_else(|| ident.clone());
         let scope = self.scope;
+        // An `extern crate` item at the crate root also adds its name to the extern prelude, so
+        // every module of the crate can use it; anywhere else it is bound where it stands.
+        let at_root = self.st.model.scopes[scope].root == scope;
         if ident == "self" {
             let root = self.st.model.scopes[scope].root;
+            if at_root {
+                self.st
+                    .model
+                    .bind_prelude(scope, name.clone(), Target::Module(root));
+            }
             self.st.model.bind(scope, name, Target::Module(root));
             return;
         }
@@ -591,6 +599,11 @@ impl<'ast> Visit<'ast> for Collector<'_> {
             .get(&ident)
             .cloned()
             .unwrap_or_else(|| ident.clone());
+        if at_root {
+            self.st
+                .model
+                .bind_prelude(scope, name.clone(), Target::Extern(real.clone()));
+        }
         self.st.model.bind(scope, name, Target::Extern(real));
         self.occ(vec![ident], OccKind::Use);
     }
