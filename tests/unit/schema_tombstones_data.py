@@ -19,8 +19,7 @@ from __future__ import annotations
 # though they are tombstoned for studio.db — each with the reason.
 TOMBSTONE_CREATOR_EXCEPTIONS: dict[str, str] = {
     # Dropped from studio.db (migration 127) but alive in files.db, created by
-    # core/storage/document_store.py / core/files/store.py against
-    # ~/.dream-studio/state/files.db — a different database.
+    # core/files/store.py against ~/.dream-studio/state/files.db — a different database.
     "ds_documents": "lives in files.db (never-authority docstore), not studio.db",
     "ds_documents_fts": "FTS index of ds_documents in files.db, not studio.db",
 }

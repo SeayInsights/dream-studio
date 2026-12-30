@@ -47,7 +47,7 @@ Dream Studio governance signals are local operational evidence. They make securi
 - SARIF, CVE, manual review, hook security, prompt injection, LLM guard, and Giskard-style scanner outputs are evidence.
 - Scanner/parsing/scoring code may write only named security evidence tables or named legacy evidence surfaces: `sec_sarif_findings`, `sec_cve_matches`, `sec_manual_reviews`, and `activity_log`.
 - Scanner/parsing/scoring code must not write canonical workflow, orchestration, execution, memory, or event tables.
-- Guardrail evaluation may emit approved guardrail events, emit decision lineage through `core.decisions`, and write `guardrail_decisions`.
+- Guardrail evaluation may emit approved guardrail events and write `guardrail_decisions`.
 - Guardrail trigger matching against `activity_log` is a legacy compatibility surface aligned to supported fields: `activity_id`, `activity_type`, `stream_id`, `stream_type`, `event_data`, and `severity`. Named trigger fields map onto those columns; unsupported legacy custom-query fields such as `event_type`, `event_id`, `metadata`, and `tool_name` fail closed.
 
 ## Company And Org Boundaries

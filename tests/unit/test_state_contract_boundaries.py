@@ -117,11 +117,6 @@ def test_state_contract_names_high_risk_duplicate_authority_surfaces():
 def test_projection_writers_only_touch_projection_owned_tables():
     allowed_exact = {
         "projection_checkpoints",
-        "consumer_state",
-        "workflow_executions",
-        "workflow_phases",
-        "workflow_kpis",
-        "phase_kpis",
         "projection_retry_queue",
         "projection_dead_letter",
         "projection_state",

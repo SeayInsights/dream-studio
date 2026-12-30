@@ -87,29 +87,6 @@ only what is on it.
 
 | Packaged module | Reached from |
 |---|---|
-| `core/decisions/__init__.py` | tests-only |
-| `core/decisions/discovery.py` | none |
-| `core/decisions/emitter.py` | tests-only |
-| `core/decisions/query_api.py` | none |
-| `core/decisions/query_engine.py` | tests-only |
-| `core/decisions/schema.py` | tests-only |
-| `core/findings/render.py` | tests-only |
-| `core/gates/secret_scan.py` | tests-only |
-| `core/gates/sql_comments.py` | none |
-| `core/learning/__init__.py` | none |
-| `core/learning/gotcha_scanner.py` | none |
-| `core/learning/lesson_threshold.py` | tests-only |
-| `core/projections/workflow_consumer.py` | none |
-| `core/projections/workflow_metrics.py` | none |
-| `core/release/repo_publication_readiness.py` | tests-only |
-| `core/research/__init__.py` | none |
-| `core/research/store.py` | tests-only |
-| `core/storage/__init__.py` | none |
-| `core/storage/document_store.py` | tests-only |
-| `core/storage/document_store_crud.py` | none |
-| `core/storage/document_store_schema.py` | none |
-| `core/utils/prompt_assembler.py` | tests-only |
-| `core/verified_runs/receipts.py` | tests-only |
 | `interfaces/cli/check_migrations.py` | tests-only |
 | `interfaces/cli/ds_work_order.py` | tests-only |
 | `interfaces/cli/ds_work_order_core.py` | none |
@@ -117,14 +94,10 @@ only what is on it.
 | `interfaces/cli/init_security_state.py` | none |
 | `interfaces/cli/migrate_to_db.py` | tests-only |
 | `interfaces/cli/repo_publication_readiness.py` | none |
-| `interfaces/cli/research_cache.py` | none |
 | `interfaces/cli/resume_from_handoff.py` | none |
 | `interfaces/cli/session_analytics.py` | none |
 | `interfaces/cli/session_parser.py` | none |
-| `interfaces/cli/source_ranker.py` | tests-only |
-| `interfaces/cli/spec_risk_check.py` | none |
-| `shared/__init__.py` | tests-only |
-| `spool/session_harvester.py` | tests-only |
+| `interfaces/cli/source_ranker.py` | none |
 
 <!-- pi:end unreached -->
 
@@ -234,7 +207,7 @@ loopback listener over the standard library), so nothing here goes through "Admi
 |---|---|
 | pydantic | `core/events` |
 | jsonschema | `core/validation`, `core/work_orders`, `integrations` |
-| PyYAML | `core/expansion`, `core/gates`, `core/learning`, `core/prd`, `core/projects`, `core/work_orders`, `interfaces/cli`, `templates/security` |
+| PyYAML | `core/expansion`, `core/gates`, `core/prd`, `core/projects`, `core/work_orders`, `interfaces/cli`, `templates/security` |
 | fastapi | `integrations` |
 | uvicorn | `interfaces/cli` |
 
