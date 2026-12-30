@@ -94,10 +94,11 @@ _TEST_CHECK_TIMEOUT = 300
 #     SQLite only exposes pragmas as functions when they are read-only, and a documented
 #     authoring pattern (docs/authoring/work-orders.md) uses it for schema checks.
 #   * Anything that is not a read-only SELECT -- CREATE (a TEMP table or view lives on a
-#     read-only connection), INSERT, UPDATE, DELETE, DROP, BEGIN, COMMIT, ROLLBACK, SAVEPOINT,
-#     RELEASE. ``verify_db`` and ``close_gates`` run several checks on ONE connection, so a
-#     check that leaves a temp table or an open transaction behind changes what the next
-#     check sees; a check is one SELECT-shaped statement and leaves nothing.
+#     read-only connection), INSERT, UPDATE, DELETE, DROP, ALTER, ANALYZE, REINDEX, BEGIN,
+#     COMMIT, ROLLBACK, SAVEPOINT, RELEASE. ``verify_db`` and ``close_gates`` run several
+#     checks on ONE connection, so a check that leaves a temp table or an open transaction
+#     behind changes what the next check sees; a check is one SELECT-shaped statement and
+#     leaves nothing.
 #
 # The rule lives in a SQLite authorizer, which sees the parsed statement, not in a string
 # match on the text -- so leading whitespace, comments, mixed case and quoting cannot hide a
@@ -108,6 +109,19 @@ _TEST_CHECK_TIMEOUT = 300
 # statement is read-only only if all of it is): SELECT, READ, FUNCTION and RECURSIVE are the
 # whole of a read-only query, and any other action is refused. A second statement after the
 # first is refused by sqlite3 itself ("one statement at a time").
+#
+# One exception, because a read is not always only reads: while a SELECT runs, a virtual table
+# module can write the shadow tables it owns (SQLite's rtree INSERTs and DELETEs rt_node,
+# rt_rowid and rt_parent during ``SELECT count(*) FROM rt`` and during
+# ``pragma_integrity_check``). Those INSERT, UPDATE and DELETE actions are allowed when, and
+# only when, the statement's FIRST action is SELECT AND the table written is a shadow table in
+# the main database: ``<declared virtual table>_<suffix>``, where the suffix is one SQLite
+# really creates for that table's module (``_SHADOW_SUFFIXES``), and the name is not itself a
+# declared virtual table or view. The first-action test alone is NOT enough: connecting an
+# rtree table prepares statements of its own, so a write to a virtual table can start with a
+# SELECT. The name test is what keeps ``rt_aux`` (a second rtree table that merely shares
+# a prefix with ``rt``) from passing as ``rt``'s shadow table. Anything else that writes, a
+# plain table, sqlite_master, a CREATE, is refused wherever in the statement it appears.
 #
 # One thing it cannot see: ``VACUUM temp`` performs no authorizer action at all. It rewrites
 # the temp file without changing a row, so no later check can tell, and it is left alone.
@@ -123,9 +137,142 @@ _REFUSE_PRAGMA = (
 )
 _REFUSE_STATEMENT = (
     "SQL-CHECK refused: a check is one read-only SELECT statement -- CREATE, INSERT, UPDATE,"
-    " DELETE, DROP, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are not allowed, so a check"
-    " leaves nothing behind for the next check on the same connection"
+    " DELETE, DROP, ALTER, ANALYZE, REINDEX, BEGIN, COMMIT, ROLLBACK, SAVEPOINT and RELEASE are"
+    " not allowed, so a check leaves nothing behind for the next check on the same connection"
 )
+
+
+_CREATE_VIRTUAL = "CREATE VIRTUAL TABLE"
+
+# The tables each virtual table module creates beside the table itself: ``<name>_<suffix>``.
+# A module that is not here has no shadow table a read may write.
+_SHADOW_SUFFIXES: dict[str, tuple[str, ...]] = {
+    "rtree": ("node", "rowid", "parent"),
+    "rtree_i32": ("node", "rowid", "parent"),
+    "fts5": ("data", "idx", "content", "docsize", "config"),
+    # fts4 adds docsize and stat to what fts3 creates; SQLite creates neither for fts3
+    "fts4": ("content", "segments", "segdir", "docsize", "stat"),
+    "fts3": ("content", "segments", "segdir"),
+}
+
+# SQLite compares names without regard to ASCII case only, and its tokenizer's whitespace is
+# these five characters. Python's ``str.lower()``, ``upper()`` and ``isspace()`` know more
+# (U+212A, U+0131, U+001C), and ``rust/ds-checks`` must agree character for character.
+_ASCII_LOWER = {ord(c): ord(c) + 32 for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
+_SQL_SPACE = " \t\n\f\r"
+
+
+def _ascii_lower(text: str) -> str:
+    return text.translate(_ASCII_LOWER)
+
+
+def _skip_trivia(sql: str, i: int) -> int:
+    """Skip SQLite whitespace and comments (``/* */``, ``-- `` to the end of the line)."""
+    n = len(sql)
+    while i < n:
+        if sql[i] in _SQL_SPACE:
+            i += 1
+        elif sql.startswith("/*", i):
+            end = sql.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+        elif sql.startswith("--", i):
+            end = sql.find("\n", i)
+            i = n if end < 0 else end
+        else:
+            break
+    return i
+
+
+def _is_ident_char(char: str) -> bool:
+    """A character of an unquoted identifier: ASCII letters, digits, ``_`` and ``$``, or any
+    character above ASCII (which is how SQLite tokenizes one)."""
+    return (char.isascii() and (char.isalnum() or char in "_$")) or ord(char) > 127
+
+
+def _read_name(sql: str, i: int) -> tuple[str, int] | None:
+    """One identifier at ``i``: quoted (``"x"``, ``'x'``, backtick, ``[x]``) or bare. Returns the
+    name as written, quotes removed, and the index after it; ``None`` when there is none."""
+    n = len(sql)
+    if i < n and sql[i] in "\"`'[":
+        close = "]" if sql[i] == "[" else sql[i]
+        j, text = i + 1, []
+        while j < n:
+            if sql[j] == close:
+                if close != "]" and sql[j + 1 : j + 2] == close:
+                    text.append(close)
+                    j += 2
+                    continue
+                return "".join(text), j + 1
+            text.append(sql[j])
+            j += 1
+        return None
+    j = i
+    while j < n and _is_ident_char(sql[j]):
+        j += 1
+    return (sql[i:j], j) if j > i else None
+
+
+def _using_module(sql: str) -> str | None:
+    """The module a ``CREATE VIRTUAL TABLE <name> USING <module>(...)`` names, lower-cased.
+
+    ``None`` for anything the parse does not recognise, which allows nothing. SQLite stores the
+    statement as typed, from the table name on, with the schema prefix removed, so comments and
+    quoting survive: ``x/*a USING rtree*/ USING fts5vocab(...)`` is an fts5vocab table, and
+    ``USING "rtree"`` is an rtree one.
+    """
+    if _ascii_lower(sql[: len(_CREATE_VIRTUAL)]) != _CREATE_VIRTUAL.lower():
+        return None
+    i = _skip_trivia(sql, len(_CREATE_VIRTUAL))
+    name = _read_name(sql, i)
+    if name is None:
+        return None
+    i = _skip_trivia(sql, name[1])
+    if _ascii_lower(sql[i : i + 5]) != "using":
+        return None
+    i += 5
+    if i < len(sql) and _is_ident_char(sql[i]):  # USINGfts5
+        return None
+    module = _read_name(sql, _skip_trivia(sql, i))
+    return _ascii_lower(module[0]) if module and module[0] else None
+
+
+def _shadow_table_names(conn: Any) -> frozenset[str]:
+    """The lower-cased names of the shadow tables of the virtual tables the main schema declares.
+
+    ``<virtual table>_<suffix>`` for each suffix the table's module creates, leaving out any
+    name that is itself a declared virtual table or a view (``rt_aux``, a second rtree table,
+    is not a shadow table of ``rt``). Read before the authorizer is installed, because the
+    authorizer judges every statement the connection prepares, this one included. A schema
+    that cannot be read has none; the check's own statement then reports the real error.
+    """
+    import sqlite3 as _sqlite3
+
+    try:
+        rows = conn.execute(
+            "SELECT type, name, sql FROM sqlite_master WHERE type IN ('table', 'view')"
+        ).fetchall()
+    except _sqlite3.DatabaseError:
+        return frozenset()
+    return _shadow_tables_of(rows)
+
+
+def _shadow_tables_of(rows: Any) -> frozenset[str]:
+    """``_shadow_table_names`` over the ``(type, name, sql)`` rows of the schema."""
+    declared: dict[str, tuple[str, ...]] = {}
+    taken: set[str] = set()
+    for kind, name, sql in rows:
+        name = _ascii_lower(str(name))
+        if kind == "view":
+            taken.add(name)
+        elif isinstance(sql, str) and _ascii_lower(sql[:20]) == _CREATE_VIRTUAL.lower():
+            taken.add(name)
+            declared[name] = _SHADOW_SUFFIXES.get(_using_module(sql) or "", ())
+    return frozenset(
+        shadow
+        for name, suffixes in declared.items()
+        for shadow in (f"{name}_{suffix}" for suffix in suffixes)
+        if shadow not in taken
+    )
 
 
 def run_check_query(conn: Any, expr: str) -> Any:
@@ -145,12 +292,25 @@ def run_check_query(conn: Any, expr: str) -> Any:
         _sqlite3.SQLITE_RECURSIVE,
     }
 
+    # A write a virtual table module makes while a SELECT runs. See the comment above.
+    module_writes = {_sqlite3.SQLITE_INSERT, _sqlite3.SQLITE_UPDATE, _sqlite3.SQLITE_DELETE}
+    shadow_tables = _shadow_table_names(conn)
+
     refused: list[str] = []
     first_action: list[int] = []
 
-    def _authorize(action: int, *_names: Any) -> int:
+    def _authorize(action: int, table: Any = None, *_names: Any) -> int:
         if not first_action:
             first_action.append(action)
+        database = _names[1] if len(_names) > 1 else None
+        if (
+            action in module_writes
+            and first_action[0] == _sqlite3.SQLITE_SELECT
+            and database == "main"
+            and isinstance(table, str)
+            and _ascii_lower(table) in shadow_tables
+        ):
+            return _sqlite3.SQLITE_OK
         if action in (_sqlite3.SQLITE_ATTACH, _sqlite3.SQLITE_DETACH):
             refused.append(_REFUSE_ATTACH)
             return _sqlite3.SQLITE_DENY
