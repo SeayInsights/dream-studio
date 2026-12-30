@@ -1,4 +1,4 @@
 {"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "rust.ds-golden"}
 {"class": "tooling", "kind": "rust-spawns-python", "owner": "rust/ds-golden", "path": "rust/ds-golden/src/hermetic.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "golden-recorders", "via": ["DS_PYTHON"]}
-{"class": "tooling", "kind": "rust-spawns-python", "owner": "rust/ds-golden", "path": "rust/ds-golden/src/lib.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "golden-recorders", "via": ["DS_PYTHON", "interpreter"]}
+{"class": "tooling", "kind": "rust-spawns-python", "owner": "rust/ds-golden", "path": "rust/ds-golden/src/lib.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "golden-recorders", "via": ["DS_PYTHON"]}
 {"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-golden", "path": "rust/ds-golden/tests/hermetic.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "golden-recorders", "via": ["DS_PYTHON"]}

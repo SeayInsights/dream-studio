@@ -10,15 +10,22 @@ from it until the operator has read it.**
 Every table below sits inside a generated block. `py -m core.gates.python_inventory --write` rewrites
 the blocks and the per-directory shards under `canonical/python-removal/shards/`;
 `tests/unit/test_python_inventory.py` regenerates both and fails when they differ, and the
-`python-inventory` gate does the same on every push and in the pr-smoke job. A block is compared with
-what the code renders exactly: there is no tolerance, so a figure here is generated or it is absent.
-Prose carries no count, and the test fails on one, in any phrasing.
+`python-inventory` gate does the same on every push and in the pr-smoke job (the test file takes one to three minutes there, per operating system, and that is accepted). A block is compared with
+what the code renders exactly: there is no tolerance. Nothing in the plan is a number that an edit
+moves: prose carries no count (the test fails on one, in any phrasing) and the generated tables list
+rows, not totals.
 
-The plan lists rows (a file, a surface, a gate), not totals that move with every edit. A change to one
-directory therefore edits that directory's shard and, at most, the plan row that names it, so two pull
-requests that touch different directories do not conflict. The totals the plan leaves out (lines,
-test functions per surface, test files per disposition) are printed by
-`py -m core.gates.python_inventory --print`, and every row they are summed from is in the shards.
+The reason is the merge. Git merges the plan by lines, so a table with a "files" column would have two
+pull requests that each add a file to one surface both rewrite that line (65 to 66), merge without a
+conflict to the wrong total, and leave the base failing the gate until someone ran `--write`. With
+rows only, a change to one directory edits that directory's shard and, at most, the plan row that
+names it, so two pull requests in different directories merge cleanly and the merged tree is current
+without another `--write` (a test merges disjoint branches in a scratch clone and checks the gate). Two pull requests that
+add rows next to each other in one shard (files whose names sort next to each other, in one
+directory) do conflict, as an ordinary textual conflict; that is accepted, and it is never silent.
+Every count (files and lines per class, per surface and per step, the `ds` command counts, the
+dispositions per rule) is printed on demand by `py -m core.gates.python_inventory --report`, from the
+rows in the shards and the checkout.
 
 ## What was inventoried
 
@@ -140,9 +147,23 @@ launches it found:
 example `core.release.changelog`, run by the release workflow, and the `interfaces/cli/setup*`
 scripts run by the Makefile). They are tooling that happens to sit inside the wheel's packages.
 
-The analysis is static. A launch that is computed at run time, or that lives in a file outside the
-tree (a user's hook command, a catalog pack), is invisible to it, so a deletion work order greps for
-the module's name across the repository, the installer and the skills before it deletes anything.
+`core/gates/pre_push.py` is on that list by advice only: the one thing that starts it from shipped code
+is an error string in `core/projects/standards.py` that tells a user project to run
+`python -m core.gates.pre_push`. That makes it shipped for the purpose of this inventory, and no more:
+nothing in the installed product imports it. Step 2 replaces it (a Rust runner reads the same
+manifest), and deleting the advice is part of that step.
+
+The analysis is static and heuristic. A launch that is computed at run time, or that lives in a file
+outside the tree (a user's hook command, a catalog pack), is invisible to it, so a deletion work order
+greps for the module's name across the repository, the installer and the skills before it deletes
+anything. Three places read text rather than syntax and say so: the Rust scan (a helper is found by
+its name and by the files that can see it; an interpreter is a literal that is the first argument of a
+function that builds or runs a command, an argv-shaped array, or a whole command line, so
+`vec!["python3", script]` and a name built at run time are missed, and a command line quoted as test
+data is counted), the shell and batch scripts (an interpreter at the start of a command, in an exec
+form or in a variable counts; a word in an `echo` does not), and the launch forms above (a path
+built by anything other than constants and `with_name`, `join`, `/` and `__file__.replace` is not
+seen).
 
 ## Shipped surfaces and what replaces them
 
@@ -152,44 +173,39 @@ column in `rust/README.md` names a file of the surface, plus one declared crate 
 commands (`ds-cli`, the `ds-rs ds` compat layer). `none yet` means no crate names any file of the
 surface. `Named by a crate` says whether every shipped Python file of the surface, some of them or
 none is named by a crate's row. `Not covered` is generated too, and is what a named crate leaves
-out: a crate that is a sidecar and not a port (its row names no Python function), a daemon loop
+out: a crate that is in part a sidecar and not a port (a reference cell of its README row says none), a daemon loop
 that no crate names, a crate the README says carries its surface in part. Tests are attributed to
 the surface of the module they are about.
 
 <!-- pi:begin surfaces (generated by py -m core.gates.python_inventory --write; do not edit by hand) -->
 
-| Surface | Shipped files | Tooling files | Rust replacement | Named by a crate | Not covered |
-|---|---|---|---|---|---|
-| `ds-router` | 5 | 0 | ds-cli, ds-queries | some | ds-cli carries it in part (rust/README.md) |
-| `ds-commands` | 37 | 0 | ds-cli, ds-cmds, ds-doors, ds-queries | some | ds-cli carries it in part (rust/README.md) |
-| `installer` | 11 | 11 | ds-cmds, ds-install | some | - |
-| `mcp-server` | 5 | 0 | none yet | none | - |
-| `run-api` | 2 | 0 | none yet | none | - |
-| `spool-daemon` | 7 | 0 | ds-doors, ds-events, ds-spool | some | no Rust daemon loop: the loop that calls it, `core/projections/runner.py`, is named by no crate |
-| `hook-emitters` | 10 | 0 | none yet | none | - |
-| `gates` | 17 | 21 | ds-authority, ds-doors | some | - |
-| `event-store` | 39 | 0 | ds-doors, ds-events | some | - |
-| `authority` | 149 | 0 | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries | some | - |
-| `verified-runs` | 39 | 0 | none yet | none | ds-native is a sidecar, not a port (its README row names no Python function); the harness starts it as `ds-rs` from context_packet, diagnostics, duplicates, egress, native, proc, pyfunctions, session |
-| `projections` | 27 | 0 | ds-authority, ds-projections | some | `core/projections/runner.py` is a daemon loop that no crate names |
-| `analytics` | 25 | 0 | ds-analytics | some | no Rust daemon loop: the loop that calls it, `core/projections/runner.py`, is named by no crate |
-| `release-and-readiness` | 4 | 12 | none yet | none | - |
-| `packaging` | 4 | 4 | none yet | n/a | - |
-| `ci-and-build` | 0 | 14 | n/a: tooling | n/a | - |
-| `user-project-python` | 2 | 0 | n/a: Rust code, the Python it starts is not Dream Studio's | n/a | - |
-| `golden-recorders` | 0 | 23 | n/a: tooling | n/a | - |
-| `skill-templates` | 13 | 0 | none yet | none | - |
-| `other-shipped-modules` | 64 | 3 | ds-checks, ds-store | some | no Rust daemon loop: the loop that calls it, `core/projections/runner.py`, is named by no crate |
+| Surface | Rust replacement | Named by a crate | Not covered |
+|---|---|---|---|
+| `ds-router` | ds-cli, ds-queries | some | ds-cli carries it in part (rust/README.md) |
+| `ds-commands` | ds-cli, ds-cmds, ds-doors, ds-queries | some | ds-cli carries it in part (rust/README.md) |
+| `installer` | ds-cmds, ds-install | some | - |
+| `mcp-server` | none yet | none | - |
+| `run-api` | none yet | none | - |
+| `spool-daemon` | ds-doors, ds-events, ds-spool | some | no Rust daemon loop: the loop that calls it, `core/projections/runner.py`, is named by no crate |
+| `hook-emitters` | none yet | none | - |
+| `gates` | ds-authority, ds-doors | some | - |
+| `event-store` | ds-doors, ds-events | some | - |
+| `authority` | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries | some | - |
+| `verified-runs` | ds-native | some | ds-native is a sidecar, not a port (it ports only pyfunctions; the rest of it has no Python reference in its README row); the harness starts it as `ds-rs` from context_packet, diagnostics, duplicates, egress, native, proc, pyfunctions, session |
+| `projections` | ds-authority, ds-projections | some | `core/projections/runner.py` is a daemon loop that no crate names |
+| `analytics` | ds-analytics | some | no Rust daemon loop: the loop that calls it, `core/projections/runner.py`, is named by no crate |
+| `release-and-readiness` | none yet | none | - |
+| `packaging` | none yet | n/a | - |
+| `ci-and-build` | n/a: tooling | n/a | - |
+| `user-project-python` | n/a: Rust code, the Python it starts is not Dream Studio's | n/a | - |
+| `golden-recorders` | n/a: tooling | n/a | - |
+| `skill-templates` | none yet | none | - |
+| `other-shipped-modules` | ds-checks, ds-store | some | no Rust daemon loop: the loop that calls it, `core/projections/runner.py`, is named by no crate |
 
 <!-- pi:end surfaces -->
 
-The `ds` command tree is the measure of the cutover:
-
-<!-- pi:begin ds-commands (generated by py -m core.gates.python_inventory --write; do not edit by hand) -->
-
-`ds` has 35 command groups and 156 leaf commands; 80 are routed to Rust and 76 run only in Python (`py -m core.gates.cutover_counts --print`).
-
-<!-- pi:end ds-commands -->
+The `ds` command tree is the measure of the cutover; how many leaf commands are routed to Rust and how
+many run only in Python is printed by `py -m core.gates.cutover_counts --print` (and in `--report`).
 
 Surfaces that name a Rust replacement still ship Python: the crate is a port with a parity test,
 not the end of the Python. The surface is gone when its command routes are all in Rust and the
@@ -197,9 +213,10 @@ launcher's fallback to Python is removed.
 
 The surfaces `verified-runs` and `spool-daemon` need the marker. `ds-native` (contained execution,
 the egress proxy, the AST and repo-map index, context packets) is real Rust that the Python harness
-already calls as the `ds-rs` binary, but it ports no Python function, so the harness is not
-replaced by it: the orchestration, the providers and the receipts stay Python until a port names
-them. `ds-spool` ports the claim and ingest state machine, but the loop that calls it, the
+already calls as the `ds-rs` binary. Its README row has three reference cells: the AST index ports one
+Python module (`pyfunctions`, with `ast_parity.rs` as its oracle), and the containment and egress
+parts name none, so the harness is not replaced by it: the orchestration, the providers and the
+receipts stay Python until a port names them. `ds-spool` ports the claim and ingest state machine, but the loop that calls it, the
 projection runner daemon, is Python and named by no crate, so there is no Rust daemon.
 
 The installer has a replacement that is designed but not built: it builds a Python application (a
@@ -292,23 +309,23 @@ interpreter or calls another such helper is one; the last column names what each
 | `rust/ds-authority/tests/close_exec_parity.rs` | test | `golden` |
 | `rust/ds-authority/tests/close_gates_parity.rs` | test | `usable_python` |
 | `rust/ds-authority/tests/close_review_parity.rs` | test | `golden` |
-| `rust/ds-authority/tests/common/mod.rs` | test | `DS_PYTHON`, `golden`, `interpreter` |
+| `rust/ds-authority/tests/common/mod.rs` | test | `DS_PYTHON`, `golden` |
 | `rust/ds-authority/tests/parity.rs` | test | `golden` |
 | `rust/ds-authority/tests/projections_parity.rs` | test | `run` |
 | `rust/ds-authority/tests/pytext_parity.rs` | test | `usable_python` |
-| `rust/ds-checks/src/executor.rs` | shipped | `DS_PYTHON`, `interpreter` |
-| `rust/ds-checks/tests/common/mod.rs` | test | `DS_PYTHON`, `interpreter` |
+| `rust/ds-checks/src/executor.rs` | shipped | `DS_PYTHON` |
+| `rust/ds-checks/tests/common/mod.rs` | test | `DS_PYTHON` |
 | `rust/ds-checks/tests/executor_parity.rs` | test | `usable_python` |
 | `rust/ds-checks/tests/gates_parity.rs` | test | `usable_python` |
 | `rust/ds-checks/tests/main_ci_parity.rs` | test | `golden` |
 | `rust/ds-checks/tests/shlex_parity.rs` | test | `usable_python` |
 | `rust/ds-cli/src/compat/pulse.rs` | test | `golden` |
-| `rust/ds-cli/src/main.rs` | shipped | `DS_PYTHON`, `interpreter` |
+| `rust/ds-cli/src/main.rs` | shipped | `DS_PYTHON` |
 | `rust/ds-cli/tests/local_reads_parity.rs` | test | `Python`, `golden` |
 | `rust/ds-cmds/tests/cli_parity.rs` | test | `check` |
 | `rust/ds-cmds/tests/common/mod.rs` | test | `golden` |
 | `rust/ds-doors/tests/authority_parity.rs` | test | `check` |
-| `rust/ds-doors/tests/close_parity.rs` | test | `DS_PYTHON`, `check`, `interpreter` |
+| `rust/ds-doors/tests/close_parity.rs` | test | `DS_PYTHON`, `check` |
 | `rust/ds-doors/tests/common/mod.rs` | test | `Python`, `golden` |
 | `rust/ds-doors/tests/doors_parity.rs` | test | `check` |
 | `rust/ds-doors/tests/operator_parity.rs` | test | `check`, `golden` |
@@ -321,13 +338,13 @@ interpreter or calls another such helper is one; the last column names what each
 | `rust/ds-events/tests/parity.rs` | test | `Python`, `golden`, `when_checking` |
 | `rust/ds-events/tests/validator_parity.rs` | test | `golden` |
 | `rust/ds-golden/src/hermetic.rs` | tooling | `DS_PYTHON` |
-| `rust/ds-golden/src/lib.rs` | tooling | `DS_PYTHON`, `interpreter` |
+| `rust/ds-golden/src/lib.rs` | tooling | `DS_PYTHON` |
 | `rust/ds-golden/tests/hermetic.rs` | test | `DS_PYTHON` |
 | `rust/ds-install/tests/app_parity.rs` | test | `golden` |
-| `rust/ds-install/tests/doctor_parity.rs` | test | `golden` |
+| `rust/ds-install/tests/doctor_parity.rs` | test | `golden`, `interpreter` |
 | `rust/ds-install/tests/parity.rs` | test | `golden` |
 | `rust/ds-install/tests/runtime_parity.rs` | test | `golden` |
-| `rust/ds-native/tests/ast_parity.rs` | test | `DS_PYTHON`, `interpreter` |
+| `rust/ds-native/tests/ast_parity.rs` | test | `DS_PYTHON` |
 | `rust/ds-projections/tests/parity.rs` | test | `golden` |
 | `rust/ds-queries/tests/parity.rs` | test | `golden` |
 | `rust/ds-queries/tests/parity_projects.rs` | test | `golden` |
@@ -350,10 +367,10 @@ command (the default stops being `python3`), or require every TEST-CHECK to name
 
 <!-- pi:begin dangling (generated by py -m core.gates.python_inventory --write; do not edit by hand) -->
 
-| File | Python files it names that are not tracked |
-|---|---|
-| `.pre-commit-config.yaml` | 1 |
-| `scripts/dev.ps1` | 4 |
+| File that names a Python file that is not tracked |
+|---|
+| `.pre-commit-config.yaml` |
+| `scripts/dev.ps1` |
 
 <!-- pi:end dangling -->
 
@@ -366,11 +383,12 @@ them; each is deleted or repaired by the work order that touches its file.
 
 <!-- pi:begin gates (generated by py -m core.gates.python_inventory --write; do not edit by hand) -->
 
-18 gates in `canonical/policies/pre-push.yaml`; 18 of them are started as Python commands.
+Gates of `canonical/policies/pre-push.yaml` that are not started as a Python command: none.
 
 <!-- pi:end gates -->
 
-The pre-push runner (`core/gates/pre_push.py`, with `core/gates/registry.py`) is itself Python, and
+The pre-push runner (`core/gates/pre_push.py`, with `core/gates/registry.py`) is itself Python (it is
+shipped only by the advice described under the launched table, and Step 2 replaces it), and
 so is the wrapper that starts the Rust gate (`core/gates/rust_local.py`). Until a Rust runner reads
 `canonical/policies/pre-push.yaml`, every push goes through Python, so the runner is the first gate
 work and no Python gate can be deleted before it. The verdicts below are proposals for the operator:
@@ -418,9 +436,9 @@ is not that evidence, and does not freeze the tests of the module.
 | `D1` | retire | a support file of the Python suite: a conftest, helper, factory or fixture module |
 | `D2` | retire | its subject is tooling: a gate, a CI script or a golden recorder |
 | `D3` | freeze | its subject is a shipped module that an oracle executes: a golden recorder or a Rust parity test imports it, so the module's behaviour is already recorded from live Python |
-| `D4` | retire | it imports no shipped module and reads the repository's documents, manifests or data files: it guards a file, not a Python behaviour, and the gate set carries the file's check |
+| `D4` | retire | it has no subject and reads the repository's documents, manifests or data files, or runs pytest itself: it guards a file or the Python test machinery, not a Python behaviour, and the gate set carries the file's check |
 | `D5` | port | its subject is a shipped module that nothing executes as an oracle: the behaviour has to exist after the removal, whatever a crate's README says about the module |
-| `D6` | port | no subject and no repository file read: presumed to guard behaviour that survives until a reviewer shows otherwise |
+| `D6` | port | no subject (or a module it only uses for setup) and no repository file read: presumed to guard behaviour that survives until a reviewer shows otherwise |
 
 <!-- pi:end disposition-rules -->
 
@@ -432,7 +450,7 @@ test's own scenarios as fixtures (not the recorder's), and a frozen test whose m
 no crate ports is re-dispositioned to port before it is deleted. Retiring a document guard costs
 the same in a different place: the file stays, and the guard on it survives only as a check in the
 gate set that step 2 builds. Their count and the other totals the plan does not carry are printed by
-`py -m core.gates.python_inventory --print`.
+`py -m core.gates.python_inventory --report`.
 
 The rule `D6` (no subject found and no repository file read) is a presumption, not a finding: those
 tests are rare, and a reviewer may retire some.
@@ -493,23 +511,23 @@ Python scripts.
 `DS_GOLDEN=check` step, `DS_PYTHON`, and the Python half of `ds-golden`. The fixtures stay: they are
 now the specification, and a change to one is a reviewed change to behaviour.
 
-The effort of each step, counted in files that the step touches and generated from the inventory
-(only figures that move when the work moves; the size of a surface is in its row of the surfaces
-table, and the totals are in `--print`):
+The effort of each step is the number of files it touches, and a count moves with every edit, so the
+table names what each step touches and `py -m core.gates.python_inventory --report` prints the count
+(`[effort]`), with the size of every surface:
 
 <!-- pi:begin effort (generated by py -m core.gates.python_inventory --write; do not edit by hand) -->
 
-| Step | What it touches | Files |
-|---|---|---|
-| 0 | Rust test files that run live Python, to freeze as fixtures | 46 |
-| 0 | golden recorders | 20 |
-| 1 | shipped modules that nothing runs | 38 |
-| 1 | files that name a Python file that does not exist | 2 |
-| 2 | gates of the pre-push manifest | 18 |
-| 3 | `ds` leaf commands that run only in Python | 76 |
-| 4 | shipped surfaces that carry Python (each is a work order) | 16 |
-| 5 | launchers and dependency manifests | 9 |
-| 7 | golden recorders | 20 |
+| Step | What it touches |
+|---|---|
+| Step 0 | Rust test files that run live Python, to freeze as fixtures |
+| Step 0 | golden recorders |
+| Step 1 | shipped modules that nothing runs |
+| Step 1 | files that name a Python file that does not exist |
+| Step 2 | gates of the pre-push manifest |
+| Step 3 | `ds` leaf commands that run only in Python |
+| Step 4 | shipped surfaces that carry Python (each is a work order) |
+| Step 5 | launchers and dependency manifests |
+| Step 7 | golden recorders |
 
 <!-- pi:end effort -->
 

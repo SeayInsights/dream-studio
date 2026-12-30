@@ -25,11 +25,22 @@ import re
 from pathlib import PurePosixPath
 from typing import NamedTuple
 
-#: A file names an interpreter: ``DS_PYTHON``, ``Command::new("py")`` or a ``"python"`` literal that is
-#: not the arm of a language table (``Lang::Python => "python"``).
-INTERPRETER = re.compile(
-    r'DS_PYTHON|Command::new\(\s*"(?:py|python3?)(?:\.exe)?"|(?<!=> )"python3?"'
+#: What an interpreter looks like once the quotes are off a literal: ``py``, ``python``, ``python3.12``,
+#: ``python.exe``, or a path that ends in one (``C:\\Python312\\python.exe``, ``/usr/bin/python3``).
+_PYNAME = re.compile(r"(?:.*[\\/])?(?:py|python[\d.]*)(?:\.exe)?", re.IGNORECASE)
+#: A literal that is a whole command line (``"python3 -c 1"``, ``"py -3 x.py"``) or a format string for an
+#: interpreter name (``"python{}"``); a sentence that merely contains the word does not match.
+_COMMAND_LITERAL = re.compile(
+    r"(?:py|python[\d.]*)(?:\.exe)?\s+(?:-\S|\S+\.py\b)|python[\d.]*\{", re.IGNORECASE
 )
+#: The function a literal is the first argument of must be one that runs or builds a command.
+_COMMANDISH = re.compile(
+    r"command|cmd|arg|spawn|run|exec|output|status|which|call|invoke|python|py|interpreter|shell",
+    re.IGNORECASE,
+)
+_CALL_BEFORE = re.compile(r"([A-Za-z_][\w:]*)\s*\(\s*$")
+_ARRAY_NEXT = re.compile(r'\s*,\s*"(?:-[^"]*|[^"]*\.py)"')
+_DS_PYTHON = re.compile(r"\bDS_PYTHON\b")
 
 _ITEM = re.compile(
     r"\b(?P<kind>fn|struct|enum|impl|trait)\b(?P<rest>[^{;]*)(?P<end>[{;])",
@@ -52,11 +63,21 @@ def mask(text: str) -> tuple[str, str]:
 
     Comments become spaces; in the second string, the inside of string and char literals does too.
     """
+    keep, bare, _lits = scan(text)
+    return keep, bare
+
+
+def scan(text: str) -> tuple[str, str, list[tuple[int, int]]]:
+    """``mask`` and the ``(start, end)`` of every string literal, raw strings and byte strings included
+    (a literal's quotes are part of it; a comment holds none)."""
     keep: list[str] = []
     bare: list[str] = []
+    lits: list[tuple[int, int]] = []
     i, n = 0, len(text)
 
     def put(chunk: str, literal: bool) -> None:
+        if literal and chunk[0] != "'":  # ``i`` is where the chunk starts: nothing is skipped
+            lits.append((i, i + len(chunk)))
         keep.append(chunk)
         bare.append(re.sub(r"[^\n]", " ", chunk) if literal else chunk)
 
@@ -106,7 +127,54 @@ def mask(text: str) -> tuple[str, str]:
         else:
             put(ch, False)
             i += 1
-    return "".join(keep), "".join(bare)
+    return "".join(keep), "".join(bare), lits
+
+
+def literal_text(chunk: str) -> str:
+    """What a literal says: the quotes, the ``b``/``r``/``#`` prefix and suffix off."""
+    m = re.match(r'b?r?(#*)"(.*)"\1$', chunk, re.DOTALL)
+    return m.group(2) if m else chunk
+
+
+def interpreters(
+    keep: str, bare: str, lits: list[tuple[int, int]], lo: int = 0, hi: int | None = None
+) -> list[str]:
+    """``"DS_PYTHON"`` and ``"interpreter"``, once per place in ``keep[lo:hi]`` that names a Python
+    interpreter in code: ``DS_PYTHON`` as a name or as a whole literal (``env::var("DS_PYTHON")``, not a
+    message that mentions it); an interpreter name as the first argument of a function that builds or
+    runs a command (``Command::new("py")``, ``Command::new("python3.12")``, ``hermetic::command("py")``,
+    an absolute path to ``python.exe``); an array that starts like an argv (``["python", "-m", ...]``); a
+    literal that is a whole command line (``"python3 -c 1"``) or a format string (``"python{}"``). A
+    string that only contains one of these, a comparison with a language name (``== "python"``), an
+    arm of a language table (``=> "python"``) and a comment do not count."""
+    end = len(keep) if hi is None else hi
+    out: list[str] = []
+    for m in _DS_PYTHON.finditer(bare, lo, end):
+        out.append("DS_PYTHON")
+    for start, stop in lits:
+        if start < lo or stop > end or not keep[start:stop].strip():
+            continue
+        body = literal_text(keep[start:stop])
+        if body == "DS_PYTHON":
+            out.append("DS_PYTHON")
+            continue
+        if _COMMAND_LITERAL.fullmatch(body.strip()) or _COMMAND_LITERAL.match(body):
+            out.append("interpreter")
+            continue
+        if not _PYNAME.fullmatch(body):
+            continue
+        before = bare[:start].rstrip()
+        if before.endswith("("):
+            call = _CALL_BEFORE.search(before)
+            name = call.group(1) if call else ""
+            # ``Command::new("py")`` yes, ``Scenario::new("py", ...)`` no: ``new`` alone says nothing.
+            if name.endswith("Command::new") or (
+                name.rpartition("::")[2] != "new" and _COMMANDISH.search(name.rpartition("::")[2])
+            ):
+                out.append("interpreter")
+        elif before.endswith("[") and _ARRAY_NEXT.match(keep, stop):
+            out.append("interpreter")
+    return out
 
 
 def _close(bare: str, open_at: int) -> int:
@@ -162,6 +230,7 @@ class Parsed(NamedTuple):
     items: list[Item]
     production: str  # ``bare`` without the ``#[cfg(test)]`` modules of the file
     words: frozenset[str]  # every identifier of ``bare``, to reject a name before a regex runs
+    lits: list[tuple[int, int]] = []  # the string literals of the file
 
 
 _CFG_TEST_MOD = re.compile(r"#\[cfg\(test\)\]\s*(?:pub\s+)?mod\s+\w+\s*\{")
@@ -176,7 +245,7 @@ def _without_test_modules(bare: str) -> str:
 
 
 def parse(path: str, text: str) -> Parsed:
-    keep, bare = mask(text)
+    keep, bare, lits = scan(text)
     return Parsed(
         path,
         keep,
@@ -184,12 +253,14 @@ def parse(path: str, text: str) -> Parsed:
         items(bare),
         _without_test_modules(bare),
         frozenset(re.findall(r"[A-Za-z_]\w*", bare)),
+        lits,
     )
 
 
 def names_interpreter(text: str) -> bool:
     """Whether ``text`` names an interpreter outside its comments (one file, no helpers considered)."""
-    return bool(INTERPRETER.search(mask(text)[0]))
+    keep, bare, lits = scan(text)
+    return bool(interpreters(keep, bare, lits))
 
 
 def crate_of(path: str) -> str:
@@ -277,10 +348,10 @@ def _visible(definer: Parsed, user: Parsed) -> bool:
     parts = PurePosixPath(definer.path).parts
     if "common" in parts and "tests" in parts:
         sibling = PurePosixPath(user.path)
-        return (
-            crate_of(user.path) == crate
-            and sibling.parent == PurePosixPath(*parts[: parts.index("tests") + 1])
-            and bool(_MOD_COMMON.search(user.bare))
+        # The sibling files of ``tests/common`` (the same directory, so the same crate) that say
+        # ``mod common;``.
+        return sibling.parent == PurePosixPath(*parts[: parts.index("tests") + 1]) and bool(
+            _MOD_COMMON.search(user.bare)
         )
     return crate_of(user.path) == crate or bool(re.search(rf"\b{_crate_ident(crate)}\b", user.bare))
 
@@ -310,7 +381,7 @@ def spawners(files: dict[str, Parsed]) -> dict[tuple[str, str], tuple[str, bool]
 
     for p in files.values():
         for it in p.items:
-            if it.kind in ("fn", "impl") and INTERPRETER.search(p.keep[it.start : it.end]):
+            if it.kind in ("fn", "impl") and interpreters(p.keep, p.bare, p.lits, it.start, it.end):
                 add(p, it)
     changed = True
     while changed:
@@ -346,8 +417,7 @@ class Hit(NamedTuple):
 def _evidence(p: Parsed, found: dict, parsed: dict[str, Parsed], keep: str, bare: str) -> set[str]:
     view = p._replace(keep=keep, bare=bare)
     via: set[str] = set()
-    for m in INTERPRETER.finditer(keep):
-        via.add("DS_PYTHON" if m.group(0) == "DS_PYTHON" else "interpreter")
+    via.update(interpreters(keep, bare, p.lits))
     for (dpath, name), (kind, exported) in found.items():
         if dpath == p.path or not exported or name not in p.words:
             continue

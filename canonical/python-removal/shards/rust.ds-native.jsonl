@@ -1,2 +1,2 @@
 {"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "rust.ds-native"}
-{"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-native", "path": "rust/ds-native/tests/ast_parity.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "rust-oracle-tests", "via": ["DS_PYTHON", "interpreter"]}
+{"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-native", "path": "rust/ds-native/tests/ast_parity.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "rust-oracle-tests", "via": ["DS_PYTHON"]}
