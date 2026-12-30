@@ -967,144 +967,47 @@ def test_a_script_that_starts_a_packaged_module_makes_it_tooling_and_says_so():
     )
 
 
-def test_no_module_is_kept_alive_by_a_manual_entry_root_alone(inventory, monkeypatch):
+def test_a_module_reached_only_by_an_entry_root_table_fails(inventory, monkeypatch):
     """A registry entry is not a launch. ``ds_work_order.py`` was kept for months by an entry in
     ``USER_ENTRY_ROOTS`` that said "started by hand, as documented": nothing started it, the
     document named two commands that did not exist, and the packet system behind it was kept
-    alive by the one entry. A module that only a registry reaches must now name, in
-    ``LAUNCHED_ELSEWHERE``, a source file that carries the launch.
+    alive by the one entry. A module that only a registry reaches now fails ``problems_in``; there
+    is no table of exceptions (the two entries it held, ``ds_entry.py`` and the hook emitter, were
+    written and run by nothing and were deleted).
 
-    Real repository first: every module a registry alone keeps alive has such an entry, and every
-    entry is a module a registry alone keeps alive (today none is: ``ds_entry.py`` and the hook
-    emitter were the two entries and nothing wrote or ran either, so both were deleted). Then the
-    mutants: a dead module that is only registered, a launcher whose text no longer has the launch,
-    and an entry for a module no registry lists.
+    Real repository first: no module is kept alive by a registry alone. Then the mutant: a dead
+    module and its registration fails, and the same module started by something real does not.
     """
     assert pi.problems_in(inventory, REPO) == []
-    assert set(inventory["registered_only"]) == set(
-        pi.LAUNCHED_ELSEWHERE
-    ), "LAUNCHED_ELSEWHERE must name exactly the modules a registry alone keeps alive"
-    for module, (path, needle) in pi.LAUNCHED_ELSEWHERE.items():
-        text = (REPO / path).read_text(encoding="utf-8")
-        assert needle in text and pi._launch_evidence_problem(path) is None, module
+    assert inventory["registered_only"] == []
 
-    # Mutant 1: a dead module and its registration. Unregistered it is plainly unreached; registered
-    # it is "reached", and the gate says the registration is the only reason.
     files = {
         "pyproject.toml": PYPROJECT,
         "pkg/__init__.py": "",
         "pkg/entry.py": "def main():\n    pass\n",
         "pkg/dead.py": "def run():\n    pass\n",
     }
+    # Unregistered it is plainly unreached; registered it is "reached", and the gate says the
+    # registration is the only reason.
     before = _synthetic(files)
     assert _row(before, "pkg/dead.py")["reach"] == "none"
     assert before["registered_only"] == []
-    monkeypatch.setitem(pi.USER_ENTRY_ROOTS, "pkg.dead", "started by hand, documented in a guide")
-    planted = _synthetic(files)
-    assert planted["registered_only"] == ["pkg.dead"]
-    found = pi._registration_problems(planted, REPO)
-    assert len(found) == 1 and found[0].startswith("pkg.dead is reached only because"), found
-    assert any(
-        p.startswith("pkg.dead is reached only because") for p in pi.problems_in(planted, REPO)
-    )
+    for registry in (pi.USER_ENTRY_ROOTS, pi.TOOLING_ENTRY_ROOTS):
+        monkeypatch.setitem(registry, "pkg.dead", "started by hand, documented in a guide")
+        planted = _synthetic(files)
+        assert planted["registered_only"] == ["pkg.dead"]
+        found = pi._registration_problems(planted)
+        assert len(found) == 1 and found[0].startswith("pkg.dead is reached only because"), found
+        assert any(
+            p.startswith("pkg.dead is reached only because") for p in pi.problems_in(planted, REPO)
+        )
+        monkeypatch.undo()
 
     # The same module started by something real needs no registration and raises nothing.
+    monkeypatch.setitem(pi.USER_ENTRY_ROOTS, "pkg.dead", "started by hand")
     started = _synthetic({**files, "pkg/entry.py": "import pkg.dead\n\n\ndef main():\n    pass\n"})
     assert started["registered_only"] == []
-    assert pi._registration_problems(started, REPO) == []
-
-    # Mutant 2: the named launcher exists but no longer carries the launch.
-    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", ("core/self_install.py", "no such text"))
-    found = pi._registration_problems(planted, REPO)
-    assert len(found) == 1 and "so nothing there starts it" in found[0], found
-
-    # Mutant 2b: the named launcher is not a file.
-    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", ("core/no_such_launcher.py", "x"))
-    found = pi._registration_problems(planted, REPO)
-    assert len(found) == 1 and "which is not a file" in found[0], found
-
-    # A real source launcher that does carry the text is accepted, so the rejections below are
-    # about the kind of file and not about the entry being malformed.
-    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", ("core/self_install.py", "def "))
-    assert pi._registration_problems(planted, REPO) == []
-
-    # Mutant 3: an entry in the table for a module no registry lists is stale.
-    monkeypatch.undo()
-    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.gone", ("core/self_install.py", "def "))
-    assert any("pkg.gone, which no registry lists" in p for p in pi.problems_in(inventory, REPO))
-
-
-# What a file must not be to count as the launch of a module, with a real tracked file of each kind
-# (the needle is a string the file really contains, so only the KIND of file can reject it):
-# a document, a document that is not markdown (a json file under docs/), a test, a data file, and a workflow-shaped file that
-# is not under .github/workflows.
-_REJECTED_EVIDENCE = [
-    ("docs/PUBLICATION_BOUNDARY.md", "which is prose, not a launcher"),
-    ("docs/architecture/aspirational-schema-debt.md", "which is prose, not a launcher"),
-    ("docs/canonical/event_taxonomy_v1.json", "which is prose, not a launcher"),
-    ("tests/unit/test_python_inventory.py", "which is a test, not a launcher"),
-    ("rust/ds-install/tests/doctor_parity.rs", "which is a test, not a launcher"),
-    ("canonical/policies/guard-fires-tests.yaml", "which is data, not a launcher"),
-    ("canonical/rules.yml", "which is data, not a launcher"),
-    ("pyproject.toml", "which is data, not a launcher"),
-]
-
-
-@pytest.mark.parametrize("path,why", _REJECTED_EVIDENCE)
-def test_a_launch_named_in_prose_a_test_or_data_is_not_a_launch(path, why, monkeypatch):
-    """Evidence of a launch is source that runs. A document describes a launch, a test checks one
-    and a data file lists one: none of them starts anything, so a registration backed only by one
-    of them is still a registration standing in for a launch."""
-    assert (REPO / path).is_file(), f"the fixture file {path} is gone; pick another of its kind"
-    files = {
-        "pyproject.toml": PYPROJECT,
-        "pkg/__init__.py": "",
-        "pkg/entry.py": "def main():\n    pass\n",
-        "pkg/dead.py": "def run():\n    pass\n",
-    }
-    monkeypatch.setitem(pi.USER_ENTRY_ROOTS, "pkg.dead", "started by hand")
-    planted = _synthetic(files)
-    needle = (REPO / path).read_text(encoding="utf-8", errors="replace")[:20]
-    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", (path, needle))
-    found = pi._registration_problems(planted, REPO)
-    assert len(found) == 1 and why in found[0], found
-
-
-def test_a_launch_named_in_a_workflow_or_a_script_is_accepted(monkeypatch):
-    """The other side of the rejections: a workflow, a script and source in the repository's
-    languages are launchers, so the check is a classification and not a refusal of everything."""
-    files = {
-        "pyproject.toml": PYPROJECT,
-        "pkg/__init__.py": "",
-        "pkg/entry.py": "def main():\n    pass\n",
-        "pkg/dead.py": "def run():\n    pass\n",
-    }
-    monkeypatch.setitem(pi.USER_ENTRY_ROOTS, "pkg.dead", "started by hand")
-    planted = _synthetic(files)
-    for path in (".github/workflows/rust.yml", "install.sh", "install.ps1", "core/self_install.py"):
-        text = (REPO / path).read_text(encoding="utf-8")
-        monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", (path, text[:20]))
-        assert pi._registration_problems(planted, REPO) == [], path
-
-
-def test_launch_evidence_kinds_are_classified_by_path_alone():
-    """The classifier on paths that need no file: a document of any suffix under docs/, a test by
-    directory or by name, a yaml outside the workflows, and plain source."""
-    why = pi._launch_evidence_problem
-    assert why("docs/examples/launch.sh") == "prose, not a launcher"
-    assert why("docs/launch.py") == "prose, not a launcher"
-    assert why("notes/launch.md") == "prose, not a launcher"
-    assert why("tests/helpers/launcher.py") == "a test, not a launcher"
-    assert why("pkg/test_launcher.py") == "a test, not a launcher"
-    assert why("pkg/launcher_test.py") == "a test, not a launcher"
-    assert why("pkg/conftest.py") == "a test, not a launcher"
-    assert why("rust/ds-x/tests/launch.rs") == "a test, not a launcher"
-    assert why("canonical/policies/launch.yaml") == "data, not a launcher"
-    assert why("config/launch.json") == "data, not a launcher"
-    assert why(".github/workflows/ci.yml") is None
-    assert why("scripts/launch.sh") is None
-    assert why("pkg/launcher.py") is None
-    assert why("rust/ds-x/src/main.rs") is None
+    assert pi._registration_problems(started) == []
 
 
 def test_the_four_modules_the_first_plan_called_unreferenced_are_live(inventory):
