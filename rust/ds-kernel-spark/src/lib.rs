@@ -326,10 +326,14 @@ pub mod spark {
     use crate::model::{Destinations, Entry, EventIn, Value, Verdict};
     use std::sync::OnceLock;
 
+    #[cfg(test)]
+    mod probe;
+
     const MAX_TEXT: usize = 128;
     const MAX_ENTRIES: usize = 16;
     const MAX_TYPES: usize = 256;
     const MAX_ROUTES: usize = 512;
+    const RC_NOT_RUN: i32 = 99;
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -557,13 +561,19 @@ pub mod spark {
         e.trace = object(&ev.trace, &mut overflow);
         e.actor = object(&ev.actor, &mut overflow);
         e.overflow = overflow as u8;
+        // Not 0 and not 1: the core writes 1 first and 0 last, so a verdict still at RC_NOT_RUN
+        // belongs to a call that has not reached the core (`probe.rs` reads this).
         let mut v = CVerdict {
-            rc: 1,
+            rc: RC_NOT_RUN,
             state: 3,
             count: 0,
             reasons: [0; 9],
         };
+        #[cfg(test)]
+        let slot = probe::publish(&mut v.rc);
         unsafe { dsk_validate(&*e, &*tax.0, &mut v) };
+        #[cfg(test)]
+        probe::retire(slot);
         if v.rc != 0 {
             return Err(Error::BadInput);
         }
@@ -657,34 +667,10 @@ pub mod spark {
         /// A good event whose `confidence_score` (a number between 0 and 1) is `x`, stored
         /// without the clamp the edge applies.
         fn raw_event(x: f64) -> Box<CEvent> {
-            let s = |k: &str, v: &str| Entry {
-                key: k.into(),
-                value: Value::Str(v.into()),
-            };
-            let obj = |nonempty| Value::Object { nonempty };
-            let ev = EventIn {
-                top: vec![
-                    s("event_id", "123e4567-e89b-12d3-a456-426614174000"),
-                    s("event_type", "agent.execution.completed"),
-                    s("timestamp", "2026-02-01T10:00:00Z"),
-                    Entry {
-                        key: b"trace".to_vec(),
-                        value: obj(true),
-                    },
-                    s("severity", "info"),
-                    Entry {
-                        key: b"payload".to_vec(),
-                        value: obj(true),
-                    },
-                    Entry {
-                        key: b"confidence_score".to_vec(),
-                        value: Value::Number(0.5),
-                    },
-                ],
-                trace: vec![s("project_id", "p1")],
-                actor: vec![],
-                overflow: false,
-            };
+            let ev = probe::good_event(vec![Entry {
+                key: b"confidence_score".to_vec(),
+                value: Value::Number(0.5),
+            }]);
             let mut of = false;
             let mut e: Box<CEvent> = zeroed();
             e.top = object(&ev.top, &mut of);
@@ -697,7 +683,7 @@ pub mod spark {
 
         fn call(e: &CEvent) -> CVerdict {
             ready().unwrap();
-            let tax = Taxonomy::new(&[b"agent.execution.completed".to_vec()]);
+            let tax = probe::taxonomy();
             let mut v = CVerdict {
                 rc: 99,
                 state: 99,

@@ -7,7 +7,6 @@ use ds_kernel_spark::model::{Entry, EventIn, Value, Verdict};
 use ds_kernel_spark::spark::{self, Error, Taxonomy};
 use ds_kernel_spark::vectors;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant};
 
@@ -141,32 +140,20 @@ fn vectors_replay_through_the_json_conversion() {
 const THREADS: usize = 8;
 const CALLS: usize = 20_000;
 
-/// `threads` threads of `CALLS` calls each, released together. Returns the time from release to
-/// the last join and the most calls seen inside `spark::validate` at the same moment. Nothing in
-/// here takes a lock: the threads share only a read-only taxonomy. The overlap is counted only
-/// when `watch` is set, so the timed runs touch no shared counter.
-fn run_threads(threads: usize, watch: bool) -> (Duration, usize) {
+/// `threads` threads of `CALLS` calls each, released together, every answer checked. Returns the
+/// time from release to the last join. Nothing in here takes a lock or shares anything but a
+/// read-only taxonomy.
+fn run_threads(threads: usize) -> Duration {
     let tax = Arc::new(tax());
     let start = Arc::new(Barrier::new(threads + 1));
-    let inside = Arc::new(AtomicUsize::new(0));
-    let most = Arc::new(AtomicUsize::new(0));
     let hs: Vec<_> = (0..threads)
         .map(|_| {
             let (tax, start) = (tax.clone(), start.clone());
-            let (inside, most) = (inside.clone(), most.clone());
             std::thread::spawn(move || {
                 let e = good_event();
                 start.wait();
                 for _ in 0..CALLS {
-                    if watch {
-                        let now = inside.fetch_add(1, Ordering::SeqCst) + 1;
-                        most.fetch_max(now, Ordering::SeqCst);
-                    }
-                    let v = spark::validate(&e, &tax).unwrap();
-                    if watch {
-                        inside.fetch_sub(1, Ordering::SeqCst);
-                    }
-                    assert_eq!(v, Verdict::Accepted);
+                    assert_eq!(spark::validate(&e, &tax).unwrap(), Verdict::Accepted);
                 }
             })
         })
@@ -176,7 +163,7 @@ fn run_threads(threads: usize, watch: bool) -> (Duration, usize) {
     for h in hs {
         h.join().unwrap();
     }
-    (t.elapsed(), most.load(Ordering::SeqCst))
+    t.elapsed()
 }
 
 /// The core is callable from many threads at once with no lock: it has no Ada secondary stack
@@ -184,33 +171,25 @@ fn run_threads(threads: usize, watch: bool) -> (Duration, usize) {
 /// crashed 3 of 3 runs on Windows with an unhandled Ada exception, exit code 0x20474343). Eight
 /// threads, 20,000 calls each, every answer checked.
 ///
-/// A test that merely passes proves nothing here: the same eight threads pass when something
-/// serialises them (a mutex around the call), which is the very thing being ruled out. So the
-/// test also demands evidence that the calls ran at the same time, two ways:
-///   * the overlap: at some moment two calls were inside the core together (a lock around the
-///     counted region makes that impossible);
-///   * the scaling: eight threads of work take well under eight times the time of one thread
-///     (a lock anywhere around the call makes them take about eight times as long). Checked only
-///     where the machine has three or more cores, because on fewer the threads cannot run
-///     together and the ratio says nothing.
+/// Passing proves nothing about locks: the same eight threads pass when something serialises
+/// them, which is the very thing being ruled out. What detects a lock in THIS file is the scaling
+/// below, on three or more cores only (on fewer the threads cannot run together and the ratio
+/// says nothing), and the Python test that allows this file only the imports it needs. It does
+/// NOT see a lock held inside `spark::validate`; the lib unit test
+/// `spark::probe::calls_run_inside_the_core_at_the_same_moment` does, on any number of cores, by
+/// seeing two calls inside the core at one instant.
 ///
-/// `tests/unit/test_kernel_spark_ci.py` also rejects a lock primitive anywhere in this file.
+/// The scaling: eight threads of work take well under eight times the time of one thread (a lock
+/// anywhere around the call makes them take about eight times as long).
 #[test]
 fn unserialised_threads_hazard() {
-    let (_, most) = run_threads(THREADS, true);
-    assert!(
-        most > 1,
-        "no two calls were ever inside the core at once in {THREADS} threads x {CALLS} calls: \
-         the calls were serialised (is a lock held across the call?)"
-    );
+    run_threads(THREADS);
 
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
     if cores >= 3 {
-        let best = |threads: usize| (0..3).map(|_| run_threads(threads, false).0).min().unwrap();
+        let best = |threads: usize| (0..3).map(|_| run_threads(threads)).min().unwrap();
         let (one, many) = (best(1), best(THREADS));
-        println!(
-            "{THREADS} threads {many:?}, one thread {one:?}, most calls inside at once {most}"
-        );
+        println!("{THREADS} threads {many:?}, one thread {one:?}, on {cores} cores");
         // Serialised: about THREADS times one thread's time. Parallel on three or more cores: at
         // most about THREADS / 3. Between the two, so that noise does not decide it.
         assert!(
@@ -218,6 +197,8 @@ fn unserialised_threads_hazard() {
             "{THREADS} threads took {many:?} against {one:?} for one: the calls are serialised \
              (is a lock held across the call?)"
         );
+    } else {
+        println!("{cores} cores: the scaling check does not run, only the answers were checked");
     }
 }
 
