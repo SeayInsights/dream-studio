@@ -243,6 +243,9 @@ guards:
   - guard: pin:tests/unit/test_kernel_dependency_policy.py
     fires:
       - tests/unit/test_kernel_dependency_policy.py::test_a_kernel_module_that_starts_using_another_crate_fails
+  - guard: pin:tests/unit/test_rust_tests_clean_env.py
+    fires:
+      - tests/unit/test_rust_tests_clean_env.py::test_a_direct_read_in_a_copy_of_a_real_test_fails_the_guard
   - guard: pin:tests/unit/test_gate_manifests_name_real_files.py
     fires:
       - tests/unit/test_fires_pin_b2_gate_pins.py::test_a_manifest_gate_naming_a_deleted_test_file_fails_the_manifest_pin

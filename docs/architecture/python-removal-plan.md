@@ -38,9 +38,9 @@ are listed under "What cannot be ported".
 | shipped | python-config | 4 | 335 |
 | shipped | rust-spawns-python | 2 | 2922 |
 | test | embedded-python | 1 | 35 |
-| test | python | 623 | 169666 |
-| test | rust-spawns-python | 6 | 1965 |
-| tooling | embedded-python | 12 | 1878 |
+| test | python | 623 | 169833 |
+| test | rust-spawns-python | 7 | 2633 |
+| tooling | embedded-python | 12 | 1882 |
 | tooling | python | 68 | 17365 |
 | tooling | python-config | 3 | 71 |
 | tooling | rust-spawns-python | 2 | 501 |
@@ -96,7 +96,7 @@ any file of the surface. Tests are attributed to the surface of the module they 
 | `run-api` | 2 | 0 | 452 | 0 | 0 | none yet |
 | `spool-daemon` | 7 | 0 | 1552 | 19 | 115 | ds-doors, ds-events, ds-spool |
 | `hook-emitters` | 10 | 0 | 1038 | 6 | 29 | none yet |
-| `gates` | 15 | 21 | 13919 | 53 | 812 | ds-authority, ds-doors |
+| `gates` | 15 | 21 | 13923 | 53 | 813 | ds-authority, ds-doors |
 | `event-store` | 39 | 0 | 5816 | 37 | 385 | ds-doors, ds-events |
 | `authority` | 149 | 0 | 41486 | 147 | 1710 | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries |
 | `verified-runs` | 39 | 0 | 12186 | 42 | 698 | none yet |
@@ -172,6 +172,7 @@ the numerical libraries is imported by shipped code.
 | `rust/ds-authority/tests/common/mod.rs` | test |
 | `rust/ds-checks/src/executor.rs` | shipped |
 | `rust/ds-checks/tests/common/mod.rs` | test |
+| `rust/ds-checks/tests/executor_parity.rs` | test |
 | `rust/ds-cli/src/main.rs` | shipped |
 | `rust/ds-doors/tests/close_parity.rs` | test |
 | `rust/ds-doors/tests/reference_harness.rs` | test |
