@@ -115,23 +115,6 @@ TOOLING_ENTRY_ROOTS: dict[str, str] = {
     "core.gates.pre_push": "the pre-push gate runner, started by the git hook and by `python -m`",
 }
 
-#: A module that stays alive only because a registry above lists it must say what starts it, and the
-#: launcher must be source that runs: ``(path, needle)`` is the file and the text in it that writes,
-#: recognises or checks the launch (``_launch_evidence_problem`` says what a file may not be). A launcher
-#: in the repository is found by the graph (a launcher script, a workflow, a gate or a test named for the
-#: module) and needs no registration, so a module that is only listed, with no entry here, fails
-#: ``problems_in``: a registration must not stand in for a launch, and a command that only a document
-#: names is not run by anything (``ds_work_order.py`` was kept that way until DEF-58). The table is empty
-#: because every entry it ever held (``ds_entry.py``, the Claude Code hook emitter) turned out to be
-#: written and run by nothing in the repository and was deleted with its tests.
-LAUNCHED_ELSEWHERE: dict[str, tuple[str, str]] = {}
-
-#: Not code that runs: a launch named only here is a description of one.
-_PROSE_SUFFIXES = (".md", ".rst", ".txt", ".mmd", ".html")
-#: The languages a launcher is written in. A workflow is source only under ``.github/workflows``.
-_LAUNCHER_SUFFIXES = (".py", ".rs", ".sh", ".ps1", ".cmd", ".bat")
-_WORKFLOW_SUFFIXES = (".yml", ".yaml")
-
 USER_LAUNCHERS = (
     "ds.cmd",
     "ds.ps1",
@@ -2050,61 +2033,25 @@ def problems_in(inv: dict[str, Any], repo_root: Path = REPO_ROOT) -> list[str]:
     for root in (*USER_ENTRY_ROOTS, *TOOLING_ENTRY_ROOTS):
         if not (repo_root / (root.replace(".", "/") + ".py")).is_file():
             out.append(f"an entry root names {root}, which is not a file")
-    out.extend(_registration_problems(inv, repo_root))
+    out.extend(_registration_problems(inv))
     return out
 
 
-def _launch_evidence_problem(path: str) -> str | None:
-    """Why ``path`` cannot be the evidence of a launch, or None. A document describes a launch, a
-    test checks one and a data file lists one; none of them starts anything."""
-    posix = PurePosixPath(path)
-    name = posix.name
-    if posix.parts[0] == "docs" or posix.suffix in _PROSE_SUFFIXES:
-        return "prose, not a launcher"
-    if (
-        "tests" in posix.parts
-        or name.startswith("test_")
-        or name.endswith(("_test.py", "_tests.py"))
-        or name == "conftest.py"
-    ):
-        return "a test, not a launcher"
-    if posix.suffix in _WORKFLOW_SUFFIXES:
-        return None if path.startswith(".github/workflows/") else "data, not a launcher"
-    if posix.suffix not in _LAUNCHER_SUFFIXES:
-        return "data, not a launcher"
-    return None
-
-
-def _registration_problems(inv: dict[str, Any], repo_root: Path) -> list[str]:
-    """A registration is not a launch: a module the registries alone keep alive must name, in
-    ``LAUNCHED_ELSEWHERE``, a source file that carries the launch."""
-    out: list[str] = []
-    alone = set(inv.get("registered_only", ()))
-    for mod in sorted(alone):
-        where = LAUNCHED_ELSEWHERE.get(mod)
-        if where is None:
-            out.append(
-                f"{mod} is reached only because USER_ENTRY_ROOTS or TOOLING_ENTRY_ROOTS lists it: "
-                "something must start it (a launcher, a workflow, a gate, a test named for it), or it "
-                "is dead and goes with its tests; a registration alone is not a launch"
-            )
-            continue
-        path, needle = where
-        text = _read(repo_root, path, None)
-        kind = _launch_evidence_problem(path)
-        if kind is not None:
-            out.append(f"{mod}: its launch is named in {path}, which is {kind}")
-        elif text is None:
-            out.append(f"{mod}: LAUNCHED_ELSEWHERE names {path}, which is not a file")
-        elif needle not in text:
-            out.append(f"{mod}: {path} no longer contains {needle!r}, so nothing there starts it")
-    out.extend(
-        f"LAUNCHED_ELSEWHERE names {mod}, which no registry lists: remove it"
-        for mod in sorted(
-            set(LAUNCHED_ELSEWHERE) - set(USER_ENTRY_ROOTS) - set(TOOLING_ENTRY_ROOTS)
-        )
-    )
-    return out
+def _registration_problems(inv: dict[str, Any]) -> list[str]:
+    """A registration is not a launch: a module that only ``USER_ENTRY_ROOTS`` or
+    ``TOOLING_ENTRY_ROOTS`` keeps alive is dead, and the registration is the only reason it is not
+    reported as such. A launcher in the repository is found by the graph (a launcher script, a
+    workflow, a gate or a test named for the module) and needs no registration; a command that only
+    a document names is not run by anything (``ds_work_order.py`` was kept that way until DEF-58).
+    There is no table of exceptions: both entries one ever held (``ds_entry.py``, the Claude Code
+    hook emitter) were written and run by nothing in the repository and were deleted.
+    """
+    return [
+        f"{mod} is reached only because USER_ENTRY_ROOTS or TOOLING_ENTRY_ROOTS lists it: "
+        "something must start it (a launcher, a workflow, a gate, a test named for it), or it "
+        "is dead and goes with its tests; a registration alone is not a launch"
+        for mod in sorted(inv.get("registered_only", ()))
+    ]
 
 
 def _designed_exists(repo_root: Path, ref: str) -> bool:

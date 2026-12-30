@@ -21,6 +21,8 @@ struct Expect {
 struct Case {
     name: String,
     externs: Option<String>,
+    /// Files under `src/` that are roots of their own (a build script kept in `src/`).
+    roots: Vec<String>,
     files: BTreeMap<String, String>,
     expect: BTreeMap<String, Expect>,
 }
@@ -69,6 +71,9 @@ fn parse(table: &str) -> Vec<Case> {
             Block::None => {
                 if let Some(value) = line.strip_prefix("externs:") {
                     case.externs = Some(value.trim().to_string());
+                }
+                if let Some(value) = line.strip_prefix("roots:") {
+                    case.roots = value.split_whitespace().map(str::to_string).collect();
                 }
             }
             Block::Source(path) => {
@@ -120,7 +125,7 @@ fn run(case: &Case) -> BTreeMap<String, FileReport> {
     files.entry("src/lib.rs".to_string()).or_default();
     let roots: Vec<String> = files
         .keys()
-        .filter(|p| !p.starts_with("src/"))
+        .filter(|p| !p.starts_with("src/") || case.roots.contains(p))
         .cloned()
         .collect();
     let options = Options {
@@ -215,5 +220,27 @@ fn planted_cases() {
         "{} wrong verdict(s):\n{}",
         failures.len(),
         failures.join("\n")
+    );
+}
+
+fn chain(length: usize) -> BTreeMap<String, String> {
+    let mut text = String::from("use std as a0;\n");
+    for i in 1..length {
+        text.push_str(&format!("use a{} as a{i};\n", i - 1));
+    }
+    text.push_str(&format!("fn f() {{ a{}::fs::read(p); }}\n", length - 1));
+    BTreeMap::from([("src/lib.rs".to_string(), text)])
+}
+
+#[test]
+fn a_chain_of_imports_is_followed_and_one_too_long_is_a_refusal_not_a_crash() {
+    let options = Options::default();
+    let short = &scan_sources(&chain(50), &options)["src/lib.rs"];
+    assert!(short.capabilities.contains("fs") && short.refusals.is_empty());
+    let long = &scan_sources(&chain(3000), &options)["src/lib.rs"];
+    assert!(
+        long.refusals.iter().any(|r| r.contains("step limit")),
+        "{:?}",
+        long.refusals
     );
 }

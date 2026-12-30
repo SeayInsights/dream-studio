@@ -17,7 +17,7 @@ mod macros;
 mod model;
 mod tables;
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use proc_macro2::TokenStream;
@@ -94,8 +94,12 @@ pub struct State {
     pub reports: Vec<FileReport>,
     pub occs: Vec<Occ>,
     pub index: HashMap<String, FileId>,
-    /// The module scope of each file that has been reached.
-    pub file_scope: HashMap<FileId, ScopeId>,
+    /// The module scope of each file that has been reached, once for each scope that declares it:
+    /// a file two roots declare (`mod common;` in `src/lib.rs` and in `src/main.rs`) or that two
+    /// modules declare (the `mod a;` of two `cfg` alternatives) is two modules, each with its own
+    /// `super::`, `crate::` and extern prelude. Keyed by the file and the declaring scope (a crate
+    /// root, which nothing declares, by its own scope).
+    pub file_scope: HashMap<(FileId, ScopeId), ScopeId>,
     /// Module files found and not yet walked: the file, its scope, the directory its own `mod x;`
     /// declarations are looked up in.
     pub pending: Vec<(FileId, ScopeId, String)>,
@@ -157,14 +161,15 @@ fn declared(items: &[Item], dir: &str, out: &mut BTreeSet<String>) {
     }
 }
 
+/// Walk the file once for the scope it is a module of (called once for each root that reaches it).
 fn walk_file(
     st: &mut State,
-    asts: &mut [Option<syn::File>],
+    asts: &[Option<syn::File>],
     file: FileId,
     scope: ScopeId,
     dir: String,
 ) {
-    let Some(ast) = asts[file].take() else {
+    let Some(ast) = &asts[file] else {
         return;
     };
     // Only `cfg` removes a whole file: an inner `#![test]` is not an attribute a module takes.
@@ -184,7 +189,7 @@ fn walk_file(
     }
 }
 
-fn drain(st: &mut State, asts: &mut [Option<syn::File>]) {
+fn drain(st: &mut State, asts: &[Option<syn::File>]) {
     while let Some((file, scope, dir)) = st.pending.pop() {
         walk_file(st, asts, file, scope, dir);
     }
@@ -282,31 +287,34 @@ fn scan_pass(sources: &BTreeMap<String, String>, options: &Options, test_builtin
     let mut main_root: Option<ScopeId> = None;
     for &id in &roots {
         let scope = new_root(&mut st, None, None);
-        st.file_scope.insert(id, scope);
+        st.file_scope.insert((id, scope), scope);
         let rel = st.files[id].clone();
         if main_root.is_none() && (rel == "src/lib.rs" || rel == "src/main.rs") {
             main_root = Some(scope);
         }
-        walk_file(&mut st, &mut asts, id, scope, module_dir(&rel, true));
-        drain(&mut st, &mut asts);
+        walk_file(&mut st, &asts, id, scope, module_dir(&rel, true));
+        drain(&mut st, &asts);
     }
+    // A file is reached by every root that declares it, so the walk above ran once for each.
+    let reached: HashSet<FileId> = st.file_scope.keys().map(|&(file, _)| file).collect();
 
     // A file no `mod x;` names is not compiled, but it is scanned: it would be the moment a
     // declaration is added. Its `crate::` is the library's.
     for id in 0..st.files.len() {
         let rel = st.files[id].clone();
-        if st.file_scope.contains_key(&id) || named.contains(&rel) {
+        if reached.contains(&id) || named.contains(&rel) {
             continue;
         }
         let scope = new_root(&mut st, main_root, main_root);
-        st.file_scope.insert(id, scope);
-        walk_file(&mut st, &mut asts, id, scope, module_dir(&rel, false));
-        drain(&mut st, &mut asts);
+        st.file_scope.insert((id, scope), scope);
+        walk_file(&mut st, &asts, id, scope, module_dir(&rel, false));
+        drain(&mut st, &asts);
     }
+    let reached: HashSet<FileId> = st.file_scope.keys().map(|&(file, _)| file).collect();
 
     // What is left was declared only where it is not compiled outside a test build.
     for (id, was_parsed) in parsed.iter().enumerate() {
-        if *was_parsed && !st.file_scope.contains_key(&id) {
+        if *was_parsed && !reached.contains(&id) {
             st.reports[id].excluded = true;
         }
     }
