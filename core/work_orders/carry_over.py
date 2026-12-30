@@ -449,16 +449,24 @@ def _carry_locked(
         for task, item in unfinished.items():
             if task in fixable:
                 continue
-            where = item["carried_to"] or "its destination"
-            remedy = (
-                f"finish it here, or re-create it on {where} with "
-                f"`ds work-order add-task {where}`"
-                if item["status"] != "deleted"
-                else f"re-create it on {where} with `ds work-order add-task {where}`"
-            )
+            # ONLY WHAT CLEARS THE REPORT IS NAMED. Re-creating the task on the destination does
+            # not: the record still points at the copy that was deleted, so the task would stay
+            # reported for ever. Completing the row here is what makes it stop being reported.
+            if item["status"] != "deleted":
+                remedy = (
+                    f"the row here is the only copy left, so finish the work on it here and mark "
+                    f"it done with `ds work-order task-done {item['work_order_id']} {task}`; "
+                    f"carry-repair stops reporting it once it is complete"
+                )
+            else:
+                remedy = (
+                    "nothing recovers it, because the row here is deleted and the copy is gone; "
+                    "it stays listed as a record of the loss, and if the work is still wanted "
+                    "it has to be filed again as a new task"
+                )
             finish += (
                 f" {task} is unfinished and carry-repair will not touch it "
-                f"({_why_not_repairable(item, True)}); to resolve it, {remedy}."
+                f"({_why_not_repairable(item, True)}); {remedy}."
             )
         return {
             "ok": False,

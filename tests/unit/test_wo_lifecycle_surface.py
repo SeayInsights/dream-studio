@@ -3133,7 +3133,7 @@ def test_a_retry_is_not_promised_a_repair_carry_repair_will_not_make(db, tmp_pat
         if copy_gone:
             assert "carry-repair --apply" not in error, "promised a repair that is skipped"
             assert "will not touch" in error and "copy on the destination is not there" in error
-            assert f"add-task {dest}" in error, error
+            assert "add-task" not in error and f"task-done {wid} {one}" in error, error
             for flags in (["--apply"], ["--apply", "--include-unrecorded"]):
                 code, out = _run(["work-order", "carry-repair", *flags], tmp_path)
                 assert code == 0, out
@@ -3146,3 +3146,189 @@ def test_a_retry_is_not_promised_a_repair_carry_repair_will_not_make(db, tmp_pat
             code, out = _run(argv, tmp_path)
             assert code == 0, out
             assert _status(wid, one) == "deleted", "the named command did not finish the carry"
+
+
+def _advised_commands(text: str) -> list[list[str]]:
+    """Every `ds ...` command a piece of advice names (placeholders such as <that work order> excluded)."""
+    import re
+
+    return [c.split() for c in re.findall(r"`ds ([^`<]+)`", text)]
+
+
+def test_every_command_the_retry_advice_names_clears_the_state(db, tmp_path, monkeypatch):
+    """The retry's "Already carried" text named commands by hand-written belief. Each state it is
+    shown for is built here, with and without the destination's copy, and EVERY command the text
+    names is run: the state must then be cleared (`find_stuck_carries` no longer reports the task and
+    a second retry no longer says the carry is unfinished). A command that leaves it reported, such as
+    re-creating the copy with add-task (the record still points at the deleted one), fails this.
+    """
+    from core.work_orders import carry_over as carry_module
+    from core.work_orders.carry_over import find_stuck_carries
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+
+    def _killed(**_kwargs):
+        raise _Killed()
+
+    def _reported(task: str) -> list[dict]:
+        return [i for i in find_stuck_carries(db_path=db) if i["task_id"] == task]
+
+    def _destination(wid: str) -> str:
+        return _one(
+            db,
+            "SELECT work_order_id FROM business_work_orders WHERE description LIKE ?",
+            (f"Carried out of work order {wid} on %",),
+        )
+
+    def _build(state: str) -> tuple[str, str, str]:
+        _, _, wid = _scaffold(db, tasks=3, siblings=2)
+        one = _tasks_of(db, wid)[1][0]
+        with monkeypatch.context() as patched:
+            if state == "both records, row open":
+                patched.setattr(carry_module, "_emit_task_deleted", _killed)
+                with pytest.raises(_Killed):
+                    _carry(wid, [one], "Killed", tmp_path)
+            else:
+                _record_writes(
+                    patched,
+                    fails_for=(
+                        (lambda work_order: work_order != wid)
+                        if state == "source record only"
+                        else (lambda work_order: work_order == wid)
+                    ),
+                )
+                assert _carry(wid, [one], "Half", tmp_path)["ok"] is False
+        return wid, one, _destination(wid)
+
+    states = ("both records, row open", "source record only", "destination record only")
+    for state in states:
+        for copy_gone in (False, True):
+            wid, one, dest = _build(state)
+            if copy_gone:
+                conn = sqlite3.connect(str(db))
+                conn.execute("DELETE FROM business_tasks WHERE work_order_id = ?", (dest,))
+                conn.commit()
+                conn.close()
+            where = f"{state}, copy {'gone' if copy_gone else 'present'}"
+            before = _reported(one)
+            assert before and before[0]["destination_copy_present"] is (not copy_gone), where
+
+            retry = _carry(wid, [one], "Retry", tmp_path)
+            assert retry["ok"] is False and "Already carried" in retry["error"], (where, retry)
+            commands = _advised_commands(retry["error"])
+            assert commands, f"{where}: the text names nothing to do: {retry['error']}"
+            assert not any("add-task" in " ".join(c) for c in commands), (where, commands)
+            for command in commands:
+                if command[1] == "carry-repair":
+                    flagged = "--include-unrecorded" in command
+                    assert flagged == (state == "destination record only"), (where, command)
+                code, out = _run(command, tmp_path)
+                assert code == 0, (where, command, out)
+            assert _reported(one) == [], f"{where}: the named commands left it reported: {commands}"
+            again = _carry(wid, [one], "Retry again", tmp_path)
+            assert again["ok"] is False and "unfinished" not in again["error"], (where, again)
+
+    # Nothing recorded and the copy deleted: there is no carry to finish, so a retry just carries.
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    one = _tasks_of(db, wid)[1][0]
+    with monkeypatch.context() as patched:
+        _record_writes(patched, fails_for=lambda work_order: True, how="killed")
+        with pytest.raises(_Killed):
+            _carry(wid, [one], "Killed early", tmp_path)
+    conn = sqlite3.connect(str(db))
+    conn.execute("DELETE FROM business_tasks WHERE work_order_id = ?", (_destination(wid),))
+    conn.commit()
+    conn.close()
+    retry = _carry(wid, [one], "Fresh", tmp_path)
+    assert retry["ok"] is True and "adopted" not in retry, retry
+    assert _reported(one) == []
+
+    # A row already deleted whose copy is gone and whose back-link is missing is lost work.
+    # Nothing recovers it, so the text names no command and says it stays listed.
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    one = _tasks_of(db, wid)[1][0]
+    done = _carry(wid, [one], "Lost", tmp_path)
+    conn = sqlite3.connect(str(db))
+    conn.execute(
+        "DELETE FROM business_work_order_artifacts WHERE work_order_id = ?", (done["carried_to"],)
+    )
+    conn.execute("DELETE FROM business_tasks WHERE work_order_id = ?", (done["carried_to"],))
+    conn.commit()
+    conn.close()
+    retry = _carry(wid, [one], "Retry lost", tmp_path)
+    assert retry["ok"] is False and "stays listed" in retry["error"], retry
+    assert _advised_commands(retry["error"]) == []
+    assert _reported(one), "lost work must stay visible"
+
+
+def test_the_copy_lookup_survives_cycles_hand_edits_and_chains(db, tmp_path, monkeypatch):
+    """Cases the chain work left unpinned: a cyclic record must not recurse for ever; a copy hand-marked
+    'deleted' is not alive; a retry of A's task after D has carried on must still be refused (D's record
+    then names it under D's own `carried_from`).
+    """
+    import spool.writer as _writer
+
+    from core.work_orders.artifacts import set_wo_artifact
+    from core.work_orders.carry_over import (
+        CARRY_KEY,
+        CARRY_KIND,
+        _carry_payload,
+        find_stuck_carries,
+    )
+
+    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
+    monkeypatch.setenv("DS_SPOOL_ROOT", str(tmp_path / "events"))
+    real = _writer.write_event
+
+    def _drop_deletions(envelope):
+        if envelope["event_type"] == "task.deleted":
+            raise OSError("spool unwritable")
+        return real(envelope)
+
+    # (d) A copy marked deleted by hand, with no onward link, is gone, not alive.
+    _, _, wid = _scaffold(db, tasks=3, siblings=2)
+    one = _tasks_of(db, wid)[1][0]
+    with monkeypatch.context() as patched:
+        patched.setattr(_writer, "write_event", _drop_deletions)
+        done = _carry(wid, [one], "Hand", tmp_path)
+    copy = done["moved"][0]["to_task_id"]
+    conn = sqlite3.connect(str(db))
+    conn.execute("UPDATE business_tasks SET status = 'deleted' WHERE task_id = ?", (copy,))
+    conn.commit()
+    conn.close()
+    item = next(i for i in find_stuck_carries(db_path=db) if i["task_id"] == one)
+    assert item["destination_copy_present"] is False, item
+
+    # (a) A cyclic onward chain terminates and reads as gone.
+    payload = _carry_payload(done["carried_to"], db_path=db)
+    payload["moved"].append(
+        {"from_task_id": copy, "to_task_id": copy, "carried_to": done["carried_to"]}
+    )
+    assert set_wo_artifact(
+        done["carried_to"], CARRY_KIND, json.dumps(payload), instance_key=CARRY_KEY, db_path=db
+    )
+    item = next(i for i in find_stuck_carries(db_path=db) if i["task_id"] == one)
+    assert item["destination_copy_present"] is False, item
+
+    # (b) A's task carried to D with the deletion never applied, then D carries on, then A's own record
+    # is lost: D's record now has carried_from=D yet still names A's task, and a retry must be refused.
+    _, _, a = _scaffold(db, tasks=6, siblings=2)
+    ids = [t[0] for t in _tasks_of(db, a)]
+    with monkeypatch.context() as patched:
+        patched.setattr(_writer, "write_event", _drop_deletions)
+        first = _carry(a, ids[1:3], "D", tmp_path)
+    d = first["carried_to"]
+    assert _carry(d, [_tasks_of(db, d)[0][0]], "E", tmp_path)["ok"]
+    assert _carry_payload(d, db_path=db)["carried_from"] == d
+    conn = sqlite3.connect(str(db))
+    conn.execute("DELETE FROM business_work_order_artifacts WHERE work_order_id = ?", (a,))
+    conn.commit()
+    conn.close()
+    copies = sqlite3.connect(str(db)).execute("SELECT COUNT(*) FROM business_tasks").fetchone()[0]
+    retry = _carry(a, [ids[1]], "Third copy", tmp_path)
+    assert retry["ok"] is False and "Already carried" in retry["error"], retry
+    assert (
+        sqlite3.connect(str(db)).execute("SELECT COUNT(*) FROM business_tasks").fetchone()[0]
+        == copies
+    )
