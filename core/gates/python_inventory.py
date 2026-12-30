@@ -125,7 +125,6 @@ USER_LAUNCHERS = (
 USER_MANIFESTS = (
     "requirements.txt",
     "requirements.lock",
-    "requirements-semantic.txt",
     "pyproject.toml",
 )
 
@@ -2012,6 +2011,7 @@ def problems(repo_root: Path = REPO_ROOT) -> list[str]:
     found = problems_in(inv, repo_root)
     found.extend(shard_problems(read_shards(repo_root), dumps_shards(inv)))
     found.extend(plan.plan_problems(repo_root, inv))
+    found.extend(plan.dependency_problems(inv, repo_root))
     return found
 
 
