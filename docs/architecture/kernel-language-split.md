@@ -170,9 +170,9 @@ crate and the dependency, when:
   member named like a registry crate on an allow-list, are policy changes; and each kernel
   crate's `workspace_closure` names every workspace crate it reaches at any depth;
 - cargo is told to get crates from somewhere else, or to run something else in place of the
-  compiler or linker: a `[source]`, `[patch]`, `paths`, `[registries]` or `[env]` key, a `[build]`
+  compiler or linker: a `[source]`, `[patch]`, `paths`, `[registries]`, `[env]` or `[http]` key, a `[build]`
   `rustc`, `rustc-wrapper`, `rustc-workspace-wrapper`, `rustdoc` or `rustflags`, a `[target]`
-  `linker`, `runner` or `rustflags`, or an `include` in a `.cargo/config` or `.cargo/config.toml`
+  `linker`, `runner` or `rustflags`, a `[target.<triple>.<name>]` table (a build-script override), or an `include` in a `.cargo/config` or `.cargo/config.toml`
   of the repository root or of `rust/`; any `[replace]` in `rust/Cargo.toml`; or a `[patch]` there for a crate the
   policy's `patches` does not name. These files are read before cargo runs, so a config that
   breaks cargo is reported as the config;
@@ -193,8 +193,10 @@ crate and the dependency, when:
   assembly and a `libc` name that the scan neither classifies as a function nor reads as a type
   or a constant (`*_t`, `c_*`, upper case, a short list of structs) are refused, so a function the
   tables do not know cannot pass as a type. Renames are followed to the end of the chain, and a
-  crate declared with `extern crate` is reached by way of the module that has it
-  (`ffi::libc::kill`, `crate::libc::kill`). Code under `#[cfg(test)]`, or any `cfg` that is false
+  name that a `use` or `extern crate` introduces is followed through `crate::`, `self::` and
+  module paths in the file that has it (`crate::l::kill`, `ffi::l::kill` after `use libc as l`). A
+  module file declared only under `#[cfg(test)]` is not scanned; one that is also declared without
+  it is. Code under `#[cfg(test)]`, or any `cfg` that is false
   outside a test (`all(test, ..)`, `not(not(test))`; not `not(test)`, not `any(test, ..)`), is
   dropped by the extent of what it marks: one field, variant, argument, arm or statement up to its
   comma or semicolon, an item up to its closing brace, and a whole module or file for
@@ -213,7 +215,7 @@ crate and the dependency, when:
   that is one simple command: not chained, piped, backgrounded or redirected, not inside an `if`,
   `case`, loop, function or here-document, not after `exit`, and with no other word on it (`--help`,
   `--manifest-path`, `--workspace`, `--observed`), and `python` is the bare word. The script of
-  the step is that one line and nothing else (comments and blank lines aside), so no `export`,
+  the step is that one line and nothing else (comments and blank lines aside; a comment ends at its line, and a backslash at the end of one continues nothing), so no `export`,
   `ulimit`, `alias`, function, `cd`, `source` or `eval` can come before it. A script that has an
   `exit`, `return`, `exec`, `trap` or `set +e` anywhere before the line does not count, whatever
   the construct it is in. The YAML has no key twice, since PyYAML keeps the last, and the job has
@@ -252,10 +254,10 @@ versions. A test recomputes these figures from the policy.
 - A crate that only one shipped target needs is admitted on every shipped target.
 - The source scan is syntactic: an effect behind a macro, a re-export or a dependency renamed in Cargo.toml is not seen, so it is necessary and not sufficient.
 - The dependency-name scan reads a local module or an enum variant named like a dependency (`crate::libc::x()`, `E::libc::X`) as a use of it. The capability scan does not see an effect reached through a function a module of the crate re-exports from std, libc or windows_sys (`crate::glue::fork()`), or one that is a method of a type outside std::fs, std::net and std::process (`Path::exists`).
-- A crate declared with `extern crate` is reached by way of a module only in the file that declares it: `crate::libc::kill()` in a file that does not have the `extern crate libc;` is not seen.
-- libc is read from the scan's tables, by name: a function the tables classify counts as its capability, and any other lower-case libc name that is not a type (`*_t`, `c_*`, a short list of structs) is refused until it is classified. A libc function reached through a macro or a name the file builds is not seen. Of windows_sys only the modules the scan reads may be named, and the rest are refused.
+- A name that a `use` or `extern crate` introduces is followed in the file that has it, through `crate::`, `self::` and module paths (`crate::l::kill()` and `ffi::l::kill()` after `use libc as l`). In a file without the import the path is not seen, and a local module named like an imported name is read as the import.
+- libc is read from the scan's tables, by name: a function the tables classify counts as its capability, and any other lower-case libc name that is not a type (`*_t`, `c_*`, a short list of structs) is refused until it is classified. A libc function reached through a macro or a name the file builds is not seen. Of windows_sys only the modules the scan reads may be named, and the rest are refused. `windows_sys::Win32::Foundation` is allowed whole and counts as no capability, so `DuplicateHandle` (it can hand a handle to another process) is unclassified.
 - `#[path]`, `include!` (also renamed with `use`) and an `extern` block are refused where the scan can see them; a macro that expands to one, an `extern "C" fn` the crate defines, and the content of a file `include_str!` embeds from inside the crate are not read.
-- Code under `#[cfg(test)]` is dropped by reading where the attributed thing ends (a field or variant up to its comma, an item up to its `;` or closing brace): a cfg predicate that is not a combination of `test`, `all`, `any` and `not` is kept, and an attributed expression with an unspaced `a<b` comparison, or a macro that expands to the attribute, may be read as ending in the wrong place.
+- Code under `#[cfg(test)]` is dropped by reading where the attributed thing ends. A `{ .. }` is read as a list of items or statements or as a comma-separated list by the first word of its header, after attributes and qualifiers: `mod`, `impl`, `trait`, `fn`, `if`, `while`, `for`, `loop`, `else` or nothing is a list of items, any other word (`struct`, `match`, `let`, a name) a comma list, and a `{` inside `(` or `[` is a comma list. A cfg predicate that is not a combination of `test`, `all`, `any` and `not` is kept. An unspaced `a<b` comparison between names is read as the start of generic arguments, and a macro that expands to the attribute is not seen; either may be read as ending in the wrong place. A module file (`#[cfg(test)] mod tests;`) is left out of the scan only when every declaration of it is test-only.
 - The workflow check reads each command line of a step's script as a tokenizer and not as a shell, and not what a function, a cd or another step does with it: a command that is defined and called later, an alias, `eval`, `source` or a function named `cargo` in another step is not interpreted, and a step that changes the environment other than through `$GITHUB_ENV`, `$GITHUB_PATH` or a cargo config file, or an action that does, is not seen.
 - A step that edits the tree or the toolchain after the policy step is not seen: `sed -i` on a `Cargo.toml`, appending to a kernel source file, or writing a `rust-toolchain` file into `rust/`.
 - Only `.github/workflows/rust.yml` is read: `.github/workflows/kernel-spark.yml` and every other workflow are not.
