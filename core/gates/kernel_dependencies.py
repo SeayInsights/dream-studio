@@ -12,7 +12,9 @@ in each of these cases, and says which:
 * a crate whose version differs from the pin (``cargo update --precise`` is a dependency change);
 * a crate that does not come from the crates.io registry (a path or git substitute under the name
   of a registry crate), or a crate named like a workspace member that is not the one in ``rust/``;
-* a direct dependency with no reason, or an empty one.
+* a direct dependency with no reason, or an empty one;
+* a kernel crate built as an edition other than the one the policy pins (2018 or later), since the
+  source checker reads paths by the rules of 2018 and later.
 
 The closure is what ``cargo tree --locked -p <crate> -e normal,build --target <triple>`` prints,
 for each triple in the policy's ``targets`` (the platforms the binary is built and tested on, tied
@@ -598,6 +600,58 @@ def capability_problems(
     return problems
 
 
+EDITIONS = ("2018", "2021", "2024")
+
+
+def _edition_of(rust_dir: Path, manifest: dict[str, Any]) -> tuple[str | None, str]:
+    """The edition a manifest's package asks for and where it says so; ``None`` when it names none
+    (cargo then builds it as 2015)."""
+    spec = (manifest.get("package") or {}).get("edition")
+    if isinstance(spec, dict):  # edition.workspace = true
+        if spec.get("workspace") is not True:
+            return str(spec), "Cargo.toml"
+        shared = ((_manifest(rust_dir).get("workspace") or {}).get("package") or {}).get("edition")
+        return (None if shared is None else str(shared)), "the workspace"
+    return (None if spec is None else str(spec)), "Cargo.toml"
+
+
+def edition_problems(rust_dir: Path, policy: dict[str, Any], crates: list[str]) -> list[str]:
+    """Every kernel crate is built as the edition the policy pins, and the pin is 2018 or later.
+
+    The source checker reads paths by the rules of edition 2018 and later: under 2015 a path
+    written ``::name`` is an item of the crate root and ``use name::x`` is relative to the root, so
+    a file would mean something the checker did not read."""
+    pinned = policy.get("edition")
+    if str(pinned) not in EDITIONS:
+        return [
+            f"{POLICY_NAME} pins edition {pinned!r}; it must be one of {', '.join(EDITIONS)} "
+            f"(2018 or later: the source checker reads paths by those rules)"
+        ]
+    problems = []
+    for crate in crates:
+        manifest = _manifest(rust_dir / crate)
+        edition, where = _edition_of(rust_dir, manifest)
+        if edition != str(pinned):
+            got = (
+                f"edition {edition} (from {where})" if edition else "no edition (cargo builds 2015)"
+            )
+            problems.append(
+                f"{crate}: Cargo.toml has {got}, and {POLICY_NAME} pins edition {pinned} for "
+                f"every kernel crate (2018 or later)"
+            )
+        targets = [manifest.get("lib") or {}]
+        for kind in ("bin", "example", "test", "bench"):
+            targets += list(manifest.get(kind) or [])
+        for target in targets:
+            own = target.get("edition")
+            if own is not None and str(own) != str(pinned):
+                problems.append(
+                    f"{crate}: a target of Cargo.toml has edition {own}, and {POLICY_NAME} pins "
+                    f"edition {pinned} for every kernel crate"
+                )
+    return problems
+
+
 def source_problems(
     rust_dir: Path,
     policy: dict[str, Any],
@@ -605,11 +659,11 @@ def source_problems(
     binary: Path,
 ) -> list[str]:
     """The kernel source of every crate of the policy that is not a tool, read by the source
-    checker: the split into kernel and glue, the crates the kernel modules name, and the
-    capabilities each file uses."""
+    checker: the edition each crate is built as, the split into kernel and glue, the crates the
+    kernel modules name, and the capabilities each file uses."""
     crates = sorted(c for c, e in policy["crates"].items() if e.get("role") != "tool")
+    problems: list[str] = edition_problems(rust_dir, policy, crates)
     reports = scan_crates(binary, rust_dir, crates)
-    problems: list[str] = []
     for crate in crates:
         entry, files = policy["crates"][crate], reports[crate]
         chosen, split = kernel_sources(rust_dir, crate, entry, files)

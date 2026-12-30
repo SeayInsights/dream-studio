@@ -212,11 +212,20 @@ crate and the dependency, when:
   is), or a source file of `ds-native` is in neither a kernel module nor a glue module of the
   policy. A local module or an enum variant named like a dependency (`crate::libc::x()`) is not
   a use of it;
+- a kernel crate's `Cargo.toml` edition (its own, inherited from the workspace with
+  `edition.workspace = true`, or set on a `[lib]` or `[[bin]]` target) is not the `edition` the policy
+  pins, or there is none (cargo then builds 2015). The pin is 2021 and must be 2018 or later: under
+  2015 a path written `::name` is an item of the crate root, so a file would mean something the
+  checker, which reads paths by the 2018 rules, did not read;
 - `ds-kernel-scan` is itself a `role: tool` crate of the policy: its closure (`syn`,
   `proc-macro2`, `serde_json` and what they pull in) is pinned there like a kernel crate's, with a
-  reason for each direct dependency, but it is a build-time tool and not a kernel dependency:
-  no kernel crate may depend on it or reach it, none of its crates is a direct dependency of a
-  kernel crate, and `cargo tree` of the kernel crates is the same with and without it;
+  reason for each direct dependency, but it is a build-time tool and not a kernel dependency. No
+  kernel crate may depend on it or reach it, and `cargo tree` of the kernel crates is the same with
+  and without it. Of its three direct dependencies, `serde_json` is also a direct dependency of
+  `ds-events`, `ds-spool`, `ds-checks` and `ds-native`, where it was before the checker existed;
+  `syn` and `proc-macro2` are in the kernel closures only below proc-macro crates (the derive
+  macros), exactly as before, and no kernel crate depends on `syn` directly. A test checks each
+  of these statements;
 - the job `ci_job` of `.github/workflows/rust.yml` (`ds-store`) does not begin with the steps the
   policy pins under `workflow`, in order, up to the kernel build: the checkout, the Python and
   Rust toolchain steps, `python -m core.gates.kernel_dependencies`, `cargo fetch --locked` and
@@ -260,11 +269,13 @@ versions. A test recomputes these figures from the policy.
 - The contents of a crate at an admitted name and version: only the checksum in Cargo.lock pins them, and vendoring was rejected.
 - A crate that only one shipped target needs is admitted on every shipped target.
 - The source checker reads syntax, not types, so it is necessary and not sufficient. An effect that is a method of a value (`path.exists()`, `Path::exists`), one that a derive or attribute macro of an admitted crate expands to, and one a function of a glue module performs (a kernel file that calls it is not charged with it: glue is not scanned) are not seen.
-- A name is resolved by where it is written, through `use`, `extern crate`, globs and the module tree of the crate, and not as rustc would: where a path could mean more than one thing (a local item named like an import, a name a glob could supply) every meaning is taken, so the checker may report a use that is not one, and never reads one fewer. A dependency whose library name differs from its package name (beyond `-` against `_`) is not known by the name its source uses.
+- The four capabilities are `fs`, `net`, `process` and `unsafe`. Reading the environment (`std::env`), `std::io` (handles, standard input and output) and starting threads (`std::thread`) are not among them: a kernel file that does these declares nothing for them and is not asked to.
+- The arguments of an attribute the parser does not know (a derive's helper attribute such as `#[error(..)]`) are read as tokens, not as code: a path or a macro call in them is found, and the word `unsafe` counts as `unsafe`, but a method call or an expression that depends on types is not read.
+- A name is resolved by where it is written, through `use`, `extern crate`, globs and the module tree of the crate, and not as rustc would: rustc keeps types and modules, values and macros apart and the checker does not model that, so where a path could mean more than one thing (a local item named like an import, an import or an item named like what a glob supplies, `#[test]` and `#[bench]` when any import or glob of the crate could supply a `test` or `bench`) every meaning is taken, and the checker may report a use that is not one. Paths are read by the rules of edition 2018 and later, which the policy pins for every kernel crate. A dependency whose library name differs from its package name (beyond `-` against `_`) is not known by the name its source uses.
 - libc is read from the checker's tables (`rust/ds-kernel-scan/src/tables.rs`), by name: a function the tables classify counts as its capability, and any other lower-case libc name that is not a type (`*_t`, `c_*`, a short list of structs) is refused until it is classified. Of windows_sys only the modules the tables name may be used, and the rest are refused. `windows_sys::Win32::Foundation` is allowed whole and counts as no capability, so `DuplicateHandle` (it can hand a handle to another process) is unclassified.
 - A macro is read only when the checker has a grammar for it: the standard formatting, assertion and `vec!`/`matches!`/`include_str!` family and `serde_json::json!` are, and any other macro, `macro_rules!`, `#[macro_use]` and `#[macro_export]` are refused. `#[path]`, `include!` and `extern` blocks are refused. The content of a file `include_str!` or `include_bytes!` embeds from inside the crate is not read, and an `extern "C" fn` the crate defines is not an effect the checker looks for.
-- `cfg` is evaluated with `test` off and every other option unknown: code under `cfg(unix)`, a feature or `not(test)` is scanned as if it were compiled, and only what is certainly not compiled outside a test build (`test`, `all(test, ..)`, `not(not(test))`, `any()`, a `#[test]` or `#[bench]` item) is dropped. A module file is left out of the scan only when every declaration of it is dropped; a file no `mod` declares is scanned as a root of its own.
-- The workflow check pins the job's steps up to and including the kernel build and interprets none of them: the steps after the build, the other jobs, and what an action pinned by hash does are not read.
+- `cfg` is evaluated with `test` off and every other option unknown: code under `cfg(unix)`, a feature or `not(test)` is scanned as if it were compiled, and only what is certainly not compiled outside a test build (`test`, `all(test, ..)`, `not(not(test))`, `any()`, a `#[test]` or `#[bench]` item while no import or glob of the crate could supply a `test` or `bench`) is dropped. A module file is left out of the scan only when every declaration of it is dropped; a file no `mod` declares is scanned as a root of its own.
+- The workflow check pins the job's steps up to and including the kernel build and interprets none of them: the steps after the build and the other jobs are not read. An action pinned by a 40-hex commit hash is read for that format and its name, not for being the commit it says or for what it does (the checkout action included).
 - Only `.github/workflows/rust.yml` is read: `.github/workflows/kernel-spark.yml` and every other workflow are not.
 - The workflow's `paths` are matched with this repository's model of GitHub's globs (`core.gates.rust_local.triggers`, negations included) and not by GitHub. Whether GitHub's filter matches a dot-directory such as `.cargo/**` has not been verified, which is why the workflow also lists `**/.cargo/**` and `.cargo/config*`. `macos-latest` is taken to be the runner for `aarch64-apple-darwin`.
 - Only the cargo config files of the repository root and of `rust/` are read: one above the repository, in `CARGO_HOME` or in a member crate's own `.cargo` directory, and the environment of the machine that runs the gate, are not.
