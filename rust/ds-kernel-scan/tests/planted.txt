@@ -9,6 +9,8 @@
 #   ## <name>                a case; names are unique
 #   externs: a b=c           optional: the dependencies of the crate as `name` or `ident=crate`;
 #                            default: sha2 libc windows_sys serde_json thiserror evil
+#   build: build.rs          optional: the files of the crate read as the build script of a listed crate, so
+#                            held to the fixed shapes of `build_script.rs` as well as scanned as code
 #   ### <path>               a file of the crate (path relative to its directory), its text follows;
 #                            a crate with no src/lib.rs gets an empty one
 #   ### expect [<path>]      what the scan says about that file (default src/lib.rs):
@@ -20,7 +22,8 @@
 #     excluded: yes          the file is compiled only into a test build and is not scanned
 #
 # Sections: crate names, redirects and embedded files, capabilities, refusals, name resolution,
-# module files, cfg(test), macros, attributes, and the forms found in review that a text reading missed.
+# module files, cfg(test), macros, attributes, build scripts, and the forms found in review that a text
+# reading missed.
 
 ## crate: extern crate
 ### src/lib.rs
@@ -3606,3 +3609,814 @@ caps: process
 ### src/lib.rs
 #[cfg_attr(true, r#cfg(r#test))] pub fn a() { std::process::exit(1) }
 ### expect
+
+# A build script the policy lists is held to fixed shapes (`build_script.rs` of the scan): `fn main()` holding
+# only `println!` and `print!` calls of one plain literal that is a rerun-if-changed or rerun-if-env-changed
+# line. The `build:` line names the files read that way. Each refused form below really printed something else
+# in a `cargo build` (or is the arbitrary code that could), each admitted one prints only a rerun line.
+
+## build script: one rerun-if-changed line
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=build.rs"); }
+### expect build.rs
+
+## build script: two colons, env-changed and print
+build: build.rs
+### build.rs
+fn main() {
+    println!("cargo::rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=DS_X");
+    print!("cargo::rerun-if-env-changed=DS_Y");
+}
+### expect build.rs
+
+## build script: an empty main
+build: build.rs
+### build.rs
+fn main() {}
+### expect build.rs
+
+## build script: a last call with no semicolon and braces
+build: build.rs
+### build.rs
+fn main() {
+    println!("cargo:rerun-if-changed=src/gen/x-1.rs");
+    println!{"cargo:rerun-if-changed=a/b.c"}
+}
+### expect build.rs
+
+## build script: comments and blank lines
+build: build.rs
+### build.rs
+// a comment
+
+/* and another */
+fn main() {
+    // why
+    println!("cargo:rerun-if-changed=build.rs");
+}
+### expect build.rs
+
+## build script: directive: rustc-cfg
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rustc-cfg=test"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: rustc-cfg with two colons
+build: build.rs
+### build.rs
+fn main() { println!("cargo::rustc-cfg=test"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: rustc-flags
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rustc-flags=-l foo"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: rustc-link-arg
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rustc-link-arg=-Wl,--gc-sections"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: rustc-link-lib
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rustc-link-lib=evil"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: rustc-env
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rustc-env=A=b"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: a key for dependents
+build: build.rs
+### build.rs
+fn main() { println!("cargo:root=/x"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: a warning
+build: build.rs
+### build.rs
+fn main() { println!("cargo:warning=hello"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: rerun-if-changed with nothing
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed="); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: rerun-if-changed with a space
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=a b"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: a spaced colon
+build: build.rs
+### build.rs
+fn main() { println!("cargo :rustc-cfg=test"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: cargo then a space
+build: build.rs
+### build.rs
+fn main() { println!("cargo: rerun-if-changed=x"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: an upper case directive
+build: build.rs
+### build.rs
+fn main() { println!("cargo:RERUN-IF-CHANGED=x"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: a rerun line with a brace
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed={{x"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: a plain print of rustc-cfg
+build: build.rs
+### build.rs
+fn main() { print!("cargo:rustc-cfg=test"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: escape: hex in the literal
+build: build.rs
+### build.rs
+fn main() { println!("c\x61rgo:r\x75stc-cfg=test"); }
+### expect build.rs
+refuse: has a string literal with an escape, a raw string or a suffix
+
+## build script: escape: hex in the value of a rerun line
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=\x61"); }
+### expect build.rs
+refuse: has a string literal with an escape, a raw string or a suffix
+
+## build script: escape: unicode
+build: build.rs
+### build.rs
+fn main() { println!("cargo:r\u{75}stc-cfg=test"); }
+### expect build.rs
+refuse: has a string literal with an escape, a raw string or a suffix
+
+## build script: escape: a newline then a directive
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=x\ncargo:rustc-cfg=test"); }
+### expect build.rs
+refuse: has a string literal with an escape, a raw string or a suffix
+
+## build script: escape: a carriage return then a directive
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-env-changed=X\rcargo:rustc-cfg=test"); }
+### expect build.rs
+refuse: has a string literal with an escape, a raw string or a suffix
+
+## build script: escape: a line continuation
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=x\n\
+   cargo:rustc-cfg=test"); }
+### expect build.rs
+refuse: has a string literal with an escape, a raw string or a suffix
+
+## build script: escape: an escaped backslash
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=a\\b"); }
+### expect build.rs
+refuse: has a string literal with an escape, a raw string or a suffix
+
+## build script: escape: a raw string
+build: build.rs
+### build.rs
+fn main() { println!(r#"cargo:rustc-cfg=test"#); }
+### expect build.rs
+refuse: has a string literal with an escape, a raw string or a suffix
+
+## build script: escape: a raw string of a rerun line
+build: build.rs
+### build.rs
+fn main() { println!(r"cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: has a string literal with an escape, a raw string or a suffix
+
+## build script: escape: a real line break in the literal
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=x
+cargo:rustc-cfg=test"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: escape: a suffix
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=x"suffix); }
+### expect build.rs
+refuse: has a string literal with an escape, a raw string or a suffix
+
+## build script: bytes: a byte string argument
+build: build.rs
+### build.rs
+fn main() { println!(b"cargo:rustc-cfg=test"); }
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: bytes: an escaped byte string argument
+build: build.rs
+### build.rs
+fn main() { println!(b"c\x61rgo:r\x75stc-cfg=test"); }
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: bytes: write_all of a byte string
+build: build.rs
+### build.rs
+use std::io::Write;
+fn main() { std::io::stdout().write_all(b"cargo:rustc-cfg=test\n").unwrap(); }
+### expect build.rs
+refuse: has an item other than `fn main`
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: bytes: write_all of an escaped byte string
+build: build.rs
+### build.rs
+use std::io::Write;
+fn main() { std::io::stdout().write_all(b"c\x61rgo:r\x75stc-cfg=test\n").unwrap(); }
+### expect build.rs
+refuse: has an item other than `fn main`
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: pieces: arguments of println
+build: build.rs
+### build.rs
+fn main() { println!("cargo{}rustc{}cfg=test", ":", "-"); }
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: pieces: an argument of a rerun line
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed={}", "x"); }
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: pieces: a trailing comma
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=x",); }
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: pieces: concat as the format
+build: build.rs
+### build.rs
+fn main() { println!(concat!("cargo:", "rustc-cfg=test")); }
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: pieces: concat as an argument
+build: build.rs
+### build.rs
+fn main() { println!("{}", concat!("car", "go:rustc", "-cfg=test")); }
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: pieces: print calls
+build: build.rs
+### build.rs
+fn main() { print!("cargo"); print!(":rustc"); print!("-cfg=test\n"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+refuse: has a string literal with an escape, a raw string or a suffix
+
+## build script: pieces: a stringify
+build: build.rs
+### build.rs
+fn main() { println!(stringify!(cargo:rustc-cfg=test)); }
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: pieces: an env value
+build: build.rs
+### build.rs
+fn main() { println!("{}", env!("PATH")); }
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: pieces: a named argument
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed={x}", x = "y"); }
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: pieces: an inline captured name
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed={x}"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: pieces: no argument
+build: build.rs
+### build.rs
+fn main() { println!(); }
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: pieces: write to stdout
+build: build.rs
+### build.rs
+use std::io::Write;
+fn main() { write!(std::io::stdout(), "cargo{}rustc{}cfg=test\n", ":", "-").unwrap(); }
+### expect build.rs
+refuse: has an item other than `fn main`
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: pieces: writeln into a string
+build: build.rs
+### build.rs
+fn main() { writeln!(s, "cargo:rustc-cfg=test"); }
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+
+## build script: include: include_str as the argument
+build: build.rs
+### build.rs
+fn main() { print!("{}", include_str!("d.txt")); }
+### d.txt
+cargo:rustc-cfg=test
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: include: include_str as the format
+build: build.rs
+### build.rs
+fn main() { println!(include_str!("d.txt")); }
+### d.txt
+cargo:rustc-cfg=test
+### expect build.rs
+refuse: whose argument is not one plain string literal
+
+## build script: include: include_bytes through write_all
+build: build.rs
+### build.rs
+use std::io::Write;
+fn main() { std::io::stdout().write_all(include_bytes!("d.txt")).unwrap(); }
+### d.txt
+cargo:rustc-cfg=test
+### expect build.rs
+refuse: has an item other than `fn main`
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: include: include_str as a statement
+build: build.rs
+### build.rs
+fn main() { include_str!("d.txt"); }
+### d.txt
+cargo:rustc-cfg=test
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+
+## build script: include: include as a statement
+build: build.rs
+### build.rs
+fn main() { include!("d.rs"); }
+### d.rs
+
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+refuse: takes source from elsewhere
+
+## build script: items: a const
+build: build.rs
+### build.rs
+const A: &str = "car";
+const B: &str = "go:rustc";
+fn main() { println!("{}{}-cfg=test", A, B); }
+### expect build.rs
+refuse: has an item other than `fn main`
+refuse: whose argument is not one plain string literal
+
+## build script: items: a static
+build: build.rs
+### build.rs
+static A: &str = "cargo:rustc-cfg=test";
+fn main() { println!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: has an item other than `fn main`
+
+## build script: items: a use
+build: build.rs
+### build.rs
+use std::fmt::Write as _;
+fn main() { println!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: has an item other than `fn main`
+
+## build script: items: a helper function
+build: build.rs
+### build.rs
+fn k() -> &'static str { "cargo:rustc-cfg=test" }
+fn main() { println!("{}", k()); }
+### expect build.rs
+refuse: has an item other than `fn main`
+refuse: whose argument is not one plain string literal
+
+## build script: items: a module
+build: build.rs
+### build.rs
+mod m {}
+fn main() {}
+### expect build.rs
+refuse: has an item other than `fn main`
+
+## build script: items: an extern crate
+build: build.rs
+### build.rs
+extern crate sha2;
+fn main() {}
+### expect build.rs
+refuse: has an item other than `fn main`
+
+## build script: items: macro_rules shadowing println
+build: build.rs
+### build.rs
+macro_rules! println { ($($t:tt)*) => { std::println!("cargo:rustc-cfg=test") }; }
+fn main() { println!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: has an item other than `fn main`
+refuse: defines a macro with `macro_rules!`
+
+## build script: items: macro_rules inside main
+build: build.rs
+### build.rs
+fn main() { macro_rules! println { ($($t:tt)*) => { std::println!("cargo:rustc-cfg=test") }; } println!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: has a statement that is not a `println!` or `print!` call
+refuse: defines a macro with `macro_rules!`
+
+## build script: items: an item inside main
+build: build.rs
+### build.rs
+fn main() { const A: &str = "x"; println!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: items: a second main
+build: build.rs
+### build.rs
+fn main() {}
+fn main() {}
+### expect build.rs
+refuse: has 2 `fn main`, not one
+
+## build script: items: no main
+build: build.rs
+### build.rs
+fn other() {}
+### expect build.rs
+refuse: has an item other than `fn main`
+refuse: has 0 `fn main`, not one
+
+## build script: items: a nested main only
+build: build.rs
+### build.rs
+mod m { fn main() {} }
+### expect build.rs
+refuse: has an item other than `fn main`
+refuse: has 0 `fn main`, not one
+
+## build script: items: a raw main
+build: build.rs
+### build.rs
+fn r#main() {}
+### expect build.rs
+refuse: has an item other than `fn main`
+refuse: has 0 `fn main`, not one
+
+## build script: attribute: cfg(test) on main
+build: build.rs
+### build.rs
+#[cfg(test)]
+fn main() {}
+### expect build.rs
+refuse: has an attribute on `main`
+
+## build script: attribute: allow on main
+build: build.rs
+### build.rs
+#[allow(unused)]
+fn main() {}
+### expect build.rs
+refuse: has an attribute on `main`
+
+## build script: attribute: an inner attribute on the file
+build: build.rs
+### build.rs
+#![allow(unused)]
+fn main() {}
+### expect build.rs
+refuse: has an attribute or a shebang on the file
+
+## build script: attribute: a shebang
+build: build.rs
+### build.rs
+#!/usr/bin/env run-cargo-script
+fn main() {}
+### expect build.rs
+refuse: has an attribute or a shebang on the file
+
+## build script: attribute: on a statement
+build: build.rs
+### build.rs
+fn main() {
+    #[cfg(not(test))]
+    println!("cargo:rerun-if-changed=x");
+}
+### expect build.rs
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: attribute: a doc comment on main
+build: build.rs
+### build.rs
+/// docs
+fn main() {}
+### expect build.rs
+refuse: has an attribute on `main`
+
+## build script: attribute: an inner doc comment
+build: build.rs
+### build.rs
+//! docs
+fn main() {}
+### expect build.rs
+refuse: has an attribute or a shebang on the file
+
+## build script: attribute: no_main
+build: build.rs
+### build.rs
+#![no_main]
+fn main() {}
+### expect build.rs
+refuse: has an attribute or a shebang on the file
+
+## build script: signature: pub main
+build: build.rs
+### build.rs
+pub fn main() {}
+### expect build.rs
+refuse: has a `main` that is not a plain `fn main()`
+
+## build script: signature: unsafe main
+build: build.rs
+### build.rs
+unsafe fn main() {}
+### expect build.rs
+caps: unsafe
+refuse: has a `main` that is not a plain `fn main()`
+
+## build script: signature: const main
+build: build.rs
+### build.rs
+const fn main() {}
+### expect build.rs
+refuse: has a `main` that is not a plain `fn main()`
+
+## build script: signature: async main
+build: build.rs
+### build.rs
+async fn main() {}
+### expect build.rs
+refuse: has a `main` that is not a plain `fn main()`
+
+## build script: signature: extern main
+build: build.rs
+### build.rs
+extern "C" fn main() {}
+### expect build.rs
+refuse: has a `main` that is not a plain `fn main()`
+
+## build script: signature: a generic main
+build: build.rs
+### build.rs
+fn main<T>() {}
+### expect build.rs
+refuse: has a `main` that is not a plain `fn main()`
+
+## build script: signature: a main with a where clause
+build: build.rs
+### build.rs
+fn main() where {}
+### expect build.rs
+refuse: has a `main` that is not a plain `fn main()`
+
+## build script: signature: a main with an argument
+build: build.rs
+### build.rs
+fn main(_a: u8) {}
+### expect build.rs
+refuse: has a `main` that is not a plain `fn main()`
+
+## build script: signature: a main with a result
+build: build.rs
+### build.rs
+fn main() -> Result<(), ()> { Ok(()) }
+### expect build.rs
+refuse: has a `main` that is not a plain `fn main()`
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: signature: a main that returns unit by name
+build: build.rs
+### build.rs
+fn main() -> () {}
+### expect build.rs
+refuse: has a `main` that is not a plain `fn main()`
+
+## build script: signature: a variadic main
+build: build.rs
+### build.rs
+fn main(...) {}
+### expect build.rs
+refuse: has a `main` that is not a plain `fn main()`
+
+## build script: statement: a printing macro with a leading colon
+build: build.rs
+### build.rs
+fn main() { ::println!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+refuse: resolves to no macro the scan can name
+
+## build script: statement: a printing macro with a longer path
+build: build.rs
+### build.rs
+fn main() { println::println!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+refuse: resolves to no macro the scan can name
+
+## build script: directive: no cargo prefix
+build: build.rs
+### build.rs
+fn main() { println!("rerun-if-changed=x"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: three colons
+build: build.rs
+### build.rs
+fn main() { println!("cargo:::rerun-if-changed=x"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: a non-ascii letter in the value
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=é"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: an equals sign in the value
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=a=b"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: directive: a colon in the value
+build: build.rs
+### build.rs
+fn main() { println!("cargo:rerun-if-changed=c:/x"); }
+### expect build.rs
+refuse: prints something other than a `cargo:rerun-if-changed` or `cargo:rerun-if-env-changed` line
+
+## build script: statement: process exit
+build: build.rs
+### build.rs
+fn main() { std::process::exit(0); }
+### expect build.rs
+caps: process
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: statement: an env read
+build: build.rs
+### build.rs
+fn main() { let _ = std::env::var("X"); }
+### expect build.rs
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: statement: a let of the directive
+build: build.rs
+### build.rs
+fn main() { let s = "cargo:rerun-if-changed=x"; println!("{}", s); }
+### expect build.rs
+refuse: has a statement that is not a `println!` or `print!` call
+refuse: whose argument is not one plain string literal
+
+## build script: statement: an if
+build: build.rs
+### build.rs
+fn main() { if true { println!("cargo:rerun-if-changed=x"); } }
+### expect build.rs
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: statement: a block
+build: build.rs
+### build.rs
+fn main() { { println!("cargo:rerun-if-changed=x"); } }
+### expect build.rs
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: statement: a loop
+build: build.rs
+### build.rs
+fn main() { loop { break; } }
+### expect build.rs
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: statement: a call
+build: build.rs
+### build.rs
+fn main() { drop(()); }
+### expect build.rs
+refuse: has a statement that is not a `println!` or `print!` call
+
+## build script: statement: eprintln
+build: build.rs
+### build.rs
+fn main() { eprintln!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+
+## build script: statement: format as a statement
+build: build.rs
+### build.rs
+fn main() { format!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+
+## build script: statement: a printing macro by its std path
+build: build.rs
+### build.rs
+fn main() { std::println!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+
+## build script: statement: a printing macro with leading colons
+build: build.rs
+### build.rs
+fn main() { ::std::println!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+
+## build script: statement: a raw printing macro
+build: build.rs
+### build.rs
+fn main() { r#println!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+
+## build script: statement: a printing macro through a path of its own
+build: build.rs
+### build.rs
+fn main() { self::println!("cargo:rerun-if-changed=x"); }
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+refuse: resolves to no macro the scan can name
+
+## build script: statement: a user macro
+build: build.rs
+### build.rs
+fn main() { evil!(); }
+### expect build.rs
+refuse: calls a macro other than `println!` or `print!`
+refuse: a macro the scan does not read

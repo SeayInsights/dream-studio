@@ -11,6 +11,7 @@
 //! This is a build-time tool. It is not a kernel crate and no kernel crate links it: the dependency
 //! check holds its own closure to the policy like any other.
 
+mod build_script;
 mod cfg;
 mod collect;
 mod macros;
@@ -86,6 +87,9 @@ pub struct Options {
     pub externs: HashMap<String, String>,
     /// Files outside `src/` that are crate roots of their own (a build script).
     pub roots: Vec<String>,
+    /// The files that are build scripts of the crate: besides being scanned as code, each is held
+    /// to the fixed shapes of `build_script.rs`.
+    pub build_scripts: Vec<String>,
 }
 
 pub struct State {
@@ -227,7 +231,14 @@ pub fn scan_sources(
     if shadowed {
         st = scan_pass(sources, options, false);
     }
-    st.files.iter().cloned().zip(st.reports).collect()
+    let mut reports: BTreeMap<String, FileReport> =
+        st.files.iter().cloned().zip(st.reports).collect();
+    for script in &options.build_scripts {
+        if let (Some(report), Some(text)) = (reports.get_mut(script), sources.get(script)) {
+            report.refusals.extend(build_script::refusals(text));
+        }
+    }
+    reports
 }
 
 fn scan_pass(sources: &BTreeMap<String, String>, options: &Options, test_builtin: bool) -> State {
@@ -577,9 +588,11 @@ fn read_tree(
 }
 
 /// Scan the crate in `dir`: every `.rs` file under `src/`, and the `extra` files (a build script).
+/// `build_scripts` are the files that are build scripts; one that is not in `extra` is read too.
 pub fn scan_dir(
     dir: &Path,
     extra: &[String],
+    build_scripts: &[String],
     externs: HashMap<String, String>,
 ) -> std::io::Result<BTreeMap<String, FileReport>> {
     let mut sources = BTreeMap::new();
@@ -587,12 +600,13 @@ pub fn scan_dir(
     if src.is_dir() {
         read_tree(&src, "src", 0, &mut sources)?;
     }
-    for file in extra {
+    for file in extra.iter().chain(build_scripts) {
         sources.insert(file.clone(), std::fs::read_to_string(dir.join(file))?);
     }
     let options = Options {
         externs,
         roots: extra.to_vec(),
+        build_scripts: build_scripts.to_vec(),
     };
     Ok(scan_sources(&sources, &options))
 }

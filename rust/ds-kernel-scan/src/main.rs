@@ -1,8 +1,10 @@
 //! `ds-kernel-scan`: reads a JSON request on stdin, writes the report on stdout.
 //!
-//! The request is `{"crates": [{"dir": "..", "extra": ["build.rs"], "externs": {"l": "libc"}}]}`:
-//! for each crate its directory, the files outside `src/` that are roots of their own, and the
-//! dependencies as the source names them with the real crate each stands for. The report has one
+//! The request is `{"crates": [{"dir": "..", "extra": ["build.rs"], "build_scripts": ["build.rs"],
+//! "externs": {"l": "libc"}}]}`: for each crate its directory, the files outside `src/` that are
+//! roots of their own, the files that are its build scripts (each is also held to the fixed shapes
+//! a listed build script may have), and the dependencies as the source names them with the real
+//! crate each stands for. The report has one
 //! entry per crate with, for each file, the crates it names, the capabilities it uses, what it
 //! refuses and whether it is compiled only into a test build.
 
@@ -12,19 +14,24 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-fn crate_report(request: &Value) -> Value {
-    let Some(dir) = request.get("dir").and_then(Value::as_str) else {
-        return json!({"dir": null, "error": "the request names no `dir`", "files": {}});
-    };
-    let extra: Vec<String> = request
-        .get("extra")
+fn strings(request: &Value, key: &str) -> Vec<String> {
+    request
+        .get(key)
         .and_then(Value::as_array)
         .map(|a| {
             a.iter()
                 .filter_map(|v| v.as_str().map(str::to_string))
                 .collect()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn crate_report(request: &Value) -> Value {
+    let Some(dir) = request.get("dir").and_then(Value::as_str) else {
+        return json!({"dir": null, "error": "the request names no `dir`", "files": {}});
+    };
+    let extra = strings(request, "extra");
+    let build_scripts = strings(request, "build_scripts");
     let externs: HashMap<String, String> = request
         .get("externs")
         .and_then(Value::as_object)
@@ -34,7 +41,7 @@ fn crate_report(request: &Value) -> Value {
                 .collect()
         })
         .unwrap_or_default();
-    match ds_kernel_scan::scan_dir(Path::new(dir), &extra, externs) {
+    match ds_kernel_scan::scan_dir(Path::new(dir), &extra, &build_scripts, externs) {
         Ok(files) => {
             let files: serde_json::Map<String, Value> = files
                 .iter()

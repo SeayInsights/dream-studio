@@ -16,6 +16,7 @@ cargo does.
 from __future__ import annotations
 
 import copy
+import os
 import re
 import shutil
 import subprocess
@@ -67,6 +68,9 @@ def _add(observed: dict, crate: str, name: str, version: str = "1.0.0", direct: 
         seen["direct_third_party"].add(name)
 
 
+_EMPTY_WORKSPACE = '[workspace]\nmembers = []\nresolver = "2"\n'
+
+
 def _copy_workspace(tmp_path: Path, patches: tuple[str, ...] = ()) -> Path:
     """A copy of rust/ (no build output) with the policy and workflow beside it. ``patches`` are
     the crates the copy of the policy allows a ``[patch]`` for."""
@@ -107,7 +111,14 @@ def parse_planted(text: str) -> list[dict]:
             continue
         if line.startswith("## "):
             cases.append(
-                {"name": line[3:].strip(), "externs": None, "roots": [], "files": {}, "expect": {}}
+                {
+                    "name": line[3:].strip(),
+                    "externs": None,
+                    "roots": [],
+                    "build": [],
+                    "files": {},
+                    "expect": {},
+                }
             )
             block = None
             continue
@@ -128,6 +139,8 @@ def parse_planted(text: str) -> list[dict]:
                 case["externs"] = line[len("externs:") :].strip()
             if line.startswith("roots:"):
                 case["roots"] = line[len("roots:") :].split()
+            if line.startswith("build:"):
+                case["build"] = line[len("build:") :].split()
         elif block[0] == "source":
             case["files"][block[1]] += line + "\n"
         elif line.strip():
@@ -187,6 +200,7 @@ def _write_case(root: Path, case: dict) -> dict:
     return {
         "dir": str(root),
         "extra": sorted(p for p in files if not p.startswith("src/") or p in case["roots"]),
+        "build_scripts": case["build"],
         "externs": _externs_of(case["externs"]),
     }
 
@@ -562,7 +576,9 @@ def test_a_build_script_and_a_target_outside_src_are_kernel_code(policy, scanner
     rust = _copy_crate(tmp_path / "build", "ds-native")
     _put(rust, "ds-native", {"build.rs": "use std::process::Command;\nfn main() {}\n"})
     got = _gate(policy, scanner, rust, "ds-native", mutate=listed)
-    assert len(got) == 1 and "kernel file build.rs uses process" in got[0], got
+    assert len(got) == 2, got  # what it uses, and that a listed script may not have an item
+    assert any("kernel file build.rs uses process" in p for p in got), got
+    assert any("build.rs is a build script that has an item other than" in p for p in got), got
 
     rust = _copy_crate(tmp_path / "named", "ds-native")
     cargo = rust / "ds-native" / "Cargo.toml"
@@ -888,9 +904,7 @@ def test_a_version_change_or_a_swapped_source_is_reported(policy, tmp_path, monk
         (tmp / "rust" / ".cargo").mkdir(parents=True)
         if config:
             (tmp / "rust" / ".cargo" / "config.toml").write_text(config, encoding="utf-8")
-        (tmp / "rust" / "Cargo.toml").write_text(
-            "[workspace]\nmembers = []\n" + manifest, encoding="utf-8"
-        )
+        (tmp / "rust" / "Cargo.toml").write_text(_EMPTY_WORKSPACE + manifest, encoding="utf-8")
         return kd.source_config_problems(tmp, tmp / "rust", policy)
 
     assert configured(tmp_path / "clean") == []
@@ -910,7 +924,7 @@ def test_a_version_change_or_a_swapped_source_is_reported(policy, tmp_path, monk
     ]
     allowed = {**policy, "patches": ["memchr"]}
     (tmp_path / "manifest" / "rust" / "Cargo.toml").write_text(
-        '[patch.crates-io]\nmemchr = { path = "x" }\n', encoding="utf-8"
+        _EMPTY_WORKSPACE + '[patch.crates-io]\nmemchr = { path = "x" }\n', encoding="utf-8"
     )
     assert (
         kd.source_config_problems(tmp_path / "manifest", tmp_path / "manifest" / "rust", allowed)
@@ -931,6 +945,12 @@ def test_a_version_change_or_a_swapped_source_is_reported(policy, tmp_path, monk
             ('[env]\nRUSTC_BOOTSTRAP = "1"\n', "env"),
             ('include = ["extra.toml"]\n', "include"),
             ('[http]\nproxy = "http://x.invalid"\n', "http"),
+            ("[unstable]\nprofile-rustflags = true\n", "unstable"),
+            ('[profile.dev]\nrustflags = ["--cfg", "test"]\n', "profile.dev.rustflags"),
+            (
+                '[profile.dev.package.k]\nrustflags = ["--cfg", "test"]\n',
+                "profile.dev.package.k.rustflags",
+            ),
             (
                 '[target.x86_64-unknown-linux-gnu.mylib]\nrustc-link-lib = ["x"]\n',
                 "target.x86_64-unknown-linux-gnu.mylib",
@@ -957,7 +977,7 @@ def test_a_version_change_or_a_swapped_source_is_reported(policy, tmp_path, monk
     for n, name in enumerate([".cargo/config.toml", ".cargo/config"]):
         root = tmp_path / f"root{n}"
         (root / "rust").mkdir(parents=True)
-        (root / "rust" / "Cargo.toml").write_text("[workspace]\nmembers = []\n", encoding="utf-8")
+        (root / "rust" / "Cargo.toml").write_text(_EMPTY_WORKSPACE, encoding="utf-8")
         (root / name).parent.mkdir(parents=True)
         (root / name).write_text('[build]\nrustc-wrapper = "w"\n', encoding="utf-8")
         got = kd.source_config_problems(root, root / "rust", policy)
@@ -975,7 +995,7 @@ def test_a_version_change_or_a_swapped_source_is_reported(policy, tmp_path, monk
     fake = tmp_path / "broken"
     (fake / "rust" / ".cargo").mkdir(parents=True)
     (fake / "rust" / "Cargo.toml").write_text(
-        '[workspace]\nmembers = ["not-there"]\n', encoding="utf-8"
+        '[workspace]\nmembers = ["not-there"]\nresolver = "2"\n', encoding="utf-8"
     )
     (fake / "rust" / ".cargo" / "config.toml").write_text(
         '[source.crates-io]\nreplace-with = "mirror"\n', encoding="utf-8"
@@ -2353,96 +2373,703 @@ def test_a_raw_identifier_in_a_cfg_predicate_is_not_the_literal(policy, scanner,
         assert _gate(policy, scanner, rust, "ds-events") == [], predicate
 
 
-_BUILD_PRINTS = {
-    "rustc-cfg": 'println!("cargo:rustc-cfg=test");',
-    "rustc-cfg with two colons": 'println!("cargo::rustc-cfg=test");',
-    "rustc-flags": 'println!("cargo:rustc-flags=--cfg test");',
-    "rustc-link-arg": 'println!("cargo:rustc-link-arg=-Wl,--gc-sections");',
-    "rustc-link-arg with two colons": 'println!("cargo::rustc-link-arg=-Wl,--gc-sections");',
-    "rustc-link-lib": 'println!("cargo:rustc-link-lib=evil");',
-    "rustc-env": 'println!("cargo:rustc-env=A=b");',
-    "a key for the crates that depend on it": 'println!("cargo:root=/x");',
-    "a key built at run time": 'println!("cargo:{}=test", std::env::var("K").unwrap_or_default());',
-    "a spaced colon": 'println!("cargo :rustc-cfg=test");',
-    "written in pieces": 'print!("{}", concat!("cargo", ":rustc-", "cfg=test"));',
+# What a listed build script may be: `fn main()` and plain rerun lines. Each form below is a build script
+# the policy once passed (or would pass a text scan of what it prints); `True` marks the ones that a real
+# `cargo build` (see the test that runs them) turns into `cfg(test)` for the library.
+_D = {"d.txt": "cargo:rustc-cfg=test\n"}
+_BUILD_FORMS: dict[str, tuple[str, dict[str, str], bool]] = {
+    "rustc-cfg": ('fn main() { println!("cargo:rustc-cfg=test"); }', {}, True),
+    "rustc-cfg with two colons": ('fn main() { println!("cargo::rustc-cfg=test"); }', {}, True),
+    "rustc-cfg through print": ('fn main() { print!("cargo:rustc-cfg=test"); }', {}, True),
+    "hex escapes in the literal": (
+        'fn main() { println!("c\\x61rgo:r\\x75stc-cfg=test"); }',
+        {},
+        True,
+    ),
+    "unicode escapes in the literal": (
+        'fn main() { println!("cargo:r\\u{75}stc\\u{2d}cfg=test"); }',
+        {},
+        True,
+    ),
+    "a newline escape after a rerun line": (
+        'fn main() { println!("cargo:rerun-if-changed=x\\ncargo:rustc-cfg=test"); }',
+        {},
+        True,
+    ),
+    "a real line break after a rerun line": (
+        'fn main() { println!("cargo:rerun-if-changed=x\ncargo:rustc-cfg=test"); }',
+        {},
+        True,
+    ),
+    "a raw string": ('fn main() { println!(r#"cargo:rustc-cfg=test"#); }', {}, True),
+    "include_str! as the argument": (
+        'fn main() { print!("{}", include_str!("d.txt")); }',
+        _D,
+        True,
+    ),
+    "include_str! as the format": ('fn main() { println!(include_str!("d.txt")); }', _D, True),
+    "include_bytes! written to stdout": (
+        'use std::io::Write;\nfn main() { std::io::stdout().write_all(include_bytes!("d.txt")).unwrap(); }',
+        _D,
+        True,
+    ),
+    "concat!": (
+        'fn main() { println!("{}", concat!("car", "go:rustc", "-cfg=test")); }',
+        {},
+        True,
+    ),
+    "concat! as the format": (
+        'fn main() { println!(concat!("cargo:", "rustc-cfg=test")); }',
+        {},
+        True,
+    ),
+    "a const": (
+        'const A: &str = "car";\nconst B: &str = "go:rustc";\nfn main() { println!("{}{}-cfg=test", A, B); }',
+        {},
+        True,
+    ),
+    "print! pieces": (
+        'fn main() { print!("cargo"); print!(":rustc"); print!("-cfg=test\\n"); }',
+        {},
+        True,
+    ),
+    "write! pieces": (
+        'use std::io::Write;\nfn main() { write!(std::io::stdout(), "cargo{}rustc{}cfg=test\\n", ":", "-").unwrap(); }',
+        {},
+        True,
+    ),
+    "a byte string with escapes": (
+        'use std::io::Write;\nfn main() { std::io::stdout().write_all(b"c\\x61rgo:r\\x75stc-cfg=test\\n").unwrap(); }',
+        {},
+        True,
+    ),
+    "arguments that assemble the directive": (
+        'fn main() { println!("cargo{}rustc{}cfg=test", ":", "-"); }',
+        {},
+        True,
+    ),
+    "a helper function": (
+        'fn k() -> &\'static str { "cargo:rustc-cfg=test" }\nfn main() { println!("{}", k()); }',
+        {},
+        True,
+    ),
+    "a macro that replaces println": (
+        'macro_rules! println { ($($t:tt)*) => { std::println!("cargo:rustc-cfg=test") }; }\n'
+        'fn main() { println!("cargo:rerun-if-changed=x"); }',
+        {},
+        True,
+    ),
+    # Refused, though cargo does not turn them into a cfg: they are not a plain rerun line.
+    "rustc-link-arg": ('fn main() { println!("cargo:rustc-link-arg=-Wl,-x"); }', {}, False),
+    "rustc-env": ('fn main() { println!("cargo:rustc-env=A=b"); }', {}, False),
+    "a key for the crates that depend on it": (
+        'fn main() { println!("cargo:root=/x"); }',
+        {},
+        False,
+    ),
+    "a rerun line with an argument": (
+        'fn main() { println!("cargo:rerun-if-changed={}", "x"); }',
+        {},
+        False,
+    ),
+    "a rerun line with a trailing comma": (
+        'fn main() { println!("cargo:rerun-if-changed=x",); }',
+        {},
+        False,
+    ),
+    "an escape in the value of a rerun line": (
+        'fn main() { println!("cargo:rerun-if-changed=\\x61"); }',
+        {},
+        False,
+    ),
+    "std::process in main": ("fn main() { std::process::exit(0); }", {}, False),
+    "an env read in main": ('fn main() { let _ = std::env::var("X"); }', {}, False),
+    "a cfg attribute on a statement": (
+        'fn main() {\n    #[cfg(not(test))]\n    println!("cargo:rerun-if-changed=x");\n}',
+        {},
+        False,
+    ),
+    "an attribute on the file": ("#![allow(unused)]\nfn main() {}", {}, False),
+    "a pub main": ("pub fn main() {}", {}, False),
+    "a main with a result": ("fn main() -> Result<(), ()> { Ok(()) }", {}, False),
+    "a use and nothing else": (
+        'use std::fmt::Write as _;\nfn main() { println!("cargo:rerun-if-changed=x"); }',
+        {},
+        False,
+    ),
+}
+
+_BUILD_ADMITTED = {
+    "one line": 'fn main() { println!("cargo:rerun-if-changed=build.rs"); }',
+    "two colons, env-changed and print": (
+        'fn main() {\n    println!("cargo::rerun-if-changed=build.rs");\n'
+        '    println!("cargo:rerun-if-env-changed=X");\n    print!("cargo::rerun-if-env-changed=Y");\n}'
+    ),
+    "nothing at all": "fn main() {}",
+    "braces and no last semicolon": 'fn main() { println!{"cargo:rerun-if-changed=a/b-c_d.e"} }',
 }
 
 
-def _with_build_script(tmp_path: Path, script: str) -> Path:
+def _with_build_script(
+    tmp_path: Path, source: str, files: dict[str, str] | None = None, name: str = "build.rs"
+) -> Path:
     """A copy of ``ds-store`` with a build script and a library whose `cfg(test)` code reaches
-    `std::process`: the cargo output of the script switches it on."""
+    `std::process`: the cargo output of the script can switch it on."""
     rust = _copy_crate(tmp_path, "ds-store")
     _put(
         rust,
         "ds-store",
         {
-            "build.rs": f"fn main() {{ {script} }}\n",
+            name: source,
             "src/lib.rs": "#[cfg(test)] pub fn a() { std::process::exit(1) }\n#[cfg(test)] mod m;\n",
             "src/m.rs": "pub fn a() { std::process::exit(1) }\n",
+            **(files or {}),
         },
         append=True,
     )
     return rust
 
 
-def test_a_build_script_can_switch_on_a_cfg_so_it_is_refused_unless_the_policy_lists_it(
-    policy, scanner, tmp_path
-):
-    """`println!("cargo:rustc-cfg=test")` makes `#[cfg(test)]` code part of the build the scan read
-    as off: it builds with cargo, reaches `std::process`, and the gate was silent."""
-    listed = lambda entry: entry.update(build_script="the test lists one")  # noqa: E731
+def _listed(entry: dict) -> None:
+    entry.update(build_script="the test lists one")
 
+
+_SHAPE_REFUSAL = "kernel file build.rs is a build script that "
+
+
+def test_a_listed_build_script_may_only_print_a_plain_rerun_line(policy, scanner, tmp_path):
+    """The policy used to read the text of a listed script for the directives it prints, and each of
+    these passed that scan while a real ``cargo build`` turned it into ``cfg(test)`` (see
+    ``test_the_build_scripts_the_gate_refuses_really_switch_on_cfg_test``): a hex-escaped literal,
+    ``include_str!`` of a file of the crate, ``concat!``, a constant, ``print!`` and ``write!``
+    pieces, byte-string escapes, format arguments. A listed script is now one fixed shape, parsed,
+    and anything else is refused."""
     # A crate with no build script, and the policy listing none, is the baseline.
     assert _gate(policy, scanner, _copy_crate(tmp_path / "none", "ds-store"), "ds-store") == []
 
-    # Not listed: refused, whatever the script prints (even nothing).
-    for n, script in enumerate(["", 'println!("cargo:rerun-if-changed=build.rs");']):
-        rust = _with_build_script(tmp_path / f"unlisted{n}", script)
+    # Not listed: refused, whatever it prints (even nothing).
+    for n, source in enumerate(["fn main() {}", _BUILD_ADMITTED["one line"]]):
+        rust = _with_build_script(tmp_path / f"unlisted{n}", source)
         got = _gate(policy, scanner, rust, "ds-store")
         assert any("has a build script (build.rs)" in p and "build_script" in p for p in got), got
 
-    # Listed, it may print where to rerun it and nothing else.
-    for n, script in enumerate(
-        [
-            'println!("cargo:rerun-if-changed=build.rs");',
-            'println!("cargo::rerun-if-changed=build.rs"); println!("cargo:rerun-if-env-changed=X");',
-        ]
-    ):
-        rust = _with_build_script(tmp_path / f"fine{n}", script)
-        got = _gate(policy, scanner, rust, "ds-store", mutate=listed)
-        assert [p for p in got if "build script" in p] == [], got
+    # Listed, the admitted shapes pass with nothing said at all.
+    for name, source in _BUILD_ADMITTED.items():
+        rust = _with_build_script(tmp_path / f"fine-{len(name)}", source)
+        assert _gate(policy, scanner, rust, "ds-store", mutate=_listed) == [], name
 
-    # Listed, everything else it prints is refused by name.
-    for n, (name, script) in enumerate(_BUILD_PRINTS.items()):
-        rust = _with_build_script(tmp_path / f"prints{n}", script)
-        got = _gate(policy, scanner, rust, "ds-store", mutate=listed)
-        assert any("build script build.rs " in p and "source scan read" in p for p in got), (
-            name,
-            got,
-        )
+    # Listed, every other shape is refused as a shape, each of them once.
+    for n, (name, (source, files, _)) in enumerate(_BUILD_FORMS.items()):
+        rust = _with_build_script(tmp_path / f"form{n}", source, files)
+        got = _gate(policy, scanner, rust, "ds-store", mutate=_listed)
+        assert any(p.split(": ", 1)[1].startswith(_SHAPE_REFUSAL) for p in got), (name, got)
+        assert not any("has a build script" in p for p in got), (name, got)
 
-    # The script is code like the rest: what it does with the system is charged to it.
-    rust = _with_build_script(tmp_path / "code", "std::process::exit(1);")
-    got = _gate(policy, scanner, rust, "ds-store", mutate=listed)
+    # The script is code like the rest: what it does with the system is charged to it as well.
+    rust = _with_build_script(tmp_path / "code", "fn main() { std::process::exit(1); }")
+    got = _gate(policy, scanner, rust, "ds-store", mutate=_listed)
     assert any("kernel file build.rs uses process" in p for p in got), got
+    assert any(_SHAPE_REFUSAL in p for p in got), got
 
     # A listing nothing uses is stale.
     rust = _copy_crate(tmp_path / "stale", "ds-store")
-    got = _gate(policy, scanner, rust, "ds-store", mutate=listed)
+    got = _gate(policy, scanner, rust, "ds-store", mutate=_listed)
     assert any("lists a build script" in p and "has none" in p for p in got), got
 
-    # A script the manifest names, in src/ or anywhere else, is read the same.
-    rust = _with_build_script(tmp_path / "named", 'println!("cargo:rustc-cfg=test");')
+    # A script the manifest names, in src/ or anywhere else, is held to the same shape, and said
+    # once (the file is also one of the crate's sources).
+    rust = _with_build_script(tmp_path / "named", 'fn main() { println!("cargo:rustc-cfg=test"); }')
     (rust / "ds-store" / "build.rs").rename(rust / "ds-store" / "src" / "gen.rs")
-    cargo = rust / "ds-store" / "Cargo.toml"
-    cargo.write_text(
-        cargo.read_text(encoding="utf-8").replace(
-            "publish = false", 'publish = false\nbuild = "src/gen.rs"', 1
-        ),
+    _edit(
+        rust / "ds-store" / "Cargo.toml", "publish = false", 'publish = false\nbuild = "src/gen.rs"'
+    )
+    got = _gate(policy, scanner, rust, "ds-store", mutate=_listed)
+    shape = [p for p in got if "kernel file src/gen.rs is a build script that " in p]
+    assert len(shape) == 1 and "prints something other than" in shape[0], got
+
+
+def test_a_build_script_listing_needs_a_reason_that_is_text(policy, scanner, tmp_path):
+    """``build_script`` is the reason a crate has one: nothing, an empty or blank string or a value
+    that is not text is not a reason, and a listing that is there at all (even an empty string)
+    is stale when the crate has no script."""
+    rust = _with_build_script(
+        tmp_path / "script", 'fn main() { println!("cargo:rerun-if-changed=x"); }'
+    )
+    for n, reason in enumerate([None, "", "   ", "\n\t", 0, 5, True, [], ["x"], {}, {"a": "b"}]):
+        got = _gate(
+            policy, scanner, rust, "ds-store", mutate=lambda e: e.update(build_script=reason)
+        )
+        assert any("has a build script (build.rs)" in p and "build_script" in p for p in got), (
+            reason,
+            got,
+        )
+    got = _gate(
+        policy, scanner, rust, "ds-store", mutate=lambda e: e.update(build_script="a reason")
+    )
+    assert got == [], got
+
+    bare = _copy_crate(tmp_path / "bare", "ds-store")
+    for reason in ["", "  ", "a reason", 0, False, []]:
+        got = _gate(
+            policy, scanner, bare, "ds-store", mutate=lambda e: e.update(build_script=reason)
+        )
+        assert any("lists a build script" in p and "has none" in p for p in got), (reason, got)
+    assert _gate(policy, scanner, bare, "ds-store") == []
+
+
+def _cargo_build(
+    crate: Path, extra_env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess:
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("GIT_", "RUSTFLAGS"))}
+    env.update(CARGO_TARGET_DIR=str(crate / "target"), **(extra_env or {}))
+    return subprocess.run(
+        [kd.find_cargo(), "build", "--offline", "--manifest-path", str(crate / "Cargo.toml")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        check=False,
+    )
+
+
+_CFG_TEST_ON = "cfg(test) is on"
+
+
+def _probe_crate(root: Path, build: str | None, files: dict[str, str] | None = None) -> Path:
+    """A crate with no dependencies whose library fails to compile exactly when ``cfg(test)`` is on."""
+    crate = root / "k"
+    (crate / "src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text(
+        '[package]\nname = "k"\nversion = "0.1.0"\nedition = "2021"\n[workspace]\n',
         encoding="utf-8",
     )
-    got = _gate(policy, scanner, rust, "ds-store", mutate=listed)
-    assert any("build script src/gen.rs prints cargo:rustc-cfg" in p for p in got), got
+    (crate / "src" / "lib.rs").write_text(
+        f'#[cfg(test)]\ncompile_error!("{_CFG_TEST_ON}");\npub fn a() {{}}\n', encoding="utf-8"
+    )
+    for rel, text in {
+        **({"build.rs": build} if build is not None else {}),
+        **(files or {}),
+    }.items():
+        (crate / rel).write_text(text, encoding="utf-8", newline="\n")
+    return crate
+
+
+@needs_cargo
+def test_the_build_scripts_the_gate_refuses_really_switch_on_cfg_test(policy, scanner, tmp_path):
+    """The ground truth under the guard above: the forms marked as escapes make a real cargo build
+    compile the library's ``#[cfg(test)]`` code, the admitted shapes do not, and the gate refuses
+    every escape and none of the admitted shapes."""
+    for n, (name, source) in enumerate(_BUILD_ADMITTED.items()):
+        done = _cargo_build(_probe_crate(tmp_path / f"admitted{n}", source))
+        assert done.returncode == 0 and _CFG_TEST_ON not in done.stderr, (name, done.stderr[-400:])
+    for n, (name, (source, files, escapes)) in enumerate(_BUILD_FORMS.items()):
+        if not escapes:
+            continue
+        done = _cargo_build(_probe_crate(tmp_path / f"escape{n}", source, files))
+        assert done.returncode != 0 and _CFG_TEST_ON in done.stderr, (name, done.stderr[-400:])
+        rust = _with_build_script(tmp_path / f"gate{n}", source, files)
+        got = _gate(policy, scanner, rust, "ds-store", mutate=_listed)
+        assert any(_SHAPE_REFUSAL in p for p in got), (name, got)
+
+
+@needs_cargo
+def test_rustc_flags_cannot_switch_on_a_cfg_and_is_refused_for_linking(policy, scanner, tmp_path):
+    """The policy used to say ``rustc-flags`` can switch on a ``cfg``. Cargo accepts only ``-l`` and
+    ``-L`` there; the gate refuses the directive anyway, because those flags change linking."""
+    done = _cargo_build(
+        _probe_crate(tmp_path / "cfg", 'fn main() { println!("cargo:rustc-flags=--cfg test"); }')
+    )
+    assert done.returncode != 0, done.stderr
+    assert "only `-l` and `-L` flags are allowed" in done.stderr, done.stderr
+    assert _CFG_TEST_ON not in done.stderr
+    done = _cargo_build(
+        _probe_crate(tmp_path / "link", 'fn main() { println!("cargo:rustc-flags=-L /x"); }')
+    )
+    assert done.returncode == 0, done.stderr[-400:]
+    for n, flags in enumerate(["--cfg test", "-L /x"]):
+        rust = _with_build_script(
+            tmp_path / f"gate{n}", f'fn main() {{ println!("cargo:rustc-flags={flags}"); }}'
+        )
+        got = _gate(policy, scanner, rust, "ds-store", mutate=_listed)
+        assert any("prints something other than" in p for p in got), (flags, got)
+
+    # The words about it are the same in the policy, the document and the gate.
+    sources = {
+        "policy": (REPO / "canonical/policies/kernel-dependencies.yaml").read_text(
+            encoding="utf-8"
+        ),
+        "document": (REPO / "docs/architecture/kernel-language-split.md").read_text(
+            encoding="utf-8"
+        ),
+        "docstring": kd.__doc__.replace("``", "`"),
+    }
+    for where, text in sources.items():
+        flat = " ".join(text.split())
+        assert "only `-l` and `-L`" in flat and "change linking" in flat, where
+        assert "(or `rustc-flags`)" not in flat, where
+        assert "`cargo:rustc-cfg=test`, `rustc-flags`" not in flat, where
+
+
+def _sources_of(rust: Path, crate: str = "ds-store") -> tuple[list[str], list[str]]:
+    return kd._manifest_sources(crate, rust / crate)
+
+
+def test_a_manifest_that_hides_or_multiplies_the_build_script_is_refused(policy, tmp_path):
+    """``_manifest_sources`` read only ``[package]``: a ``[project]`` manifest (cargo still reads it)
+    hid its ``build`` and failed only through the edition check, with a message about the edition.
+    """
+    plain = _copy_crate(tmp_path / "plain", "ds-store")
+    assert _sources_of(plain) == ([], [])
+
+    # [project] with a build script: refused as what it is, and the edition is not the news.
+    rust = _copy_crate(tmp_path / "project", "ds-store")
+    manifest = rust / "ds-store" / "Cargo.toml"
+    _edit(manifest, "[package]", "[project]")
+    _put(rust, "ds-store", {"build.rs": "fn main() {}\n", "gen.rs": "fn main() {}\n"})
+    _edit(manifest, "publish = false", 'publish = false\nbuild = "gen.rs"')
+    _, problems = _sources_of(rust)
+    assert len(problems) == 1 and "[project] table" in problems[0], problems
+    assert "write [package]" in problems[0] and problems[0].startswith("ds-store: "), problems
+    assert [p for p in kd.edition_problems(rust, policy, ["ds-store"])] == []
+
+    # Several scripts: refused by name, and each one that exists is still read.
+    rust = _copy_crate(tmp_path / "list", "ds-store")
+    _put(rust, "ds-store", {"a.rs": "fn main() {}\n", "b.rs": "fn main() {}\n"})
+    _edit(
+        rust / "ds-store" / "Cargo.toml",
+        "publish = false",
+        'publish = false\nbuild = ["a.rs", "b.rs"]',
+    )
+    scripts, problems = _sources_of(rust)
+    assert scripts == ["a.rs", "b.rs"], scripts
+    assert len(problems) == 1 and "list of build scripts" in problems[0], problems
+    # (with `cargo-features = ["multiple-build-scripts"]`, which is refused as well)
+
+    # A build that is neither a path nor a boolean.
+    for n, value in enumerate(["5", "1.5", "{ workspace = true }"]):
+        rust = _copy_crate(tmp_path / f"odd{n}", "ds-store")
+        _edit(
+            rust / "ds-store" / "Cargo.toml", "publish = false", f"publish = false\nbuild = {value}"
+        )
+        scripts, problems = _sources_of(rust)
+        assert scripts == [] and len(problems) == 1, (value, problems)
+        assert "neither a path nor a boolean" in problems[0], problems
+
+    # The forms that are fine stay fine: false, true and a path.
+    for n, (value, file, want) in enumerate(
+        [
+            ("false", "build.rs", []),
+            ("true", "build.rs", ["build.rs"]),
+            ('"gen.rs"', "gen.rs", ["gen.rs"]),
+            ('"./sub/../gen.rs"', "gen.rs", ["gen.rs"]),
+            ('"sub\\\\gen.rs"', "sub/gen.rs", ["sub/gen.rs"]),
+        ]
+    ):
+        rust = _copy_crate(tmp_path / f"fine{n}", "ds-store")
+        _put(rust, "ds-store", {file: "fn main() {}\n"})
+        _edit(
+            rust / "ds-store" / "Cargo.toml", "publish = false", f"publish = false\nbuild = {value}"
+        )
+        assert _sources_of(rust) == (want, []), (value, _sources_of(rust))
+    rust = _copy_crate(tmp_path / "default", "ds-store")
+    _put(rust, "ds-store", {"build.rs": "fn main() {}\n"})
+    assert _sources_of(rust) == (["build.rs"], [])
+
+
+def _workspace_with(tmp_path: Path, root_extra: str = "", member_extra: str = "", head: str = ""):
+    """A copy of ``rust/`` whose root manifest (after ``head``, which holds ``cargo-features``) and
+    ``ds-store`` manifest have the extra text."""
+    repo = _copy_workspace(tmp_path)
+    root = repo / "rust" / "Cargo.toml"
+    root.write_text(head + root.read_text(encoding="utf-8") + root_extra, encoding="utf-8")
+    store = repo / "rust" / "ds-store" / "Cargo.toml"
+    store.write_text(head + store.read_text(encoding="utf-8") + member_extra, encoding="utf-8")
+    return repo
+
+
+def _config_problems(repo: Path, policy: dict) -> list[str]:
+    return kd.source_config_problems(repo, repo / "rust", policy)
+
+
+def test_the_real_workspace_has_no_nightly_cargo_key_and_a_modern_resolver(policy):
+    assert kd.source_config_problems(REPO, REPO / "rust", policy) == []
+    assert policy["toolchain"] == "stable"
+    assert (kd._manifest(REPO / "rust")["workspace"]).get("resolver") in ("2", "3")
+
+
+def test_cargo_features_and_a_profile_rustflags_are_refused_wherever_they_are_spelled(
+    policy, tmp_path
+):
+    """Nightly cargo, simulated with ``RUSTC_BOOTSTRAP=1``, compiled ``#[cfg(test)]`` code with
+    ``[profile.dev.package.<crate>] rustflags = ["--cfg", "test"]`` and the gate said 'within its
+    allow-list' (see the real-cargo test below)."""
+    head = 'cargo-features = ["profile-rustflags"]\n'
+    clean = _workspace_with(tmp_path / "clean")
+    assert _config_problems(clean, policy) == []
+
+    got = _config_problems(_workspace_with(tmp_path / "root-features", head=head), policy)
+    assert [p for p in got if "`cargo-features`" in p and p.startswith("rust/Cargo.toml")], got
+    member = _workspace_with(tmp_path / "member-features2")
+    store = member / "rust" / "ds-store" / "Cargo.toml"
+    store.write_text(head + store.read_text(encoding="utf-8"), encoding="utf-8")
+    got = _config_problems(member, policy)
+    assert len(got) == 1 and got[0].startswith("ds-store/Cargo.toml uses `cargo-features`"), got
+
+    flags = 'rustflags = ["--cfg", "test"]\n'
+    for n, (table, key) in enumerate(
+        [
+            ("[profile.dev.package.ds-store]", "profile.dev.package.ds-store.rustflags"),
+            ("[profile.dev]", "profile.dev.rustflags"),
+            ("[profile.release.package.ds-store]", "profile.release.package.ds-store.rustflags"),
+            ('[profile.dev.package."*"]', "profile.dev.package.*.rustflags"),
+            ("[profile.dev.build-override]", "profile.dev.build-override.rustflags"),
+            ('[profile.mine]\ninherits = "dev"', "profile.mine.rustflags"),
+        ]
+    ):
+        got = _config_problems(
+            _workspace_with(tmp_path / f"flags{n}", root_extra=f"{table}\n{flags}"), policy
+        )
+        assert [p for p in got if f"sets `{key}`" in p], (table, got)
+    # ...in a member's own manifest too, though cargo reads profiles only at the root.
+    got = _config_problems(
+        _workspace_with(tmp_path / "member-flags", member_extra=f"[profile.dev]\n{flags}"), policy
+    )
+    assert [p for p in got if p.startswith("ds-store/Cargo.toml sets `profile.dev.rustflags`")], got
+    # Other profile keys are not rustflags.
+    ok = _workspace_with(
+        tmp_path / "tuned",
+        root_extra='[profile.dev]\nopt-level = 1\n[profile.dev.package."*"]\nopt-level = 3\n',
+    )
+    assert _config_problems(ok, policy) == []
+
+
+def test_a_patch_or_replace_of_a_kernel_dependency_is_refused_in_any_manifest(policy, tmp_path):
+    """The workspace manifest redirects (and ``cargo tree`` then prints the path, which the closure
+    check refuses as a non-registry source); a member's own manifest is ignored by cargo with a
+    warning, and refused here so that it cannot become one."""
+    for n, (extra, text) in enumerate(
+        [
+            ('[patch.crates-io]\nmemchr = { path = "x" }\n', "patches 'memchr' (crates-io)"),
+            ('[patch."https://github.com/x/y"]\nmemchr = { git = "z" }\n', "patches 'memchr'"),
+            ('[replace]\n"memchr:2.8.4" = { path = "x" }\n', "[replace] entry for 'memchr:2.8.4'"),
+        ]
+    ):
+        got = _config_problems(_workspace_with(tmp_path / f"root{n}", root_extra=extra), policy)
+        assert len(got) == 1 and text in got[0] and got[0].startswith("rust/Cargo.toml"), got
+        member = _config_problems(
+            _workspace_with(tmp_path / f"member{n}", member_extra="\n" + extra), policy
+        )
+        key = "replace" if "[replace]" in extra else "patch"
+        assert len(member) == 1, member
+        assert member[0].startswith(f"ds-store/Cargo.toml has a [{key}] table"), member
+    got = _config_problems(
+        _workspace_with(
+            tmp_path / "allowed", root_extra='[patch.crates-io]\nmemchr = { path = "x" }\n'
+        ),
+        {**policy, "patches": ["memchr"]},
+    )
+    assert got == [], got
+    # A `[source]` is not a manifest table: it is a config key, refused there (and `unstable` too).
+    repo = _workspace_with(tmp_path / "source")
+    (repo / "rust" / ".cargo").mkdir()
+    (repo / "rust" / ".cargo" / "config.toml").write_text(
+        '[source.crates-io]\nreplace-with = "m"\n[source.m]\nregistry = "https://x.invalid"\n',
+        encoding="utf-8",
+    )
+    got = _config_problems(repo, policy)
+    assert len(got) == 1 and "rust/.cargo/config.toml sets `source`" in got[0], got
+
+
+@needs_cargo
+def test_cargo_features_with_a_profile_rustflags_really_compile_cfg_test_code(policy, tmp_path):
+    """The reproduction: a workspace with ``cargo-features = ["profile-rustflags"]`` and a profile
+    ``rustflags`` of ``--cfg test`` compiles the library's ``#[cfg(test)]`` code under nightly cargo
+    (``RUSTC_BOOTSTRAP=1``), stable cargo refuses the manifest, and the gate refuses it either way.
+    """
+    crate = _probe_crate(tmp_path / "w", None)
+    manifest = crate / "Cargo.toml"
+    manifest.write_text(
+        'cargo-features = ["profile-rustflags"]\n'
+        + manifest.read_text(encoding="utf-8")
+        + '[profile.dev.package.k]\nrustflags = ["--cfg", "test"]\n',
+        encoding="utf-8",
+    )
+    nightly = _cargo_build(crate, {"RUSTC_BOOTSTRAP": "1"})
+    assert nightly.returncode != 0 and _CFG_TEST_ON in nightly.stderr, nightly.stderr[-400:]
+    stable = _cargo_build(crate)
+    assert stable.returncode != 0 and _CFG_TEST_ON not in stable.stderr, stable.stderr[-400:]
+    got = kd._manifest_flag_problems("k/Cargo.toml", kd._manifest(crate), True)
+    assert (
+        len(got) == 2
+        and "`cargo-features`" in got[0]
+        and "profile.dev.package.k.rustflags" in got[1]
+    ), got
+
+
+def _toolchain_problems(repo: Path, policy: dict) -> list[str]:
+    return kd.toolchain_problems(repo, repo / "rust", policy)
+
+
+def test_a_toolchain_file_may_only_name_the_pinned_channel(policy, tmp_path):
+    """The gate watched ``rust-toolchain*`` paths in the workflow and never read their content."""
+    clean = _workspace_with(tmp_path / "clean")
+    assert _toolchain_problems(clean, policy) == []
+
+    good = [
+        ("rust-toolchain.toml", '[toolchain]\nchannel = "stable"\n'),
+        (
+            "rust-toolchain.toml",
+            '[toolchain]\nchannel = "stable"\ncomponents = ["rustfmt"]\nprofile = "minimal"\n',
+        ),
+        ("rust-toolchain", "stable\n"),
+        ("rust-toolchain", '[toolchain]\nchannel = "stable"\n'),
+    ]
+    for n, (name, text) in enumerate(good):
+        for where in ("", "rust/"):
+            repo = _workspace_with(tmp_path / f"good{n}{len(where)}")
+            (repo / where / name).write_text(text, encoding="utf-8")
+            assert _toolchain_problems(repo, policy) == [], (name, text, where)
+
+    bad = [
+        ("rust-toolchain.toml", '[toolchain]\nchannel = "nightly"\n', "'nightly'"),
+        (
+            "rust-toolchain.toml",
+            '[toolchain]\nchannel = "nightly-2026-01-01"\n',
+            "'nightly-2026-01-01'",
+        ),
+        ("rust-toolchain.toml", '[toolchain]\nchannel = "beta"\n', "'beta'"),
+        ("rust-toolchain.toml", '[toolchain]\nchannel = "1.80.0"\n', "'1.80.0'"),
+        ("rust-toolchain.toml", '[toolchain]\nchannel = "Stable"\n', "'Stable'"),
+        ("rust-toolchain.toml", '[toolchain]\ncomponents = ["rustfmt"]\n', "None"),
+        ("rust-toolchain.toml", "[toolchain]\nchannel = 7\n", "7"),
+        ("rust-toolchain", "nightly\n", "'nightly'"),
+        ("rust-toolchain", '[toolchain]\nchannel = "nightly"\n', "'nightly'"),
+    ]
+    for n, (name, text, shown) in enumerate(bad):
+        for where in ("", "rust/"):
+            repo = _workspace_with(tmp_path / f"bad{n}{len(where)}")
+            (repo / where / name).write_text(text, encoding="utf-8")
+            got = _toolchain_problems(repo, policy)
+            assert len(got) == 1, (name, text, got)
+            assert got[0].startswith(f"{where}{name} pins the toolchain channel {shown}"), got
+            assert "'stable'" in got[0] and kd.POLICY_NAME in got[0], got
+            # ...and it is one of what the gate reports before it runs cargo.
+            assert got[0] in _config_problems(repo, policy)
+
+    for n, (name, text) in enumerate(
+        [
+            ("rust-toolchain.toml", '[toolchain]\npath = "/opt/tc"\n'),
+            ("rust-toolchain.toml", '[toolchain]\nchannel = "stable"\npath = "/opt/tc"\n'),
+        ]
+    ):
+        repo = _workspace_with(tmp_path / f"path{n}")
+        (repo / "rust" / name).write_text(text, encoding="utf-8")
+        got = _toolchain_problems(repo, policy)
+        assert len(got) == 1 and "names a toolchain by `path`" in got[0], got
+    for n, (name, text) in enumerate(
+        [
+            ("rust-toolchain.toml", "not toml ["),
+            ("rust-toolchain.toml", "stable"),
+            ("rust-toolchain", "stable nightly"),
+            ("rust-toolchain", ""),
+        ]
+    ):
+        repo = _workspace_with(tmp_path / f"junk{n}")
+        (repo / name).write_text(text, encoding="utf-8")
+        got = _toolchain_problems(repo, policy)
+        assert len(got) == 1 and "is not a toolchain file the gate can read" in got[0], (text, got)
+    # Both files at once are each held to it.
+    repo = _workspace_with(tmp_path / "both")
+    (repo / "rust-toolchain").write_text("stable\n", encoding="utf-8")
+    (repo / "rust-toolchain.toml").write_text(
+        '[toolchain]\nchannel = "nightly"\n', encoding="utf-8"
+    )
+    assert len(_toolchain_problems(repo, policy)) == 1
+    # A policy without a `toolchain` cannot be loaded.
+    broken = tmp_path / "broken"
+    (broken / kd.POLICY).parent.mkdir(parents=True)
+    text = (REPO / kd.POLICY).read_text(encoding="utf-8")
+    (broken / kd.POLICY).write_text(text.replace("\ntoolchain: stable\n", "\n"), encoding="utf-8")
+    with pytest.raises(kd.PolicyError, match="no 'toolchain'"):
+        kd.load_policy(broken)
+
+
+def test_the_workflow_installs_the_channel_the_policy_pins(policy):
+    step = next(
+        s for s in policy["workflow"]["steps"] if "rustup toolchain install" in str(s.get("run"))
+    )
+    assert f"rustup toolchain install {policy['toolchain']} " in step["run"], step
+
+
+def test_a_workspace_must_use_a_resolver_that_keeps_dev_dependency_features_out(policy, tmp_path):
+    for n, value in enumerate(["2", "3"]):
+        repo = _workspace_with(tmp_path / f"ok{n}")
+        _edit(repo / "rust" / "Cargo.toml", 'resolver = "2"', f'resolver = "{value}"')
+        assert _config_problems(repo, policy) == [], value
+    for n, edit in enumerate(
+        [
+            lambda t: t.replace('resolver = "2"\n', 'resolver = "1"\n'),
+            lambda t: t.replace('resolver = "2"\n', ""),
+            lambda t: t.replace('resolver = "2"', "resolver = 2"),
+        ]
+    ):
+        repo = _workspace_with(tmp_path / f"bad{n}")
+        path = repo / "rust" / "Cargo.toml"
+        path.write_text(edit(path.read_text(encoding="utf-8")), encoding="utf-8")
+        got = _config_problems(repo, policy)
+        assert len(got) == 1 and "workspace, and the policy needs" in got[0], got
+
+
+@needs_cargo
+def test_dev_dependencies_need_no_allow_list_and_build_dependencies_are_held_to_it(
+    policy, tmp_path, scanner
+):
+    """Why dev-dependencies are not counted, with real cargo: they are built for tests only, so a
+    kernel crate's closure (``-e normal,build``) does not hold one, and under resolver 2 their
+    features do not reach the normal build; under resolver 1 they do, which is what the resolver
+    pin is for. A build-dependency runs in the build and is in the closure, so it is held to the
+    allow-list like any other."""
+    repo = _copy_workspace(tmp_path / "build")
+    store = repo / "rust" / "ds-store" / "Cargo.toml"
+    store.write_text(
+        store.read_text(encoding="utf-8") + '\n[build-dependencies]\nsha2 = "0.10"\n',
+        encoding="utf-8",
+    )
+    problems = kd.check(repo, locked=False, scanner=scanner)
+    assert any(
+        p.startswith("ds-store: depends on 'sha2'") and "not on its allow-list" in p
+        for p in problems
+    ), problems
+
+    repo = _copy_workspace(tmp_path / "dev")
+    store = repo / "rust" / "ds-store" / "Cargo.toml"
+    _edit(store, 'tempfile = "3"\n', 'tempfile = "3"\nsha2 = "0.10"\n')
+    assert kd.check(repo, locked=False, scanner=scanner) == []
+
+    # The feature leak itself, on a crate of its own: a dev-dependency that turns a feature on.
+    def features(resolver: str) -> str:
+        crate = tmp_path / f"leak{resolver}" / "w"
+        (crate / "k" / "src").mkdir(parents=True)
+        (crate / "Cargo.toml").write_text(
+            f'[workspace]\nmembers = ["k"]\nresolver = "{resolver}"\n', encoding="utf-8"
+        )
+        (crate / "k" / "src" / "lib.rs").write_text("", encoding="utf-8")
+        (crate / "k" / "Cargo.toml").write_text(
+            '[package]\nname = "k"\nversion = "0.1.0"\nedition = "2021"\n'
+            '[dependencies]\nmemchr = { version = "=2.8.4", default-features = false }\n'
+            '[dev-dependencies]\nmemchr = { version = "=2.8.4", features = ["alloc"] }\n',
+            encoding="utf-8",
+        )
+        return kd._cargo(
+            kd.find_cargo(),
+            crate,
+            "tree", "--offline", "-p", "k", "-e", "normal,build", "--prefix", "depth",
+            "--format", "{p} [{f}]",
+        )  # fmt: skip
+
+    assert "memchr v2.8.4 []" in features("2")
+    assert "memchr v2.8.4 [alloc,default,std]" in features("1")
 
 
 def test_no_kernel_crate_has_a_build_script_and_the_policy_lists_none(policy):

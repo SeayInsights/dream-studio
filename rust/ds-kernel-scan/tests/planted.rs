@@ -23,6 +23,8 @@ struct Case {
     externs: Option<String>,
     /// Files under `src/` that are roots of their own (a build script kept in `src/`).
     roots: Vec<String>,
+    /// The files the case holds to the shapes of a listed build script.
+    build: Vec<String>,
     files: BTreeMap<String, String>,
     expect: BTreeMap<String, Expect>,
 }
@@ -74,6 +76,9 @@ fn parse(table: &str) -> Vec<Case> {
                 }
                 if let Some(value) = line.strip_prefix("roots:") {
                     case.roots = value.split_whitespace().map(str::to_string).collect();
+                }
+                if let Some(value) = line.strip_prefix("build:") {
+                    case.build = value.split_whitespace().map(str::to_string).collect();
                 }
             }
             Block::Source(path) => {
@@ -131,6 +136,7 @@ fn run(case: &Case) -> BTreeMap<String, FileReport> {
     let options = Options {
         externs: externs(case.externs.as_deref().unwrap_or(DEFAULT_EXTERNS)),
         roots,
+        build_scripts: case.build.clone(),
     };
     scan_sources(&files, &options)
 }
@@ -314,6 +320,42 @@ fn the_depth_limit_is_where_the_document_says() {
             got.refusals.iter().any(|r| r.contains(STEP_REFUSAL)),
             "{length}: {got:?}"
         );
+    }
+}
+
+/// `bindings` imports bind the name `x` (the last of them to `std`), and one function uses
+/// `x::process::exit`: resolving that use is one step for the path and one for each binding, and only
+/// the last binding leads to a capability.
+fn many_bindings(bindings: usize) -> BTreeMap<String, String> {
+    let mut text = String::new();
+    for i in 0..bindings - 1 {
+        text.push_str(&format!("use a{i}::x;\n"));
+    }
+    text.push_str("use std as x;\nfn f() { x::process::exit(1); }\n");
+    BTreeMap::from([("src/lib.rs".to_string(), text)])
+}
+
+/// STEP_LIMIT is 20,000 steps for one name and the document says "more than 20,000" is refused: a
+/// name that takes exactly 20,000 is followed to the last binding, the next one is refused and its
+/// last binding is not followed (a `>=` would drop that binding without saying so, one step early).
+#[test]
+fn the_step_limit_is_where_the_document_says() {
+    let options = Options::default();
+    let at = &scan_sources(&many_bindings(19_999), &options)["src/lib.rs"];
+    assert!(
+        at.capabilities.contains("process") && at.refusals.is_empty(),
+        "{:?} {:?}",
+        at.capabilities,
+        at.refusals
+    );
+    for bindings in [20_000, 20_001] {
+        let got = &scan_sources(&many_bindings(bindings), &options)["src/lib.rs"];
+        assert!(
+            got.refusals.iter().any(|r| r.contains(STEP_REFUSAL)),
+            "{bindings}: {:?}",
+            got.refusals
+        );
+        assert!(!got.capabilities.contains("process"), "{bindings}: {got:?}");
     }
 }
 
