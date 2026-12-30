@@ -432,6 +432,75 @@ def test_restated_figure_phrasings_are_guarded_or_declared():
         ), f"{phrase!r} beside a marker is now guarded ({found}): edit the docstring"
 
 
+#: One case per detector mutant that survived the cases above, each the only phrasing that tells the
+#: mutant from the real rule. The comment says what the mutant did.
+_KILLERS_OF_THE_REMAINING_MUTANTS = (
+    # Without the leading-digit test, the label before a noun-first match (`Version commands: 150`)
+    # skipped the figure as if it were `Version 2 ...`.
+    "Version commands: 150.",
+    "Phase groups: 35",
+    "Exit leaf commands = 150",
+    # `the number of ... is N`: each of its nouns, verbs and the two-word gap.
+    "The count of leaf commands is 150.",
+    "The total of leaf commands is 150.",
+    "The number of leaf commands are 150.",
+    "The number of leaf commands was 150.",
+    "The number of leaf commands were 150.",
+    "The number of all leaf commands is 150.",  # two words before the noun, the most read
+    "The number of top level groups is 35.",
+    # Spaces inside the parentheses, either side, and none before them.
+    "leaf commands ( 150 )",
+    "leaf commands ( 150)",
+    "leaf commands (150 )",
+    "leaf commands(150)",
+    # A spaced plus: a lower bound is still a figure.
+    "150 + leaf commands",
+    "150  +  leaf commands",
+    "150 +  leaf commands",
+)
+
+#: Harmless sentences the guard still refuses: nothing in them tells a restated figure from a
+#: different count in the same shape. Declared so refusing them is a decision, with the module
+#: docstring; if one stops being refused, a gap opened or closed: move it and edit that docstring.
+_REFUSED_THOUGH_HARMLESS = (
+    "Commands - 2 per line are shown.",
+    "Leaf - 3 levels deep node.",
+    "Order of 4 groups matter?",
+    "Unrouted: 0 left.",
+)
+
+#: Wordings that stay unread: the `number of ... is N` rule reads two words before the noun, no more.
+_NOT_READ_REMAINING = (
+    "The number of all the leaf commands is 150.",  # three words before the noun
+    "The number of leaf commands is about 150.",
+)
+
+
+def test_the_remaining_detector_mutants_are_killed_or_declared():
+    """The spaced-plus and spaced-parenthesis spellings are guarded; each survivor has its case.
+
+    Each phrasing in `_KILLERS_OF_THE_REMAINING_MUTANTS` is refused by exactly the part of the
+    detector a mutant removes, so reintroducing the defect fails here: dropping the leading-digit
+    test, any of `count`/`total`/`are`/`was`/`were`, the two-word gap, the spaces inside or
+    before the parentheses, or the spaced plus. The harmless sentences the guard refuses and the
+    wording it does not read are declared, not left to surprise.
+    """
+    for phrase in _KILLERS_OF_THE_REMAINING_MUTANTS:
+        found = cc.bare_figures(f"Intro.\n\n{phrase}\n\nOutro.")
+        assert found, f"not guarded: {phrase!r}"
+    for phrase in _REFUSED_THOUGH_HARMLESS:
+        found = cc.bare_figures(f"Intro.\n\n{phrase}\n\nOutro.")
+        assert (
+            found
+        ), f"{phrase!r} is no longer refused: move it to the legal list, edit the docstring"
+    for phrase in _NOT_READ_REMAINING:
+        found = cc.bare_figures(f"Intro.\n\n{phrase}\n\nOutro.")
+        assert found == [], f"{phrase!r} is now guarded ({found}): edit the docstring"
+    # The label rule still skips the number after a label word, so the killers above are not just
+    # a detector that stopped skipping labels.
+    assert cc.bare_figures("Intro.\n\nExit 78 is a command decline.\n\nOutro.") == []
+
+
 def test_a_restated_figure_is_refused_by_the_document_it_is_in(copy_of_documents):
     """A guarded phrasing makes `problems` fail with the document named, in either document."""
     counts = cc.compute()
