@@ -50,6 +50,11 @@ jobs:
     name: spark (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    # A test that cannot do what it exists to do (see no call inside the core, or find three cores
+    # to show the threads scaling on) fails here instead of passing quietly. GitHub sets CI=true
+    # too; this is the explicit form, and the structural test requires it on the job.
+    env:
+      DS_SPARK_REQUIRE_WITNESS: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -152,9 +157,11 @@ jobs:
           grep -q "ALL VECTORS PASSED" replay.log
 
       # Eight threads with no lock, repeated: a shared secondary stack crashed every run. The first
-      # command checks the answers and, on three or more cores, that eight threads scale; the second
-      # sees two calls inside the core at one instant, whatever the number of cores, so a lock held
-      # in or around the wrapper's call fails it.
+      # command checks the answers and that eight threads scale (it prints the core count, and
+      # fails here if there are fewer than three); the second sees two calls inside the core at one
+      # instant, so a lock held in or around the wrapper's call fails it (and so does a run that
+      # cannot see into the core). Each test is named exactly and the log must show that one test
+      # ran: a filter that matches nothing runs zero tests and still exits 0.
       - name: Threads without a lock, repeated
         shell: bash
         working-directory: rust/ds-kernel-spark
@@ -162,8 +169,11 @@ jobs:
           DS_SPARK_TOOLCHAIN: ${{ runner.temp }}/spark-toolchain/install
         run: |
           for i in 1 2 3 4 5; do
-            cargo test --release --locked --features ada --test abi unserialised_threads_hazard
-            cargo test --release --locked --features ada --lib calls_run_inside_the_core_at_the_same_moment -- --nocapture
+            cargo test --release --locked --features ada --test abi -- --exact --nocapture unserialised_threads_hazard | tee abi-threads.log
+            grep -qx "running 1 test" abi-threads.log
+            grep -q "cores available to the scaling check" abi-threads.log
+            cargo test --release --locked --features ada --lib -- --exact --nocapture spark::probe::calls_run_inside_the_core_at_the_same_moment | tee witness.log
+            grep -qx "running 1 test" witness.log
           done
 
       # Numbers for the architecture document; the build above already linked both.

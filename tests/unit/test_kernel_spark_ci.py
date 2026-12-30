@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import shlex
 from datetime import datetime
 from pathlib import Path
 
@@ -403,6 +404,24 @@ def test_the_linked_crate_toolchain_is_pinned_and_timings_name_their_run(workflo
     data = _figures()
     run, cached = data["run"], data["cache_restored_run"]
 
+    # the stored file is named by the run it holds, and the document names that file
+    assert EVIDENCE.name == f"kernel-spark-ci-run-{run['id']}.json"
+    assert section.count(f"docs/architecture/{EVIDENCE.name}") == 1
+
+    # the dated list of required checks is the one that was stored with the run
+    read = data["branch_protection_read"]
+    listed = re.search(
+        r"required status checks of branch protection on `main`, as read from the GitHub API on "
+        r"(\d{4}-\d{2}-\d{2}), were exactly (.+?); (?:neither|both)",
+        section,
+    )
+    assert listed and listed.group(1) == read["on"]
+    assert re.findall(r"`([^`]+)`", listed.group(2)) == read["required_status_checks"]
+
+    # what is not pinned, said so
+    assert section.count("hand-measured") >= 1
+    assert "are hand-measured and are not pinned by the stored file" in section
+
     # one run id, in the link text, the link target, the stored file, and the commit
     link = re.findall(
         r"\[run (\d+)\]\((https://github\.com/SeayInsights/dream-studio/actions/runs/(\d+))\)",
@@ -584,6 +603,348 @@ def test_the_corpus_coverage_is_stated_and_non_finite_floats_are_refused():
     assert "spark::non_finite_doubles" in section
 
 
+# ---- the whole workflow, as reviewed ---------------------------------------------------------
+#
+# Not a list of things the workflow must not do (a filter, an override, a `|| true`, a quote
+# inside a variable name, a test filter that matches nothing): the next way to weaken it is not on
+# any list. So the YAML is parsed, every run script is cut into commands and each command into
+# the words a shell would see (quotes removed, comments dropped), and the whole of it is compared
+# with this copy. A change to the workflow, however small, is a change to this copy, and so is
+# read as one.
+def _words(script: str) -> list[list[str]]:
+    lines = (shlex.split(line, comments=True, posix=True) for line in script.splitlines())
+    return [words for words in lines if words]
+
+
+def _normal_form(node):
+    if isinstance(node, dict):
+        return {
+            ("on" if key is True else key): _words(value) if key == "run" else _normal_form(value)
+            for key, value in node.items()
+        }
+    if isinstance(node, list):
+        return [_normal_form(item) for item in node]
+    return node
+
+
+GOLDEN_WORKFLOW = {
+    "name": "SPARK kernel core",
+    "on": {
+        "pull_request": {"branches": ["main"]},
+        "push": {"branches": ["main"]},
+        "workflow_dispatch": None,
+    },
+    "permissions": {"contents": "read"},
+    "concurrency": {
+        "group": "kernel-spark-${{ github.event_name == 'pull_request' && github.ref "
+        "|| github.sha }}",
+        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+    },
+    "env": {"FORCE_JAVASCRIPT_ACTIONS_TO_NODE24": True, "RUSTUP_TOOLCHAIN": "1.101.0"},
+    "jobs": {
+        "spark": {
+            "name": "spark (${{ matrix.os }})",
+            "runs-on": "${{ matrix.os }}",
+            "timeout-minutes": 90,
+            "env": {"DS_SPARK_REQUIRE_WITNESS": "1"},
+            "strategy": {"fail-fast": False, "matrix": {"os": ["ubuntu-24.04", "macos-15"]}},
+            "steps": [
+                {"uses": "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"},
+                {
+                    "uses": "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+                    "with": {"python-version": "3.12"},
+                },
+                {
+                    "name": "Reject prover escapes (and prove the checker catches " "each one)",
+                    "shell": "bash",
+                    "run": [["python", "-I", "kernel/spark/check_no_escapes.py", "--self-test"]],
+                },
+                {
+                    "name": "Cache the toolchain downloads",
+                    "uses": "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+                    "with": {
+                        "path": "${{ runner.temp }}/spark-toolchain/download",
+                        "key": "spark-toolchain-${{ runner.os }}-${{ "
+                        "runner.arch }}-${{ "
+                        "hashFiles('kernel/spark/toolchain.lock') }}",
+                    },
+                },
+                {
+                    "name": "Fetch the pinned toolchain (SHA-256 and size verified "
+                    "before unpacking)",
+                    "shell": "bash",
+                    "run": [["kernel/spark/fetch_toolchain.sh", "$RUNNER_TEMP/spark-toolchain"]],
+                },
+                {
+                    "name": "Point GNAT at the macOS SDK",
+                    "if": "runner.os == 'macOS'",
+                    "shell": "bash",
+                    "run": [["echo", "SDKROOT=$(xcrun --show-sdk-path)", ">>", "$GITHUB_ENV"]],
+                },
+                {
+                    "name": "Platform and tool versions",
+                    "shell": "bash",
+                    "env": {"SPARK_TOOLCHAIN": "${{ runner.temp " "}}/spark-toolchain/install"},
+                    "run": [
+                        ["uname", "-srm"],
+                        [
+                            "for",
+                            "b",
+                            "in",
+                            "$SPARK_TOOLCHAIN/*/*/bin;",
+                            "do",
+                            "PATH=$b:$PATH;",
+                            "done",
+                        ],
+                        ["gcc", "--version"],
+                        ["gprbuild", "--version"],
+                        ["gnatprove", "--version"],
+                    ],
+                },
+                {
+                    "name": "Build, replay, prove (build.sh all)",
+                    "shell": "bash",
+                    "env": {"SPARK_TOOLCHAIN": "${{ runner.temp " "}}/spark-toolchain/install"},
+                    "run": [["kernel/spark/build.sh", "all"]],
+                },
+                {
+                    "name": "Rust toolchain (pinned by RUSTUP_TOOLCHAIN)",
+                    "shell": "bash",
+                    "run": [
+                        [
+                            "rustup",
+                            "toolchain",
+                            "install",
+                            "$RUSTUP_TOOLCHAIN",
+                            "--profile",
+                            "minimal",
+                            "--component",
+                            "rustfmt,clippy",
+                        ],
+                        ["rustc", "--version", "|", "grep", "-F", "rustc $RUSTUP_TOOLCHAIN "],
+                    ],
+                },
+                {
+                    "uses": "Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+                    "with": {"workspaces": "rust/ds-kernel-spark"},
+                },
+                {
+                    "name": "Format and lint",
+                    "shell": "bash",
+                    "working-directory": "rust/ds-kernel-spark",
+                    "run": [
+                        [
+                            "cargo",
+                            "fmt",
+                            "--check",
+                            "&&",
+                            "cargo",
+                            "clippy",
+                            "--release",
+                            "--locked",
+                            "--all-targets",
+                            "--",
+                            "-D",
+                            "warnings",
+                        ]
+                    ],
+                },
+                {
+                    "name": "Default build (no Ada) and its tests",
+                    "shell": "bash",
+                    "working-directory": "rust/ds-kernel-spark",
+                    "run": [["cargo", "test", "--release", "--locked"]],
+                },
+                {
+                    "name": "cargo test --features ada (the linked core)",
+                    "shell": "bash",
+                    "working-directory": "rust/ds-kernel-spark",
+                    "env": {"DS_SPARK_TOOLCHAIN": "${{ runner.temp " "}}/spark-toolchain/install"},
+                    "run": [
+                        [
+                            "cargo",
+                            "clippy",
+                            "--release",
+                            "--locked",
+                            "--all-targets",
+                            "--features",
+                            "ada",
+                            "--",
+                            "-D",
+                            "warnings",
+                        ],
+                        ["cargo", "test", "--release", "--locked", "--features", "ada"],
+                    ],
+                },
+                {
+                    "name": "Replay every vector through the linked core",
+                    "shell": "bash",
+                    "working-directory": "rust/ds-kernel-spark",
+                    "env": {"DS_SPARK_TOOLCHAIN": "${{ runner.temp " "}}/spark-toolchain/install"},
+                    "run": [
+                        [
+                            "cargo",
+                            "run",
+                            "--release",
+                            "--locked",
+                            "--features",
+                            "ada",
+                            "--bin",
+                            "replay",
+                            "--",
+                            "../../kernel/spark/vectors.tsv",
+                            "|",
+                            "tee",
+                            "replay.log",
+                        ],
+                        ["grep", "-q", "ALL VECTORS PASSED", "replay.log"],
+                    ],
+                },
+                {
+                    "name": "Threads without a lock, repeated",
+                    "shell": "bash",
+                    "working-directory": "rust/ds-kernel-spark",
+                    "env": {"DS_SPARK_TOOLCHAIN": "${{ runner.temp " "}}/spark-toolchain/install"},
+                    "run": [
+                        ["for", "i", "in", "1", "2", "3", "4", "5;", "do"],
+                        [
+                            "cargo",
+                            "test",
+                            "--release",
+                            "--locked",
+                            "--features",
+                            "ada",
+                            "--test",
+                            "abi",
+                            "--",
+                            "--exact",
+                            "--nocapture",
+                            "unserialised_threads_hazard",
+                            "|",
+                            "tee",
+                            "abi-threads.log",
+                        ],
+                        ["grep", "-qx", "running 1 test", "abi-threads.log"],
+                        ["grep", "-q", "cores available to the scaling check", "abi-threads.log"],
+                        [
+                            "cargo",
+                            "test",
+                            "--release",
+                            "--locked",
+                            "--features",
+                            "ada",
+                            "--lib",
+                            "--",
+                            "--exact",
+                            "--nocapture",
+                            "spark::probe::calls_run_inside_the_core_at_the_same_moment",
+                            "|",
+                            "tee",
+                            "witness.log",
+                        ],
+                        ["grep", "-qx", "running 1 test", "witness.log"],
+                        ["done"],
+                    ],
+                },
+                {
+                    "name": "Binary sizes (stripped release)",
+                    "shell": "bash",
+                    "working-directory": "rust/ds-kernel-spark",
+                    "env": {"DS_SPARK_TOOLCHAIN": "${{ runner.temp " "}}/spark-toolchain/install"},
+                    "run": [
+                        ["cargo", "build", "--release", "--locked", "--bin", "replay"],
+                        ["cp", "target/release/replay", "replay-without-ada"],
+                        [
+                            "cargo",
+                            "build",
+                            "--release",
+                            "--locked",
+                            "--features",
+                            "ada",
+                            "--bin",
+                            "replay",
+                        ],
+                        ["wc", "-c", "replay-without-ada", "target/release/replay"],
+                    ],
+                },
+                {
+                    "name": "The build left the tree unchanged",
+                    "shell": "bash",
+                    "run": [
+                        [
+                            "git",
+                            "status",
+                            "--porcelain",
+                            "--untracked-files=no",
+                            "|",
+                            "tee",
+                            "status.txt;",
+                            "test",
+                            "!",
+                            "-s",
+                            "status.txt",
+                        ]
+                    ],
+                },
+            ],
+        }
+    },
+}
+
+
+def test_the_workflow_is_exactly_the_reviewed_one(workflow: dict):
+    assert _normal_form(workflow) == GOLDEN_WORKFLOW
+
+
+def test_the_golden_comparison_sees_each_way_of_weakening_the_workflow(workflow: dict):
+    """The comparison above, shown to fail on the changes that matter, in a copy of the real one."""
+    steps = lambda wf: wf["jobs"]["spark"]["steps"]  # noqa: E731
+    cargo = lambda wf: next(  # noqa: E731
+        s for s in steps(wf) if "cargo test --release --locked --features ada" in s.get("run", "")
+    )
+    threads = lambda wf: next(  # noqa: E731
+        s for s in steps(wf) if s.get("name") == "Threads without a lock, repeated"
+    )
+    edits = {
+        "if on a step": lambda wf: steps(wf)[2].update({"if": "runner.os == 'macOS'"}),
+        "matrix exclude": lambda wf: wf["jobs"]["spark"]["strategy"]["matrix"].update(
+            {"exclude": [{"os": "macos-15"}]}
+        ),
+        "runs-on literal": lambda wf: wf["jobs"]["spark"].update({"runs-on": "ubuntu-latest"}),
+        "|| true": lambda wf: cargo(wf).update({"run": cargo(wf)["run"].rstrip() + " || true\n"}),
+        "set +e": lambda wf: cargo(wf).update({"run": "set +e\n" + cargo(wf)["run"]}),
+        "dropped --locked": lambda wf: cargo(wf).update(
+            {"run": cargo(wf)["run"].replace(" --locked", "", 1)}
+        ),
+        "filter matches nothing": lambda wf: threads(wf).update(
+            {
+                "run": threads(wf)["run"].replace(
+                    "unserialised_threads_hazard |", "unserialised_threads_hazardX |", 1
+                )
+            }
+        ),
+        "loop runs zero times": lambda wf: threads(wf).update(
+            {"run": threads(wf)["run"].replace("for i in 1 2 3 4 5", "for i in", 1)}
+        ),
+        "quoted variable name": lambda wf: steps(wf)[2].update(
+            {"run": 'export "RUST""UP_TOOLCHAIN=stable"\n' + steps(wf)[2]["run"]}
+        ),
+        "witness not required": lambda wf: wf["jobs"]["spark"]["env"].pop(
+            "DS_SPARK_REQUIRE_WITNESS"
+        ),
+        "continue-on-error": lambda wf: steps(wf)[2].update({"continue-on-error": True}),
+    }
+    for name, edit in edits.items():
+        changed = copy.deepcopy(workflow)
+        edit(changed)
+        assert _normal_form(changed) != GOLDEN_WORKFLOW, name
+    # and a harmless re-quoting or a comment is not a change: the words are what is compared
+    same = copy.deepcopy(workflow)
+    step = next(s for s in steps(same) if s.get("name", "").startswith("Fetch the pinned"))
+    step["run"] = '# a comment\nkernel/spark/fetch_toolchain.sh "$RUNNER_TEMP/spark-toolchain"\n'
+    assert _normal_form(same) == GOLDEN_WORKFLOW
+
+
 # ---- no synchronisation anywhere a call to the core can wait ------------------------------
 #
 # A list of lock names (Mutex, RwLock, ...) misses the next spelling: an atomic flag spun on, a
@@ -675,6 +1036,7 @@ ABI_RULES = dict(
         "std::thread::spawn",
         "std::thread::available_parallelism",
         "std::thread::Builder",
+        "std::env::var",
     },
     statics=set(),
     roots={"ds_kernel_spark", "spark", "vectors", "f64"},
@@ -707,7 +1069,7 @@ PROBE_RULES = dict(
         "std::sync::Arc",
         "std::time::{Duration,Instant}",
     },
-    std_paths={"std::thread::spawn"},
+    std_paths={"std::thread::spawn", "std::env::var"},
     statics={"NEXT_SLOT", "IN_FLIGHT", "GENERATION", "SLOT"},
     roots={"ptr", "f64"},
     thread_local=True,
@@ -785,6 +1147,47 @@ def test_the_checker_refuses_every_way_to_serialise_the_calls():
     assert _sync_violations("use std::sync::Arc;", **{**empty, "uses": {"std::sync::Arc"}}) == []
 
 
+def test_a_run_that_cannot_observe_or_scale_fails_in_ci(workflow: dict, job: dict):
+    """A check that cannot do what it exists to do must fail where it is required, not pass."""
+    assert job["env"] == {"DS_SPARK_REQUIRE_WITNESS": "1"}, "the job must require the witness"
+    assert workflow["jobs"]["spark"] is job
+    probe, abi = _crate_source("probe.rs"), _crate_source("abi.rs")
+
+    # the witness: required means an unobservable core is a failure; GitHub's CI=true counts too
+    required = _function(probe, "witness_required")
+    assert 'DS_SPARK_REQUIRE_WITNESS").is_ok_and(|v| v == "1")' in required
+    assert 'var("CI").is_ok_and(|v| v == "true")' in required
+    judged = _function(probe, "judge")
+    assert "(0, true) => Witness::Failed(" in judged and "(0, false) => Witness::Skipped" in judged
+    assert "(1, _) => Witness::Failed(" in judged
+    for name in (
+        "an_unobservable_witness_is_a_failure_when_the_run_requires_it",
+        "a_witness_that_saw_one_call_at_a_time_fails_whether_or_not_it_is_required",
+        "a_witness_that_saw_two_calls_together_passes_whether_or_not_it_is_required",
+    ):
+        assert f"fn {name}(" in probe, name
+
+    # the scaling check: fewer than three cores is a failure when required, and the count is logged
+    assert 'var("DS_SPARK_REQUIRE_WITNESS").is_ok_and(|v| v == "1")' in _function(
+        abi, "scaling_required"
+    )
+    plan = _function(abi, "scaling_runs")
+    assert "(true, _) => Ok(true)" in plan and "(false, false) => Ok(false)" in plan
+    assert "(false, true) => Err(" in plan
+    assert "fn the_scaling_check_cannot_skip_when_the_run_requires_it(" in abi
+
+    # CI shows the count and shows that exactly one test ran, each time
+    run = _step(job, "unserialised_threads_hazard")["run"]
+    for needle in (
+        "-- --exact --nocapture unserialised_threads_hazard | tee abi-threads.log",
+        'grep -qx "running 1 test" abi-threads.log',
+        'grep -q "cores available to the scaling check" abi-threads.log',
+        "-- --exact --nocapture spark::probe::calls_run_inside_the_core_at_the_same_moment | tee witness.log",
+        'grep -qx "running 1 test" witness.log',
+    ):
+        assert needle in run, needle
+
+
 def test_the_threads_test_rejects_a_mutex_held_across_the_call():
     """The threads tests must fail when the calls are serialised, not merely fail to crash.
 
@@ -800,7 +1203,11 @@ def test_the_threads_test_rejects_a_mutex_held_across_the_call():
     runner = _function(abi, "run_threads")
     threads_test = _function(abi, "unserialised_threads_hazard")
     assert "Barrier" in runner and "Atomic" not in abi, "a waiting thread counted as inside"
-    assert "if cores >= 3 {" in threads_test and "available_parallelism" in threads_test
+    assert "if scaling_runs(cores, scaling_required()).unwrap() {" in threads_test
+    assert (
+        "available_parallelism" in threads_test
+        and "cores available to the scaling check" in threads_test
+    )
     assert re.search(r"many\s*<\s*one\s*\*\s*\(THREADS as u32 \* 3 / 4\)", threads_test)
     assert abi.count("spark::validate(&e, &tax)") == 1, "one call site, inside the timed loop"
 
@@ -817,7 +1224,10 @@ def test_the_threads_test_rejects_a_mutex_held_across_the_call():
 
     # probe.rs: the witness reads one instant, from the core's own writes, on any number of cores
     witness = _function(probe, "calls_run_inside_the_core_at_the_same_moment")
-    assert "inside_together()" in witness and "most >= 2" in witness
+    assert "inside_together()" in witness and "judge(most, witness_required())" in witness
+    assert (
+        "Witness::Failed(why) => panic!" in witness
+    ), "an unobservable witness fails when required"
     assert "available_parallelism" not in witness, "the witness does not depend on the core count"
     assert "validate(&e, &tax)" in witness, "through the wrapper that the probe is part of"
     together = _function(probe, "inside_together")
@@ -835,5 +1245,5 @@ def test_the_threads_test_rejects_a_mutex_held_across_the_call():
     # CI runs both, five times, on both runners
     workflow = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     run = _step(workflow["jobs"]["spark"], "unserialised_threads_hazard")["run"]
-    assert "--test abi unserialised_threads_hazard" in run
-    assert "--lib calls_run_inside_the_core_at_the_same_moment" in run
+    assert run.startswith("for i in 1 2 3 4 5; do")
+    assert "--test abi -- --exact" in run and "--lib -- --exact" in run
