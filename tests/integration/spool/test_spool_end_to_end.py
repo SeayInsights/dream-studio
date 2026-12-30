@@ -3,15 +3,20 @@ import json
 import pytest
 
 
-def test_hook_json_to_spool_to_processed(spool_root):
-    """Simulate: hook JSON → emitter → spool write → explicit ingest → file in processed/."""
-    from emitters.claude_code.emitter import normalize_user_prompt_submit
+def test_envelope_to_spool_to_processed(spool_root):
+    """Simulate: envelope → spool write → explicit ingest → file in processed/."""
+    from canonical.events.envelope import CanonicalEventEnvelope
     from emitters.shared.spool_writer import write_envelopes
     from spool.ingestor import ingest_pending
     from spool.states import SpoolState, state_dir
 
-    hook_payload = {"prompt": "Build a REST API endpoint"}
-    envelopes = normalize_user_prompt_submit(hook_payload, root=spool_root)
+    envelopes = [
+        CanonicalEventEnvelope(
+            event_type="prompt.lifecycle.submitted",
+            session_id=None,
+            payload={"prompt_hash": "deadbeef", "raw_retained": False},
+        )
+    ]
     assert len(envelopes) == 1
 
     write_envelopes(envelopes, root=spool_root)

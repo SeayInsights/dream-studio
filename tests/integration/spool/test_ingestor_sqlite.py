@@ -36,30 +36,3 @@ def test_ingestor_reads_spool_writes_sqlite(spool_root):
     assert row is not None
     assert row[0] == "int-test-001"
     assert row[1] == "prompt.lifecycle.submitted"
-
-
-def test_no_raw_prompt_in_sqlite(spool_root):
-    """Assert ingested events do not retain raw prompt text (WO-M: check ai_canonical_events)."""
-    from emitters.claude_code.emitter import normalize_user_prompt_submit
-    from emitters.shared.spool_writer import write_envelopes
-
-    db_path = spool_root / "studio.db"
-    envelopes = normalize_user_prompt_submit({"prompt": "secret prompt text"}, root=spool_root)
-
-    # Write to spool and use ingest directly with explicit db_path
-    from spool.writer import write_event
-    from spool.ingestor import ingest
-
-    for env in envelopes:
-        write_event(env.to_dict(), root=spool_root)
-    ingest(root=spool_root, db_path=db_path)
-
-    # prompt.lifecycle.submitted routes to ai_canonical_events (WO-M: canonical_events retired)
-    conn = sqlite3.connect(str(db_path))
-    rows = conn.execute("SELECT payload FROM ai_canonical_events").fetchall()
-    conn.close()
-
-    assert len(rows) >= 1
-    for (payload_json,) in rows:
-        payload = json.loads(payload_json)
-        assert "secret prompt text" not in json.dumps(payload)

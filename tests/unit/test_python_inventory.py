@@ -161,19 +161,19 @@ def test_the_stale_message_prints_the_added_removed_and_changed_paths():
 
 _BASE = {
     "pyproject.toml": (
-        '[project]\nname = "x"\n[project.scripts]\nds = "interfaces.cli.ds_entry:main"\n'
+        '[project]\nname = "x"\n[project.scripts]\nds = "interfaces.cli.ds_route:main"\n'
         "[tool.setuptools.packages.find]\n"
-        'include = ["core*", "interfaces*", "spool*", "integrations*", "emitters*"]\n'
+        'include = ["core*", "interfaces*", "spool*", "integrations*"]\n'
     ),
     "interfaces/__init__.py": "",
     "interfaces/cli/__init__.py": "",
     "interfaces/cli/ds.py": "def main():\n    pass\n",
     "interfaces/cli/repo_publication_readiness.py": "def main():\n    pass\n",
-    "interfaces/cli/ds_entry.py": (
+    "interfaces/cli/ds_route.py": (
         "from core.work_orders import base\nfrom core.prd import base as r\nfrom core.event_store import base as e\n"
         "from core.verified_runs import base as v\nfrom core.projections import base as p\n"
         "from core.analytics import base as a\nfrom interfaces.cli import ds\nfrom spool import ingestor\n"
-        "from integrations.mcp import app as mcp\nfrom integrations.run_api import app as api\nfrom emitters.claude_code import run\n\n\ndef main():\n    pass\n"
+        "from integrations.mcp import app as mcp\nfrom integrations.run_api import app as api\n\n\ndef main():\n    pass\n"
     ),
     "spool/__init__.py": "",
     "spool/ingestor.py": "def ingest():\n    pass\n",
@@ -182,9 +182,6 @@ _BASE = {
     "integrations/mcp/app.py": "def main():\n    pass\n",
     "integrations/run_api/__init__.py": "",
     "integrations/run_api/app.py": "def main():\n    pass\n",
-    "emitters/__init__.py": "",
-    "emitters/claude_code/__init__.py": "",
-    "emitters/claude_code/run.py": "def main():\n    pass\n",
     "core/__init__.py": "",
     "core/gates/__init__.py": "",
     "core/gates/pre_push.py": "def main():\n    pass\n",
@@ -975,11 +972,13 @@ def test_no_module_is_kept_alive_by_a_manual_entry_root_alone(inventory, monkeyp
     ``USER_ENTRY_ROOTS`` that said "started by hand, as documented": nothing started it, the
     document named two commands that did not exist, and the packet system behind it was kept
     alive by the one entry. A module that only a registry reaches must now name, in
-    ``LAUNCHED_ELSEWHERE``, a file that is not prose and that carries the launch.
+    ``LAUNCHED_ELSEWHERE``, a source file that carries the launch.
 
     Real repository first: every module a registry alone keeps alive has such an entry, and every
-    entry is a module a registry alone keeps alive. Then the mutants: a dead module that is only
-    registered, a launch named in a document, and a launcher whose text no longer has the launch.
+    entry is a module a registry alone keeps alive (today none is: ``ds_entry.py`` and the hook
+    emitter were the two entries and nothing wrote or ran either, so both were deleted). Then the
+    mutants: a dead module that is only registered, a launcher whose text no longer has the launch,
+    and an entry for a module no registry lists.
     """
     assert pi.problems_in(inventory, REPO) == []
     assert set(inventory["registered_only"]) == set(
@@ -987,7 +986,7 @@ def test_no_module_is_kept_alive_by_a_manual_entry_root_alone(inventory, monkeyp
     ), "LAUNCHED_ELSEWHERE must name exactly the modules a registry alone keeps alive"
     for module, (path, needle) in pi.LAUNCHED_ELSEWHERE.items():
         text = (REPO / path).read_text(encoding="utf-8")
-        assert needle in text and not path.endswith(pi._PROSE_SUFFIXES), module
+        assert needle in text and pi._launch_evidence_problem(path) is None, module
 
     # Mutant 1: a dead module and its registration. Unregistered it is plainly unreached; registered
     # it is "reached", and the gate says the registration is the only reason.
@@ -1005,34 +1004,107 @@ def test_no_module_is_kept_alive_by_a_manual_entry_root_alone(inventory, monkeyp
     assert planted["registered_only"] == ["pkg.dead"]
     found = pi._registration_problems(planted, REPO)
     assert len(found) == 1 and found[0].startswith("pkg.dead is reached only because"), found
+    assert any(
+        p.startswith("pkg.dead is reached only because") for p in pi.problems_in(planted, REPO)
+    )
 
     # The same module started by something real needs no registration and raises nothing.
     started = _synthetic({**files, "pkg/entry.py": "import pkg.dead\n\n\ndef main():\n    pass\n"})
     assert started["registered_only"] == []
     assert pi._registration_problems(started, REPO) == []
 
-    # Mutant 2: the launch is named in a document, not a launcher.
-    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", ("docs/PUBLICATION_BOUNDARY.md", "x"))
-    found = pi._registration_problems(planted, REPO)
-    assert len(found) == 1 and "which is prose, not a launcher" in found[0], found
-
-    # Mutant 3: the named launcher exists but no longer carries the launch.
+    # Mutant 2: the named launcher exists but no longer carries the launch.
     monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", ("core/self_install.py", "no such text"))
     found = pi._registration_problems(planted, REPO)
     assert len(found) == 1 and "so nothing there starts it" in found[0], found
 
-    # Mutant 4: an entry in the table for a module no registry lists is stale.
+    # Mutant 2b: the named launcher is not a file.
+    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", ("core/no_such_launcher.py", "x"))
+    found = pi._registration_problems(planted, REPO)
+    assert len(found) == 1 and "which is not a file" in found[0], found
+
+    # A real source launcher that does carry the text is accepted, so the rejections below are
+    # about the kind of file and not about the entry being malformed.
+    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", ("core/self_install.py", "def "))
+    assert pi._registration_problems(planted, REPO) == []
+
+    # Mutant 3: an entry in the table for a module no registry lists is stale.
     monkeypatch.undo()
     monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.gone", ("core/self_install.py", "def "))
     assert any("pkg.gone, which no registry lists" in p for p in pi.problems_in(inventory, REPO))
 
-    # Mutant 5: the real entries, one removed at a time.
-    monkeypatch.undo()
-    for module in sorted(pi.LAUNCHED_ELSEWHERE):
-        monkeypatch.delitem(pi.LAUNCHED_ELSEWHERE, module)
-        found = pi.problems_in(inventory, REPO)
-        assert any(p.startswith(f"{module} is reached only because") for p in found), module
-        monkeypatch.undo()
+
+# What a file must not be to count as the launch of a module, with a real tracked file of each kind
+# (the needle is a string the file really contains, so only the KIND of file can reject it):
+# a document, a document that is not markdown (a json file under docs/), a test, a data file, and a workflow-shaped file that
+# is not under .github/workflows.
+_REJECTED_EVIDENCE = [
+    ("docs/PUBLICATION_BOUNDARY.md", "which is prose, not a launcher"),
+    ("docs/architecture/aspirational-schema-debt.md", "which is prose, not a launcher"),
+    ("docs/canonical/event_taxonomy_v1.json", "which is prose, not a launcher"),
+    ("tests/unit/test_python_inventory.py", "which is a test, not a launcher"),
+    ("rust/ds-install/tests/doctor_parity.rs", "which is a test, not a launcher"),
+    ("canonical/policies/guard-fires-tests.yaml", "which is data, not a launcher"),
+    ("canonical/rules.yml", "which is data, not a launcher"),
+    ("pyproject.toml", "which is data, not a launcher"),
+]
+
+
+@pytest.mark.parametrize("path,why", _REJECTED_EVIDENCE)
+def test_a_launch_named_in_prose_a_test_or_data_is_not_a_launch(path, why, monkeypatch):
+    """Evidence of a launch is source that runs. A document describes a launch, a test checks one
+    and a data file lists one: none of them starts anything, so a registration backed only by one
+    of them is still a registration standing in for a launch."""
+    assert (REPO / path).is_file(), f"the fixture file {path} is gone; pick another of its kind"
+    files = {
+        "pyproject.toml": PYPROJECT,
+        "pkg/__init__.py": "",
+        "pkg/entry.py": "def main():\n    pass\n",
+        "pkg/dead.py": "def run():\n    pass\n",
+    }
+    monkeypatch.setitem(pi.USER_ENTRY_ROOTS, "pkg.dead", "started by hand")
+    planted = _synthetic(files)
+    needle = (REPO / path).read_text(encoding="utf-8", errors="replace")[:20]
+    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", (path, needle))
+    found = pi._registration_problems(planted, REPO)
+    assert len(found) == 1 and why in found[0], found
+
+
+def test_a_launch_named_in_a_workflow_or_a_script_is_accepted(monkeypatch):
+    """The other side of the rejections: a workflow, a script and source in the repository's
+    languages are launchers, so the check is a classification and not a refusal of everything."""
+    files = {
+        "pyproject.toml": PYPROJECT,
+        "pkg/__init__.py": "",
+        "pkg/entry.py": "def main():\n    pass\n",
+        "pkg/dead.py": "def run():\n    pass\n",
+    }
+    monkeypatch.setitem(pi.USER_ENTRY_ROOTS, "pkg.dead", "started by hand")
+    planted = _synthetic(files)
+    for path in (".github/workflows/rust.yml", "install.sh", "install.ps1", "core/self_install.py"):
+        text = (REPO / path).read_text(encoding="utf-8")
+        monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", (path, text[:20]))
+        assert pi._registration_problems(planted, REPO) == [], path
+
+
+def test_launch_evidence_kinds_are_classified_by_path_alone():
+    """The classifier on paths that need no file: a document of any suffix under docs/, a test by
+    directory or by name, a yaml outside the workflows, and plain source."""
+    why = pi._launch_evidence_problem
+    assert why("docs/examples/launch.sh") == "prose, not a launcher"
+    assert why("docs/launch.py") == "prose, not a launcher"
+    assert why("notes/launch.md") == "prose, not a launcher"
+    assert why("tests/helpers/launcher.py") == "a test, not a launcher"
+    assert why("pkg/test_launcher.py") == "a test, not a launcher"
+    assert why("pkg/launcher_test.py") == "a test, not a launcher"
+    assert why("pkg/conftest.py") == "a test, not a launcher"
+    assert why("rust/ds-x/tests/launch.rs") == "a test, not a launcher"
+    assert why("canonical/policies/launch.yaml") == "data, not a launcher"
+    assert why("config/launch.json") == "data, not a launcher"
+    assert why(".github/workflows/ci.yml") is None
+    assert why("scripts/launch.sh") is None
+    assert why("pkg/launcher.py") is None
+    assert why("rust/ds-x/src/main.rs") is None
 
 
 def test_the_four_modules_the_first_plan_called_unreferenced_are_live(inventory):

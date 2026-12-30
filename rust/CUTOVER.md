@@ -9,7 +9,7 @@ This document is step (1): what routes, what does not, and the mechanism.
 
 `interfaces/cli/ds_route.py` (standard library only) is the one place the decision is made. Every way
 into `ds` calls it before the Python command tree is imported: the console script
-(`pyproject.toml` -> `interfaces.cli.ds_route:main`), `ds_entry.py`, `python interfaces/cli/ds.py`
+(`pyproject.toml` -> `interfaces.cli.ds_route:main`), `python interfaces/cli/ds.py`
 and `python -m interfaces.cli.ds`.
 
 The launcher scripts make the same decision one step earlier, without Python: the launchers
@@ -561,11 +561,10 @@ For `spool/ingestor.py` (the only routed component):
    `from spool.ingestor import` outside `tests/` and `rust/`):
    - `ingest` / `ingest_pending`: `core/projections/runner.py` (the projection tick flushes the spool
      first), `core/telemetry/session_gate.py`, `core/telemetry/session_usage.py`,
-     `emitters/claude_code/run.py`, `interfaces/cli/ds_spool.py` (the `ds spool ingest` command the
-     router answers), `scripts/spool_restore.py`;
+     `interfaces/cli/ds_spool.py` (the `ds spool ingest` command the router answers),
+     `scripts/spool_restore.py`;
    - `_write_to_dual_canonical`, a private writer: `core/event_store/event_store.py` (two call sites).
-   `emitters/claude_code/emitter.py` only mentions the ingestor in comments. The gate
-   `rule4-ingestor-sole-event-writer` also names `spool/ingestor.py` by path, so
+   The gate `rule4-ingestor-sole-event-writer` also names `spool/ingestor.py` by path, so
    deleting the file means changing that gate in the same change. Installs made with `--no-ds-rs`
    have no Rust binary, so the Python ingestor cannot go while they are supported.
 
