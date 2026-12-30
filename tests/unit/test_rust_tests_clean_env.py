@@ -18,7 +18,12 @@ This guard reads every compilation unit a Rust test can live in and fails when o
 
 in any spelling: ``use std::env::var``, ``use std::env as e``, ``use std::env::*``,
 ``use std::process::Command as C``, ``type C = std::process::Command``, ``<Command>::new``,
-``let f = std::env::var``. Each (file, call) pair in ``SANCTIONED`` below is deliberate and names
+``let f = std::env::var``, ``super::Command::new``, ``crate::C::new``, a metavariable path in a
+``macro_rules!`` body, a name written with an escape (``"\\x44S_X"``), ``libc::system``. Names that a
+``pub use`` or ``pub type`` anywhere in the tree gives the std items are known in every file, and a
+macro whose body reads the environment is a read at each test that invokes it. A crate that starts
+processes by itself (``assert_cmd``, ``duct``, ``xshell`` ...) is refused as a dependency. What is
+still not read is listed in ``DECLARED_GAPS`` and asserted unflagged. Each (file, call) pair in ``SANCTIONED`` below is deliberate and names
 how many times it may occur, so a second read next to a sanctioned one fails. An entry nothing
 matches any more, or that matches a different number of times, fails too.
 
@@ -29,12 +34,15 @@ helper binary would need a third-party crate admitted to ``canonical/policies/ke
 for a check that is not product code. The question asked here is narrow (which paths name
 ``std::env::*`` or ``std::process::Command``), and Rust answers it with name resolution over ``use``
 declarations, ``type`` aliases and paths, all of which a lexer plus a small resolver reads exactly.
-What the lexer does not read, it over-approximates (every ``use`` in a file applies to the whole
-file; a ``cfg`` it cannot decide is treated as on), so a miss costs a false alarm, never a bypass.
+What the lexer does not read, it over-approximates (every ``use`` and ``mod`` of a file applies to
+all of it, ``crate::``/``self::``/``super::`` are looked up in that file, a ``cfg`` it cannot decide
+is treated as on, a name is matched across files by its last segments), so a miss costs a false
+alarm, never a bypass; the exceptions are the declared gaps.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import tomllib
 from collections import Counter
@@ -125,6 +133,51 @@ SANCTIONED: dict[tuple[str, str], tuple[int, str]] = {
 ENV_FNS = frozenset({"var", "var_os", "set_var", "remove_var"})
 ENV_LISTS = frozenset({"vars", "vars_os"})
 COMPILE_TIME_MACROS = frozenset({"env", "option_env"})
+# Paths that start with these are relative to the module tree, which this scan flattens: every
+# `use`, `type` and `mod` of a file applies to all of it, so `crate::X`, `self::X`, `super::X`
+# and `Self::X` are looked up as `X`.
+RELATIVE = frozenset({"crate", "self", "super", "Self", "$crate"})
+# C functions that read or change the environment or start a process (libc is in Cargo.lock).
+LIBC_RISKY = frozenset(
+    {
+        "system",
+        "popen",
+        "getenv",
+        "secure_getenv",
+        "setenv",
+        "unsetenv",
+        "putenv",
+        "clearenv",
+        "execv",
+        "execvp",
+        "execve",
+        "execvpe",
+        "execl",
+        "execlp",
+        "execle",
+        "posix_spawn",
+        "posix_spawnp",
+        "fork",
+    }
+)
+# Crates that start processes on their own; none is in Cargo.lock, so one appearing in a
+# Cargo.toml is a new way to spawn that this scan does not read the calls of.
+SPAWN_CRATES = frozenset(
+    {
+        "assert_cmd",
+        "duct",
+        "xshell",
+        "cmd_lib",
+        "subprocess",
+        "async-process",
+        "command-group",
+        "escargot",
+        "rexpect",
+        "expectrl",
+        "tokio-process",
+        "shared_child",
+    }
+)
 
 Token = tuple[str, str]  # (kind, text): id, str, chr, life, num, p
 
@@ -138,7 +191,8 @@ def tokenize(text: str) -> tuple[list[Token], list[str]]:
     """Rust ``text`` as tokens, and the doc-comment runs it holds (for the doctests in them).
 
     Comments produce no token. A string or char literal is one token whose text is its content,
-    raw strings included, so code inside a string is data and never scanned as code.
+    raw strings included, so code inside a string is data and never scanned as code. A macro
+    metavariable ``$name`` is one identifier token, ``$name``.
     """
     tokens: list[Token] = []
     docs: list[str] = []
@@ -214,6 +268,12 @@ def tokenize(text: str) -> tuple[list[Token], list[str]]:
                 emit("life", m.group(0) if m else "")
                 i = m.end() if m else q + 1
             continue
+        if c == "$":
+            m = _IDENT.match(text, i + 1)
+            if m:
+                emit("id", "$" + m.group(0))
+                i = m.end()
+                continue
         m = _IDENT.match(text, i)
         if m:
             emit("id", m.group(0).removeprefix("r#"))
@@ -262,32 +322,57 @@ def is_id(tokens: list[Token], i: int, text: str | None = None) -> bool:
     return 0 <= i < len(tokens) and tokens[i][0] == "id" and text in (None, tokens[i][1])
 
 
+def is_opener(tokens: list[Token], i: int) -> bool:
+    return 0 <= i < len(tokens) and tokens[i][0] == "p" and tokens[i][1] in OPENERS
+
+
 # ----------------------------------------------------------------------------- name resolution
 
 
 class Imports:
-    """What a file's ``use`` declarations, ``type`` aliases and ``extern crate``s name."""
+    """What a file's ``use`` declarations, ``type`` aliases, ``extern crate``s and ``mod``s name."""
 
     def __init__(self) -> None:
         self.aliases: dict[str, list[tuple[str, ...]]] = {}
         self.globs: list[tuple[str, ...]] = []
+        self.mods: set[str] = set()
         self.public: list[tuple[str, ...]] = []  # `pub use` leaves and globs
+        self.public_aliases: list[tuple[str, tuple[str, ...]]] = (
+            []
+        )  # `pub use .. as N`, `pub type N`
         self.use_spans: list[tuple[int, int]] = []
 
-    def add(self, alias: str, path: tuple[str, ...]) -> None:
+    def add(self, alias: str, path: tuple[str, ...], pub: bool = False) -> None:
         if alias != "_" and path:
             self.aliases.setdefault(alias, []).append(path)
+            if pub:
+                self.public_aliases.append((alias, path))
 
     def expand(self, segs: tuple[str, ...], depth: int = 0) -> list[tuple[str, ...]]:
-        """Every full path ``segs`` can name once its first segment is looked up as an alias."""
-        if depth < 8 and segs and segs[0] in self.aliases:
+        """Every full path ``segs`` can name once its first segment is looked up: module-relative
+        prefixes dropped, aliases followed, the names of this file's modules dropped."""
+        while segs and segs[0] in RELATIVE:
+            segs = segs[1:]
+        if not segs or depth >= 8:
+            return [segs]
+        if segs[0] in self.aliases:
             out: list[tuple[str, ...]] = []
             for target in self.aliases[segs[0]]:
                 if target == segs[:1]:
                     continue
                 out.extend(full + segs[1:] for full in self.expand(target, depth + 1))
             return out or [segs]
+        if len(segs) > 1 and segs[0] in self.mods:
+            return self.expand(segs[1:], depth + 1)
         return [segs]
+
+    def env_glob(self, idx: Index) -> bool:
+        """Does a glob import bring the functions of ``std::env`` into scope?"""
+        return any(
+            full[-1:] == ("env",) or full[-1:] and full[-1] in idx.env_names
+            for g in self.globs
+            for full in self.expand(g)
+        )
 
 
 def parse_use_tree(tokens: list[Token], i: int, prefix: tuple[str, ...], imp: Imports, pub: bool):
@@ -321,11 +406,18 @@ def parse_use_tree(tokens: list[Token], i: int, prefix: tuple[str, ...], imp: Im
         if is_id(tokens, i, "as") and i + 1 < len(tokens):
             alias = tokens[i + 1][1]
             i += 2
-        imp.add(alias, path)
+        imp.add(alias, path, pub)
         if pub:
             imp.public.append(path)
         return i
     return i
+
+
+def is_pub_before(tokens: list[Token], i: int) -> bool:
+    """Is the item at ``i`` preceded by ``pub`` or ``pub(..)``?"""
+    return is_id(tokens, i - 1, "pub") or (
+        is_p(tokens, i - 1, ")") and any(is_id(tokens, k, "pub") for k in range(i - 5, i))
+    )
 
 
 def read_imports(tokens: list[Token]) -> Imports:
@@ -334,20 +426,27 @@ def read_imports(tokens: list[Token]) -> Imports:
         if kind != "id":
             continue
         if text == "use" and not (i and tokens[i - 1] == ("p", ".")):
-            pub = is_id(tokens, i - 1, "pub") or (
-                is_p(tokens, i - 1, ")") and any(is_id(tokens, k, "pub") for k in range(i - 5, i))
-            )
-            end = parse_use_tree(tokens, i + 1, (), imp, pub)
+            end = parse_use_tree(tokens, i + 1, (), imp, is_pub_before(tokens, i))
             imp.use_spans.append((i, end))
         elif text == "extern" and is_id(tokens, i + 1, "crate") and is_id(tokens, i + 3, "as"):
             imp.add(tokens[i + 4][1] if i + 4 < len(tokens) else "", (tokens[i + 2][1],))
+        elif (
+            text == "mod"
+            and is_id(tokens, i + 1)
+            and tokens[i + 2 : i + 3]
+            in (
+                [("p", "{")],
+                [("p", ";")],
+            )
+        ):
+            imp.mods.add(tokens[i + 1][1])
         elif text == "type" and tokens[i - 1 : i] != [("p", ".")]:
             j = i + 2 if is_id(tokens, i + 1) else i
             if is_p(tokens, j, "<"):
                 j = close_angle(tokens, j) + 1
             if is_p(tokens, j, "=") and j > i:
                 segs, _ = read_path(tokens, j + 1)
-                imp.add(tokens[i + 1][1], tuple(segs))
+                imp.add(tokens[i + 1][1], tuple(segs), is_pub_before(tokens, i))
     return imp
 
 
@@ -403,11 +502,15 @@ def qualified_prefix(tokens: list[Token], i: int) -> tuple[list[str], int] | Non
 
 
 def literal_arg(tokens: list[Token], open_at: int) -> str | None:
-    """The string literal that is the whole first argument of the call opening at ``open_at``."""
+    """The string literal that is the whole first argument of the call opening at ``open_at``.
+
+    A literal with a backslash is not one: ``"\\x44S_X"`` is ``DS_X`` and a prefix check on the
+    source text would not see it."""
     if (
         is_p(tokens, open_at, "(")
         and open_at + 2 < len(tokens)
         and tokens[open_at + 1][0] == "str"
+        and "\\" not in tokens[open_at + 1][1]
         and tokens[open_at + 2][0] == "p"
         and tokens[open_at + 2][1] in (",", ")")
     ):
@@ -419,18 +522,70 @@ def in_families(name: str) -> bool:
     return name.upper().startswith(FAMILIES)
 
 
-def classify(path: tuple[str, ...], imp: Imports) -> str | None:
-    """What a resolved path names: ``env:<fn>``, ``spawn`` or ``None``."""
-    if len(path) >= 2 and path[-2] == "env" and path[-1] in ENV_FNS | ENV_LISTS:
-        return f"env:{path[-1]}"
-    if (
-        len(path) == 1
-        and path[0] in ENV_FNS | ENV_LISTS
-        and any(g and g[-1] == "env" for g in imp.globs)
+class Index:
+    """What the whole tree exports, so a name in one file is understood in another: the names a
+    ``pub use`` or ``pub type`` gives the guarded std items, and the macros whose bodies read the
+    environment or start a process (an invocation is a use)."""
+
+    def __init__(self) -> None:
+        self.cmd_names: set[str] = set()
+        self.env_names: set[str] = set()
+        self.envfn_names: dict[str, str] = {}
+        self.macros: dict[str, list[tuple[Path, tuple[int, int], Counter[str]]]] = {}
+        self.sources: dict[Path, Source] = {}
+
+    def source(self, path: Path) -> Source:
+        if path not in self.sources:
+            self.sources[path] = Source(path)
+        return self.sources[path]
+
+    def register(self, source: Source) -> None:
+        for alias, path in source.imp.public_aliases:
+            for full in source.imp.expand(path):
+                if full[-2:] == ("process", "Command"):
+                    self.cmd_names.add(alias)
+                elif full[-1:] == ("env",):
+                    self.env_names.add(alias)
+                elif full[-2:-1] == ("env",) and full[-1] in ENV_FNS | ENV_LISTS:
+                    self.envfn_names[alias] = full[-1]
+
+
+class Source:
+    """One Rust file: its tokens, doc comments and imports."""
+
+    def __init__(self, path: Path | None, text: str | None = None) -> None:
+        if text is None:
+            text = path.read_text(encoding="utf-8")
+        self.path = path
+        self.tokens, self.docs = tokenize(text)
+        self.imp = read_imports(self.tokens)
+
+
+def classify(path: tuple[str, ...], imp: Imports, idx: Index) -> str | None:
+    """What a resolved path names: ``env:<fn>``, ``spawn``, ``libc:<fn>`` or ``None``."""
+    if not path:
+        return None
+    last = path[-1]
+    prev = path[-2] if len(path) > 1 else ""
+    if last in ENV_FNS | ENV_LISTS and (
+        prev == "env"
+        or prev in idx.env_names
+        or prev.startswith("$")
+        or (len(path) == 1 and imp.env_glob(idx))
     ):
-        return f"env:{path[0]}"
-    if path[-2:] == ("Command", "new") and (len(path) == 2 or path[-3] == "process"):
+        return f"env:{last}"
+    if prev == "env" and last.startswith("$"):  # std::env::$f, a function chosen by a macro
+        return "env:var"
+    if last in idx.envfn_names:
+        return f"env:{idx.envfn_names[last]}"
+    if last == "new" and (
+        (prev == "Command" and (len(path) == 2 or path[-3] == "process"))
+        or prev in idx.cmd_names
+        or (prev.startswith("$") and prev != "$crate")
+    ):
         return "spawn"
+    if prev == "libc" and last in LIBC_RISKY:
+        return f"libc:{last}"
     return None
 
 
@@ -449,8 +604,18 @@ def reexports(imp: Imports) -> int:
     return sum(any(is_guarded_item(full) for full in imp.expand(path)) for path in imp.public)
 
 
-def scan_tokens(tokens: list[Token], indices: list[int], imp: Imports) -> Counter[str]:
-    """The findings in the tokens at ``indices`` (resolved against ``imp``)."""
+def scan_tokens(
+    tokens: list[Token],
+    indices: list[int],
+    imp: Imports,
+    idx: Index | None = None,
+    here: tuple[Path | None, set[int]] | None = None,
+) -> Counter[str]:
+    """The findings in the tokens at ``indices`` (resolved against ``imp`` and ``idx``).
+
+    ``here`` is the (file, scanned token indices) these tokens are, so an invocation of a macro
+    defined in the scanned part is not counted a second time."""
+    idx = idx or Index()
     found: Counter[str] = Counter()
     skip = [False] * len(tokens)
     for a, b in imp.use_spans:
@@ -478,33 +643,55 @@ def scan_tokens(tokens: list[Token], indices: list[int], imp: Imports) -> Counte
         if not segs:
             continue
         covered.update(range(i, j))
-        # A macro: `env!("X")`, `std::env!(..)`.
-        if is_p(tokens, j, "!") and segs[-1] in COMPILE_TIME_MACROS and j + 1 < len(tokens):
-            if tokens[j + 1][1] in OPENERS and tokens[j + 1][0] == "p":
+        full_segs = tuple(prefix) + tuple(segs)
+        expansions = imp.expand(full_segs)
+        # A macro: `env!("X")`, `std::env!(..)`, `oe!(..)` after `use std::option_env as oe`.
+        if is_p(tokens, j, "!") and is_opener(tokens, j + 1):
+            if any(f[-1:] and f[-1] in COMPILE_TIME_MACROS for f in expansions):
                 name = literal_arg(tokens, j + 1)
+                macro = next(f[-1] for f in expansions if f[-1:] and f[-1] in COMPILE_TIME_MACROS)
                 if name is None:
-                    found[f"{segs[-1]}!:<non-literal>"] += 1
+                    found[f"{macro}!:<non-literal>"] += 1
                 elif in_families(name):
-                    found[f"{segs[-1]}!:{name}"] += 1
+                    found[f"{macro}!:{name}"] += 1
+            for def_path, (a, _b), body in idx.macros.get(segs[-1], []):
+                if here is not None and def_path == here[0] and a in here[1]:
+                    continue  # defined in what is scanned: counted there
+                found.update(body)
             continue
-        for full in imp.expand(tuple(prefix) + tuple(segs)):
-            what = classify(full, imp)
+        for full in expansions:
+            what = classify(full, imp, idx)
             if what is None:
                 continue
+            kind_, _, call = what.partition(":")
             if what == "spawn":
                 found["spawn"] += 1
+            elif kind_ == "libc":
+                found[what] += 1
+            elif call in ENV_LISTS:
+                found["vars:*"] += 1
             else:
-                call = what.split(":", 1)[1]
-                if call in ENV_LISTS:
-                    found["vars:*"] += 1
-                else:
-                    name = literal_arg(tokens, j)
-                    if name is None:
-                        found[f"{call}:<non-literal>"] += 1
-                    elif in_families(name):
-                        found[f"{call}:{name}"] += 1
+                name = literal_arg(tokens, j)
+                if name is None:
+                    found[f"{call}:<non-literal>"] += 1
+                elif in_families(name):
+                    found[f"{call}:{name}"] += 1
             break
     return found
+
+
+def macro_definitions(tokens: list[Token]) -> list[tuple[str, int, int]]:
+    """``macro_rules! name { .. }``: (name, first body token, last body token + 1)."""
+    out = []
+    for i, tok in enumerate(tokens):
+        if (
+            tok == ("id", "macro_rules")
+            and is_p(tokens, i + 1, "!")
+            and is_id(tokens, i + 2)
+            and is_opener(tokens, i + 3)
+        ):
+            out.append((tokens[i + 2][1], i + 4, close_of(tokens, i + 3)))
+    return out
 
 
 # ----------------------------------------------------------------------------- what is a test
@@ -609,18 +796,60 @@ def indices_of(regions: list[tuple[int, int]] | None, count: int) -> list[int]:
     return sorted({k for a, b in regions for k in range(a, min(b, count))})
 
 
-def out_of_line_files(tokens: list[Token], indices: list[int], path: Path) -> list[Path]:
-    """Files a scanned unit pulls in: ``mod x;``, ``#[path = ".."] mod x;``, ``include!("..")``."""
-    wanted = set(indices)
+def crate_dir_of(path: Path) -> Path | None:
+    """The directory of the nearest ``Cargo.toml`` above ``path``."""
+    for parent in path.parents:
+        if (parent / "Cargo.toml").is_file():
+            return parent
+    return None
+
+
+def path_expr(tokens: list[Token], i: int, crate_dir: Path | None) -> tuple[str | None, int]:
+    """Evaluate a path expression made of literals, ``concat!`` and
+    ``env!("CARGO_MANIFEST_DIR")`` at ``i``: its value (``None`` if it is anything else) and the
+    index after it."""
+    if i < len(tokens) and tokens[i][0] == "str":
+        return tokens[i][1], i + 1
+    if is_id(tokens, i) and is_p(tokens, i + 1, "!") and is_p(tokens, i + 2, "("):
+        end = close_of(tokens, i + 2)
+        name = tokens[i][1]
+        if name == "env" and tokens[i + 3 : i + 4] == [("str", "CARGO_MANIFEST_DIR")] and crate_dir:
+            return str(crate_dir), end + 1
+        if name == "concat":
+            parts, j = [], i + 3
+            while j < end:
+                value, j = path_expr(tokens, j, crate_dir)
+                if value is None:
+                    return None, end + 1
+                parts.append(value)
+                if is_p(tokens, j, ","):
+                    j += 1
+            return "".join(parts), end + 1
+    return None, i + 1
+
+
+def out_of_line_files(
+    tokens: list[Token], indices: list[int], path: Path
+) -> tuple[list[Path], int]:
+    """Files a scanned unit pulls in (``mod x;`` also inside inline modules, ``#[path = ".."]``,
+    ``include!(..)``) and how many ``include!`` arguments could not be evaluated."""
+    wanted = sorted(set(indices))
     root_like = path.name in ("lib.rs", "main.rs", "mod.rs", "build.rs") or path.parent.name in (
         "tests",
         "examples",
         "benches",
     )
     base = path.parent if root_like else path.parent / path.stem
+    inline = [
+        (tokens[i + 1][1], i + 2, close_of(tokens, i + 2))
+        for i in range(len(tokens))
+        if tokens[i] == ("id", "mod") and is_id(tokens, i + 1) and is_p(tokens, i + 2, "{")
+    ]
+    crate_dir = crate_dir_of(path)
     out: list[Path] = []
+    unresolved = 0
     pending: str | None = None
-    for i in sorted(wanted):
+    for i in wanted:
         kind, text = tokens[i]
         if (kind, text) == ("p", "#") and is_p(tokens, i + 1, "["):
             attr = tokens[i + 2 : close_of(tokens, i + 1)]
@@ -630,32 +859,107 @@ def out_of_line_files(tokens: list[Token], indices: list[int], path: Path) -> li
             pending = None
         elif (kind, text) == ("id", "mod") and is_id(tokens, i + 1) and is_p(tokens, i + 2, ";"):
             name = tokens[i + 1][1]
+            directory = base.joinpath(*[m for m, a, b in inline if a < i < b])
             if pending is not None:
-                out.append(path.parent / pending)
+                out.extend([path.parent / pending, directory / pending])
             else:
-                out.extend([base / f"{name}.rs", base / name / "mod.rs"])
+                out.extend([directory / f"{name}.rs", directory / name / "mod.rs"])
             pending = None
         elif (kind, text) == ("id", "include") and is_p(tokens, i + 1, "!"):
-            lit = literal_arg(tokens, i + 2)
-            if lit is not None:
-                out.append(path.parent / lit)
-    return [p.resolve() for p in out if p.is_file()]
+            value, _ = (
+                path_expr(tokens, i + 3, crate_dir) if is_p(tokens, i + 2, "(") else (None, 0)
+            )
+            if value is None:
+                unresolved += 1
+            else:
+                out.append(path.parent / value)
+    return [p.resolve() for p in out if p.is_file()], unresolved
 
 
-FENCE = re.compile(r"^```([^\n]*)\n(.*?)^```", re.M | re.S)
+# ----------------------------------------------------------------------------- doctests
+
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+_INDENTED = re.compile(r"^( {4}|\t)")
 RUN_AS_TEST = re.compile(r"(?:rust|should_panic|no_run|compile_fail|edition\d+|test_harness)")
 
 
-def doctests(docs: list[str]) -> list[str]:
-    """The code blocks in doc comments that ``cargo test`` compiles as doctests."""
-    blocks: list[str] = []
-    for doc in docs:
-        for m in FENCE.finditer(doc + "\n"):
-            info = [w for w in re.split(r"[,\s]+", m.group(1).strip()) if w]
-            if all(RUN_AS_TEST.fullmatch(w) for w in info):
-                lines = (re.sub(r"^#( |$)", "", ln) for ln in m.group(2).split("\n"))
-                blocks.append("\n".join(lines))
+def code_blocks(text: str) -> list[tuple[str, str]]:
+    """The ``(info string, code)`` of every fenced (backticks or tildes, any length, indented up
+    to three spaces) and indented code block of a Markdown ``text``."""
+    lines = text.split("\n")
+    blocks: list[tuple[str, str]] = []
+    i, previous_blank = 0, True
+    while i < len(lines):
+        line = lines[i]
+        m = _FENCE.match(line)
+        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+            fence = m.group(1)
+            closer = re.compile(
+                r"^ {0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}\s*$"
+            )
+            body = []
+            j = i + 1
+            while j < len(lines) and not closer.match(lines[j]):
+                body.append(lines[j])
+                j += 1
+            blocks.append((m.group(2).strip(), "\n".join(body)))
+            i, previous_blank = j + 1, False
+            continue
+        if previous_blank and _INDENTED.match(line) and line.strip():
+            body, j = [], i
+            while j < len(lines) and (not lines[j].strip() or _INDENTED.match(lines[j])):
+                body.append(_INDENTED.sub("", lines[j]))
+                j += 1
+            blocks.append(("", "\n".join(body)))
+            i, previous_blank = j, True
+            continue
+        previous_blank = not line.strip()
+        i += 1
     return blocks
+
+
+def doctests(docs: list[str]) -> list[str]:
+    """The code blocks in doc text that ``cargo test`` compiles as doctests."""
+    out: list[str] = []
+    for doc in docs:
+        for info, code in code_blocks(doc):
+            words = [w for w in re.split(r"[,\s]+", info) if w]
+            if all(RUN_AS_TEST.fullmatch(w) for w in words):
+                out.append("\n".join(re.sub(r"^\s*#( |$)", "", ln) for ln in code.split("\n")))
+    return out
+
+
+def unescape(text: str) -> str:
+    """A Rust string literal's content with its escapes applied (enough for ``#[doc = ".."]``)."""
+    simple = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "'": "'", "\\": "\\", "0": "\0"}
+    return re.sub(
+        r"\\(?:u\{([0-9a-fA-F]+)\}|x([0-9a-fA-F]{2})|(.))",
+        lambda m: (
+            chr(int(m.group(1) or m.group(2), 16))
+            if m.group(1) or m.group(2)
+            else simple.get(m.group(3), m.group(3))
+        ),
+        text,
+    )
+
+
+def attribute_docs(tokens: list[Token], path: Path) -> tuple[list[str], dict[Path, str]]:
+    """Doc text given as ``#[doc = ".."]`` and the files ``#![doc = include_str!(..)]`` pulls in."""
+    docs: list[str] = []
+    files: dict[Path, str] = {}
+    for i, tok in enumerate(tokens):
+        if tok == ("id", "doc") and is_p(tokens, i + 1, "=") and is_p(tokens, i - 1, "["):
+            if tokens[i + 2 : i + 3] and tokens[i + 2][0] == "str":
+                docs.append(unescape(tokens[i + 2][1]))
+            elif is_id(tokens, i + 2, "include_str") and is_p(tokens, i + 4, "("):
+                if tokens[i + 5 : i + 6] and tokens[i + 5][0] == "str":
+                    target = (path.parent / tokens[i + 5][1]).resolve()
+                    if target.is_file():
+                        files[target] = target.read_text(encoding="utf-8")
+    return docs, files
+
+
+# ----------------------------------------------------------------------------- the units
 
 
 def cargo_targets(crate: Path) -> list[Path]:
@@ -668,67 +972,163 @@ def cargo_targets(crate: Path) -> list[Path]:
     return [(crate / p).resolve() for p in paths if (crate / p).is_file()]
 
 
-def crates(root: Path) -> list[Path]:
-    return sorted(p.parent for p in (root / "rust").glob("*/Cargo.toml"))
+def walk(top: Path):
+    """``top``'s files and directories, never entering a build directory."""
+    for dirpath, dirnames, filenames in os.walk(top):
+        dirnames[:] = [d for d in dirnames if d not in ("target", ".git")]
+        yield Path(dirpath), dirnames, filenames
 
 
-def scan_unit(path: Path, whole: bool, src: bool) -> tuple[Counter[str], list[Path]]:
-    """Findings in one file, and the files it pulls in. ``whole``: every token is test code."""
-    tokens, docs = tokenize(path.read_text(encoding="utf-8"))
-    imp = read_imports(tokens)
+def crate_dirs(root: Path) -> list[Path]:
+    """Every crate under ``rust/`` (any depth), the workspace members and the path dependencies
+    named by any manifest, wherever they live."""
+    found: set[Path] = set()
+    manifests = [d / "Cargo.toml" for d, _, files in walk(root / "rust") if "Cargo.toml" in files]
+    for manifest in list(manifests):
+        data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+        found.add(manifest.parent.resolve())
+        for pattern in data.get("workspace", {}).get("members", []):
+            found.update(p.parent.resolve() for p in manifest.parent.glob(pattern + "/Cargo.toml"))
+        tables = [data, *data.get("target", {}).values()]
+        for table in tables:
+            for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+                for spec in table.get(section, {}).values():
+                    if isinstance(spec, dict) and "path" in spec:
+                        target = (manifest.parent / spec["path"]).resolve()
+                        if (target / "Cargo.toml").is_file():
+                            found.add(target)
+    return sorted(found)
+
+
+class Layout:
+    """Which files are compilation units, and how much of each is test code."""
+
+    def __init__(self, root: Path) -> None:
+        self.whole: set[Path] = set()  # every token is test code
+        self.partial: set[Path] = set()  # only `cfg(test)` / `#[test]` parts are
+        self.src: set[Path] = set()  # `src/` files: their doctests run too
+        crates = crate_dirs(root)
+        owned: set[Path] = set()
+        for crate in crates:
+            support = crate.name in TEST_SUPPORT_CRATES
+            others = [c for c in crates if c != crate and crate in c.parents]
+            for directory, dirnames, filenames in walk(crate):
+                dirnames[:] = [d for d in dirnames if (directory / d) not in others]
+                for name in filenames:
+                    if not name.endswith(".rs"):
+                        continue
+                    path = (directory / name).resolve()
+                    owned.add(path)
+                    parts = path.relative_to(crate).parts
+                    if parts[0] == "src":
+                        self.src.add(path)
+                        if support or name == "tests.rs" or "tests" in parts[1:-1]:
+                            self.whole.add(path)
+                        else:
+                            self.partial.add(path)
+                    else:
+                        self.whole.add(path)
+            self.whole.update(cargo_targets(crate))
+        # A Rust file under rust/ that no crate owns is read as test code: nothing says it is not.
+        for directory, _, filenames in walk(root / "rust"):
+            for name in filenames:
+                path = (directory / name).resolve()
+                if name.endswith(".rs") and path not in owned:
+                    self.whole.add(path)
+        self.partial -= self.whole
+
+
+def scan_unit(
+    index: Index, path: Path, whole: bool, is_src: bool
+) -> tuple[Counter[str], list[Path], dict[Path, Counter[str]]]:
+    """Findings in one file, the files it pulls in, and findings in documents it includes."""
+    source = index.source(path)
+    tokens = source.tokens
     regions = None if whole else cfg_test_regions(tokens)
     indices = indices_of(regions, len(tokens))
-    found = scan_tokens(tokens, indices, imp)
+    found = scan_tokens(tokens, indices, source.imp, index, (path, set(indices)))
     if regions is None:
-        found["reexport"] += reexports(imp)
-    if src:
-        for block in doctests(docs):
-            snippet, _ = tokenize(block)
-            found.update(scan_tokens(snippet, list(range(len(snippet))), read_imports(snippet)))
-    return +found, out_of_line_files(tokens, indices, path)
+        found["reexport"] += reexports(source.imp)
+    pulled, unresolved = out_of_line_files(tokens, indices, path)
+    if unresolved:
+        found["include!:<unresolved>"] += unresolved
+    extra: dict[Path, Counter[str]] = {}
+    if is_src:
+        attr_docs, included = attribute_docs(tokens, path)
+        for block in doctests(source.docs + attr_docs):
+            found.update(snippet_findings(block, index))
+        for target, text in included.items():
+            counter: Counter[str] = Counter()
+            for block in doctests([text]):
+                counter.update(snippet_findings(block, index))
+            if counter:
+                extra[target] = counter
+    return +found, pulled, extra
+
+
+def snippet_findings(code: str, index: Index) -> Counter[str]:
+    snippet = Source(None, code)
+    return scan_tokens(snippet.tokens, list(range(len(snippet.tokens))), snippet.imp, index)
+
+
+def display(path: Path, root: Path) -> str:
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return path.as_posix()
 
 
 def scan(root: Path = ROOT) -> dict[str, Counter[str]]:
     """Findings per file, as ``{relative path: {key: count}}``, over every compilation unit."""
-    seen: dict[str, Counter[str]] = {}
-    whole_files: set[Path] = set()
-    partial_files: set[Path] = set()
-    src_files: set[Path] = set()
-    for crate in crates(root):
-        support = crate.name in TEST_SUPPORT_CRATES
-        for path in sorted(crate.rglob("*.rs")):
-            parts = path.relative_to(crate).parts
-            if parts[0] == "target":
-                continue
-            if parts[0] == "src":
-                src_files.add(path.resolve())
-                if support or path.name == "tests.rs" or "tests" in parts[1:-1]:
-                    whole_files.add(path.resolve())
-                else:
-                    partial_files.add(path.resolve())
-            else:
-                whole_files.add(path.resolve())
-        whole_files.update(cargo_targets(crate))
+    root = root.resolve()
+    layout = Layout(root)
+    index = Index()
+    everything = sorted(layout.whole | layout.partial)
+    for path in everything:
+        index.register(index.source(path))
+    for path in everything:
+        source = index.source(path)
+        for name, a, b in macro_definitions(source.tokens):
+            body = scan_tokens(source.tokens, list(range(a, b)), source.imp, index)
+            if body:
+                index.macros.setdefault(name, []).append((path, (a, b), body))
     results: dict[Path, Counter[str]] = {}
     scanned_whole: dict[Path, bool] = {}
-    queue = sorted(whole_files | partial_files)
+    queue = list(everything)
     while queue:
         path = queue.pop(0)
-        whole = path in whole_files
+        whole = path in layout.whole
         if path in scanned_whole and (scanned_whole[path] or not whole):
             continue
-        found, pulled = scan_unit(path, whole, path in src_files)
+        found, pulled, extra = scan_unit(index, path, whole, path in layout.src)
         results[path] = found
         scanned_whole[path] = whole
-        for extra in pulled:
-            if extra not in whole_files:
-                whole_files.add(extra)
-                queue.append(extra)
+        for target, counter in extra.items():
+            results.setdefault(target, Counter()).update(counter)
+        for target in pulled:
+            if target not in layout.whole:
+                layout.whole.add(target)
+                queue.append(target)
+    seen: dict[str, Counter[str]] = {}
     for path, found in results.items():
-        rel = path.relative_to(root.resolve()).as_posix()
-        if rel != HELPER and found:
-            seen[rel] = found
+        name = display(path, root)
+        if name != HELPER and found:
+            seen[name] = found
     return seen
+
+
+def spawn_crate_uses(root: Path = ROOT) -> list[str]:
+    """Manifests that depend on a crate that starts processes by itself (renames included)."""
+    uses: list[str] = []
+    for crate in crate_dirs(root):
+        data = tomllib.loads((crate / "Cargo.toml").read_text(encoding="utf-8"))
+        for table in [data, *data.get("target", {}).values()]:
+            for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+                for name, spec in table.get(section, {}).items():
+                    real = spec.get("package", name) if isinstance(spec, dict) else name
+                    if real in SPAWN_CRATES or name in SPAWN_CRATES:
+                        uses.append(f"{display(crate / 'Cargo.toml', root.resolve())}: {real}")
+    return sorted(set(uses))
 
 
 def violations(seen: dict[str, Counter[str]], sanctioned=None) -> list[str]:
@@ -757,8 +1157,8 @@ def stale(seen: dict[str, Counter[str]], sanctioned=None) -> list[str]:
 
 def findings(text: str) -> Counter[str]:
     """What in the Rust ``text`` (all of it test code) reaches the inherited environment."""
-    tokens, _ = tokenize(text)
-    return scan_tokens(tokens, list(range(len(tokens))), read_imports(tokens))
+    source = Source(None, text)
+    return scan_tokens(source.tokens, list(range(len(source.tokens))), source.imp)
 
 
 # ----------------------------------------------------------------------------- the guard
@@ -912,6 +1312,123 @@ SPELLINGS = [
         'fn t() { env::var("DS_X"); env::var("DS_X"); }',
         {"var:DS_X": 2},
     ),
+    # -- module-relative paths: crate::, self::, super:: are looked up in this file's names
+    (
+        "super:: path to an imported Command",
+        'use std::process::Command;\nmod inner { pub fn f() { super::Command::new("g"); } }',
+        {"spawn": 1},
+    ),
+    (
+        "crate:: path to an imported Command",
+        'use std::process::Command;\nmod inner { pub fn f() { crate::Command::new("g"); } }',
+        {"spawn": 1},
+    ),
+    (
+        "crate:: path to an aliased Command",
+        'use std::process::Command as C;\nmod inner { pub fn f() { crate::C::new("g"); } }',
+        {"spawn": 1},
+    ),
+    (
+        "self:: path to a type alias",
+        'type C = std::process::Command;\nfn t() { self::C::new("g"); }',
+        {"spawn": 1},
+    ),
+    (
+        "super:: path to an aliased env module",
+        'use std::env as e;\nmod m { pub fn f() { super::e::var("DS_X"); } }',
+        {"var:DS_X": 1},
+    ),
+    (
+        "crate:: path to an aliased env function",
+        'use std::env::var as v;\nmod m { pub fn f() { crate::v("DS_X"); } }',
+        {"var:DS_X": 1},
+    ),
+    (
+        "super:: path to an imported env function",
+        'use std::env::var;\nmod m { pub fn f() { super::var("DS_X"); } }',
+        {"var:DS_X": 1},
+    ),
+    (
+        "a nested module that glob-imports its parent",
+        'use std::env;\nmod inner { use super::*; pub fn f() { env::var("DS_X"); } }',
+        {"var:DS_X": 1},
+    ),
+    # -- import chains and modules
+    (
+        "glob of a module alias",
+        'use std::env as e;\nuse e::*;\nfn t() { var("DS_X"); }',
+        {"var:DS_X": 1},
+    ),
+    (
+        "glob beside self in one tree",
+        'use std::env::{self, *};\nfn t() { var("DS_X"); }',
+        {"var:DS_X": 1},
+    ),
+    (
+        "use self:: chain",
+        'use std::env::var as v2;\nuse self::v2 as v3;\nfn t() { v3("DS_X"); }',
+        {"var:DS_X": 1},
+    ),
+    (
+        "use crate:: chain",
+        'use std::process::Command as C;\nuse crate::C as D;\nfn t() { D::new("g"); }',
+        {"spawn": 1},
+    ),
+    (
+        "a renamed compile-time macro",
+        'use std::option_env as oe;\nconst A: Option<&str> = oe!("DS_X");',
+        {"option_env!:DS_X": 1},
+    ),
+    (
+        "a type alias in a module",
+        'mod p { pub type C = std::process::Command; }\nfn t() { p::C::new("g"); }',
+        {"spawn": 1},
+    ),
+    (
+        "a re-export in a module",
+        'mod p { pub use std::process::Command; }\nfn t() { p::Command::new("g"); }',
+        {"spawn": 1},
+    ),
+    (
+        "an associated type through Self",
+        'use std::process::Command;\nstruct W;\nimpl W { type C = Command; fn f() { <Self::C>::new("g"); } }',
+        {"spawn": 1},
+    ),
+    # -- macro metavariables: a read or a spawn whose path a macro fills in
+    (
+        "metavariable for the env function",
+        'macro_rules! m { ($f:ident) => { std::env::$f("DS_X") }; }',
+        {"var:DS_X": 1},
+    ),
+    (
+        "metavariable for the env module",
+        'macro_rules! m { ($m:ident) => { $m::var("DS_X") }; }',
+        {"var:DS_X": 1},
+    ),
+    (
+        "metavariable for the Command type, qualified",
+        'macro_rules! m { ($c:ty) => { <$c>::new("g") }; }',
+        {"spawn": 1},
+    ),
+    (
+        "metavariable for the Command type, bare",
+        'macro_rules! m { ($c:ident) => { $c::new("g") }; }',
+        {"spawn": 1},
+    ),
+    (
+        "a $crate path to Command",
+        'use std::process::Command;\nmacro_rules! m { () => { $crate::Command::new("g") }; }',
+        {"spawn": 1},
+    ),
+    # -- names that hide behind escapes
+    ("escaped literal name, hex", 'std::env::var("\\x44S_X");', {"var:<non-literal>": 1}),
+    ("escaped literal name, unicode", 'std::env::var("\\u{44}S_X");', {"var:<non-literal>": 1}),
+    ("escaped compile-time name", 'const A: &str = env!("\\x44S_X");', {"env!:<non-literal>": 1}),
+    # -- C functions that read the environment or start a process
+    ("libc system", 'unsafe { libc::system(c"git".as_ptr()); }', {"libc:system": 1}),
+    ("libc getenv", 'unsafe { libc::getenv(c"DS_X".as_ptr()); }', {"libc:getenv": 1}),
+    ("libc setenv", "unsafe { libc::setenv(a, b, 1); }", {"libc:setenv": 1}),
+    ("libc execvp", "unsafe { libc::execvp(a, b); }", {"libc:execvp": 1}),
 ]
 
 CLEAN = [
@@ -933,10 +1450,26 @@ CLEAN = [
     'let v = os.environ.var("DS_X");',
     'let v = self.var("DS_X");',
     "let v: Vec<Command> = Vec::new();",
+    "use std::process::Command;\nmod m { pub fn f(c: &mut super::Command) {} }",
+    'macro_rules! m { ($x:expr) => { $x.var("DS_X") }; }',
+    'let name = "\\x44S_X";',
+    'use clap::Command;\nmod m { pub fn f() { super::Command::new("ds"); } }',
 ]
 
 
-ITEM_START = ("use ", "type ", "extern ", "const ", "macro_rules", "fn ", "#[")
+ITEM_START = (
+    "use ",
+    "type ",
+    "extern ",
+    "const ",
+    "macro_rules",
+    "fn ",
+    "#[",
+    "mod ",
+    "pub ",
+    "struct ",
+    "static ",
+)
 
 
 def as_unit(code: str) -> str:
@@ -1027,6 +1560,40 @@ def test_the_guard_scans_every_unit_and_counts_sanctioned_reads(tmp_path):
             # a doctest is compiled and run by `cargo test`; an `ignore` one is not
             "c/src/doc.rs": '/// ```\n/// let _ = std::env::var("DS_X");\n/// ```\npub fn f() {}\n'
             '/// ```ignore\n/// let _ = std::env::var("DS_Y");\n/// ```\npub fn g() {}\n',
+            # every way Markdown writes a code block, and the doctests rustdoc takes from them
+            "c/src/fences.rs": '/// ````\n/// let _ = std::env::var("DS_A");\n/// ````\npub fn a() {}\n'
+            '/// ````\n/// ```\n/// let _ = std::env::var("DS_I");\n/// ```\n/// ````\npub fn i() {}\n'
+            '/// ~~~\n/// let _ = std::env::var("DS_B");\n/// ~~~\npub fn b() {}\n'
+            '///   ```rust\n///   let _ = std::env::var("DS_C");\n///   ```\npub fn c() {}\n'
+            '/// Example:\n///\n///     let _ = std::env::var("DS_D");\n///\npub fn d() {}\n'
+            '#[doc = "```\\nlet _ = std::env::var(\\"DS_E\\");\\n```"]\npub fn e() {}\n'
+            '/**\n```\nlet _ = std::env::var("DS_F");\n```\n*/\npub fn f() {}\n'
+            '//! ```\n//! let _ = std::env::var("DS_G");\n//! ```\n'
+            '/// ```text\n/// std::env::var("DS_H")\n/// ```\npub fn h() {}\n',
+            # a crate README pulled in as the crate documentation is tested too
+            "c/README.md": '# c\n\n```rust\nlet _ = std::env::var("DS_R");\n```\n',
+            "c/src/readme.rs": '#![doc = include_str!("../README.md")]\n',
+            # an out-of-line module declared inside an inline cfg(test) module lives in its directory
+            "c/src/host.rs": "#[cfg(test)]\nmod support {\n    mod inner;\n}\n",
+            "c/src/host/support/inner.rs": READ,
+            # include!() of a file outside any crate, by a path built from the manifest directory;
+            # one that cannot be evaluated is a finding of its own, never silence
+            "shared/x.rs": READ,
+            "c/src/inc.rs": '#[cfg(test)]\nmod t {\n    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../shared/x.rs"));\n'
+            '    include!(concat!(env!("OUT_DIR"), "/generated.rs"));\n}\n',
+            # a crate below another crate is a crate: its tests are scanned, once
+            "c/nested/n/Cargo.toml": '[package]\nname = "n"\nversion = "0.1.0"\n',
+            "c/nested/n/tests/it.rs": READ,
+            "c/nested/n/src/lib.rs": READ,  # production code of that crate: not a test
+            # a production macro that reads the environment is a read at each test that invokes it
+            "c/src/mac.rs": 'macro_rules! rd { () => { std::env::var("DS_M") }; }\n'
+            "pub fn prod() { let _ = rd!(); }\n"
+            "#[cfg(test)]\nmod t {\n    fn a() { rd!(); }\n    fn b() { rd!(); }\n}\n",
+            # what production code re-exports under another name is the std item to a test
+            "c/src/api.rs": "pub use std::process::Command as Cmd;\npub type Run = std::process::Command;\n"
+            "pub mod e { pub use std::env::var as getenv; }\n",
+            "c/tests/uses_api.rs": 'fn t() { c::api::Cmd::new("g"); c::api::Run::new("h"); '
+            'let _ = c::api::e::getenv("DS_Z"); }\n',
         },
     )
     seen = scan(tmp_path)
@@ -1046,6 +1613,23 @@ def test_the_guard_scans_every_unit_and_counts_sanctioned_reads(tmp_path):
         "rust/c/tests/re.rs": {"reexport": 2},
         "rust/c/src/odd.rs": {"var:DS_X": 1},
         "rust/c/src/doc.rs": {"var:DS_X": 1},
+        "rust/c/src/fences.rs": {
+            "var:DS_A": 1,
+            "var:DS_B": 1,
+            "var:DS_C": 1,
+            "var:DS_D": 1,
+            "var:DS_E": 1,
+            "var:DS_F": 1,
+            "var:DS_G": 1,
+            "var:DS_I": 1,
+        },
+        "rust/c/README.md": {"var:DS_R": 1},
+        "rust/c/src/host/support/inner.rs": {"var:DS_X": 1},
+        "rust/shared/x.rs": {"var:DS_X": 1},
+        "rust/c/src/inc.rs": {"include!:<unresolved>": 1},
+        "rust/c/nested/n/tests/it.rs": {"var:DS_X": 1},
+        "rust/c/src/mac.rs": {"var:DS_M": 2},
+        "rust/c/tests/uses_api.rs": {"spawn": 2, "var:DS_Z": 1},
     }
     # The count is part of the sanction: a second call at the same file and key fails, and so
     # does an entry whose count no longer matches.
@@ -1069,3 +1653,67 @@ def test_a_second_read_next_to_a_sanctioned_one_fails_the_guard():
     mutated = scan_tokens(tokens, list(range(len(tokens))), read_imports(tokens))
     assert mutated["var_os:<non-literal>"] == 2
     assert violations({**seen, rel: mutated}) == [f"{rel}: var_os:<non-literal> x2 (sanctioned: 1)"]
+
+
+def test_a_crate_that_starts_processes_by_itself_is_refused_until_it_is_listed(tmp_path):
+    """assert_cmd, duct, xshell ... spawn without a `Command::new` this scan could read, so the
+    scan refuses the dependency instead: in any dependency table, under any rename."""
+    assert not spawn_crate_uses(), "no manifest in the tree depends on one"
+    manifest = '[package]\nname = "c"\nversion = "0.1.0"\n'
+    write_tree(
+        tmp_path,
+        {
+            "c/Cargo.toml": manifest
+            + '[dev-dependencies]\nassert_cmd = "2"\nfast = { package = "duct", version = "1" }\n'
+            + "[target.'cfg(unix)'.build-dependencies]\nxshell = \"0.2\"\n"
+            + '[dependencies]\nserde = "1"\n',
+            "d/Cargo.toml": manifest.replace('"c"', '"d"') + '[dependencies]\nserde = "1"\n',
+        },
+    )
+    assert spawn_crate_uses(tmp_path) == [
+        "rust/c/Cargo.toml: assert_cmd",
+        "rust/c/Cargo.toml: duct",
+        "rust/c/Cargo.toml: xshell",
+    ]
+
+
+# What this scan does not see, written down. Each line is asserted unflagged, so closing a gap
+# (or a new spelling starting to be caught) fails here and moves the line into SPELLINGS.
+DECLARED_GAPS = [
+    (
+        "a production wrapper that reads the environment, called from a test: the read is the "
+        "code under test's, and the helper scrubs the process it runs in",
+        'fn t() { ds_x::getenv("DS_X"); }',
+    ),
+    (
+        "a production function that hands back a Command already built",
+        'fn t() { let c = ds_x::make_command("git"); }',
+    ),
+    (
+        "a C function the test declares itself",
+        'extern "C" { fn getenv(k: *const u8) -> *const u8; }\nfn t() { unsafe { getenv(b"DS_X\\0".as_ptr()); } }',
+    ),
+    (
+        "a Windows process-creation call (windows-sys is not in Cargo.lock)",
+        "fn t() { unsafe { windows_sys::Win32::System::Threading::CreateProcessW(a); } }",
+    ),
+    (
+        "a third-party spawn: refused as a dependency by name, not read as a call",
+        'use assert_cmd::Command;\nfn t() { Command::cargo_bin("ds"); }',
+    ),
+    (
+        "a function a macro takes as an argument and calls under another name",
+        'macro_rules! call { ($f:path) => { $f("DS_X") }; }',
+    ),
+    (
+        "an identifier assembled by a procedural macro",
+        'fn t() { paste::paste! { std::env::[<v ar>]("DS_X") }; }',
+    ),
+]
+
+
+def test_the_declared_gaps_are_still_gaps():
+    closed = [what for what, code in DECLARED_GAPS if findings(as_unit(code))]
+    assert not closed, "caught now, move to SPELLINGS and delete from DECLARED_GAPS:\n" + "\n".join(
+        closed
+    )
