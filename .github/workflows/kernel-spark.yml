@@ -151,7 +151,10 @@ jobs:
           cargo run --release --locked --features ada --bin replay -- ../../kernel/spark/vectors.tsv | tee replay.log
           grep -q "ALL VECTORS PASSED" replay.log
 
-      # Eight threads with no lock, repeated: a shared secondary stack crashed every run.
+      # Eight threads with no lock, repeated: a shared secondary stack crashed every run. The first
+      # command checks the answers and, on three or more cores, that eight threads scale; the second
+      # sees two calls inside the core at one instant, whatever the number of cores, so a lock held
+      # in or around the wrapper's call fails it.
       - name: Threads without a lock, repeated
         shell: bash
         working-directory: rust/ds-kernel-spark
@@ -160,6 +163,7 @@ jobs:
         run: |
           for i in 1 2 3 4 5; do
             cargo test --release --locked --features ada --test abi unserialised_threads_hazard
+            cargo test --release --locked --features ada --lib calls_run_inside_the_core_at_the_same_moment -- --nocapture
           done
 
       # Numbers for the architecture document; the build above already linked both.
