@@ -9,6 +9,7 @@ matched values.
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import re
 import subprocess
@@ -62,53 +63,197 @@ _NAME = (
     r"|(?P<token>" + _NAME_CHAR + r"+))"
 )
 _PLACEHOLDER = re.compile(r"Example|Example User|<[^<>\\/\r\n]*>")
-_SPACED_NAME_TAIL = re.compile(r"[ \t]+(?!User\b)[^\\/:\s]+[\\/]")
 
-# Every spelling a person's account directory takes: a drive letter (any drive), an admin share
-# over UNC, a WSL share, the WSL / Git-Bash mounts of a drive, macOS /Users and Linux /home.
-_OPERATOR_PATH_SHAPES: tuple[re.Pattern[str], ...] = tuple(
+# A separator run longer than four is the same path as one of four (C:\\\\Users is already a
+# doubly escaped C:\Users), so a run is cut to four. That bounds what a pattern can backtrack
+# over: the scan was quadratic in the length of a run of slashes.
+_SEPARATOR_RUN = re.compile(r"[\\/]{5,}")
+
+# Every spelling of a person's account directory on Windows: a drive letter (any drive), an
+# admin share (UNC, \\?\UNC\ and smb:// alike: it is the C$ that names it), the WSL share, and
+# the pre-Vista Documents and Settings. A Windows account is always a person, so none of these
+# consults the CI-account allowlist, whatever mount of the drive the path arrives through.
+_ACCOUNT_ROOT = r"(?i:users|documents and settings)"
+_WINDOWS_SHAPES: tuple[re.Pattern[str], ...] = tuple(
     re.compile(shape)
     for shape in (
-        r"[A-Za-z]:[\\/]+(?i:users)[\\/]+" + _NAME,
-        r"[\\/]{2,}[^\\/\s\"']+[\\/]+[A-Za-z]\$[\\/]+(?i:users)[\\/]+" + _NAME,
-        r"[\\/]{2,}(?i:wsl)(?:\$|(?i:\.localhost))[\\/]+[^\\/\s\"']+[\\/]+home[\\/]+" + _NAME,
-        r"(?<![\w.\-:])/(?:(?i:(?:mnt/)?[a-z]/users)|Users|home)/" + _NAME,
+        r"[A-Za-z]:[\\/]+" + _ACCOUNT_ROOT + r"[\\/]+" + _NAME,
+        r"(?<=[\\/])[A-Za-z]\$[\\/]+" + _ACCOUNT_ROOT + r"[\\/]+" + _NAME,
+        r"[\\/]{2,}(?i:wsl)(?:\$|(?i:\.localhost))[\\/]+[^\\/\s\"']+[\\/]+"
+        r"(?i:home|mnt[\\/]+[a-z][\\/]+users)[\\/]+" + _NAME,
     )
 )
-_POSIX_SHAPE = len(_OPERATOR_PATH_SHAPES) - 1
 
-# Accounts that exist on a CI runner or in a container image, not on anyone's machine. Only the
-# POSIX /home and /Users shape consults this: a Windows C:\Users\<name> is always a person.
+# The POSIX spellings: /Users and /home in any case, the Windows drive as a WSL, Git-Bash or
+# Cygwin mount, a macOS volume, and the immutable-distro and automount homes. Only the bare
+# /home/<name> may be a CI or container account; every other root is judged like a Windows path.
+_POSIX_SHAPE = re.compile(
+    r"/(?P<root>(?i:(?:mnt/(?:[a-z]|wsl)|cygdrive/[a-z]|[a-z]|Volumes/[^/\r\n\"'<>]+"
+    r"|System/Volumes/Data|var|data)/(?:users|home)|users|home))/" + _NAME
+)
+_TILDE_SHAPE = re.compile(r"~(?P<token>[A-Za-z_][\w.\-]*)/")
+_CONTINUES_A_TILDE = re.compile(r"[\w.\-~@%+/\\]")  # /~name/ is a web user directory
+# Every Windows and POSIX shape names one of these; a text with none of them has no such path.
+_ACCOUNT_WORDS = ("users", "home", "documents and settings")
+
+# Accounts that exist on a CI runner or in a container image, not on anyone's machine.
 _GENERIC_POSIX_ACCOUNTS = frozenset(
     {"runner", "ubuntu", "vscode", "node", "user", "app", "developer"}
 )
+_TILDE_NOT_A_PERSON = _GENERIC_POSIX_ACCOUNTS | {"root", "example"}
 
-_ESCAPED_ASCII = re.compile(r"\\u00([0-7][0-9a-fA-F])|\\x([0-7][0-9a-fA-F])")
+# Exemptions from the POSIX shapes, each for a preceding character that makes the slash part of
+# a longer path rather than the start of one. A lookbehind that dropped every such candidate
+# also dropped real spellings, so the exemptions are listed and each has its own case:
+#   a word, dot, dash, tilde, at, percent or plus character: src/home/models, a/home/b,
+#     ./home/x, ../home/x, a web URL's path (https://host/home/page): a different path;
+# and the exceptions to that:
+#   a one-letter option (-L/home/<name>/lib, -I/Users/<name>/inc): the path starts at the slash;
+#   the authority of a URL that is not a web page (ssh://host/home/<name>, sftp://, file://host):
+#     what follows the authority is a file-system path on that host.
+#   a closed placeholder (<tmp>/home/x) or a drive letter (C:/home/state): a template or a
+#     drive-rooted path, neither of which is an account directory on this machine.
+_CONTINUES_A_PATH = re.compile(r"[\w.\-~@%+]")
+_PLACEHOLDER_PREFIX = re.compile(r"<[^<>\s]*>\Z")
+_DRIVE_PREFIX = re.compile(r"(?<![\w/\\.\-])[A-Za-z]:\Z")
+_SHORT_OPTION = re.compile(r"(?:^|[\s\"'`=(\[,;:|])-[A-Za-z]\Z")
+_URL_AUTHORITY = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*)://[^/\s\"'<>]*\Z")
+_URL_SCHEME = re.compile(r"([A-Za-z][A-Za-z0-9+.\-]*):\Z")
+_WEB_SCHEMES = frozenset({"http", "https", "ws", "wss"})
+_LOOKBACK = 256
+
+# What may follow a placeholder before it stops being one.
+_NAME_TAIL = re.compile(r"[ \t]+(\S)")
+_NEXT_COMPONENT = re.compile(r"[\\/]+([^\\/\r\n\"'\s]*)")
+
+# Escapes a path is written in elsewhere: percent-encoding (repeatedly), HTML entities, and the
+# ASCII escapes of JSON, C, Rust, Python and shell. Decoded repeatedly, to a bounded fixed point.
+_ESCAPES: tuple[tuple[re.Pattern[str], int], ...] = (
+    (re.compile(r"\\u\{0*([0-9a-fA-F]{1,6})\}"), 16),
+    (re.compile(r"\\u([0-9a-fA-F]{4})"), 16),
+    (re.compile(r"\\U([0-9a-fA-F]{8})"), 16),
+    (re.compile(r"\\x([0-9a-fA-F]{2})"), 16),
+    (re.compile(r"\\([0-3][0-7]{2})(?![0-9])"), 8),
+)
+_MAX_DECODE_ROUNDS = 8
+
+
+def _ascii_escape(base: int) -> Callable[[re.Match[str]], str]:
+    def replace(match: re.Match[str]) -> str:
+        code = int(match.group(1), base)
+        return chr(code) if code < 0x80 else match.group(0)
+
+    return replace
+
+
+def _decode_once(text: str) -> str:
+    if "%" in text:
+        text = unquote(text)
+    if "&" in text:
+        text = html.unescape(text)
+    if "\\" in text:
+        for pattern, base in _ESCAPES:
+            text = pattern.sub(_ascii_escape(base), text)
+    return text
 
 
 def _spellings(text: str) -> tuple[str, ...]:
-    """The text as written, and with percent-escapes and backslash-u / backslash-x escapes of
-    ASCII decoded, so C%3A%5CUsers%5CJordan reads as the path it spells."""
+    """The text as written, then each successive decoding of it, until decoding changes nothing
+    (or the bound): C%255CUsers, &#92;Users, \\u{5c}Users, \\134Users and C%3A%5CUsers all read
+    as the path they spell. The text as written is always one of them."""
 
-    decoded = _ESCAPED_ASCII.sub(lambda m: chr(int(m.group(1) or m.group(2), 16)), unquote(text))
-    return (text, decoded) if decoded != text else (text,)
+    seen = [text]
+    for _ in range(_MAX_DECODE_ROUNDS):
+        decoded = _decode_once(seen[-1])
+        if decoded == seen[-1]:
+            break
+        seen.append(decoded)
+    return tuple(dict.fromkeys(seen))
+
+
+def _is_real_account(text: str, match: re.Match[str], *, generic_ok: bool = False) -> bool:
+    """Whether the account name the match captured is a person, not the documented placeholder.
+
+    A placeholder is accepted only when it is the WHOLE account component: nothing may follow it
+    in the component (Example.Jordan, <you>x), no capitalised word may continue it in a spaced
+    name (Example Jordan, Example User Jordan), and the next component may not walk away from it
+    (Example\\..\\Jordan) or start another account path (Example\\Users\\Jordan)."""
+
+    placeholder = match.groupdict().get("placeholder")
+    name = placeholder or match.group("token")
+    closes_a_sentence = placeholder is None and name.endswith(".")
+    if closes_a_sentence:
+        name = name[:-1]  # "C:\\Users\\Example. Then ..." ends the sentence at the dot
+    if not _PLACEHOLDER.fullmatch(name):
+        return not (generic_ok and name.lower() in _GENERIC_POSIX_ACCOUNTS)
+    tail = None if closes_a_sentence else _NAME_TAIL.match(text, match.end())
+    if tail and tail.group(1).isupper():
+        return True
+    following = _NEXT_COMPONENT.match(text, match.end())
+    return bool(following and following.group(1).lower() in {".", "..", "users", "home"})
+
+
+def _is_a_url_scheme(text: str, match: re.Match[str]) -> bool:
+    """The "p:" of http://users/x is the end of a scheme, not a drive: a drive letter stands
+    alone, and a doubled forward slash after it is a URL's authority, not a Windows root."""
+
+    start = match.start()
+    return (
+        text[start + 1 : start + 2] == ":"
+        and text[start + 2 : start + 4] == "//"
+        and start > 0
+        and bool(_CONTINUES_A_PATH.match(text[start - 1]))
+    )
+
+
+def _starts_a_path(text: str, slash: int) -> bool:
+    """Whether the slash at this index opens a path, as against continuing one."""
+
+    run = slash
+    while run > 0 and text[run - 1] == "/":
+        run -= 1
+    if run == 0:
+        return True
+    before = text[run - 1]
+    if before == ":" and run < slash:  # scheme://  or  scheme:///
+        scheme = _URL_SCHEME.search(text, max(0, run - _LOOKBACK), run)
+        return not (scheme and scheme.group(1).lower() in _WEB_SCHEMES)
+    if before == ">" and _PLACEHOLDER_PREFIX.search(text, max(0, run - _LOOKBACK), run):
+        return False
+    if before == ":" and _DRIVE_PREFIX.search(text, max(0, run - 3), run):
+        return False
+    if not _CONTINUES_A_PATH.match(before):
+        return True
+    window = text[max(0, run - _LOOKBACK) : run]
+    if run >= 2 and text[run - 2] == "-" and _SHORT_OPTION.search(window):
+        return True
+    authority = "://" in window and _URL_AUTHORITY.search(window)
+    return bool(authority and authority.group(1).lower() not in _WEB_SCHEMES)
 
 
 def operator_path_in(text: str) -> bool:
     """True when the text carries a real person's account directory in any spelling."""
 
     for spelling in _spellings(text):
-        for index, shape in enumerate(_OPERATOR_PATH_SHAPES):
-            for match in shape.finditer(spelling):
-                name = (match.group("placeholder") or match.group("token")).rstrip(".")
-                if _PLACEHOLDER.fullmatch(name):
-                    # "Example Jordan\" is a directory whose name starts with the placeholder
-                    # word; "Example for details" is a sentence. A separator tells them apart.
-                    if name == "Example" and _SPACED_NAME_TAIL.match(spelling, match.end()):
-                        return True
-                    continue
-                if index == _POSIX_SHAPE and name.lower() in _GENERIC_POSIX_ACCOUNTS:
-                    continue
+        scanned = _SEPARATOR_RUN.sub(lambda run: run.group()[:4], spelling)
+        lowered = scanned.lower()
+        if "~" in scanned:
+            for match in _TILDE_SHAPE.finditer(scanned):
+                before = scanned[match.start() - 1] if match.start() else ""
+                if not _CONTINUES_A_TILDE.match(before) and (
+                    match.group("token").lower() not in _TILDE_NOT_A_PERSON
+                ):
+                    return True
+        if not any(word in lowered for word in _ACCOUNT_WORDS):
+            continue
+        for shape in _WINDOWS_SHAPES:
+            for match in shape.finditer(scanned):
+                if not _is_a_url_scheme(scanned, match) and _is_real_account(scanned, match):
+                    return True
+        for match in _POSIX_SHAPE.finditer(scanned):
+            if _starts_a_path(scanned, match.start()) and _is_real_account(
+                scanned, match, generic_ok=match.group("root").lower() == "home"
+            ):
                 return True
     return False
 
@@ -354,26 +499,80 @@ def _content_findings(repo_root: Path, tracked_files: Sequence[str]) -> list[dic
     return findings
 
 
+# A file that begins this way is an image, an archive, a document or an executable, whatever
+# else its bytes are. Most also carry a NUL byte; the few that may not are named here.
+_BINARY_MAGIC = (
+    b"\x89PNG\r\n\x1a\n",
+    b"GIF87a",
+    b"GIF89a",
+    b"\xff\xd8\xff",
+    b"%PDF-",
+    b"PK\x03\x04",
+    b"\x1f\x8b",
+    b"BZh",
+    b"\xfd7zXZ\x00",
+    b"7z\xbc\xaf\x27\x1c",
+    b"\x28\xb5\x2f\xfd",
+    b"\x7fELF",
+    b"SQLite format 3\x00",
+    b"\x00asm",
+    b"OggS",
+    b"wOFF",
+    b"wOF2",
+    b"\xca\xfe\xba\xbe",
+    b"\xcf\xfa\xed\xfe",
+    b"PAR1",
+)
+_SAMPLE = 65536
+
+
+def _wide_text_codec(data: bytes) -> str | None:
+    """The UTF-16 or UTF-32 codec a file with NUL bytes and no byte-order mark is written in:
+    ASCII-heavy wide text has a zero in every high byte of its units, on one side only."""
+
+    sample = data[:_SAMPLE]
+    if len(sample) < 4:
+        return None
+    quarter = len(sample) / 4
+    zeros4 = [sample[k::4].count(0) for k in range(4)]
+    if min(zeros4[1:]) >= 0.5 * quarter and zeros4[0] <= 0.1 * quarter:
+        return "utf-32-le"
+    if min(zeros4[:3]) >= 0.5 * quarter and zeros4[3] <= 0.1 * quarter:
+        return "utf-32-be"
+    half = len(sample) / 2
+    even, odd = sample[0::2].count(0), sample[1::2].count(0)
+    if odd >= 0.15 * half and even <= odd / 4:
+        return "utf-16-le"
+    if even >= 0.15 * half and odd <= even / 4:
+        return "utf-16-be"
+    return None
+
+
 def _read_text(path: Path) -> str | None:
     """The file's text, or None when it is not text.
 
     Whether a file is text is a property of its bytes, not of its name: a suffix list left every
     Rust, shell, TypeScript and extension-less file unread, and a real home path in any of them
-    shipped. A UTF-16 file (BOM) is text; anything else with a NUL byte, or that is not valid
-    UTF-8, is binary."""
+    shipped. Nor is text only UTF-8: a Latin-1, cp1252, GBK or Shift-JIS file keeps its ASCII
+    path bytes, a UTF-8 file with one stray byte still has the path in it, and wide text has a
+    path in every second byte. So a file is binary only when it opens with a known binary magic
+    or carries a NUL byte and is not UTF-16 or UTF-32; everything else is decoded, undecodable
+    bytes replaced, and scanned."""
 
     try:
         data = path.read_bytes()
     except OSError:
         return None
-    try:
-        if data.startswith((b"\xff\xfe", b"\xfe\xff")):
-            return data.decode("utf-16")
-        if b"\0" in data:
-            return None
-        return data.decode("utf-8")
-    except UnicodeDecodeError:
+    if data.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
+        return data.decode("utf-32", errors="replace")
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    if data.startswith(_BINARY_MAGIC):
         return None
+    if b"\0" in data:
+        codec = _wide_text_codec(data)
+        return data.decode(codec, errors="replace") if codec else None
+    return data.decode("utf-8", errors="replace")
 
 
 def _skip_secret_scan_path(path: str) -> bool:
