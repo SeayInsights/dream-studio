@@ -7,7 +7,7 @@
         "docs": [
           {
             "ok": false,
-            "error": "Already carried out of this work order: t0 -> w-old-dest. A task lives on one work order, so it cannot be carried a second time from here. If the scope changed again, carry the copy from the work order it went to (`ds work-order tasks <that work order>`).",
+            "error": "Already carried out of this work order: t0 -> w-old-dest. A task lives on one work order, so it cannot be carried a second time from here. If the scope changed again, carry the copy from the work order it went to (`ds work-order tasks <that work order>`). t0 is unfinished and carry-repair will not touch it (the row here is already deleted and the copy on the destination is not there, so there is nothing left to link); nothing recovers it, because the row here is deleted and the copy is gone; it stays listed as a record of the loss, and if the work is still wanted it has to be filed again as a new task.",
             "already_carried": {
               "t0": "w-old-dest"
             }
@@ -393,7 +393,7 @@
         "docs": [
           {
             "ok": false,
-            "error": "Already carried out of this work order: t0 -> w-old-dest. A task lives on one work order, so it cannot be carried a second time from here. If the scope changed again, carry the copy from the work order it went to (`ds work-order tasks <that work order>`).",
+            "error": "Already carried out of this work order: t0 -> w-old-dest. A task lives on one work order, so it cannot be carried a second time from here. If the scope changed again, carry the copy from the work order it went to (`ds work-order tasks <that work order>`). t0 is unfinished and carry-repair will not touch it (the row here is already deleted and the copy on the destination is not there, so there is nothing left to link); nothing recovers it, because the row here is deleted and the copy is gone; it stays listed as a record of the loss, and if the work is still wanted it has to be filed again as a new task.",
             "already_carried": {
               "t0": "w-old-dest"
             }
@@ -779,7 +779,7 @@
         "docs": [
           {
             "ok": false,
-            "error": "Already carried out of this work order: u0 -> another work order. A task lives on one work order, so it cannot be carried a second time from here. If the scope changed again, carry the copy from the work order it went to (`ds work-order tasks <that work order>`).",
+            "error": "Already carried out of this work order: u0 -> another work order. A task lives on one work order, so it cannot be carried a second time from here. If the scope changed again, carry the copy from the work order it went to (`ds work-order tasks <that work order>`). u0 is unfinished and carry-repair will not touch it (the copy on the destination is not there, so removing this row would lose the task); the row here is the only copy left, so finish the work on it here and mark it done with `ds work-order task-done w2 u0`; carry-repair stops reporting it once it is complete.",
             "already_carried": {
               "u0": ""
             }
@@ -7248,7 +7248,7 @@
         "docs": [
           {
             "ok": false,
-            "error": "Already carried out of this work order: y1 -> 00000000-0000-0000-0000-00000000001a. A task lives on one work order, so it cannot be carried a second time from here. If the scope changed again, carry the copy from the work order it went to (`ds work-order tasks <that work order>`).",
+            "error": "Already carried out of this work order: y1 -> 00000000-0000-0000-0000-00000000001a. A task lives on one work order, so it cannot be carried a second time from here. If the scope changed again, carry the copy from the work order it went to (`ds work-order tasks <that work order>`). y1 still reads open here or has no record here, so the carry is unfinished: `ds work-order carry-repair --apply` finishes it.",
             "already_carried": {
               "y1": "00000000-0000-0000-0000-00000000001a"
             }

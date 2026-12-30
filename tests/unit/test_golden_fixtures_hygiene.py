@@ -24,18 +24,22 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # A file below any `tests/golden*` directory (`tests/golden`, `tests/golden_inputs`, ...).
 _GOLDEN_PATH = re.compile(r"(?:^|/)tests/golden[^/]*/")
 # `\\?\` as written in a source or raw string, `\\\\?\\` as JSON escapes it, `//?/` as Windows
-# also accepts it; and the device namespace `\\.\` in the same spellings, which needs a drive
-# letter after it (`\\.\C:`), a volume or `UNC` name, because `\\.\` also ends a JSON-escaped regex
-# (`\.\d`). Scanned after `_decode_unicode_escapes`, so `\u005c\u005c?\u005c` is the same thing.
+# also accepts it; and the device namespace `\\.\` in the same spellings. Windows does not fold
+# case in a device name, so the whole pattern is case-insensitive (`\\.\unc\`, `\\.\c:\`).
+# After `\\.\` a drive is a letter and `:` followed by a separator (`\\.\C:\`; a bare `\\.\d:` is
+# a JSON-escaped regex), and any other device name is two or more word characters (`UNC`,
+# `Volume{..}`, `GLOBALROOT`, `PhysicalDrive0`, `pipe`, `COM1`, `NUL`). One character after `\\.\`
+# is a regex class (`\.\d+`, `\.\w`, `\.\s*`), not a device. The cost: a JSON-escaped regex such as
+# `\.\dd` or `\.\d:\` is read as a device and fails the scan, which is the safe direction.
+# Scanned after `_decode_unicode_escapes`, so `\u005c\u005c?\u005c` is the same thing.
 _SEP = r"(?:\\{1,2}|/)"
 _EXTENDED_LENGTH = re.compile(
-    r"(?:\\{2,4}|//)(?:\?|\.(?="
-    + _SEP
-    + r"(?:[A-Za-z]:|UNC"
-    + _SEP
-    + r"|Volume\{|GLOBALROOT)))"
-    + _SEP
+    r"(?:\\{2,4}|//)(?:\?|\.(?=" + _SEP + r"(?:[a-z]:" + _SEP + r"|[a-z0-9$]{2,})))" + _SEP,
+    re.IGNORECASE,
 )
+# The recorder directories the scan must cover are a derived list; fewer than this means the
+# search stopped seeing callers (there are 12 today).
+MINIMUM_RECORDER_DIRECTORIES = 10
 _UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 # The recorder (`fixture_path` in rust/ds-golden/src/lib.rs) writes `<crate dir>/tests/golden/`.
 _RECORDER_LAYOUT = re.compile(r'\.join\("tests"\)\s*\.join\("golden"\)')
@@ -84,6 +88,17 @@ def recorder_output_directories(repo: Path = REPO_ROOT) -> list[str]:
             )
             found.add(f"rust/{crate}/tests/golden")
     return sorted(found)
+
+
+def assert_scan_covers_recorder_directories(directories: list[str], scanned: list[str]) -> None:
+    """Fail unless enough recorder directories were found and the scan sees a file in each."""
+    assert (
+        len(directories) >= MINIMUM_RECORDER_DIRECTORIES
+    ), f"found only {directories}: the search no longer sees callers"
+    for directory in directories:
+        assert any(
+            p.startswith(directory + "/") for p in scanned
+        ), f"the recorder writes to {directory}/ but the hygiene scan sees no file there"
 
 
 def files_with_extended_length_path(root: Path, relative_paths: list[str]) -> list[str]:
@@ -160,13 +175,7 @@ def test_the_detector_catches_device_namespace_and_unicode_escaped_prefixes(tmp_
 
 
 def test_the_scan_covers_every_recorder_output_directory():
-    directories = recorder_output_directories()
-    assert len(directories) >= 10, f"found only {directories}: the search no longer sees callers"
-    scanned = golden_fixture_files()
-    for directory in directories:
-        assert any(
-            p.startswith(directory + "/") for p in scanned
-        ), f"the recorder writes to {directory}/ but the hygiene scan sees no file there"
+    assert_scan_covers_recorder_directories(recorder_output_directories(), golden_fixture_files())
 
 
 def test_the_scan_sees_a_fixture_that_is_recorded_but_not_yet_added(tmp_path):
@@ -197,3 +206,129 @@ def test_a_recorder_call_naming_its_directory_another_way_is_refused(tmp_path):
         assert "some_dir" in str(refused)
     else:
         raise AssertionError("a recorder call with an unnamed directory was accepted")
+
+
+def _scan(tmp_path, planted: dict[str, bytes]) -> list[str]:
+    for name, content in planted.items():
+        (tmp_path / name).write_bytes(content)
+    return files_with_extended_length_path(tmp_path, list(planted))
+
+
+def test_every_device_namespace_branch_is_pinned_and_case_insensitive(tmp_path):
+    # One planted spelling per device-namespace branch, each in the raw, JSON-escaped and
+    # forward-slash forms and in the case a Windows caller may use: a drive letter in either case,
+    # `UNC`, `Volume{`, `GLOBALROOT`. Dropping a branch, restricting the letter to upper case or
+    # matching a name case-sensitively leaves one of these unflagged.
+    planted = {
+        "drive_upper.json": rb'{"p": "\\.\C:\repo"}',
+        "drive_lower.json": rb'{"p": "\\.\c:\repo"}',
+        "drive_lower_escaped.json": rb'{"p": "\\\\.\\c:\\repo"}',
+        "drive_lower_forward.json": b'{"p": "//./c:/repo"}',
+        "unc_upper.json": rb'{"p": "\\.\UNC\server\share"}',
+        "unc_lower.json": rb'{"p": "\\.\unc\server\share"}',
+        "unc_mixed_escaped.json": rb'{"p": "\\\\.\\Unc\\server"}',
+        "unc_lower_forward.json": b'{"p": "//./unc/server/share"}',
+        "volume_upper.json": rb'{"p": "\\.\Volume{01234567}\x"}',
+        "volume_lower.json": rb'{"p": "\\.\volume{01234567}\x"}',
+        "volume_lower_escaped.json": rb'{"p": "\\\\.\\volume{01234567}\\x"}',
+        "globalroot_upper.json": rb'{"p": "\\.\GLOBALROOT\Device\X"}',
+        "globalroot_lower.json": rb'{"p": "\\.\globalroot\Device\X"}',
+        "globalroot_lower_escaped.json": rb'{"p": "\\\\.\\globalroot\\Device"}',
+    }
+    assert _scan(tmp_path, planted) == list(planted)
+
+
+def test_the_drive_form_needs_a_separator_and_any_other_device_name_is_caught(tmp_path):
+    # Decision (d): a drive is a letter and `:` followed by a separator, so a JSON-escaped regex
+    # `\.\d:` (written `\\.\\d:`) is not a drive. Decision (e): any name of two or more word
+    # characters after `\\.\` is a device (PhysicalDrive0, pipe, COM1, NUL); one character is a
+    # regex class and is left alone. The cost is documented beside `_EXTENDED_LENGTH`.
+    devices = {
+        "physical.json": rb'{"p": "\\.\PhysicalDrive0"}',
+        "pipe.json": rb'{"p": "\\.\pipe\x"}',
+        "pipe_escaped.json": rb'{"p": "\\\\.\\pipe\\x"}',
+        "com.json": rb'{"p": "\\.\COM1"}',
+        "nul.json": rb'{"p": "\\.\NUL"}',
+        "nul_forward.json": b'{"p": "//./nul"}',
+    }
+    regexes = {
+        "digit_colon.json": rb'{"pattern": "a\\.\\d:"}',
+        "digit_plus.json": rb'{"pattern": "a\\.\\d+"}',
+        "word.json": rb'{"pattern": "a\\.\\w"}',
+        "space_star.json": rb'{"pattern": "a\\.\\s*"}',
+        "brace.json": rb'{"pattern": "a\\.\\d{3}"}',
+        "drive_without_separator.json": rb'{"p": "\\\\.\\C:"}',
+    }
+    assert _scan(tmp_path, {**devices, **regexes}) == list(devices)
+
+
+def test_a_fixture_that_is_not_valid_utf8_is_still_scanned(tmp_path):
+    # The recorder never writes one, but a hand-edited or binary-corrupted fixture must not make
+    # the scan raise (and so skip the file) or hide a prefix next to the bad byte.
+    planted = {"bad.json": b'{"p": "\xff", "output": "\\\\?\\C:\\repo"}'}
+    assert _scan(tmp_path, planted) == ["bad.json"]
+
+
+def _recorder_repo(root: Path, layout: str, callers: dict[str, str]) -> Path:
+    lib = root / "rust" / "ds-golden" / "src" / "lib.rs"
+    lib.parent.mkdir(parents=True)
+    lib.write_text(layout, encoding="utf-8")
+    for rel, source in callers.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
+    return root
+
+
+def test_the_recorder_directory_tripwires_fail_when_broken(tmp_path):
+    ten = [f"rust/ds-c{n}/tests/golden" for n in range(10)]
+    files = [f"{d}/a.json" for d in ten]
+    # Enough directories, each holding a scanned file: passes.
+    assert_scan_covers_recorder_directories(ten, files)
+    # A recorder directory with no scanned file is refused (the coverage assertion).
+    try:
+        assert_scan_covers_recorder_directories(ten, files[1:])
+    except AssertionError as refused:
+        assert ten[0] in str(refused)
+    else:
+        raise AssertionError("a recorder directory the scan does not see was accepted")
+    # One fewer directory than the floor is refused, even when every one of them is covered.
+    try:
+        assert_scan_covers_recorder_directories(ten[1:], files[1:])
+    except AssertionError as refused:
+        assert "no longer sees callers" in str(refused)
+    else:
+        raise AssertionError("fewer recorder directories than the floor was accepted")
+
+    # A recorder that no longer writes `<crate dir>/tests/golden/` is refused.
+    call = 'let w = golden(env!("CARGO_MANIFEST_DIR"), "a", &i, f);\n'
+    moved = _recorder_repo(
+        tmp_path / "moved",
+        'Path::new(crate_dir).join("fixtures")\n',
+        {"rust/ds-x/tests/p.rs": call},
+    )
+    try:
+        recorder_output_directories(moved)
+    except AssertionError as refused:
+        assert "no longer writes" in str(refused)
+    else:
+        raise AssertionError("a changed recorder layout was accepted")
+
+    # Every crate is searched, `ds-cli` included; `ds-golden` itself and `target` are the only
+    # two skipped (their calls are the recorder's own definition and build output).
+    layout = 'Path::new(crate_dir)\n.join("tests")\n.join("golden")\n'
+    odd = 'let w = golden(other_dir, "a", &i, f);\n'
+    repo = _recorder_repo(
+        tmp_path / "crates",
+        layout,
+        {
+            "rust/ds-cli/src/compat/pulse.rs": call,
+            "rust/ds-x/tests/p.rs": call,
+            "rust/ds-golden/src/other.rs": odd,
+            "rust/target/debug/build.rs": odd,
+        },
+    )
+    assert recorder_output_directories(repo) == [
+        "rust/ds-cli/tests/golden",
+        "rust/ds-x/tests/golden",
+    ]
