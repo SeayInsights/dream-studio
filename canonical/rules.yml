@@ -676,24 +676,19 @@ rules:
     statement: >
       Tests and evals are always run by a different agent than the one that authored them.
     source: tests/unit/test_check_records_its_runner.py
-    enforced_by:
-      - tests/unit/test_check_records_its_runner.py::test_every_check_result_carries_a_runner
-      - tests/unit/test_check_records_its_runner.py::test_an_absent_session_is_recorded_as_unknown_not_omitted
-    residual_risk: >
-      Every check result now records WHO ran it (session, adapter, host, pid), so an
-      author-run suite is no longer indistinguishable from an independent runner's report
-      in the stored artifact. Nothing yet COMPARES that runner against the author, because
-      the authority still records no author for most task mutations -- mark_task_done and
-      start_task emit their events with session_id=None exactly as before (that field
-      correlates to a real raw_sessions row and a caller identity, MCP or otherwise, is not
-      that). The one narrow exception: a task started or completed through the MCP server's
-      work_order:task_mutate tools now carries the calling client's name in the event's
-      trace.mcp_client -- real identity, but only for that one entry point, and nothing
-      reads it yet to compare against an author. A CLI/terminal-originated mutation still
-      carries none. Closing this for real needs author identity on every authority write,
-      tracked as WO fb7375d9. The previous claim that no check inside the repo could
-      observe this was wrong in its reason: it could not be observed because the identity
-      was never written down, not because observing it is impossible.
+    guidance: true
+    why: >
+      No code compares a check's runner against its author, so nothing can refuse an
+      author-run suite, and a rule that names an enforcer that cannot refuse is the claim
+      this register exists to end (TR-0 found no test that plants a violation of it). What
+      exists is the recording half: every check result records WHO ran it (session,
+      adapter, host, pid; test_check_records_its_runner.py), so an author-run suite is no
+      longer indistinguishable from an independent runner's report in the stored artifact.
+      Comparing needs author identity on every authority write: mark_task_done and
+      start_task emit their events with session_id=None, and only a task mutated through
+      the MCP server's work_order:task_mutate tools carries the calling client's name in
+      trace.mcp_client. That is tracked as WO fb7375d9. Until it lands the rule is an
+      instruction to the agents that author and run work, answered by an eval, not a gate.
 
   - id: grader-retries-until-one-clean-verdict
     statement: >
