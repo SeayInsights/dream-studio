@@ -150,6 +150,20 @@ gates:
     command: [py, -m, core.gates.instruction_commands]
     fail_hint: "A canonical instruction names a command that cannot run. Write the thing, correct the path or the ds subcommand, or remove the instruction."
 
+  - id: python-inventory
+    tier: blocking
+    description: >
+      Operator direction 2026-12-29: all remaining Python is removed. This gate holds the inventory
+      the removal plan (docs/architecture/python-removal-plan.md) is written from: every tracked
+      Python-bearing file is classified (shipped, tooling or test) by a stated rule, every shipped
+      surface names its Rust replacement or `none yet`, every Python test file has a disposition
+      (port, freeze or retire), and canonical/python-removal/inventory.json and the plan's
+      generated tables equal what the code now says. A new Python file that no rule places fails
+      here instead of landing unnoticed, and any added or removed Python file changes the
+      committed inventory, so growth is a reviewed diff.
+    command: [py, -m, core.gates.python_inventory]
+    fail_hint: "Run `py -m core.gates.python_inventory --write`, review the inventory diff, and commit it. A file no rule classifies needs a rule in core/gates/python_inventory.py."
+
   - id: unit-collect
     tier: blocking
     description: >
