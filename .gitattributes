@@ -19,3 +19,6 @@ hooks/git/* text eol=lf
 *.json text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
+
+# Inventory shards are JSON lines: one row per line, so a change in one place edits one line.
+*.jsonl text eol=lf
