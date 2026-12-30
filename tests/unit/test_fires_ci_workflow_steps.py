@@ -163,6 +163,40 @@ def test_pr_smoke_fires_step_exits_nonzero_for_a_failing_fires_test_among_its_ta
     _step_refuses_a_failing_target("Run the tests that prove each guard fires", tmp_path)
 
 
+@needs_bash
+def test_pr_smoke_python_inventory_step_exits_nonzero_for_a_python_file_no_rule_classifies(
+    tmp_path,
+):
+    """The step is `python -m core.gates.python_inventory`. The shim stands in for `python` only
+    to point the gate at a scratch repository; it refuses any other arguments, so a step that
+    dropped the module or added `--write` would exit 64 and fail this test's message check."""
+    text = step_text("ci.yml", "pr-smoke", "Python inventory gate")
+    repo_root = Path(__file__).resolve().parents[2]
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    _write(scratch, "planted_toplevel_tool.py", "x = 1\n")
+    for args in (["init", "-q"], ["add", "-A"]):
+        subprocess.run(["git", *args], cwd=scratch, capture_output=True, check=True, timeout=120)
+    driver = tmp_path / "driver.py"
+    driver.write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {str(repo_root)!r})\n"
+        "from pathlib import Path\n"
+        "from core.gates import python_inventory as pi\n"
+        f"pi.problems.__defaults__ = (Path({str(scratch)!r}),)\n"
+        "sys.exit(pi.main([]))\n",
+        encoding="utf-8",
+    )
+    shim = (
+        '[ "$*" = "-m core.gates.python_inventory" ] || { echo "unexpected arguments: $*" >&2; exit 64; }\n'
+        f'exec "{Path(sys.executable).as_posix()}" "{driver.as_posix()}"'
+    )
+    tools = _tool_dir(tmp_path, python=shim)
+    done = run_step(text, cwd=tmp_path, tool_dir=tools)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "planted_toplevel_tool.py" in done.stderr
+
+
 # --- rust.yml: Python harness against the ds-rs binary ------------------------------------------
 
 

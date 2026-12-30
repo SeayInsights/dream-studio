@@ -1,0 +1,4 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.profiles"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/profiles", "path": "core/profiles/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/profiles", "path": "core/profiles/mutations.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/profiles", "path": "core/profiles/queries.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}

@@ -1,0 +1,4 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "rust.ds-cmds"}
+{"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-cmds", "path": "rust/ds-cmds/tests/cli_parity.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "rust-oracle-tests", "via": ["check"]}
+{"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-cmds", "path": "rust/ds-cmds/tests/common/mod.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "rust-oracle-tests", "via": ["golden"]}
+{"class": "tooling", "kind": "python", "oracle": [], "owner": "rust/ds-cmds", "path": "rust/ds-cmds/tools/cmd_reference.py", "rule": "G2 scripts, kernel, recorder or build hook outside the wheel", "rust": [], "surface": "golden-recorders"}

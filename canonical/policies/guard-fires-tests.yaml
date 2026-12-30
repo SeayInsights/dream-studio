@@ -291,6 +291,9 @@ guards:
   - guard: step:ci.yml:pr-smoke:Run core harness and eval tests
     fires:
       - tests/unit/test_fires_ci_workflow_steps.py::test_pr_smoke_harness_step_exits_nonzero_for_a_failing_test_among_its_targets
+  - guard: step:ci.yml:pr-smoke:Python inventory gate
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_pr_smoke_python_inventory_step_exits_nonzero_for_a_python_file_no_rule_classifies
   - guard: step:ci.yml:pr-smoke:Run the tests that prove each guard fires
     fires:
       - tests/unit/test_fires_ci_workflow_steps.py::test_pr_smoke_fires_step_exits_nonzero_for_a_failing_fires_test_among_its_targets
