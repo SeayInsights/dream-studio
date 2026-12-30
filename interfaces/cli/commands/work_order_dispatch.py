@@ -20,6 +20,7 @@ from core.work_orders.models import (
     DEFAULT_WORK_ORDER_PRIORITY,
     WORK_ORDER_PRIORITIES,
 )
+from core.work_orders.owner_challenge import CLOSE_REASON_KINDS
 from core.work_orders.type_registry import PackManifestError, work_order_type_names
 
 from interfaces.cli.commands.work_order_lifecycle import (
@@ -28,6 +29,7 @@ from interfaces.cli.commands.work_order_lifecycle import (
     _work_order_challenge_answer,
     _work_order_close,
     _work_order_delete,
+    _work_order_grant_close,
     _work_order_start,
     _work_order_unblock,
     _work_order_verify_run,
@@ -457,10 +459,19 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         dest="operator_message",
         help=(
             "Close in the operator's own words, from whatever phase the work order is in,"
-            " without convening graders. The message is the operator speaking. An agent"
-            " must not supply it. Open tasks stay open; this does not mark them done."
-            " Does not combine with --force or --skip-verify."
+            " without convening graders. Needs --reason-kind AND the operator's"
+            " authority for this work order: a grant (`ds work-order grant-close`) or"
+            " a signed-off challenge passed as --owner-answer. Open tasks stay open;"
+            " this does not mark them done, and it is never an independently verified"
+            " close. Does not combine with --force or --skip-verify."
         ),
+    )
+    wo_close.add_argument(
+        "--reason-kind",
+        dest="reason_kind",
+        default=None,
+        choices=CLOSE_REASON_KINDS,
+        help="--message: why the work order closes without a gate (required with --message)",
     )
 
     wo_delete = work_order_sub.add_parser(
@@ -670,10 +681,38 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
     wo_kind = wo_challenge.add_mutually_exclusive_group(required=True)
     wo_kind.add_argument("--force", action="store_true", help="Challenge a forced close")
     wo_kind.add_argument("--attest", action="store_true", help="Challenge an attestation")
+    wo_kind.add_argument(
+        "--message-close",
+        dest="message_close",
+        action="store_true",
+        help="Challenge a close in words: the operator signs off why (--reason-kind, --reason)",
+    )
+    wo_challenge.add_argument(
+        "--reason-kind",
+        dest="reason_kind",
+        default=None,
+        choices=CLOSE_REASON_KINDS,
+        help="--message-close: the reason kind",
+    )
     wo_challenge.add_argument(
         "--gates", default=None, help="--force: the exact gates to be skipped, comma-separated"
     )
-    wo_challenge.add_argument("--reason", default=None, help="--attest: the exact reason")
+    wo_challenge.add_argument(
+        "--reason", default=None, help="--attest: the exact reason; --message-close: the message"
+    )
+
+    wo_grant = work_order_sub.add_parser(
+        "grant-close",
+        help=(
+            "OPERATOR: permit one message close of this work order for one reason kind."
+            " Asks for confirmation at a real terminal; an agent cannot run it"
+        ),
+    )
+    wo_grant.add_argument("work_order_id", help="Work order UUID")
+    wo_grant.add_argument(
+        "--reason-kind", dest="reason_kind", required=True, choices=CLOSE_REASON_KINDS
+    )
+    wo_grant.add_argument("--reason", required=True, help="The operator's words (kept on record)")
 
     wo_answer = work_order_sub.add_parser(
         "challenge-answer",
@@ -939,12 +978,22 @@ def dispatch(
             accept_structure=getattr(args, "accept_structure", None),
             operator_message=getattr(args, "operator_message", None),
             owner_answer=args.owner_answer,
+            reason_kind=getattr(args, "reason_kind", None),
         )
     if args.work_order_command == "challenge":
         return _work_order_challenge(
             work_order_id=args.work_order_id,
-            act="force" if args.force else "attest",
+            act="force" if args.force else "message_close" if args.message_close else "attest",
             gates=args.gates,
+            reason=args.reason,
+            reason_kind=args.reason_kind,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+    if args.work_order_command == "grant-close":
+        return _work_order_grant_close(
+            work_order_id=args.work_order_id,
+            reason_kind=args.reason_kind,
             reason=args.reason,
             source_root=source_root,
             dream_studio_home=dream_studio_home,
