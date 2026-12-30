@@ -379,22 +379,6 @@ def test_chain_7_link_2_memory_harvest_trigger_untested():
     pytest.fail("UNTESTED: no auto-trigger for memory harvest")
 
 
-def test_chain_7_link_3_technology_signals_dropped():
-    """C7-L3: ds_technology_signals dropped in migration 132 (Wave 4).
-
-    The table was a pure write-only sink with zero production readers.
-    The harvester no longer writes technology signals; the writer code was removed
-    in the same commit as migration 132.
-    """
-    harvester_path = REPO_ROOT / "spool" / "session_harvester.py"
-    assert harvester_path.is_file(), "session_harvester.py missing"
-    content = harvester_path.read_text(encoding="utf-8")
-    assert "file_count" not in content, "Stale `file_count` column reference still in harvester"
-    assert (
-        "ds_technology_signals" not in content
-    ), "ds_technology_signals still referenced in harvester after migration 132 drop"
-
-
 @pytest.mark.xfail(
     strict=False,
     reason="C7-L5 UNTESTED per chain map; model selector is config-driven, not history-driven",

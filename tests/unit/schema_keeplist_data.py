@@ -130,8 +130,8 @@ CLASSIFICATION: dict[str, str] = {
     "raw_sessions": "KEEP",  # Read-WRITE session-lifecycle authority, NOT a read-model:
     #                          end_session() UPDATEs ended_at/duration_s/outcome; record_session()
     #                          INSERTs; mark_handoff_consumed() UPDATEs handoff_consumed (a mutable
-    #                          flag with NO canonical-event source). resume_from_handoff.py reads
-    #                          handoff_consumed to prevent handoff re-spawn. (DuckDB has a derived
+    #                          flag with NO canonical-event source). get_latest_unconsumed_handoff()
+    #                          reads handoff_consumed so a handoff is not offered twice. (DuckDB has a derived
     #                          read VIEW for dashboards, but it cannot back the writes/flag.)
     "raw_skill_telemetry": "KEEP",
     "raw_specs": "DROP",

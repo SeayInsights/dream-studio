@@ -29,7 +29,7 @@ py-modules = ["compat"]
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["core*", "interfaces*", "spool*", "projections*", "emitters*", "canonical*", "shared*", "integrations*", "config", "config.*"]
+include = ["core*", "interfaces*", "spool*", "projections*", "emitters*", "canonical*", "integrations*", "config", "config.*"]
 exclude = ["tests*", "docs*", ".planning*", ".audit*", "canonical.skills*", "canonical.agents*", "*.__pycache__", "*.tests", "*.tests.*"]
 
 # Runtime data that lives INSIDE a package directory ships as package data. "*" covers
@@ -49,7 +49,7 @@ exclude = ["tests*", "docs*", ".planning*", ".audit*", "canonical.skills*", "can
 # code_root() (core.config.paths) has the layout a checkout has and a
 # root-level runtime-data reads work unchanged in both. The wheel is meant for a
 # dedicated virtual environment (`ds self-install` creates one per app version): its
-# top-level packages already have generic names (core, config, shared).
+# top-level packages already have generic names (core, config).
 shipped-root-data = [
     "VERSION",
     "config.yml",

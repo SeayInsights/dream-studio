@@ -1,7 +1,0 @@
-{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.decisions"}
-{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/decisions", "path": "core/decisions/__init__.py", "reach": "tests-only", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "authority"}
-{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/decisions", "path": "core/decisions/discovery.py", "reach": "none", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "authority"}
-{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/decisions", "path": "core/decisions/emitter.py", "reach": "tests-only", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "authority"}
-{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/decisions", "path": "core/decisions/query_api.py", "reach": "none", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "authority"}
-{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/decisions", "path": "core/decisions/query_engine.py", "reach": "tests-only", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "authority"}
-{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/decisions", "path": "core/decisions/schema.py", "reach": "tests-only", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "authority"}

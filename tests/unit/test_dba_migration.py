@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import uuid
 from pathlib import Path
 
 import pytest
@@ -362,36 +361,6 @@ class TestVerifyVerdictPersistence:
             (WO_ID,),
         ).fetchone()[0]
         assert status == "unreviewable"
-
-
-class TestDecisionEventEmission:
-    def test_emit_decision_event_writes_envelope(self, tmp_path, monkeypatch):
-        from core.decisions.emitter import _emit_decision_event
-        from core.decisions.schema import Decision
-
-        spool_root = tmp_path / "spool"
-        monkeypatch.setenv("DS_SPOOL_ROOT", str(spool_root))
-
-        decision = Decision(
-            decision_id=str(uuid.uuid4()),
-            decision_type="ttl.assignment",
-            context={"project_id": PROJECT_ID},
-            outcome="7d",
-            reasoning={"rationale": "default policy"},
-            confidence=0.9,
-            policy_applied="ttl-policy-v1",
-            timestamp="2026-01-08T00:00:00Z",
-            source_subsystem="research",
-        )
-        _emit_decision_event(decision, "evt-123")
-
-        events = _spool_events(spool_root)
-        assert len(events) == 1
-        evt = events[0]
-        assert evt["event_type"] == "decision.recorded"
-        assert evt["payload"]["decision_id"] == decision.decision_id
-        assert evt["payload"]["triggered_event_id"] == "evt-123"
-        assert evt["trace"]["project_id"] == PROJECT_ID
 
 
 class TestEvalRunEventEmission:
