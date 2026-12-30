@@ -1,15 +1,6 @@
 param(
     [Parameter(Position = 0)]
-    [string]$Target = "help",
-
-    [string]$Project,
-    [string]$ProjectsDir,
-    [string]$Platform,
-    [string]$HostName = "127.0.0.1",
-    [int]$Port = 8000,
-
-    [Parameter(ValueFromRemainingArguments = $true)]
-    [string[]]$ExtraArgs
+    [string]$Target = "help"
 )
 
 $ErrorActionPreference = "Stop"
@@ -37,9 +28,7 @@ function Write-Usage {
     Write-Host "  clean                Remove local Python/test cache artifacts"
     Write-Host ""
     Write-Host "Makefile parity targets:"
-    Write-Host "  install-dev, security, setup, setup-check, ci-gate, docs,"
-    Write-Host "  validate-analysts, analytics,"
-    Write-Host "  adapters, install-statusline"
+    Write-Host "  install-dev, security, setup, setup-check, ci-gate, install-statusline"
     Write-Host ""
     Write-Host "Examples:"
     Write-Host "  powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 verify"
@@ -164,7 +153,6 @@ switch ($Target) {
     "verify" {
         Invoke-Python @("-m", "pytest", "tests/integration/test_schema_migrations.py", "-q")
         Invoke-Python @("-m", "pytest", "-m", "runtime_reliability", "-q")
-        Invoke-Python @("-m", "pytest", "tests/unit/test_hook_runtime_reliability.py", "-q")
     }
 
     "verify-guarded" {
@@ -173,9 +161,6 @@ switch ($Target) {
         )
         Invoke-GuardedPython "runtime_reliability" @(
             "-m", "pytest", "-m", "runtime_reliability", "-q"
-        )
-        Invoke-GuardedPython "hook_runtime_reliability" @(
-            "-m", "pytest", "tests/unit/test_hook_runtime_reliability.py", "-q"
         )
     }
 
@@ -221,33 +206,6 @@ switch ($Target) {
 
     "ci-gate" {
         Invoke-Python @("interfaces/cli/ci_gate.py")
-    }
-
-    "docs" {
-        Invoke-Python @("interfaces/cli/sync_docs.py")
-    }
-
-    "validate-analysts" {
-        Invoke-Python @("interfaces/cli/validate_analysts.py")
-    }
-
-    "analytics" {
-        $args = @("interfaces/cli/ds_analytics/main.py")
-        if ($Project) {
-            $args += @("--project", $Project)
-        }
-        if ($ProjectsDir) {
-            $args += @("--projects-dir", $ProjectsDir)
-        }
-        Invoke-Python $args
-    }
-
-    "adapters" {
-        $args = @("interfaces/cli/build_adapters.py")
-        if ($Platform) {
-            $args += @("--platform", $Platform)
-        }
-        Invoke-Python $args
     }
 
     "security" {

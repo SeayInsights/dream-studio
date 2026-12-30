@@ -1604,3 +1604,92 @@ def test_a_notebook_whose_only_code_is_a_shell_escape_that_starts_python_is_a_no
     assert pi.python_bearing("n/a.ipynb", nb("!py -3 tool.py\n")) == "python-notebook"
     assert pi.python_bearing("n/a.ipynb", nb("!ls\n", "%matplotlib inline\n")) is None
     assert pi.python_bearing("n/a.ipynb", nb("!echo python\n")) is None
+
+
+# ---------------------------------------------------------------------------------------------------
+# PYRM-S1C: a declared dependency nothing imports, and a file that names a Python file that is gone
+# ---------------------------------------------------------------------------------------------------
+
+_DECLARING = {
+    "pyproject.toml": (
+        '[project]\nname = "x"\ndependencies = ["PyYAML>=6", "pandas>=2"]\n'
+        '[project.scripts]\nds = "pkg.entry:main"\n'
+        '[tool.setuptools.packages.find]\ninclude = ["pkg*"]\n'
+    ),
+    "requirements.txt": "PyYAML>=6\npandas>=2\n",
+    "requirements.lock": (
+        "pandas==2.3.3\n    # via -r requirements.txt\n"
+        "pyyaml==6.0.3\n    # via -r requirements.txt\n"
+    ),
+    "requirements-dev.txt": "-r requirements.txt\nblack>=24\nJinja2>=3.1\n",
+    "pkg/__init__.py": "",
+    "pkg/entry.py": "import yaml\n\n\ndef main():\n    return yaml.safe_load('a: 1')\n",
+    "scripts/run.ps1": "py scripts/gone.py\n",
+    "tests/test_x.py": "import jinja2\n",
+}
+
+
+def _dependency_problems(files: dict[str, str]) -> list[str]:
+    inv = pi.full(NOWHERE, sorted(files), files)
+    return plan.dependency_problems(inv, NOWHERE, files)
+
+
+def test_no_declared_dependency_is_unimported_and_no_file_names_a_missing_python_file(inventory):
+    # The checkout: nothing declared is unimported, nothing names a Python file that is not there.
+    assert plan.dependency_problems(inventory, REPO) == []
+    assert pi.problems(REPO) == [], "the inventory gate must be green on the checkout"
+
+    # Mutation: the defects the work order removed, planted in a synthetic repository.
+    found = _dependency_problems(_DECLARING)
+    assert (
+        "pyproject.toml declares pandas, which no shipped Python file imports; remove it "
+        "(a library only the tests import belongs in requirements-dev.txt)"
+    ) in found, found
+    assert any(f.startswith("requirements.txt declares pandas") for f in found), found
+    assert (
+        "scripts/run.ps1 names the Python file scripts/gone.py, which is not tracked" in found
+    ), found
+    # The imported dependency is not reported, nor is the dev one (Jinja2 is imported by a test only).
+    assert not any("PyYAML" in f or "Jinja2" in f or "black" in f for f in found), found
+
+    # Repaired: the dependency is gone from every manifest, and the script names a file that exists.
+    clean = dict(_DECLARING)
+    clean["pyproject.toml"] = clean["pyproject.toml"].replace(', "pandas>=2"', "")
+    clean["requirements.txt"] = "PyYAML>=6\n"
+    clean["requirements.lock"] = "pyyaml==6.0.3\n    # via -r requirements.txt\n"
+    clean["scripts/run.ps1"] = "py pkg/entry.py\n"
+    assert _dependency_problems(clean) == []
+
+
+def test_a_requirements_file_other_than_dev_and_an_optional_extra_are_declarations_too():
+    """The semantic-search file declared a dependency nothing imported for as long as it existed; an
+    extra of ``pyproject.toml`` is the same declaration by another name."""
+    files = dict(_DECLARING)
+    files["requirements-semantic.txt"] = "# optional\nsentence-transformers>=2.2\n"
+    files["pyproject.toml"] += '[project.optional-dependencies]\nai = ["scikit-learn>=1.3"]\n'
+    found = _dependency_problems(files)
+    assert any(
+        f.startswith("requirements-semantic.txt declares sentence-transformers") for f in found
+    )
+    assert any(f.startswith("pyproject.toml declares scikit-learn") for f in found)
+
+
+def test_the_lock_must_match_what_requirements_txt_asks_for():
+    base = dict(_DECLARING)
+    base["scripts/run.ps1"] = "py pkg/entry.py\n"
+    base["pyproject.toml"] = base["pyproject.toml"].replace(', "pandas>=2"', "")
+    base["requirements.txt"] = "PyYAML>=6\n"
+    # The lock still pins pandas, which nothing asks for.
+    assert _dependency_problems(base) == [
+        "requirements.lock pins pandas for requirements.txt, which does not ask for it"
+    ]
+    # requirements.txt asks for PyYAML and the lock does not pin it.
+    base["requirements.lock"] = "pandas==2.3.3\n    # via -r requirements.txt\n"
+    base["requirements.txt"] = "PyYAML>=6\npandas>=2\n"
+    base["pyproject.toml"] = _DECLARING["pyproject.toml"]
+    found = _dependency_problems(base)
+    assert "requirements.txt asks for pyyaml, which requirements.lock does not pin" in found
+    base["requirements.lock"] = _DECLARING["requirements.lock"]
+    assert not any(
+        f.startswith("requirements.lock") or "does not pin" in f for f in _dependency_problems(base)
+    )
