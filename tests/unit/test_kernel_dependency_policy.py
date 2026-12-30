@@ -1,8 +1,16 @@
 """A dependency change to a kernel crate fails CI unless the policy declares it.
 
+The kernel source is read by ``rust/ds-kernel-scan`` (``syn``), and these tests build that program
+once (``scanner``, from a copy of ``rust/``) and run it: every planted source of
+``rust/ds-kernel-scan/tests/planted.txt`` is a crate on disk with a verdict, and the gate-level
+tests damage a copy of the real kernel crates and expect the gate's own sentences. The workflow
+is read as parsed YAML and pinned text, so its tests damage the real workflow one key or one line
+at a time.
+
 The cargo-backed tests recompute each kernel crate's closure from ``cargo tree --locked`` (a few
 seconds once the sources are fetched, so they need cargo and, on a cold cache, the network). The
-rest exercise the comparison, the source scan and the workflow check on data, so they run anywhere.
+rest exercise the comparison, the source reading and the workflow check on data, so they run anywhere
+cargo does.
 """
 
 from __future__ import annotations
@@ -18,7 +26,6 @@ import yaml
 
 from core.gates import kernel_dependencies as kd
 from core.gates import kernel_workflow as kd_workflow
-from core.gates import rust_source_scan as scan
 
 REPO = Path(__file__).resolve().parents[2]
 KERNEL = ["ds-checks", "ds-events", "ds-native", "ds-spool", "ds-store"]
@@ -26,6 +33,7 @@ needs_cargo = pytest.mark.skipif(
     kd.find_cargo() is None,
     reason="cargo is not installed; the Rust workflow and the pre-push gate run this check for real",
 )
+PLANTED = REPO / "rust" / "ds-kernel-scan" / "tests" / "planted.txt"
 
 
 @pytest.fixture(scope="module")
@@ -82,17 +90,249 @@ def _copy_workspace(tmp_path: Path, patches: tuple[str, ...] = ()) -> Path:
     return dest
 
 
+# --- the planted sources: the specification of the source reading ---------------------------------
+#
+# ``planted.txt`` is read by the Rust test ``planted_cases`` (through the library) and here (through
+# the program the gate runs); the format is described at its top. A case the reading gets wrong
+# fails in both.
+
+_DEFAULT_EXTERNS = "sha2 libc windows_sys serde_json thiserror evil"
+
+
+def parse_planted(text: str) -> list[dict]:
+    cases: list[dict] = []
+    block: tuple[str, str] | None = None
+    for line in text.splitlines():
+        if line == "#" or line.startswith("# "):
+            continue
+        if line.startswith("## "):
+            cases.append({"name": line[3:].strip(), "externs": None, "files": {}, "expect": {}})
+            block = None
+            continue
+        if not cases:
+            continue
+        case = cases[-1]
+        if line.startswith("### expect"):
+            path = line[len("### expect") :].strip() or "src/lib.rs"
+            case["expect"].setdefault(
+                path, {"caps": set(), "crates": None, "refuse": [], "excluded": False}
+            )
+            block = ("expect", path)
+        elif line.startswith("### "):
+            case["files"][line[4:].strip()] = ""
+            block = ("source", line[4:].strip())
+        elif block is None:
+            if line.startswith("externs:"):
+                case["externs"] = line[len("externs:") :].strip()
+        elif block[0] == "source":
+            case["files"][block[1]] += line + "\n"
+        elif line.strip():
+            want = case["expect"][block[1]]
+            key, _, value = line.partition(":")
+            value = value.strip()
+            key = key.strip()
+            if key == "caps":
+                want["caps"] = set(value.split())
+            elif key == "crates":
+                want["crates"] = set(value.split())
+            elif key == "refuse":
+                want["refuse"].append(value)
+            elif key == "excluded":
+                want["excluded"] = value == "yes"
+            else:
+                raise AssertionError(f"{case['name']}: unknown expectation {key!r}")
+    return cases
+
+
+def _externs_of(spec: str | None) -> dict[str, str]:
+    out = {}
+    for entry in (spec if spec is not None else _DEFAULT_EXTERNS).split():
+        name, _, real = entry.partition("=")
+        out[name] = real or name
+    return out
+
+
+def _wrong(path: str, want: dict, got: dict) -> list[str]:
+    wrong = []
+    if set(got["capabilities"]) != want["caps"]:
+        wrong.append(
+            f"{path}: capabilities {sorted(got['capabilities'])}, wanted {sorted(want['caps'])}"
+        )
+    if want["crates"] is not None and set(got["crates"]) != want["crates"]:
+        wrong.append(f"{path}: crates {sorted(got['crates'])}, wanted {sorted(want['crates'])}")
+    if got["excluded"] != want["excluded"]:
+        wrong.append(f"{path}: excluded {got['excluded']}, wanted {want['excluded']}")
+    unmatched = list(got["refusals"])
+    for text in want["refuse"]:
+        hit = next((r for r in unmatched if text in r), None)
+        if hit is None:
+            wrong.append(f"{path}: no refusal contains `{text}`; refusals: {got['refusals']}")
+        else:
+            unmatched.remove(hit)
+    wrong += [f"{path}: unexpected refusal: {extra}" for extra in unmatched]
+    return wrong
+
+
+def _write_case(root: Path, case: dict) -> dict:
+    files = dict(case["files"])
+    files.setdefault("src/lib.rs", "")
+    for rel, text in files.items():
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8", newline="\n")
+    return {
+        "dir": str(root),
+        "extra": sorted(p for p in files if not p.startswith("src/")),
+        "externs": _externs_of(case["externs"]),
+    }
+
+
+def _verdicts(binary: Path, base: Path, cases: list[dict]) -> list[str]:
+    requests = [_write_case(base / f"case{n}", case) for n, case in enumerate(cases)]
+    failures = []
+    for case, answer in zip(cases, kd.run_scanner(binary, requests)):
+        assert answer["error"] is None, (case["name"], answer["error"])
+        for path, want in case["expect"].items():
+            got = answer["files"].get(path)
+            if got is None:
+                failures.append(f"[{case['name']}] {path} was not scanned")
+            else:
+                failures += [f"[{case['name']}] {w}" for w in _wrong(path, want, got)]
+    return failures
+
+
+def test_every_planted_hidden_code_case_is_found_by_the_parser_scan(scanner, tmp_path):
+    cases = parse_planted(PLANTED.read_text(encoding="utf-8"))
+    assert len(cases) > 400, len(cases)
+    assert len({c["name"] for c in cases}) == len(cases), "two cases have the same name"
+    failures = _verdicts(scanner, tmp_path, cases)
+    assert failures == [], f"{len(failures)} wrong verdict(s):\n" + "\n".join(failures)
+
+
+def test_the_planted_table_is_the_one_the_rust_test_reads_and_has_every_form_of_review():
+    rust = (REPO / "rust/ds-kernel-scan/tests/planted.rs").read_text(encoding="utf-8")
+    assert 'include_str!("planted.txt")' in rust, "the Rust test reads another table"
+    names = {c["name"] for c in parse_planted(PLANTED.read_text(encoding="utf-8"))}
+    # What a text reading missed, one case at least for each kind (DEF-50, DEF-53 and the rounds
+    # of review before them).
+    for kind in (
+        "names: alias glob of libc",
+        "names: alias glob of libc through self",
+        "names: alias glob of libc through super",
+        "names: alias glob of libc through a module",
+        "names: alias glob of libc through extern crate",
+        "names: alias glob of libc through a rename chain",
+        "names: alias glob of windows_sys",
+        "names: alias glob of std reaches fs",
+        "ffi: libc glob through a rename",
+        "cfg: kept, an unspaced less-than in a dropped function argument",
+        "cfg: kept, an unspaced less-than in a dropped field",
+        "cfg: kept, an unspaced comparison in a dropped match arm",
+        "cfg: kept, a pattern constant after a dropped field",
+        "cfg: kept, a pattern path after a dropped field",
+        "cfg: kept, a dropped let with a method chain",
+        "names: across files a glob of a sibling file",
+        "names: across files a nested module file",
+        "redirect: path attribute",
+        "redirect: path under cfg_attr",
+        "redirect: include renamed with use",
+        "macros: a glob of a dependency could shadow a std macro",
+    ):
+        assert kind in names, kind
+    assert not any("TODO" in n for n in names)
+
+
 # --- the real repository ----------------------------------------------------------------------
 
 
-def test_the_policy_names_every_kernel_crate(policy):
-    assert sorted(policy["crates"]) == KERNEL
+def test_the_policy_names_every_kernel_crate_and_the_checker_as_a_tool(policy):
+    kernel = sorted(c for c, e in policy["crates"].items() if e["role"] != "tool")
+    assert kernel == KERNEL
     assert policy["crates"]["ds-native"]["role"] == "kernel-adjacent"
+    assert [c for c, e in policy["crates"].items() if e["role"] == "tool"] == ["ds-kernel-scan"]
+
+
+def test_syn_is_a_build_time_tool_and_not_a_kernel_dependency(policy):
+    tool = policy["crates"]["ds-kernel-scan"]
+    assert "syn" in tool["direct"] and tool["workspace"] == [] and tool["workspace_closure"] == []
+    assert "syn@2.0.119" in tool["allow"]
+    for crate in KERNEL:
+        entry = policy["crates"][crate]
+        assert "syn" not in entry["direct"], crate
+        assert "ds-kernel-scan" not in entry["workspace"] + entry["workspace_closure"], crate
+    # What the document says about its three direct dependencies: serde_json is shared with four
+    # kernel crates, which already depended on it; syn and proc-macro2 are no crate's direct one.
+    shared = {
+        crate: sorted(set(policy["crates"][crate]["direct"]) & set(tool["direct"]))
+        for crate in KERNEL
+    }
+    assert {c: s for c, s in shared.items() if s} == {
+        "ds-checks": ["serde_json"],
+        "ds-events": ["serde_json"],
+        "ds-native": ["serde_json"],
+        "ds-spool": ["serde_json"],
+    }, shared
+    # The checker is a member of the workspace and of no shipped binary.
+    assert "ds-kernel-scan" in policy["workspace_members"]
+    for member in (REPO / "rust").glob("ds-*/Cargo.toml"):
+        if member.parent.name != "ds-kernel-scan":
+            assert "ds-kernel-scan" not in member.read_text(encoding="utf-8"), member
+
+    # A kernel crate that reaches the tool fails, and says it is a tool.
+    observed = _observed_from(policy)
+    observed["ds-store"]["workspace_closure"].add("ds-kernel-scan")
+    observed["ds-store"]["direct_workspace"].add("ds-kernel-scan")
+    problems = kd.evaluate(policy, observed)
+    assert any("ds-store" in p and "tool crate 'ds-kernel-scan'" in p for p in problems), problems
+    # A kernel crate that lists the tool for itself is no better.
+    listed = copy.deepcopy(policy)
+    listed["crates"]["ds-events"]["workspace_closure"].append("ds-kernel-scan")
+    assert any("tool crate" in p for p in kd.evaluate(listed, _observed_from(listed)))
 
 
 @needs_cargo
-def test_every_kernel_dependency_is_on_the_allow_list():
-    assert kd.check(REPO) == []
+def test_every_kernel_dependency_is_on_the_allow_list(scanner):
+    assert kd.check(REPO, scanner=scanner) == []
+
+
+@needs_cargo
+def test_the_closures_of_the_kernel_crates_hold_neither_the_checker_nor_a_direct_syn(policy):
+    """Adding the checker to the workspace changed no kernel closure: each is still the policy's
+    list, the checker is in none of them, and ``syn`` is in them only below the derive macros."""
+    seen = kd.observe(KERNEL, REPO / "rust", kd.find_cargo(), policy["targets"])
+    for crate in KERNEL:
+        assert "ds-kernel-scan" not in seen[crate]["workspace_closure"], crate
+        assert "syn" not in seen[crate]["direct_third_party"], crate
+        assert seen[crate]["third_party"] == {
+            a.split("@")[0] for a in policy["crates"][crate]["allow"]
+        }, crate
+    # syn is in a kernel closure only as a dependency of proc-macro crates, whatever its version.
+    cargo = kd.find_cargo()
+    seen_below_proc_macros = 0
+    for crate in KERNEL:
+        for spec in ("syn@2.0.119", "syn@3.0.10"):
+            tree = subprocess.run(
+                [cargo, "tree", "--locked", "-p", crate, "-e", "normal,build", "-i", spec]
+                + ["--prefix", "depth"],
+                cwd=REPO / "rust",
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            parents = [ln for ln in tree.stdout.splitlines() if ln.startswith("1")]
+            if tree.returncode != 0 or not parents:  # this closure holds no such version
+                continue
+            assert all("(proc-macro)" in p for p in parents), (crate, spec, parents)
+            seen_below_proc_macros += 1
+    assert seen_below_proc_macros >= len(KERNEL), "syn was not found in the kernel closures"
+    entry = policy["crates"]["ds-kernel-scan"]
+    tool = kd.observe(["ds-kernel-scan"], REPO / "rust", kd.find_cargo(), policy["targets"])
+    assert tool["ds-kernel-scan"]["direct_third_party"] == set(entry["direct"])
+    assert tool["ds-kernel-scan"]["third_party"] == {a.split("@")[0] for a in entry["allow"]}
+
+
+# --- the comparison ----------------------------------------------------------------------------------
 
 
 # --- the comparison ---------------------------------------------------------------------------
@@ -172,225 +412,170 @@ def test_the_closure_is_parsed_from_cargo_tree_output():
     assert got["sources"] == {}, "a crates.io crate and a proc-macro marker carry no source"
 
 
-# --- the kernel modules of ds-native ----------------------------------------------------------
+# --- the kernel modules of ds-native, through the gate -------------------------------------------
 
 
-def _native_copy(tmp_path: Path) -> Path:
-    """A copy of the sources of ds-native under ``tmp_path/rust``; returns the ``rust`` directory."""
+def _copy_crate(tmp_path: Path, crate: str) -> Path:
+    """The sources and manifest of one kernel crate under ``tmp_path/rust``; returns ``rust``."""
     rust = tmp_path / "rust"
-    shutil.copytree(REPO / "rust" / "ds-native" / "src", rust / "ds-native" / "src")
-    shutil.copy2(REPO / "rust" / "ds-native" / "Cargo.toml", rust / "ds-native" / "Cargo.toml")
+    shutil.copytree(REPO / "rust" / crate / "src", rust / crate / "src")
+    shutil.copy2(REPO / "rust" / crate / "Cargo.toml", rust / crate / "Cargo.toml")
+    shutil.copy2(REPO / "rust" / "Cargo.toml", rust / "Cargo.toml")
     return rust
 
 
-def _native_entry(policy: dict) -> dict:
-    return copy.deepcopy(policy["crates"]["ds-native"])
-
-
-def test_the_kernel_modules_of_ds_native_use_only_the_crates_they_declare(policy):
-    entry = policy["crates"]["ds-native"]
-    deps = set(entry["direct"])
-    assert kd.module_violations(REPO / "rust", "ds-native", entry, deps) == []
-    assert kd.kernel_sources(REPO / "rust", "ds-native", entry)[1] == []
-
-
-def test_a_kernel_module_that_starts_using_another_crate_fails(policy, tmp_path):
-    rust = _native_copy(tmp_path)
-    egress = rust / "ds-native" / "src" / "egress.rs"
-    egress.write_text(
-        egress.read_text(encoding="utf-8") + "\nfn leak() { sha2::Sha256::new(); }\n",
-        encoding="utf-8",
-    )
-    entry = policy["crates"]["ds-native"]
-    got = kd.module_violations(rust, "ds-native", entry, set(entry["direct"]))
-    assert got == [("src/egress.rs", "sha2")]
-
-
-def test_a_mention_in_a_comment_is_not_a_use(policy, tmp_path):
-    rust = _native_copy(tmp_path)
-    egress = rust / "ds-native" / "src" / "egress.rs"
-    egress.write_text(
-        "// sha2::Sha256 is not used here\n/* nor is sha2::Sha512 */\nfn f() {}\n",
-        encoding="utf-8",
-    )
-    entry = _native_entry(policy)
-    assert kd.module_violations(rust, "ds-native", entry, set(entry["direct"])) == []
-
-
-def _violations(policy: dict, tmp_path: Path, files: dict[str, str]):
-    """Write ``files`` (relative to ds-native/) into a copy of its sources and scan them."""
-    rust = _native_copy(tmp_path)
+def _put(
+    rust: Path, crate: str, files: dict[str, str], append: bool = False, prepend: bool = False
+) -> None:
     for rel, text in files.items():
-        target = rust / "ds-native" / rel
+        target = rust / crate / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
-    entry = _native_entry(policy)
-    return kd.module_violations(rust, "ds-native", entry, set(entry["direct"]))
+        old = target.read_text(encoding="utf-8") if (append or prepend) and target.exists() else ""
+        target.write_text(old + text if not prepend else text + old, encoding="utf-8")
 
 
-_CAUGHT = [
-    "extern crate sha2;",
-    "extern crate sha2 as hasher;",
-    "use {sha2};",
-    "use {libc, sha2::Sha256};",
-    "use ::sha2::Sha256;",
-    "use sha2 as h;",
-    "pub use {serde_json::Value, sha2::{Digest, Sha256}};",
-    'fn f() { let url = "http://example.com"; sha2::Sha256::new(); }',
-    'fn f() { let url = r#"http://a//b"#; sha2::Sha256::new(); }',
-    "fn f() { /* a // b */ sha2::Sha256::new(); }",
-    "fn f() { let c = '\"'; sha2::Sha256::new(); }",
-    "fn f<'a>(x: &'a str) { sha2::Sha256::new(); }",
-]
-
-_NOT_CAUGHT = [
-    "// use {sha2};",
-    "/* extern crate sha2; */",
-    '/* a "quote */ fn f() {} // "',
-    'fn f() { let s = "sha2::Sha256 and use {sha2}"; }',
-    'fn f() { let s = r#"extern crate sha2;"#; }',
-    "fn f() { let s = '\\'; } // sha2::x",
-    "use std::{fmt, io};",
-    "fn sha2x() { notsha2::f(); }",
-]
+def _gate(policy: dict, scanner: Path, rust: Path, crate: str, mutate=None) -> list[str]:
+    """What the gate says about the source of ``crate`` under ``rust`` (one crate of the policy)."""
+    entry = copy.deepcopy(policy["crates"][crate])
+    if mutate:
+        mutate(entry)
+    only = {**policy, "crates": {crate: entry}}
+    observed = {crate: {"direct_third_party": set(entry["direct"])}}
+    return kd.source_problems(rust, only, observed, scanner)
 
 
-def test_the_source_scan_closes_its_known_gaps(policy, tmp_path):
-    """Every spelling of a use is caught, none of a non-use is, every file of the kernel modules
-    is scanned (new ones included) and a new module has to be classified."""
-    for n, line in enumerate(_CAUGHT):
-        got = _violations(policy, tmp_path / f"c{n}", {"src/contain/extra.rs": line + "\n"})
-        assert got == [("src/contain/extra.rs", "sha2")], line
-    for n, line in enumerate(_NOT_CAUGHT):
-        assert (
-            _violations(policy, tmp_path / f"n{n}", {"src/egress/extra.rs": line + "\n"}) == []
-        ), line
+def test_the_kernel_source_of_every_crate_is_what_the_policy_declares(policy, scanner):
+    for crate in KERNEL:
+        assert _gate(policy, scanner, REPO / "rust", crate) == [], crate
+    # The declarations are the real ones: each kernel file that touches the outside says so.
+    assert policy["crates"]["ds-native"]["capabilities"]["src/egress.rs"] == ["fs", "net"]
+    assert "unsafe" in policy["crates"]["ds-spool"]["capabilities"]["src/liveness.rs"]
+    assert "src/context.rs" not in policy["crates"]["ds-native"]["capabilities"], "glue"
 
-    # The module is a directory as well as a file: a file added under either is scanned.
-    for rel in ("src/contain/new_platform.rs", "src/egress/tunnel.rs", "src/egress/deep/x.rs"):
-        assert _violations(policy, tmp_path / rel.replace("/", "_"), {rel: "use {sha2};\n"}) == [
-            (rel, "sha2")
-        ], rel
 
-    # A glue module may use the code-analysis crates; that is what makes it glue.
-    glue = {"src/ast/more.rs": "use {sha2};\n", "src/context2.rs": "use {sha2};\n"}
-    rust = _native_copy(tmp_path / "glue")
-    entry = _native_entry(policy)
-    for rel, text in glue.items():
-        (rust / "ds-native" / rel).write_text(text, encoding="utf-8")
-    assert kd.module_violations(rust, "ds-native", entry, set(entry["direct"])) == []
-    # ...but a source file that is in no module the policy names is not left out silently.
-    _, split = kd.kernel_sources(rust, "ds-native", entry)
-    assert len(split) == 1 and "src/context2.rs" in split[0] and "neither" in split[0], split
-
-    # A kernel file cannot pull in source the file list does not show: #[path], include!, a build
-    # script, and a target whose source is outside src/. (include_str! is data, not code.)
-    def native(tmp: Path, files: dict[str, str], manifest: str = "") -> tuple[Path, list[str]]:
-        root = _native_copy(tmp)
-        for rel, text in files.items():
-            target = root / "ds-native" / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(
-                text + (target.read_text(encoding="utf-8") if target.exists() else ""),
-                encoding="utf-8",
-            )
-        if manifest:
-            cargo = root / "ds-native" / "Cargo.toml"
-            cargo.write_text(cargo.read_text(encoding="utf-8") + manifest, encoding="utf-8")
-        return root, kd.kernel_sources(root, "ds-native", _native_entry(policy))[1]
-
-    for n, (rel, line) in enumerate(
-        [
-            ("src/egress.rs", '#[path = "context.rs"]\nmod hidden;\n'),
-            ("src/contain/unix.rs", '#[path = "../../../ds-store/src/lib.rs"] mod x;\n'),
-            ("src/contain.rs", 'include!("context.rs");\n'),
-            ("src/lib.rs", 'include ! ("context.rs");\n'),
-            ("src/egress.rs", '#[cfg_attr(unix, path = "context.rs")]\nmod hidden;\n'),
-            ("src/egress.rs", '#![cfg_attr(all(), path = "context.rs")]\n'),
-            ("src/egress.rs", 'use core::include as inc;\ninc!("context.rs");\n'),
-            ("src/egress.rs", 'use std::{self as s};\ns::include!("context.rs");\n'),
-        ]
-    ):
-        _, got = native(tmp_path / f"redirect{n}", {rel: line})
-        assert len(got) == 1 and rel in got[0] and "#[path] or include!" in got[0], (rel, got)
-    # include_str! and include_bytes! embed a file the scan does not read: it has to be a literal
-    # path to a file of the crate (relative to the file that names it), however it is spelled.
-    for n, line in enumerate(
-        [
-            'const X: &str = include_str!("../Cargo.toml");',
-            'const X: &[u8] = include_bytes!("data.bin");',
-            'const X: &str = include_str!(r"../Cargo.toml");',
-            'const X: &str = std::include_str!{"../Cargo.toml"};',
-            '// include_str!("../../ds-store/Cargo.toml")',
-            'const X: &str = "include_str!(\\"../../x\\")";',
-        ]
-    ):
-        _, got = native(tmp_path / f"data{n}", {"src/egress.rs": line + "\n"})
-        assert got == [], (line, got)
-    _, got = native(
-        tmp_path / "deep",
-        {"src/contain/unix.rs": 'const X: &str = include_str!("../../Cargo.toml");\n'},
+def test_a_kernel_module_that_starts_using_another_crate_fails(policy, scanner, tmp_path):
+    rust = _copy_crate(tmp_path, "ds-native")
+    _put(
+        rust, "ds-native", {"src/egress.rs": "\nfn leak() { sha2::Sha256::new(); }\n"}, append=True
     )
-    assert got == [], "from src/contain/ that is still the crate"
-    for n, (text, why) in enumerate(
-        [
-            (
-                'use core::include_str as i;\nconst X: &str = i!("../../ds-store/Cargo.toml");',
-                "include_str!",
-            ),
-            (
-                'use std::include_bytes as a;\nuse a as b;\nconst X: &[u8] = b!("/etc/x");',
-                "absolute path",
-            ),
-            ("use std::include_str as i;\nconst X: &str = i!(PATH);", "not a plain string literal"),
-        ]
+    assert _gate(policy, scanner, rust, "ds-native") == [
+        "ds-native: kernel module src/egress.rs uses 'sha2', which is not in its module allow-list"
+    ]
+
+
+def test_a_mention_in_a_comment_or_a_string_is_not_a_use(policy, scanner, tmp_path):
+    rust = _copy_crate(tmp_path, "ds-native")
+    _put(
+        rust,
+        "ds-native",
+        {
+            "src/egress.rs": "// sha2::Sha256 is not used here\n/* nor is sha2::Sha512 */\n"
+            'fn f() { let s = "use {sha2}; sha2::x()"; }\n'
+        },
+    )
+    got = _gate(policy, scanner, rust, "ds-native")
+    assert not any("'sha2'" in p for p in got), got
+
+
+def test_every_file_of_a_kernel_module_is_scanned_and_a_new_module_is_classified(
+    policy, scanner, tmp_path
+):
+    # The module is a directory as well as a file: a file added under either is scanned, whether
+    # or not a `mod` declares it.
+    for n, rel in enumerate(
+        ("src/contain/new_platform.rs", "src/egress/tunnel.rs", "src/egress/deep/x.rs")
     ):
-        _, got = native(tmp_path / f"alias-inc{n}", {"src/egress.rs": text + "\n"})
-        assert len(got) == 1 and "src/egress.rs" in got[0] and why in got[0], (text, got)
+        rust = _copy_crate(tmp_path / f"new{n}", "ds-native")
+        _put(rust, "ds-native", {rel: "use {sha2};\n"})
+        assert _gate(policy, scanner, rust, "ds-native") == [
+            f"ds-native: kernel module {rel} uses 'sha2', which is not in its module allow-list"
+        ], rel
+    # A glue module may use the code-analysis crates; that is what makes it glue...
+    rust = _copy_crate(tmp_path / "glue", "ds-native")
+    _put(
+        rust, "ds-native", {"src/ast/more.rs": "use {sha2};\n", "src/context2.rs": "use {sha2};\n"}
+    )
+    got = _gate(policy, scanner, rust, "ds-native")
+    # ...but a source file that is in no module the policy names is not left out silently.
+    assert len(got) == 1 and "src/context2.rs" in got[0] and "neither" in got[0], got
+    # The policy cannot name a module that is not there (a typo must not leave a module unscanned).
+    with pytest.raises(kd.PolicyError, match="sandbox"):
+        _gate(
+            policy,
+            scanner,
+            rust,
+            "ds-native",
+            lambda entry: entry["kernel_modules"]["modules"].append("sandbox"),
+        )
+
+
+def test_a_kernel_file_cannot_pull_in_source_the_file_list_does_not_show(policy, scanner, tmp_path):
+    cases = [
+        ("src/egress.rs", '#[path = "context.rs"]\nmod hidden;\n'),
+        ("src/contain/unix.rs", '#[path = "../../../ds-store/src/lib.rs"] mod x;\n'),
+        ("src/contain.rs", 'include!("context.rs");\n'),
+        ("src/lib.rs", 'include ! ("context.rs");\n'),
+        ("src/egress.rs", '#[cfg_attr(unix, path = "context.rs")]\nmod hidden;\n'),
+        ("src/egress.rs", '#![cfg_attr(all(), path = "context.rs")]\n'),
+        ("src/egress.rs", 'use core::include as inc;\ninc!("context.rs");\n'),
+        ("src/egress.rs", 'use std::{self as s};\ns::include!("context.rs");\n'),
+    ]
+    for n, (rel, line) in enumerate(cases):
+        rust = _copy_crate(tmp_path / f"redirect{n}", "ds-native")
+        # An inner attribute goes first in a file; everything else may follow the items.
+        _put(rust, "ds-native", {rel: line}, prepend=line.startswith("#!["), append=True)
+        got = [p for p in _gate(policy, scanner, rust, "ds-native") if "#[path] or include!" in p]
+        assert len(got) == 1 and f"kernel file {rel} " in got[0], (rel, line, got)
+    # An embedded file has to be a literal path to a file of the crate.
     for n, (line, why) in enumerate(
         [
             ('include_str!("../../ds-store/Cargo.toml")', "reaches outside the crate"),
-            ('include_bytes!("../../../x")', "reaches outside the crate"),
-            ('std::include_str!("../../ds-store/Cargo.toml")', "reaches outside the crate"),
-            ('include_str!(r#"../../ds-store/x"#)', "reaches outside the crate"),
-            ('include_str!("..\\\\..\\\\ds-store\\\\x")', "reaches outside the crate"),
-            ('include_str!("a/../../../x")', "reaches outside the crate"),
             ('include_str!("/etc/passwd")', "absolute path"),
-            ('include_str!("C:\\\\x")', "absolute path"),
-            ('include_str!(concat!(env!("OUT_DIR"), "/x"))', "not a plain string literal"),
             ("include_str!(PATH)", "not a plain string literal"),
-            ('include_bytes!(concat!("..", "/x"))', "not a plain string literal"),
         ]
     ):
-        _, got = native(tmp_path / f"inc{n}", {"src/egress.rs": f"const X: &str = {line};\n"})
+        rust = _copy_crate(tmp_path / f"inc{n}", "ds-native")
+        _put(rust, "ds-native", {"src/egress.rs": f"const X: &str = {line};\n"}, append=True)
+        got = [p for p in _gate(policy, scanner, rust, "ds-native") if "embedded" in p]
         assert len(got) == 1 and "src/egress.rs" in got[0] and why in got[0], (line, got)
-    _, got = native(tmp_path / "glue-redirect", {"src/context.rs": '#[path = "x.rs"]\nmod y;\n'})
-    assert got == [], "a glue file is not scanned, so it may do as it likes"
+    rust = _copy_crate(tmp_path / "data", "ds-native")
+    _put(
+        rust,
+        "ds-native",
+        {"src/egress.rs": 'const X: &str = include_str!("../Cargo.toml");\n'},
+        True,
+    )
+    assert not [p for p in _gate(policy, scanner, rust, "ds-native") if "embedded" in p]
+    # A glue file is not scanned, so it may do as it likes.
+    rust = _copy_crate(tmp_path / "glue-redirect", "ds-native")
+    _put(rust, "ds-native", {"src/context.rs": '#[path = "x.rs"]\nmod y;\n'}, append=True)
+    assert _gate(policy, scanner, rust, "ds-native") == []
 
-    root, got = native(
-        tmp_path / "build", {"build.rs": "use std::process::Command;\nfn main() {}\n"}
-    )
-    assert got == []
-    found = kd.capability_problems(root, "ds-native", _native_entry(policy))
-    assert len(found) == 1 and "kernel file build.rs uses process" in found[0], found
-    root, got = native(
-        tmp_path / "named", {"gen.rs": "fn main() {}\n"}, manifest="[package.metadata]\n"
-    )
-    cargo = root / "ds-native" / "Cargo.toml"
+
+def test_a_build_script_and_a_target_outside_src_are_kernel_code(policy, scanner, tmp_path):
+    rust = _copy_crate(tmp_path / "build", "ds-native")
+    _put(rust, "ds-native", {"build.rs": "use std::process::Command;\nfn main() {}\n"})
+    got = _gate(policy, scanner, rust, "ds-native")
+    assert len(got) == 1 and "kernel file build.rs uses process" in got[0], got
+
+    rust = _copy_crate(tmp_path / "named", "ds-native")
+    cargo = rust / "ds-native" / "Cargo.toml"
     cargo.write_text(
         cargo.read_text(encoding="utf-8").replace(
             "publish = false", 'publish = false\nbuild = "gen.rs"', 1
         ),
         encoding="utf-8",
     )
-    (root / "ds-native" / "gen.rs").write_text("use std::net::TcpStream;\n", encoding="utf-8")
-    assert any(
-        "gen.rs uses net" in p
-        for p in kd.capability_problems(root, "ds-native", _native_entry(policy))
+    _put(rust, "ds-native", {"gen.rs": "use std::net::TcpStream;\n"})
+    assert any("gen.rs uses net" in p for p in _gate(policy, scanner, rust, "ds-native"))
+
+    rust = _copy_crate(tmp_path / "libpath", "ds-native")
+    cargo = rust / "ds-native" / "Cargo.toml"
+    cargo.write_text(
+        cargo.read_text(encoding="utf-8") + '[[bin]]\nname = "x"\npath = "../elsewhere/main.rs"\n',
+        encoding="utf-8",
     )
-    _, got = native(
-        tmp_path / "libpath", {}, manifest='[[bin]]\nname = "x"\npath = "../elsewhere/main.rs"\n'
-    )
+    got = _gate(policy, scanner, rust, "ds-native")
     assert len(got) == 1 and "outside src/" in got[0] and "../elsewhere/main.rs" in got[0], got
 
     # A path that starts with src/ and leaves it again, with either separator, is outside it too;
@@ -407,61 +592,141 @@ def test_the_source_scan_closes_its_known_gaps(policy, tmp_path):
             ("src\\\\lib.rs", False),
         ]
     ):
-        root = _native_copy(tmp_path / f"manifest{n}")
-        cargo = root / "ds-native" / "Cargo.toml"
+        rust = _copy_crate(tmp_path / f"manifest{n}", "ds-native")
+        cargo = rust / "ds-native" / "Cargo.toml"
         cargo.write_text(
             cargo.read_text(encoding="utf-8").replace('path = "src/lib.rs"', f'path = "{path}"', 1),
             encoding="utf-8",
         )
-        got = kd.kernel_sources(root, "ds-native", _native_entry(policy))[1]
+        got = [p for p in _gate(policy, scanner, rust, "ds-native") if "outside src/" in p]
         assert bool(got) is outside, (path, got)
-        assert not outside or (
-            "outside src/" in got[0] and path.replace("\\\\", "\\") in got[0]
-        ), got
-
-    # The policy cannot name a module that is not there (a typo must not leave a module unscanned).
-    entry["kernel_modules"]["modules"].append("sandbox")
-    with pytest.raises(kd.PolicyError, match="sandbox"):
-        kd.kernel_sources(rust, "ds-native", entry)
+        assert not outside or path.replace("\\\\", "\\") in got[0], got
 
 
-def test_the_lexer_reads_what_a_line_regex_got_wrong():
-    code = scan.strip_literals(
-        'let a = "x // y"; // tail\nlet b = \'"\'; /* c /* nested */ still */ let d = 1;\n'
-        'let e = r##"a "# b"##; fn g<\'a>() {}\n'
+def test_a_dependency_renamed_in_its_manifest_is_still_the_crate_it_is(policy, scanner, tmp_path):
+    """``sha2`` under another name in ``Cargo.toml``: the crate is reported, not the alias."""
+    rust = _copy_crate(tmp_path, "ds-native")
+    cargo = rust / "ds-native" / "Cargo.toml"
+    cargo.write_text(
+        cargo.read_text(encoding="utf-8").replace(
+            "[dependencies]\n",
+            '[dependencies]\nhasher = { package = "sha2", version = "0.10" }\n',
+            1,
+        ),
+        encoding="utf-8",
     )
-    assert "tail" not in code and "nested" not in code and "still" not in code
-    assert "let d = 1;" in code and "fn g<'a>() {}" in code and 'a "# b' not in code
-    assert code.count("\n") == 3
-    assert scan.use_paths("use a::{b, c::{d, self}, e as f, *}; use ::g;") == [
-        ("a", "b"),
-        ("a", "c", "d"),
-        ("a", "c"),
-        ("a", "e"),
-        ("a", "*"),
-        ("g",),
+    _put(rust, "ds-native", {"src/egress.rs": "\nfn f() { hasher::Sha256::new(); }\n"}, append=True)
+    got = _gate(policy, scanner, rust, "ds-native", lambda e: e["direct"].update(sha2="x"))
+    assert got == [
+        "ds-native: kernel module src/egress.rs uses 'sha2', which is not in its module allow-list"
     ]
+
+
+# --- each kernel module declares what it may do -------------------------------------------------
+
+
+def test_a_use_the_policy_does_not_declare_and_a_declaration_nothing_uses_both_fail(
+    policy, scanner, tmp_path
+):
+    # Each of the four, as a new use in a file that declares nothing.
+    new = {
+        "net": "use std::net::TcpStream;",
+        "fs": "fn f() { std::fs::read(p); }",
+        "process": "use std::process::Command;",
+        "unsafe": "fn f() { unsafe { g() } }",
+    }
+    for cap, line in new.items():
+        rust = _copy_crate(tmp_path / cap, "ds-store")
+        _put(rust, "ds-store", {"src/fresh.rs": line + "\n"})
+        got = _gate(policy, scanner, rust, "ds-store")
+        assert len(got) == 1 and "src/fresh.rs" in got[0] and f"uses {cap}" in got[0], (cap, got)
+    # A new use in a file that declares others, and in a file of a directory module.
+    rust = _copy_crate(tmp_path / "b", "ds-native")
+    _put(rust, "ds-native", {"src/contain.rs": "use std::net::TcpStream;\n"}, append=True)
+    got = _gate(policy, scanner, rust, "ds-native")
+    assert len(got) == 1 and "src/contain.rs uses net" in got[0]
+    rust = _copy_crate(tmp_path / "c", "ds-native")
+    _put(rust, "ds-native", {"src/egress/new.rs": "fn f() { unsafe { g() } }\n"})
+    got = _gate(policy, scanner, rust, "ds-native")
+    assert len(got) == 1 and "src/egress/new.rs" in got[0] and "uses unsafe" in got[0]
+
+    # A declaration that is no longer true, a capability that is not one, a file that is not there.
+    rust = _copy_crate(tmp_path / "d", "ds-store")
+
+    def over(entry: dict) -> None:
+        entry["capabilities"]["src/rollback.rs"] = ["fs", "net"]
+
+    got = _gate(policy, scanner, rust, "ds-store", over)
+    assert len(got) == 1 and "declares net but no longer uses it" in got[0], got
+
+    def undeclare(entry: dict) -> None:
+        del entry["capabilities"]["src/lib.rs"]
+
+    got = _gate(policy, scanner, rust, "ds-store", undeclare)
+    assert len(got) == 1 and "src/lib.rs uses fs" in got[0], got
+
+    def invent(entry: dict) -> None:
+        entry["capabilities"]["src/lib.rs"] = ["fs", "network"]
+        entry["capabilities"]["src/gone.rs"] = ["fs"]
+
+    got = _gate(policy, scanner, rust, "ds-store", invent)
+    assert any("'network'" in p for p in got) and any("src/gone.rs" in p for p in got), got
+    assert kd.CAPABILITIES == ("fs", "net", "process", "unsafe")
+
+
+def test_what_the_scan_refuses_reaches_the_gate_and_what_is_not_an_effect_does_not(
+    policy, scanner, tmp_path
+):
+    for n, (line, said) in enumerate(
+        [
+            ("use libc::*;", "imports libc with a glob"),
+            ("use windows_sys::*;", "imports windows_sys with a glob"),
+            ('extern "C" { fn f(); }', "`extern` block"),
+            ("macro_rules! m { () => {}; }", "macro_rules!"),
+            ("fn f() { mystery!(); }", "mystery!"),
+            ("fn f() { libc::somethingnew(1); }", "libc::somethingnew"),
+            ("use windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW;", "Win32::UI"),
+        ]
+    ):
+        rust = _copy_crate(tmp_path / f"refuse{n}", "ds-store")
+        _put(rust, "ds-store", {"src/fresh.rs": line + "\n"})
+        got = _gate(policy, scanner, rust, "ds-store")
+        assert any(said in p and "src/fresh.rs" in p for p in got), (line, got)
+    # What names a type or a constant, not a call, is not an effect; test-only code is not scanned.
+    quiet = (
+        "fn f() -> libc::pid_t { libc::ESRCH }\nuse libc::EINTR;\n"
+        "fn g(a: libc::c_int, r: libc::rlimit) -> libc::pid_t { libc::getpid() }\n"
+        '// std::net\n/* unsafe */\nfn h() { let _ = "std::fs unsafe std::process"; }\n'
+        "#[cfg(test)]\nmod tests { use std::fs; fn t() { unsafe {} std::net::x(); } }\n"
+        "#[cfg(test)]\nmod more;\n"
+    )
+    rust = _copy_crate(tmp_path / "quiet", "ds-store")
+    _put(rust, "ds-store", {"src/fresh.rs": quiet, "src/fresh/more.rs": "use std::net;\n"})
+    assert _gate(policy, scanner, rust, "ds-store") == []
+
+
+# --- the mutation: an undeclared dependency in a real kernel manifest --------------------------------
 
 
 # --- the mutation: an undeclared dependency in a real kernel manifest ------------------------
 
 
 @needs_cargo
-def test_an_undeclared_dependency_fails(tmp_path):
+def test_an_undeclared_dependency_fails(tmp_path, scanner):
     """Mutation check: add one crate to a kernel Cargo.toml, the check must fail.
 
     The copy's lock is allowed to change (``locked=False``) because adding a dependency rewrites
     it; sha2 is already in the lock for ds-native, so nothing new is downloaded. The same copy
     first passes unmodified, so the failure is the added line and nothing else."""
     repo = _copy_workspace(tmp_path)
-    assert kd.check(repo, locked=False) == []
+    assert kd.check(repo, locked=False, scanner=scanner) == []
 
     manifest = repo / "rust" / "ds-store" / "Cargo.toml"
     text = manifest.read_text(encoding="utf-8")
     assert 'thiserror = "1"\n' in text
     manifest.write_text(text.replace('thiserror = "1"\n', 'thiserror = "1"\nsha2 = "0.10"\n', 1))
 
-    problems = kd.check(repo, locked=False)
+    problems = kd.check(repo, locked=False, scanner=scanner)
     assert any(
         p.startswith("ds-store") and "'sha2'" in p and "not on its allow-list" in p
         for p in problems
@@ -472,16 +737,16 @@ def test_an_undeclared_dependency_fails(tmp_path):
 
 
 @needs_cargo
-def test_a_manifest_change_without_a_lock_update_fails_under_locked(tmp_path):
+def test_a_manifest_change_without_a_lock_update_fails_under_locked(tmp_path, scanner):
     repo = _copy_workspace(tmp_path)
     manifest = repo / "rust" / "ds-store" / "Cargo.toml"
     text = manifest.read_text(encoding="utf-8")
     manifest.write_text(text.replace('thiserror = "1"\n', 'thiserror = "1"\nsha2 = "0.10"\n', 1))
     with pytest.raises(kd.PolicyError, match="Cargo.lock is out of date"):
-        kd.check(repo, locked=True)
+        kd.check(repo, locked=True, scanner=scanner)
 
 
-# --- CI builds the kernel crates frozen and offline -------------------------------------------
+# --- CI builds the kernel crates frozen and offline ---------------------------------------------
 
 
 @pytest.fixture(scope="module")
@@ -489,8 +754,21 @@ def workflow_text() -> str:
     return (REPO / kd.WORKFLOW).read_text(encoding="utf-8")
 
 
+def _flow(text: str, policy: dict, targets: list[str] | None = None) -> list[str]:
+    """The workflow problems of ``text`` against the policy, as the gate asks for them."""
+    return kd.workflow_problems(
+        text,
+        sorted(policy["crates"]),
+        targets or policy["targets"],
+        policy["ci_job"],
+        policy["workflow"]["steps"],
+    )
+
+
 def test_ci_builds_kernel_crates_frozen_and_offline(workflow_text, policy):
-    assert kd.workflow_problems(workflow_text, sorted(policy["crates"])) == []
+    assert _flow(workflow_text, policy) == []
+    kernel = sorted(c for c, e in policy["crates"].items() if e["role"] != "tool")
+    assert kd_workflow.coverage_problems(policy["workflow"]["steps"], kernel) == []
 
 
 @pytest.mark.parametrize(
@@ -505,8 +783,7 @@ def test_ci_builds_kernel_crates_frozen_and_offline(workflow_text, policy):
 )
 def test_ci_check_fails_when_a_step_is_weakened(workflow_text, policy, removed):
     assert removed in workflow_text
-    weakened = workflow_text.replace(removed, "", 1)
-    assert kd.workflow_problems(weakened, sorted(policy["crates"]))
+    assert _flow(workflow_text.replace(removed, "", 1), policy)
 
 
 def test_the_workflow_watches_the_policy_so_a_policy_change_runs_it(workflow_text):
@@ -517,11 +794,14 @@ def test_the_workflow_watches_the_policy_so_a_policy_change_runs_it(workflow_tex
         str(kd.POLICY).replace("\\", "/"),
         "core/gates/kernel_dependencies.py",
         "core/gates/kernel_workflow.py",
-        "core/gates/rust_source_scan.py",
         "docs/architecture/kernel-language-split.md",
         "tests/unit/test_kernel_dependency_policy.py",
+        "rust/ds-kernel-scan/src/lib.rs",
+        "rust/ds-kernel-scan/tests/planted.txt",
     ]
     assert triggers(changed, patterns) == changed
+    assert not (REPO / "core/gates/rust_source_scan.py").exists(), "the text scan is gone"
+    assert "rust_source_scan" not in workflow_text
 
 
 # --- a version change or a swapped source -------------------------------------------------------
@@ -706,7 +986,7 @@ def test_a_version_change_or_a_swapped_source_is_reported(policy, tmp_path, monk
 
 @needs_cargo
 def test_a_workspace_member_named_like_a_registry_crate_is_refused_by_a_real_cargo(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, scanner
 ):
     """A member named ``memchr``, patched in for the registry crate: cargo prints it as a path
     crate of the workspace, so it used to vanish from the closure and the check asked only to
@@ -729,7 +1009,7 @@ def test_a_workspace_member_named_like_a_registry_crate_is_refused_by_a_real_car
         + '\n[patch.crates-io]\nmemchr = { path = "memchr" }\n',
         encoding="utf-8",
     )
-    problems = kd.check(repo, locked=False)
+    problems = kd.check(repo, locked=False, scanner=scanner)
     assert any(
         "workspace crate 'memchr' is not in workspace_members" in p for p in problems
     ), problems
@@ -741,7 +1021,7 @@ def test_a_workspace_member_named_like_a_registry_crate_is_refused_by_a_real_car
     policy_file.write_text(
         "".join(line for line in lines if "- memchr@" not in line), encoding="utf-8"
     )
-    problems = kd.check(repo, locked=False)
+    problems = kd.check(repo, locked=False, scanner=scanner)
     assert any(
         "workspace crate 'memchr' is not in workspace_members" in p for p in problems
     ), problems
@@ -750,7 +1030,7 @@ def test_a_workspace_member_named_like_a_registry_crate_is_refused_by_a_real_car
 
 @needs_cargo
 def test_a_path_crate_named_like_a_registry_crate_is_reported_by_a_real_cargo(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, scanner
 ):
     """The same crate name and version, from a local directory: the names do not change, so only
     the source tells them apart. ``[patch.crates-io]`` is how such a substitute gets in."""
@@ -767,7 +1047,7 @@ def test_a_path_crate_named_like_a_registry_crate_is_reported_by_a_real_cargo(
     root = repo / "rust" / "Cargo.toml"
     patch = f'\n[patch.crates-io]\nmemchr = {{ path = "{fake.as_posix()}" }}\n'
     root.write_text(root.read_text(encoding="utf-8") + patch, encoding="utf-8")
-    problems = kd.check(repo, locked=False)
+    problems = kd.check(repo, locked=False, scanner=scanner)
     swapped = [p for p in problems if "'memchr'" in p and "registry" in p]
     assert swapped and any(p.startswith("ds-store") for p in swapped), problems
     assert not any("not on its allow-list" in p for p in problems), problems
@@ -783,7 +1063,7 @@ def _fail(stderr: str):
     return run
 
 
-def test_an_empty_reason_and_unclear_messages(policy, workflow_text, monkeypatch):
+def test_an_empty_reason_and_unclear_messages(policy, monkeypatch):
     for empty in ("", "   ", None):
         bad = copy.deepcopy(policy)
         bad["crates"]["ds-store"]["direct"]["serde"] = empty
@@ -822,459 +1102,464 @@ def test_an_empty_reason_and_unclear_messages(policy, workflow_text, monkeypatch
     with pytest.raises(kd.PolicyError, match="no matching package named"):
         kd._cargo("cargo", REPO / "rust", "tree", "--locked")
 
-    # The workflow message names the missing flag, package or step.
-    crates = sorted(policy["crates"])
-    for removed, named in (
-        ("--frozen ", "--frozen"),
-        ("--offline ", "--offline"),
-        ("-p ds-checks ", "-p ds-checks"),
-        ("cargo fetch --locked", "cargo fetch --locked"),
-        ("python -m core.gates.kernel_dependencies", "kernel_dependencies"),
-    ):
-        (message,) = kd.workflow_problems(workflow_text.replace(removed, "", 1), crates)
-        lacking = message.split("it does not: ", 1)[1]
-        assert named in lacking, (removed, lacking)
-    (message,) = kd.workflow_problems(
-        workflow_text.replace("  ds-store:\n", "  other:\n", 1), crates
-    )
-    assert "has no job 'ds-store'" in message
-    (message,) = kd.workflow_problems(
-        workflow_text.replace("run: cargo fetch --locked", "run: echo hi"), crates
-    )
-    assert "no step runs `cargo fetch --locked` as a command of its own" in message
 
+# --- the workflow check pins text and reads no shell ----------------------------------------------
 
-# --- the workflow check reads commands that run -------------------------------------------------
-
-BUILD = "cargo build --locked --frozen --offline " + " ".join(f"-p {c}" for c in KERNEL).replace(
-    "-p ds-checks -p ds-events -p ds-native -p ds-spool -p ds-store",
-    "-p ds-store -p ds-events -p ds-spool -p ds-checks -p ds-native",
-)
+BUILD = "cargo build --locked --frozen --offline -p ds-store -p ds-events -p ds-spool -p ds-checks -p ds-native"
 FETCH = "cargo fetch --locked"
 POLICY_RUN = "python -m core.gates.kernel_dependencies"
 STEP_HEAD = "      - name: Build the kernel crates frozen and offline\n"
 RUN_BUILD = f"        run: {BUILD}\n"
 RUN_POLICY = f"        run: {POLICY_RUN}\n"
 RUN_FETCH = f"        run: {FETCH}\n"
+CHECKOUT = "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n"
+JOB = "    timeout-minutes: 60\n"
+
+# What a shell makes of a command that its text, read whole, does not show. None of them is read:
+# each is text that is not the pinned text, so each is refused for that and for nothing else.
+_TRICKS = [
+    "{c} || true",
+    "true || {c}",
+    "{c} ; true",
+    "false && {c}",
+    "{c} | cat",
+    "{c} > out.txt",
+    "{c} &",
+    "{c} $EXTRA",
+    "{c} --help",
+    "{c}#x",
+    "echo {c}",
+    'echo "{c}"',
+    "CARGO_NET_OFFLINE=false {c}",
+    "./evil/{c}",
+    "podman {c}",
+    "{c} \\ # --offline",  # DEF-53: an escaped space, then what looks like a comment
+    "{c} \\; true",
+    "{c} \\&\\& true",
+    "{c}\\",
+    "{c} -- extra",
+    "{c} '",
+]
+_BLOCKS = [
+    "exit 0\n{c}",
+    "return 0\n{c}",
+    "set +e\n{c}",
+    "if false; then\n  {c}\nfi",
+    "while false; do\n  {c}\ndone",
+    "case x in\n  x)\n    {c}\n    ;;\nesac",
+    "trap 'exit 0' EXIT\n{c}",
+    "f() {{ return 0; }}\n{c}",
+    "export CARGO_NET_OFFLINE=false\n{c}",
+    "alias cargo=true\n{c}",
+    "cargo() {{ :; }}\n{c}",
+    "cd ..\n{c}",
+    "# note \\\nexport CARGO_NET_OFFLINE=false\n{c}",
+    "{c} # note \\\nexport CARGO_NET_OFFLINE=false",
+    "{c}\necho built",
+    "echo building\n{c}",
+    'echo "a\nb"\n{c}',
+    "cat <<EOF\n{c}\nEOF",
+    "f() {{\n  {c}\n}}",
+    "{{\n  {c}\n}}",
+    'echo "start\n{c}\nend"',
+    "echo ok # && {c}",
+    "# {c}",
+    "{c} \\\n  --extra",
+    "source ./env.sh\n{c}",
+    "eval 'x=1'\n{c}",
+]
 
 
-def _mutations(base: str) -> dict[str, str]:
+def _mutations(base: str, policy: dict) -> dict[str, str]:
     """The real workflow, damaged in one way each: every one must fail the check."""
 
     def sub(old: str, new: str) -> str:
         assert base.count(old) == 1, old
         return base.replace(old, new, 1)
 
-    def build(run: str) -> str:
-        return sub(RUN_BUILD, run)
-
     def step(extra: str) -> str:
         return sub(STEP_HEAD, STEP_HEAD + extra)
 
-    def block(script: str) -> str:
-        body = "".join(f"          {line}\n" for line in script.splitlines())
-        return build("        run: |\n" + body)
+    def in_job(extra: str) -> str:
+        return sub(JOB, JOB + extra)
 
-    job = "    timeout-minutes: 60\n"
-    checkout = "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n"
+    def other_step(run: str) -> str:
+        return sub(CHECKOUT, CHECKOUT + f"      - name: Other\n        run: {run}\n")
 
     # The workflow also lists `**/.cargo/**` and `.cargo/config*`, in case GitHub's filter does not
     # match a dot-directory; the model of the filter does, so those lines hide a missing `.cargo/**`.
     nb = base.replace('      - "**/.cargo/**"\n', "").replace('      - ".cargo/config*"\n', "")
     cargo_head, _, cargo_tail = nb.rpartition('      - ".cargo/**"\n')  # the last one: pull_request
 
-    def other_step(run: str) -> str:
-        """A step of its own, ahead of the kernel steps, that runs ``run``."""
-        return sub(checkout, checkout + f"      - name: Other\n        run: {run}\n")
+    m: dict[str, str] = {}
+    for line, command in ((RUN_BUILD, BUILD), (RUN_POLICY, POLICY_RUN), (RUN_FETCH, FETCH)):
+        for n, trick in enumerate(_TRICKS):
+            m[f"{command[:12]} text {n}: {trick}"] = sub(
+                line, f"        run: {trick.format(c=command)}\n"
+            )
+        for n, block in enumerate(_BLOCKS):
+            body = "".join(f"          {t}\n" for t in block.format(c=command).splitlines())
+            m[f"{command[:12]} block {n}: {block[:24]!r}"] = sub(line, "        run: |\n" + body)
 
-    def in_job(extra: str) -> str:
-        return sub(job, job + extra)
-
-    m = {
-        "build commented out": build(f"        # run: {BUILD}\n        run: echo hi\n"),
-        "build commented in a block": block(f"echo start\n# {BUILD}\necho done"),
-        "build echoed": build(f"        run: echo {BUILD}\n"),
-        "build quoted in echo": build(f'        run: echo "{BUILD}"\n'),
-        "build after a comment on the same line": block(f"echo ok # && {BUILD}"),
-        "build || true": build(f"        run: {BUILD} || true\n"),
-        "true || build": build(f"        run: true || {BUILD}\n"),
-        "build then true": build(f"        run: {BUILD} ; true\n"),
-        "false && build": build(f"        run: false && {BUILD}\n"),
-        "build piped": build(f"        run: {BUILD} | cat\n"),
-        "build redirected": build(f"        run: {BUILD} > out.txt\n"),
-        "build backgrounded": build(f"        run: {BUILD} &\n"),
-        "build with an expansion": build(f"        run: {BUILD} $EXTRA\n"),
-        "exit 0 before the build": block(f"exit 0\n{BUILD}"),
-        "return before the build": block(f"return 0\n{BUILD}"),
-        "set +e before the build": block(f"set +e\n{BUILD}"),
-        "build in if false": block(f"if false; then\n  {BUILD}\nfi"),
-        "build in a while loop": block(f"while false; do\n  {BUILD}\ndone"),
-        "build in a case": block(f"case x in\n  x)\n    {BUILD}\n    ;;\nesac"),
-        "exit after a semicolon before the build": block(f"echo a; exit 0\n{BUILD}"),
-        "exit in an if before the build": block(f"if true; then exit 0; fi\n{BUILD}"),
-        "exit after && before the build": block(f"true && exit 0\n{BUILD}"),
-        "trap before the build": block(f"trap 'exit 0' EXIT\n{BUILD}"),
-        "return in a function before the build": block(f"f() {{ return 0; }}\n{BUILD}"),
-        "set +e after && before the build": block(f"true && set +e\n{BUILD}"),
-        "set +e in an if before the build": block(f"if true; then set +e; fi\n{BUILD}"),
-        "export before the build": block(f"export CARGO_NET_OFFLINE=false\n{BUILD}"),
-        "unset before the build": block(f"unset CARGO_NET_OFFLINE\n{BUILD}"),
-        "ulimit before the build": block(f"ulimit -n 1\n{BUILD}"),
-        "shopt before the build": block(f"shopt -s expand_aliases\n{BUILD}"),
-        "alias before the build": block(f"alias cargo=true\n{BUILD}"),
-        "function cargo before the build": block(f"cargo() {{ :; }}\n{BUILD}"),
-        "cd before the build": block(f"cd ..\n{BUILD}"),
-        # A comment that ends in a backslash continues nothing: bash runs the next line.
-        "export after a comment ending in a backslash": block(
-            f"# note \\\nexport CARGO_NET_OFFLINE=false\n{BUILD}"
-        ),
-        "cd after a comment ending in a backslash": block(f"# note \\\ncd ..\n{BUILD}"),
-        "function cargo after a comment ending in a backslash": block(
-            f"# note \\\ncargo() {{ :; }}\n{BUILD}"
-        ),
-        "alias after a comment ending in a backslash": block(
-            f"# note \\\nalias cargo=true\n{BUILD}"
-        ),
-        "a command after a trailing comment ending in a backslash": block(
-            f"{BUILD} # note \\\nexport CARGO_NET_OFFLINE=false"
-        ),
-        "a # inside a word is not a comment": build(
-            f"        run: {BUILD.replace('--offline', '--offline#x')}\n"
-        ),
-        "source before the build": block(f"source ./env.sh\n{BUILD}"),
-        "eval before the build": block(f"eval 'x=1'\n{BUILD}"),
-        "echo before the build": block(f"echo building\n{BUILD}"),
-        "echo after the build": block(f"{BUILD}\necho built"),
-        "multi-line echo before the build": block(f'echo "a\nb"\n{BUILD}'),
-        "fetch and build in one step": sub(
-            RUN_BUILD, f"        run: |\n          {FETCH}\n          {BUILD}\n"
-        ).replace("      - name: Fetch the locked dependencies\n" + RUN_FETCH + "\n", ""),
-        "policy step with another command": sub(
-            RUN_POLICY, f"        run: |\n          echo x\n          {POLICY_RUN}\n"
-        ),
-        "job container": in_job("    container: ubuntu:22.04\n"),
-        "job services": in_job("    services:\n      db:\n        image: x\n"),
-        "build in a heredoc": block(f"cat <<EOF\n{BUILD}\nEOF"),
-        "build in a function never called": block(f"f() {{\n  {BUILD}\n}}"),
-        "build in a group": block(f"{{\n  {BUILD}\n}}"),
-        "build in a multi-line string": block(f'echo "start\n{BUILD}\nend"'),
-        "build --help": build(f"        run: {BUILD} --help\n"),
-        "build --manifest-path": build(f"        run: {BUILD} --manifest-path ../x/Cargo.toml\n"),
-        "build --workspace --exclude": build(
-            f"        run: {BUILD} --workspace --exclude ds-store\n"
-        ),
-        "build without one crate": build(f"        run: {BUILD.replace(' -p ds-native', '')}\n"),
-        "build without --frozen": build(f"        run: {BUILD.replace(' --frozen', '')}\n"),
-        "build without --offline": build(f"        run: {BUILD.replace(' --offline', '')}\n"),
-        "build of another tool": build(f"        run: podman {BUILD[6:]}\n"),
-        "build with an env prefix": build(f"        run: CARGO_NET_OFFLINE=false {BUILD}\n"),
-        "build step if false": step("        if: false\n"),
-        "build step if ${{ false }}": step("        if: ${{ false }}\n"),
-        "build step if 'false'": step("        if: 'false'\n"),
-        "build step if always() && false": step("        if: always() && false\n"),
-        "build step if failure()": step("        if: failure()\n"),
-        "build step if success() || true": step("        if: success() || true\n"),
-        "build step continue-on-error true": step("        continue-on-error: true\n"),
-        "build step continue-on-error expression": step("        continue-on-error: ${{ true }}\n"),
-        "build step continue-on-error yes": step("        continue-on-error: yes\n"),
-        "build step custom shell": step("        shell: cat {0}\n"),
-        "build step python shell": step("        shell: python {0}\n"),
-        "build step timeout 0": step("        timeout-minutes: 0\n"),
-        "build step env offline off": step("        env:\n          CARGO_NET_OFFLINE: 'false'\n"),
-        "build step env wrapper": step("        env:\n          RUSTC_WRAPPER: 'true'\n"),
-        "build step in another directory": step("        working-directory: .\n"),
-        "build step env PATH": step("        env:\n          PATH: /evil\n"),
-        "build step env HOME": step("        env:\n          HOME: /evil\n"),
-        "build step env LD_PRELOAD": step("        env:\n          LD_PRELOAD: /evil.so\n"),
-        "build step env BASH_ENV": step("        env:\n          BASH_ENV: /evil.sh\n"),
-        "build step env GIT_CONFIG_COUNT": step("        env:\n          GIT_CONFIG_COUNT: '1'\n"),
-        "build step env as an expression": step("        env: ${{ fromJSON('{}') }}\n"),
-        "job env PATH": in_job("    env:\n      PATH: /evil\n"),
-        "job env LD_PRELOAD": in_job("    env:\n      LD_PRELOAD: /evil.so\n"),
-        "workflow env PATH": base.replace("env:\n  FORCE_", "env:\n  PATH: /evil\n  FORCE_", 1),
-        "workflow env BASH_ENV": base.replace(
-            "env:\n  FORCE_", "env:\n  BASH_ENV: /evil.sh\n  FORCE_", 1
-        ),
-        "another step writes GITHUB_ENV": other_step('echo "PATH=/evil" >> "$GITHUB_ENV"'),
-        "another step writes GITHUB_PATH": other_step("echo /evil >> $GITHUB_PATH"),
-        "another step writes a cargo config": other_step(
-            "printf '[build]\\nrustc-wrapper = \"x\"\\n' > rust/.cargo/config.toml"
-        ),
-        "another step writes a cargo config on Windows": other_step(
-            "echo x > rust\\.cargo\\config"
-        ),
-        "workflow default shell": base.replace(
-            "\njobs:\n", "\ndefaults:\n  run:\n    shell: cat {0}\njobs:\n", 1
-        ),
-        "job needs a skipped job": base.replace(
-            "jobs:\n  ds-store:\n",
-            "jobs:\n  gate:\n    if: false\n    runs-on: ubuntu-latest\n    steps:\n"
-            "      - run: echo hi\n  ds-store:\n    needs: gate\n",
-            1,
-        ),
-        "job needs a job that does not exist": in_job("    needs: nowhere\n"),
-        "matrix os from an input": sub(
-            "${{ fromJSON(github.event_name == 'pull_request'",
-            "${{ fromJSON(inputs.os) }} #",
-        ),
-        "matrix os from another expression": base.replace(
-            '\'["ubuntu-latest","macos-latest","windows-latest"]\'', "inputs.os", 1
-        ),
-        "matrix os empty for a pull request": base.replace("'[\"ubuntu-latest\"]'", "'[]'", 1),
-        "matrix os a complete expression of another shape": base.replace(
-            "${{ fromJSON(github.event_name == 'pull_request' && '[\"ubuntu-latest\"]' || "
-            '\'["ubuntu-latest","macos-latest","windows-latest"]\') }}',
-            '${{ fromJSON(\'["ubuntu-latest","macos-latest","windows-latest"]\') }}',
-            1,
-        ),
-        "checkout of another ref": sub(checkout, checkout + "        with:\n          ref: evil\n"),
-        "checkout of another repository": sub(
-            checkout, checkout + "        with:\n          repository: someone/else\n"
-        ),
-        "checkout into another path": sub(
-            checkout, checkout + "        with:\n          path: elsewhere\n"
-        ),
-        "policy run by a python of the repository": sub(
-            RUN_POLICY, "        run: ./evil/python -m core.gates.kernel_dependencies\n"
-        ),
-        "pull_request types": base.replace(
-            "  pull_request:\n    branches: [main]\n",
-            "  pull_request:\n    branches: [main]\n    types: [closed]\n",
-            1,
-        ),
-        "push for tags only": base.replace(
-            "  push:\n    branches: [main]\n", "  push:\n    tags: ['v*']\n", 1
-        ),
-        "push without .cargo": nb.replace('      - ".cargo/**"\n', "", 1),
-        "pull_request without .cargo": cargo_head + cargo_tail,
-        "paths cover the crates but not a cargo config in rust/": nb.replace(
-            '      - "rust/**"\n',
-            '      - "rust/ds-*/**"\n      - "rust/Cargo.toml"\n      - "rust/Cargo.lock"\n',
-        ),
-        "paths cover the crate sources but not their manifests": base.replace(
-            '      - "rust/**"\n',
-            '      - "rust/ds-*/src/**"\n      - "rust/Cargo.toml"\n      - "rust/Cargo.lock"\n'
-            '      - "rust/.cargo/**"\n',
-        ),
-        "paths cover the crates and manifests but not their build scripts": base.replace(
-            '      - "rust/**"\n',
-            '      - "rust/ds-*/src/**"\n      - "rust/ds-*/Cargo.toml"\n      - "rust/Cargo.toml"\n'
-            '      - "rust/Cargo.lock"\n      - "rust/.cargo/**"\n',
-        ),
-        "paths cover a cargo config of rust/ but not the one without an extension": nb.replace(
-            '      - "rust/**"\n',
-            '      - "rust/ds-*/**"\n      - "rust/Cargo.toml"\n      - "rust/Cargo.lock"\n'
-            '      - "rust/.cargo/config.toml"\n',
-        ),
-        "paths cover the root cargo config but not the one without an extension": nb.replace(
-            '      - ".cargo/**"\n', '      - ".cargo/config.toml"\n'
-        ),
-        "paths negate a manifest": base.replace(
-            '      - "!rust/**/*.md"\n', '      - "!rust/**/*.md"\n      - "!rust/Cargo.toml"\n'
-        ),
-        "paths without rust-toolchain": base.replace('      - "rust-toolchain"\n', ""),
-        "paths without rust-toolchain.toml": base.replace('      - "rust-toolchain.toml"\n', ""),
-        "job continue-on-error": sub(job, job + "    continue-on-error: true\n"),
-        "job continue-on-error expression": sub(job, job + "    continue-on-error: ${{ true }}\n"),
-        "job if false": sub(job, job + "    if: false\n"),
-        "job if on os": sub(job, job + "    if: matrix.os != 'ubuntu-latest'\n"),
-        "job timeout 0": sub(job, "    timeout-minutes: 0\n"),
-        "job runs-on unmatched": sub(
-            "    runs-on: ${{ matrix.os }}\n", "    runs-on: [self-hosted, x]\n"
-        ),
-        "job shell default": sub(
-            "    defaults:\n      run:\n        working-directory: rust\n",
-            "    defaults:\n      run:\n        working-directory: rust\n        shell: cat {0}\n",
-        ),
-        "matrix exclude": base.replace(
-            "      fail-fast: false\n      matrix:\n",
-            "      fail-fast: false\n      matrix:\n        exclude:\n"
-            "          - os: ubuntu-latest\n          - os: macos-latest\n"
-            "          - os: windows-latest\n",
-            1,
-        ),
-        "matrix without windows": base.replace(',"windows-latest"', "", 1),
-        "policy --observed": sub(RUN_POLICY, f"        run: {POLICY_RUN} --observed\n"),
-        "policy || true": sub(RUN_POLICY, f"        run: {POLICY_RUN} || true\n"),
-        "policy echoed": sub(RUN_POLICY, f"        run: echo {POLICY_RUN}\n"),
-        "policy in rust/": sub(
-            "        working-directory: .\n" + RUN_POLICY,
-            "        working-directory: rust\n" + RUN_POLICY,
-        ),
-        "fetch without --locked": sub(RUN_FETCH, "        run: cargo fetch\n"),
-        "fetch after the build": sub(
-            "      - name: Fetch the locked dependencies\n" + RUN_FETCH + "\n", ""
-        ).replace(
-            "      - name: Format\n",
-            "      - name: Fetch\n" + RUN_FETCH + "\n      - name: Format\n",
-            1,
-        ),
-        "fetch and build in one step, wrong order": sub(
-            RUN_BUILD, "        run: |\n          " + BUILD + "\n          " + FETCH + "\n"
-        ).replace("      - name: Fetch the locked dependencies\n" + RUN_FETCH + "\n", ""),
-        "workflow env": base.replace(
-            "env:\n  FORCE_", "env:\n  CARGO_NET_OFFLINE: 'false'\n  FORCE_", 1
-        ),
-        "no push trigger": re.sub(
-            r"(?s)on:\n  push:.*?\n  pull_request:", "on:\n  pull_request:", base, count=1
-        ),
-        "pull_request for another branch": base.replace(
-            "  pull_request:\n    branches: [main]\n", "  pull_request:\n    branches: [other]\n", 1
-        ),
-        "paths-ignore": base.replace(
-            "  pull_request:\n    branches: [main]\n",
-            "  pull_request:\n    branches: [main]\n    paths-ignore: ['**']\n",
-            1,
-        ),
-    }
+    m.update(
+        {
+            "build without one crate": sub(
+                RUN_BUILD, f"        run: {BUILD.replace(' -p ds-native', '')}\n"
+            ),
+            "build without --frozen": sub(
+                RUN_BUILD, f"        run: {BUILD.replace(' --frozen', '')}\n"
+            ),
+            "build without --offline": sub(
+                RUN_BUILD, f"        run: {BUILD.replace(' --offline', '')}\n"
+            ),
+            "build --manifest-path": sub(
+                RUN_BUILD, f"        run: {BUILD} --manifest-path ../x/Cargo.toml\n"
+            ),
+            "build --workspace --exclude": sub(
+                RUN_BUILD, f"        run: {BUILD} --workspace --exclude ds-store\n"
+            ),
+            "policy --observed": sub(RUN_POLICY, f"        run: {POLICY_RUN} --observed\n"),
+            "policy run by python3": sub(
+                RUN_POLICY, "        run: python3 -m core.gates.kernel_dependencies\n"
+            ),
+            "policy run by a python of the repository": sub(
+                RUN_POLICY, "        run: ./evil/python -m core.gates.kernel_dependencies\n"
+            ),
+            "fetch without --locked": sub(RUN_FETCH, "        run: cargo fetch\n"),
+            "fetch and build in one step": sub(
+                RUN_BUILD, f"        run: |\n          {FETCH}\n          {BUILD}\n"
+            ).replace("      - name: Fetch the locked dependencies\n" + RUN_FETCH, ""),
+            "fetch and build in one step, wrong order": sub(
+                RUN_BUILD, f"        run: |\n          {BUILD}\n          {FETCH}\n"
+            ).replace("      - name: Fetch the locked dependencies\n" + RUN_FETCH, ""),
+            "policy step with another command": sub(
+                RUN_POLICY, f"        run: |\n          echo x\n          {POLICY_RUN}\n"
+            ),
+            "fetch after the build": sub(
+                "      - name: Fetch the locked dependencies\n" + RUN_FETCH + "\n", ""
+            ).replace(
+                "      - name: Format\n",
+                "      - name: Fetch\n" + RUN_FETCH + "\n      - name: Format\n",
+                1,
+            ),
+            "a step removed": sub(
+                "      - name: Toolchain\n        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy\n\n",
+                "",
+            ),
+            "a step renamed": sub(STEP_HEAD, "      - name: Build the kernel crates\n"),
+            "a step added before the build": sub(
+                STEP_HEAD, "      - name: Other\n        run: echo hi\n\n" + STEP_HEAD
+            ),
+            "a step added first": sub(CHECKOUT, "      - run: echo hi\n" + CHECKOUT),
+            "another step writes GITHUB_ENV": other_step('echo "PATH=/evil" >> "$GITHUB_ENV"'),
+            "another step writes a cargo config": other_step(
+                "printf '[build]\\nrustc-wrapper = \"x\"\\n' > rust/.cargo/config.toml"
+            ),
+            "checkout of another ref": sub(
+                CHECKOUT, CHECKOUT + "        with:\n          ref: evil\n"
+            ),
+            "checkout of another repository": sub(
+                CHECKOUT, CHECKOUT + "        with:\n          repository: someone/else\n"
+            ),
+            "checkout into another path": sub(
+                CHECKOUT, CHECKOUT + "        with:\n          path: elsewhere\n"
+            ),
+            "checkout by tag": sub(
+                "actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0",
+                "actions/checkout@v4",
+            ),
+            "checkout from another action": sub("actions/checkout@", "evil/checkout@"),
+            "python version changed": sub('python-version: "3.12"', 'python-version: "3.9"'),
+            "rust cache workspace changed": sub("workspaces: rust", "workspaces: other"),
+            "toolchain installed from elsewhere": sub(
+                "rustup toolchain install stable", "rustup toolchain install nightly"
+            ),
+            "pip install of other requirements": sub(
+                "requirements-dev.txt", "requirements-dev.txt evil"
+            ),
+            "build step if false": step("        if: false\n"),
+            "build step if ${{ false }}": step("        if: ${{ false }}\n"),
+            "build step if failure()": step("        if: failure()\n"),
+            "build step continue-on-error true": step("        continue-on-error: true\n"),
+            "build step continue-on-error expression": step(
+                "        continue-on-error: ${{ true }}\n"
+            ),
+            "build step custom shell": step("        shell: cat {0}\n"),
+            "build step timeout 0": step("        timeout-minutes: 0\n"),
+            "build step env offline off": step(
+                "        env:\n          CARGO_NET_OFFLINE: 'false'\n"
+            ),
+            "build step env PATH": step("        env:\n          PATH: /evil\n"),
+            "build step env LD_PRELOAD": step("        env:\n          LD_PRELOAD: /evil.so\n"),
+            "build step env as an expression": step("        env: ${{ fromJSON('{}') }}\n"),
+            "build step in another directory": step("        working-directory: .\n"),
+            "policy in rust/": sub(
+                "        working-directory: .\n" + RUN_POLICY,
+                "        working-directory: rust\n" + RUN_POLICY,
+            ),
+            "job container": in_job("    container: ubuntu:22.04\n"),
+            "job services": in_job("    services:\n      db:\n        image: x\n"),
+            "job env PATH": in_job("    env:\n      PATH: /evil\n"),
+            "job env LD_PRELOAD": in_job("    env:\n      LD_PRELOAD: /evil.so\n"),
+            "workflow env PATH": base.replace("env:\n  FORCE_", "env:\n  PATH: /evil\n  FORCE_", 1),
+            "workflow env BASH_ENV": base.replace(
+                "env:\n  FORCE_", "env:\n  BASH_ENV: /evil.sh\n  FORCE_", 1
+            ),
+            "workflow env": base.replace(
+                "env:\n  FORCE_", "env:\n  CARGO_NET_OFFLINE: 'false'\n  FORCE_", 1
+            ),
+            "workflow default shell": base.replace(
+                "\njobs:\n", "\ndefaults:\n  run:\n    shell: cat {0}\njobs:\n", 1
+            ),
+            "job needs a skipped job": base.replace(
+                "jobs:\n  ds-store:\n",
+                "jobs:\n  gate:\n    if: false\n    runs-on: ubuntu-latest\n    steps:\n"
+                "      - run: echo hi\n  ds-store:\n    needs: gate\n",
+                1,
+            ),
+            "job needs a job that does not exist": in_job("    needs: nowhere\n"),
+            "job continue-on-error": in_job("    continue-on-error: true\n"),
+            "job continue-on-error expression": in_job("    continue-on-error: ${{ true }}\n"),
+            "job if false": in_job("    if: false\n"),
+            "job if on os": in_job("    if: matrix.os != 'ubuntu-latest'\n"),
+            "job timeout 0": sub(JOB, "    timeout-minutes: 0\n"),
+            "job runs-on unmatched": sub(
+                "    runs-on: ${{ matrix.os }}\n", "    runs-on: [self-hosted, x]\n"
+            ),
+            "job default directory": sub(
+                "        working-directory: rust\n", "        working-directory: .\n"
+            ),
+            "job shell default": sub(
+                "    defaults:\n      run:\n        working-directory: rust\n",
+                "    defaults:\n      run:\n        working-directory: rust\n        shell: cat {0}\n",
+            ),
+            "matrix os from an input": sub(
+                "${{ fromJSON(github.event_name == 'pull_request'",
+                "${{ fromJSON(inputs.os) }} #",
+            ),
+            "matrix os from another expression": base.replace(
+                '\'["ubuntu-latest","macos-latest","windows-latest"]\'', "inputs.os", 1
+            ),
+            "matrix os empty for a pull request": base.replace("'[\"ubuntu-latest\"]'", "'[]'", 1),
+            "matrix exclude": base.replace(
+                "      fail-fast: false\n      matrix:\n",
+                "      fail-fast: false\n      matrix:\n        exclude:\n"
+                "          - os: ubuntu-latest\n          - os: macos-latest\n"
+                "          - os: windows-latest\n",
+                1,
+            ),
+            "matrix without windows": base.replace(',"windows-latest"', "", 1),
+            "pull_request types": base.replace(
+                "  pull_request:\n    branches: [main]\n",
+                "  pull_request:\n    branches: [main]\n    types: [closed]\n",
+                1,
+            ),
+            "push for tags only": base.replace(
+                "  push:\n    branches: [main]\n", "  push:\n    tags: ['v*']\n", 1
+            ),
+            "push without .cargo": nb.replace('      - ".cargo/**"\n', "", 1),
+            "pull_request without .cargo": cargo_head + cargo_tail,
+            "paths cover the crates but not a cargo config in rust/": nb.replace(
+                '      - "rust/**"\n',
+                '      - "rust/ds-*/**"\n      - "rust/Cargo.toml"\n      - "rust/Cargo.lock"\n',
+            ),
+            "paths cover the crate sources but not their manifests": base.replace(
+                '      - "rust/**"\n',
+                '      - "rust/ds-*/src/**"\n      - "rust/Cargo.toml"\n      - "rust/Cargo.lock"\n'
+                '      - "rust/.cargo/**"\n',
+            ),
+            "paths cover the crates and manifests but not their build scripts": base.replace(
+                '      - "rust/**"\n',
+                '      - "rust/ds-*/src/**"\n      - "rust/ds-*/Cargo.toml"\n      - "rust/Cargo.toml"\n'
+                '      - "rust/Cargo.lock"\n      - "rust/.cargo/**"\n',
+            ),
+            "paths negate a manifest": base.replace(
+                '      - "!rust/**/*.md"\n', '      - "!rust/**/*.md"\n      - "!rust/Cargo.toml"\n'
+            ),
+            "paths negate the checker": base.replace(
+                '      - "!rust/**/*.md"\n',
+                '      - "!rust/**/*.md"\n      - "!rust/ds-kernel-scan/**"\n',
+            ),
+            "paths without rust-toolchain": base.replace('      - "rust-toolchain"\n', ""),
+            "paths without rust-toolchain.toml": base.replace(
+                '      - "rust-toolchain.toml"\n', ""
+            ),
+            "no push trigger": re.sub(
+                r"(?s)on:\n  push:.*?\n  pull_request:", "on:\n  pull_request:", base, count=1
+            ),
+            "pull_request for another branch": base.replace(
+                "  pull_request:\n    branches: [main]\n",
+                "  pull_request:\n    branches: [other]\n",
+                1,
+            ),
+            "paths-ignore": base.replace(
+                "  pull_request:\n    branches: [main]\n",
+                "  pull_request:\n    branches: [main]\n    paths-ignore: ['**']\n",
+                1,
+            ),
+            "paths without a kernel crate": base.replace('      - "rust/**"\n', ""),
+        }
+    )
     for path in kd_workflow.WATCHED:
-        if f'      - "{path}"\n' in base:  # rust/Cargo.lock is covered by rust/**
+        if f'      - "{path}"\n' in base:  # rust/** covers the others
             m[f"paths without {path}"] = base.replace(f'      - "{path}"\n', "")
-    m["paths without a kernel crate"] = base.replace('      - "rust/**"\n', "")
     return m
 
 
-def test_a_commented_out_or_disabled_build_step_does_not_satisfy_the_check(workflow_text):
-    assert kd.workflow_problems(workflow_text, KERNEL) == []
+def test_a_changed_or_disabled_step_does_not_satisfy_the_check(workflow_text, policy):
+    assert _flow(workflow_text, policy) == []
+    mutations = _mutations(workflow_text, policy)
+    assert len(mutations) > 200, len(mutations)
     survivors = []
-    for label, text in _mutations(workflow_text).items():
+    for label, text in mutations.items():
         assert text != workflow_text, label
-        problems = kd.workflow_problems(text, KERNEL)
+        problems = _flow(text, policy)
         if len(problems) != 1 or "it does not: " not in problems[0]:
             survivors.append(label)
     assert survivors == []
 
     # Each says what is wrong, not only that something is.
     said = {
-        "build commented out": "no step runs `cargo build",
-        "build || true": "chained, piped, backgrounded or redirected",
-        "exit 0 before the build": "after `exit`",
-        "build in if false": "inside a block",
-        "build in a heredoc": "here-document",
-        "build --help": "`--help`",
-        "build --manifest-path": "`--manifest-path`",
-        "build without one crate": "lacks `-p ds-native`",
-        "build without --offline": "lacks `--offline`",
-        "build step if false": "has `if: False`",
+        "build without one crate": "differs from the pinned one",
+        "build step if false": "has `if: False`, which the policy does not pin",
         "build step continue-on-error true": "continue-on-error",
         "build step custom shell": "shell: cat {0}",
+        "build step in another directory": "working-directory",
+        "policy in rust/": "has `working-directory: rust` where the policy pins `.`",
+        "a step removed": "step 4 (Toolchain)",
+        "a step added first": "step 1 (actions/checkout) lacks `uses`",
+        "checkout by tag": "not pinned to a full commit hash",
+        "checkout from another action": "uses `evil/checkout@",
+        "python version changed": "python-version",
         "job timeout 0": "timeout-minutes: 0",
         "job runs-on unmatched": "`runs-on`",
-        "matrix exclude": "exclude",
-        "matrix without windows": "windows-latest",
-        "policy --observed": "--observed",
-        "policy in rust/": "not `.`",
-        "fetch after the build": "after the kernel build",
-        "no push trigger": "`push`",
-        "paths without core/gates/kernel_workflow.py": "kernel_workflow.py",
-        "exit after a semicolon before the build": "after `exit`",
-        "export before the build": "not the only one",
-        "export after a comment ending in a backslash": "not the only one",
-        "cd after a comment ending in a backslash": "not the only one",
-        "function cargo after a comment ending in a backslash": "2 command lines",
-        "alias after a comment ending in a backslash": "not the only one",
-        "a command after a trailing comment ending in a backslash": "not the only one",
-        "a # inside a word is not a comment": "lacks `--offline`",
-        "function cargo before the build": "2 command lines",
-        "fetch and build in one step": "not the only one",
+        "job default directory": "`defaults`",
         "job container": "`container`",
         "job services": "`services`",
-        "trap before the build": "after `trap`",
-        "set +e in an if before the build": "after `set +e`",
-        "build step env PATH": "sets `PATH`",
         "job env LD_PRELOAD": "the job sets `LD_PRELOAD`",
         "workflow env BASH_ENV": "the workflow sets `BASH_ENV`",
-        "another step writes GITHUB_ENV": "GITHUB_ENV",
-        "another step writes a cargo config": "cargo config",
         "workflow default shell": "the workflow sets `shell: cat {0}`",
         "job needs a skipped job": "needs 'gate'",
+        "matrix exclude": "exclude",
+        "matrix without windows": "windows-latest",
         "matrix os from an input": "literal list",
-        "checkout of another ref": "`ref`",
-        "policy run by a python of the repository": "is not `python -m core.gates",
+        "no push trigger": "`push`",
         "pull_request types": "`types`",
         "push for tags only": "`tags`",
         "push without .cargo": "does not cover `.cargo/config.toml`",
         "paths cover the crates but not a cargo config in rust/": "`rust/.cargo/config.toml`",
         "paths cover the crate sources but not their manifests": "`rust/ds-native/Cargo.toml`",
         "paths cover the crates and manifests but not their build scripts": "`rust/ds-native/build.rs`",
-        "paths cover a cargo config of rust/ but not the one without an extension": "`rust/.cargo/config`",
-        "paths cover the root cargo config but not the one without an extension": "`.cargo/config`",
-        "build step env as an expression": "not a table of variables",
+        "paths negate the checker": "`rust/ds-kernel-scan/src/lib.rs`",
         "paths without rust-toolchain": "`rust-toolchain`",
+        "paths without core/gates/kernel_workflow.py": "kernel_workflow.py",
+        "build step env as an expression": "has `env: ${{ fromJSON",
     }
-    mutations = _mutations(workflow_text)
     for label, why in said.items():
-        (message,) = kd.workflow_problems(mutations[label], KERNEL)
+        (message,) = _flow(mutations[label], policy)
         assert why in message.split("it does not: ", 1)[1], (label, why, message)
 
-    # What counts still counts: a comment before the command, a continued line, `python3`, and the
-    # pull_request matrix that is only Linux (a push runs all three).
-    ok = [
-        workflow_text.replace(
-            RUN_BUILD, f"        run: |\n          # {BUILD}\n          {BUILD}\n"
+
+def test_the_pinned_text_is_compared_whole_with_only_line_ends_left_out(workflow_text, policy):
+    accepted = {
+        "trailing spaces on a run line": workflow_text.replace(
+            RUN_BUILD, RUN_BUILD.rstrip("\n") + "   \n"
         ),
-        # A comment, with or without a backslash at its end, around the one command is no command.
-        workflow_text.replace(
-            RUN_BUILD, f"        run: |\n          # note \\\n          {BUILD} # note \\\n"
+        "a tab at the end of a block run line": workflow_text.replace(
+            RUN_POLICY, f"        run: |\n          {POLICY_RUN}\t \n"
         ),
-        workflow_text.replace(
+        "a block scalar holding the same line": workflow_text.replace(
+            RUN_FETCH, f"        run: |\n          {FETCH}\n"
+        ),
+        "a block scalar keeping its newlines": workflow_text.replace(
+            RUN_FETCH, f"        run: |+\n          {FETCH}\n\n"
+        ),
+        "windows line ends": workflow_text.replace(
+            RUN_FETCH, f"        run: |\r\n          {FETCH}\r\n"
+        ).replace("\r\n", "\n"),
+        "the same text quoted": workflow_text.replace(RUN_FETCH, f'        run: "{FETCH}"\n'),
+        "a YAML comment after a plain scalar": workflow_text.replace(
+            RUN_FETCH, f"        run: {FETCH} # why\n"
+        ),
+        "a comment line between the keys": workflow_text.replace(
+            STEP_HEAD, STEP_HEAD + "        # the kernel build\n"
+        ),
+    }
+    for label, text in accepted.items():
+        assert _flow(text, policy) == [], label
+    refused = {
+        "two spaces inside a line": workflow_text.replace(FETCH, "cargo  fetch --locked", 1),
+        "a continuation joined": workflow_text.replace(
             RUN_BUILD,
-            "        run: |\n          "
-            + BUILD.replace(" -p ds-events", " \\\n            -p ds-events", 1)
-            + "\n",
+            f"        run: |\n          {BUILD.replace(' -p ds-events', ' \\' + chr(10) + '            -p ds-events', 1)}\n",
         ),
-        workflow_text.replace(
-            RUN_POLICY, "        run: python3 -m core.gates.kernel_dependencies\n"
+        "the same command twice": workflow_text.replace(
+            RUN_FETCH, f"        run: |\n          {FETCH}\n          {FETCH}\n"
         ),
-    ]
-    for text in ok:
-        assert kd.workflow_problems(text, KERNEL) == []
+        "a blank line inside": workflow_text.replace(
+            RUN_POLICY, f"        run: |\n          {POLICY_RUN}\n\n          {POLICY_RUN}\n"
+        ),
+    }
+    for label, text in refused.items():
+        assert text != workflow_text, label
+        assert _flow(text, policy), label
+
+
+def test_a_key_that_appears_twice_is_not_read_as_its_last_value(workflow_text, policy):
     # PyYAML keeps the last of two keys, so a second `run:` would replace the one that was checked.
-    (message,) = kd.workflow_problems(
-        workflow_text.replace(RUN_BUILD, RUN_BUILD + "        run: echo hi\n"), KERNEL
+    (message,) = _flow(
+        workflow_text.replace(RUN_BUILD, RUN_BUILD + "        run: echo hi\n"), policy
     )
     assert "not valid YAML" in message and "'run' appears twice" in message, message
-    assert kd.workflow_problems(workflow_text, KERNEL, ["aarch64-apple-darwin"]) == []
-    (message,) = kd.workflow_problems(workflow_text, KERNEL, ["riscv64-unknown-none"])
+    (message,) = _flow(workflow_text.replace(STEP_HEAD, STEP_HEAD + "        name: x\n"), policy)
+    assert "'name' appears twice" in message, message
+    assert _flow(workflow_text, policy, ["aarch64-apple-darwin"]) == []
+    (message,) = _flow(workflow_text, policy, ["riscv64-unknown-none"])
     assert "no runner is known" in message
 
 
-def test_the_script_reader_agrees_with_its_docstring():
-    lines = kd_workflow.script_lines(
-        "echo a\nif true; then\n  x\nfi\ny && z\ncat <<EOF\nw\nEOF\nexit 1\nafter\n"
+def test_the_pins_must_say_something_and_the_policy_must_pin_what_the_kernel_needs(
+    workflow_text, policy
+):
+    kernel = sorted(c for c, e in policy["crates"].items() if e["role"] != "tool")
+    pins = policy["workflow"]["steps"]
+    # No pins: nothing says what the job runs.
+    (message,) = kd.workflow_problems(
+        workflow_text, sorted(policy["crates"]), policy["targets"], policy["ci_job"], []
     )
-    verdict = {" ".join(line.tokens): line.simple for line in lines}
-    assert verdict == {
-        "echo a": True,
-        "if true ; then": False,
-        "x": False,
-        "fi": False,
-        "y && z": False,
-        "cat << EOF": False,
-        "w": False,
-        "exit 1": True,
-        "after": False,
-    }
-    # A comment ends at its line, a backslash in it continues nothing, and what is not a comment
-    # (`$#`, `a#b`, a quoted or escaped `#`, a here-document's text) is left alone.
-    strip = kd_workflow._strip_comments
-    assert strip("# a \\\nexport X=1\nb # c \\\nd") == "\nexport X=1\nb \nd"
-    assert (
-        strip("echo $# a#b 'x # y' \"p # q\" \\# z ;# w") == "echo $# a#b 'x # y' \"p # q\" \\# z ;"
-    )
-    assert (
-        strip("cat <<'EOF'\ndon't # keep\nEOF\n# gone\nx") == "cat <<'EOF'\ndon't # keep\nEOF\n\nx"
-    )
-    assert strip("a <<-X <<Y\n# x\nX\n# y\nY\nz # c") == "a <<-X <<Y\n# x\nX\n# y\nY\nz "
-    assert strip("cat <<-X\n# x\nX\n# y") == "cat <<-X\n# x\nX\n"
-    assert strip("cat <<<x\n# y\nz") == "cat <<<x\n\nz"  # a here-string has no body
-    assert strip("echo 'a \\\n# b' # c") == "echo 'a \\\n# b' "
-    assert strip('echo "a \\" # b" # c') == 'echo "a \\" # b" '
-    after = kd_workflow.script_lines("cat <<EOF\ndon't\nEOF\n# note \\\nexport X=1\n")
-    assert [line.tokens for line in after][-1] == ["export", "X=1"]
-    assert kd_workflow.script_lines("echo a#b; export X=1")[0].tokens[:2] == ["echo", "a#b"]
-    assert "inside a block" in next(ln.why for ln in lines if ln.tokens == ["x"])
-    assert "after `exit`" in next(ln.why for ln in lines if ln.tokens == ["after"])
+    assert "pins no steps" in message
+    # A policy edited down is caught where it is edited.
+    runs = [i for i, p in enumerate(pins) if "run" in p]
+    for needle, said in (
+        ("python -m core.gates.kernel_dependencies", "pins no step that runs exactly"),
+        ("cargo fetch --locked", "pins no step that runs exactly"),
+        ("-p ds-checks", "kernel crate `ds-checks`"),
+        ("--frozen", "`--frozen`"),
+        ("--offline", "`--offline`"),
+        ("--locked --frozen", "`--locked`"),
+    ):
+        weak = copy.deepcopy(pins)
+        for i in runs:
+            if needle == "--locked --frozen":
+                weak[i]["run"] = weak[i]["run"].replace("--locked --frozen", "--frozen")
+            elif needle in ("python -m core.gates.kernel_dependencies", "cargo fetch --locked"):
+                weak[i]["run"] = weak[i]["run"].replace(needle, "echo " + needle)
+            else:
+                weak[i]["run"] = (
+                    weak[i]["run"].replace(needle, "", 1)
+                    if "cargo build" in weak[i]["run"]
+                    else weak[i]["run"]
+                )
+        assert any(said in p for p in kd_workflow.coverage_problems(weak, kernel)), needle
+    # The pins are the workflow's: the same policy edited to match a weakened workflow still fails.
+    assert kd_workflow.coverage_problems(None, kernel)
+
+
+def test_the_workflow_is_checked_when_there_is_no_job_or_no_file(workflow_text, policy):
+    (message,) = _flow(workflow_text.replace("  ds-store:\n", "  other:\n", 1), policy)
+    assert "has no job 'ds-store'" in message
+    (message,) = _flow("on: [push\n", policy)
+    assert "not valid YAML" in message
 
 
 # --- the closure is computed per shipped target -------------------------------------------------
@@ -1327,447 +1612,6 @@ def test_the_closure_of_ds_store_on_the_shipped_targets_is_the_policys_list(poli
     assert seen["third_party"] == {a.split("@")[0] for a in policy["crates"]["ds-store"]["allow"]}
 
 
-# --- each kernel module declares what it may do -------------------------------------------------
-
-
-def _crate_copy(tmp_path: Path, crate: str) -> Path:
-    rust = tmp_path / "rust"
-    shutil.copytree(REPO / "rust" / crate / "src", rust / crate / "src")
-    shutil.copy2(REPO / "rust" / crate / "Cargo.toml", rust / crate / "Cargo.toml")
-    return rust
-
-
-def test_each_kernel_module_declares_its_capabilities(policy, tmp_path):
-    rust = REPO / "rust"
-    for crate, entry in policy["crates"].items():
-        assert kd.capability_problems(rust, crate, entry) == [], crate
-        files, _ = kd.kernel_sources(rust, crate, entry)
-        assert files, crate
-    # The declarations are the real ones: each kernel file that touches the outside says so.
-    assert policy["crates"]["ds-native"]["capabilities"]["src/egress.rs"] == ["fs", "net"]
-    assert "unsafe" in policy["crates"]["ds-spool"]["capabilities"]["src/liveness.rs"]
-    assert "src/context.rs" not in policy["crates"]["ds-native"]["capabilities"], "glue"
-
-    def problems(crate: str, files: dict[str, str], mutate=None, name="x") -> list[str]:
-        rust = _crate_copy(tmp_path / name, crate)
-        for rel, text in files.items():
-            target = rust / crate / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text, encoding="utf-8")
-        entry = copy.deepcopy(policy["crates"][crate])
-        if mutate:
-            mutate(entry)
-        return kd.capability_problems(rust, crate, entry)
-
-    # Each of the four, as a new use in a file that declares nothing, in each spelling.
-    new = {
-        "net": [
-            "use std::net::TcpStream;",
-            "use std::{io, net};",
-            "fn f() { let _ = std::net::TcpListener::bind(a); }",
-            "use std::os::unix::net::UnixStream;",
-            "fn f() { libc::socket(1, 2, 3); }",
-            "use windows_sys::Win32::Networking::WinSock::socket;",
-        ],
-        "fs": [
-            "use std::fs;",
-            "use std::fs::{self, File};",
-            "fn f() { std::fs::read(p); }",
-            "use std::*;\nfn f() { fs::read(p); }",
-            "use std as s;\nfn f() { s::fs::read(p); }",
-            "extern crate std as s;\nfn f() { s::fs::read(p); }",
-            "fn f() { std::os::unix::fs::symlink(a, b); }",
-            "use std::os::windows::fs::symlink_file;",
-            "fn f() { libc::open(p, 0); }",
-            "fn f() { libc::dup2(1, 2); }",
-            "fn f() { libc::pipe(a); }",
-            "fn f() { libc::mmap(a, 1, 2, 3, 4, 5); }",
-            "fn f() { libc::read(1, a, 1); }",
-            "fn f() { libc::write(1, a, 1); }",
-            "fn f() { libc::freopen(a, b, c); }",
-            "fn f() { libc::getdents64(1, a, 1); }",
-            "use libc::{open, pid_t};",
-            "use windows_sys::Win32::Storage::FileSystem::CreateFileW;",
-        ],
-        "process": [
-            "use std::process::Command;",
-            "use std::{process};",
-            "fn f() { std::process::exit(1); }",
-            "use std::os::unix::process::CommandExt;",
-            "fn f() { libc::fork(); }",
-            "fn f() { libc::dlopen(a, 1); }",
-            "fn f() { libc::dlsym(a, b); }",
-            "fn f() { libc::unshare(1); }",
-            "use windows_sys::Win32::System::Threading::OpenProcess;",
-            "use windows_sys::Win32::System::{JobObjects::TerminateJobObject, Threading::X};",
-        ],
-        "unsafe": ["fn f() { unsafe { g() } }", "unsafe fn f() {}", "unsafe impl Send for X {}"],
-    }
-    n = 0
-    for cap, lines in new.items():
-        for line in lines:
-            n += 1
-            got = problems("ds-store", {"src/fresh.rs": line + "\n"}, name=f"a{n}")
-            assert len(got) == 1 and "src/fresh.rs" in got[0] and f"uses {cap}" in got[0], (
-                line,
-                got,
-            )
-    # The same effects under another name: a renamed crate or module, a module imported on its way
-    # to the item, a glob, a raw identifier. None of them hides what it does.
-    spelled = {
-        "fs": [
-            "use libc as l;\nfn f() { l::open(p, 0); }",
-            "extern crate libc as l;\nfn f() { l::open(p, 0); }",
-            "use libc::{self as l};\nfn f() { l::open(p, 0); }",
-            "use windows_sys as w;\nfn f() { w::Win32::Storage::FileSystem::CreateFileW(); }",
-            "use windows_sys::Win32::Storage as st;\nfn f() { st::FileSystem::CreateFileW(); }",
-            "use std::{self as s};\nfn f() { s::fs::read(p); }",
-            "use std::os::unix;\nfn f() { unix::fs::symlink(a, b); }",
-            "use std::os;\nfn f() { os::unix::fs::symlink(a, b); }",
-            "use std::os::unix as u;\nfn f() { u::fs::symlink(a, b); }",
-            "use std::os::*;\nfn f() { unix::fs::symlink(a, b); }",
-            "use std::os::unix::*;\nfn f() { fs::symlink(a, b); }",
-            "use std::r#fs;",
-            "fn f() { std::r#fs::read(p); }",
-            "fn f() { r#std::fs::read(p); }",
-            "use std::os as o;\nuse o::unix as u;\nfn f() { u::fs::symlink(a, b); }",
-        ],
-        "net": [
-            "use libc as l;\nfn f() { l::socket(1, 2, 3); }",
-            "use std as s;\nuse s::net as n;\nfn f() { n::TcpStream::connect(a); }",
-            "use std::*;\nfn f() { net::TcpStream::connect(a); }",
-        ],
-        "process": [
-            "use libc as l;\nfn f() { l::fork(); }",
-            "use libc::{self as l};\nfn f() { l::kill(1, 2); }",
-            "use windows_sys as w;\nfn f() { w::Win32::System::Threading::OpenProcess(); }",
-            "use std::os::unix::*;\nfn f() { process::CommandExt::exec(c); }",
-        ],
-    }
-    for cap, lines in spelled.items():
-        for line in lines:
-            n += 1
-            got = problems("ds-store", {"src/fresh.rs": line + "\n"}, name=f"s{n}")
-            assert len(got) == 1 and "src/fresh.rs" in got[0] and f"uses {cap}" in got[0], (
-                line,
-                got,
-            )
-    # libc::syscall is whatever its number says, so it is all three.
-    n += 1
-    got = problems("ds-store", {"src/fresh.rs": "fn f() { libc::syscall(1); }\n"}, name=f"s{n}")
-    assert sorted(p.split(" uses ")[1].split(",")[0] for p in got) == ["fs", "net", "process"], got
-
-    # The ways to reach the system that the scan cannot read are refused, not guessed at.
-    for n, (line, why) in enumerate(
-        [
-            ('extern "C" {\n    fn getpid() -> i32;\n}', "`extern` block"),
-            ('unsafe extern "C" {\n    pub fn getpid() -> i32;\n}', "`extern` block"),
-            ("extern {\n    fn getpid() -> i32;\n}", "`extern` block"),
-            ('#[link(name = "c")]\nextern "C" { fn getpid() -> i32; }', "`extern` block"),
-            ('fn f() { unsafe { core::arch::asm!("syscall"); } }', "inline assembly"),
-            ('use std::arch::asm;\nfn f() { unsafe { asm!("nop"); } }', "inline assembly"),
-            ("use core::arch::asm as a;\n", "inline assembly"),
-            ('core::arch::global_asm!(".text");', "inline assembly"),
-            ('fn f() { unsafe { asm!("nop"); } }', "inline assembly"),
-            ('global_asm!(".text");', "inline assembly"),
-            ("use libc as l;\nuse l::*;", "imports libc with a glob"),
-            ("fn f() { libc::frobnicate(); }", "libc::frobnicate, which is neither"),
-            ("use libc::sendmmsg;", "libc::sendmmsg, which is neither"),
-            ("use windows_sys::Win32::System::Threading::*;", "imports windows_sys with a glob"),
-            (
-                "use windows_sys::Win32::System::Memory::VirtualAlloc;",
-                "windows_sys::Win32::System::Memory::VirtualAlloc",
-            ),
-            ("use windows_sys::Win32::System::Diagnostics::Debug::X;", "Diagnostics::Debug::X"),
-            ("use windows_sys::Win32::Security::X;", "windows_sys::Win32::Security::X"),
-            ("use windows_sys::core::PCWSTR;", "windows_sys::core::PCWSTR"),
-            ("use windows_sys as w;\nfn f() { w::Win32::System::Memory::X; }", "System::Memory::X"),
-            (
-                "use windows_sys::Win32::System as sys;\nfn f() { sys::Memory::X; }",
-                "System::Memory::X",
-            ),
-        ]
-    ):
-        got = problems("ds-store", {"src/fresh.rs": line + "\n"}, name=f"ffi{n}")
-        assert any("src/fresh.rs" in p and why in p for p in got), (line, got)
-    # Inside what the policy reads, and a path that only leads there, windows_sys is fine.
-    got = problems(
-        "ds-store",
-        {"src/fresh.rs": "use windows_sys::Win32;\nuse windows_sys::Win32::Foundation::HANDLE;\n"},
-        name="ws-ok",
-    )
-    assert got == [], got
-    # An effect reached through a function another module re-exports is not seen: the policy says
-    # so under not_covered (a kernel file calling `crate::glue::fork()`).
-    got = problems("ds-store", {"src/fresh.rs": "fn f() { crate::glue::fork(); }\n"}, name="glue")
-    assert got == [], got
-
-    # An alias chain is followed to its end, however long, and a cycle ends it.
-    chain = "".join(f"use a{i} as a{i + 1};\n" for i in range(1, 9))
-    got = problems(
-        "ds-store",
-        {"src/fresh.rs": chain + "use libc as a1;\nfn f() { a9::kill(1, 2); }\n"},
-        name="chain",
-    )
-    assert len(got) == 1 and "uses process" in got[0], got
-    assert (
-        problems(
-            "ds-store",
-            {"src/fresh.rs": "use a as b;\nuse b as a;\nfn f() { a::x(); }\n"},
-            name="cycle",
-        )
-        == []
-    )
-    assert (
-        problems("ds-store", {"src/fresh.rs": "use x::y as x;\nfn f() { x::z(); }\n"}, name="self")
-        == []
-    )
-    # A crate declared with `extern crate` is reachable by way of the module that has it.
-    for n, line in enumerate(
-        [
-            "mod ffi { pub extern crate libc; }\nfn f() { ffi::libc::kill(1, 2); }",
-            "extern crate libc;\nfn f() { crate::libc::kill(1, 2); }",
-            "mod ffi { pub extern crate libc as l; }\nfn f() { ffi::l::kill(1, 2); }",
-        ]
-    ):
-        got = problems("ds-store", {"src/fresh.rs": line + "\n"}, name=f"ext{n}")
-        assert len(got) == 1 and "uses process" in got[0], (line, got)
-
-    # A name a `use` introduces is followed after `crate::`, `self::` and a module path, and a
-    # second rename ends in the same place.
-    for n, (line, cap) in enumerate(
-        [
-            ("use libc as l;\nfn f() { crate::l::kill(1, 2); }", "process"),
-            ("use libc as l;\nfn f() { self::l::kill(1, 2); }", "process"),
-            ("mod ffi { pub use libc as l; }\nfn f() { ffi::l::kill(1, 2); }", "process"),
-            ("mod ffi { pub use libc as l; }\nfn f() { crate::ffi::l::kill(1, 2); }", "process"),
-            ("use libc as l;\nuse l as m;\nfn f() { crate::m::kill(1, 2); }", "process"),
-            ("use std as s;\nfn f() { crate::s::fs::read(p); }", "fs"),
-            ("mod m { pub use std as s; }\nfn f() { m::s::process::Command::new(c); }", "process"),
-            (
-                "use windows_sys as w;\nfn f() { crate::w::Win32::System::Threading::X(1); }",
-                "process",
-            ),
-            ("use std::os as o;\nfn f() { crate::o::unix::fs::symlink(a, b); }", "fs"),
-        ]
-    ):
-        got = problems("ds-store", {"src/fresh.rs": line + "\n"}, name=f"s4-{n}")
-        assert len(got) == 1 and f"uses {cap}" in got[0], (line, got)
-    got = problems(
-        "ds-store",
-        {
-            "src/fresh.rs": "use windows_sys as w;\nfn f() { crate::w::Win32::System::Memory::X(1); }\n"
-        },
-        name="s4-w",
-    )
-    assert any("System::Memory::X" in p for p in got), got
-    # Declared: a path in a file that does not have the import is not seen, and a name that goes
-    # round in a circle ends.
-    for n, line in enumerate(
-        [
-            "fn f() { crate::l::kill(1, 2); }",
-            "use m::b as b;\nfn f() { x::b::c(); }",
-            "use a::b as b;\nuse b::a as a;\nfn f() { crate::a::b::a::b::c(); }",
-        ]
-    ):
-        assert problems("ds-store", {"src/fresh.rs": line + "\n"}, name=f"s4-no{n}") == [], line
-
-    # A module file is out of the scan only when every declaration of it is test-only.
-    evil = "fn f() { std::fs::read(p); }\n"
-    for n, (decls, extra) in enumerate(
-        [
-            ("#[cfg(test)] mod evil;\n#[cfg(not(test))] mod evil;\n", {}),
-            ("#[cfg(not(test))] mod evil;\n#[cfg(test)] mod evil;\n", {}),
-            ("#[cfg(test)] mod evil;\nmod evil;\n", {}),
-            ("mod evil;\n#[cfg(test)] mod evil;\n", {}),
-            ("#[cfg(test)] mod evil;\n#[cfg(unix)] mod evil;\n", {}),
-            ("mod a;\n", {"src/fresh/a.rs": "#[cfg(test)] mod b;\nmod b;\n"}),
-        ]
-    ):
-        files = {"src/fresh.rs": decls, "src/fresh/evil.rs": evil, **extra}
-        if extra:
-            files["src/fresh/a/b.rs"] = evil
-            del files["src/fresh/evil.rs"]
-        got = problems("ds-store", files, name=f"mod{n}")
-        assert len(got) == 1 and "uses fs" in got[0] and "src/fresh/" in got[0], (decls, got)
-    # ...whether the module is `evil.rs` or `evil/mod.rs`.
-    got = problems(
-        "ds-store",
-        {"src/fresh.rs": "#[cfg(test)] mod evil;\nmod evil;\n", "src/fresh/evil/mod.rs": evil},
-        name="mod-rs",
-    )
-    assert len(got) == 1 and "src/fresh/evil/mod.rs" in got[0], got
-    got = problems(
-        "ds-store",
-        {"src/fresh.rs": "#[cfg(test)] mod evil;\n", "src/fresh/evil/mod.rs": evil},
-        name="mod-rs-ok",
-    )
-    assert got == [], got
-    for n, decls in enumerate(["#[cfg(test)] mod evil;\n", "#[cfg(all(test, unix))] mod evil;\n"]):
-        got = problems(
-            "ds-store", {"src/fresh.rs": decls, "src/fresh/evil.rs": evil}, name=f"modok{n}"
-        )
-        assert got == [], (decls, got)
-
-    # What is not a use: an attribute on a field, variant, argument, arm, statement or expression
-    # marks only that one, so the code after it is scanned. Each line has a use of std::fs after
-    # the attributed thing (kept), or inside it (dropped).
-    probe = "std::fs::read(p);"
-    kept = [
-        f"struct S {{ #[cfg(test)] a: u8, b: u8 }} fn f() {{ {probe} }}",
-        f"struct S {{ b: u8, #[cfg(test)] a: u8 }} fn f() {{ {probe} }}",
-        f"struct S {{ #[cfg(test)] a: HashMap<K, V>, b: u8 }} fn f() {{ {probe} }}",
-        f"union U {{ #[cfg(test)] a: u8, b: u8 }} fn f() {{ {probe} }}",
-        f"enum E {{ #[cfg(test)] A, B }} fn f() {{ {probe} }}",
-        f"enum E {{ #[cfg(test)] A {{ x: u8 }}, B }} fn f() {{ {probe} }}",
-        f"enum E {{ #[cfg(test)] A(u8, u8), B }} fn f() {{ {probe} }}",
-        f"struct S(#[cfg(test)] u8, u8); fn f() {{ {probe} }}",
-        "struct S(#[cfg(test)] u8, std::fs::File);",
-        "fn g(#[cfg(test)] a: u8, b: std::fs::File) {}",
-        "fn g(#[cfg(test)] a: u8, b: u8) { std::fs::read(p); }",
-        "enum E<F: for<'a> Fn(&'a u8)> { #[cfg(test)] A, B(std::fs::File) }",
-        "struct S { #[cfg(test)] a: u8, b: std::fs::File }",
-        f"fn g() {{ match x {{ #[cfg(test)] A => {{ 1 }} B => {{ {probe} }} }} }}",
-        f"fn g() {{ match x {{ #[cfg(test)] A => 1, B => {{ {probe} }} }} }}",
-        f"fn g() {{ #[cfg(test)] let a = S {{ x: 1, y: {{ 2 }} }}; {probe} }}",
-        f"fn g() {{ #[cfg(test)] h(); {probe} }}",
-        f"fn g() {{ {probe} #[cfg(test)] h() }} fn f() {{ {probe} }}",
-        f"#[cfg(test)] use x::{{a, b}}; fn f() {{ {probe} }}",
-        f"#[cfg(test)] mod m; fn f() {{ {probe} }}",
-        f"#[cfg(test)] impl X {{ fn t() {{}} }} fn f() {{ {probe} }}",
-        f"#[cfg(test)] const X: S = S {{ a: {{ 1 }}, b: [1; 2] }}; fn f() {{ {probe} }}",
-        f"#[cfg(all(test, unix))] fn t() {{}} fn f() {{ {probe} }}",
-        f"#[cfg(test)] #[derive(A, B)] struct T {{ x: u8 }} fn f() {{ {probe} }}",
-        f"mod m {{ #![cfg(test)] }} fn f() {{ {probe} }}",
-        f"#[cfg(not(test))] fn t() {{ {probe} }}",
-        f"#[cfg(any(test, unix))] fn t() {{ {probe} }}",
-        f'#[cfg(feature = "x")] fn t() {{ {probe} }}',
-        f"#[cfg(not(all(test, unix)))] fn t() {{ {probe} }}",
-        # `else` is a word: `elsewhere(..)` is the next statement, not a continuation.
-        f"fn f() {{ #[cfg(test)] {{ a(); }} elsewhere({probe[:-1]}); }}",
-        f"fn f() {{ #[cfg(test)] {{ a(); }} else_flag({probe[:-1]}); }}",
-        # A struct literal in a condition or an argument is a comma list, whatever the keyword.
-        f"fn f() {{ if g(S {{ #[cfg(test)] a: 1, b: {probe[:-1]}, ..D }}) {{}} }}",
-        f"fn f() {{ while g(S {{ #[cfg(test)] a: 1, b: {probe[:-1]}, ..D }}) {{}} }}",
-        f"fn f() {{ for x in g(S {{ #[cfg(test)] a: 1, b: {probe[:-1]}, ..D }}) {{}} }}",
-        f"fn f() {{ if let Some(x) = g(S {{ #[cfg(test)] a: 1, b: {probe[:-1]}, ..D }}) {{}} }}",
-        f"fn f() {{ h([S {{ #[cfg(test)] a: 1, b: {probe[:-1]} }}]); }}",
-        f"fn f() {{ match y {{ A if g => S {{ #[cfg(test)] a: 1, b: {probe[:-1]} }}, _ => 2 }} }}",
-        f"fn f() {{ let s = S {{ #[cfg(test)] a: 1, b: {probe[:-1]} }}; }}",
-        f"fn f() {{ return S {{ #[cfg(test)] a: 1, b: {probe[:-1]} }}; }}",
-        f"static X: S = S {{ #[cfg(test)] a: 1, b: {probe[:-1]} }};",
-        # `<<`, `<=`, `<-` and a number before `<` are operators, not generic arguments.
-        f"fn f() {{ S {{ #[cfg(test)] a: 1<<2, b: {probe[:-1]} }}; }}",
-        f"fn f() {{ S {{ #[cfg(test)] a: n<=2, b: {probe[:-1]} }}; }}",
-        f"fn f() {{ S {{ #[cfg(test)] a: n< 2, b: {probe[:-1]} }}; }}",
-        f"fn f() {{ S {{ #[cfg(test)] a: n<-1, b: {probe[:-1]} }}; }}",
-        f"fn f() {{ S {{ #[cfg(test)] a: 1<2, b: {probe[:-1]} }}; }}",
-        f"fn f() {{ S {{ #[cfg(test)] a: n<<2, b: {probe[:-1]} }}; }}",
-    ]
-    dropped = [
-        f"mod m {{ #[cfg(test)] fn t<A>(a: A) where A: X, A: Y {{ {probe} }} }}",
-        f"#[allow(unused)] mod m {{ #[cfg(test)] fn t<A>(a: A) where A: X, A: Y {{ {probe} }} }}",
-        f"pub(crate) mod m {{ #[cfg(test)] fn t<A>(a: A) where A: X, A: Y {{ {probe} }} }}",
-        f"unsafe impl X for Y {{ #[cfg(test)] fn t<A>(a: A) where A: X, A: Y {{ {probe} }} }}",
-        f"#[derive(A)] impl<T> X for Y<T> {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }}",
-        f"trait T {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }}",
-        f"fn f() {{ unsafe {{ #[cfg(test)] {{ {probe} }} h(a, b); }} }}",
-        f"fn f() {{ 'a: loop {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }} }}",
-        f"fn f() {{ {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }} }}",
-        f"fn f() {{ unsafe {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }} }}",
-        f'extern "C" {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }}',
-        f"fn f() {{ #[cfg(test)] fn t<A>() where A: X, A: Y {{ {probe} }} }}",
-        f"fn f() {{ #[cfg(test)] {{ {probe} }} elsewhere(); }}",
-        f"fn f() {{ #[cfg(test)] {{ {probe} }} else_flag(); }}",
-        f"fn f() {{ #[cfg(test)] if a {{ {probe} }} else if b {{ {probe} }} else {{ {probe} }} }}",
-        f"#[cfg(test)] fn t() {{ {probe} }}",
-        f"#[cfg(test)] fn t<A, B>(a: A) -> HashMap<K, V> where A: X, B: Y {{ {probe} }}",
-        f"#[cfg(test)] mod m {{ fn t() {{ {probe} }} }}",
-        f"#[cfg(test)] impl<T> X for Y<T> where T: A, T: B {{ fn t() {{ {probe} }} }}",
-        f"#[cfg(test)] const X: u8 = {{ {probe} 1 }};",
-        f"#[cfg(all(test, unix))] fn t() {{ {probe} }}",
-        f'#[cfg(all(test, feature = "x"))] fn t() {{ {probe} }}',
-        f"#[cfg(not(not(test)))] fn t() {{ {probe} }}",
-        f"#[cfg(not(any(not(test), unix)))] fn t() {{ {probe} }}",
-        "struct S { #[cfg(test)] a: HashMap<K, std::fs::File>, b: u8 }",
-        "#[cfg(test)] use std::fs;",
-        f"fn g() {{ #[cfg(test)] {probe} }}",
-        f"fn g() {{ #[cfg(test)] if a {{ {probe} }} else {{ {probe} }} h(); }}",
-        f"fn g() {{ match x {{ #[cfg(test)] A => {{ {probe} }} B => 1, }} }}",
-        "fn g() { match x { #[cfg(test)] A => std::fs::read(p), B => 1, } }",
-        f"mod m {{ #![cfg(test)] fn t() {{ {probe} }} }}",
-        f"#![cfg(test)]\nfn t() {{ {probe} }}",
-    ]
-    for line in kept:
-        code, _ = scan.drop_test_code(scan.strip_literals(line))
-        assert "fs" in scan.capabilities_used(code), line
-    for line in dropped:
-        code, _ = scan.drop_test_code(scan.strip_literals(line))
-        assert "fs" not in scan.capabilities_used(code), line
-    assert scan.drop_test_code("#[cfg(test)] mod m; mod n { }")[1] == {"m"}
-    assert scan.drop_test_code("#[cfg(test)] mod m { } mod n;")[1] == set()
-    # ...and through the real path, a field's attribute no longer hides the next function.
-    got = problems(
-        "ds-store",
-        {"src/fresh.rs": "struct S { #[cfg(test)] a: u8, b: u8 }\nfn f() { std::fs::read(p); }\n"},
-        name="field",
-    )
-    assert len(got) == 1 and "uses fs" in got[0], got
-
-    # What names a type or a constant, not a call, is not an effect; a glob cannot be read.
-    got = problems(
-        "ds-store",
-        {
-            "src/fresh.rs": "fn f() -> libc::pid_t { libc::ESRCH }\nuse libc::EINTR;\n"
-            "fn g(a: libc::c_int, r: libc::rlimit) -> libc::pid_t { libc::getpid() }\n"
-        },
-        name="types",
-    )
-    assert got == []
-    for crate_ in ("libc", "windows_sys"):
-        got = problems("ds-store", {"src/fresh.rs": f"use {crate_}::*;\n"}, name=f"glob-{crate_}")
-        assert len(got) == 1 and f"imports {crate_} with a glob" in got[0], got
-    # A new use in a file that declares others, and in a file of a directory module.
-    got = problems(
-        "ds-native",
-        {"src/contain.rs": "use std::net::TcpStream;\nuse std::process::Command;\n"},
-        name="b",
-    )
-    assert len(got) == 1 and "uses net" in got[0]
-    got = problems("ds-native", {"src/egress/new.rs": "fn f() { unsafe { g() } }\n"}, name="c")
-    assert len(got) == 1 and "src/egress/new.rs" in got[0] and "uses unsafe" in got[0]
-
-    # What is not a use: text in a comment or a string, test-only code, a test file.
-    quiet = {
-        "src/fresh.rs": '// std::net\n/* unsafe */\nfn f() { let _ = "std::fs unsafe std::process"; }\n'
-        "#[cfg(test)]\nmod tests { use std::fs; fn t() { unsafe {} std::net::x(); } }\n"
-        "#[cfg(test)]\nmod more;\n",
-        "src/fresh/more.rs": "use std::net;\nfn f() { unsafe {} }\n",
-    }
-    assert problems("ds-store", quiet, name="d") == []
-
-    # A declaration that is no longer true, a capability that is not one, a file that is not there.
-    def drop_one(entry: dict) -> None:
-        entry["capabilities"]["src/rollback.rs"] = ["fs", "net"]
-
-    got = problems("ds-store", {}, drop_one, name="e")
-    assert len(got) == 1 and "declares net but no longer uses it" in got[0]
-
-    def undeclare(entry: dict) -> None:
-        del entry["capabilities"]["src/lib.rs"]
-
-    got = problems("ds-store", {}, undeclare, name="f")
-    assert len(got) == 1 and "src/lib.rs uses fs" in got[0]
-
-    def invent(entry: dict) -> None:
-        entry["capabilities"]["src/lib.rs"] = ["fs", "network"]
-        entry["capabilities"]["src/gone.rs"] = ["fs"]
-
-    got = problems("ds-store", {}, invent, name="g")
-    assert any("'network'" in p for p in got) and any("src/gone.rs" in p for p in got), got
-    assert scan.CAPABILITIES == ("fs", "net", "process", "unsafe")
-
-
 # --- the document says only what the check does --------------------------------------------------
 
 
@@ -1777,14 +1621,15 @@ def _section(text: str, heading: str) -> str:
     return match.group(1)
 
 
-def test_the_document_states_only_what_the_check_enforces(policy, workflow_text):
+def test_the_document_states_only_what_the_check_enforces(policy):
     doc = (REPO / "docs/architecture/kernel-language-split.md").read_text(encoding="utf-8")
     flat = " ".join(doc.split())
     enforced = " ".join(_section(doc, "Enforced today").split())
 
     # The figures are the policy's, not typed from memory.
-    names = {c: {a.split("@")[0] for a in e["allow"]} for c, e in policy["crates"].items()}
-    pins = {a for e in policy["crates"].values() for a in e["allow"]}
+    kernel = {c: e for c, e in policy["crates"].items() if e["role"] != "tool"}
+    names = {c: {a.split("@")[0] for a in e["allow"]} for c, e in kernel.items()}
+    pins = {a for e in kernel.values() for a in e["allow"]}
     union = set().union(*names.values())
     in_order = ["ds-store", "ds-events", "ds-spool", "ds-checks", "ds-native"]
     assert sorted(in_order) == KERNEL
@@ -1814,6 +1659,26 @@ def test_the_document_states_only_what_the_check_enforces(policy, workflow_text)
     gaps = [" ".join(g.split()) for g in policy["not_covered"]]
     assert gaps and [" ".join(x.split()) for x in listed[: len(gaps)]] == gaps
     assert len(policy["not_covered"]) == len(set(gaps))
+
+    # The source is read by a parser, the checker is a tool and not a kernel dependency, and the
+    # readers that were replaced are not still described.
+    assert "`ds-kernel-scan`" in enforced and "`syn`" in enforced
+    assert "build-time tool" in enforced and "not a kernel dependency" in enforced
+    # Exactly what is true of the checker's dependencies, and nothing the closures contradict.
+    assert "none of its crates is a direct dependency" not in flat
+    assert (
+        "`serde_json` is also a direct dependency of `ds-events`, `ds-spool`, `ds-checks` and "
+        "`ds-native`"
+    ) in enforced
+    assert (
+        "below proc-macro crates" in enforced
+        and "no kernel crate depends on `syn` directly" in enforced
+    )
+    assert "never reads one fewer" not in flat and "reads no fewer" not in flat
+    # The edition pin is stated with its value.
+    assert f"The pin is {policy['edition']} and must be 2018 or later" in enforced
+    for gone in ("rust_source_scan", "script reader", "tokenizer", "strip_literals"):
+        assert gone not in flat, gone
 
     # Claims about mechanisms that do not exist stay out: no deny-list check, no vendored glue,
     # no check on the glue's crates, and the closure is not "every target".
@@ -1847,3 +1712,260 @@ def test_the_guards_of_the_check_run_on_every_push():
     gates = {g["id"]: g for g in manifest["gates"]}
     command = " ".join(str(word) for word in gates["pin-tests"]["command"])
     assert "tests/unit/test_kernel_dependency_policy.py" in command
+
+
+# --- the edition every kernel crate is built as ---------------------------------------------------
+
+
+def _edit(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text, (path, old)
+    path.write_text(text.replace(old, new, 1), encoding="utf-8", newline="\n")
+
+
+def test_the_policy_pins_an_edition_of_2018_or_later_and_every_kernel_crate_is_built_as_it(
+    policy,
+):
+    assert policy["edition"] == "2021"
+    assert kd.EDITIONS == ("2018", "2021", "2024")
+    assert kd.edition_problems(REPO / "rust", policy, KERNEL) == []
+    for old in ("2015", 2015, "2017", None, "2019", ""):
+        got = kd.edition_problems(REPO / "rust", {**policy, "edition": old}, KERNEL)
+        assert len(got) == 1 and "must be one of 2018, 2021, 2024" in got[0], (old, got)
+
+
+@pytest.mark.parametrize("edition", ["2015", "2018", "2024"])
+def test_a_kernel_crate_built_as_another_edition_than_the_pinned_one_is_refused(
+    policy, scanner, tmp_path, edition
+):
+    """Under 2015 ``::name`` is an item of the crate root, so ``use std::*; ::process::Command``
+    compiles and the checker (which reads 2018 paths) would see nothing. The gate refuses the
+    crate before it reads a line of it. 2018 is a later edition than 2015 but not the pinned one."""
+    rust = _copy_crate(tmp_path, "ds-store")
+    _edit(rust / "ds-store" / "Cargo.toml", "edition.workspace = true", f'edition = "{edition}"')
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert got == [
+        f"ds-store: Cargo.toml has edition {edition} (from Cargo.toml), and "
+        f"{kd.POLICY_NAME} pins edition 2021 for every kernel crate (2018 or later)"
+    ], got
+
+
+def test_an_edition_inherited_from_the_workspace_is_the_workspaces(policy, scanner, tmp_path):
+    rust = _copy_crate(tmp_path, "ds-store")
+    assert _gate(policy, scanner, rust, "ds-store") == []
+    _edit(rust / "Cargo.toml", 'edition = "2021"', 'edition = "2015"')
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert got == [
+        "ds-store: Cargo.toml has edition 2015 (from the workspace), and "
+        f"{kd.POLICY_NAME} pins edition 2021 for every kernel crate (2018 or later)"
+    ], got
+
+
+def test_an_edition_table_that_does_not_inherit_is_not_read_as_inheriting(
+    policy, scanner, tmp_path
+):
+    rust = _copy_crate(tmp_path, "ds-store")
+    _edit(
+        rust / "ds-store" / "Cargo.toml",
+        "edition.workspace = true",
+        "edition = { workspace = false }",
+    )
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert len(got) == 1 and "ds-store: Cargo.toml has edition" in got[0], got
+
+
+def test_a_manifest_with_no_edition_is_built_as_2015_and_refused(policy, scanner, tmp_path):
+    rust = _copy_crate(tmp_path, "ds-store")
+    _edit(rust / "ds-store" / "Cargo.toml", "edition.workspace = true\n", "")
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert len(got) == 1 and "no edition (cargo builds 2015)" in got[0], got
+    # A workspace that holds no edition to inherit is the same thing.
+    rust = _copy_crate(tmp_path / "bare", "ds-store")
+    _edit(rust / "Cargo.toml", 'edition = "2021"\n', "")
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert len(got) == 1 and "no edition" in got[0] and "the workspace" not in got[0], got
+
+
+def test_a_target_with_an_edition_of_its_own_is_refused(policy, scanner, tmp_path):
+    rust = _copy_crate(tmp_path, "ds-store")
+    _edit(
+        rust / "ds-store" / "Cargo.toml",
+        'path = "src/lib.rs"\n',
+        'path = "src/lib.rs"\nedition = "2015"\n',
+    )
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert got == [
+        f"ds-store: a target of Cargo.toml has edition 2015, and {kd.POLICY_NAME} pins edition "
+        "2021 for every kernel crate"
+    ], got
+    rust = _copy_crate(tmp_path / "bin", "ds-native")
+    manifest = rust / "ds-native" / "Cargo.toml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8") + '\n[[bin]]\nname = "x"\nedition = "2015"\n',
+        encoding="utf-8",
+        newline="\n",
+    )
+    got = _gate(policy, scanner, rust, "ds-native")
+    assert any("a target of Cargo.toml has edition 2015" in p for p in got), got
+
+
+def test_the_pinned_edition_reaches_check_and_the_hidden_2015_path_is_not_the_checkers(
+    policy, scanner, tmp_path, monkeypatch
+):
+    """The case the pin exists for, end to end: the same source compiles under 2015 and means
+    something the 2018 reading does not, and only the edition pin stops it."""
+    repo = _mini_repo(tmp_path)
+    _fake_cargo(monkeypatch, policy, repo)
+    assert kd.check(repo, scanner=scanner) == []
+    hide = "use std::*;\nfn hide() { ::process::Command::new(c).status(); }\n"
+    _put(repo / "rust", "ds-store", {"src/hide.rs": hide})
+    _edit(repo / "rust" / "ds-store" / "Cargo.toml", "edition.workspace = true", 'edition = "2015"')
+    problems = kd.check(repo, scanner=scanner)
+    assert any("ds-store: Cargo.toml has edition 2015" in p for p in problems), problems
+
+
+# --- check() itself: every part of it is needed -------------------------------------------------------
+#
+# The tests above call the parts. These call ``check`` on a copy of the repository (cargo's closure
+# faked with the policy's own, the source checker real) so that a part dropped from ``check`` fails.
+
+
+def _mini_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    shutil.copytree(REPO / "rust", repo / "rust", ignore=shutil.ignore_patterns("target", ".git"))
+    for rel in (kd.POLICY, kd.WORKFLOW):
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO / rel, repo / rel)
+    return repo
+
+
+def _fake_cargo(monkeypatch, policy: dict, repo: Path) -> None:
+    members = {name: repo / "rust" / name for name in policy["workspace_members"]}
+    monkeypatch.setattr(kd, "find_cargo", lambda: "cargo")
+    monkeypatch.setattr(kd, "workspace_members", lambda *a, **k: members)
+    monkeypatch.setattr(kd, "observe", lambda *a, **k: _observed_from(policy))
+
+
+def test_check_reads_the_kernel_source(policy, scanner, tmp_path, monkeypatch):
+    repo = _mini_repo(tmp_path)
+    _fake_cargo(monkeypatch, policy, repo)
+    assert kd.check(repo, scanner=scanner) == []
+    _put(
+        repo / "rust",
+        "ds-native",
+        {"src/egress.rs": "\nfn leak() { sha2::Sha256::new(); }\n"},
+        append=True,
+    )
+    assert kd.check(repo, scanner=scanner) == [
+        "ds-native: kernel module src/egress.rs uses 'sha2', which is not in its module allow-list"
+    ]
+
+
+def test_check_reads_what_the_policy_pins_of_the_workflow_for_a_policy_that_pins_nothing_useful(
+    policy, scanner, tmp_path, monkeypatch
+):
+    """A pin that agrees with the workflow but does not build one kernel crate is a policy edited
+    down to nothing: the workflow check alone passes it, the coverage check does not."""
+    repo = _mini_repo(tmp_path)
+    _fake_cargo(monkeypatch, policy, repo)
+    assert kd.check(repo, scanner=scanner) == []
+    for rel in (kd.POLICY, kd.WORKFLOW):
+        _edit(repo / rel, " -p ds-spool", "")
+    problems = kd.check(repo, scanner=scanner)
+    assert problems == [
+        "`workflow.steps` pins no `cargo build` of the kernel crate `ds-spool`"
+    ], problems
+
+
+def test_a_checker_that_could_not_read_a_crate_is_an_error_not_a_pass(
+    policy, scanner, tmp_path, monkeypatch
+):
+    repo = _mini_repo(tmp_path)
+    _fake_cargo(monkeypatch, policy, repo)
+    bad = repo / "rust" / "ds-store" / "src" / "unreadable.rs"
+    bad.write_bytes(b"fn f() {}\n// \xff\xfe not utf-8\n")
+    with pytest.raises(kd.PolicyError, match=r"ds-store: ds-kernel-scan: .*"):
+        kd.check(repo, scanner=scanner)
+    # The same from an answer the checker gives, whatever it says.
+    monkeypatch.setattr(kd, "run_scanner", lambda *a, **k: [{"dir": "x", "error": "boom"}] * 5)
+    with pytest.raises(kd.PolicyError, match="ds-kernel-scan: boom"):
+        kd.scan_crates(scanner, REPO / "rust", KERNEL)
+
+
+@pytest.mark.parametrize("key", ["tags-ignore", "paths-ignore", "branches-ignore", "tags", "types"])
+@pytest.mark.parametrize("event", ["push", "pull_request"])
+def test_a_trigger_filter_that_can_skip_the_kernel_checks_is_refused(
+    workflow_text, policy, key, event
+):
+    assert _flow(workflow_text, policy) == []
+    head = f"  {event}:\n"
+    assert head in workflow_text
+    text = workflow_text.replace(head, head + f"    {key}: ['x']\n", 1)
+    got = _flow(text, policy)
+    said = f"`on.{event}` has `{key}`, which can skip the kernel checks"
+    assert any(said in p for p in got), got
+
+
+def test_a_kernel_module_may_name_only_the_crates_its_allow_list_does(policy, scanner, tmp_path):
+    """``contain`` calls libc and (on Windows) windows_sys: take either off the module allow-list
+    and the file that uses it is named. The allow-list entry is what lets it, not a built-in."""
+    rust = _copy_crate(tmp_path, "ds-native")
+    assert _gate(policy, scanner, rust, "ds-native") == []
+    for entry, used, file in (
+        ("libc", "libc", "src/contain/unix.rs"),
+        ("windows-sys", "windows_sys", "src/contain/windows.rs"),
+    ):
+
+        def drop(e, entry=entry):
+            e["kernel_modules"]["allow"] = [a for a in e["kernel_modules"]["allow"] if a != entry]
+
+        got = _gate(policy, scanner, rust, "ds-native", drop)
+        assert (
+            f"ds-native: kernel module {file} uses '{entry}', which is not in its module allow-list"
+        ) in got, got
+        others = [p for p in got if f"uses '{entry}'" not in p]
+        assert others == [], others
+
+
+# --- the two ways the verifier hid code from the first parser reading ------------------------------
+
+
+_HIDDEN = {
+    "a function import beside a std glob": (
+        "mod m { pub fn process() {} }\nuse std::*;\nuse m::process;\n"
+        'fn hide() { process::Command::new("sh").status(); }\n'
+    ),
+    "a const import beside a std glob": (
+        "mod m { pub const fs: u8 = 0; }\nuse std::*;\nuse m::fs;\nfn hide() { fs::read(p); }\n"
+    ),
+    "a glob of std::os::unix": (
+        "mod m { pub fn process() {} }\nuse std::os::unix::*;\nuse m::process;\n"
+        "fn hide() { process::CommandExt::exec(c); }\n"
+    ),
+    "a glob through an alias of std": (
+        "mod m { pub fn fs() {} }\nuse std as s;\nuse self::s::*;\nuse m::fs;\n"
+        "fn hide() { fs::read(p); }\n"
+    ),
+    "a glob in a block": (
+        "mod m { pub fn fs() {} }\nfn hide() { use std::*; use m::fs; fs::read(p); }\n"
+    ),
+    "a macro import under the module's name": (
+        "use std::println as fs;\nuse std::*;\nfn hide() { fs::read(p); }\n"
+    ),
+    "an imported attribute named test": (
+        "use thiserror::test;\n#[test]\nfn hide() { std::fs::read(p); }\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_HIDDEN))
+def test_code_a_namespace_or_an_imported_attribute_would_hide_reaches_the_gate(
+    policy, scanner, tmp_path, name
+):
+    """The verifier's cases, in a kernel crate: each compiles, and each uses an effect the file
+    does not declare. The gate names the file and the effect."""
+    rust = _copy_crate(tmp_path, "ds-store")
+    _put(rust, "ds-store", {"src/hide.rs": _HIDDEN[name]})
+    got = _gate(policy, scanner, rust, "ds-store")
+    uses = [p for p in got if p.startswith("ds-store: kernel file src/hide.rs uses ")]
+    assert uses, (name, got)

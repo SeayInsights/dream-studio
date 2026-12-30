@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 from tests.helpers.odd_home_authority import odd_home  # noqa: F401 - shared fixture
+from tests.helpers.kernel_scanner import scanner  # noqa: F401 - shared fixture
 
 
 @pytest.fixture(autouse=True)
