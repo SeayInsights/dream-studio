@@ -191,3 +191,155 @@ def test_revert_commit_format_guard_is_wired_or_deleted():
         " runs them:\n  " + "\n  ".join(orphans) + "\nWire each into"
         " canonical/policies/pre-push.yaml or delete it with its test."
     )
+
+
+# -- no module builds a sqlite file: URI by hand ----------------------------------------
+
+
+def _uri_findings(source: str, path: str) -> list[str]:
+    """Every place *source* hands SQLite a ``file:`` URI that was not made by ``as_uri()``.
+
+    Two rules, chosen so the next spelling nobody has thought of is caught rather than
+    listed. (1) A string that begins ``file:`` (and is not prose: no space after the colon)
+    is a URI assembled by hand, whatever it is then joined to; ``Path.as_uri()`` and
+    ``connect_read_only`` never leave one in source.
+    (2) A ``connect(..., uri=True)`` call's first argument must contain an ``.as_uri()``
+    call, directly or through the variable it names. A parameter, an unassigned name or any
+    other expression is unproven and fails: the rule is "provably escaped", not "does not
+    look like the known bad spelling".
+    """
+    import ast
+    import re
+
+    tree = ast.parse(source)
+    found: list[str] = []
+
+    def escapes(node: ast.AST) -> bool:
+        return any(
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "as_uri"
+            for n in ast.walk(node)
+        )
+
+    def visit(node: ast.AST, scope: ast.AST) -> None:
+        where = getattr(scope, "name", "<module>")
+        for child in ast.iter_child_nodes(node):
+            inner = (
+                child
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+                else scope
+            )
+            if (
+                isinstance(child, ast.Constant)
+                and isinstance(child.value, str)
+                and re.match(r"file:(?!\s)", child.value)
+            ):
+                found.append(f"{path}:{child.lineno} in {where}() builds a 'file:' URI by hand")
+            if isinstance(child, ast.Call) and any(
+                kw.arg == "uri"
+                and not (isinstance(kw.value, ast.Constant) and kw.value.value is False)
+                for kw in child.keywords
+            ):
+                first = child.args[0] if child.args else None
+                first = first or next(
+                    (k.value for k in child.keywords if k.arg == "database"), None
+                )
+                if first is None:
+                    proven = False
+                elif isinstance(first, ast.Name):
+                    assigned = [
+                        n.value
+                        for n in ast.walk(scope)
+                        if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr))
+                        and n.value is not None
+                        and first.id
+                        in {
+                            t.id
+                            for t in ast.walk(n)
+                            if isinstance(t, ast.Name) and isinstance(t.ctx, ast.Store)
+                        }
+                    ]
+                    proven = bool(assigned) and all(escapes(v) for v in assigned)
+                else:
+                    proven = escapes(first)
+                if not proven:
+                    found.append(
+                        f"{path}:{child.lineno} in {where}() opens a URI that is not from as_uri()"
+                    )
+            visit(child, inner)
+
+    visit(tree, tree)
+    return found
+
+
+#: The two readers PR #1124 (DEF-20) rewrites to ``Path.as_uri()``. They are named here only
+#: until that merges, because this change must not touch them; once it has, the scan passes
+#: them on its own merits and this constant is deleted.
+_FIXED_BY_DEF20 = (
+    ("core/work_orders/carry_over.py", "find_stuck_carries"),
+    ("core/work_orders/reconcile.py", "find_drift"),
+)
+
+
+def test_the_scan_catches_every_spelling_of_a_hand_built_uri() -> None:
+    """The scan itself: each way to assemble the URI is refused, each escaped way allowed."""
+    refused = {
+        "f-string": 'sqlite3.connect(f"file:{p}?mode=ro", uri=True)',
+        "as_posix": 'sqlite3.connect(f"file:{Path(p).as_posix()}?mode=ro", uri=True)',
+        "concatenation": 'sqlite3.connect("file:" + str(p) + "?mode=ro", uri=True)',
+        "percent format": 'sqlite3.connect("file:%s?mode=ro" % p, uri=True)',
+        "format": 'sqlite3.connect("file:{}?mode=ro".format(p), uri=True)',
+        "named variable": 'uri = f"file:{p}?mode=ro"\nsqlite3.connect(uri, uri=True)',
+        "split scheme": 'scheme = "file"\nsqlite3.connect(f"{scheme}:{p}", uri=True)',
+        "parameter": "def f(uri):\n    return sqlite3.connect(uri, uri=True)",
+        "keyword": 'sqlite3.connect(database=f"{p}?mode=ro", uri=True)',
+        "no argument": "sqlite3.connect(uri=True)",
+        "other alias": '_sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=2.0)',
+        "bare scheme string": 'URI = "file:" + p',
+    }
+    for name, source in refused.items():
+        assert _uri_findings(source, "x.py"), f"the scan let a {name} URI through"
+
+    allowed = {
+        "as_uri inline": 'sqlite3.connect(f"{p.resolve().as_uri()}?mode=ro", uri=True)',
+        "as_uri variable": (
+            'def f(p):\n    uri = f"{p.as_uri()}?mode=ro"\n    return sqlite3.connect(uri, uri=True)'
+        ),
+        "no uri": "sqlite3.connect(path)",
+        "uri off": "sqlite3.connect(path, uri=False)",
+        "a prose string": 'MSG = "the file: is missing"',
+        "a prose f-string": 'MSG = f"{n}\\nFile: {p}"',
+        "a leading prose word": 'MSG = "file: the path"',
+    }
+    for name, source in allowed.items():
+        assert not _uri_findings(source, "x.py"), f"the scan refused an escaped {name}"
+
+
+def test_no_module_builds_a_sqlite_file_uri_by_hand() -> None:
+    """Every production SQLite URI comes from ``Path.as_uri()`` -- the escaped spelling.
+
+    23 readers built ``file:{path}?mode=ro`` from the path as written, and DEF-20 found it
+    only because it fixed two of them. A ``#`` in the home directory ends the path there
+    (the reader opens a different, empty database and judges "nothing recorded"), and a
+    ``%41`` means ``A`` (the open fails). ``core.config.sqlite_readonly.connect_read_only``
+    is the one function that opens the authority read-only; this refuses a hand-built URI
+    anywhere in shipped source, whatever it is joined from.
+    """
+    findings: list[str] = []
+    for path, text in _non_test_sources().items():
+        if not path.endswith(".py"):
+            continue
+        findings.extend(
+            finding
+            for finding in _uri_findings(text, path)
+            if not any(
+                finding.startswith(f"{module}:") and f" in {function}() " in finding
+                for module, function in _FIXED_BY_DEF20
+            )
+        )
+    assert not findings, (
+        "a SQLite file: URI built by hand (a '#' or '%' in the path breaks it); open the"
+        " database with core.config.sqlite_readonly.connect_read_only, or build the URI"
+        " from Path.as_uri():\n  " + "\n  ".join(sorted(findings))
+    )
