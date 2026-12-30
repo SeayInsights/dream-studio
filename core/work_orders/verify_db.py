@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from core.config.sqlite_readonly import connect_read_only
 
 # ── DB helpers ─────────────────────────────────────────────────────────────────
 
@@ -84,13 +85,11 @@ def _run_sql_checks(tasks: list[dict[str, Any]], db_path: Path) -> dict[str, lis
     Returns a mapping of task_title -> list of {sql, passed, result, error}.
     Only tasks that have at least one SQL-CHECK line produce an entry.
     """
-    import sqlite3 as _sqlite3
-
     from core.work_orders.verify_executor import run_check_query
 
     results: dict[str, list[dict[str, Any]]] = {}
     try:
-        conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
     except Exception:
         return {}
 

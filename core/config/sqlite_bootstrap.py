@@ -129,7 +129,7 @@ def carry_over_activation(db_path: str | Path) -> int | None:
         return None
     from core.config.sqlite_readonly import connect_read_only
 
-    conn = connect_read_only(db_path, timeout=30.0)
+    conn = connect_read_only(db_path, timeout=30.0, leave_no_trace=True)
     try:
         applied = applied_schema_version(conn)
     finally:
@@ -246,7 +246,7 @@ def has_authority_schema(db_path: Path) -> bool:
 
     row = None
     try:
-        conn = connect_read_only(db_path, timeout=30.0)
+        conn = connect_read_only(db_path, timeout=30.0, leave_no_trace=True)
         try:
             row = conn.execute(
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_schema_version'"
@@ -324,7 +324,7 @@ def is_unreadable_database(db_path: Path) -> bool:
     from core.config.sqlite_readonly import connect_read_only
 
     try:
-        conn = connect_read_only(db_path, timeout=5.0)
+        conn = connect_read_only(db_path, timeout=5.0, leave_no_trace=True)
         try:
             conn.execute("SELECT name FROM sqlite_master").fetchall()
         finally:
@@ -346,7 +346,7 @@ def describe_backup(backup: Path) -> str:
             return "empty, 0 bytes"
         from core.config.sqlite_readonly import connect_read_only
 
-        conn = connect_read_only(target, timeout=5.0)
+        conn = connect_read_only(target, timeout=5.0, leave_no_trace=True)
         try:
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
             if "_schema_version" not in tables:

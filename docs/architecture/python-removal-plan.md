@@ -34,13 +34,13 @@ are listed under "What cannot be ported".
 | Class | Kind | Files | Lines |
 |---|---|---:|---:|
 | shipped | embedded-python | 12 | 1543 |
-| shipped | python | 446 | 111972 |
+| shipped | python | 446 | 112019 |
 | shipped | python-config | 4 | 335 |
 | shipped | rust-spawns-python | 2 | 2922 |
 | test | embedded-python | 1 | 35 |
-| test | python | 620 | 168877 |
+| test | python | 623 | 169666 |
 | test | rust-spawns-python | 6 | 1965 |
-| tooling | embedded-python | 12 | 1877 |
+| tooling | embedded-python | 12 | 1878 |
 | tooling | python | 68 | 17365 |
 | tooling | python-config | 3 | 71 |
 | tooling | rust-spawns-python | 2 | 501 |
@@ -91,23 +91,23 @@ any file of the surface. Tests are attributed to the surface of the module they 
 |---|---:|---:|---:|---:|---:|---|
 | `ds-router` | 5 | 0 | 1032 | 18 | 215 | ds-cli, ds-queries |
 | `ds-commands` | 37 | 0 | 9937 | 36 | 455 | ds-cli, ds-cmds, ds-doors, ds-queries |
-| `installer` | 12 | 10 | 5002 | 10 | 119 | ds-cmds, ds-install |
+| `installer` | 12 | 10 | 5004 | 10 | 119 | ds-cmds, ds-install |
 | `mcp-server` | 5 | 0 | 1503 | 7 | 46 | none yet |
 | `run-api` | 2 | 0 | 452 | 0 | 0 | none yet |
 | `spool-daemon` | 7 | 0 | 1552 | 19 | 115 | ds-doors, ds-events, ds-spool |
 | `hook-emitters` | 10 | 0 | 1038 | 6 | 29 | none yet |
-| `gates` | 15 | 21 | 13919 | 53 | 810 | ds-authority, ds-doors |
-| `event-store` | 39 | 0 | 5815 | 37 | 385 | ds-doors, ds-events |
-| `authority` | 149 | 0 | 41478 | 145 | 1705 | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries |
+| `gates` | 15 | 21 | 13919 | 53 | 812 | ds-authority, ds-doors |
+| `event-store` | 39 | 0 | 5816 | 37 | 385 | ds-doors, ds-events |
+| `authority` | 149 | 0 | 41486 | 147 | 1710 | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries |
 | `verified-runs` | 39 | 0 | 12186 | 42 | 698 | none yet |
 | `projections` | 27 | 0 | 5785 | 10 | 165 | ds-authority, ds-projections |
-| `analytics` | 25 | 0 | 4397 | 14 | 145 | ds-analytics |
+| `analytics` | 25 | 0 | 4403 | 14 | 146 | ds-analytics |
 | `release-and-readiness` | 4 | 12 | 3488 | 12 | 61 | none yet |
 | `packaging` | 4 | 4 | 484 | 0 | 0 | none yet |
-| `ci-and-build` | 0 | 13 | 1735 | 1 | 7 | n/a: tooling |
+| `ci-and-build` | 0 | 13 | 1736 | 1 | 7 | n/a: tooling |
 | `golden-recorders` | 2 | 23 | 5901 | 0 | 0 | none yet |
 | `skill-templates` | 17 | 0 | 7415 | 0 | 0 | none yet |
-| `other-shipped-modules` | 65 | 2 | 13467 | 130 | 1133 | ds-checks, ds-store |
+| `other-shipped-modules` | 65 | 2 | 13497 | 131 | 1140 | ds-checks, ds-store |
 
 <!-- pi:end surfaces -->
 
@@ -262,10 +262,10 @@ a finding: those tests read documents, manifests or templates, and a reviewer ma
 
 | Disposition | Test files |
 |---|---:|
-| port | 332 |
+| port | 334 |
 | freeze | 191 |
-| retire | 97 |
-| all | 620 |
+| retire | 98 |
+| all | 623 |
 
 <!-- pi:end dispositions -->
 

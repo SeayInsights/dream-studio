@@ -19,6 +19,7 @@ from typing import Any, Iterable
 from core.gates.security_verdict import is_security_blocked
 
 from .model import Finding, decode_limitations, normalize_severity
+from core.config.sqlite_readonly import connect_read_only
 
 # A finding line inside an audit/harden markdown artifact, e.g.
 #   - **BLOCKED — secrets in the repo.** ...
@@ -65,7 +66,7 @@ def _clean(text: str) -> str:
 
 
 def from_security_events(db_path: Path, project_id: str | None = None) -> list[Finding]:
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    conn = connect_read_only(db_path)
     conn.row_factory = sqlite3.Row
     try:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -118,7 +119,7 @@ def from_security_events(db_path: Path, project_id: str | None = None) -> list[F
 
 
 def from_audit_markdown(files_db: Path, project_id: str | None = None) -> list[Finding]:
-    conn = sqlite3.connect(f"file:{files_db}?mode=ro", uri=True)
+    conn = connect_read_only(files_db)
     conn.row_factory = sqlite3.Row
     try:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
