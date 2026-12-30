@@ -986,6 +986,28 @@ def _mutations(base: str) -> dict[str, str]:
         ),
         "push without .cargo": base.replace('      - ".cargo/**"\n', "", 1),
         "pull_request without .cargo": cargo_head + cargo_tail,
+        "paths cover the crates but not a cargo config in rust/": base.replace(
+            '      - "rust/**"\n',
+            '      - "rust/ds-*/**"\n      - "rust/Cargo.toml"\n      - "rust/Cargo.lock"\n',
+        ),
+        "paths cover the crate sources but not their manifests": base.replace(
+            '      - "rust/**"\n',
+            '      - "rust/ds-*/src/**"\n      - "rust/Cargo.toml"\n      - "rust/Cargo.lock"\n'
+            '      - "rust/.cargo/**"\n',
+        ),
+        "paths cover the crates and manifests but not their build scripts": base.replace(
+            '      - "rust/**"\n',
+            '      - "rust/ds-*/src/**"\n      - "rust/ds-*/Cargo.toml"\n      - "rust/Cargo.toml"\n'
+            '      - "rust/Cargo.lock"\n      - "rust/.cargo/**"\n',
+        ),
+        "paths cover a cargo config of rust/ but not the one without an extension": base.replace(
+            '      - "rust/**"\n',
+            '      - "rust/ds-*/**"\n      - "rust/Cargo.toml"\n      - "rust/Cargo.lock"\n'
+            '      - "rust/.cargo/config.toml"\n',
+        ),
+        "paths cover the root cargo config but not the one without an extension": base.replace(
+            '      - ".cargo/**"\n', '      - ".cargo/config.toml"\n'
+        ),
         "paths negate a manifest": base.replace(
             '      - "!rust/**/*.md"\n', '      - "!rust/**/*.md"\n      - "!rust/Cargo.toml"\n'
         ),
@@ -1100,6 +1122,12 @@ def test_a_commented_out_or_disabled_build_step_does_not_satisfy_the_check(workf
         "pull_request types": "`types`",
         "push for tags only": "`tags`",
         "push without .cargo": "does not cover `.cargo/config.toml`",
+        "paths cover the crates but not a cargo config in rust/": "`rust/.cargo/config.toml`",
+        "paths cover the crate sources but not their manifests": "`rust/ds-native/Cargo.toml`",
+        "paths cover the crates and manifests but not their build scripts": "`rust/ds-native/build.rs`",
+        "paths cover a cargo config of rust/ but not the one without an extension": "`rust/.cargo/config`",
+        "paths cover the root cargo config but not the one without an extension": "`.cargo/config`",
+        "build step env as an expression": "not a table of variables",
         "paths without rust-toolchain": "`rust-toolchain`",
     }
     mutations = _mutations(workflow_text)
@@ -1342,6 +1370,8 @@ def test_each_kernel_module_declares_its_capabilities(policy, tmp_path):
             ('use std::arch::asm;\nfn f() { unsafe { asm!("nop"); } }', "inline assembly"),
             ("use core::arch::asm as a;\n", "inline assembly"),
             ('core::arch::global_asm!(".text");', "inline assembly"),
+            ('fn f() { unsafe { asm!("nop"); } }', "inline assembly"),
+            ('global_asm!(".text");', "inline assembly"),
             ("use libc as l;\nuse l::*;", "imports libc with a glob"),
             ("use windows_sys::Win32::System::Threading::*;", "imports windows_sys with a glob"),
             (

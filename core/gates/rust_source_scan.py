@@ -333,12 +333,9 @@ def _scope(code: str) -> tuple[dict[str, set[tuple[str, ...]]], set[tuple[str, .
         if path[-1] == "*":
             globs.add(path[:-1])
             continue
-        name = alias or path[-1]
-        if name != "_":
-            names.setdefault(name, set()).add(path)
+        names.setdefault(alias or path[-1], set()).add(path)
     for crate, alias in _EXTERN_CRATE_AS.findall(code):
-        if crate != "self":
-            names.setdefault(alias or crate, set()).add((crate,))
+        names.setdefault(alias or crate, set()).add((crate,))
     return names, globs
 
 
