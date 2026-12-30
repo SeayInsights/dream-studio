@@ -77,10 +77,6 @@ with a literal) and the ways a module is started or loaded without being importe
 - a bare name that resolves only because the script's directory is on `sys.path`:
   `importlib.import_module("x")` or `import x` after a `sys.path` insert.
 
-A module that a test imports is not reached by that, with one exception: a test that the pre-push
-manifest or a workflow runs (the `command` of a gate, the `run` of a step, never the prose beside it)
-and whose file name carries the module's name, `test_x.py` for `x`, is the module's gate. The test
-runs the module over this repository and the push or CI reads the answer, so the module is tooling.
 Docstrings are not read: a module that merely mentions another is not a launch. A packaged module
 that none of these reaches is classified shipped with a `reach` of `tests-only` or `none`. These are
 the candidates for deletion, not ports: the repository's rule is that code reachable only from tests
@@ -211,30 +207,18 @@ loopback listener over the standard library), so nothing here goes through "Admi
 |---|---|
 | pydantic | `core/events` |
 | jsonschema | `core/validation`, `core/work_orders`, `integrations` |
-| pandas | nothing |
-| numpy | nothing |
-| scipy | nothing |
-| statsmodels | nothing |
-| scikit-learn | nothing |
-| Jinja2 | nothing |
 | PyYAML | `core/expansion`, `core/gates`, `core/prd`, `core/projects`, `core/work_orders`, `interfaces/cli`, `templates/security` |
-| psutil | nothing |
-| networkx | nothing |
-| cachetools | nothing |
 | fastapi | `integrations` |
 | uvicorn | `interfaces/cli` |
-| httpx | nothing |
-| python-multipart | nothing |
-| regex | nothing |
-| pathspec | nothing |
 
 <!-- pi:end third-party -->
 
 A declared dependency that no shipped file imports is declared and unused; removing it from
-`pyproject.toml` and the requirements files is free and does not wait for any port. The ones that
-are used decide what Rust needs: YAML parsing for the policy manifests and pack manifests, JSON
-Schema validation (Draft 2020-12) for the MCP tool arguments, and the two HTTP servers. No shipped
-module imports the numerical libraries.
+`pyproject.toml` and the requirements files is free and does not wait for any port, and the
+inventory gate fails on one (a library only the tests import is declared in `requirements-dev.txt`).
+The ones that are used decide what Rust needs: YAML parsing for the policy manifests and pack
+manifests, JSON Schema validation (Draft 2020-12) for the MCP tool arguments, and the two HTTP
+servers. No shipped module imports the numerical libraries.
 
 The shipped code also imports names that `pyproject.toml` does not declare. Each is a real
 dependency of the port, because deleting Python does not delete what the Python was calling:
@@ -346,14 +330,15 @@ command (the default stops being `python3`), or require every TEST-CHECK to name
 
 | File that names a Python file that is not tracked |
 |---|
-| `scripts/dev.ps1` |
 
 <!-- pi:end dangling -->
 
-These are broken references today, independent of the removal. The names are the
-`unresolved_targets` of each row in the shards (they are not repeated here: a document may not name
-a path that is not in the tree). They are listed so that the deletion of Python does not inherit
-them; each is deleted or repaired by the work order that touches its file.
+These were broken references, independent of the removal: the table lists none now, and the
+inventory gate fails when a tracked file names a Python file that is not tracked (the names are the
+`unresolved_targets` of each row in the shards; they are not repeated here, because a document may
+not name a path that is not in the tree). `scripts/dev.ps1` was the one such file; it was repaired
+(its targets for scripts and a test that no longer exist were dropped), not deleted, because the
+contributor documents name it as the Windows form of `make`.
 
 ## The gates
 
@@ -440,9 +425,11 @@ the live reference. While any check mode, any `DS_PYTHON` test or any recorder e
 cannot be deleted, and while Python can still change, a fixture can silently go stale. So, first:
 
 1. Record every fixture, review the diff once, and make the committed fixtures the source of truth.
-2. Convert each live-Python parity test (the files of class test in the Rust table above, and the
-   Python `tests/install_checks/test_ds_rust_routing*.py` files, disposition `freeze`) to a golden
-   fixture, so a plain `cargo test` needs no interpreter anywhere.
+2. Convert each live-Python parity test (the files of class test in the Rust table above) to a golden
+   fixture, so a plain `cargo test` needs no interpreter anywhere. The Python
+   `tests/install_checks/test_ds_rust_routing*.py` files are not part of this item: they drive the
+   router with the installed binary, are filed `port` (rule `D5`), and are rewritten as Rust tests at
+   step 3.
 3. Record the scenarios of the Python tests marked `freeze` as fixtures a Rust test reads, before
    any of them is deleted (see the cost of freeze above).
 4. Only then stop treating Python as a reference: keep `DS_GOLDEN=check` in CI until the last
@@ -559,6 +546,11 @@ Decided on 2026-12-30:
 - The gate verdicts above are right.
 - The HTTP transport of the MCP server and the run API is hand-written. No HTTP crate, no new
   dependency that could carry a vulnerability.
+- The optional binary readers (`pefile`, `pyelftools`, used only by the binary scan step in
+  `templates/security/etl/header_analysis.py`) are replaced by a hand-written header check in Rust for
+  the few properties the step reports (signature block present, debug symbols stripped, trusted
+  interpreter, symbols stripped, no writable executable section). It is scheduled last at step 4 with
+  the other security scripts, and no library is added.
 - The launchers' Python fallback is removed when everything has moved off Python and the tests pass
   (step 6). It is not kept for installs that have not updated.
 
@@ -571,7 +563,4 @@ Open, with the recommendation of this plan:
   none are published while the operator is the only installer; the installer builds from source with
   a locked build, which also keeps a downloaded binary out of the trust path. A release pipeline is a
   decision for the day a second machine needs one.
-- What becomes of the optional binary readers (`pefile`, `pyelftools`, used only by the binary scan
-  step in `templates/security/etl/header_analysis.py`) and of `dream_catalog`. Recommended for the
-  readers: a hand-written header check in Rust for the few properties the step reports, scheduled
-  last at step 4 with the other security scripts, or the step is dropped; no library either way.
+- What becomes of `dream_catalog`.
