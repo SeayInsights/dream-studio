@@ -35,10 +35,10 @@ def test_windows_drive_paths_get_every_mount_spelling():
 
 
 def test_posix_paths_get_the_mount_prefixed_spellings():
-    forms = exposure_forms("/home/me/.dream-studio/sentinel.txt")
-    assert forms[0] == "/home/me/.dream-studio/sentinel.txt"
+    forms = exposure_forms("/home/Example/.dream-studio/sentinel.txt")
+    assert forms[0] == "/home/Example/.dream-studio/sentinel.txt"
     for prefix in MOUNT_PREFIXES:
-        assert f"{prefix}/home/me/.dream-studio/sentinel.txt" in forms
+        assert f"{prefix}/home/Example/.dream-studio/sentinel.txt" in forms
 
 
 def test_probe_command_covers_every_sentinel_and_the_docker_sockets():
