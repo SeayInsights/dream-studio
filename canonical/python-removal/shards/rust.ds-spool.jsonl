@@ -1,0 +1,3 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "rust.ds-spool"}
+{"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-spool", "path": "rust/ds-spool/tests/parity.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "rust-oracle-tests", "via": ["Python", "golden", "when_checking"]}
+{"class": "tooling", "kind": "python", "oracle": [], "owner": "rust/ds-spool", "path": "rust/ds-spool/tools/gen_required_keys.py", "rule": "G2 scripts, kernel, recorder or build hook outside the wheel", "rust": [], "surface": "golden-recorders"}

@@ -1,0 +1,4 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "rust.ds-events"}
+{"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-events", "path": "rust/ds-events/tests/parity.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "rust-oracle-tests", "via": ["Python", "golden", "when_checking"]}
+{"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-events", "path": "rust/ds-events/tests/validator_parity.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "rust-oracle-tests", "via": ["golden"]}
+{"class": "tooling", "kind": "python", "oracle": [], "owner": "rust/ds-events", "path": "rust/ds-events/tools/gen_routes.py", "rule": "G2 scripts, kernel, recorder or build hook outside the wheel", "rust": [], "surface": "golden-recorders"}

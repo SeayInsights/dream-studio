@@ -1,0 +1,6 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "rust.ds-cli"}
+{"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-cli", "path": "rust/ds-cli/src/compat/pulse.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "rust-oracle-tests", "via": ["golden"]}
+{"class": "shipped", "kind": "rust-spawns-python", "owner": "rust/ds-cli", "path": "rust/ds-cli/src/main.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "user-project-python", "via": ["DS_PYTHON"]}
+{"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-cli", "path": "rust/ds-cli/tests/local_reads_parity.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "rust-oracle-tests", "via": ["Python", "golden"]}
+{"class": "tooling", "kind": "python", "oracle": [], "owner": "rust/ds-cli", "path": "rust/ds-cli/tools/ds_reference.py", "rule": "G2 scripts, kernel, recorder or build hook outside the wheel", "rust": [], "surface": "golden-recorders"}
+{"class": "tooling", "kind": "python", "oracle": [], "owner": "rust/ds-cli", "path": "rust/ds-cli/tools/iso_micros_reference.py", "rule": "G2 scripts, kernel, recorder or build hook outside the wheel", "rust": [], "surface": "golden-recorders"}

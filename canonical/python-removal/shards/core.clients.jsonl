@@ -1,0 +1,5 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.clients"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/clients", "path": "core/clients/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/clients", "path": "core/clients/backfill.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/clients", "path": "core/clients/mutations.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/clients", "path": "core/clients/queries.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}

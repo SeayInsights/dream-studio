@@ -1,0 +1,3 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.research"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/research", "path": "core/research/__init__.py", "reach": "none", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "other-shipped-modules"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/research", "path": "core/research/store.py", "reach": "tests-only", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "other-shipped-modules"}

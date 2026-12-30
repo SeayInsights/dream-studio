@@ -1,0 +1,4 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.utils"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/utils", "path": "core/utils/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "other-shipped-modules"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/utils", "path": "core/utils/prompt_assembler.py", "reach": "tests-only", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "other-shipped-modules"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/utils", "path": "core/utils/time.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "other-shipped-modules"}

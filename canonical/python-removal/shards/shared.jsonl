@@ -1,0 +1,2 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "shared"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "shared", "path": "shared/__init__.py", "reach": "tests-only", "rule": "S2 packaged, reached from nothing", "rust": [], "surface": "other-shipped-modules"}

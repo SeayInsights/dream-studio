@@ -1,0 +1,8 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "projections"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "projections", "path": "projections/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "projections"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "projections", "path": "projections/core/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "projections"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "projections", "path": "projections/core/analyzers/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "projections"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "projections", "path": "projections/core/analyzers/friction_signals.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "projections"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "projections", "path": "projections/core/analyzers/gap_classifier.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "projections"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "projections", "path": "projections/core/analyzers/workflow_patterns.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "projections"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "projections", "path": "projections/core/execution_events_projection.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "projections"}

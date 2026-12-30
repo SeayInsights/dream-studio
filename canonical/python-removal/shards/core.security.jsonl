@@ -1,0 +1,2 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.security"}
+{"class": "tooling", "kind": "python", "oracle": [], "owner": "core/security", "path": "core/security/lifecycle.py", "reach": "tooling-command", "rule": "G1 packaged, reached only from a CI, gate or script command", "rust": [], "surface": "other-shipped-modules"}
