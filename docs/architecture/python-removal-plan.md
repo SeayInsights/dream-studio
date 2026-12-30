@@ -360,8 +360,8 @@ machinery and goes with the recorders. The shipped Rust files are different in k
 executor runs `<python> -m pytest` for a bare TEST-CHECK target, and `ds-cli` takes a `DS_PYTHON`
 option for the same reason. That is Python the **user's project** uses to run its own tests, not
 Python Dream Studio ships; deleting Dream Studio's Python does not delete it. They are the surface
-`user-project-python`. It is a decision for the operator: keep it as an explicit, configurable
-command (the default stops being `python3`), or require every TEST-CHECK to name its command.
+`user-project-python`. The operator decided (2026-12-30) that it stays an explicit, configurable
+command and the default stops being Dream Studio's own `python3`: a project declares its test command.
 
 ### Files that name a Python file that does not exist
 
@@ -589,16 +589,15 @@ Decided on 2026-12-30:
   the few properties the step reports (signature block present, debug symbols stripped, trusted
   interpreter, symbols stripped, no writable executable section). It is scheduled last at step 4 with
   the other security scripts, and no library is added.
+- The user-project Python executor: the default stops being Dream Studio's own interpreter. A project
+  declares its test command (`test.command` in `.dream-studio/standards.yml`, already supported), and a
+  project with Python tests declares `python -m pytest` itself.
+- Release binaries: none are published while the operator is the only installer. The installer builds
+  from source with a locked build, which also keeps a downloaded binary out of the trust path. A release
+  pipeline is a decision for the day a second machine needs one.
 - The launchers' Python fallback is removed when everything has moved off Python and the tests pass
   (step 6). It is not kept for installs that have not updated.
 
-Open, with the recommendation of this plan:
+Open:
 
-- The user-project Python executor. Recommended: the default stops being Dream Studio's own
-  interpreter; a project declares its test command (`test.command` in `.dream-studio/standards.yml`,
-  already supported) and a project with Python tests declares `python -m pytest` itself.
-- Where release binaries come from once the installer no longer builds an application. Recommended:
-  none are published while the operator is the only installer; the installer builds from source with
-  a locked build, which also keeps a downloaded binary out of the trust path. A release pipeline is a
-  decision for the day a second machine needs one.
 - What becomes of `dream_catalog`.
