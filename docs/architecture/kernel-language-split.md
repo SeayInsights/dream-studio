@@ -136,19 +136,39 @@ crate and the dependency, when:
 - a crate is at a different version from its pin, so `cargo update --precise` is a change to the
   policy file;
 - a crate does not come from the crates.io registry (a path or git crate under the name of a
-  registry crate), or a crate named like a workspace crate is not the one in `rust/`;
+  registry crate), or a crate named like a workspace crate is not the one in `rust/`; the set of
+  workspace crates is itself pinned (`workspace_members`), so a new or renamed member, and a
+  member named like a registry crate on an allow-list, are policy changes; and each kernel
+  crate's `workspace_closure` names every workspace crate it reaches at any depth;
+- cargo is told to get crates from somewhere else: a `[source]`, `[patch]` or `paths` key in a
+  `.cargo/config` file of the repository, or a `[patch]` or `[replace]` in `rust/Cargo.toml`
+  that the policy's `patches` does not name;
 - a direct dependency has no stated reason or an empty one, or a kernel crate starts depending on
   a workspace crate the policy does not name (it could not link `ds-cli` or `ds-doors` unnoticed);
-- a source file of a kernel crate uses one of `std::fs`, `std::net`, `std::process` or `unsafe`
-  that the policy does not declare for that file, or the policy declares one the file no longer
-  uses;
+- a source file of a kernel crate (a build script included) uses, against the `capabilities` of
+  the policy, one of `std::fs`, `std::net`,
+  `std::process` or `unsafe` that the policy does not declare for that file, or the policy
+  declares one the file no longer uses. `std` is read under `std::os::<platform>`, after
+  `use std::*` and `use std as s`, and a call into `libc` or `windows_sys` that forks, opens,
+  connects and the like counts as the same capability; a glob import of either is refused;
+- a kernel file takes source from elsewhere with `#[path = "..."]` or `include!`, or a
+  `Cargo.toml` builds a library or binary from outside `src/`, which the scan would not read;
 - a file of the egress and sandbox modules of `ds-native` (see below) names a crate outside the
   four it declares, whether as `name::`, `use name`, `use {name}` or `extern crate name`, or a
   source file of `ds-native` is in neither a kernel module nor a glue module of the policy;
-- `.github/workflows/rust.yml` has no job whose steps, all of which run unconditionally and fail
-  the job on error, fetch the lock with `cargo fetch --locked`, build the five kernel crates with
-  `cargo build --frozen --offline`, and run the policy check; a commented-out line, `if: false` and
-  `continue-on-error` do not count, and the message names which of these is missing.
+- the job `ci_job` of `.github/workflows/rust.yml` (`ds-store`) lacks any of `cargo fetch
+  --locked`, then `cargo build --frozen --offline` with `-p` for each kernel crate (`--locked` may
+  be there too), and `python -m core.gates.kernel_dependencies`, each as a line of a `run` script
+  that is one simple command: not chained, piped, backgrounded or redirected, not inside an `if`,
+  `case`, loop, function or here-document, not after `exit`, and with no other word on it (`--help`,
+  `--manifest-path`, `--workspace`, `--observed`). The step has no `if`, no `continue-on-error`
+  that is not false, no `shell`, no `timeout-minutes` that is not positive and no `env` for cargo,
+  rustc or Python; cargo steps run in `rust` and the policy check in the repository root. The job
+  runs on `${{ matrix.os }}` with a matrix that has a runner for each shipped target and no
+  `exclude`; the workflow runs on `push` and `pull_request` with `paths` that cover the policy, the
+  gate, the sources it reads, this document and the test. A pull request runs the Linux runner
+  only (the matrix of the workflow says so), and a push to `main` runs all three. The message
+  names what is missing: the flag, the package, the step or the reason a step does not count.
 
 It runs in the Rust workflow (`.github/workflows/rust.yml`), in the `rust-local` pre-push gate
 when Rust files changed, and in `tests/unit/test_kernel_dependency_policy.py`, which also adds a
@@ -166,7 +186,9 @@ versions. A test recomputes these figures from the policy.
 - A cargo feature that is turned on without adding a crate changes what a crate does and not the list.
 - The contents of a crate at an admitted name and version: only the checksum in Cargo.lock pins them, and vendoring was rejected.
 - A crate that only one shipped target needs is admitted on every shipped target.
-- The source scan is syntactic: an effect behind a macro, a re-export, an alias of std or a dependency renamed in Cargo.toml is not seen, so it is necessary and not sufficient.
+- The source scan is syntactic: an effect behind a macro, a re-export or a dependency renamed in Cargo.toml is not seen, so it is necessary and not sufficient.
+- The scan reads a local module or an enum variant named like a dependency (`crate::libc::x()`, `E::libc::X`) as a use of it, and an effect that is a method of a type outside std::fs, std::net and std::process (`Path::exists`) is not seen.
+- The workflow check reads each command line of a step's script and not what a function, a cd or another step does with it, so a command that is defined and called later, or undone by a later step, is not seen.
 
 cargo-deny was considered for the source and ban checks and is not adopted: the check above
 already reports a non-registry source and a version change by name, and a second tool would be one
@@ -223,11 +245,13 @@ through these steps in one pull request:
    pull request as the crate.
 5. **Approval.** The repository owner (the operator) approves a pull request that changes the
    policy file, a kernel `Cargo.toml` or `rust/Cargo.lock`. A new or removed crate, a new
-   version of an admitted one, a source other than the registry and a direct dependency without a
-   reason cannot pass the check without the policy file changing, so each shows up in a diff the
-   owner reads; an author does not add a crate and its allow-list entry and merge on their own
-   review. What the check cannot see is listed under "What the check does not cover" above, and
-   a reviewer reads for it: a feature that is switched on, for one.
+   version of an admitted one, a new or renamed workspace crate and a direct dependency without a
+   reason cannot pass the check without the policy file changing, and a source other than the
+   registry (a path or git crate, a source replacement, a patch) cannot pass it at all, so each
+   shows up in a diff the owner reads or does not merge; an author does not add a crate and its
+   allow-list entry and merge on their own review. What the check cannot see is listed under
+   "What the check does not cover" above, and a reviewer reads for it: a feature that is switched
+   on, for one.
 
 Removing a dependency also goes through the policy file: the check fails until the entries it
 no longer needs are deleted.
