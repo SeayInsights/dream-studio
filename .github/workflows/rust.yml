@@ -2,7 +2,7 @@ name: Rust
 
 # What runs where (cost and time: a three-OS run was 25-40 minutes per push):
 #   pull request  ubuntu only, no release build. Fast signal. The Windows check is the
-#                 local pre-push gate (rust/tools/local_gate.py), run on a Windows machine.
+#                 local pre-push gate (core/gates/rust_local.py), run on a Windows machine.
 #   push to main  the full three-OS matrix plus the release build and smoke tests, after the
 #                 merge, so a macOS or Windows-only break is caught on main and fixed forward.
 #   dispatch      the full matrix, on demand (Actions tab, or `gh workflow run rust.yml`).
