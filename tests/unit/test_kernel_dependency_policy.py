@@ -106,7 +106,9 @@ def parse_planted(text: str) -> list[dict]:
         if line == "#" or line.startswith("# "):
             continue
         if line.startswith("## "):
-            cases.append({"name": line[3:].strip(), "externs": None, "files": {}, "expect": {}})
+            cases.append(
+                {"name": line[3:].strip(), "externs": None, "roots": [], "files": {}, "expect": {}}
+            )
             block = None
             continue
         if not cases:
@@ -124,6 +126,8 @@ def parse_planted(text: str) -> list[dict]:
         elif block is None:
             if line.startswith("externs:"):
                 case["externs"] = line[len("externs:") :].strip()
+            if line.startswith("roots:"):
+                case["roots"] = line[len("roots:") :].split()
         elif block[0] == "source":
             case["files"][block[1]] += line + "\n"
         elif line.strip():
@@ -182,7 +186,7 @@ def _write_case(root: Path, case: dict) -> dict:
         target.write_text(text, encoding="utf-8", newline="\n")
     return {
         "dir": str(root),
-        "extra": sorted(p for p in files if not p.startswith("src/")),
+        "extra": sorted(p for p in files if not p.startswith("src/") or p in case["roots"]),
         "externs": _externs_of(case["externs"]),
     }
 
@@ -1969,3 +1973,291 @@ def test_code_a_namespace_or_an_imported_attribute_would_hide_reaches_the_gate(
     got = _gate(policy, scanner, rust, "ds-store")
     uses = [p for p in got if p.startswith("ds-store: kernel file src/hide.rs uses ")]
     assert uses, (name, got)
+
+
+# --- an `extern crate` alias at the crate root is seen from every module of the crate ------------
+
+
+def test_a_root_extern_crate_alias_is_seen_from_every_module(policy, scanner, tmp_path):
+    """rustc puts a crate-root `extern crate X as s;` in the extern prelude, so any module writes
+    `s::...`. The scan once resolved the alias in the root scope only: each of these compiled, used
+    an effect the file does not declare, and came back clean."""
+    alias = "extern crate std as s;\n"
+    # name: (files; src/lib.rs is appended to the crate's own, the others are new, the file whose
+    # verdict is read, the effect it must be charged with)
+    cases = {
+        "an inline module": (
+            {"src/lib.rs": alias + "mod hide { pub fn g() { s::process::exit(7); } }\n"},
+            "src/lib.rs",
+            "process",
+        ),
+        "a module in another file": (
+            {
+                "src/lib.rs": alias + "mod hide;\n",
+                "src/hide.rs": "fn g() { s::process::exit(7); }\n",
+            },
+            "src/hide.rs",
+            "process",
+        ),
+        "a nested module in another file": (
+            {
+                "src/lib.rs": alias + "mod hide;\n",
+                "src/hide.rs": "mod inner { fn g() { s::fs::remove_dir_all(p).ok(); } }\n",
+            },
+            "src/hide.rs",
+            "fs",
+        ),
+        "the root of a binary": (
+            {"src/main.rs": alias + "mod m { fn g() { s::process::exit(7); } }\nfn main() {}\n"},
+            "src/main.rs",
+            "process",
+        ),
+        "a path that starts with two colons": (
+            {"src/lib.rs": alias + "mod hide { fn g() { ::s::process::exit(7); } }\n"},
+            "src/lib.rs",
+            "process",
+        ),
+        "libc": (
+            {
+                "src/lib.rs": "extern crate libc as l;\n"
+                "mod hide { fn g() { unsafe { l::fork(); } } }\n"
+            },
+            "src/lib.rs",
+            "process",
+        ),
+    }
+    for n, (name, (files, where, effect)) in enumerate(cases.items()):
+        rust = _copy_crate(tmp_path / f"alias{n}", "ds-store")
+        _put(rust, "ds-store", {r: t for r, t in files.items() if r != "src/lib.rs"})
+        _put(rust, "ds-store", {r: t for r, t in files.items() if r == "src/lib.rs"}, append=True)
+        got = _gate(policy, scanner, rust, "ds-store")
+        assert any(f"kernel file {where} uses " in p and effect in p for p in got), (name, got)
+
+
+_ALIAS_MOD = "extern crate std as s;\nmod hide { pub fn g() { s::process::exit(7); } }\n"
+
+
+def _root_problems(policy, scanner, tmp_path, manifest_edit, files):
+    """What the gate says about a copy of ``ds-store`` whose manifest is edited and given ``files``."""
+    rust = _copy_crate(tmp_path, "ds-store")
+    cargo = rust / "ds-store" / "Cargo.toml"
+    cargo.write_text(manifest_edit(cargo.read_text(encoding="utf-8")), encoding="utf-8")
+    _put(rust, "ds-store", files)
+    return _gate(policy, scanner, rust, "ds-store")
+
+
+@pytest.mark.parametrize(
+    "form, edit",
+    [
+        (
+            "a library path",
+            lambda t: t.replace('path = "src/lib.rs"', 'path = "src/core2.rs"'),
+        ),
+        (
+            "a binary path",
+            lambda t: t + '\n[[bin]]\nname = "x"\npath = "src/core2.rs"\n',
+        ),
+        (
+            "a binary in a nested directory",
+            lambda t: t + '\n[[bin]]\nname = "x"\npath = "src/bin/x/y/main.rs"\n',
+        ),
+        (
+            "an example",
+            lambda t: t + '\n[[example]]\nname = "x"\npath = "src/core2.rs"\n',
+        ),
+        ("a test", lambda t: t + '\n[[test]]\nname = "x"\npath = "src/core2.rs"\n'),
+        ("a bench", lambda t: t + '\n[[bench]]\nname = "x"\npath = "src/core2.rs"\n'),
+        (
+            "autolib off",
+            lambda t: t.replace("publish = false", "publish = false\nautolib = false", 1),
+        ),
+        (
+            "autobins off",
+            lambda t: t.replace("publish = false", "publish = false\nautobins = false", 1),
+        ),
+    ],
+)
+def test_a_root_the_scan_does_not_look_for_is_refused(policy, scanner, tmp_path, form, edit):
+    """A target whose root is a file of `src/` under another name is scanned as a module of the
+    library, so the `extern crate` alias in it reached none of its modules and the gate was clean.
+    The manifest may not move a root, or switch off the discovery of the roots in `src/`."""
+    got = _root_problems(policy, scanner, tmp_path, edit, {"src/core2.rs": _ALIAS_MOD})
+    refused = [p for p in got if "source scan" in p and "Cargo.toml" in p]
+    assert refused, (form, got)
+
+
+def test_the_default_roots_are_not_refused_and_a_root_in_src_bin_is_scanned(
+    policy, scanner, tmp_path
+):
+    def manifest(t):
+        return (
+            t.replace('path = "src/lib.rs"', 'path = "./src/lib.rs"')
+            + '\n[[bin]]\nname = "a"\npath = "src/bin/a.rs"\n'
+            + '\n[[bin]]\nname = "b"\npath = "src/bin/b/main.rs"\n'
+            + '\n[[bin]]\nname = "m"\npath = "src/main.rs"\n'
+        )
+
+    files = {
+        "src/bin/a.rs": "extern crate std as s;\nmod m { pub fn f() { s::fs::read(p).ok(); } }\n",
+        "src/bin/b/main.rs": "extern crate std as s;\nmod m { fn f() { s::process::exit(1); } }\n",
+        "src/main.rs": "extern crate std as s;\nmod m { fn f() { s::net::TcpStream::x(); } }\n",
+    }
+    got = _root_problems(policy, scanner, tmp_path, manifest, files)
+    assert not [p for p in got if "Cargo.toml" in p], got
+    for where, effect in (
+        ("src/bin/a.rs", "fs"),
+        ("src/bin/b/main.rs", "process"),
+        ("src/main.rs", "net"),
+    ):
+        assert any(f"kernel file {where} uses " in p and effect in p for p in got), (where, got)
+
+
+_STUB = "mod s { pub mod process { pub fn exit(_: i32) {} } }\n"
+_ALIAS = "extern crate std as s;\n"
+_USE = "pub fn g() { crate::s::process::exit(1); }\n"
+
+
+def _two_roots(name: str):
+    """One kernel crate each: a module that two roots of the crate declare, where only one of the
+    roots makes `crate::s` the standard library. Each compiles, reaches `std::process`, and was read
+    in the first root's context only, so what the second root supplies was lost. Returns the edit of
+    the manifest, the files (`src/lib.rs` is appended to) and the file the effect is charged to."""
+    keep = lambda t: t  # noqa: E731
+    if name == "alias in main, stub in lib":
+        return (
+            keep,
+            {
+                "src/lib.rs": _STUB + "mod common;\n",
+                "src/main.rs": _ALIAS + "mod common;\nfn main() {}\n",
+                "src/common.rs": _USE,
+            },
+            "src/common.rs",
+        )
+    if name == "alias in lib, stub in main":
+        return (
+            keep,
+            {
+                "src/lib.rs": _ALIAS + "mod common;\n",
+                "src/main.rs": _STUB + "mod common;\nfn main() {}\n",
+                "src/common.rs": _USE,
+            },
+            "src/common.rs",
+        )
+    if name == "a binary that is also the module of another":
+        return (
+            keep,
+            {
+                "src/bin/x.rs": _ALIAS + "mod helper;\nfn main() {}\n",
+                "src/bin/helper.rs": _STUB + _USE + "fn main() {}\n",
+            },
+            "src/bin/helper.rs",
+        )
+    if name == "a binary the default build skips":
+        return (
+            lambda t: t
+            + '\n[features]\noff = []\n\n[[bin]]\nname = "helper"\npath = "src/bin/helper.rs"\n'
+            'required-features = ["off"]\n',
+            {
+                "src/bin/x.rs": _ALIAS + "mod helper;\nfn main() {}\n",
+                "src/bin/helper.rs": _USE + "fn main() {}\n",
+            },
+            "src/bin/helper.rs",
+        )
+    if name == "a build script that shares a module with the library":
+        return (
+            lambda t: t.replace("publish = false", 'publish = false\nbuild = "src/b.rs"', 1),
+            {
+                "src/lib.rs": _STUB + "mod h;\n",
+                "src/b.rs": _ALIAS + "mod h;\nfn main() {}\n",
+                "src/h.rs": _USE,
+            },
+            "src/h.rs",
+        )
+    if name == "a refusal that only the second root causes":
+        return (
+            keep,
+            {
+                "src/lib.rs": "mod common;\n",
+                "src/main.rs": "extern crate libc as l;\nmod common;\nfn main() {}\n",
+                "src/common.rs": "use crate::l as q;\npub fn g() { q::zzz_not_in_the_tables(1); }\n",
+            },
+            "src/common.rs",
+        )
+    assert name == "two binaries that share a module"
+    return (
+        keep,
+        {
+            "src/bin/a.rs": _ALIAS + "mod common;\nfn main() {}\n",
+            "src/bin/b.rs": _STUB + "mod common;\nfn main() {}\n",
+            "src/bin/common.rs": _USE + "fn main() {}\n",
+        },
+        "src/bin/common.rs",
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "alias in main, stub in lib",
+        "alias in lib, stub in main",
+        "a binary that is also the module of another",
+        "a binary the default build skips",
+        "a build script that shares a module with the library",
+        "two binaries that share a module",
+        "a refusal that only the second root causes",
+    ],
+)
+def test_a_module_two_roots_declare_is_read_in_each_root(policy, scanner, tmp_path, name):
+    edit, files, where = _two_roots(name)
+    rust = _copy_crate(tmp_path, "ds-store")
+    cargo = rust / "ds-store" / "Cargo.toml"
+    cargo.write_text(edit(cargo.read_text(encoding="utf-8")), encoding="utf-8")
+    _put(rust, "ds-store", {r: t for r, t in files.items() if r != "src/lib.rs"})
+    _put(rust, "ds-store", {r: t for r, t in files.items() if r == "src/lib.rs"}, append=True)
+    got = _gate(policy, scanner, rust, "ds-store")
+    said = "names libc::zzz_not_in_the_tables" if "refusal" in name else "uses process"
+    assert any(f"kernel file {where} {said}" in p for p in got), (name, got)
+
+
+_Q_STUB = "pub mod q { pub mod process { pub fn exit(_: i32) {} } }"
+_Q_STD = "pub use std as q;"
+
+
+@pytest.mark.parametrize("stub_first", [True, False], ids=["stub first", "alias first"])
+@pytest.mark.parametrize("form", ["two inline modules", "inline and file", "nested and file"])
+def test_a_module_file_declared_from_two_scopes_of_one_root_is_read_in_each(
+    policy, scanner, tmp_path, form, stub_first
+):
+    """The `cfg` alternatives `#[cfg(p)] mod a {..}` and `#[cfg(not(p))] mod a {..}` (or `mod a;`)
+    each declare `b`; the file was read once, in the first declaring module's context, so what the
+    second one makes of `super::q` was lost."""
+    one, two = (_Q_STUB, _Q_STD) if stub_first else (_Q_STD, _Q_STUB)
+    use = "pub fn g() { super::q::process::exit(1); }\n"
+    if form == "two inline modules":
+        files = {
+            "src/lib.rs": f"#[cfg(p1)] mod hide {{ {one} mod b; pub fn go() {{ b::g() }} }}\n"
+            f"#[cfg(not(p1))] mod hide {{ {two} mod b; pub fn go() {{ b::g() }} }}\n",
+            "src/hide/b.rs": use,
+        }
+        where = "src/hide/b.rs"
+    elif form == "inline and file":
+        files = {
+            "src/lib.rs": f"#[cfg(p1)] mod hide {{ {one} mod b; pub fn go() {{ b::g() }} }}\n"
+            "#[cfg(not(p1))] mod hide;\n",
+            "src/hide.rs": f"{two}\nmod b;\npub fn go() {{ b::g() }}\n",
+            "src/hide/b.rs": use,
+        }
+        where = "src/hide/b.rs"
+    else:
+        files = {
+            "src/lib.rs": f"#[cfg(p1)] mod hide {{ {one} pub mod a {{ mod b; }} }}\n"
+            "#[cfg(not(p1))] mod hide;\n",
+            "src/hide.rs": f"{two}\npub mod a {{ mod b; }}\n",
+            "src/hide/a/b.rs": "pub fn g() { super::super::q::process::exit(1); }\n",
+        }
+        where = "src/hide/a/b.rs"
+    rust = _copy_crate(tmp_path, "ds-store")
+    _put(rust, "ds-store", {r: t for r, t in files.items() if r != "src/lib.rs"})
+    _put(rust, "ds-store", {"src/lib.rs": files["src/lib.rs"]}, append=True)
+    got = _gate(policy, scanner, rust, "ds-store")
+    assert any(f"kernel file {where} uses process" in p for p in got), (form, stub_first, got)
