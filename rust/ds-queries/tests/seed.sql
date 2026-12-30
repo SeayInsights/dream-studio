@@ -68,7 +68,7 @@ INSERT INTO business_canonical_events (event_id, received_at, event_type, event_
  ('e0000001-0000-4000-8000-000000000009', '2026-03-08T00:00:01Z', 'work_order.boundary_amended', '2026-03-08T00:00:00Z', '[1, 2]', '00000001-0000-4000-8000-000000000010');
 
 INSERT INTO business_profiles (profile_id, client_id, name, claude_config_dir, mcp_client_name, status, created_at, updated_at) VALUES
- ('pf000001-0000-4000-8000-000000000001', 'seayinsights', 'SeayInsights work', 'C:\Users\x\.claude-seay', 'seay-mcp', 'active', '2026-04-01T00:00:00Z', '2026-04-03T00:00:00Z'),
+ ('pf000001-0000-4000-8000-000000000001', 'seayinsights', 'SeayInsights work', 'C:\Users\Example\.claude-seay', 'seay-mcp', 'active', '2026-04-01T00:00:00Z', '2026-04-03T00:00:00Z'),
  ('pf000001-0000-4000-8000-000000000002', 'zoe-co', 'Zo' || char(235), NULL, NULL, 'paused', '2026-04-01T00:00:00Z', '2026-04-03T00:00:00Z'),
  ('pf000001-0000-4000-8000-000000000003', 'seayinsights', 'Archived', NULL, NULL, 'archived', '2026-04-01T00:00:00Z', '2026-04-09T00:00:00Z'),
  ('pf000001-0000-4000-8000-000000000004', 'zoe-co', 'Second active, newer', NULL, 'mcp', 'active', '2026-04-02T00:00:00Z', '2026-04-05T00:00:00Z');
