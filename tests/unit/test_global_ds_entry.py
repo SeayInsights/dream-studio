@@ -5,11 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-# ── ds_entry.py existence and structure ───────────────────────────────────────
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-DS_ENTRY = REPO_ROOT / "interfaces" / "cli" / "ds_entry.py"
-
 
 def test_studio_cli_has_no_skill_command():
     from interfaces.cli.ds import build_parser
@@ -17,21 +12,6 @@ def test_studio_cli_has_no_skill_command():
     parser = build_parser()
     commands = next(action for action in parser._actions if action.dest == "command")
     assert "skill" not in commands.choices
-
-
-def test_ds_entry_exists():
-    assert DS_ENTRY.is_file(), f"ds_entry.py not found at {DS_ENTRY}"
-
-
-def test_ds_entry_resolves_repo_root_from_file():
-    content = DS_ENTRY.read_text(encoding="utf-8")
-    assert "Path(__file__).resolve()" in content
-    assert "repo_root" in content or "parent.parent" in content
-
-
-def test_ds_entry_adds_repo_root_to_sys_path():
-    content = DS_ENTRY.read_text(encoding="utf-8")
-    assert "sys.path" in content
 
 
 # ── Launcher writing ───────────────────────────────────────────────────────────

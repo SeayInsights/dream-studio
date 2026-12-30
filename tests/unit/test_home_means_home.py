@@ -373,32 +373,3 @@ def test_core_and_the_cli_spell_the_home_in_one_place():
     assert not offenders, "spell the user's home through core.config.paths.home_dir():\n" + (
         "\n".join(offenders)
     )
-
-
-def test_hook_writes_under_dream_studio_home_not_the_os_home(tmp_path, monkeypatch):
-    """Behavioral proof for one entry hook, end to end. `emitters/claude_code/run.py`'s
-    `_should_nag_this_session` used to read USERPROFILE/HOME directly (round 5, this
-    sweep): with DREAM_STUDIO_HOME unset it agreed with home_dir() by accident, so the
-    defect was invisible until a caller set DREAM_STUDIO_HOME without also being routed
-    through `ds --home` (which sets USERPROFILE/HOME's sibling DS_HOME too, masking it).
-    Here HOME/USERPROFILE point at a directory the hook must never write into."""
-    from emitters.claude_code import run as ds_run
-
-    fake_os_home = tmp_path / "not-the-dream-studio-home"
-    fake_os_home.mkdir()
-    scratch_home = tmp_path / "scratch-home"
-
-    monkeypatch.setenv("HOME", str(fake_os_home))
-    monkeypatch.setenv("USERPROFILE", str(fake_os_home))
-    monkeypatch.setenv("DREAM_STUDIO_HOME", str(scratch_home))
-
-    assert ds_run._should_nag_this_session({"session_id": "probe-session"}) is True
-
-    marker = scratch_home / "state" / ".nagged-probe-session"
-    assert marker.is_file(), "the nag marker did not land under DREAM_STUDIO_HOME"
-    assert [
-        p for p in fake_os_home.rglob("*") if p.is_file()
-    ] == [], "the hook leaked a write into the OS home instead of DREAM_STUDIO_HOME"
-
-    # A second call within the same session must not nag again.
-    assert ds_run._should_nag_this_session({"session_id": "probe-session"}) is False

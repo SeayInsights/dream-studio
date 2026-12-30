@@ -100,15 +100,13 @@ PLAN = "docs/architecture/python-removal-plan.md"
 SCHEMA = 1
 
 #: Programs started as programs, not imported by the console script. A root is a module that a user
-#: or the operating system starts: the daemon, the servers, the hook emitter. Each is checked to
+#: or the operating system starts: the daemon and the servers. Each is checked to
 #: exist, so a rename cannot leave a root that reaches nothing.
 USER_ENTRY_ROOTS: dict[str, str] = {
     "interfaces.cli.ds": "the `ds` command tree, started by the launchers and `python -m`",
-    "interfaces.cli.ds_entry": "the global entry point script",
     "spool.ingestor": "the spool ingestor daemon",
     "integrations.mcp.app": "the MCP server (`ds mcp serve`)",
     "integrations.run_api.app": "the run API server",
-    "emitters.claude_code.run": "the Claude Code hook emitter, run as a program by a hook",
 }
 
 #: Files whose Python mentions are about the shipped application and its users, not the contributor.
@@ -118,25 +116,21 @@ TOOLING_ENTRY_ROOTS: dict[str, str] = {
 }
 
 #: A module that stays alive only because a registry above lists it must say what starts it, and the
-#: launcher must be somewhere other than prose: ``(path, needle)`` is a file that is not documentation
-#: and the text in it that writes, recognises or checks the launch. A launcher in the repository is
-#: found by the graph (a launcher script, a workflow, a gate or a test named for the module) and needs no
-#: registration, so a module that is only listed, with no entry here, fails ``problems_in``: a
-#: registration must not stand in for a launch, and a command that only a document names is not run by
-#: anything (``ds_work_order.py`` was kept that way until DEF-58).
-LAUNCHED_ELSEWHERE: dict[str, tuple[str, str]] = {
-    "interfaces.cli.ds_entry": (
-        "core/self_install.py",
-        '"ds_entry.py" in text',
-    ),
-    "emitters.claude_code.run": (
-        "interfaces/cli/runtime_preflight.py",
-        '"run.py" in command',
-    ),
-}
+#: launcher must be source that runs: ``(path, needle)`` is the file and the text in it that writes,
+#: recognises or checks the launch (``_launch_evidence_problem`` says what a file may not be). A launcher
+#: in the repository is found by the graph (a launcher script, a workflow, a gate or a test named for the
+#: module) and needs no registration, so a module that is only listed, with no entry here, fails
+#: ``problems_in``: a registration must not stand in for a launch, and a command that only a document
+#: names is not run by anything (``ds_work_order.py`` was kept that way until DEF-58). The table is empty
+#: because every entry it ever held (``ds_entry.py``, the Claude Code hook emitter) turned out to be
+#: written and run by nothing in the repository and was deleted with its tests.
+LAUNCHED_ELSEWHERE: dict[str, tuple[str, str]] = {}
 
 #: Not code that runs: a launch named only here is a description of one.
 _PROSE_SUFFIXES = (".md", ".rst", ".txt", ".mmd", ".html")
+#: The languages a launcher is written in. A workflow is source only under ``.github/workflows``.
+_LAUNCHER_SUFFIXES = (".py", ".rs", ".sh", ".ps1", ".cmd", ".bat")
+_WORKFLOW_SUFFIXES = (".yml", ".yaml")
 
 USER_LAUNCHERS = (
     "ds.cmd",
@@ -1039,7 +1033,6 @@ SURFACES: list[tuple[str, str, tuple[str, ...]]] = [
         (
             "interfaces/cli/ds.py",
             "interfaces/cli/ds_route.py",
-            "interfaces/cli/ds_entry.py",
             "interfaces/cli/cli_utils.py",
         ),
     ),
@@ -2061,9 +2054,30 @@ def problems_in(inv: dict[str, Any], repo_root: Path = REPO_ROOT) -> list[str]:
     return out
 
 
+def _launch_evidence_problem(path: str) -> str | None:
+    """Why ``path`` cannot be the evidence of a launch, or None. A document describes a launch, a
+    test checks one and a data file lists one; none of them starts anything."""
+    posix = PurePosixPath(path)
+    name = posix.name
+    if posix.parts[0] == "docs" or posix.suffix in _PROSE_SUFFIXES:
+        return "prose, not a launcher"
+    if (
+        "tests" in posix.parts
+        or name.startswith("test_")
+        or name.endswith(("_test.py", "_tests.py"))
+        or name == "conftest.py"
+    ):
+        return "a test, not a launcher"
+    if posix.suffix in _WORKFLOW_SUFFIXES:
+        return None if path.startswith(".github/workflows/") else "data, not a launcher"
+    if posix.suffix not in _LAUNCHER_SUFFIXES:
+        return "data, not a launcher"
+    return None
+
+
 def _registration_problems(inv: dict[str, Any], repo_root: Path) -> list[str]:
     """A registration is not a launch: a module the registries alone keep alive must name, in
-    ``LAUNCHED_ELSEWHERE``, a file that is not prose and that carries the launch."""
+    ``LAUNCHED_ELSEWHERE``, a source file that carries the launch."""
     out: list[str] = []
     alone = set(inv.get("registered_only", ()))
     for mod in sorted(alone):
@@ -2077,8 +2091,9 @@ def _registration_problems(inv: dict[str, Any], repo_root: Path) -> list[str]:
             continue
         path, needle = where
         text = _read(repo_root, path, None)
-        if path.endswith(_PROSE_SUFFIXES) or path.startswith("docs/"):
-            out.append(f"{mod}: its launch is named in {path}, which is prose, not a launcher")
+        kind = _launch_evidence_problem(path)
+        if kind is not None:
+            out.append(f"{mod}: its launch is named in {path}, which is {kind}")
         elif text is None:
             out.append(f"{mod}: LAUNCHED_ELSEWHERE names {path}, which is not a file")
         elif needle not in text:

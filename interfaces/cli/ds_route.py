@@ -1,7 +1,7 @@
 """Which implementation answers a `ds` command: the Rust `ds-rs` binary or this Python CLI.
 
 THE ONE PLACE THE DECISION IS MADE. Every way into `ds` (the installed console script,
-`ds_entry.py`, `python interfaces/cli/ds.py`, `python -m interfaces.cli.ds`) calls
+`python interfaces/cli/ds.py`, `python -m interfaces.cli.ds`) calls
 `route()` before it imports the command tree, so a routed command pays for this module
 (standard library only) and the Rust process, not for the ~125 ms the Python command tree
 takes to import. This module imports nothing from Dream Studio.

@@ -1,6 +1,6 @@
 # Command-line scripts
 
-`ds` (`ds.py`, entry `ds_entry.py`) is the command surface; `commands/` holds its subcommands.
+`ds` (`ds.py`) is the command surface; `commands/` holds its subcommands.
 The scripts below are standalone helpers in this directory. Run them from the repository root,
 for example `py -m interfaces.cli.ci_gate`. Each has `--help`; the table gives the first line
 of the module's own docstring.
@@ -10,7 +10,6 @@ of the module's own docstring.
 | `backfill_token_sessions.py` | Backfill raw_sessions with attribution and duration data from token-log.md |
 | `ci_gate.py` | run all quality checks and report pass/fail as JSON |
 | `ds.py` | Global Dream Studio command surface |
-| `ds_entry.py` | Global entry point for the ds CLI |
 | `ds_escalation.py` | operator escalation surface (WO-FILESDB-C4B S2) |
 | `ds_files.py` | artifact store queries |
 | `ds_gate.py` | one turn's gate decisions, without the tool input |

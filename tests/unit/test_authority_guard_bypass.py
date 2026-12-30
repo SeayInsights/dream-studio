@@ -187,13 +187,11 @@ def test_real_hooks_and_doctor_never_recreate_a_lost_authority(tmp_path, monkeyp
         "cwd": str(tmp_path),
     }
     for module, event, payload in (
-        ("emitters.claude_code.run", "UserPromptSubmit", prompt),
         ("runtime.dispatch.hooks", "UserPromptSubmit", prompt),
         ("runtime.hooks.meta.on-edit-enforce", None, edit),
         ("runtime.dispatch.hooks", "PostToolUse", edit),
         ("runtime.dispatch.hooks", "UserPromptSubmit", prompt),
         ("runtime.dispatch.hooks", "Stop", prompt),
-        ("emitters.claude_code.run", "Stop", prompt),
     ):
         _hook(home, module, event, payload)
         assert not db.exists(), f"{module} {event or ''} created studio.db"

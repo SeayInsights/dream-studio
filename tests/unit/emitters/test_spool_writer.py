@@ -2,12 +2,16 @@ from __future__ import annotations
 import pytest
 
 
-def test_emitter_output_to_spool_writer_creates_file(spool_root):
-    from emitters.claude_code.emitter import normalize_user_prompt_submit
+def test_envelope_to_spool_writer_creates_file(spool_root):
+    from canonical.events.envelope import CanonicalEventEnvelope
     from emitters.shared.spool_writer import write_envelopes
     from spool.states import SpoolState, state_dir
 
-    envelopes = normalize_user_prompt_submit({"prompt": "test"}, root=spool_root)
+    envelopes = [
+        CanonicalEventEnvelope(
+            event_type="prompt.lifecycle.submitted", session_id=None, payload={"prompt_hash": "x"}
+        )
+    ]
     write_envelopes(envelopes, root=spool_root)
 
     spool_dir = state_dir(SpoolState.SPOOL, spool_root)
