@@ -14,7 +14,7 @@ version: 1
 #                           claims no guard; rule_enforcement holds that classification, and
 #                           tests/unit/test_rule_enforcement_gate.py pins the sets.
 #   module:core.gates.X     every core/gates module a manifest runs (`-m core.gates.X` or
-#                           `core/gates/X.py` in a pre-push command or a workflow `run:` step) or that
+#                           the module's file under core/gates in a pre-push command or a workflow `run:` step) or that
 #                           runs on its own (`if __name__ == "__main__"`)
 #   pin:<test file>         every test file the `pin-tests` gate runs: each is its own contract
 #   step:<wf>:<job>:<name>  every `run:` step of .github/workflows/*.yml
