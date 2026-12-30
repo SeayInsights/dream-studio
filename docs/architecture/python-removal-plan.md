@@ -167,7 +167,7 @@ the surface of the module they are about.
 | `run-api` | 2 | 0 | none yet | none | - |
 | `spool-daemon` | 7 | 0 | ds-doors, ds-events, ds-spool | some | no Rust daemon loop: the loop that calls it, `core/projections/runner.py`, is named by no crate |
 | `hook-emitters` | 10 | 0 | none yet | none | - |
-| `gates` | 17 | 18 | ds-authority, ds-doors | some | - |
+| `gates` | 17 | 20 | ds-authority, ds-doors | some | - |
 | `event-store` | 39 | 0 | ds-doors, ds-events | some | - |
 | `authority` | 149 | 0 | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries | some | - |
 | `verified-runs` | 39 | 0 | none yet | none | ds-native is a sidecar, not a port (its README row names no Python function); the harness starts it as `ds-rs` from context_packet, diagnostics, duplicates, egress, native, proc, pyfunctions, session |

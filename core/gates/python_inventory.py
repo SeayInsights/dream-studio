@@ -1165,9 +1165,12 @@ def build(
     live_files = {packaged[m] for m in user_reach | tool_reach} | set(tooling_scripts)
     launched: dict[str, list[str]] = {}
     for m in only_launched:
-        launched[m] = sorted(
+        # A module that a launched module imports is live too, but nothing launches it: no launcher, no entry.
+        launchers = sorted(
             p for p in live_files if p != packaged[m] and packaged[m] in launches.get(p, ())
         )
+        if launchers:
+            launched[m] = launchers
 
     # What each test imports.
     lookup = Graph({**packaged, **all_mods}, {})
