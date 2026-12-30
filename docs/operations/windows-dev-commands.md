@@ -29,17 +29,15 @@ These targets are Windows-native aliases for common development operations:
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 verify
 powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 typecheck
-powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 run-api
 powershell -ExecutionPolicy Bypass -File scripts/dev.ps1 clean
 ```
 
-- `verify` runs the focused runtime gates: schema migrations, runtime reliability, and hook runtime reliability.
+- `verify` runs the focused runtime gates: schema migrations and runtime reliability.
 - `verify-guarded` runs the same focused runtime gates under `scripts/runtime_state_hash_guard.py`.
 - `test-guarded` runs the full test target under `scripts/runtime_state_hash_guard.py`.
 - `lint` runs Black in check mode and compares flake8 output to the committed lint baseline. Existing baseline debt is reported but does not block unless it increases.
 - `product-readiness` runs the narrow static Phase 15 readiness baseline guardrails. It does not replace hash-guarded `verify` or `test`.
 - `typecheck` runs `pyright` when available, or `npx pyright` when Node tooling is available. If neither is installed, the command fails with an explicit setup message.
-- `run-api` starts `projections.api.main:app` through `uvicorn`.
 - `clean` removes local Python and test cache artifacts inside the repository only.
 
 Guarded targets are optional validation ergonomics. They fail if the native local
@@ -74,5 +72,3 @@ The container command still uses isolated state only. It must not mount the host
 ## Translation Notes
 
 No Makefile target currently requires GNU make semantics that cannot be represented in PowerShell.
-
-Targets that start long-running processes, such as `run-api`, remain foreground commands. Stop them with `Ctrl+C`.
