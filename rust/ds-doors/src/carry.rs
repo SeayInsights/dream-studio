@@ -20,7 +20,7 @@
 //! divergence. The other is the text of an operating-system failure to open or lock the lock file
 //! (Python quotes `[Errno N]`, Rust the system message); the refusal is the same document.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -31,12 +31,13 @@ use ds_authority::pytext;
 use rusqlite::OptionalExtension;
 use serde_json::{json, Map, Value};
 
+use crate::carry_stuck::{
+    carry_records, find_stuck_carries, text as nonempty, why_not_repairable, CARRY_KEY, CARRY_KIND,
+};
 use crate::create::{self, NewTask, NewWorkOrder};
 use crate::emit::{self, sdlc_trace};
 use crate::{is_ok, open, DoorError, Env, Result};
 
-const CARRY_KIND: &str = "report";
-const CARRY_KEY: &str = "carry_over";
 const MIN_REASON: usize = 20;
 
 /// How long a carry waits for another one to let go (`_LOCK_WAIT_SECONDS`).
@@ -86,42 +87,70 @@ fn take_lock(db: &Path, wait: Duration) -> std::result::Result<CarryLock, String
     }
 }
 
-/// `_recovery_advice`: what the operator can do once the tasks have already moved.
-pub fn recovery_advice(
+/// `_record_failure_advice`: what is true after the carry record could not be written, and the
+/// command that fixes it. A cause is `None` when that side's record landed; the task is not deleted
+/// from the source until both have, so in every state it still reads open there.
+pub fn record_failure_advice(
     work_order_id: &str,
     new_wo_id: &str,
-    stored_from: bool,
-    detail: &str,
+    task_id: &str,
+    source_cause: Option<&str>,
+    destination_cause: Option<&str>,
     unmoved: &[String],
 ) -> String {
-    let mut head = format!(
-        "The tasks were moved to {new_wo_id} but {detail}. The close gate reads the carry-over \
-         record to exempt them, so {work_order_id} would refuse to close with the work already \
-         gone."
+    let close = format!(
+        "The close gate reads the carry-over record on {work_order_id} to exempt carried tasks, \
+         so {work_order_id} will refuse to close until that record exists."
     );
-    if !unmoved.is_empty() {
-        head.push_str(&format!(
-            " The carry stopped there: {} were NOT moved and are still open on {work_order_id}.",
-            unmoved.join(", ")
-        ));
-    }
-    if stored_from {
-        format!(
-            "{head} The record DID land on {work_order_id}, so its close is not blocked -- what \
-             is missing is the back-link on {new_wo_id}, which leaves that work order without \
-             provenance. Record it with `ds work-order add-task {new_wo_id} --title \"...\"` \
-             context, or re-run once the authority accepts writes and pass the same task ids; \
-             the original side is an upsert and will not duplicate."
-        )
+    let tail = if unmoved.is_empty() {
+        String::new()
     } else {
         format!(
-            "{head} DO NOT re-run this command: the tasks are already deleted from \
-             {work_order_id}, so a re-run either reports them as not-open or creates a second \
-             work order and duplicates them. The tasks exist on {new_wo_id} and that work order \
-             is usable now. To close {work_order_id}, either finish the remaining tasks and let \
-             tasks_done pass on its own, or record why with `ds work-order close \
-             {work_order_id} --accept-structure \"<reason>\"` once the authority is writable."
+            " The carry stopped there: {} were NOT moved and are still open on {work_order_id}; \
+             carry them once this is repaired.",
+            unmoved.join(", ")
         )
+    };
+    match (source_cause, destination_cause) {
+        (Some(source), Some(destination)) => {
+            let both_refused =
+                if source.contains("returned False") && destination.contains("returned False") {
+                    " This authority's schema predates the artifact table."
+                } else {
+                    ""
+                };
+            let and_more = if unmoved.is_empty() {
+                String::new()
+            } else {
+                format!(" and {}", unmoved.join(", "))
+            };
+            format!(
+                "The task {task_id} was copied to {new_wo_id} but the split could not be recorded \
+                 on either work order: {work_order_id}: {source}; {new_wo_id}: \
+                 {destination}.{both_refused} Nothing was recorded and the task still reads \
+                 open on {work_order_id}. {close} Once the authority accepts writes, re-run this \
+                 carry-over naming {task_id}{and_more}: the copy already on {new_wo_id} is \
+                 recognised and adopted, so it is not copied again."
+            )
+        }
+        (None, Some(destination)) => format!(
+            "The task {task_id} was copied to {new_wo_id} and the carry-over record DID land on \
+             {work_order_id}, so its close is not blocked -- what is missing is the back-link \
+             on {new_wo_id} ({destination}), which leaves that work order without \
+             provenance. The task still reads open on {work_order_id}. Repair it with \
+             `ds work-order carry-repair --apply`, which writes the back-link and marks the \
+             task moved; naming the task in another carry-over is refused as already \
+             carried.{tail}"
+        ),
+        (source, None) => format!(
+            "The task {task_id} was copied to {new_wo_id} and the record DID land there, but the \
+             record on {work_order_id} did not ({}). The task still reads open on \
+             {work_order_id}. {close} Repair it with \
+             `ds work-order carry-repair --apply --include-unrecorded`, which writes the record \
+             from the one on {new_wo_id} and marks the task moved; naming the task in another \
+             carry-over is refused as already carried.{tail}",
+            source.unwrap_or("")
+        ),
     }
 }
 
@@ -309,6 +338,112 @@ fn carried_destinations(env: &Env, work_order_id: &str) -> HashMap<String, Strin
         .collect()
 }
 
+/// `_recorded_destinations`: `carried_destinations` and also what any other record says about this
+/// work order's tasks. A record on the destination alone (the source's write failed or was
+/// overwritten) still means the task was copied. A task is matched by its own id, not by a record's
+/// `carried_from`: a work order carried TO and then FROM keeps both kinds of entry in its one record.
+fn recorded_destinations(env: &Env, work_order_id: &str) -> Result<HashMap<String, String>> {
+    let mut found = carried_destinations(env, work_order_id);
+    let conn = open(env)?;
+    let own: HashSet<String> = {
+        let mut stmt =
+            conn.prepare("SELECT task_id FROM business_tasks WHERE work_order_id = ?")?;
+        let rows = stmt.query_map([work_order_id], |r| r.get::<_, String>(0))?;
+        rows.collect::<std::result::Result<_, _>>()?
+    };
+    for (stored_on, payload) in carry_records(&conn) {
+        for entry in moved_entries(&payload) {
+            let Some(task) = nonempty(entry.get("from_task_id")) else {
+                continue;
+            };
+            if own.contains(&task) {
+                let dest = nonempty(entry.get("carried_to")).unwrap_or_else(|| stored_on.clone());
+                found.entry(task).or_insert(dest);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// How the description of every work order a carry creates begins: the only mark a destination has
+/// before any record names it, shared by the carry that writes it and the retry that looks for it.
+fn carried_description_prefix(work_order_id: &str) -> String {
+    format!("Carried out of work order {work_order_id} on ")
+}
+
+/// `_orphan_copies`: the copies an interrupted carry made and never recorded, as (task carried,
+/// copy's id, copy's work order). A process killed after `create_task` and before the record
+/// leaves the task on the destination and open on the source with nothing naming either. The copy
+/// is recognised by where it is (a work order whose description says it was carried out of this
+/// one), what it is (the same title, description and criterion) and that no carry record names it.
+fn orphan_copies(
+    env: &Env,
+    work_order_id: &str,
+    task_ids: &[String],
+    open_tasks: &[OpenTask],
+) -> Result<Vec<(String, String, String)>> {
+    // A copy whose event reached the spool but was never projected is not a row yet.
+    emit::sync_tick(env);
+    let prefix = carried_description_prefix(work_order_id);
+    type Copy = (String, String, String, Option<String>, Option<String>);
+    let mut free: Vec<Copy> = {
+        let conn = open(env)?;
+        let named: HashSet<String> = carry_records(&conn)
+            .iter()
+            .flat_map(|(_, payload)| {
+                payload
+                    .get("moved")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_object)
+                    .filter_map(|e| nonempty(e.get("to_task_id")))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let mut stmt = conn.prepare(
+            "SELECT t.task_id, t.work_order_id, t.title, t.description, t.acceptance_criteria \
+             FROM business_tasks t JOIN business_work_orders w ON w.work_order_id = t.work_order_id \
+             WHERE substr(w.description, 1, ?) = ? AND t.status NOT IN ('deleted', 'cancelled') \
+             ORDER BY t.created_at, t.task_id",
+        )?;
+        let rows = stmt.query_map(
+            rusqlite::params![prefix.chars().count() as i64, prefix],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                ))
+            },
+        )?;
+        rows.collect::<std::result::Result<Vec<Copy>, _>>()?
+            .into_iter()
+            .filter(|c| !named.contains(&c.0))
+            .collect()
+    };
+    let mut found = Vec::new();
+    for task_id in task_ids {
+        let original = open_tasks
+            .iter()
+            .find(|o| &o.task_id == task_id)
+            .expect("checked above");
+        let same = |c: &Copy| {
+            c.2 == original.title
+                && c.3.as_deref().unwrap_or("") == original.description.as_deref().unwrap_or("")
+                && c.4.as_deref().unwrap_or("")
+                    == original.acceptance_criteria.as_deref().unwrap_or("")
+        };
+        if let Some(at) = free.iter().position(same) {
+            let copy = free.remove(at);
+            found.push((task_id.clone(), copy.0, copy.1));
+        }
+    }
+    Ok(found)
+}
+
 /// `carry_over`: the document the command prints.
 pub fn carry_over(
     env: &Env,
@@ -487,7 +622,10 @@ fn plan(
 
     // A TASK LIVES ON ONE WORK ORDER. The carry record is the authority for "already carried",
     // not the task row, which reads 'deleted' only once the projection has applied the event.
-    let already = carried_destinations(env, work_order_id);
+    //
+    // THE DESTINATION'S RECORD COUNTS TOO: a carry whose write to the source failed leaves the task
+    // named by the destination's record alone.
+    let already = recorded_destinations(env, work_order_id)?;
     let repeated: Vec<(&String, &String)> = task_ids
         .iter()
         .filter_map(|t| already.get(t).map(|d| (t, d)))
@@ -509,13 +647,64 @@ fn plan(
         for (t, d) in &repeated {
             map.insert((*t).clone(), json!(d));
         }
+        // A repeat is usually a finished carry. When it is not, say what `carry-repair` will really
+        // do with each task: a command is named only for a task it will finish.
+        let unfinished: Vec<_> = find_stuck_carries(env)
+            .into_iter()
+            .filter(|i| repeated.iter().any(|(t, _)| **t == i.task_id))
+            .collect();
+        let fixable: Vec<_> = unfinished
+            .iter()
+            .filter(|i| why_not_repairable(i).is_none())
+            .collect();
+        let mut finish = String::new();
+        if !fixable.is_empty() {
+            let flag = if fixable.iter().any(|i| i.only_destination_record) {
+                " --include-unrecorded"
+            } else {
+                ""
+            };
+            finish.push_str(&format!(
+                " {} still reads open here or has no record here, so the carry is unfinished: \
+                 `ds work-order carry-repair --apply{flag}` finishes it.",
+                fixable
+                    .iter()
+                    .map(|i| i.task_id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        for item in &unfinished {
+            let Some(why) = why_not_repairable(item) else {
+                continue;
+            };
+            let task = &item.task_id;
+            // ONLY WHAT CLEARS THE REPORT IS NAMED: completing the row here is what makes it stop
+            // being reported; re-creating the task on the destination does not.
+            let remedy = if item.status != "deleted" {
+                format!(
+                    "the row here is the only copy left, so finish the work on it here and mark \
+                     it done with `ds work-order task-done {} {task}`; carry-repair stops \
+                     reporting it once it is complete",
+                    item.work_order_id
+                )
+            } else {
+                "nothing recovers it, because the row here is deleted and the copy is gone; it \
+                 stays listed as a record of the loss, and if the work is still wanted it has to \
+                 be filed again as a new task"
+                    .to_string()
+            };
+            finish.push_str(&format!(
+                " {task} is unfinished and carry-repair will not touch it ({why}); {remedy}."
+            ));
+        }
         return Ok(Err(json!({
             "ok": false,
             "error": format!(
                 "Already carried out of this work order: {named}. A task lives on one work \
                  order, so it cannot be carried a second time from here. If the scope changed \
                  again, carry the copy from the work order it went to (`ds work-order tasks \
-                 <that work order>`)."
+                 <that work order>`).{finish}"
             ),
             "already_carried": Value::Object(map),
         })));
@@ -594,34 +783,53 @@ fn execute(
 
     let now = env.now();
     let project = project_id.clone().unwrap_or_default();
-    let description = format!(
-        "Carried out of work order {work_order_id} on {} because the scope changed.\n\nReason \
-         given: {text}\n\nThese tasks were authored on {} and turned out to belong to different \
-         work. The original was closed at its true scope; this work order holds the remainder.",
-        now.chars().take(10).collect::<String>(),
-        wo_title
-            .as_deref()
-            .map(pytext::repr_str)
-            .unwrap_or_else(|| "None".into()),
-    );
-    let created = create::create_work_order(
-        env,
-        &NewWorkOrder {
-            project_id: &project,
-            milestone_id: milestone_id.as_deref(),
-            title,
-            description: &description,
-            work_order_type: work_order_type.as_deref(),
-            priority: create::DEFAULT_PRIORITY,
-            originating_symptom: None,
-            module_boundary: None,
-            actor: None,
-        },
-    )?;
-    if !is_ok(&created) {
-        return Ok(created);
-    }
-    let new_wo_id = created["work_order_id"].as_str().unwrap_or("").to_string();
+    // A RETRY RESUMES AN INTERRUPTED CARRY: the copies found are adopted, and their work order is
+    // the destination (no second work order is made for the same carry).
+    let orphans = orphan_copies(env, work_order_id, task_ids, &open_tasks)?;
+    let new_wo_id = if orphans.is_empty() {
+        let description = format!(
+            "{}{} because the scope changed.\n\nReason given: {text}\n\nThese tasks were \
+             authored on {} and turned out to belong to different work. The original was closed \
+             at its true scope; this work order holds the remainder.",
+            carried_description_prefix(work_order_id),
+            now.chars().take(10).collect::<String>(),
+            wo_title
+                .as_deref()
+                .map(pytext::repr_str)
+                .unwrap_or_else(|| "None".into()),
+        );
+        let created = create::create_work_order(
+            env,
+            &NewWorkOrder {
+                project_id: &project,
+                milestone_id: milestone_id.as_deref(),
+                title,
+                description: &description,
+                work_order_type: work_order_type.as_deref(),
+                priority: create::DEFAULT_PRIORITY,
+                originating_symptom: None,
+                module_boundary: None,
+                actor: None,
+            },
+        )?;
+        if !is_ok(&created) {
+            return Ok(created);
+        }
+        created["work_order_id"].as_str().unwrap_or("").to_string()
+    } else {
+        // the work order holding most of the copies, the first by id on a tie
+        let holders: Vec<&String> = orphans.iter().map(|o| &o.2).collect();
+        let mut best: Option<&String> = None;
+        let mut best_count = 0;
+        for holder in holders.iter().copied().collect::<BTreeSet<_>>() {
+            let count = holders.iter().filter(|h| **h == holder).count();
+            if count > best_count {
+                best = Some(holder);
+                best_count = count;
+            }
+        }
+        best.cloned().unwrap_or_default()
+    };
 
     // From here on the authority has been written: no `Err` may escape (see the module note).
     let ctx = Carry {
@@ -634,6 +842,7 @@ fn execute(
         project_id: &project_id,
         milestone_id: &milestone_id,
         open_tasks: &open_tasks,
+        orphans: &orphans,
         total,
         create_task,
     };
@@ -660,16 +869,18 @@ struct Carry<'a> {
     project_id: &'a Option<String>,
     milestone_id: &'a Option<String>,
     open_tasks: &'a [OpenTask],
+    orphans: &'a [(String, String, String)],
     total: i64,
     create_task: &'a CreateTask<'a>,
 }
 
 impl Carry<'_> {
-    /// `_record`: the carry record for the entries given.
-    fn record(&self, entries: &[Value]) -> String {
+    /// `_record`: the carry record for the entries given, stored on a work order whose
+    /// `carried_to` is as named.
+    fn record(&self, entries: &[Value], carried_to: &str) -> String {
         crate::render(&json!({
             "reason": self.text,
-            "carried_to": self.new_wo_id,
+            "carried_to": carried_to,
             "carried_from": self.work_order_id,
             "moved": entries,
             "recorded_at": self.now,
@@ -684,67 +895,100 @@ impl Carry<'_> {
             .collect()
     }
 
-    /// `_store_record`: write the record for everything moved so far, on both work orders;
-    /// `None` when it landed on both. Its failure cannot be silent: the close gate reads it, and
-    /// by now the tasks are already moved.
-    fn store_record(&self, earlier: &[Value], moved: &[Value]) -> Option<Value> {
-        let from_record = self.record(&[earlier, moved].concat());
-        let to_record = self.record(moved);
-        let stored = (|| -> std::result::Result<(bool, bool), String> {
-            let conn = open(self.env).map_err(|e| match &e {
+    /// `_write`: one side's record. `None` when it landed, else what went wrong.
+    fn write(&self, work_order: &str, entries: &[Value], carried_to: &str) -> Option<String> {
+        let content = self.record(entries, carried_to);
+        let stored = open(self.env)
+            .map_err(|e| match &e {
                 DoorError::Sqlite(_) => exc_line(&e),
                 other => format!("RuntimeError: {other}"),
-            })?;
-            let stamp = self.env.now();
-            let put = |wo: &str, content: &str| {
-                artifacts::set_wo_artifact(&conn, wo, CARRY_KIND, content, CARRY_KEY, &stamp, None)
-                    .map_err(|e| exc_line(&DoorError::Authority(e)))
-            };
-            let from = put(self.work_order_id, &from_record)?;
-            let to = put(self.new_wo_id, &to_record)?;
-            Ok((from, to))
-        })();
-        let unmoved = self.unmoved(moved);
-        let (stored_from, stored_to) = match stored {
-            Ok(pair) => pair,
-            Err(exc) => {
-                return Some(json!({
-                    "ok": false,
-                    "error": recovery_advice(
-                        self.work_order_id,
-                        self.new_wo_id,
-                        false,
-                        &format!("the split could not be recorded ({exc})"),
-                        &unmoved,
-                    ),
-                    "carried_to": self.new_wo_id,
-                    "moved": moved,
-                    "recoverable_by_rerun": false,
-                }));
-            }
-        };
-        if stored_from && stored_to {
+            })
+            .and_then(|conn| {
+                artifacts::set_wo_artifact(
+                    &conn,
+                    work_order,
+                    CARRY_KIND,
+                    &content,
+                    CARRY_KEY,
+                    &self.env.now(),
+                    None,
+                )
+                .map_err(|e| exc_line(&DoorError::Authority(e)))
+            });
+        match stored {
+            Ok(true) => None,
+            Ok(false) => Some("the write returned False".to_string()),
+            Err(cause) => Some(cause),
+        }
+    }
+
+    /// `_destination_entries`: what the record on `destination` names: what it already did, plus
+    /// what moved to it.
+    fn destination_entries(&self, destination: &str, moved: &[Value]) -> Vec<Value> {
+        let payload = carry_payload(self.env, destination);
+        let moved_ids: Vec<&Value> = moved.iter().map(|m| &m["from_task_id"]).collect();
+        let mut entries: Vec<Value> = payload
+            .get("moved")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|e| {
+                e.is_object() && !moved_ids.contains(&e.get("from_task_id").unwrap_or(&Value::Null))
+            })
+            .cloned()
+            .collect();
+        entries.extend(
+            moved
+                .iter()
+                .filter(|m| m["carried_to"] == json!(destination))
+                .cloned(),
+        );
+        entries
+    }
+
+    /// `_store_record`: write the record for everything moved so far; `None` when it landed on
+    /// both sides. BOTH ARE ATTEMPTED, and one failing does not stop the other: which side landed
+    /// decides the repair. The task is not deleted from the source until this returns `None`, so a
+    /// failed or killed write leaves it open there with its copy on the destination, which
+    /// `carry-repair` finds.
+    fn store_record(&self, earlier: &[Value], moved: &[Value]) -> Option<Value> {
+        let last = moved.last()?;
+        let destination = last["carried_to"].as_str().unwrap_or("").to_string();
+        let source_cause = self.write(
+            self.work_order_id,
+            &[earlier, moved].concat(),
+            self.new_wo_id,
+        );
+        let destination_cause = self.write(
+            &destination,
+            &self.destination_entries(&destination, moved),
+            &destination,
+        );
+        if source_cause.is_none() && destination_cause.is_none() {
             return None;
         }
-        let detail = if stored_from {
-            "the record did not land on the new work order"
-        } else {
-            "this authority's schema predates the artifact table"
-        };
+        let unmoved = self.unmoved(moved);
         Some(json!({
             "ok": false,
-            "error": recovery_advice(
-                self.work_order_id, self.new_wo_id, stored_from, detail, &unmoved
+            "error": record_failure_advice(
+                self.work_order_id,
+                &destination,
+                last["from_task_id"].as_str().unwrap_or(""),
+                source_cause.as_deref(),
+                destination_cause.as_deref(),
+                &unmoved,
             ),
-            "carried_to": self.new_wo_id,
+            "carried_to": destination,
             "moved": moved,
-            "recoverable_by_rerun": false,
+            "unmoved": unmoved,
+            "recoverable_by_rerun": source_cause.is_some() && destination_cause.is_some(),
         }))
     }
 
     fn run(&self) -> Result<Value> {
         let project = self.project_id.clone().unwrap_or_default();
         let mut moved: Vec<Value> = Vec::new();
+        let mut adopted: Vec<String> = Vec::new();
         let mut unrecorded: Vec<String> = Vec::new();
 
         // THE ORIGINAL ACCUMULATES: the artifact is an upsert and the close gate exempts only
@@ -773,61 +1017,68 @@ impl Carry<'_> {
                 .iter()
                 .find(|o| &o.task_id == task_id)
                 .expect("checked above");
-            // A raise is a failed move like a refusal.
-            let made = match (self.create_task)(
-                self.env,
-                &NewTask {
-                    work_order_id: self.new_wo_id,
-                    project_id: &project,
-                    title: &row.title,
-                    description: row.description.as_deref().unwrap_or(""),
-                    acceptance_criteria: row.acceptance_criteria.as_deref(),
-                    why: None,
-                    carried_from: Some(task_id),
-                    actor: None,
-                },
-            ) {
-                Ok(doc) => doc,
-                Err(e) => json!({"ok": false, "error": exc_line(&e)}),
-            };
-            if !is_ok(&made) {
-                let unmoved = self.unmoved(&moved);
-                return Ok(json!({
-                    "ok": false,
-                    "error": partial_advice(
-                        self.work_order_id,
-                        self.new_wo_id,
-                        task_id,
-                        &py_repr(&made),
-                        &moved,
-                        &unmoved,
-                    ),
-                    "partial_work_order": self.new_wo_id,
-                    "moved": moved,
-                    "unmoved": unmoved,
-                }));
-            }
+            let (copy_id, destination) =
+                if let Some((_, copy, holder)) = self.orphans.iter().find(|o| &o.0 == task_id) {
+                    adopted.push(task_id.clone());
+                    (json!(copy), holder.clone())
+                } else {
+                    // A raise is a failed move like a refusal.
+                    let made = match (self.create_task)(
+                        self.env,
+                        &NewTask {
+                            work_order_id: self.new_wo_id,
+                            project_id: &project,
+                            title: &row.title,
+                            description: row.description.as_deref().unwrap_or(""),
+                            acceptance_criteria: row.acceptance_criteria.as_deref(),
+                            why: None,
+                            carried_from: Some(task_id),
+                            actor: None,
+                        },
+                    ) {
+                        Ok(doc) => doc,
+                        Err(e) => json!({"ok": false, "error": exc_line(&e)}),
+                    };
+                    if !is_ok(&made) {
+                        let unmoved = self.unmoved(&moved);
+                        return Ok(json!({
+                            "ok": false,
+                            "error": partial_advice(
+                                self.work_order_id,
+                                self.new_wo_id,
+                                task_id,
+                                &py_repr(&made),
+                                &moved,
+                                &unmoved,
+                            ),
+                            "partial_work_order": self.new_wo_id,
+                            "moved": moved,
+                            "unmoved": unmoved,
+                        }));
+                    }
+                    (made["task_id"].clone(), self.new_wo_id.to_string())
+                };
             moved.push(json!({
                 "from_task_id": task_id,
-                "to_task_id": made["task_id"],
+                "to_task_id": copy_id,
                 "title": row.title,
-                "carried_to": self.new_wo_id,
+                "carried_to": destination,
                 "reason": self.text,
             }));
+            // RECORDED BEFORE THE TASK LEAVES THE SOURCE, and for each task rather than once after
+            // the loop: the record that exempts a task must land first.
+            if let Some(failure) = self.store_record(&earlier, &moved) {
+                return Ok(failure);
+            }
             if !emit_task_deleted(
                 self.env,
                 task_id,
                 self.work_order_id,
                 self.project_id,
                 self.milestone_id,
-                self.new_wo_id,
+                &destination,
             ) {
                 unrecorded.push(task_id.clone());
-            }
-            // RECORDED AS IT GOES: the task is gone from the original the moment its
-            // `task.deleted` lands, so the record that exempts it lands with it.
-            if let Some(failure) = self.store_record(&earlier, &moved) {
-                return Ok(failure);
             }
         }
 
@@ -839,6 +1090,9 @@ impl Carry<'_> {
             "remaining_tasks": self.total - self.task_ids.len() as i64,
             "next_command": format!("ds work-order close {}", self.work_order_id),
         });
+        if !adopted.is_empty() {
+            doc["adopted"] = json!(adopted);
+        }
         if !unrecorded.is_empty() {
             doc["warnings"] = json!([format!(
                 "task.deleted could not be recorded for {} moved task(s) ({}); the carry record \
