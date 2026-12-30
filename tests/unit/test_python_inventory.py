@@ -311,3 +311,117 @@ def test_the_plan_names_the_steps_the_work_order_requires():
         "No port work order and no deletion work order is filed",
     ):
         assert needle in text, needle
+
+
+# ---------------------------------------------------------------------------------------------------
+# The inventory is a function of the index, once per path, and refuses a merge in progress
+# ---------------------------------------------------------------------------------------------------
+
+
+def _run_git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "user.name=t",
+            "-c",
+            "commit.gpgsign=false",
+            *args,
+        ],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=check,
+    )
+
+
+def _conflicted_repo(tmp_path: Path) -> Path:
+    """A repository in the middle of a merge: ``tool.py`` is unmerged (stages 1, 2 and 3)."""
+    repo = tmp_path / "conflicted"
+    repo.mkdir()
+    _run_git(repo, "init", "-q", "-b", "main")
+    (repo / "tool.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
+    (repo / "other.py").write_text("y = 1\n", encoding="utf-8", newline="\n")
+    _run_git(repo, "add", "-A")
+    _run_git(repo, "commit", "-qm", "base")
+    _run_git(repo, "switch", "-qc", "side")
+    (repo / "tool.py").write_text("x = 2\n", encoding="utf-8", newline="\n")
+    _run_git(repo, "commit", "-qam", "side")
+    _run_git(repo, "switch", "-q", "main")
+    (repo / "tool.py").write_text("x = 3\n", encoding="utf-8", newline="\n")
+    _run_git(repo, "commit", "-qam", "main")
+    assert _run_git(repo, "merge", "side", check=False).returncode != 0
+    return repo
+
+
+def test_an_unmerged_path_is_one_row_not_one_per_stage(tmp_path):
+    """An unmerged path is listed by ``git ls-files`` once per stage. The inventory written in that
+    state held the path three times (15 embedded-python files, 2397 lines, for 13 and 1731), and the
+    committed copy was then stale against a clean index."""
+    repo = _conflicted_repo(tmp_path)
+    raw = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=repo, capture_output=True, check=True
+    ).stdout.split(b"\0")
+    assert raw.count(b"tool.py") == 3, "the repository must really be unmerged"
+    assert pi.tracked_files(repo) == ["other.py", "tool.py"]
+    assert pi.unmerged_paths(repo) == ["tool.py"]
+
+
+def test_the_gate_and_write_refuse_while_the_index_is_unmerged(tmp_path):
+    repo = _conflicted_repo(tmp_path)
+    found = pi.problems(repo)
+    assert (
+        len(found) == 1 and "resolve the merge first" in found[0] and "tool.py" in found[0]
+    ), found
+    with pytest.raises(pi.UnmergedIndex, match="resolve the merge first"):
+        pi.write(repo)
+    assert not (repo / "canonical").exists(), "--write must not write anything"
+    # Resolved, the refusal is gone and the rows are one each.
+    (repo / "tool.py").write_text("x = 4\n", encoding="utf-8", newline="\n")
+    _run_git(repo, "add", "-A")
+    assert pi.unmerged_paths(repo) == []
+    assert not any("resolve the merge first" in f for f in pi.problems(repo))
+    paths = [r["path"] for r in pi.full(repo)["rows"]]
+    assert sorted(paths) == sorted(set(paths))
+
+
+def test_a_path_listed_twice_in_the_inventory_is_reported():
+    """Mutation: the dedupe in ``tracked_files`` removed. Three stages of one path make three rows, and
+    ``problems_in`` names the path; a caller that builds an inventory from a raw list is still caught.
+    """
+    files = ["tool.py", "tool.py", "tool.py", "other.py"]
+    inv = pi.full(REPO, files, {"tool.py": "x = 1\n", "other.py": "y = 1\n"})
+    found = pi.problems_in(inv, REPO)
+    assert any(f.startswith("tool.py: appears 3 times") for f in found), found
+    assert not any(f.startswith("other.py: appears") for f in found)
+    once = pi.full(REPO, ["tool.py", "other.py"], {"tool.py": "x = 1\n", "other.py": "y = 1\n"})
+    assert not any(" appears " in f for f in pi.problems_in(once, REPO))
+
+
+def test_the_inventory_ignores_what_git_does_not_track_and_is_the_same_every_run(tmp_path):
+    """Untracked and ignored files, a nested worktree directory and bytecode are not in the index, so
+    they change nothing; two runs over the same index are byte-identical."""
+    repo = tmp_path / "tidy"
+    repo.mkdir()
+    _run_git(repo, "init", "-q", "-b", "main")
+    (repo / "tool.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
+    (repo / ".gitignore").write_text("ignored/\n", encoding="utf-8", newline="\n")
+    _run_git(repo, "add", "-A")
+    _run_git(repo, "commit", "-qm", "base")
+    before = pi.dumps(pi.full(repo))
+    assert pi.dumps(pi.full(repo)) == before, "two runs over one index differ"
+    for junk in (
+        "untracked.py",
+        "ignored/hidden.py",
+        ".claude/worktrees/wt-x/inner.py",
+        "__pycache__/tool.cpython-312.pyc",
+        "rust/target/debug/build.py",
+    ):
+        (repo / junk).parent.mkdir(parents=True, exist_ok=True)
+        (repo / junk).write_text("z = 1\n", encoding="utf-8", newline="\n")
+    assert pi.tracked_files(repo) == [".gitignore", "tool.py"]
+    assert pi.dumps(pi.full(repo)) == before

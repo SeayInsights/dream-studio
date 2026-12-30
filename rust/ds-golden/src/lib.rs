@@ -315,8 +315,8 @@ mod tests {
     #[test]
     fn a_verbatim_drive_path_loses_its_prefix() {
         assert_eq!(
-            without_verbatim_prefix(Path::new(r"\\?\C:\Users\x\repo")),
-            PathBuf::from(r"C:\Users\x\repo")
+            without_verbatim_prefix(Path::new(r"\\?\C:\Users\Example\repo")),
+            PathBuf::from(r"C:\Users\Example\repo")
         );
     }
 
@@ -330,7 +330,13 @@ mod tests {
 
     #[test]
     fn every_other_path_is_returned_unchanged() {
-        for plain in ["/home/x/repo", "C:/x/repo", r"C:\x\repo", "rel/path", ""] {
+        for plain in [
+            "/home/Example/repo",
+            "C:/x/repo",
+            r"C:\x\repo",
+            "rel/path",
+            "",
+        ] {
             assert_eq!(
                 without_verbatim_prefix(Path::new(plain)),
                 PathBuf::from(plain)
