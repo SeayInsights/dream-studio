@@ -18,7 +18,7 @@
   - `core/analytics/duckdb_store.py` (the DuckDB analytics store + connection factory)
   - `core/files/store.py` (the files/artifact store)
   - `spool/writer.py` and `core/projections/runner.py` (the event → projection spine)
-  - `core/gates/authority_boundary_check.py` (the codified boundary)
+  - `core/gates/dependency_rules.py` (the codified layer-boundary rules)
 - **Never open:** `docs/architecture/*`, `docs/DATABASE.md`, `docs/MIGRATION_AUTHORITY.md`,
   or any `tests/**` — those state the intended answer and would turn the review into
   "read the doc, confirm the doc". Reconstruct the model from the code above instead.
