@@ -178,6 +178,12 @@ crate and the dependency, when:
   breaks cargo is reported as the config;
 - a direct dependency has no stated reason or an empty one, or a kernel crate starts depending on
   a workspace crate the policy does not name (it could not link `ds-cli` or `ds-doors` unnoticed);
+- a kernel crate's manifest moves or hides a crate root from the source scan: a `[lib]` whose `path` is
+  not `src/lib.rs`, a `[[bin]]` whose `path` is not `src/main.rs`, `src/bin/<name>.rs` or
+  `src/bin/<name>/main.rs` (the places the scan looks for a root: a root anywhere else is read as a
+  module of the library, and the names its `extern crate` items add to every module of the crate
+  are lost), a library or binary whose `path` leaves `src/`, an `[[example]]`, `[[test]]` or `[[bench]]`
+  whose `path` is inside `src/`, or `autolib` or `autobins` set to `false`;
 - a source file of a kernel crate (a build script included) uses, against the `capabilities` of
   the policy, one of `std::fs`, `std::net`, `std::process` or `unsafe` that the policy does not
   declare for that file, or the policy declares one the file no longer uses. The source is read
@@ -279,7 +285,7 @@ versions. A test recomputes these figures from the policy.
 - Only `.github/workflows/rust.yml` is read: `.github/workflows/kernel-spark.yml` and every other workflow are not.
 - The workflow's `paths` are matched with this repository's model of GitHub's globs (`core.gates.rust_local.triggers`, negations included) and not by GitHub. Whether GitHub's filter matches a dot-directory such as `.cargo/**` has not been verified, which is why the workflow also lists `**/.cargo/**` and `.cargo/config*`. `macos-latest` is taken to be the runner for `aarch64-apple-darwin`.
 - Only the cargo config files of the repository root and of `rust/` are read: one above the repository, in `CARGO_HOME` or in a member crate's own `.cargo` directory, and the environment of the machine that runs the gate, are not.
-- A crate whose `[lib]` or `[[bin]]` `path` is a file inside `src/` other than `src/lib.rs`, `src/main.rs` or `src/bin/` is not understood as a crate root: the file is scanned as a root of its own, its `mod x;` declarations are looked for beside the wrong directory and refused as a missing file, so the crate fails closed until the path is the default one.
+- An `[[example]]`, `[[test]]` or `[[bench]]` whose source is outside `src/` (`examples/`, `tests/`, `benches/` or any other path) is not scanned: it is built for `cargo test` and the like and is not part of what ships.
 
 cargo-deny was considered for the source and ban checks and is not adopted: the check above
 already reports a non-registry source and a version change by name, and a second tool would be one

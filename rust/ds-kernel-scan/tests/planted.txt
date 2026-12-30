@@ -759,6 +759,34 @@ mod m { pub fn g() { me::s::fs::read(p); } }
 ### expect
 caps: fs
 
+## extern prelude: a root alias in a file of src/bin is seen from its modules
+### src/lib.rs
+fn f() {}
+### src/bin/a.rs
+extern crate std as s;
+mod m { pub fn f() { s::fs::read("x").ok(); } }
+### expect
+### expect src/bin/a.rs
+caps: fs
+
+## extern prelude: a root alias in the main file of a directory of src/bin is seen from its modules
+### src/lib.rs
+fn f() {}
+### src/bin/tool/main.rs
+extern crate std as s;
+mod m { pub fn f() { s::process::exit(1); } }
+### expect
+### expect src/bin/tool/main.rs
+caps: process
+
+## extern prelude: a value imported under the alias name does not hide the crate
+### src/lib.rs
+extern crate std as s;
+mod q { pub fn s() {} }
+mod m { use crate::q::s; pub fn f() { s::fs::read("x").ok(); } }
+### expect
+caps: fs
+
 ## extern prelude: an alias in the root of a binary is not the library's
 ### src/lib.rs
 mod m { pub fn g() { s::fs::read(p); } }
@@ -1812,16 +1840,6 @@ mod only_main;
 ### src/only_main.rs
 fn f() { std::process::exit(1); }
 ### expect src/only_main.rs
-caps: process
-
-## modules: a library root under another name in src is not understood and is refused
-### src/core.rs
-mod x;
-### src/x.rs
-fn f() { std::process::exit(1); }
-### expect src/core.rs
-refuse: declares `mod x;` but no file for it
-### expect src/x.rs
 caps: process
 
 ## modules: a binary in a directory
