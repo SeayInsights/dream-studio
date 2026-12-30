@@ -45,3 +45,10 @@ semgrep>=1.130
 
 # Studio-managed verified runs: property tests generated from a behavior contract (work order 31e0eacd)
 hypothesis>=6.100
+
+# Test-only libraries. Shipped code imports neither, so they are not in requirements.txt.
+# Jinja2: tests/unit/test_scan_ingest_trufflehog.py renders templates/security/github-actions/security-scan.yml.j2
+# (it skips without it, so a missing install would pass vacuously).
+# httpx: fastapi.testclient / starlette.testclient (the HTTP API tests) import it.
+Jinja2>=3.1,<4.0
+httpx>=0.24
