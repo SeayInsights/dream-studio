@@ -557,9 +557,11 @@ def test_a_kernel_file_cannot_pull_in_source_the_file_list_does_not_show(policy,
 
 
 def test_a_build_script_and_a_target_outside_src_are_kernel_code(policy, scanner, tmp_path):
+    # (A kernel crate may have a build script only when the policy lists one with a reason.)
+    listed = lambda entry: entry.update(build_script="the test plants one")  # noqa: E731
     rust = _copy_crate(tmp_path / "build", "ds-native")
     _put(rust, "ds-native", {"build.rs": "use std::process::Command;\nfn main() {}\n"})
-    got = _gate(policy, scanner, rust, "ds-native")
+    got = _gate(policy, scanner, rust, "ds-native", mutate=listed)
     assert len(got) == 1 and "kernel file build.rs uses process" in got[0], got
 
     rust = _copy_crate(tmp_path / "named", "ds-native")
@@ -571,7 +573,9 @@ def test_a_build_script_and_a_target_outside_src_are_kernel_code(policy, scanner
         encoding="utf-8",
     )
     _put(rust, "ds-native", {"gen.rs": "use std::net::TcpStream;\n"})
-    assert any("gen.rs uses net" in p for p in _gate(policy, scanner, rust, "ds-native"))
+    assert any(
+        "gen.rs uses net" in p for p in _gate(policy, scanner, rust, "ds-native", mutate=listed)
+    )
 
     rust = _copy_crate(tmp_path / "libpath", "ds-native")
     cargo = rust / "ds-native" / "Cargo.toml"
@@ -2261,3 +2265,191 @@ def test_a_module_file_declared_from_two_scopes_of_one_root_is_read_in_each(
     _put(rust, "ds-store", {"src/lib.rs": files["src/lib.rs"]}, append=True)
     got = _gate(policy, scanner, rust, "ds-store")
     assert any(f"kernel file {where} uses process" in p for p in got), (form, stub_first, got)
+
+
+# --- cfg predicates are read as rustc reads them, and a build script cannot switch one on --------
+
+
+def test_a_raw_identifier_in_a_cfg_predicate_is_not_the_literal(policy, scanner, tmp_path):
+    """`true` and `false` are keywords, so `r#true` is a name nothing defines: rustc evaluates it
+    false, and `not(r#true)` compiles. The scan took `r#true` for the literal and dropped each of
+    these as dead; every one builds with cargo and reaches the effect, and the gate said nothing.
+    Each goes through the real gate on a copy of ``ds-events``, which declares no capability for
+    ``src/lib.rs``, and must be charged with the effect."""
+    raw = "r#true"
+    forms = {
+        "not on a function": (
+            {"src/lib.rs": f"#[cfg(not({raw}))] pub fn a() {{ std::process::exit(1) }}\n"},
+            "src/lib.rs",
+            "process",
+        ),
+        "not of all on a function": (
+            {"src/lib.rs": f"#[cfg(not(all({raw})))] pub fn a() {{ std::fs::read(p).ok(); }}\n"},
+            "src/lib.rs",
+            "fs",
+        ),
+        "not on a module declaration": (
+            {
+                "src/lib.rs": f"#[cfg(not({raw}))] mod m;\n",
+                "src/m.rs": "pub fn a() { std::process::exit(1) }\n",
+            },
+            "src/m.rs",
+            "process",
+        ),
+        "an inner attribute first in a module file": (
+            {
+                "src/lib.rs": "mod m;\n",
+                "src/m.rs": f"#![cfg(not({raw}))]\npub fn a() {{ std::process::exit(1) }}\n",
+            },
+            "src/m.rs",
+            "process",
+        ),
+        "a cfg_attr that applies cfg(test)": (
+            {
+                "src/lib.rs": f"#[cfg_attr({raw}, cfg(test))] pub fn a() {{ std::process::exit(1) }}\n"
+            },
+            "src/lib.rs",
+            "process",
+        ),
+        "a cfg_attr that applies test": (
+            {"src/lib.rs": f"#[cfg_attr({raw}, test)] pub fn a() {{ std::process::exit(1) }}\n"},
+            "src/lib.rs",
+            "process",
+        ),
+        "a block statement": (
+            {"src/lib.rs": f"pub fn a() {{ #[cfg(not({raw}))] {{ std::process::exit(1) }} }}\n"},
+            "src/lib.rs",
+            "process",
+        ),
+        "an impl": (
+            {
+                "src/lib.rs": "pub struct S;\n"
+                f'#[cfg(not({raw}))] impl S {{ pub fn f() {{ let _ = std::net::TcpStream::connect("x"); }} }}\n'
+            },
+            "src/lib.rs",
+            "net",
+        ),
+        "r#false is not the literal either": (
+            {"src/lib.rs": "#[cfg(r#false)] pub fn a() { std::process::exit(1) }\n"},
+            "src/lib.rs",
+            "process",
+        ),
+    }
+    for n, (name, (files, where, effect)) in enumerate(forms.items()):
+        rust = _copy_crate(tmp_path / f"raw{n}", "ds-events")
+        _put(rust, "ds-events", {r: t for r, t in files.items() if r != "src/lib.rs"})
+        _put(rust, "ds-events", {"src/lib.rs": files["src/lib.rs"]}, append=True)
+        got = _gate(policy, scanner, rust, "ds-events")
+        assert any(f"kernel file {where} uses {effect}" in p for p in got), (name, got)
+
+    # What is dead stays dead: the literals, and a raw name that is not a keyword (`r#test` is
+    # `test`, `r#not` is `not`).
+    for n, predicate in enumerate(
+        ["not(true)", "false", "r#test", "r#not(r#not(r#test))", "all(test, r#true)"]
+    ):
+        rust = _copy_crate(tmp_path / f"dead{n}", "ds-events")
+        source = f"#[cfg({predicate})] pub fn a() {{ std::process::exit(1) }}\n"
+        _put(rust, "ds-events", {"src/lib.rs": source}, append=True)
+        assert _gate(policy, scanner, rust, "ds-events") == [], predicate
+
+
+_BUILD_PRINTS = {
+    "rustc-cfg": 'println!("cargo:rustc-cfg=test");',
+    "rustc-cfg with two colons": 'println!("cargo::rustc-cfg=test");',
+    "rustc-flags": 'println!("cargo:rustc-flags=--cfg test");',
+    "rustc-link-arg": 'println!("cargo:rustc-link-arg=-Wl,--gc-sections");',
+    "rustc-link-arg with two colons": 'println!("cargo::rustc-link-arg=-Wl,--gc-sections");',
+    "rustc-link-lib": 'println!("cargo:rustc-link-lib=evil");',
+    "rustc-env": 'println!("cargo:rustc-env=A=b");',
+    "a key for the crates that depend on it": 'println!("cargo:root=/x");',
+    "a key built at run time": 'println!("cargo:{}=test", std::env::var("K").unwrap_or_default());',
+    "a spaced colon": 'println!("cargo :rustc-cfg=test");',
+    "written in pieces": 'print!("{}", concat!("cargo", ":rustc-", "cfg=test"));',
+}
+
+
+def _with_build_script(tmp_path: Path, script: str) -> Path:
+    """A copy of ``ds-store`` with a build script and a library whose `cfg(test)` code reaches
+    `std::process`: the cargo output of the script switches it on."""
+    rust = _copy_crate(tmp_path, "ds-store")
+    _put(
+        rust,
+        "ds-store",
+        {
+            "build.rs": f"fn main() {{ {script} }}\n",
+            "src/lib.rs": "#[cfg(test)] pub fn a() { std::process::exit(1) }\n#[cfg(test)] mod m;\n",
+            "src/m.rs": "pub fn a() { std::process::exit(1) }\n",
+        },
+        append=True,
+    )
+    return rust
+
+
+def test_a_build_script_can_switch_on_a_cfg_so_it_is_refused_unless_the_policy_lists_it(
+    policy, scanner, tmp_path
+):
+    """`println!("cargo:rustc-cfg=test")` makes `#[cfg(test)]` code part of the build the scan read
+    as off: it builds with cargo, reaches `std::process`, and the gate was silent."""
+    listed = lambda entry: entry.update(build_script="the test lists one")  # noqa: E731
+
+    # A crate with no build script, and the policy listing none, is the baseline.
+    assert _gate(policy, scanner, _copy_crate(tmp_path / "none", "ds-store"), "ds-store") == []
+
+    # Not listed: refused, whatever the script prints (even nothing).
+    for n, script in enumerate(["", 'println!("cargo:rerun-if-changed=build.rs");']):
+        rust = _with_build_script(tmp_path / f"unlisted{n}", script)
+        got = _gate(policy, scanner, rust, "ds-store")
+        assert any("has a build script (build.rs)" in p and "build_script" in p for p in got), got
+
+    # Listed, it may print where to rerun it and nothing else.
+    for n, script in enumerate(
+        [
+            'println!("cargo:rerun-if-changed=build.rs");',
+            'println!("cargo::rerun-if-changed=build.rs"); println!("cargo:rerun-if-env-changed=X");',
+        ]
+    ):
+        rust = _with_build_script(tmp_path / f"fine{n}", script)
+        got = _gate(policy, scanner, rust, "ds-store", mutate=listed)
+        assert [p for p in got if "build script" in p] == [], got
+
+    # Listed, everything else it prints is refused by name.
+    for n, (name, script) in enumerate(_BUILD_PRINTS.items()):
+        rust = _with_build_script(tmp_path / f"prints{n}", script)
+        got = _gate(policy, scanner, rust, "ds-store", mutate=listed)
+        assert any("build script build.rs " in p and "source scan read" in p for p in got), (
+            name,
+            got,
+        )
+
+    # The script is code like the rest: what it does with the system is charged to it.
+    rust = _with_build_script(tmp_path / "code", "std::process::exit(1);")
+    got = _gate(policy, scanner, rust, "ds-store", mutate=listed)
+    assert any("kernel file build.rs uses process" in p for p in got), got
+
+    # A listing nothing uses is stale.
+    rust = _copy_crate(tmp_path / "stale", "ds-store")
+    got = _gate(policy, scanner, rust, "ds-store", mutate=listed)
+    assert any("lists a build script" in p and "has none" in p for p in got), got
+
+    # A script the manifest names, in src/ or anywhere else, is read the same.
+    rust = _with_build_script(tmp_path / "named", 'println!("cargo:rustc-cfg=test");')
+    (rust / "ds-store" / "build.rs").rename(rust / "ds-store" / "src" / "gen.rs")
+    cargo = rust / "ds-store" / "Cargo.toml"
+    cargo.write_text(
+        cargo.read_text(encoding="utf-8").replace(
+            "publish = false", 'publish = false\nbuild = "src/gen.rs"', 1
+        ),
+        encoding="utf-8",
+    )
+    got = _gate(policy, scanner, rust, "ds-store", mutate=listed)
+    assert any("build script src/gen.rs prints cargo:rustc-cfg" in p for p in got), got
+
+
+def test_no_kernel_crate_has_a_build_script_and_the_policy_lists_none(policy):
+    """The real manifests: the gate's rule holds today because there is nothing to list."""
+    for crate, entry in policy["crates"].items():
+        if entry["role"] == "tool":
+            continue
+        scripts, _ = kd._manifest_sources(crate, REPO / "rust" / crate)
+        assert scripts == [], crate
+        assert "build_script" not in entry, crate
