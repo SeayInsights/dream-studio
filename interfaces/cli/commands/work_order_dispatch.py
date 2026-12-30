@@ -31,6 +31,7 @@ from interfaces.cli.commands.work_order_lifecycle import (
     _work_order_close,
     _work_order_delete,
     _work_order_grant_close,
+    _work_order_record_prompt_answer,
     _work_order_start,
     _work_order_unblock,
     _work_order_verify_run,
@@ -725,6 +726,15 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--gates", default=None, help="force-close: the exact gates to be skipped, comma-separated"
     )
 
+    work_order_sub.add_parser(
+        "record-prompt-answer",
+        help=(
+            "HOOK: record the operator's pick in an AskUserQuestion prompt as the confirmation of"
+            " one ask. Reads a PostToolUse hook payload on stdin; run by the operator's hook"
+            " (docs/CLI.md), not by an agent"
+        ),
+    )
+
     wo_grant = work_order_sub.add_parser(
         "grant-close",
         help=(
@@ -1008,6 +1018,10 @@ def dispatch(
             reason_kind=args.reason_kind,
             source_root=source_root,
             dream_studio_home=dream_studio_home,
+        )
+    if args.work_order_command == "record-prompt-answer":
+        return _work_order_record_prompt_answer(
+            source_root=source_root, dream_studio_home=dream_studio_home
         )
     if args.work_order_command == "grant-close":
         return _work_order_grant_close(
