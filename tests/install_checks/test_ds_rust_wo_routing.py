@@ -95,6 +95,9 @@ ARTIFACTS = [
     ("w-created", "context", "", "no trailing newline"),
 ]
 
+AMEND_WHY = "the scope grew to cover the new module"
+CARRY_WHY = "the remaining tasks belong to the reporting rewrite"
+
 #: Command lines (after `--home H`) Rust answers, and that must equal Python's answer. Success
 #: AND refusal paths of every command.
 ANSWERED = [
@@ -169,6 +172,201 @@ ANSWERED = [
     ["work-order", "affirm-impact", "w-created", "--note", "  \u00e9 padded  "],
     ["work-order", "affirm-impact", "w-created", "--note="],
     ["work-order", "affirm-impact", "nope", "--contract"],
+    # amend-boundary (the project of w-amend* has a path with files in it)
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend",
+        "--module-boundary",
+        "core/a.py, tests",
+        "--reason",
+        AMEND_WHY,
+    ],
+    ["work-order", "amend-boundary", "w-amend", "--reason", AMEND_WHY, "--module-boundary=tests"],
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend-bare",
+        "--module-boundary",
+        "docs, core",
+        "--reason",
+        AMEND_WHY,
+    ],
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend",
+        "--module-boundary",
+        "docs, core/a.py",
+        "--reason",
+        AMEND_WHY,
+    ],
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend",
+        "--module-boundary",
+        "core/zzz.py",
+        "--reason",
+        AMEND_WHY,
+    ],
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend",
+        "--module-boundary",
+        "docs/caf\u00e9 menu.md.",
+        "--reason",
+        AMEND_WHY,
+    ],
+    ["work-order", "amend-boundary", "w-amend", "--module-boundary", ", ,", "--reason", AMEND_WHY],
+    [
+        "work-order",
+        "amend-boundary",
+        "w-amend",
+        "--module-boundary",
+        "docs",
+        "--reason",
+        "too short",
+    ],
+    ["work-order", "amend-boundary", "w-amend", "--module-boundary", " ", "--reason", AMEND_WHY],
+    ["work-order", "amend-boundary", "nope", "--module-boundary", "docs", "--reason", AMEND_WHY],
+    # carry-over (w-carry is a "documentation" work order: the type Rust can create a work order of;
+    # the ids it creates differ between runs, so these compare with the ids normalised)
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--title",
+        "Moved",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--task=c2",
+        "--title=Two",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--reason",
+        CARRY_WHY,
+        "--title",
+        "Caf\u00e9 \u2014 'x'",
+        "--task",
+        "c3",
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--task",
+        "c2",
+        "--task",
+        "c3",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--title",
+        "T",
+        "--reason",
+        "too short",
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--task",
+        "nope",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c-done",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    # a task a carry record names is refused with where it went, whatever its row says: d1 reads
+    # open (its row was never updated), d2 was recorded by a carry before entries named a destination
+    [
+        "work-order",
+        "carry-over",
+        "w-carried",
+        "--task",
+        "d1",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carried",
+        "--task",
+        "d3",
+        "--task",
+        "d1",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    [
+        "work-order",
+        "carry-over",
+        "w-carried",
+        "--task",
+        "d2",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    # the record keeps what an earlier carry moved (the second carry from one work order)
+    [
+        "work-order",
+        "carry-over",
+        "w-carried",
+        "--task",
+        "d4",
+        "--title",
+        "Later",
+        "--reason",
+        "a different reason, also long enough",
+    ],
+    ["work-order", "carry-over", "nope", "--task", "c1", "--title", "T", "--reason", CARRY_WHY],
+    ["work-order", "carry-over", "w-created", "--task", "x", "--title", "T", "--reason", CARRY_WHY],
     # artifact: the ones that are stored (the answers that go to standard error are Python's)
     ["work-order", "artifact", "w-created", "api_contract"],
     ["work-order", "artifact", "w-created", "eval", "--instance", "unit"],
@@ -209,6 +407,58 @@ DECLINED = [
     ["work-order", "affirm-impact", "w-created", "--note", "-x"],
     ["work-order", "artifact", "w-created"],
     ["work-order", "artifact", "w-created", "eval", "--instance"],
+    ["work-order", "amend-boundary", "w-amend", "--reason", AMEND_WHY],  # boundary is required
+    ["work-order", "amend-boundary", "w-amend", "--module-boundary", "docs"],  # so is the reason
+    ["work-order", "amend-boundary", "w-amend", "--module", "docs", "--reason", AMEND_WHY],
+    ["work-order", "amend-boundary", "w-amend", "--module-boundary", "-x", "--reason", AMEND_WHY],
+    # carry-over: argparse reads these differently, and a "feature" work order cannot be created here
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],  # --task is required
+    ["work-order", "carry-over", "w-carry", "--task", "c1", "--reason", CARRY_WHY],
+    ["work-order", "carry-over", "w-carry", "--task", "c1", "--title", "T"],
+    ["work-order", "carry-over", "w-carry", "--tas", "c1", "--title", "T", "--reason", CARRY_WHY],
+    [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--title",
+        "T",
+        "--title",
+        "U",
+        "--reason",
+        CARRY_WHY,
+    ],
+    ["work-order", "carry-over", "w-carry", "--task", "-c1", "--title", "T", "--reason", CARRY_WHY],
+    [
+        "work-order",
+        "carry-over",
+        "w-progress",
+        "--task",
+        "t-pending",
+        "--title",
+        "T",
+        "--reason",
+        CARRY_WHY,
+    ],
+    # a project with no registered path: Python judges against its own source root
+    [
+        "work-order",
+        "amend-boundary",
+        "w-created",
+        "--module-boundary",
+        "docs",
+        "--reason",
+        AMEND_WHY,
+    ],
     # the answers Python gives on standard error or by raising
     ["work-order", "artifact", "w-created", "bogus_kind"],
     ["work-order", "artifact", "w-created", "eval"],  # only the "unit" instance is stored
@@ -285,6 +535,104 @@ def _template(root: Path) -> Path:
                 " content, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
                 (work_order_id, kind, instance, content, stamp, stamp),
             )
+    # A project with a path that holds files, for amend-boundary (the path is shared by the two
+    # homes the comparison copies: amend-boundary only reads it).
+    project_dir = root / "project"
+    for rel in ("core/a.py", "core/b.py", "docs/readme.md", "docs/caf\u00e9 menu.md", "tests/t.py"):
+        target = project_dir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("x\n", encoding="utf-8")
+    with sqlite3.connect(home / "state" / "studio.db") as conn:
+        conn.execute(
+            "INSERT INTO business_projects (project_id, name, description, status, created_at,"
+            " updated_at, project_path) VALUES ('p2', 'P2', 'with a path', 'active', ?, ?, ?)",
+            (stamp, stamp, str(project_dir)),
+        )
+        conn.execute(
+            "INSERT INTO business_milestones (milestone_id, project_id, title, description,"
+            " status, created_at, updated_at, order_index)"
+            " VALUES ('m2', 'p2', 'M', 'what it delivers', 'pending', ?, ?, 1)",
+            (stamp, stamp),
+        )
+        for work_order_id, description in (
+            ("w-amend", "Do it.\n\nModule boundary: core/a.py, docs."),
+            ("w-amend-bare", "a work order with no clause"),
+        ):
+            conn.execute(
+                "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id,"
+                " title, status, created_at, description, work_order_type, updated_at,"
+                " last_updated_at) VALUES (?, 'p2', 'm2', ?, 'in_progress', ?, ?, 'feature',"
+                " ?, ?)",
+                (work_order_id, work_order_id, stamp, description, stamp, "2029-12-01 00:00:00"),
+            )
+    with sqlite3.connect(home / "state" / "studio.db") as conn:
+        conn.execute(
+            "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title,"
+            " status, created_at, description, work_order_type, updated_at, last_updated_at)"
+            " VALUES ('w-carry', ?, 'm1', 'Work order w-carry', 'in_progress', ?, 'a work order',"
+            " 'documentation', ?, ?)",
+            (P1, stamp, stamp, "2029-12-01 00:00:00"),
+        )
+        for task_id, status in (
+            ("c1", "pending"),
+            ("c2", "in_progress"),
+            ("c3", "pending"),
+            ("c4", "pending"),
+            ("c-done", "complete"),
+        ):
+            conn.execute(
+                "INSERT INTO business_tasks (task_id, work_order_id, project_id, title,"
+                " description, status, created_at, updated_at, acceptance_criteria)"
+                " VALUES (?, 'w-carry', ?, ?, 'a task', ?, ?, ?, 'it works')",
+                (task_id, P1, f"Task {task_id} \u00e9", status, stamp, stamp),
+            )
+    # A work order an earlier carry moved tasks out of: the record names d1 (its row still reads
+    # open, as before the projection fix) and d2 (an entry that predates per-entry destinations).
+    carried_record = json.dumps(
+        {
+            "reason": "an earlier carry, long enough to weigh",
+            "carried_to": "w-elsewhere",
+            "carried_from": "w-carried",
+            "moved": [
+                {
+                    "from_task_id": "d1",
+                    "to_task_id": "e1",
+                    "title": "Task d1",
+                    "carried_to": "w-elsewhere",
+                    "reason": "an earlier carry, long enough to weigh",
+                },
+                {"from_task_id": "d2", "to_task_id": "e2", "title": "Task d2"},
+            ],
+            "recorded_at": stamp,
+        },
+        indent=2,
+    )
+    with sqlite3.connect(home / "state" / "studio.db") as conn:
+        conn.execute(
+            "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title,"
+            " status, created_at, description, work_order_type, updated_at, last_updated_at)"
+            " VALUES ('w-carried', ?, 'm1', 'Work order w-carried', 'in_progress', ?,"
+            " 'a work order', 'documentation', ?, ?)",
+            (P1, stamp, stamp, "2029-12-01 00:00:00"),
+        )
+        for task_id, status in (
+            ("d1", "pending"),
+            ("d2", "deleted"),
+            ("d3", "pending"),
+            ("d4", "pending"),
+            ("d5", "pending"),
+        ):
+            conn.execute(
+                "INSERT INTO business_tasks (task_id, work_order_id, project_id, title,"
+                " description, status, created_at, updated_at, acceptance_criteria)"
+                " VALUES (?, 'w-carried', ?, ?, 'a task', ?, ?, ?, 'it works')",
+                (task_id, P1, f"Task {task_id}", status, stamp, stamp),
+            )
+        conn.execute(
+            "INSERT INTO business_work_order_artifacts (work_order_id, kind, instance_key,"
+            " content, created_at, updated_at) VALUES ('w-carried', 'report', 'carry_over', ?, ?, ?)",
+            (carried_record, stamp, stamp),
+        )
     # Everything in the main file, nothing in a -wal beside it, before it is copied.
     with sqlite3.connect(home / "state" / "studio.db") as conn:
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -334,6 +682,26 @@ def left_behind(home: Path) -> dict:
     return {"rows": rows, "spool": _spool_files(home)}
 
 
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def _anon_text(data: bytes) -> str:
+    """Output with the ids a run mints (and the eight-character prefix it prints) hidden."""
+    text = _UUID.sub("<id>", data.decode("utf-8"))
+    return re.sub(r"to [0-9a-f]{8};", "to <id>;", text)
+
+
+def _stable(state: dict) -> dict:
+    """`left_behind` with the minted ids hidden and the rows put in an order that does not
+    depend on them."""
+    out = json.loads(_UUID.sub("<id>", json.dumps(state, sort_keys=True)))
+    for rows in out["rows"].values():
+        rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
+    for events in out["spool"].values():
+        events.sort(key=lambda r: json.dumps(r, sort_keys=True))
+    return out
+
+
 def fingerprint(home: Path) -> str:
     """Every file under the home, by name and content: a declined line must leave it as it was.
 
@@ -371,9 +739,14 @@ def compare(tmp_path: Path, template: Path, words: list[str], rs_bin: Path) -> N
     expected = _ds(_line(python_home, words), python_home, DS_FORCE_PYTHON="1")
     got = _rust(rs_bin, rust_home, words)
     assert got.returncode != ds_route.NOT_ROUTED, (words, got.stderr.decode())
-    assert got.stdout == expected.stdout, (words, got.stdout, expected.stdout)
     assert got.stderr == expected.stderr, (words, got.stderr, expected.stderr)
     assert got.returncode == expected.returncode, words
+    if words[1] == "carry-over":
+        # It creates a work order and tasks, whose ids differ between any two runs.
+        assert _anon_text(got.stdout) == _anon_text(expected.stdout), (words, got.stdout)
+        assert _stable(left_behind(rust_home)) == _stable(left_behind(python_home)), words
+        return
+    assert got.stdout == expected.stdout, (words, got.stdout, expected.stdout)
     assert left_behind(rust_home) == left_behind(python_home), words
 
 
@@ -432,6 +805,49 @@ def test_a_routed_command_through_the_launcher_runs_rust_and_prints_what_python_
     assert len(log.read_text().splitlines()) == 1, "the launcher did not call the Rust binary"
     assert (routed.stdout, routed.returncode) == (expected.stdout, expected.returncode)
     assert left_behind(rust_home) == left_behind(python_home)
+
+
+def test_a_python_carry_lock_holder_makes_a_rust_carry_wait(tmp_path, template, real_rs):
+    """Rust and Python take the same lock file, so a carry in one language excludes a carry in the
+    other: with Python holding it, a Rust carry writes nothing until it lets go, and then runs."""
+    import time
+
+    from core.verified_runs.filelock import exclusive
+
+    home = _copy(template, tmp_path / "rs")
+    db = home / "state" / "studio.db"
+    lock = db.with_name(db.name + ".carry.lock")
+    words = [
+        "work-order",
+        "carry-over",
+        "w-carry",
+        "--task",
+        "c1",
+        "--title",
+        "Moved",
+        "--reason",
+        CARRY_WHY,
+    ]
+    before = left_behind(home)
+    with exclusive(lock, 5.0, RuntimeError):
+        proc = subprocess.Popen(
+            [str(real_rs), "ds", *_line(home, words)],
+            env=_env(home),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            time.sleep(2.0)
+            assert proc.poll() is None, "the Rust carry did not wait for the Python holder"
+            assert left_behind(home) == before, "the Rust carry wrote while Python held the lock"
+        except BaseException:
+            proc.kill()
+            raise
+    out, err = proc.communicate(timeout=120)
+    assert proc.returncode == 0, (out, err)
+    document, _ = json.JSONDecoder().raw_decode(out.decode())
+    assert document["ok"] is True
+    assert left_behind(home) != before
 
 
 def test_a_home_with_no_authority_is_left_to_python(tmp_path, real_rs):

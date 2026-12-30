@@ -301,7 +301,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `version`, `doctor`, `validate` (3) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
 | `migrate status`, `migrate activate` (2) | see `migrate init` above and "Stay on Python, and why" |
 | `project` (7 of 15), `client` (3 of 10), `milestone` (1 of 5), `design-brief` (1 of 6), `prd` (2 of 2) | the number is the leaf commands with no Rust side; the other leaf commands of these groups are routed: see "Appendix: authority doors" for the 30 that are and why these 14 stay on Python |
-| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
+| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"), `amend-boundary` ("Routed: amend-boundary") and `carry-over` ("Routed: carry-over"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
 | `pulse --refresh`, `grader probe`, `prove` (1), `ci watch` (1), `analyze intake` (1) | `pulse` (cached read) and `grader profiles` are routed; see "Plan: the remaining groups" below for why each of these is not |
 | `eval` (9; `baseline` is routed) | `eval` is classified in the plan below |
 | `self-install` (1) | not portable as it is, because it builds a Python application; the survey and the Python-free replacement are in "Appendix: installing and updating without Python", and its activation step is ported (`ds-install::app`) |
@@ -310,7 +310,7 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: <!-- cc:routed -->78<!-- /cc --> routable commands of <!-- cc:leaves -->156<!-- /cc --> (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
+Counts: <!-- cc:routed -->80<!-- /cc --> routable commands of <!-- cc:leaves -->156<!-- /cc --> (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `amend-boundary`, `carry-over`, `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
 `restore-check`, `backup`, `restore`, `files` 4, `repair`, `update`). The table below is generated, not typed (`py -m core.gates.cutover_counts --write` rewrites it and every
 figure wrapped in a `cc:KEY` comment marker in this file and in `README.md`; `tests/unit/test_rust_docs_agree.py` fails when
 they differ from the code). A leaf command is a `ds` parser with no subcommands; an alias is one leaf; a
@@ -356,8 +356,8 @@ have a differing or library-only Rust counterpart for part of the group and rout
 | `validate` | 1 | 0 | 1 |
 | `verified-run` | 8 | 1 | 7 |
 | `version` | 1 | 0 | 1 |
-| `work-order` | 40 | 20 | 20 |
-| **all 35 groups** | **156** | **78** | **78** |
+| `work-order` | 40 | 22 | 18 |
+| **all 35 groups** | **156** | **80** | **76** |
 
 <!-- cc-table:end -->
 
@@ -409,7 +409,7 @@ the integer spellings, the migration-effect rule, the opt-in, an empty or `~` ho
 write path using the tolerant gate or none): 21 run, 20 killed, 1 equivalent (non-ASCII digits are also
 rejected by the `i64` parse behind them).
 
-Routed by an exact entry (`ROUTED`, `ROUTED_WITH_ARGUMENTS`) in total: <!-- cc:routed_exact -->61<!-- /cc --> of <!-- cc:leaves -->156<!-- /cc --> leaf commands (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the six `work-order` doors, the three of the next section and the two `projection` paths above). The other <!-- cc:routed_prefix -->17<!-- /cc --> routed leaves are the `ROUTED_ARGS` prefixes of "Counts" above.
+Routed by an exact entry (`ROUTED`, `ROUTED_WITH_ARGUMENTS`) in total: <!-- cc:routed_exact -->63<!-- /cc --> of <!-- cc:leaves -->156<!-- /cc --> leaf commands (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the six `work-order` doors, the three of the next section and the two `projection` paths above). The other <!-- cc:routed_prefix -->17<!-- /cc --> routed leaves are the `ROUTED_ARGS` prefixes of "Counts" above.
 
 ### What the DuckDB dependency would cost
 
@@ -451,6 +451,77 @@ section above (`tests/install_checks/test_ds_rust_wo_routing.py`, 105 cases in a
 
 Hand mutants of the two doors and of the three routes: 29 run, 28 killed, 1 equivalent (the kind check in `artifact`:
 an unknown kind is never stored, so the lookup declines anyway).
+
+## Routed: amend-boundary
+
+`ds work-order amend-boundary ID --module-boundary PATHS --reason R` (both options required), same
+argument contract and decline rules as above (`ds-doors/src/amend.rs`, parity `operator_parity.rs`, 20 scenario
+steps; install check cases in `test_ds_rust_wo_routing.py`).
+
+Python records `work_order.boundary_amended` and then writes the rebuilt description (`description`, `updated_at`)
+straight onto the row with a bare connect: no migration, no projection tick, so the event waits in the spool and
+only the schema check applies (`open_unmigrated`). A spool write that fails is the document's `event_emitted: false`
+with `event_error` (untruncated, unlike `delete`); the row is still rewritten. Every new path must exist under the
+work order's own project path (any repository under a container), checked by `ds-doors` `roots::resolve`.
+
+Left to Python, before anything is written: a work order bound to a checkout (resolving it revalidates the checkout
+against git history), and a project with no registered path (Python then judges the paths against its own
+`--source-root`, which only it knows and which appears in the document).
+
+Hand mutants: 27 run, 26 killed, 1 equivalent (empty parts of the comma list kept: an empty part is never missing
+and never a boundary path, so it cannot reach the result).
+
+## Routed: carry-over
+
+`ds work-order carry-over ID --task T [--task T ...] --title TITLE --reason R` (all three options required;
+`--task` repeats, argparse `action="append"`). The shared parser learned the append option for it: an option
+whose name ends in `[]` may repeat and keeps every value in order (`Parsed::values`); every other option still
+may not, and the router's table writes it `--task[]`.
+
+`ds-doors/src/carry.rs`, parity `operator_parity.rs`: `operator_carry_over` (the refusals, a work order carried from
+repeatedly, the repeat of a task already carried, the same id named twice, a record that lands on one side only, no
+artifact table) and `operator_carry_over_records` (records written before each entry named its own destination or
+reason, a record that is not JSON or not an object, a record with no destination), both recorded from the live Python
+(`DS_GOLDEN=record`), plus the tests below that cannot be a recording.
+
+It matches the Python of #1099 and #1111, and each of those is a test here:
+
+- A task lives on one work order: the carry record, not the task row, says whether it was carried, and a second
+  carry of it is refused with where it went (`already_carried`). The work order's remaining count ignores `deleted`
+  tasks, and the "not open" refusal names what each task is.
+- The record is written on both work orders after EACH task moves, not once after the loop, and each entry names its
+  own `carried_to` and `reason`; the original's record accumulates the earlier carries' entries (an entry written
+  before entries named a destination is given the record's `carried_to` and `reason`). A failure on a later task
+  returns the partial-destination advice naming what moved and what did not (`partial_advice`, `recovery_advice`,
+  compared with the Python text for every branch in `the_advice_after_a_carry_stopped_is_pythons_text`; the failing
+  move cannot be reached through a home, so `carry_over_using` takes the move as a parameter, as Python's own test
+  replaces `create_task`).
+- The whole carry runs under `<authority>.carry.lock`, one holder at a time, 60 seconds of waiting, polled every 50 ms
+  (`CarryBusy` in Python is the `another carry-over is in progress: ...` refusal). Python takes the lock with
+  `msvcrt.locking` on byte 0 (Windows) or `flock` (elsewhere); Rust takes `File::try_lock`, which is `LockFileEx` on the
+  whole file (Windows, a range that includes byte 0) or `flock`, so a Rust carry and a Python carry exclude each other.
+  That the two exclude each other across processes is checked in
+  `tests/install_checks/test_ds_rust_wo_routing.py::test_a_python_carry_lock_holder_makes_a_rust_carry_wait`.
+
+Not routed, and still Python: `ds work-order carry-repair` and the stuck-carry listing of `ds work-order reconcile`
+(#1111). Neither shares a code path with `carry-over` beyond the lock and the record, and the repair is a one-off for
+carries made before #1099.
+
+The writes are in Python's order, because the document's recovery advice describes what a failure part way leaves: the
+new work order (`work_order.created`, projected), then for each task a re-created task (`task.created`, no criterion
+floor: it is a move), the original's `task.deleted` event (stamped when it is written, after the new work order has
+ticked the projection, so it is applied) with a projection tick, and the `carry_over` report artifact on both work
+orders. The reference run uses `create_work_order` and `create_task` through the Rust ports of #1060, so the new ids
+come from the same counter in the same order. Opens through the migrating gate (`Stderr::Exact`), like the other doors.
+A spool that cannot be written is the document's `warnings` / `unrecorded_deletions` (`ok` still true; checked against
+the real CLI by hand), and a record that cannot be stored is the long recovery text (`ok` false).
+
+Left to Python before anything is written: a work order whose type is not one of the built-in types (the new work
+order copies it, and whether a pack declares it needs the pack manifests, as for `create`). Divergences: a database
+failure AFTER the first write that Python does not catch is a traceback there (exit 1, nothing on standard output);
+Rust cannot decline then (Python would carry the tasks a second time), so it answers an `ok: false` document naming the
+work order it created; and the text of an operating-system error opening or locking the lock file differs (Python
+quotes `[Errno N]`, Rust the system message), the refusal being the same document.
 
 ## What blocks deleting a Python module
 
