@@ -41,6 +41,7 @@ import sqlite3
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
+from core.config.sqlite_readonly import connect_read_only
 
 # How deep to look beneath a declared root. Two levels covers the shapes seen in practice
 # — repos directly under a working folder, and the `repos/<name>` layout tooling creates
@@ -241,7 +242,7 @@ def resolve_project_roots(
     be a repository for work to live in it.
     """
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
     except Exception as exc:  # noqa: BLE001 - a resolver must not raise into verify
         return ProjectRoots(reason=f"authority unavailable: {exc}")
     try:

@@ -42,7 +42,7 @@ def bypass_audit(db_path: Path, *, since_days: int = 7) -> dict[str, Any]:
     try:
         from core.config.sqlite_readonly import connect_read_only
 
-        conn = connect_read_only(db_path, timeout=2.0)
+        conn = connect_read_only(db_path, timeout=2.0, leave_no_trace=True)
         conn.row_factory = sqlite3.Row
     except sqlite3.Error:
         result["note"] = "authority DB unavailable"

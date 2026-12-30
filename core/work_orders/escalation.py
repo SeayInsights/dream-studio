@@ -23,6 +23,7 @@ import sqlite3
 from datetime import datetime, UTC
 from pathlib import Path
 from typing import Any
+from core.config.sqlite_readonly import connect_read_only
 
 # A grader "not fixed" verdict only counts when the grader was confident. An
 # unreviewable / low-signal grader must NOT by itself trip the ladder (precedent:
@@ -457,7 +458,7 @@ def _resolve_wo_by_prefix(wo_prefix: str, db_path: Path) -> str | None:
     backfill then skips that file rather than guess.
     """
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
     except sqlite3.Error:
         return None
     try:
