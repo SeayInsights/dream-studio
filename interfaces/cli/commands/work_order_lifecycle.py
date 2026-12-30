@@ -311,6 +311,52 @@ def _work_order_challenge(
     return 0 if result.get("ok") else 1
 
 
+def _work_order_ask_operator(
+    *,
+    work_order_id: str,
+    act: str,
+    gates: str | None,
+    reason: str | None,
+    reason_kind: str | None,
+    source_root: Path,
+    dream_studio_home: Path | None,
+) -> int:
+    """Raise an ask from a chat: a pending record plus the words the agent says to the operator.
+
+    Nothing is confirmed here. The confirmation is `challenge-answer`, which needs a real
+    terminal; the ask names that command and says a reply in the chat does not stand in for it.
+    """
+    from core.installed_runtime import resolve_installed_runtime_paths
+    from core.work_orders import owner_challenge
+
+    db_path = resolve_installed_runtime_paths(
+        source_root=source_root, dream_studio_home=dream_studio_home
+    ).sqlite_path
+    result = owner_challenge.issue(
+        work_order_id,
+        owner_challenge.ASK_ACTS[act],
+        db_path=db_path,
+        gates=[g for g in (gates or "").split(",") if g.strip()],
+        reason=reason,
+        reason_kind=reason_kind,
+    )
+    if result.get("ok"):
+        record = result["challenge"]
+        result["say_to_operator"] = owner_challenge.ask_text(record, home=dream_studio_home)
+        result["next"] = (
+            "Say say_to_operator to the operator, verbatim, and stop. Do not treat any chat"
+            " reply as the confirmation. When they have run the command, pass"
+            f" --owner-answer {record['challenge_id']} to the act"
+            + (
+                " (close --force / close --message)."
+                if record["act"] != "grant_close"
+                else "; for a close grant, run `close --message` with no --owner-answer."
+            )
+        )
+    print(json.dumps(result, indent=2))
+    return 0 if result.get("ok") else 1
+
+
 def _work_order_challenge_answer(
     *,
     work_order_id: str,
@@ -344,8 +390,17 @@ def _work_order_challenge_answer(
         )
         return 1
     result = owner_challenge.answer(
-        work_order_id, challenge_id, db_path=db_path, answered_by=getpass.getuser()
+        work_order_id,
+        challenge_id,
+        db_path=db_path,
+        answered_by=getpass.getuser(),
+        nonce=shown["challenge"]["nonce"],
+        via="terminal",
     )
+    if result.get("ok") and shown["challenge"]["act"] == "grant_close":
+        from core.work_orders import close_grant
+
+        result = close_grant.grant_from_ask(work_order_id, challenge_id, db_path=db_path)
     print(json.dumps(result, indent=2))
     return 0 if result.get("ok") else 1
 
@@ -393,7 +448,12 @@ def _work_order_grant_close(
         )
         return 1
     result = close_grant.grant(
-        work_order_id, reason_kind, reason, db_path=db_path, granted_by=getpass.getuser()
+        work_order_id,
+        reason_kind,
+        reason,
+        db_path=db_path,
+        granted_by=getpass.getuser(),
+        via="terminal",
     )
     print(json.dumps(result, indent=2))
     return 0 if result.get("ok") else 1

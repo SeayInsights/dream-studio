@@ -20,10 +20,11 @@ from core.work_orders.models import (
     DEFAULT_WORK_ORDER_PRIORITY,
     WORK_ORDER_PRIORITIES,
 )
-from core.work_orders.owner_challenge import CLOSE_REASON_KINDS
+from core.work_orders.owner_challenge import ASK_ACTS, CLOSE_REASON_KINDS
 from core.work_orders.type_registry import PackManifestError, work_order_type_names
 
 from interfaces.cli.commands.work_order_lifecycle import (
+    _work_order_ask_operator,
     _work_order_block,
     _work_order_challenge,
     _work_order_challenge_answer,
@@ -700,6 +701,30 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         "--reason", default=None, help="--attest: the exact reason; --message-close: the message"
     )
 
+    wo_ask = work_order_sub.add_parser(
+        "ask-operator",
+        help=(
+            "AGENT: raise an ask for the operator's confirmation (15 minutes at most) and print"
+            " the exact words to say to them. A reply in the chat confirms nothing; the operator"
+            " confirms with challenge-answer at a real terminal"
+        ),
+    )
+    wo_ask.add_argument("work_order_id", help="Work order UUID")
+    wo_ask.add_argument("--act", required=True, choices=sorted(ASK_ACTS))
+    wo_ask.add_argument(
+        "--reason-kind",
+        dest="reason_kind",
+        default=None,
+        choices=CLOSE_REASON_KINDS,
+        help="grant-close, message-close: the reason kind",
+    )
+    wo_ask.add_argument(
+        "--reason", default=None, help="grant-close, message-close: the exact words"
+    )
+    wo_ask.add_argument(
+        "--gates", default=None, help="force-close: the exact gates to be skipped, comma-separated"
+    )
+
     wo_grant = work_order_sub.add_parser(
         "grant-close",
         help=(
@@ -968,6 +993,16 @@ def dispatch(
         return _work_order_challenge(
             work_order_id=args.work_order_id,
             act="force" if args.force else "message_close" if args.message_close else "attest",
+            gates=args.gates,
+            reason=args.reason,
+            reason_kind=args.reason_kind,
+            source_root=source_root,
+            dream_studio_home=dream_studio_home,
+        )
+    if args.work_order_command == "ask-operator":
+        return _work_order_ask_operator(
+            work_order_id=args.work_order_id,
+            act=args.act,
             gates=args.gates,
             reason=args.reason,
             reason_kind=args.reason_kind,

@@ -1553,6 +1553,7 @@ def attest_work_order(
     # THE OWNER ANSWERS FIRST (``require_owner_answer``: the CLI sets it). The answer is
     # consumed once, before the verdict is written, and the verdict names it.
     _owner_used: str | None = None
+    _owner_via: str | None = None
     if require_owner_answer:
         from .owner_challenge import consume
 
@@ -1572,6 +1573,7 @@ def attest_work_order(
                 ),
             }
         _owner_used = _consumed["answer"]
+        _owner_via = _consumed.get("answered_via")
     with _connect(db_path) as conn:
         wo = _read_work_order(conn, work_order_id)
         if wo is None:
@@ -1588,6 +1590,7 @@ def attest_work_order(
             "spawned_work_orders": [],
             "verified_at": now,
             **({"owner_answer": _owner_used} if _owner_used else {}),
+            **({"owner_answer_via": _owner_via} if _owner_via else {}),
         }
         verdict_path = _persist_review_verdict(
             work_order_id,
@@ -1605,4 +1608,5 @@ def attest_work_order(
         "attestation": reason.strip(),
         "verdict_path": str(verdict_path) if verdict_path else None,
         **({"owner_answer": _owner_used} if _owner_used else {}),
+        **({"owner_answer_via": _owner_via} if _owner_via else {}),
     }

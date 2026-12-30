@@ -708,6 +708,13 @@ rules:
       - tests/unit/test_message_close_needs_the_operator.py::test_an_agent_cannot_create_a_grant
       - tests/unit/test_message_close_needs_the_operator.py::test_the_signoff_path_closes_when_the_operator_signs_off_this_message
       - tests/unit/test_message_close_needs_the_operator.py::test_a_message_close_is_never_an_independently_verified_close
+      - tests/unit/test_message_close_needs_the_operator.py::test_an_ask_names_what_the_operator_confirms_and_says_a_chat_reply_confirms_nothing
+      - tests/unit/test_message_close_needs_the_operator.py::test_an_ask_confirmed_at_a_terminal_closes_once_and_only_that_ask
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_grant_ask_confirmed_at_a_terminal_is_one_grant_for_that_kind_and_work_order
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_force_close_ask_names_the_gates_and_records_how_it_was_confirmed
+      - tests/unit/test_message_close_needs_the_operator.py::test_an_agent_cannot_confirm_its_own_ask
+      - tests/unit/test_message_close_needs_the_operator.py::test_an_answer_for_another_nonce_or_an_expired_ask_confirms_nothing
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_confirmation_that_expires_before_the_close_is_refused
       - tests/unit/test_check_records_its_runner.py::test_the_ci_watcher_does_not_close_a_work_order_with_an_authored_check
       - tests/unit/test_verified_run_providers.py::test_adapter_contract_a_launched_run_is_given_its_run_id_and_an_unlaunched_one_is_not
       - tests/unit/test_verified_run_task_loop.py::test_the_harness_gives_the_provider_a_run_id_so_its_writes_name_it
@@ -745,7 +752,12 @@ rules:
       neither stamps nor compares: it declines a close of any work order that registers a
       TEST-CHECK or SQL-CHECK and any start, task-start, task-done or close made inside a
       launched run, and the Python door does them; (9) every work order whose events predate
-      the stamp has an unknown author, so it closes only by the operator's override.
+      the stamp has an unknown author, so it closes only by the operator's override; (10) the
+      operator's override can be RAISED from a chat (ds work-order ask-operator) but is confirmed
+      only at a real terminal (answered_via: terminal): Claude Code delivers the operator's
+      answer to a permission prompt or a question to the model and to nothing else, so a
+      confirmation arriving through the chat is text the agent can write and is not accepted,
+      and a harness-delivered carrier (harness-prompt) is not built.
 
   - id: grader-retries-until-one-clean-verdict
     statement: >

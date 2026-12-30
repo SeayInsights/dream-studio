@@ -13,6 +13,10 @@ ways:
   kind and the exact message, the operator answers it at a terminal, and the close passes the
   answer.
 
+A grant can also come from an ASK (``ds work-order ask-operator --act grant-close``): the agent
+raises the ask in the chat, the operator confirms it at a terminal, and ``grant_from_ask`` turns
+that one confirmed ask into the same grant, which records the ask and how it was confirmed.
+
 Either way the close event records the reason kind and which of the two authorised it.
 
 THE LIMIT, same as the owner challenge: a program running as the same user can supply a terminal
@@ -29,7 +33,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from core.work_orders.owner_challenge import CLOSE_REASON_KINDS, LIMIT_NOTE
+from core.work_orders import owner_challenge
+from core.work_orders.owner_challenge import CLOSE_REASON_KINDS, LIMIT_NOTE, SOURCES
 
 _KEY = "close_grant:"
 _MIN_REASON_CHARS = 20
@@ -61,10 +66,18 @@ def grant(
     *,
     db_path: Path,
     granted_by: str,
+    via: str = "terminal",
+    ask_id: str | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Record the operator's grant. ``granted_by`` is the terminal's user, after confirming."""
+    """Record the operator's grant. ``granted_by`` is the terminal's user, after confirming.
+
+    ``via`` is how the operator confirmed (one of ``owner_challenge.SOURCES``); ``ask_id`` names the
+    ask a grant came from, when it came from one.
+    """
     try:
+        if via not in SOURCES:
+            return {"ok": False, "error": f"a confirmation source is one of {SOURCES}, not {via!r}"}
         if reason_kind not in CLOSE_REASON_KINDS:
             return {
                 "ok": False,
@@ -86,8 +99,10 @@ def grant(
             "reason_kind": reason_kind,
             "reason": words,
             "granted_by": granted_by,
+            "granted_via": via,
             "granted_at": moment,
             "state": "granted",
+            **({"ask_id": ask_id} if ask_id else {}),
         }
         with _connect(db_path) as conn:
             if (
@@ -155,8 +170,52 @@ def consume(
                         "ok": True,
                         "grant_id": record["grant_id"],
                         "granted_by": record.get("granted_by"),
+                        "granted_via": record.get("granted_via"),
                         "reason": record.get("reason"),
                     }
     except Exception as exc:  # noqa: BLE001 - unreadable or unwritable is a refusal
         return {"ok": False, "error": f"grants unreadable: {type(exc).__name__}: {exc}"}
     return none
+
+
+def grant_from_ask(
+    work_order_id: str,
+    ask_id: str,
+    *,
+    db_path: Path,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Turn one confirmed ``grant_close`` ask into the grant it asked for, once.
+
+    The ask must be this work order's, for the act ``grant_close``, confirmed (``answered``),
+    unexpired and unused. It is spent first, by a compare-and-swap, so a replay finds it used and
+    grants nothing; the grant carries the ask's own kind and words and the confirmer and source the
+    ask recorded, not any the caller names.
+    """
+    shown = owner_challenge.show(work_order_id, ask_id, db_path=db_path)
+    if not shown.get("ok"):
+        return shown
+    ask = shown["challenge"]
+    if ask.get("act") != "grant_close":
+        return {"ok": False, "error": "the ask is not for a close grant"}
+    spent = owner_challenge.consume(
+        ask_id,
+        work_order_id=work_order_id,
+        act="grant_close",
+        db_path=db_path,
+        reason=ask.get("reason"),
+        reason_kind=ask.get("reason_kind"),
+        now=now,
+    )
+    if not spent["ok"]:
+        return spent
+    return grant(
+        work_order_id,
+        ask["reason_kind"],
+        ask["reason"],
+        db_path=db_path,
+        granted_by=spent.get("answered_by") or "",
+        via=spent.get("answered_via") or "",
+        ask_id=ask_id,
+        now=now,
+    )

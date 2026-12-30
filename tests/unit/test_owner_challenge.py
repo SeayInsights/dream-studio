@@ -61,7 +61,14 @@ def _answered(world, act="force", at=T0, **subject):
     issued = oc.issue(world["wid"], act, db_path=world["db"], now=at, **subject)
     assert issued["ok"], issued
     cid = issued["challenge"]["challenge_id"]
-    got = oc.answer(world["wid"], cid, db_path=world["db"], answered_by="owner", now=at)
+    got = oc.answer(
+        world["wid"],
+        cid,
+        db_path=world["db"],
+        answered_by="owner",
+        nonce=issued["challenge"]["nonce"],
+        now=at,
+    )
     assert got["ok"], got
     return cid
 
@@ -76,7 +83,7 @@ def _consume(world, cid, *, now=T0, act="force", **subject):
 def test_an_answered_challenge_is_consumed_once_and_names_the_owner(world):
     cid = _answered(world)
     first = _consume(world, cid)
-    assert first == {"ok": True, "answer": cid, "answered_by": "owner"}
+    assert first == {"ok": True, "answer": cid, "answered_by": "owner", "answered_via": "terminal"}
     second = _consume(world, cid)
     assert second["ok"] is False and "already used" in second["error"]
 
