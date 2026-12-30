@@ -108,6 +108,49 @@ pub fn norm_text(text: &str, root: &Path) -> String {
     for n in [16, 8, 4, 2, 1] {
         out = out.replace(&format!("<ROOT>{}", "\\".repeat(n)), "<ROOT>/");
     }
+    slashes_after_root(&out)
+}
+
+fn path_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-' | '/')
+}
+
+/// The separators INSIDE a path under the root, as `/`: Python joins with the platform's, so
+/// `<ROOT>/box` + `r1` is `<ROOT>/box\r1` on Windows and `<ROOT>/box/r1` elsewhere. Only a single
+/// backslash between two path characters is one (`\"` and the doubled backslashes of text that went
+/// through JSON are not). Twin of `_slashes_after_root` in `tools/door_reference.py`: change one,
+/// change both.
+fn slashes_after_root(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let marker: Vec<char> = "<ROOT>".chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i..].starts_with(&marker) {
+            let start = i + marker.len();
+            out.extend(&chars[i..start]);
+            let mut k = start;
+            while k < chars.len() {
+                let c = chars[k];
+                if path_char(c) {
+                    out.push(c);
+                } else if c == '\\'
+                    && k > start
+                    && path_char(chars[k - 1])
+                    && chars.get(k + 1).is_some_and(|n| path_char(*n))
+                {
+                    out.push('/');
+                } else {
+                    break;
+                }
+                k += 1;
+            }
+            i = k;
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
+    }
     out
 }
 
