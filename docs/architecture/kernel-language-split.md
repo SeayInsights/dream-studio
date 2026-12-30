@@ -173,9 +173,18 @@ crate and the dependency, when:
   compiler or linker: a `[source]`, `[patch]`, `paths`, `[registries]`, `[env]` or `[http]` key, a `[build]`
   `rustc`, `rustc-wrapper`, `rustc-workspace-wrapper`, `rustdoc` or `rustflags`, a `[target]`
   `linker`, `runner` or `rustflags`, a `[target.<triple>.<name>]` table (a build-script override), or an `include` in a `.cargo/config` or `.cargo/config.toml`
-  of the repository root or of `rust/`; any `[replace]` in `rust/Cargo.toml`; or a `[patch]` there for a crate the
-  policy's `patches` does not name. These files are read before cargo runs, so a config that
-  breaks cargo is reported as the config;
+  of the repository root or of `rust/`, a `[replace]` or `[unstable]` table or a profile `rustflags` there, or a
+  `[build] target` (a string or a list: the platform it names is one the closure above does not cover); any `[replace]`
+  in `rust/Cargo.toml`; a `[patch]` there for a crate the policy's `patches` does not name; a `[patch]` or
+  `[replace]` in a kernel crate's own manifest; `cargo-features` or a profile `rustflags` in any manifest of
+  the policy (both are nightly cargo: `[profile.dev.package.k] rustflags = ["--cfg", "test"]` compiled
+  `#[cfg(test)]` code into a build the scan read as without it); a workspace `resolver` other than `"2"` or
+  later (under resolver 1 the features of a dev-dependency are unified into the normal build, which is why
+  dev-dependencies, which are built only for tests, benches and examples, need no allow-list; the
+  build-dependencies are in the closure); or a `rust-toolchain` or `rust-toolchain.toml` in the repository
+  root or in `rust/` that names a channel other than the policy's `toolchain` (`stable`, the channel the
+  workflow installs) or a `path`. These files are read before cargo runs, so a config that breaks cargo is
+  reported as the config;
 - a direct dependency has no stated reason or an empty one, or a kernel crate starts depending on
   a workspace crate the policy does not name (it could not link `ds-cli` or `ds-doors` unnoticed);
 - a kernel crate's manifest moves or hides a crate root from the source scan: a `[lib]` whose `path` is
@@ -184,12 +193,24 @@ crate and the dependency, when:
   module of the library, and the names its `extern crate` items add to every module of the crate
   are lost), a library or binary whose `path` leaves `src/`, an `[[example]]`, `[[test]]` or `[[bench]]`
   whose `path` is inside `src/`, or `autolib` or `autobins` set to `false`;
+- a `build` or a target `path` (`[lib]`, `[[bin]]`, `[[example]]`, `[[test]]`, `[[bench]]`) that is not
+  a plain relative path: one with a `.` or `..` component, an empty component (`a//b`, a trailing `/`),
+  a backslash, a drive or a leading `/` is refused on every OS and never normalised, because cargo
+  resolves it by the rules of its platform (a backslash is a separator on Windows and a letter of a
+  file name on Linux and macOS, and `./sub/../gen.rs` need not name the file a lookup of the literal
+  text finds), so the file the scan reads could be another one;
 - a kernel crate has a build script (`build.rs`, or the file `build` in `Cargo.toml` names) that the
   policy does not list under `build_script` with a reason: a build script can print
   `cargo:rustc-cfg=test` and switch on a `cfg` the source scan reads as off, so the code under it is
-  compiled and not seen. A listed script is held to `rerun-if-changed` and `rerun-if-env-changed`
-  (any other `cargo:` or `cargo::` directive, and any `rustc-` word, is refused), and a listing for a
-  crate that has no build script is refused too. No kernel crate has one today;
+  compiled and not seen. What it prints is not read from its text (a string can be assembled from
+  escapes, constants, `concat!`, `include_str!` and format arguments, and a text reading missed one
+  each time): a listed script must be exactly `fn main()` holding `println!` and `print!` calls, each of
+  one plain string literal, with no escape and no raw string, that is a `cargo:rerun-if-changed=<path>`
+  or `cargo:rerun-if-env-changed=<name>` line, and `ds-kernel-scan` refuses every other shape (another
+  item, an attribute, any other macro or statement). A `[project]` table (the old spelling of
+  `[package]`, which hides the script and the edition from the scan), a `build` that is a list of
+  scripts, a listing without a reason and a listing for a crate that has no build script are refused
+  too. No kernel crate has a build script today;
 - a source file of a kernel crate (a build script included) uses, against the `capabilities` of
   the policy, one of `std::fs`, `std::net`, `std::process` or `unsafe` that the policy does not
   declare for that file, or the policy declares one the file no longer uses. The source is read
@@ -268,8 +289,15 @@ crate and the dependency, when:
 It runs in the Rust workflow (`.github/workflows/rust.yml`), in the `rust-local` pre-push gate
 when Rust files changed, and in `tests/unit/test_kernel_dependency_policy.py`, which also adds a
 dependency to a copy of a kernel manifest and requires the check to fail. Dev-dependencies are
-test-only and are not counted. The closure is computed for the shipped platforms, not for every
-target cargo knows: `--target all` also counted the crates only a WebAssembly target needs.
+test-only and are not counted. The closure that `allow` pins is the one for the shipped platforms;
+a second one is computed for every target cargo knows (`--target all`) and held to the same
+policy, so a dependency declared for a platform the binary is not built for
+(`[target.'cfg(target_os = "freebsd")'.dependencies]`) cannot arrive unseen. The crates only such a
+platform needs (the WebAssembly crates, the other Windows targets) are pinned apart under each
+crate's `other_targets`, so `allow` still says what the kernel needs where it ships; a crate in
+neither list, a version outside the pins, a non-registry source, a workspace crate the policy does
+not allow and a direct dependency without a reason fail on any platform, and an `other_targets`
+entry that is shipped, or that no platform needs, fails too.
 
 Closures today, in distinct third-party crates: `ds-store` 32, `ds-events` 75, `ds-spool` 83,
 `ds-checks` 102, `ds-native` 53; 107 in all, because `ds-checks` links all of `ds-native`. 110
@@ -287,12 +315,14 @@ versions. A test recomputes these figures from the policy.
 - A name is resolved by where it is written, through `use`, `extern crate`, globs and the module tree of the crate, and not as rustc would: rustc keeps types and modules, values and macros apart and the checker does not model that, so where a path could mean more than one thing (a local item named like an import, an import or an item named like what a glob supplies, `#[test]` and `#[bench]` when any import or glob of the crate could supply a `test` or `bench`) every meaning is taken, and the checker may report a use that is not one. Paths are read by the rules of edition 2018 and later, which the policy pins for every kernel crate. A dependency whose library name differs from its package name (beyond `-` against `_`) is not known by the name its source uses. A module file is read once for each module that declares it, with that module's `super::` and `crate::` and the extern prelude of its crate root: the `mod b;` of the `cfg` alternatives of a module, of a module and the file that stands in for it, and of two crate roots (`src/lib.rs` and `src/main.rs`, two binaries, a binary and the file another binary is the root of, a build script kept in `src/`) each give `b.rs` a reading of its own, and what the file is charged with, and refused for, is the union of them. A module that declares the same file twice (two `cfg` arms of `mod b;`) reads it once, and a crate whose module files are read more than 10,000 times in all (each reading of a file by a module that declares it counts, and so does each crate root) is refused, the refusal being the declaring file's. The scan takes every `src/lib.rs`, `src/main.rs`, `src/bin/*.rs`, `src/bin/*/main.rs` and build script for a root whether or not the manifest builds it (a binary with `required-features` is read), so it can report a use that no build makes. A resolution that nests 200 levels deep or more (a chain of 200 imports, where 199 are followed, or a path of 198 `super::` to an alias, where 197 are), or a name that takes more than 20,000 steps to resolve, is refused with the step-limit refusal and not followed.
 - libc is read from the checker's tables (`rust/ds-kernel-scan/src/tables.rs`), by name: a function the tables classify counts as its capability, and any other lower-case libc name that is not a type (`*_t`, `c_*`, a short list of structs) is refused until it is classified. Of windows_sys only the modules the tables name may be used, and the rest are refused. `windows_sys::Win32::Foundation` is allowed whole and counts as no capability, so `DuplicateHandle` (it can hand a handle to another process) is unclassified.
 - A macro is read only when the checker has a grammar for it: the standard formatting, assertion and `vec!`/`matches!`/`include_str!` family and `serde_json::json!` are, and any other macro, `macro_rules!`, `#[macro_use]` and `#[macro_export]` are refused. `#[path]`, `include!` and `extern` blocks are refused. The content of a file `include_str!` or `include_bytes!` embeds from inside the crate is not read, and an `extern "C" fn` the crate defines is not an effect the checker looks for.
-- `cfg` is evaluated with `test` off and every other option unknown: code under `cfg(unix)`, a feature or `not(test)` is scanned as if it were compiled, and only what is certainly not compiled outside a test build (`test`, `all(test, ..)`, `not(not(test))`, `any()`, a `#[test]` or `#[bench]` item while no import or glob of the crate could supply a `test` or `bench`) is dropped. A name in a predicate is read as rustc reads it: `r#test`, `r#not` and `r#all` are `test`, `not` and `all`, while `true` and `false` are the literals and `r#true` and `r#false` are names nothing defines, which rustc evaluates false and the scan reads as unknown, keeping the node. What a build script switches on (`cargo:rustc-cfg=test`, `rustc-flags`) is not read: a kernel crate with a build script is refused unless the policy lists it under `build_script` with a reason, and a listed one may print `rerun-if-changed` and `rerun-if-env-changed` and no other `cargo:` directive, which is checked by reading its text (a directive assembled from pieces is not seen) and not by running it. A module file is left out of the scan only when every declaration of it is dropped; a file no `mod` declares is not compiled, so it is not an escape, and is scanned as a module of `src/lib.rs` (`src/main.rs` when there is no library) so that a declaration added later is already read.
+- `cfg` is evaluated with `test` off and every other option unknown: code under `cfg(unix)`, a feature or `not(test)` is scanned as if it were compiled, and only what is certainly not compiled outside a test build (`test`, `all(test, ..)`, `not(not(test))`, `any()`, a `#[test]` or `#[bench]` item while no import or glob of the crate could supply a `test` or `bench`) is dropped. A name in a predicate is read as rustc reads it: `r#test`, `r#not` and `r#all` are `test`, `not` and `all`, while `true` and `false` are the literals and `r#true` and `r#false` are names nothing defines, which rustc evaluates false and the scan reads as unknown, keeping the node. What a build script switches on (`cargo:rustc-cfg=test`) is not read, and is not guessed from its text: a kernel crate with a build script is refused unless the policy lists it under `build_script` with a reason, and a listed one must be exactly `fn main()` holding `println!` and `print!` calls of one plain string literal (no escape, no raw string) that is a `cargo:rerun-if-changed=<path>` or `cargo:rerun-if-env-changed=<name>` line, which the checker parses and refuses every other shape of (another item, attribute, macro or statement, `include*!`, `concat!`, a constant, a format argument). `rustc-flags` is refused with the rest, not because it could switch on a `cfg` (cargo allows only `-l` and `-L` there) but because those flags change linking. A module file is left out of the scan only when every declaration of it is dropped; a file no `mod` declares is not compiled, so it is not an escape, and is scanned as a module of `src/lib.rs` (`src/main.rs` when there is no library) so that a declaration added later is already read.
 - The workflow check pins the job's steps up to and including the kernel build and interprets none of them: the steps after the build and the other jobs are not read. An action pinned by a 40-hex commit hash is read for that format and its name, not for being the commit it says or for what it does (the checkout action included).
 - Only `.github/workflows/rust.yml` is read: `.github/workflows/kernel-spark.yml` and every other workflow are not.
 - The workflow's `paths` are matched with this repository's model of GitHub's globs (`core.gates.rust_local.triggers`, negations included) and not by GitHub. Whether GitHub's filter matches a dot-directory such as `.cargo/**` has not been verified, which is why the workflow also lists `**/.cargo/**` and `.cargo/config*`. `macos-latest` is taken to be the runner for `aarch64-apple-darwin`.
-- Only the cargo config files of the repository root and of `rust/` are read: one above the repository, in `CARGO_HOME` or in a member crate's own `.cargo` directory, and the environment of the machine that runs the gate, are not.
+- Only the cargo config files and the `rust-toolchain` and `rust-toolchain.toml` files of the repository root and of `rust/` are read: one above the repository, in `CARGO_HOME` or in a member crate's own `.cargo` directory, a toolchain override above the repository, and the environment of the machine that runs the gate (`RUSTUP_TOOLCHAIN`, `RUSTC_BOOTSTRAP`, `RUSTFLAGS`, `cargo +nightly`), are not.
 - An `[[example]]`, `[[test]]` or `[[bench]]` whose source is outside `src/` (`examples/`, `tests/`, `benches/` or any other path) is not scanned: it is built for `cargo test` and the like and is not part of what ships.
+- `[build] rustdocflags` and a `[host]` table of a cargo config are not refused: they have no effect on a stable `cargo build` of the kernel crates. `[build] target-dir` (where the output goes) and `[build] jobs` are harmless and are not refused either. The `[build] target` key and `CARGO_BUILD_TARGET`/`--target` (which would build a platform the closure does not cover) are: the first in any cargo config, the other two by the pinned workflow step.
+- A dev-dependency that is a path crate with a build script runs that script under `cargo test` (by design: dev-dependencies are built for tests only and are not counted). The kernel crates declare no `[features]` and no optional dependency, and the workflow passes no `--features` or `--all-features`, so what is built is the default-feature closure the check recomputes; a feature added later would be a change the first item above says is not seen.
 
 cargo-deny was considered for the source and ban checks and is not adopted: the check above
 already reports a non-registry source and a version change by name, and a second tool would be one

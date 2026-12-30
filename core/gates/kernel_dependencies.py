@@ -19,12 +19,24 @@ in each of these cases, and says which:
 The closure is what ``cargo tree --locked -p <crate> -e normal,build --target <triple>`` prints,
 for each triple in the policy's ``targets`` (the platforms the binary is built and tested on, tied
 to the matrix of ``.github/workflows/rust.yml`` by a test), joined: what the crate needs to build
-and run on a shipped platform, with the features that crate alone asks for. ``--target all`` was
-used first and rejected: it adds the crates only a WebAssembly target needs (``tokio``,
-``wasm-bindgen``) to a binary that is never built for one. ``cargo metadata`` was tried before
-that and rejected: it resolves features across the whole workspace, so a glue crate's feature
-choice would put ``futures-util`` on ``ds-store``'s list. Dev-dependencies are test-only, never
-shipped, and are not counted.
+and run on a shipped platform, with the features that crate alone asks for. That is the
+``allow`` list. ``--target all`` alone was rejected for it: it adds the crates only a WebAssembly
+target needs (``tokio``, ``wasm-bindgen``) to a binary that is never built for one, so ``allow``
+would stop saying what the kernel needs. But a manifest cannot say which platforms are built: a
+cargo config ``[build] target``, ``CARGO_BUILD_TARGET`` or ``--target`` builds another, and a
+dependency declared only for it (``[target.'cfg(target_os = "freebsd")'.dependencies]``) is in no
+shipped closure. So the closure for every target is computed too, and the crates only it holds are
+pinned apart, as ``other_targets``; whatever else it holds is refused like the same thing on a
+shipped target, and a config ``target`` and a workflow ``env`` or ``--target`` are refused as well.
+``cargo metadata`` was tried before that and rejected: it resolves features across the whole
+workspace, so a glue crate's feature choice would put ``futures-util`` on ``ds-store``'s list.
+Dev-dependencies are test-only, never shipped, and are not counted.
+
+A path in a manifest (``build``, and the ``path`` of ``[lib]``, ``[[bin]]``, ``[[example]]``,
+``[[test]]``, ``[[bench]]``) must be plain: ``/``-separated names, with no ``.``, ``..``, empty
+component, backslash, drive or leading ``/``. Cargo resolves any other spelling by the rules of
+the platform it runs on, so the file the source scan reads may not be the file cargo builds; such a
+path is refused on every OS, never normalised.
 
 Direct dependencies carry a reason in the policy, and a kernel crate may depend only on the
 workspace crates the policy names, so a kernel crate cannot start linking glue (``ds-cli``,
@@ -40,6 +52,23 @@ module nor a glue module the policy names.
 Every kernel source file also declares, in the policy, which of ``std::fs``, ``std::net``,
 ``std::process`` and ``unsafe`` it uses; the scan fails on one it does not declare and on a
 declaration it no longer needs.
+
+A build script prints directives to cargo, and one of them (``cargo:rustc-cfg=test``) switches on a
+``cfg`` the source scan reads as off. Reading what a script prints cannot be made sound (a string
+can be assembled from escapes, constants, ``concat!``, ``include_str!`` and format arguments), so a
+kernel crate has none unless the policy lists it under ``build_script``, and a listed one must be
+exactly ``fn main()`` holding ``println!``/``print!`` calls of one plain string literal that is a
+``cargo:rerun-if-changed=<path>`` or ``cargo:rerun-if-env-changed=<name>`` line; the checker parses
+it and refuses every other shape. ``cargo:rustc-flags`` is refused with the rest, not because it
+could switch on a ``cfg`` (cargo accepts only ``-l`` and ``-L`` there) but because those change
+linking.
+
+What else can change what the source scan read without changing a dependency line is refused
+before cargo runs: a toolchain file that names a channel other than the policy's ``toolchain``, a
+manifest that uses ``cargo-features`` or sets ``rustflags`` in a profile (nightly cargo accepts
+both), a workspace whose ``resolver`` is not 2 or later (dev-dependencies are not counted, which is
+true only while their features stay out of the normal build), and a ``[patch]`` or ``[replace]`` in
+a kernel crate's own manifest.
 
 The source is read by ``rust/ds-kernel-scan``, a program that parses every file with ``syn``
 (this gate builds it with ``cargo build --locked`` and runs it once over the kernel crates), and
@@ -60,7 +89,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import posixpath
 import re
 import shutil
 import subprocess
@@ -110,6 +138,8 @@ def load_policy(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
         raise PolicyError(
             f"{POLICY_NAME} has no 'targets' list of the platforms the binary ships on"
         )
+    if not isinstance(data.get("toolchain"), str) or not data["toolchain"].strip():
+        raise PolicyError(f"{POLICY_NAME} has no 'toolchain': the channel the kernel is built with")
     return data
 
 
@@ -234,21 +264,36 @@ def observe(
         if crate not in members:
             raise PolicyError(f"the policy names '{crate}', which is not a crate of rust/")
         parts = []
-        for target in targets:
+        for target in [*targets, "all"]:
             args = ["tree", "-p", crate, "-e", "normal,build", "--target", target]
             args += ["--prefix", "depth", "--format", "{p}"]
             if locked:
                 args.append("--locked")
             parts.append(parse_tree(_cargo(cargo, rust_dir, *args), members))
-        seen[crate] = _join(parts)
+        # The last is every target cargo knows: what a dependency declared for a platform the
+        # binary is not built for (`[target.'cfg(target_os = "freebsd")'.dependencies]`) would
+        # bring in if that platform were ever built, which a config `target` or a `--target` can do.
+        seen[crate] = {**_join(parts[:-1]), "every_target": parts[-1]}
     return seen
 
 
-def parse_pins(entry: dict[str, Any]) -> tuple[dict[str, set[str]], list[str]]:
-    """The allow-list of one crate as ``{name: {versions}}``, and what is wrong with its entries."""
+def other_target_pins(seen: dict[str, Any]) -> list[str]:
+    """The ``name@version`` of every crate that only a platform the binary is not shipped for
+    needs: the every-target closure less the shipped one."""
+    every, shipped = seen["every_target"], seen["versions"]
+    return sorted(
+        f"{name}@{version}"
+        for name in every["third_party"]
+        for version in every["versions"][name] - shipped.get(name, set())
+    )
+
+
+def parse_pins(entry: dict[str, Any], key: str = "allow") -> tuple[dict[str, set[str]], list[str]]:
+    """The ``key`` list of one crate (its allow-list) as ``{name: {versions}}``, and what is wrong
+    with its entries."""
     pins: dict[str, set[str]] = {}
     bad: list[str] = []
-    for item in entry.get("allow") or []:
+    for item in entry.get(key) or []:
         m = _PIN.match(item) if isinstance(item, str) else None
         if m is None:
             bad.append(str(item))
@@ -259,6 +304,86 @@ def parse_pins(entry: dict[str, Any]) -> tuple[dict[str, set[str]], list[str]]:
 
 def _versions(values: set[str]) -> str:
     return ", ".join(sorted(values))
+
+
+def _every_target_problems(
+    crate: str,
+    entry: dict[str, Any],
+    seen: dict[str, Any],
+    pins: dict[str, set[str]],
+    other: dict[str, set[str]],
+) -> list[str]:
+    """What the closure for every target (``cargo tree --target all``) holds beyond the shipped one.
+
+    The shipped targets are the only ones the workflow builds, but nothing in a manifest says so: a
+    dependency declared for another platform is in no closure above, and a cargo config or a
+    ``--target`` that builds that platform would compile it. So the crates only another target
+    needs are pinned too, apart (``other_targets``, never mixed into ``allow``, which says what the
+    kernel needs on the platforms it ships), and anything else the every-target closure holds, a
+    workspace crate and a non-registry source included, is refused like the same thing on a shipped
+    target."""
+    every = seen["every_target"]
+    problems = []
+    admitted = {name: versions | other.get(name, set()) for name, versions in pins.items()}
+    for name, versions in other.items():
+        admitted.setdefault(name, set()).update(versions)
+    # (What a shipped platform needs too is already judged against the allow-list above.)
+    for dep in sorted(every["third_party"]):
+        got = every["versions"][dep] - seen["versions"].get(dep, set())
+        if not got:
+            continue
+        if dep not in admitted:
+            problems.append(
+                f"{crate}: depends on '{dep}' {_versions(got)} on a platform it is not shipped for "
+                f"(cargo tree --target all), which is on neither its allow-list nor its "
+                f"other_targets in {POLICY_NAME}"
+            )
+        elif got - admitted[dep]:
+            problems.append(
+                f"{crate}: '{dep}' is at version {_versions(got)} on some platform and the policy "
+                f"admits {_versions(admitted[dep])}; a version change is a dependency change"
+            )
+    for name, versions in sorted(other.items()):
+        shipped = seen["versions"].get(name, set())
+        wanted = every["versions"].get(name, set())
+        for version in sorted(versions & shipped):
+            problems.append(
+                f"{crate}: other_targets names '{name}@{version}', which a shipped platform "
+                f"needs; it belongs in the allow-list, not here"
+            )
+        for version in sorted(versions - wanted):
+            problems.append(
+                f"{crate}: other_targets names '{name}@{version}', which no platform needs "
+                f"(cargo tree --target all); remove it"
+            )
+    for dep, found in sorted(every["sources"].items()):
+        if dep not in seen["sources"]:
+            problems.append(
+                f"{crate}: '{dep}' does not come from the crates.io registry but from "
+                f"{', '.join(sorted(found))} on a platform it is not shipped for; only registry "
+                f"crates may be admitted"
+            )
+    workspace = set(entry.get("workspace") or [])
+    reach = set(entry.get("workspace_closure") or [])
+    for dep in sorted(every["direct_workspace"] - seen["direct_workspace"] - workspace):
+        problems.append(
+            f"{crate}: depends on the workspace crate '{dep}' on a platform it is not shipped "
+            f"for, which the policy does not allow"
+        )
+    for dep in sorted(every["workspace_closure"] - seen["workspace_closure"] - reach):
+        problems.append(
+            f"{crate}: reaches the workspace crate '{dep}' on a platform it is not shipped for, "
+            f"which is not in its workspace_closure in {POLICY_NAME}"
+        )
+    shipped_direct = seen["direct_third_party"]
+    for dep in sorted(
+        every["direct_third_party"] - shipped_direct - set(entry.get("direct") or {})
+    ):
+        problems.append(
+            f"{crate}: direct dependency '{dep}' (on a platform it is not shipped for) has no "
+            f"stated reason in {POLICY_NAME}"
+        )
+    return problems
 
 
 def evaluate(
@@ -277,6 +402,12 @@ def evaluate(
         for item in bad:
             problems.append(
                 f"{crate}: the allow-list entry {item!r} is not `name@version` (the version "
+                f"is part of what is admitted)"
+            )
+        other, bad_other = parse_pins(entry, "other_targets")
+        for item in bad_other:
+            problems.append(
+                f"{crate}: the other_targets entry {item!r} is not `name@version` (the version "
                 f"is part of what is admitted)"
             )
         allow = set(pins)
@@ -342,6 +473,7 @@ def evaluate(
             problems.append(
                 f"{crate}: workspace_closure names '{dep}', which it no longer reaches; remove it"
             )
+        problems += _every_target_problems(crate, entry, seen, pins, other)
     tools = {c for c, e in policy["crates"].items() if e.get("role") == "tool"}
     for crate, entry in sorted(policy["crates"].items()):
         if crate in tools or crate not in observed:
@@ -380,15 +512,24 @@ def _manifest(crate_dir: Path) -> dict[str, Any]:
         raise PolicyError(f"cannot read {crate_dir.name}/Cargo.toml: {exc}") from exc
 
 
-def _flat(path: str) -> str:
-    """``path`` of a target as cargo reads it: backslashes are separators, ``.`` and ``..`` resolved."""
-    return posixpath.normpath(path.replace("\\", "/"))
+_DRIVE = re.compile(r"^[A-Za-z]:")
 
 
-def _inside_src(path: str) -> bool:
-    """Does the manifest path ``path``, once ``..`` and ``.`` are resolved and backslashes read as
-    separators, name a file under ``src/``?"""
-    return _flat(path).startswith("src/")
+def _plain_path(path: Any) -> bool:
+    """Is ``path`` a relative path written plainly: made of ``/``-separated names, with no ``.``,
+    ``..`` or empty component (so no leading, trailing or doubled ``/``), no backslash and no drive?
+
+    Cargo resolves any other spelling by the rules of the platform it runs on: a backslash is a
+    separator on Windows and a letter of a file name on Linux and macOS, and ``nope/../x.rs`` does
+    not resolve lexically on Linux when ``nope`` does not exist. A path read one way here and the
+    other way by cargo is a file the source scan did not read, so a manifest path that is not plain
+    is refused, on every platform, and never normalised."""
+    return (
+        isinstance(path, str)
+        and not _DRIVE.match(path)
+        and "\\" not in path
+        and all(part not in ("", ".", "..") for part in path.split("/"))
+    )
 
 
 _BIN_ROOT = re.compile(r"^src/(?:main\.rs|bin/[^/]+\.rs|bin/[^/]+/main\.rs)$")
@@ -397,26 +538,61 @@ _BIN_ROOT = re.compile(r"^src/(?:main\.rs|bin/[^/]+\.rs|bin/[^/]+/main\.rs)$")
 def _default_root(kind: str, path: str) -> bool:
     """Is ``path`` where cargo looks for the root of a ``kind`` target (``lib`` or ``bin``) when the
     manifest says nothing, and where the source scan looks for it too?"""
-    flat = _flat(path)
-    return flat == "src/lib.rs" if kind == "lib" else bool(_BIN_ROOT.match(flat))
+    return path == "src/lib.rs" if kind == "lib" else bool(_BIN_ROOT.match(path))
+
+
+def _not_plain(crate: str, what: str, path: Any) -> str:
+    return (
+        f"{crate}: Cargo.toml {what} {path!r}, which is not a plain relative path (no `.`, `..` or "
+        f"empty component, no backslash, no drive, not absolute): cargo resolves it by the rules of "
+        f"its platform and the source scan would read another file"
+    )
 
 
 def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[str], list[str]]:
-    """The build script of ``crate`` (relative to the crate), and the targets whose source is not
-    under ``src/``.
+    """The build scripts of ``crate`` (relative to the crate), and what is wrong with the manifest
+    for the source scan: the targets whose source is not under ``src/``, and the forms that hide
+    or multiply the build script.
 
     A build script runs at build time with the privileges of the build, so it is kernel code and
     is scanned like the rest. A library or binary whose ``path`` leaves ``src/`` would be code
-    the scan of ``src/`` never sees."""
+    the scan of ``src/`` never sees. A ``[project]`` table (the old spelling of ``[package]``,
+    which cargo still reads) would put the script, the edition and every other key of the package
+    where this reads nothing, so it is refused; so is a ``build`` that is a list of scripts.
+
+    Every path (``build`` and the ``path`` of a target) must be plain (see ``_plain_path``): one
+    that is not is refused where it stands, never normalised and never looked up as written."""
     manifest = _manifest(crate_dir)
+    problems = []
+    if "project" in manifest:
+        problems.append(
+            f"{crate}: Cargo.toml has a [project] table, the old spelling of [package], which the "
+            f"source scan does not read (a build script or an edition set there is hidden from "
+            f"it); write [package]"
+        )
     package = manifest.get("package") or {}
     build = package.get("build")
+    names: list[str] = []
+    if isinstance(build, list):
+        problems.append(
+            f"{crate}: Cargo.toml sets build to a list of build scripts, and a kernel crate has at "
+            f"most one (the policy lists a single reason for it)"
+        )
+        names = [item for item in build if isinstance(item, str)]
+    elif build is True or build is None:
+        names = ["build.rs"]
+    elif isinstance(build, str):
+        names = [build]
+    elif build is not False:
+        problems.append(
+            f"{crate}: Cargo.toml sets build to {build!r}, which is neither a path nor a boolean"
+        )
     scripts = []
-    if build is not False:
-        name = build if isinstance(build, str) else "build.rs"
-        if (crate_dir / name).is_file():
-            scripts.append(posixpath.normpath(name.replace("\\", "/")))
-    problems = []
+    for name in names:
+        if not _plain_path(name):
+            problems.append(_not_plain(crate, "names the build script", name))
+        elif (crate_dir / name).is_file():
+            scripts.append(name)
     # A file the scan takes for a module of the library is not read as the root it is: the names an
     # `extern crate` there adds to every module of its crate are lost. So a root is only where the
     # scan looks for it, and a manifest that moves one, or that turns off the discovery of the
@@ -434,15 +610,15 @@ def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[str], list[str]
             path = target.get("path")
             if path is None:
                 continue
-            if kind in ("lib", "bin") and (not isinstance(path, str) or not _inside_src(path)):
+            if not _plain_path(path):
+                problems.append(_not_plain(crate, f"gives a [{kind}] target the path", path))
+            elif kind in ("lib", "bin") and not path.startswith("src/"):
                 problems.append(
                     f"{crate}: Cargo.toml builds a target from {path}, outside src/, which the "
                     f"source scan does not read"
                 )
-            elif (
-                isinstance(path, str)
-                and _inside_src(path)
-                and not (kind in ("lib", "bin") and _default_root(kind, path))
+            elif path.startswith("src/") and not (
+                kind in ("lib", "bin") and _default_root(kind, path)
             ):
                 problems.append(
                     f"{crate}: Cargo.toml builds a {kind} target from {path}, which is not where "
@@ -501,8 +677,8 @@ def scanner_binary(cargo: str, rust_dir: Path, locked: bool = True) -> Path:
 
 
 def run_scanner(binary: Path, requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Send ``requests`` (``{"dir", "extra", "externs"}`` for each crate) to the checker and return
-    its answer for each: ``{"dir", "error", "files"}``."""
+    """Send ``requests`` (``{"dir", "extra", "build_scripts", "externs"}`` for each crate) to the
+    checker and return its answer for each: ``{"dir", "error", "files"}``."""
     done = subprocess.run(
         [str(binary)],
         input=json.dumps({"crates": requests}),
@@ -537,7 +713,12 @@ def scan_crates(
         crate_dir = rust_dir / crate
         scripts, _ = _manifest_sources(crate, crate_dir)
         requests.append(
-            {"dir": str(crate_dir), "extra": scripts, "externs": _externs(rust_dir, crate_dir)}
+            {
+                "dir": str(crate_dir),
+                "extra": scripts,
+                "build_scripts": scripts,
+                "externs": _externs(rust_dir, crate_dir),
+            }
         )
     reports = {}
     for crate, answer in zip(crates, run_scanner(binary, requests)):
@@ -547,25 +728,16 @@ def scan_crates(
     return reports
 
 
-# What a build script may print to cargo: where to rerun it and nothing else. Every other directive
-# changes the build the source scan did not read: `rustc-cfg` (also in `rustc-flags`) switches on a
-# `cfg(..)` the scan reads as off (`test` included), `rustc-env`, `rustc-link-*` and `rustc-check-cfg`
-# change what is compiled and linked, `KEY=value` is read by the crates that depend on this one.
-_BUILD_OUTPUT_ALLOWED = ("rerun-if-changed", "rerun-if-env-changed")
-_BUILD_OUTPUT = re.compile(r"cargo\s*:{1,2}\s*([^=\s\"'\\]*)")
-
-
-def build_script_problems(
-    crate: str, entry: dict[str, Any], crate_dir: Path, scripts: list[str]
-) -> list[str]:
-    """What is wrong with the build scripts of ``crate``.
+def build_script_problems(crate: str, entry: dict[str, Any], scripts: list[str]) -> list[str]:
+    """What is wrong with the build scripts of ``crate``, short of their shape.
 
     A build script can switch a ``cfg`` predicate on for the library it builds (``println!
     ("cargo:rustc-cfg=test")``), so code the source scan drops as test-only is compiled in. A kernel
     crate therefore has none, unless the policy lists it under ``build_script`` with the reason it
-    is needed, and what such a script prints is held to ``rerun-if-changed`` and
-    ``rerun-if-env-changed``. The script's text is read for what it prints, so a directive built from
-    pieces is not seen: that is why having one is a decision of the policy and not only a scan."""
+    is needed. What a listed script may do is not decided here: the checker holds each script of
+    ``scripts`` to one fixed shape (``fn main()`` printing plain ``rerun-if-changed`` and
+    ``rerun-if-env-changed`` lines, see ``rust/ds-kernel-scan/src/build_script.rs``) and reports
+    every other as a refusal of its file, which ``capability_problems`` passes on."""
     reason = entry.get("build_script")
     problems: list[str] = []
     if not scripts:
@@ -581,24 +753,6 @@ def build_script_problems(
             f"source scan reads as off; a kernel crate has none unless {POLICY_NAME} lists it as "
             f"build_script with a reason"
         )
-    for script in scripts:
-        try:
-            text = (crate_dir / script).read_text(encoding="utf-8", errors="replace")
-        except OSError as exc:
-            raise PolicyError(f"{crate}: cannot read the build script {script}: {exc}") from exc
-        printed = {m.group(1) for m in _BUILD_OUTPUT.finditer(text)} - set(_BUILD_OUTPUT_ALLOWED)
-        for key in sorted(printed):
-            problems.append(
-                f"{crate}: build script {script} prints cargo:{key or '<a name built at run time>'}, "
-                f"which can change the build the source scan read; only "
-                f"{' and '.join(_BUILD_OUTPUT_ALLOWED)} are allowed"
-            )
-        if not printed and "rustc-" in text:
-            problems.append(
-                f"{crate}: build script {script} names a rustc-* directive of cargo "
-                f"(rustc-cfg, rustc-flags, rustc-env, rustc-link-*), which can change the build "
-                f"the source scan read"
-            )
     return problems
 
 
@@ -615,7 +769,7 @@ def kernel_sources(
     script is always kernel."""
     crate_dir = rust_dir / crate
     scripts, problems = _manifest_sources(crate, crate_dir)
-    problems += build_script_problems(crate, entry, crate_dir, scripts)
+    problems += build_script_problems(crate, entry, scripts)
     live = sorted(path for path, report in files.items() if not report["excluded"])
     sources = [path for path in live if path.startswith("src/")]
     if not sources:
@@ -641,7 +795,7 @@ def kernel_sources(
                     f"{crate}: src/{rel} is in neither a kernel module nor a glue "
                     f"module of {POLICY_NAME}; say which, so it is scanned or knowingly left out"
                 )
-    return sorted(chosen), problems
+    return sorted(set(chosen)), problems
 
 
 def module_violations(
@@ -722,6 +876,8 @@ def edition_problems(rust_dir: Path, policy: dict[str, Any], crates: list[str]) 
     problems = []
     for crate in crates:
         manifest = _manifest(rust_dir / crate)
+        if "project" in manifest:
+            continue  # refused as a whole by _manifest_sources; a missing edition is not the news
         edition, where = _edition_of(rust_dir, manifest)
         if edition != str(pinned):
             got = (
@@ -806,13 +962,43 @@ def member_problems(policy: dict[str, Any], members: dict[str, Path]) -> list[st
 
 # What a cargo config file may not set: where crates come from, and what runs in place of the
 # compiler or linker. Whole tables at the top, and the keys of ``[build]`` and ``[target.*]``.
-_CONFIG_KEYS = ("source", "patch", "replace", "paths", "registries", "env", "include", "http")
-_BUILD_KEYS = ("rustc", "rustc-wrapper", "rustc-workspace-wrapper", "rustdoc", "rustflags")
+_CONFIG_KEYS = (
+    "source",
+    "patch",
+    "replace",
+    "paths",
+    "registries",
+    "env",
+    "include",
+    "http",
+    "unstable",
+)
+_BUILD_KEYS = (
+    "rustc",
+    "rustc-wrapper",
+    "rustc-workspace-wrapper",
+    "rustdoc",
+    "rustflags",
+    "target",
+)
 _TARGET_KEYS = ("linker", "runner", "rustflags")
+
+
+def _rustflags_keys(table: Any, prefix: str) -> list[str]:
+    """The dotted name of every ``rustflags`` key anywhere below ``table``."""
+    found: list[str] = []
+    if isinstance(table, dict):
+        for key, value in sorted(table.items()):
+            if key == "rustflags":
+                found.append(f"{prefix}.{key}")
+            else:
+                found += _rustflags_keys(value, f"{prefix}.{key}")
+    return found
 
 
 def _refused_config(config: dict[str, Any]) -> list[str]:
     found = [key for key in _CONFIG_KEYS if key in config]
+    found += _rustflags_keys(config.get("profile"), "profile")
     build = config.get("build")
     if isinstance(build, dict):
         found += [f"build.{key}" for key in _BUILD_KEYS if key in build]
@@ -830,17 +1016,113 @@ def _refused_config(config: dict[str, Any]) -> list[str]:
     return found
 
 
+TOOLCHAIN_FILES = ("rust-toolchain.toml", "rust-toolchain")
+
+
+def toolchain_problems(repo_root: Path, rust_dir: Path, policy: dict[str, Any]) -> list[str]:
+    """A ``rust-toolchain`` or ``rust-toolchain.toml`` of the repository root or of ``rust/`` that
+    names anything but the channel the policy pins.
+
+    rustup reads these files before it runs cargo, so a ``nightly`` channel there makes cargo
+    accept the unstable manifest and rustc flags the gate cannot see (``cargo-features``, a
+    profile's ``rustflags``: both switch on a ``cfg(test)`` the source scan dropped). The workflow
+    installs the pinned channel and the files are not otherwise present, so one that appears is
+    compared whole: its ``channel`` must be the pin, and a ``path`` (a toolchain read from a
+    directory) is not readable at all."""
+    pin = str(policy.get("toolchain"))
+    problems = []
+    seen: set[Path] = set()
+    for base in (repo_root, rust_dir):
+        for name in TOOLCHAIN_FILES:
+            path = (base / name).resolve()
+            if path in seen or not path.is_file():
+                continue
+            seen.add(path)
+            shown = (base / name).relative_to(repo_root).as_posix()
+            try:
+                text = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                problems.append(f"{shown} cannot be read ({exc}), so its toolchain is unknown")
+                continue
+            try:
+                spec = tomllib.loads(text).get("toolchain")
+            except tomllib.TOMLDecodeError:
+                spec = None
+            if not isinstance(spec, dict):
+                spec = None
+            if spec is None and name == "rust-toolchain" and len(text.split()) == 1:
+                spec = {"channel": text.strip()}  # the old form: the channel alone
+            if spec is None:
+                problems.append(
+                    f"{shown} is not a toolchain file the gate can read (a [toolchain] table with "
+                    f"a channel, or for rust-toolchain the channel alone)"
+                )
+            elif "path" in spec:
+                problems.append(
+                    f"{shown} names a toolchain by `path`, which the gate cannot read; the policy "
+                    f"pins the channel {pin!r}"
+                )
+            elif spec.get("channel") != pin:
+                problems.append(
+                    f"{shown} pins the toolchain channel {spec.get('channel')!r}, and "
+                    f"{POLICY_NAME} pins {pin!r}: another channel (a nightly) accepts cargo and "
+                    f"rustc options the source scan does not read"
+                )
+    return problems
+
+
+def _manifest_flag_problems(
+    label: str, manifest: dict[str, Any], workspace_root: bool
+) -> list[str]:
+    """The keys of one manifest that change how a crate is compiled without changing a dependency.
+
+    ``cargo-features`` opts the manifest into nightly keys (``profile-rustflags`` makes a profile's
+    ``rustflags`` real: ``[profile.dev.package.k] rustflags = ["--cfg", "test"]`` compiled
+    ``#[cfg(test)]`` code into a build the source scan read as without it); both are refused, and a
+    profile's ``rustflags`` wherever it is spelled. A ``[patch]`` or ``[replace]`` is read by cargo
+    only in the workspace root, so one in a crate's own manifest is a redirect that does not take
+    effect today and is refused as the surprise it would be."""
+    problems = []
+    if "cargo-features" in manifest:
+        problems.append(
+            f"{label} uses `cargo-features`, which opts the manifest into unstable cargo keys the "
+            f"gate does not read; the policy cannot admit that"
+        )
+    for key in _rustflags_keys(manifest.get("profile"), "profile"):
+        problems.append(
+            f"{label} sets `{key}`, a nightly cargo key that passes rustc flags (`--cfg test` "
+            f"among them) the source scan does not read; the policy cannot admit that"
+        )
+    if not workspace_root:
+        for key in ("patch", "replace"):
+            if key in manifest:
+                problems.append(
+                    f"{label} has a [{key}] table, which only the workspace manifest may have; "
+                    f"it redirects where a dependency comes from"
+                )
+    return problems
+
+
 def source_config_problems(repo_root: Path, rust_dir: Path, policy: dict[str, Any]) -> list[str]:
     """Ways to change where cargo gets a crate, or what builds it, without changing a dependency
     line.
 
-    A ``[source]`` replacement, a ``paths`` override, a ``[patch]``, ``[registries]`` or ``[env]``
-    table, or a compiler, wrapper, linker or runner in a cargo config file of the repository or of
-    ``rust/``, hands cargo other code under the name and version of an admitted crate or runs other
-    code in its place, and ``cargo tree`` prints nothing for it. Config of that kind is refused
-    outright. In the workspace manifest a ``[replace]`` is refused outright and a ``[patch]`` is
-    allowed only for a crate the policy names under ``patches``. These are read before cargo
-    runs, so a config that breaks cargo is reported as what it is."""
+    A ``[source]`` replacement, a ``paths`` override, a ``[patch]``, ``[registries]``, ``[env]`` or
+    ``[unstable]`` table, a profile's ``rustflags``, or a compiler, wrapper, linker or runner in a
+    cargo config file of the repository or of ``rust/``, hands cargo other code under the name and
+    version of an admitted crate or runs other code in its place, and ``cargo tree`` prints nothing
+    for it. Config of that kind is refused outright. In the workspace manifest a ``[replace]`` is
+    refused outright and a ``[patch]`` is allowed only for a crate the policy names under
+    ``patches``; ``cargo-features`` and a profile's ``rustflags`` are refused in any manifest of
+    the policy; the workspace must use resolver 2 or later; and a toolchain file must name the
+    policy's channel (``toolchain_problems``). These are read before cargo runs, so a config that
+    breaks cargo is reported as what it is.
+
+    Dev-dependencies are not part of the closure, and need not be: they are built only for tests,
+    benches and examples, and under resolver 2 their features are not unified into the normal build
+    (under resolver 1 they are, and would change what a dependency compiles without any line of
+    the allow-list changing), which is why the resolver is pinned here. Build-dependencies run at
+    build time and are in the closure (``-e normal,build``)."""
     problems = []
     seen: set[Path] = set()
     for base in (repo_root, rust_dir):
@@ -872,7 +1154,21 @@ def source_config_problems(repo_root: Path, rust_dir: Path, policy: dict[str, An
         problems.append(
             f"rust/Cargo.toml has a [replace] entry for '{crate}', which is not allowed"
         )
-    return problems
+    problems += _manifest_flag_problems("rust/Cargo.toml", manifest, True)
+    resolver = (manifest.get("workspace") or {}).get("resolver")
+    if resolver not in ("2", "3"):
+        problems.append(
+            f"rust/Cargo.toml has resolver {resolver!r} for the workspace, and the policy needs "
+            f'"2" or later: under resolver 1 the features of a dev-dependency are unified into '
+            f"the normal build, which the closure (without dev-dependencies) would not show"
+        )
+    for crate in sorted(policy["crates"]):
+        member = rust_dir / crate / "Cargo.toml"
+        if member.is_file():
+            problems += _manifest_flag_problems(
+                f"{crate}/Cargo.toml", _manifest(rust_dir / crate), False
+            )
+    return problems + toolchain_problems(repo_root, rust_dir, policy)
 
 
 # --- the CI workflow: see core.gates.kernel_workflow ---------------------------------------------
@@ -941,6 +1237,7 @@ def main(argv: list[str] | None = None) -> int:
             report = {}
             for crate, s in sorted(seen.items()):
                 report[crate] = {
+                    "other_targets": other_target_pins(s),
                     "direct_third_party": sorted(s["direct_third_party"]),
                     "direct_workspace": sorted(s["direct_workspace"]),
                     "third_party": sorted(
