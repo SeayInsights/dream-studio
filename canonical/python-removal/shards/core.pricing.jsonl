@@ -1,0 +1,3 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.pricing"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/pricing", "path": "core/pricing/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "analytics"}
+{"class": "shipped", "kind": "python", "oracle": ["rust/ds-doors/tools/gen_pricing.py", "rust/ds-doors/tools/quote_reference.py"], "owner": "core/pricing", "path": "core/pricing/claude_models.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "analytics"}

@@ -1,0 +1,4 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.design_briefs"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/design_briefs", "path": "core/design_briefs/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/design_briefs", "path": "core/design_briefs/mutations.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/design_briefs", "path": "core/design_briefs/queries.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "authority"}
