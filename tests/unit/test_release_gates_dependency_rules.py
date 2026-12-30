@@ -121,8 +121,10 @@ def test_rule3_fires_on_synthetic_violation(tmp_path: Path) -> None:
     assert "UPDATE business_work_orders" in violations[0][2]
 
 
-def test_rule3_is_advisory_via_main(tmp_path: Path, monkeypatch) -> None:
-    # Even with a violation, main() exits 0 for rule3 (advisory).
+def test_rule3_reports_a_violation_through_main(tmp_path: Path, monkeypatch) -> None:
+    # main() exits 1 on a violation like every rule. The gate is ADVISORY because the manifest
+    # says so (tier: advisory), not because main() hides its finding: an exit 0 here made the
+    # push see PASS, so the advisory warning could never be raised.
     bad_file = tmp_path / "projections" / "api" / "routes" / "bad_route.py"
     bad_file.parent.mkdir(parents=True)
     bad_file.write_text(
@@ -131,7 +133,9 @@ def test_rule3_is_advisory_via_main(tmp_path: Path, monkeypatch) -> None:
     )
     monkeypatch.setattr("core.gates.dependency_rules.REPO_ROOT", tmp_path)
     result = main(["rule3"])
-    assert result == 0, "rule3 is advisory — must not block (exit 0) even with violations"
+    assert (
+        result == 1
+    ), "rule3 must report its violation (exit 1); the manifest tier keeps it advisory"
 
 
 # ---------------------------------------------------------------------------
