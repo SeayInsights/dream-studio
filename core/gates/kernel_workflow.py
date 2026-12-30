@@ -28,6 +28,7 @@ policy.
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 from dataclasses import dataclass, field
@@ -54,14 +55,34 @@ WATCHED = (
     "tests/unit/test_kernel_dependency_policy.py",
     ".github/workflows/rust.yml",
     "rust/Cargo.lock",
+    "rust/Cargo.toml",
+    # What cargo and rustup read from outside a manifest: a config file or a toolchain pin
+    # changes what builds the crates (see ``source_config_problems`` in the gate).
+    "rust/.cargo/config.toml",
+    "rust/.cargo/config",
+    ".cargo/config.toml",
+    ".cargo/config",
+    "rust-toolchain",
+    "rust-toolchain.toml",
 )
 
 _PUNCTUATION = set("();<>|&")
 _OPENERS = {"if", "case", "for", "while", "until", "select", "{"}
 _CLOSERS = {"fi", "esac", "done", "}"}
-_ENDS = {"exit", "return", "exec"}
-_RUNNER = re.compile(r"\b(?:ubuntu|macos|windows)-[\w.]+")
-_ENV_REFUSED = re.compile(r"^(CARGO|RUSTC|RUSTUP|RUSTFLAGS|RUSTDOC|PYTHON)", re.I)
+_ENDS = {"exit", "return", "exec", "trap"}
+# The one environment variable the workflow, the job and a step that carries the policy may set.
+# Anything else (PATH, HOME, LD_PRELOAD, BASH_ENV, GIT_CONFIG_*, CARGO_*, RUSTC_*, PYTHON*) changes
+# what the build or the gate runs, so the list is the allowed names and not the refused ones.
+_ENV_ALLOWED = ("FORCE_JAVASCRIPT_ACTIONS_TO_NODE24",)
+_CHECKOUT_REFUSED = ("ref", "repository", "path")
+# The one matrix the workflow uses that is not a literal list: a pull request builds on the first
+# list, everything else (a push to main, a manual run) on the second.
+_MATRIX_EXPRESSION = re.compile(
+    r"^\$\{\{\s*fromJSON\(\s*github\.event_name\s*==\s*'pull_request'\s*&&\s*"
+    r"'(\[[^']*\])'\s*\|\|\s*'(\[[^']*\])'\s*\)\s*\}\}$"
+)
+_GITHUB_ENV_FILE = re.compile(r"GITHUB_(?:ENV|PATH)\b")
+_CARGO_CONFIG_TEXT = re.compile(r"\.cargo[/\\]config", re.I)
 
 
 @dataclass
@@ -141,21 +162,34 @@ def script_lines(script: str) -> list[Line]:
             elif before != 0 or depth != 0:
                 why = "it is inside a block (if, case, a loop, a function or a group)"
             elif dead:
-                why = f"it comes after `{dead}`, which ends or relaxes the script"
+                why = f"it comes after `{dead}`, which can end or relax the script before it"
             elif any(t and set(t) <= _PUNCTUATION for t in tokens):
                 why = "it is chained, piped, backgrounded or redirected"
         lines.append(Line(tokens, why, number))
-        if before == 0 and not dead:
-            first = tokens[0]
-            if first in _ENDS:
-                dead = first
-            elif first == "set" and any(t.startswith("+") for t in tokens[1:]):
-                dead = "set +e"
+        dead = dead or _ends_script(tokens)
     return lines
+
+
+def _ends_script(tokens: list[str]) -> str:
+    """The word in ``tokens`` that can end the script early or relax its error handling (``exit``,
+    ``return``, ``exec``, ``trap``, ``set +e``) wherever it stands in the line, or ``""``. After
+    ``;``, ``&&``, ``||`` or inside an ``if`` it still means a later command may never run."""
+    for i, t in enumerate(tokens):
+        if t in _ENDS:
+            return t
+        if t == "set" and any(
+            u.startswith("+") for u in tokens[i + 1 :] if not set(u) <= _PUNCTUATION
+        ):
+            return "set +e"
+    return ""
 
 
 def _off(value: Any) -> bool:
     return value is None or value is False or (isinstance(value, str) and value.strip() == "false")
+
+
+def _table(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
 
 
 def _blockers(node: dict[str, Any], what: str) -> list[str]:
@@ -169,12 +203,69 @@ def _blockers(node: dict[str, Any], what: str) -> list[str]:
         t = node["timeout-minutes"]
         if isinstance(t, bool) or not isinstance(t, int) or t <= 0:
             out.append(f"{what} has `timeout-minutes: {t}`")
-    shell = node.get("shell") or ((node.get("defaults") or {}).get("run") or {}).get("shell")
+    shell = node.get("shell") or _table(_table(node.get("defaults")).get("run")).get("shell")
     if shell:
         out.append(f"{what} sets `shell: {shell}`, so the script is not read by the shell it names")
-    for name in sorted(node.get("env") or {}):
-        if _ENV_REFUSED.match(str(name)):
-            out.append(f"{what} sets `{name}`, which changes how cargo or python behaves")
+    if "env" in node:
+        env = node["env"]
+        if not isinstance(env, dict):
+            out.append(f"{what} sets `env` to something that is not a table of variables")
+        else:
+            for name in sorted(str(n) for n in env if str(n) not in _ENV_ALLOWED):
+                out.append(
+                    f"{what} sets `{name}`; the only variable the policy allows is "
+                    f"{', '.join(_ENV_ALLOWED)}, because any other can change what the build or "
+                    f"the gate runs"
+                )
+    return out
+
+
+def _job_problems(name: str, jobs: dict[str, Any], seen: tuple[str, ...] = ()) -> list[str]:
+    """A job the job ``name`` needs that can be skipped skips ``name`` with it."""
+    needs = _table(jobs.get(name)).get("needs")
+    if needs is None:
+        return []
+    if isinstance(needs, str):
+        needs = [needs]
+    if not isinstance(needs, list):
+        return [f"job '{name}' has a `needs` that is not a list of job names"]
+    out: list[str] = []
+    for need in needs:
+        if need in seen or need == name:
+            continue
+        dep = jobs.get(need)
+        if not isinstance(dep, dict):
+            out.append(f"job '{name}' needs '{need}', which the workflow does not define")
+            continue
+        if "if" in dep:
+            out.append(
+                f"job '{name}' needs '{need}', which has `if: {dep['if']}`: when it is skipped "
+                f"so is '{name}'"
+            )
+        out += _job_problems(need, jobs, seen + (name,))
+    return out
+
+
+def _step_problems(steps: list[Any]) -> list[str]:
+    """What a step of the job, required or not, can do to the ones that follow: write the
+    environment files, write a cargo config, or check out other code than the commit under test."""
+    out: list[str] = []
+    for index, step in enumerate(steps):
+        if not isinstance(step, dict):
+            continue
+        where = f"step {index + 1}"
+        run = str(step.get("run", ""))
+        if _GITHUB_ENV_FILE.search(run):
+            out.append(f"{where} writes $GITHUB_ENV or $GITHUB_PATH, which changes later steps")
+        if _CARGO_CONFIG_TEXT.search(run):
+            out.append(f"{where} names a cargo config file, which could change how cargo builds")
+        uses = str(step.get("uses", ""))
+        if uses.startswith("actions/checkout"):
+            for key in _CHECKOUT_REFUSED:
+                if key in _table(step.get("with")):
+                    out.append(
+                        f"{where} checks out with `{key}`, which is not the commit under test"
+                    )
     return out
 
 
@@ -207,7 +298,7 @@ def _build_deviations(tokens: list[str], crates: list[str]) -> list[str]:
 
 
 def _is_python(tokens: list[str]) -> bool:
-    return bool(tokens) and Path(tokens[0]).stem in ("python", "python3", "py")
+    return bool(tokens) and tokens[0] in ("python", "python3", "py")
 
 
 def _wanted(kind: str, tokens: list[str], crates: list[str]) -> bool:
@@ -285,7 +376,7 @@ def _trigger_problems(doc: dict[str, Any], files: list[str]) -> list[str]:
             out.append(f"the workflow does not run on `{event}`")
             continue
         config = on[event] if isinstance(on[event], dict) else {}
-        for key in ("paths-ignore", "branches-ignore"):
+        for key in ("paths-ignore", "branches-ignore", "types", "tags", "tags-ignore"):
             if key in config:
                 out.append(f"`on.{event}` has `{key}`, which can skip the kernel checks")
         branches = config.get("branches")
@@ -298,23 +389,48 @@ def _trigger_problems(doc: dict[str, Any], files: list[str]) -> list[str]:
     return out
 
 
+def _matrix_runners(value: Any) -> tuple[list[str], list[str]] | None:
+    """The runners ``matrix.os`` names for a pull request and for everything else, or ``None``
+    when it is neither a literal list nor the one expression the workflow uses."""
+    if isinstance(value, list):
+        return (value, value) if all(isinstance(r, str) for r in value) else None
+    match = _MATRIX_EXPRESSION.match(value.strip()) if isinstance(value, str) else None
+    if not match:
+        return None
+    try:
+        short, full = json.loads(match.group(1)), json.loads(match.group(2))
+    except ValueError:
+        return None
+    if all(isinstance(r, str) for r in short + full):
+        return short, full
+    return None
+
+
 def _runner_problems(job: dict[str, Any], targets: list[str]) -> list[str]:
     out = []
     runs_on = job.get("runs-on")
     if not isinstance(runs_on, str) or runs_on.replace(" ", "") != "${{matrix.os}}":
         out.append(f"`runs-on` is `{runs_on}`, not `${{{{ matrix.os }}}}`")
-    matrix = (job.get("strategy") or {}).get("matrix")
+    matrix = _table(job.get("strategy")).get("matrix")
     if not isinstance(matrix, dict) or "os" not in matrix:
         return out + ["the job has no `strategy.matrix.os`"]
     if "exclude" in matrix:
         out.append("`strategy.matrix.exclude` can remove a runner and is not allowed")
-    value = matrix["os"]
-    runners = set(value) if isinstance(value, list) else set(_RUNNER.findall(str(value)))
+    runners = _matrix_runners(matrix["os"])
+    if runners is None:
+        return out + [
+            "`strategy.matrix.os` is neither a literal list of runners nor the expression "
+            "`fromJSON(github.event_name == 'pull_request' && '[..]' || '[..]')` the workflow "
+            "uses, so what it runs on cannot be read"
+        ]
+    short, full = runners
+    if not short:
+        out.append("`strategy.matrix.os` is empty for a pull request, so no job runs there")
     for target in targets:
         wanted = RUNNER_FOR_TARGET.get(target)
         if wanted is None:
             out.append(f"no runner is known for the shipped target `{target}`")
-        elif wanted not in runners:
+        elif wanted not in full:
             out.append(f"the matrix has no `{wanted}` runner for the shipped target `{target}`")
     return out
 
@@ -337,7 +453,9 @@ def workflow_problems(
     steps = [s for s in job.get("steps") or []]
     missing: list[str] = []
     missing += _blockers({k: v for k, v in job.items() if k != "steps"}, "the job")
-    missing += _blockers({k: v for k, v in doc.items() if k == "env"}, "the workflow")
+    missing += _blockers({k: v for k, v in doc.items() if k in ("env", "defaults")}, "the workflow")
+    missing += _job_problems(job_name, jobs)
+    missing += _step_problems(steps)
     missing += _runner_problems(job, targets or list(RUNNER_FOR_TARGET))
     found: dict[str, tuple[int, int] | None] = {}
     for kind in ("fetch", "build", "policy"):
@@ -347,7 +465,9 @@ def workflow_problems(
     if found["fetch"] is not None and found["build"] is not None:
         if found["fetch"] >= found["build"]:
             missing.append("`cargo fetch --locked` runs after the kernel build, not before it")
-    watched = list(WATCHED) + [f"rust/{c}/src/lib.rs" for c in crates]
+    watched = list(WATCHED)
+    for c in crates:
+        watched += [f"rust/{c}/src/lib.rs", f"rust/{c}/Cargo.toml", f"rust/{c}/build.rs"]
     missing += _trigger_problems(doc, watched)
     if not missing:
         return []

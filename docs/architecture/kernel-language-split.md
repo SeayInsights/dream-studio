@@ -140,19 +140,33 @@ crate and the dependency, when:
   workspace crates is itself pinned (`workspace_members`), so a new or renamed member, and a
   member named like a registry crate on an allow-list, are policy changes; and each kernel
   crate's `workspace_closure` names every workspace crate it reaches at any depth;
-- cargo is told to get crates from somewhere else: a `[source]`, `[patch]` or `paths` key in a
-  `.cargo/config` file of the repository, or a `[patch]` or `[replace]` in `rust/Cargo.toml`
-  that the policy's `patches` does not name;
+- cargo is told to get crates from somewhere else, or to run something else in place of the
+  compiler or linker: a `[source]`, `[patch]`, `paths`, `[registries]` or `[env]` key, a `[build]`
+  `rustc`, `rustc-wrapper`, `rustc-workspace-wrapper`, `rustdoc` or `rustflags`, or a `[target]`
+  `linker`, `runner` or `rustflags` in a `.cargo/config` or `.cargo/config.toml` of the repository
+  root or of `rust/`; any `[replace]` in `rust/Cargo.toml`; or a `[patch]` there for a crate the
+  policy's `patches` does not name. These files are read before cargo runs, so a config that
+  breaks cargo is reported as the config;
 - a direct dependency has no stated reason or an empty one, or a kernel crate starts depending on
   a workspace crate the policy does not name (it could not link `ds-cli` or `ds-doors` unnoticed);
 - a source file of a kernel crate (a build script included) uses, against the `capabilities` of
   the policy, one of `std::fs`, `std::net`,
   `std::process` or `unsafe` that the policy does not declare for that file, or the policy
-  declares one the file no longer uses. `std` is read under `std::os::<platform>`, after
-  `use std::*` and `use std as s`, and a call into `libc` or `windows_sys` that forks, opens,
-  connects and the like counts as the same capability; a glob import of either is refused;
-- a kernel file takes source from elsewhere with `#[path = "..."]` or `include!`, or a
-  `Cargo.toml` builds a library or binary from outside `src/`, which the scan would not read;
+  declares one the file no longer uses. `std` is read under `std::os::<platform>`, through a
+  rename (`use libc as l`, `extern crate libc as l`, `use std::os::unix as u`), a module imported
+  on the way (`use std::os; os::unix::fs::x`), a glob (`use std::*`, `use std::os::*`) and a raw
+  identifier (`r#fs`). A call into `libc` that forks, opens, connects and the like counts as the
+  same capability (`libc::syscall` as all three). Of `windows_sys` only `Win32::Foundation`,
+  `Win32::System::Threading`, `Win32::System::JobObjects`,
+  `Win32::System::Diagnostics::ToolHelp`, `Win32::Storage::FileSystem` and
+  `Win32::Networking::WinSock` may be named, and each of the last five counts as its capability.
+  A glob import of `libc` or `windows_sys`, an `extern` block (also `unsafe extern`) and inline
+  assembly are refused;
+- a kernel file takes source from elsewhere with `#[path = "..."]` (also inside `cfg_attr`) or
+  `include!`; it has an `include_str!` or `include_bytes!` whose path is not a string literal
+  naming a file inside the crate (relative to the file that has it); or a `Cargo.toml` builds a
+  library or binary from a path that, with `..` resolved and `\` read as `/`, is not under `src/`,
+  which the scan would not read;
 - a file of the egress and sandbox modules of `ds-native` (see below) names a crate outside the
   four it declares, whether as `name::`, `use name`, `use {name}` or `extern crate name`, or a
   source file of `ds-native` is in neither a kernel module nor a glue module of the policy;
@@ -161,14 +175,23 @@ crate and the dependency, when:
   be there too), and `python -m core.gates.kernel_dependencies`, each as a line of a `run` script
   that is one simple command: not chained, piped, backgrounded or redirected, not inside an `if`,
   `case`, loop, function or here-document, not after `exit`, and with no other word on it (`--help`,
-  `--manifest-path`, `--workspace`, `--observed`). The step has no `if`, no `continue-on-error`
-  that is not false, no `shell`, no `timeout-minutes` that is not positive and no `env` for cargo,
-  rustc or Python; cargo steps run in `rust` and the policy check in the repository root. The job
-  runs on `${{ matrix.os }}` with a matrix that has a runner for each shipped target and no
-  `exclude`; the workflow runs on `push` and `pull_request` with `paths` that cover the policy, the
-  gate, the sources it reads, this document and the test. A pull request runs the Linux runner
-  only (the matrix of the workflow says so), and a push to `main` runs all three. The message
-  names what is missing: the flag, the package, the step or the reason a step does not count.
+  `--manifest-path`, `--workspace`, `--observed`), and `python` is the bare word. A script that
+  has an `exit`, `return`, `exec`, `trap` or `set +e` anywhere before the line does not count,
+  whatever the construct it is in. The step has no `if`, no `continue-on-error` that is not
+  false, no `shell`, no `timeout-minutes` that is not positive, and no `env` other than
+  `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24`; the job and the workflow the same, and neither sets a
+  default `shell`. No step of the job writes `$GITHUB_ENV` or `$GITHUB_PATH` or names a cargo
+  config file, and `actions/checkout` has no `ref`, `repository` or `path`. Cargo steps run in
+  `rust` and the policy check in the repository root. The job `needs` no job that has an `if`.
+  It runs on `${{ matrix.os }}` with a matrix that is a literal list, or the one
+  `fromJSON(github.event_name == 'pull_request' && '[..]' || '[..]')` expression the workflow
+  uses, that has a runner for each shipped target and no `exclude`. The workflow runs on `push`
+  and `pull_request`, without `types`, `tags` or `tags-ignore`, with `paths` that cover the policy,
+  the gate, the sources it reads, this document, the test, every kernel crate's `Cargo.toml`, the
+  workspace manifest and lock, a cargo config file in the repository root or `rust/`, and a
+  `rust-toolchain` file. A pull request runs the Linux runner only (the matrix of the workflow
+  says so), and a push to `main` runs all three. The message names what is missing: the flag, the
+  package, the step or the reason a step does not count.
 
 It runs in the Rust workflow (`.github/workflows/rust.yml`), in the `rust-local` pre-push gate
 when Rust files changed, and in `tests/unit/test_kernel_dependency_policy.py`, which also adds a
@@ -187,8 +210,12 @@ versions. A test recomputes these figures from the policy.
 - The contents of a crate at an admitted name and version: only the checksum in Cargo.lock pins them, and vendoring was rejected.
 - A crate that only one shipped target needs is admitted on every shipped target.
 - The source scan is syntactic: an effect behind a macro, a re-export or a dependency renamed in Cargo.toml is not seen, so it is necessary and not sufficient.
-- The scan reads a local module or an enum variant named like a dependency (`crate::libc::x()`, `E::libc::X`) as a use of it, and an effect that is a method of a type outside std::fs, std::net and std::process (`Path::exists`) is not seen.
-- The workflow check reads each command line of a step's script and not what a function, a cd or another step does with it, so a command that is defined and called later, or undone by a later step, is not seen.
+- The dependency-name scan reads a local module or an enum variant named like a dependency (`crate::libc::x()`, `E::libc::X`) as a use of it. The capability scan does not see an effect reached through a function a module of the crate re-exports from std, libc or windows_sys (`crate::glue::fork()`), or one that is a method of a type outside std::fs, std::net and std::process (`Path::exists`).
+- A libc item that is in none of the scan's tables (a function it does not classify, such as `libc::sendfile`) is read as a type or a constant. Of windows_sys only the modules the scan reads may be named, and the rest are refused.
+- `#[path]`, `include!` and an `extern` block are refused where the scan can see them; a macro that expands to one, an `extern "C" fn` the crate defines, and the content of a file `include_str!` embeds from inside the crate are not read.
+- The workflow check reads each command line of a step's script as a tokenizer and not as a shell, and not what a function, a cd or another step does with it: a command that is defined and called later, an alias, `eval`, `source` or a function named `cargo` is not interpreted, and a step that changes the environment other than through `$GITHUB_ENV`, `$GITHUB_PATH` or a cargo config file, or an action that does, is not seen.
+- The workflow's `paths` are matched with this repository's model of GitHub's globs (`core.gates.rust_local.triggers`, negations included) and not by GitHub, and `macos-latest` is taken to be the runner for `aarch64-apple-darwin`.
+- Only the cargo config files of the repository root and of `rust/` are read: one above the repository, in `CARGO_HOME` or in a member crate's own `.cargo` directory, and the environment of the machine that runs the gate, are not.
 
 cargo-deny was considered for the source and ban checks and is not adopted: the check above
 already reports a non-registry source and a version change by name, and a second tool would be one

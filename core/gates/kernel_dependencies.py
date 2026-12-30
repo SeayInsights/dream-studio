@@ -51,6 +51,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -353,6 +354,13 @@ def _manifest(crate_dir: Path) -> dict[str, Any]:
         raise PolicyError(f"cannot read {crate_dir.name}/Cargo.toml: {exc}") from exc
 
 
+def _inside_src(path: str) -> bool:
+    """Does the manifest path ``path`` (a library or binary), once ``..`` and ``.`` are resolved
+    and backslashes read as separators, name a file under ``src/``?"""
+    flat = posixpath.normpath(path.replace("\\", "/"))
+    return flat.startswith("src/")
+
+
 def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[Path], list[str]]:
     """The build script of ``crate``, and the targets whose source is not under ``src/``.
 
@@ -371,7 +379,9 @@ def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[Path], list[str
     targets = [manifest.get("lib") or {}] + list(manifest.get("bin") or [])
     for target in targets:
         path = target.get("path")
-        if path and not Path(path).as_posix().startswith("src/"):
+        if path is None:
+            continue
+        if not isinstance(path, str) or not _inside_src(path):
             problems.append(
                 f"{crate}: Cargo.toml builds a target from {path}, outside src/, which the "
                 f"source scan does not read"
@@ -420,10 +430,16 @@ def kernel_sources(rust_dir: Path, crate: str, entry: dict[str, Any]):
                     f"module of {POLICY_NAME}; say which, so it is scanned or knowingly left out"
                 )
     for f in chosen:
+        rel = f.relative_to(crate_dir).as_posix()
         if scan.redirects(scan.read_code(f)[0]):
             problems.append(
-                f"{crate}: kernel file {f.relative_to(crate_dir).as_posix()} takes source from "
-                f"elsewhere with #[path] or include!, which the scan cannot follow"
+                f"{crate}: kernel file {rel} takes source from elsewhere with #[path] or include! "
+                f"(also behind cfg_attr), which the scan cannot follow"
+            )
+        for what in scan.include_problems(f.read_text(encoding="utf-8"), f, crate_dir):
+            problems.append(
+                f"{crate}: kernel file {rel} has {what}; an embedded file must be a literal "
+                f"path to a file inside the crate"
             )
     return chosen, problems
 
@@ -458,11 +474,8 @@ def capability_problems(rust_dir: Path, crate: str, entry: dict[str, Any]) -> li
     for path, f in sorted(scanned.items()):
         code, _ = scan.read_code(f)
         used = scan.capabilities_used(code)
-        for ffi in sorted(scan.ffi_globs(code)):
-            problems.append(
-                f"{crate}: kernel file {path} imports {ffi} with a glob, so what it calls cannot "
-                f"be read from the file; name the items"
-            )
+        for what in scan.ffi_problems(code):
+            problems.append(f"{crate}: kernel file {path} {what}")
         want = set(declared.get(path) or [])
         for cap in sorted(want - set(scan.CAPABILITIES)):
             problems.append(f"{crate}: {path} declares '{cap}', which is not one of the four")
@@ -509,17 +522,37 @@ def member_problems(policy: dict[str, Any], members: dict[str, Path]) -> list[st
     return problems
 
 
-_CONFIG_KEYS = ("source", "patch", "replace", "paths")
+# What a cargo config file may not set: where crates come from, and what runs in place of the
+# compiler or linker. Whole tables at the top, and the keys of ``[build]`` and ``[target.*]``.
+_CONFIG_KEYS = ("source", "patch", "replace", "paths", "registries", "env")
+_BUILD_KEYS = ("rustc", "rustc-wrapper", "rustc-workspace-wrapper", "rustdoc", "rustflags")
+_TARGET_KEYS = ("linker", "runner", "rustflags")
+
+
+def _refused_config(config: dict[str, Any]) -> list[str]:
+    found = [key for key in _CONFIG_KEYS if key in config]
+    build = config.get("build")
+    if isinstance(build, dict):
+        found += [f"build.{key}" for key in _BUILD_KEYS if key in build]
+    target = config.get("target")
+    if isinstance(target, dict):
+        for triple, table in sorted(target.items()):
+            if isinstance(table, dict):
+                found += [f"target.{triple}.{key}" for key in _TARGET_KEYS if key in table]
+    return found
 
 
 def source_config_problems(repo_root: Path, rust_dir: Path, policy: dict[str, Any]) -> list[str]:
-    """Ways to change where cargo gets a crate without changing a dependency line.
+    """Ways to change where cargo gets a crate, or what builds it, without changing a dependency
+    line.
 
-    A ``[source]`` replacement, a ``paths`` override or a ``[patch]`` in a cargo config file of
-    the repository, and a ``[patch]`` or ``[replace]`` in the workspace manifest, hand cargo
-    other code under the name and version of an admitted crate, and ``cargo tree`` prints
-    nothing for it. Config is refused outright; a patch is allowed only for a crate the policy
-    names under ``patches``."""
+    A ``[source]`` replacement, a ``paths`` override, a ``[patch]``, ``[registries]`` or ``[env]``
+    table, or a compiler, wrapper, linker or runner in a cargo config file of the repository or of
+    ``rust/``, hands cargo other code under the name and version of an admitted crate or runs other
+    code in its place, and ``cargo tree`` prints nothing for it. Config of that kind is refused
+    outright. In the workspace manifest a ``[replace]`` is refused outright and a ``[patch]`` is
+    allowed only for a crate the policy names under ``patches``. These are read before cargo
+    runs, so a config that breaks cargo is reported as what it is."""
     problems = []
     seen: set[Path] = set()
     for base in (repo_root, rust_dir):
@@ -532,12 +565,12 @@ def source_config_problems(repo_root: Path, rust_dir: Path, policy: dict[str, An
                 config = tomllib.loads(path.read_text(encoding="utf-8"))
             except tomllib.TOMLDecodeError as exc:
                 raise PolicyError(f"cannot read {path}: {exc}") from exc
-            for key in _CONFIG_KEYS:
-                if key in config:
-                    problems.append(
-                        f"{(base / name).relative_to(repo_root).as_posix()} sets `{key}`, which "
-                        f"changes where cargo gets crates; the policy cannot admit that"
-                    )
+            for key in _refused_config(config):
+                problems.append(
+                    f"{(base / name).relative_to(repo_root).as_posix()} sets `{key}`, which "
+                    f"changes where cargo gets crates or what builds them; the policy cannot "
+                    f"admit that"
+                )
     manifest = _manifest(rust_dir)
     allowed = set(policy.get("patches") or [])
     for registry, table in sorted((manifest.get("patch") or {}).items()):
@@ -565,6 +598,9 @@ def check(repo_root: Path = REPO_ROOT, rust_dir: Path | None = None, locked: boo
     """Run the whole check; return the list of problems (empty means the policy holds)."""
     rust = rust_dir or repo_root / "rust"
     policy = load_policy(repo_root)
+    config = source_config_problems(repo_root, rust, policy)
+    if config:
+        return config  # cargo would run under this config, so what it reports could not be trusted
     cargo = find_cargo()
     if cargo is None:
         raise PolicyError(
@@ -575,7 +611,7 @@ def check(repo_root: Path = REPO_ROOT, rust_dir: Path | None = None, locked: boo
     observed = observe(
         sorted(policy["crates"]), rust, cargo, policy["targets"], locked=locked, members=members
     )
-    source = member_problems(policy, members) + source_config_problems(repo_root, rust, policy)
+    source = member_problems(policy, members)
     for crate, entry in sorted(policy["crates"].items()):
         _, split = kernel_sources(rust, crate, entry)
         source += split
