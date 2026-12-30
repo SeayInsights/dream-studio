@@ -20,8 +20,8 @@ fn seed(db: &Path) {
     let conn = Connection::open(db).unwrap();
     conn.execute_batch(
         "INSERT INTO business_projects (project_id, name, status, created_at, updated_at, project_path) VALUES
-           ('p-1', 'Dream Studio Clean', 'active', 't', 't', '/home/u/code/zzz-one'),
-           ('p-2', 'Other Thing', 'active', 't', 't', '/home/u/code/Alpha_Project/'),
+           ('p-1', 'Dream Studio Clean', 'active', 't', 't', '/home/Example/code/zzz-one'),
+           ('p-2', 'Other Thing', 'active', 't', 't', '/home/Example/code/Alpha_Project/'),
            ('p-3', '!!!', 'active', 't', 't', NULL);
          INSERT INTO business_work_orders (work_order_id, project_id, status, last_updated_at) VALUES
            ('w-1', 'p-1', 'created', 't'), ('w-2', 'p-2', 'created', 't'), ('w-orphan', 'ghost', 'created', 't');",
