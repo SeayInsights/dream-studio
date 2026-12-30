@@ -688,6 +688,85 @@ fn f() { l::open(p, 0); }
 ### expect
 caps: fs
 
+## extern prelude: a root alias of std is seen from an inline module
+### src/lib.rs
+extern crate std as s;
+mod m { pub fn g() { s::process::Command::new("sh").status().ok(); s::fs::remove_dir_all("/").ok(); } }
+### expect
+caps: fs process
+
+## extern prelude: a root alias of std is seen from a nested module
+### src/lib.rs
+extern crate std as s;
+mod a { mod b { pub fn g() { s::fs::read(p); } } }
+### expect
+caps: fs
+
+## extern prelude: a root alias of std is seen from a module written after the alias is used
+### src/lib.rs
+mod m { pub fn g() { s::fs::read(p); } }
+extern crate std as s;
+### expect
+caps: fs
+
+## extern prelude: a root alias of libc is seen from a module
+### src/lib.rs
+extern crate libc as l;
+mod m { pub fn g() { unsafe { l::fork(); } } }
+### expect
+caps: process unsafe
+
+## extern prelude: a root alias is seen from a module in another file
+### src/lib.rs
+extern crate std as s;
+mod a;
+### src/a.rs
+pub fn g() { s::process::exit(7); }
+### expect
+### expect src/a.rs
+caps: process
+
+## extern prelude: a root alias is seen from a module of a binary root
+### src/lib.rs
+fn f() {}
+### src/main.rs
+extern crate std as s;
+mod m { pub fn g() { s::process::exit(7); } }
+fn main() { m::g() }
+### expect
+### expect src/main.rs
+caps: process
+
+## extern prelude: a root alias is reached by a path that starts with two colons
+### src/lib.rs
+extern crate std as s;
+mod m { pub fn g() { ::s::process::exit(7); } }
+### expect
+caps: process
+
+## extern prelude: a root alias is followed through an import in a module
+### src/lib.rs
+extern crate std as s;
+mod m { use s::process as p; pub fn g() { p::exit(7); } }
+### expect
+caps: process
+
+## extern prelude: a root alias of self is seen from a module
+### src/lib.rs
+extern crate self as me;
+extern crate std as s;
+mod m { pub fn g() { me::s::fs::read(p); } }
+### expect
+caps: fs
+
+## extern prelude: an alias in the root of a binary is not the library's
+### src/lib.rs
+mod m { pub fn g() { s::fs::read(p); } }
+### src/main.rs
+extern crate std as s;
+fn main() {}
+### expect
+
 ## caps: libc self renamed
 ### src/lib.rs
 use libc::{self as l};
@@ -1733,6 +1812,16 @@ mod only_main;
 ### src/only_main.rs
 fn f() { std::process::exit(1); }
 ### expect src/only_main.rs
+caps: process
+
+## modules: a library root under another name in src is not understood and is refused
+### src/core.rs
+mod x;
+### src/x.rs
+fn f() { std::process::exit(1); }
+### expect src/core.rs
+refuse: declares `mod x;` but no file for it
+### expect src/x.rs
 caps: process
 
 ## modules: a binary in a directory
