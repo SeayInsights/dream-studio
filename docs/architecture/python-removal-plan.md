@@ -38,10 +38,10 @@ are listed under "What cannot be ported".
 | shipped | python-config | 4 | 335 |
 | shipped | rust-spawns-python | 2 | 2922 |
 | test | embedded-python | 1 | 35 |
-| test | python | 594 | 163002 |
+| test | python | 594 | 164151 |
 | test | rust-spawns-python | 6 | 1965 |
-| tooling | embedded-python | 13 | 1727 |
-| tooling | python | 67 | 16351 |
+| tooling | embedded-python | 13 | 1747 |
+| tooling | python | 68 | 17085 |
 | tooling | python-config | 3 | 71 |
 | tooling | rust-spawns-python | 2 | 495 |
 
@@ -67,7 +67,7 @@ They come first (see the order).
 | entry | 393 |
 | none | 21 |
 | tests-only | 21 |
-| tooling-command | 40 |
+| tooling-command | 41 |
 
 <!-- pi:end reach -->
 
@@ -89,14 +89,14 @@ any file of the surface. Tests are attributed to the surface of the module they 
 
 | Surface | Shipped files | Tooling files | Lines | Test files | Test functions | Rust replacement |
 |---|---:|---:|---:|---:|---:|---|
-| `ds-router` | 5 | 0 | 1032 | 18 | 214 | ds-cli, ds-queries |
-| `ds-commands` | 37 | 0 | 9937 | 36 | 453 | ds-cli, ds-cmds, ds-doors, ds-queries |
+| `ds-router` | 5 | 0 | 1032 | 18 | 215 | ds-cli, ds-queries |
+| `ds-commands` | 37 | 0 | 9937 | 36 | 455 | ds-cli, ds-cmds, ds-doors, ds-queries |
 | `installer` | 12 | 10 | 5002 | 10 | 119 | ds-cmds, ds-install |
 | `mcp-server` | 5 | 0 | 1503 | 7 | 46 | none yet |
 | `run-api` | 2 | 0 | 452 | 0 | 0 | none yet |
 | `spool-daemon` | 7 | 0 | 1552 | 19 | 115 | ds-doors, ds-events, ds-spool |
 | `hook-emitters` | 10 | 0 | 1038 | 6 | 29 | none yet |
-| `gates` | 15 | 20 | 12819 | 41 | 758 | ds-authority, ds-doors |
+| `gates` | 15 | 21 | 13559 | 41 | 760 | ds-authority, ds-doors |
 | `event-store` | 39 | 0 | 5815 | 35 | 363 | ds-doors, ds-events |
 | `authority` | 149 | 0 | 41480 | 141 | 1691 | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries |
 | `verified-runs` | 39 | 0 | 12186 | 42 | 698 | none yet |
@@ -104,7 +104,7 @@ any file of the surface. Tests are attributed to the surface of the module they 
 | `analytics` | 25 | 0 | 4397 | 14 | 145 | ds-analytics |
 | `release-and-readiness` | 4 | 12 | 3221 | 11 | 52 | none yet |
 | `packaging` | 4 | 4 | 484 | 0 | 0 | none yet |
-| `ci-and-build` | 0 | 14 | 1671 | 1 | 7 | n/a: tooling |
+| `ci-and-build` | 0 | 14 | 1685 | 1 | 7 | n/a: tooling |
 | `golden-recorders` | 2 | 23 | 5895 | 0 | 0 | none yet |
 | `skill-templates` | 17 | 0 | 7415 | 0 | 0 | none yet |
 | `other-shipped-modules` | 65 | 2 | 13467 | 124 | 1112 | ds-checks, ds-store |
