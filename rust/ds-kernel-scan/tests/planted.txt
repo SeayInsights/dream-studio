@@ -3612,8 +3612,11 @@ caps: process
 
 # A build script the policy lists is held to fixed shapes (`build_script.rs` of the scan): `fn main()` holding
 # only `println!` and `print!` calls of one plain literal that is a rerun-if-changed or rerun-if-env-changed
-# line. The `build:` line names the files read that way. Each refused form below really printed something else
-# in a `cargo build` (or is the arbitrary code that could), each admitted one prints only a rerun line.
+# line. The `build:` line names the files read that way. Each admitted form prints only a rerun line. A refused
+# form is one of two kinds: most are arbitrary code, or print something other than a rerun line, in a real
+# `cargo build` (checked one by one against cargo and the MIR of the script); a few build clean and print only
+# a rerun line and are refused all the same, as FALSE POSITIVES kept on purpose so the accepted set stays one
+# shape a reader can check: `-> ()` on `main`, a `where` clause, `pub fn main` and a trailing comma in a call.
 
 ## build script: one rerun-if-changed line
 build: build.rs

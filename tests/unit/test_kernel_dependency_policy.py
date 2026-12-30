@@ -16,6 +16,7 @@ cargo does.
 from __future__ import annotations
 
 import copy
+import json
 import os
 import re
 import shutil
@@ -47,7 +48,11 @@ def _observed_from(policy: dict) -> dict:
     observed = {}
     for crate, e in policy["crates"].items():
         pins, bad = kd.parse_pins(e)
-        assert not bad
+        other, bad_other = kd.parse_pins(e, "other_targets")
+        assert not bad and not bad_other
+        everywhere: dict[str, set[str]] = {n: set(v) for n, v in pins.items()}
+        for name, versions in other.items():
+            everywhere.setdefault(name, set()).update(versions)
         observed[crate] = {
             "third_party": set(pins),
             "versions": {n: set(v) for n, v in pins.items()},
@@ -55,6 +60,14 @@ def _observed_from(policy: dict) -> dict:
             "direct_third_party": set(e["direct"]),
             "direct_workspace": set(e["workspace"]),
             "workspace_closure": set(e["workspace_closure"]),
+            "every_target": {
+                "third_party": set(everywhere),
+                "versions": everywhere,
+                "sources": {},
+                "direct_third_party": set(e["direct"]),
+                "direct_workspace": set(e["workspace"]),
+                "workspace_closure": set(e["workspace_closure"]),
+            },
         }
     return observed
 
@@ -62,10 +75,11 @@ def _observed_from(policy: dict) -> dict:
 def _add(observed: dict, crate: str, name: str, version: str = "1.0.0", direct: bool = False):
     """A crate the closure now holds that the policy does not list."""
     seen = observed[crate]
-    seen["third_party"].add(name)
-    seen["versions"].setdefault(name, set()).add(version)
-    if direct:
-        seen["direct_third_party"].add(name)
+    for closure in (seen, seen["every_target"]):
+        closure["third_party"].add(name)
+        closure["versions"].setdefault(name, set()).add(version)
+        if direct:
+            closure["direct_third_party"].add(name)
 
 
 _EMPTY_WORKSPACE = '[workspace]\nmembers = []\nresolver = "2"\n'
@@ -600,31 +614,32 @@ def test_a_build_script_and_a_target_outside_src_are_kernel_code(policy, scanner
         encoding="utf-8",
     )
     got = _gate(policy, scanner, rust, "ds-native")
-    assert len(got) == 1 and "outside src/" in got[0] and "../elsewhere/main.rs" in got[0], got
+    assert len(got) == 1 and "not a plain relative path" in got[0], got
+    assert "../elsewhere/main.rs" in got[0], got
 
-    # A path that starts with src/ and leaves it again, with either separator, is outside it too;
-    # one that only winds about inside it is not.
-    for n, (path, outside) in enumerate(
-        [
-            ("src/../x/lib.rs", True),
-            ("src/../../x/lib.rs", True),
-            ("src\\\\..\\\\x\\\\lib.rs", True),
-            ("src/./../x.rs", True),
-            ("/src/lib.rs", True),
-            ("./src/lib.rs", False),
-            ("src/a/../lib.rs", False),
-            ("src\\\\lib.rs", False),
-        ]
-    ):
+    # A plain path that is not under src/ is outside it.
+    rust = _copy_crate(tmp_path / "plainoutside", "ds-native")
+    cargo = rust / "ds-native" / "Cargo.toml"
+    cargo.write_text(
+        cargo.read_text(encoding="utf-8") + '[[bin]]\nname = "x"\npath = "elsewhere/main.rs"\n',
+        encoding="utf-8",
+    )
+    got = _gate(policy, scanner, rust, "ds-native")
+    assert len(got) == 1 and "outside src/" in got[0] and "elsewhere/main.rs" in got[0], got
+
+    # Every spelling that is not a plain relative path is refused, on every OS, and never
+    # normalised: cargo resolves `./src/lib.rs` and `src\lib.rs` by the rules of its platform.
+    for n, path in enumerate(_NOT_PLAIN_PATHS):
         rust = _copy_crate(tmp_path / f"manifest{n}", "ds-native")
         cargo = rust / "ds-native" / "Cargo.toml"
         cargo.write_text(
-            cargo.read_text(encoding="utf-8").replace('path = "src/lib.rs"', f'path = "{path}"', 1),
+            cargo.read_text(encoding="utf-8").replace(
+                'path = "src/lib.rs"', f"path = {json.dumps(path)}", 1
+            ),
             encoding="utf-8",
         )
-        got = [p for p in _gate(policy, scanner, rust, "ds-native") if "outside src/" in p]
-        assert bool(got) is outside, (path, got)
-        assert not outside or path.replace("\\\\", "\\") in got[0], got
+        got = [p for p in _gate(policy, scanner, rust, "ds-native") if "not a plain" in p]
+        assert len(got) == 1 and "[lib]" in got[0] and repr(path) in got[0], (path, got)
 
 
 def test_a_dependency_renamed_in_its_manifest_is_still_the_crate_it_is(policy, scanner, tmp_path):
@@ -1318,6 +1333,31 @@ def _mutations(base: str, policy: dict) -> dict[str, str]:
                 "        env:\n          CARGO_NET_OFFLINE: 'false'\n"
             ),
             "build step env PATH": step("        env:\n          PATH: /evil\n"),
+            # DEF-66: a target the gate's `cargo tree` does not cover is built.
+            "build step env CARGO_BUILD_TARGET": step(
+                "        env:\n          CARGO_BUILD_TARGET: x86_64-unknown-freebsd\n"
+            ),
+            "job env CARGO_BUILD_TARGET": in_job(
+                "    env:\n      CARGO_BUILD_TARGET: x86_64-unknown-freebsd\n"
+            ),
+            "workflow env CARGO_BUILD_TARGET": base.replace(
+                "env:\n  FORCE_", "env:\n  CARGO_BUILD_TARGET: x86_64-unknown-freebsd\n  FORCE_", 1
+            ),
+            "build --target": sub(
+                RUN_BUILD, f"        run: {BUILD} --target x86_64-unknown-freebsd\n"
+            ),
+            "build --target=": sub(
+                RUN_BUILD, f"        run: {BUILD} --target=x86_64-unknown-freebsd\n"
+            ),
+            "fetch --target": sub(
+                RUN_FETCH, f"        run: {FETCH} --target x86_64-unknown-freebsd\n"
+            ),
+            "build with CARGO_BUILD_TARGET": sub(
+                RUN_BUILD, f"        run: CARGO_BUILD_TARGET=x86_64-unknown-freebsd {BUILD}\n"
+            ),
+            "another step builds for another target": other_step(
+                "cargo build --locked --target x86_64-unknown-freebsd -p ds-store"
+            ),
             "build step env LD_PRELOAD": step("        env:\n          LD_PRELOAD: /evil.so\n"),
             "build step env as an expression": step("        env: ${{ fromJSON('{}') }}\n"),
             "build step in another directory": step("        working-directory: .\n"),
@@ -1610,12 +1650,14 @@ def test_the_closure_is_computed_per_shipped_target(policy, workflow_text, monke
     admitted = {a.split("@")[0] for e in policy["crates"].values() for a in e["allow"]}
     assert not admitted & {"tokio", "wasm-bindgen", "js-sys", "windows_i686_msvc"}
 
-    # One `cargo tree` per crate and shipped target, never `--target all`, and the results join.
+    # One `cargo tree` per crate and shipped target, and one for every target, apart: the shipped
+    # results join, and the every-target one is kept as it is.
     calls: list[list[str]] = []
     tree = {
         "x86_64-unknown-linux-gnu": "0c v0.1.0 (/r/c)\n1libc v0.2.1\n1serde v1.0.1\n",
         "aarch64-apple-darwin": "0c v0.1.0 (/r/c)\n1libc v0.2.1\n1serde v1.0.1\n",
         "x86_64-pc-windows-msvc": "0c v0.1.0 (/r/c)\n1windows-sys v0.59.0\n2serde v1.0.2\n",
+        "all": "0c v0.1.0 (/r/c)\n1libc v0.2.1\n1wasm-bindgen v0.2.9\n1windows-sys v0.59.0\n",
     }
 
     def fake(cargo, rust_dir, *args):
@@ -1627,9 +1669,10 @@ def test_the_closure_is_computed_per_shipped_target(policy, workflow_text, monke
     json_metadata = '{"packages": [{"name": "c", "manifest_path": "/r/c/Cargo.toml"}]}'
     monkeypatch.setattr(kd, "_cargo", fake)
     got = kd.observe(["c"], Path("/r"), "cargo", policy["targets"])["c"]
-    assert [c[c.index("--target") + 1] for c in calls] == policy["targets"]
-    assert all("all" not in c for c in calls)
+    assert [c[c.index("--target") + 1] for c in calls] == [*policy["targets"], "all"]
     assert got["third_party"] == {"libc", "serde", "windows-sys"}
+    assert got["every_target"]["third_party"] == {"libc", "wasm-bindgen", "windows-sys"}
+    assert kd.other_target_pins(got) == ["wasm-bindgen@0.2.9"]
     assert got["versions"]["serde"] == {"1.0.1", "1.0.2"}, "the versions of every target are kept"
     assert got["direct_third_party"] == {"libc", "serde", "windows-sys"}
 
@@ -2115,7 +2158,7 @@ def test_the_default_roots_are_not_refused_and_a_root_in_src_bin_is_scanned(
 ):
     def manifest(t):
         return (
-            t.replace('path = "src/lib.rs"', 'path = "./src/lib.rs"')
+            t
             + '\n[[bin]]\nname = "a"\npath = "src/bin/a.rs"\n'
             + '\n[[bin]]\nname = "b"\npath = "src/bin/b/main.rs"\n'
             + '\n[[bin]]\nname = "m"\npath = "src/main.rs"\n'
@@ -2711,6 +2754,296 @@ def test_rustc_flags_cannot_switch_on_a_cfg_and_is_refused_for_linking(policy, s
         assert "`cargo:rustc-cfg=test`, `rustc-flags`" not in flat, where
 
 
+# DEF-66: the spellings of a manifest path that cargo resolves by the rules of its platform. Each
+# is refused wherever it is written (`build`, `[lib]`, `[[bin]]`, `[[example]]`, `[[test]]`,
+# `[[bench]]`) and never normalised: `build = "./sub/../gen.rs"` read as `gen.rs` here, when on Linux
+# and macOS `(crate/"./sub/../gen.rs").is_file()` is false while cargo builds the file.
+_NOT_PLAIN_PATHS = [
+    "./sub/../gen.rs",
+    "nope/../gen.rs",
+    "sub/../gen.rs",
+    "src/../x/lib.rs",
+    "src/../../x/lib.rs",
+    "src/./../x.rs",
+    "src/a/../lib.rs",
+    "./src/lib.rs",
+    "src/./lib.rs",
+    "x\\..\\src\\lib.rs",
+    "src\\..\\x\\lib.rs",
+    "src\\lib.rs",
+    "sub\\gen.rs",
+    "/src/lib.rs",
+    "/abs/gen.rs",
+    "src//lib.rs",
+    "src/lib.rs/",
+    "",
+    "C:/src/lib.rs",
+    "c:src/lib.rs",
+    "..",
+    ".",
+]
+
+
+def test_a_path_that_is_not_plain_is_refused_for_every_kind_of_target(policy, tmp_path):
+    for n, path in enumerate(_NOT_PLAIN_PATHS):
+        assert not kd._plain_path(path), path
+        # The build script, with a file of that name present when the OS can hold one.
+        rust = _copy_crate(tmp_path / f"build{n}", "ds-store")
+        _edit(
+            rust / "ds-store" / "Cargo.toml",
+            "publish = false",
+            f"publish = false\nbuild = {json.dumps(path)}",
+        )
+        _put(rust, "ds-store", {"gen.rs": "fn main() {}\n", "sub/gen.rs": "fn main() {}\n"})
+        scripts, problems = _sources_of(rust)
+        assert scripts == [] and len(problems) == 1, (path, scripts, problems)
+        assert "names the build script" in problems[0] and "not a plain" in problems[0], problems
+        assert repr(path) in problems[0], problems
+        # Each kind of target.
+        for kind in ("lib", "bin", "example", "test", "bench"):
+            rust = _copy_crate(tmp_path / f"{kind}{n}", "ds-store")
+            manifest = rust / "ds-store" / "Cargo.toml"
+            text = manifest.read_text(encoding="utf-8")
+            if kind == "lib":  # the manifest already has a [lib]
+                assert text.count('path = "src/lib.rs"') == 1
+                text = text.replace('path = "src/lib.rs"', f"path = {json.dumps(path)}")
+            else:
+                text += f"\n[[{kind}]]\nname = 'x'\npath = {json.dumps(path)}\n"
+            manifest.write_text(text, encoding="utf-8")
+            _, problems = _sources_of(rust)
+            assert len(problems) == 1 and f"[{kind}] target the path" in problems[0], (
+                kind,
+                path,
+                problems,
+            )
+            assert repr(path) in problems[0] and "not a plain" in problems[0], problems
+    # What is plain stays plain.
+    for path in ("gen.rs", "sub/gen.rs", "src/lib.rs", "a.b/c-d_e.rs", "src/bin/x/main.rs"):
+        assert kd._plain_path(path), path
+    # Not a string at all.
+    for value in (5, None, ["a"], {"a": 1}, True):
+        assert not kd._plain_path(value), value
+
+
+def test_a_build_script_the_scan_cannot_find_by_the_name_cargo_uses_is_not_dropped_silently(
+    policy, tmp_path
+):
+    """The Linux/macOS failure of DEF-66: ``build = "./sub/../gen.rs"`` and ``"nope/../gen.rs"``
+    gave ``([], [])`` there (no file of that literal name), so a script cargo builds was never
+    scanned. It is refused now, with the file present and with it absent, on every OS."""
+    for n, path in enumerate(["./sub/../gen.rs", "nope/../gen.rs", "./gen.rs"]):
+        for present in (True, False):
+            rust = _copy_crate(tmp_path / f"{n}-{present}", "ds-store")
+            if present:
+                _put(rust, "ds-store", {"gen.rs": "fn main() {}\n", "sub/x": ""})
+            _edit(
+                rust / "ds-store" / "Cargo.toml",
+                "publish = false",
+                f"publish = false\nbuild = {json.dumps(path)}",
+            )
+            scripts, problems = _sources_of(rust)
+            assert scripts == [] and len(problems) == 1, (path, present, problems)
+            assert "not a plain relative path" in problems[0], problems
+
+
+def test_a_lib_path_spelled_with_backslashes_is_refused_even_beside_a_file_of_that_name(
+    policy, scanner, tmp_path
+):
+    """``[lib] path = "x\\..\\src\\lib.rs"`` is a file named that on Linux and macOS and the library
+    ``src/lib.rs`` on Windows. ``_flat`` read the backslash as a separator, so on POSIX the scan
+    read ``src/lib.rs`` while cargo built the other file. The refusal is the same on every OS; a
+    file of that literal name can only be made where the OS allows a backslash in a name."""
+    odd = "x\\..\\src\\lib.rs"
+    rust = _copy_crate(tmp_path, "ds-native")
+    cargo = rust / "ds-native" / "Cargo.toml"
+    cargo.write_text(
+        cargo.read_text(encoding="utf-8").replace(
+            'path = "src/lib.rs"', f"path = {json.dumps(odd)}", 1
+        ),
+        encoding="utf-8",
+    )
+    if os.name != "nt":
+        (rust / "ds-native" / odd).write_text(
+            "use std::net::TcpStream;\nfn main() {}\n", encoding="utf-8"
+        )
+        assert (rust / "ds-native" / odd).is_file()
+    got = [p for p in _gate(policy, scanner, rust, "ds-native") if "not a plain" in p]
+    assert len(got) == 1 and "[lib] target the path" in got[0] and repr(odd) in got[0], got
+
+
+# --- DEF-66: a platform the gate's per-target `cargo tree` does not cover --------------------------
+
+
+def test_a_dependency_only_another_platform_needs_is_pinned_apart_and_judged_like_the_rest(policy):
+    observed = _observed_from(policy)
+    assert kd.evaluate(policy, observed) == []
+    crate = "ds-store"
+    # A crate only another target needs, unlisted: refused, and the message says it is that.
+    seen = copy.deepcopy(observed)
+    seen[crate]["every_target"]["third_party"].add("evil")
+    seen[crate]["every_target"]["versions"]["evil"] = {"0.1.0"}
+    got = kd.evaluate(policy, seen)
+    assert len(got) == 1 and "'evil'" in got[0] and "not shipped for" in got[0], got
+    assert "other_targets" in got[0] and got[0].startswith(f"{crate}: "), got
+
+    # The same crate pinned in other_targets: admitted (and no longer stale).
+    pinned = copy.deepcopy(policy)
+    pinned["crates"][crate]["other_targets"] = [
+        *pinned["crates"][crate]["other_targets"],
+        "evil@0.1.0",
+    ]
+    assert kd.evaluate(pinned, seen) == []
+    # At another version: a version change is a dependency change.
+    seen[crate]["every_target"]["versions"]["evil"] = {"0.2.0"}
+    got = kd.evaluate(pinned, seen)
+    assert len(got) == 2, got  # the new version is unlisted, and the old pin is stale
+    assert any("'evil' is at version 0.2.0" in p and "admits 0.1.0" in p for p in got), got
+    assert any("other_targets names 'evil@0.1.0'" in p for p in got), got
+
+    # A pin that no platform needs any more, and one a shipped platform needs (so it belongs in
+    # allow), are stale in their own words.
+    stale = copy.deepcopy(policy)
+    stale["crates"][crate]["other_targets"] = [
+        *stale["crates"][crate]["other_targets"],
+        "gone@1.0.0",
+    ]
+    got = kd.evaluate(stale, observed)
+    assert len(got) == 1 and "other_targets names 'gone@1.0.0'" in got[0], got
+    assert "which no platform needs" in got[0], got
+    shipped = copy.deepcopy(policy)
+    name, version = shipped["crates"][crate]["allow"][0].split("@")
+    shipped["crates"][crate]["other_targets"].append(f"{name}@{version}")
+    got = [p for p in kd.evaluate(shipped, _observed_from(shipped)) if "other_targets names" in p]
+    assert len(got) == 1 and "which a shipped platform needs" in got[0], got
+    # An entry that is not name@version.
+    bad = copy.deepcopy(policy)
+    bad["crates"][crate]["other_targets"].append("nonsense")
+    got = kd.evaluate(bad, observed)
+    assert any("the other_targets entry 'nonsense' is not `name@version`" in p for p in got), got
+
+
+def test_a_non_registry_or_workspace_dependency_on_another_platform_is_refused(policy):
+    crate = "ds-native"
+    observed = _observed_from(policy)
+    seen = observed[crate]["every_target"]
+    seen["third_party"].add("evil")
+    seen["versions"]["evil"] = {"0.1.0"}
+    seen["sources"]["evil"] = {"path+file:///elsewhere/evil"}
+    seen["direct_third_party"].add("evil")
+    pinned = copy.deepcopy(policy)
+    pinned["crates"][crate]["other_targets"].append("evil@0.1.0")
+    got = kd.evaluate(pinned, observed)
+    assert any("'evil' does not come from the crates.io registry" in p for p in got), got
+    assert any(
+        "direct dependency 'evil' (on a platform it is not shipped for)" in p for p in got
+    ), got
+
+    observed = _observed_from(policy)
+    seen = observed[crate]["every_target"]
+    seen["direct_workspace"].add("ds-store")
+    seen["workspace_closure"].add("ds-checks")
+    entry = copy.deepcopy(policy)
+    entry["crates"][crate]["workspace"] = [
+        w for w in entry["crates"][crate]["workspace"] if w != "ds-store"
+    ]
+    entry["crates"][crate]["workspace_closure"] = [
+        w for w in entry["crates"][crate]["workspace_closure"] if w != "ds-checks"
+    ]
+    got = kd.evaluate(entry, observed)
+    assert any(
+        "depends on the workspace crate 'ds-store' on a platform it is not" in p for p in got
+    ), got
+    assert any(
+        "reaches the workspace crate 'ds-checks' on a platform it is not" in p for p in got
+    ), got
+
+
+def test_a_shipped_dependency_is_judged_once_not_again_for_the_every_target_closure(policy):
+    observed = _observed_from(policy)
+    _add(observed, "ds-store", "left-pad", "0.1.0", direct=True)
+    got = kd.evaluate(policy, observed)
+    assert [p for p in got if "left-pad" in p and "not shipped for" in p] == [], got
+    assert len([p for p in got if "'left-pad'" in p and "allow-list" in p]) >= 1, got
+
+
+def test_a_build_target_in_any_cargo_config_is_refused_and_a_target_dir_is_not(policy, tmp_path):
+    def configured(name: str, config: str) -> list[str]:
+        repo = tmp_path / name
+        (repo / "rust" / ".cargo").mkdir(parents=True)
+        (repo / "rust" / "Cargo.toml").write_text(_EMPTY_WORKSPACE, encoding="utf-8")
+        (repo / "rust" / ".cargo" / "config.toml").write_text(config, encoding="utf-8")
+        return kd.source_config_problems(repo, repo / "rust", policy)
+
+    for n, config in enumerate(
+        [
+            '[build]\ntarget = "x86_64-unknown-freebsd"\n',
+            '[build]\ntarget = ["x86_64-unknown-freebsd", "aarch64-apple-darwin"]\n',
+            'build.target = "x86_64-unknown-freebsd"\n',
+            '[build]\njobs = 2\ntarget = "wasm32-unknown-unknown"\n',
+        ]
+    ):
+        got = configured(f"refused{n}", config)
+        assert len(got) == 1 and "sets `build.target`" in got[0], (config, got)
+    # The other keys of [build] that change where output goes, or what rustdoc and the host are
+    # told, do not change what a cargo build compiles (stated in `not_covered`).
+    assert (
+        configured(
+            "fine",
+            "[build]\ntarget-dir = 'x'\njobs = 2\nrustdocflags = ['-x']\n[host]\nlinker = 'l'\n",
+        )
+        == []
+    )
+
+
+@needs_cargo
+def test_a_freebsd_only_dependency_is_found_by_a_real_cargo_and_refused(
+    tmp_path, monkeypatch, scanner, policy
+):
+    """DEF-66: ``[target.'cfg(target_os = "freebsd")'.dependencies] evil = { path = ... }`` is in no
+    shipped target's ``cargo tree``, yet ``[build] target = "x86_64-unknown-freebsd"`` in a config,
+    ``CARGO_BUILD_TARGET`` or ``--target`` would build it. The every-target closure holds it."""
+    monkeypatch.setenv("CARGO_NET_OFFLINE", "true")
+    repo = _copy_workspace(tmp_path)
+    (repo / "evil" / "src").mkdir(parents=True)
+    (repo / "evil" / "src" / "lib.rs").write_text("pub fn f() {}\n", encoding="utf-8")
+    (repo / "evil" / "Cargo.toml").write_text(
+        '[package]\nname = "evil"\nversion = "0.1.0"\nedition = "2021"\n', encoding="utf-8"
+    )
+    manifest = repo / "rust" / "ds-native" / "Cargo.toml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8")
+        + '\n[target.\'cfg(target_os = "freebsd")\'.dependencies]\nevil = { path = "../../evil" }\n',
+        encoding="utf-8",
+    )
+    cargo = kd.find_cargo()
+    seen = kd.observe(["ds-native"], repo / "rust", cargo, policy["targets"], locked=False)[
+        "ds-native"
+    ]
+    assert "evil" not in seen["third_party"], "a shipped platform does not build it"
+    assert "evil" in seen["every_target"]["third_party"], seen["every_target"]["third_party"]
+    assert kd.other_target_pins(seen) == sorted(
+        policy["crates"]["ds-native"]["other_targets"] + ["evil@0.1.0"]
+    )
+
+    problems = kd.check(repo, locked=False, scanner=scanner)
+    assert any(
+        p.startswith("ds-native: ") and "'evil'" in p and "not shipped for" in p for p in problems
+    ), problems
+    assert any("'evil' does not come from the crates.io registry" in p for p in problems), problems
+    # Pinning it where a registry crate would be pinned does not admit a path crate.
+    policy_file = repo / kd.POLICY
+    text = policy_file.read_text(encoding="utf-8")
+    start = text.index("  ds-native:")
+    head, tail = text[:start], text[start:]
+    assert "    other_targets:\n" in tail
+    policy_file.write_text(
+        head + tail.replace("    other_targets:\n", "    other_targets:\n      - evil@0.1.0\n", 1),
+        encoding="utf-8",
+    )
+    problems = kd.check(repo, locked=False, scanner=scanner)
+    assert any("'evil' does not come from the crates.io registry" in p for p in problems), problems
+
+
 def _sources_of(rust: Path, crate: str = "ds-store") -> tuple[list[str], list[str]]:
     return kd._manifest_sources(crate, rust / crate)
 
@@ -2762,8 +3095,7 @@ def test_a_manifest_that_hides_or_multiplies_the_build_script_is_refused(policy,
             ("false", "build.rs", []),
             ("true", "build.rs", ["build.rs"]),
             ('"gen.rs"', "gen.rs", ["gen.rs"]),
-            ('"./sub/../gen.rs"', "gen.rs", ["gen.rs"]),
-            ('"sub\\\\gen.rs"', "sub/gen.rs", ["sub/gen.rs"]),
+            ('"sub/gen.rs"', "sub/gen.rs", ["sub/gen.rs"]),
         ]
     ):
         rust = _copy_crate(tmp_path / f"fine{n}", "ds-store")

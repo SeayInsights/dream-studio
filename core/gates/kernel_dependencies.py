@@ -19,12 +19,24 @@ in each of these cases, and says which:
 The closure is what ``cargo tree --locked -p <crate> -e normal,build --target <triple>`` prints,
 for each triple in the policy's ``targets`` (the platforms the binary is built and tested on, tied
 to the matrix of ``.github/workflows/rust.yml`` by a test), joined: what the crate needs to build
-and run on a shipped platform, with the features that crate alone asks for. ``--target all`` was
-used first and rejected: it adds the crates only a WebAssembly target needs (``tokio``,
-``wasm-bindgen``) to a binary that is never built for one. ``cargo metadata`` was tried before
-that and rejected: it resolves features across the whole workspace, so a glue crate's feature
-choice would put ``futures-util`` on ``ds-store``'s list. Dev-dependencies are test-only, never
-shipped, and are not counted.
+and run on a shipped platform, with the features that crate alone asks for. That is the
+``allow`` list. ``--target all`` alone was rejected for it: it adds the crates only a WebAssembly
+target needs (``tokio``, ``wasm-bindgen``) to a binary that is never built for one, so ``allow``
+would stop saying what the kernel needs. But a manifest cannot say which platforms are built: a
+cargo config ``[build] target``, ``CARGO_BUILD_TARGET`` or ``--target`` builds another, and a
+dependency declared only for it (``[target.'cfg(target_os = "freebsd")'.dependencies]``) is in no
+shipped closure. So the closure for every target is computed too, and the crates only it holds are
+pinned apart, as ``other_targets``; whatever else it holds is refused like the same thing on a
+shipped target, and a config ``target`` and a workflow ``env`` or ``--target`` are refused as well.
+``cargo metadata`` was tried before that and rejected: it resolves features across the whole
+workspace, so a glue crate's feature choice would put ``futures-util`` on ``ds-store``'s list.
+Dev-dependencies are test-only, never shipped, and are not counted.
+
+A path in a manifest (``build``, and the ``path`` of ``[lib]``, ``[[bin]]``, ``[[example]]``,
+``[[test]]``, ``[[bench]]``) must be plain: ``/``-separated names, with no ``.``, ``..``, empty
+component, backslash, drive or leading ``/``. Cargo resolves any other spelling by the rules of
+the platform it runs on, so the file the source scan reads may not be the file cargo builds; such a
+path is refused on every OS, never normalised.
 
 Direct dependencies carry a reason in the policy, and a kernel crate may depend only on the
 workspace crates the policy names, so a kernel crate cannot start linking glue (``ds-cli``,
@@ -77,7 +89,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import posixpath
 import re
 import shutil
 import subprocess
@@ -253,21 +264,36 @@ def observe(
         if crate not in members:
             raise PolicyError(f"the policy names '{crate}', which is not a crate of rust/")
         parts = []
-        for target in targets:
+        for target in [*targets, "all"]:
             args = ["tree", "-p", crate, "-e", "normal,build", "--target", target]
             args += ["--prefix", "depth", "--format", "{p}"]
             if locked:
                 args.append("--locked")
             parts.append(parse_tree(_cargo(cargo, rust_dir, *args), members))
-        seen[crate] = _join(parts)
+        # The last is every target cargo knows: what a dependency declared for a platform the
+        # binary is not built for (`[target.'cfg(target_os = "freebsd")'.dependencies]`) would
+        # bring in if that platform were ever built, which a config `target` or a `--target` can do.
+        seen[crate] = {**_join(parts[:-1]), "every_target": parts[-1]}
     return seen
 
 
-def parse_pins(entry: dict[str, Any]) -> tuple[dict[str, set[str]], list[str]]:
-    """The allow-list of one crate as ``{name: {versions}}``, and what is wrong with its entries."""
+def other_target_pins(seen: dict[str, Any]) -> list[str]:
+    """The ``name@version`` of every crate that only a platform the binary is not shipped for
+    needs: the every-target closure less the shipped one."""
+    every, shipped = seen["every_target"], seen["versions"]
+    return sorted(
+        f"{name}@{version}"
+        for name in every["third_party"]
+        for version in every["versions"][name] - shipped.get(name, set())
+    )
+
+
+def parse_pins(entry: dict[str, Any], key: str = "allow") -> tuple[dict[str, set[str]], list[str]]:
+    """The ``key`` list of one crate (its allow-list) as ``{name: {versions}}``, and what is wrong
+    with its entries."""
     pins: dict[str, set[str]] = {}
     bad: list[str] = []
-    for item in entry.get("allow") or []:
+    for item in entry.get(key) or []:
         m = _PIN.match(item) if isinstance(item, str) else None
         if m is None:
             bad.append(str(item))
@@ -278,6 +304,86 @@ def parse_pins(entry: dict[str, Any]) -> tuple[dict[str, set[str]], list[str]]:
 
 def _versions(values: set[str]) -> str:
     return ", ".join(sorted(values))
+
+
+def _every_target_problems(
+    crate: str,
+    entry: dict[str, Any],
+    seen: dict[str, Any],
+    pins: dict[str, set[str]],
+    other: dict[str, set[str]],
+) -> list[str]:
+    """What the closure for every target (``cargo tree --target all``) holds beyond the shipped one.
+
+    The shipped targets are the only ones the workflow builds, but nothing in a manifest says so: a
+    dependency declared for another platform is in no closure above, and a cargo config or a
+    ``--target`` that builds that platform would compile it. So the crates only another target
+    needs are pinned too, apart (``other_targets``, never mixed into ``allow``, which says what the
+    kernel needs on the platforms it ships), and anything else the every-target closure holds, a
+    workspace crate and a non-registry source included, is refused like the same thing on a shipped
+    target."""
+    every = seen["every_target"]
+    problems = []
+    admitted = {name: versions | other.get(name, set()) for name, versions in pins.items()}
+    for name, versions in other.items():
+        admitted.setdefault(name, set()).update(versions)
+    # (What a shipped platform needs too is already judged against the allow-list above.)
+    for dep in sorted(every["third_party"]):
+        got = every["versions"][dep] - seen["versions"].get(dep, set())
+        if not got:
+            continue
+        if dep not in admitted:
+            problems.append(
+                f"{crate}: depends on '{dep}' {_versions(got)} on a platform it is not shipped for "
+                f"(cargo tree --target all), which is on neither its allow-list nor its "
+                f"other_targets in {POLICY_NAME}"
+            )
+        elif got - admitted[dep]:
+            problems.append(
+                f"{crate}: '{dep}' is at version {_versions(got)} on some platform and the policy "
+                f"admits {_versions(admitted[dep])}; a version change is a dependency change"
+            )
+    for name, versions in sorted(other.items()):
+        shipped = seen["versions"].get(name, set())
+        wanted = every["versions"].get(name, set())
+        for version in sorted(versions & shipped):
+            problems.append(
+                f"{crate}: other_targets names '{name}@{version}', which a shipped platform "
+                f"needs; it belongs in the allow-list, not here"
+            )
+        for version in sorted(versions - wanted):
+            problems.append(
+                f"{crate}: other_targets names '{name}@{version}', which no platform needs "
+                f"(cargo tree --target all); remove it"
+            )
+    for dep, found in sorted(every["sources"].items()):
+        if dep not in seen["sources"]:
+            problems.append(
+                f"{crate}: '{dep}' does not come from the crates.io registry but from "
+                f"{', '.join(sorted(found))} on a platform it is not shipped for; only registry "
+                f"crates may be admitted"
+            )
+    workspace = set(entry.get("workspace") or [])
+    reach = set(entry.get("workspace_closure") or [])
+    for dep in sorted(every["direct_workspace"] - seen["direct_workspace"] - workspace):
+        problems.append(
+            f"{crate}: depends on the workspace crate '{dep}' on a platform it is not shipped "
+            f"for, which the policy does not allow"
+        )
+    for dep in sorted(every["workspace_closure"] - seen["workspace_closure"] - reach):
+        problems.append(
+            f"{crate}: reaches the workspace crate '{dep}' on a platform it is not shipped for, "
+            f"which is not in its workspace_closure in {POLICY_NAME}"
+        )
+    shipped_direct = seen["direct_third_party"]
+    for dep in sorted(
+        every["direct_third_party"] - shipped_direct - set(entry.get("direct") or {})
+    ):
+        problems.append(
+            f"{crate}: direct dependency '{dep}' (on a platform it is not shipped for) has no "
+            f"stated reason in {POLICY_NAME}"
+        )
+    return problems
 
 
 def evaluate(
@@ -296,6 +402,12 @@ def evaluate(
         for item in bad:
             problems.append(
                 f"{crate}: the allow-list entry {item!r} is not `name@version` (the version "
+                f"is part of what is admitted)"
+            )
+        other, bad_other = parse_pins(entry, "other_targets")
+        for item in bad_other:
+            problems.append(
+                f"{crate}: the other_targets entry {item!r} is not `name@version` (the version "
                 f"is part of what is admitted)"
             )
         allow = set(pins)
@@ -361,6 +473,7 @@ def evaluate(
             problems.append(
                 f"{crate}: workspace_closure names '{dep}', which it no longer reaches; remove it"
             )
+        problems += _every_target_problems(crate, entry, seen, pins, other)
     tools = {c for c, e in policy["crates"].items() if e.get("role") == "tool"}
     for crate, entry in sorted(policy["crates"].items()):
         if crate in tools or crate not in observed:
@@ -399,15 +512,24 @@ def _manifest(crate_dir: Path) -> dict[str, Any]:
         raise PolicyError(f"cannot read {crate_dir.name}/Cargo.toml: {exc}") from exc
 
 
-def _flat(path: str) -> str:
-    """``path`` of a target as cargo reads it: backslashes are separators, ``.`` and ``..`` resolved."""
-    return posixpath.normpath(path.replace("\\", "/"))
+_DRIVE = re.compile(r"^[A-Za-z]:")
 
 
-def _inside_src(path: str) -> bool:
-    """Does the manifest path ``path``, once ``..`` and ``.`` are resolved and backslashes read as
-    separators, name a file under ``src/``?"""
-    return _flat(path).startswith("src/")
+def _plain_path(path: Any) -> bool:
+    """Is ``path`` a relative path written plainly: made of ``/``-separated names, with no ``.``,
+    ``..`` or empty component (so no leading, trailing or doubled ``/``), no backslash and no drive?
+
+    Cargo resolves any other spelling by the rules of the platform it runs on: a backslash is a
+    separator on Windows and a letter of a file name on Linux and macOS, and ``nope/../x.rs`` does
+    not resolve lexically on Linux when ``nope`` does not exist. A path read one way here and the
+    other way by cargo is a file the source scan did not read, so a manifest path that is not plain
+    is refused, on every platform, and never normalised."""
+    return (
+        isinstance(path, str)
+        and not _DRIVE.match(path)
+        and "\\" not in path
+        and all(part not in ("", ".", "..") for part in path.split("/"))
+    )
 
 
 _BIN_ROOT = re.compile(r"^src/(?:main\.rs|bin/[^/]+\.rs|bin/[^/]+/main\.rs)$")
@@ -416,8 +538,15 @@ _BIN_ROOT = re.compile(r"^src/(?:main\.rs|bin/[^/]+\.rs|bin/[^/]+/main\.rs)$")
 def _default_root(kind: str, path: str) -> bool:
     """Is ``path`` where cargo looks for the root of a ``kind`` target (``lib`` or ``bin``) when the
     manifest says nothing, and where the source scan looks for it too?"""
-    flat = _flat(path)
-    return flat == "src/lib.rs" if kind == "lib" else bool(_BIN_ROOT.match(flat))
+    return path == "src/lib.rs" if kind == "lib" else bool(_BIN_ROOT.match(path))
+
+
+def _not_plain(crate: str, what: str, path: Any) -> str:
+    return (
+        f"{crate}: Cargo.toml {what} {path!r}, which is not a plain relative path (no `.`, `..` or "
+        f"empty component, no backslash, no drive, not absolute): cargo resolves it by the rules of "
+        f"its platform and the source scan would read another file"
+    )
 
 
 def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[str], list[str]]:
@@ -429,7 +558,10 @@ def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[str], list[str]
     is scanned like the rest. A library or binary whose ``path`` leaves ``src/`` would be code
     the scan of ``src/`` never sees. A ``[project]`` table (the old spelling of ``[package]``,
     which cargo still reads) would put the script, the edition and every other key of the package
-    where this reads nothing, so it is refused; so is a ``build`` that is a list of scripts."""
+    where this reads nothing, so it is refused; so is a ``build`` that is a list of scripts.
+
+    Every path (``build`` and the ``path`` of a target) must be plain (see ``_plain_path``): one
+    that is not is refused where it stands, never normalised and never looked up as written."""
     manifest = _manifest(crate_dir)
     problems = []
     if "project" in manifest:
@@ -457,8 +589,10 @@ def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[str], list[str]
         )
     scripts = []
     for name in names:
-        if (crate_dir / name).is_file():
-            scripts.append(posixpath.normpath(name.replace("\\", "/")))
+        if not _plain_path(name):
+            problems.append(_not_plain(crate, "names the build script", name))
+        elif (crate_dir / name).is_file():
+            scripts.append(name)
     # A file the scan takes for a module of the library is not read as the root it is: the names an
     # `extern crate` there adds to every module of its crate are lost. So a root is only where the
     # scan looks for it, and a manifest that moves one, or that turns off the discovery of the
@@ -476,15 +610,15 @@ def _manifest_sources(crate: str, crate_dir: Path) -> tuple[list[str], list[str]
             path = target.get("path")
             if path is None:
                 continue
-            if kind in ("lib", "bin") and (not isinstance(path, str) or not _inside_src(path)):
+            if not _plain_path(path):
+                problems.append(_not_plain(crate, f"gives a [{kind}] target the path", path))
+            elif kind in ("lib", "bin") and not path.startswith("src/"):
                 problems.append(
                     f"{crate}: Cargo.toml builds a target from {path}, outside src/, which the "
                     f"source scan does not read"
                 )
-            elif (
-                isinstance(path, str)
-                and _inside_src(path)
-                and not (kind in ("lib", "bin") and _default_root(kind, path))
+            elif path.startswith("src/") and not (
+                kind in ("lib", "bin") and _default_root(kind, path)
             ):
                 problems.append(
                     f"{crate}: Cargo.toml builds a {kind} target from {path}, which is not where "
@@ -839,7 +973,14 @@ _CONFIG_KEYS = (
     "http",
     "unstable",
 )
-_BUILD_KEYS = ("rustc", "rustc-wrapper", "rustc-workspace-wrapper", "rustdoc", "rustflags")
+_BUILD_KEYS = (
+    "rustc",
+    "rustc-wrapper",
+    "rustc-workspace-wrapper",
+    "rustdoc",
+    "rustflags",
+    "target",
+)
 _TARGET_KEYS = ("linker", "runner", "rustflags")
 
 
@@ -1096,6 +1237,7 @@ def main(argv: list[str] | None = None) -> int:
             report = {}
             for crate, s in sorted(seen.items()):
                 report[crate] = {
+                    "other_targets": other_target_pins(s),
                     "direct_third_party": sorted(s["direct_third_party"]),
                     "direct_workspace": sorted(s["direct_workspace"]),
                     "third_party": sorted(

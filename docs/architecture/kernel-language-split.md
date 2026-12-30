@@ -173,7 +173,8 @@ crate and the dependency, when:
   compiler or linker: a `[source]`, `[patch]`, `paths`, `[registries]`, `[env]` or `[http]` key, a `[build]`
   `rustc`, `rustc-wrapper`, `rustc-workspace-wrapper`, `rustdoc` or `rustflags`, a `[target]`
   `linker`, `runner` or `rustflags`, a `[target.<triple>.<name>]` table (a build-script override), or an `include` in a `.cargo/config` or `.cargo/config.toml`
-  of the repository root or of `rust/`, an `[unstable]` table or a profile `rustflags` there; any `[replace]`
+  of the repository root or of `rust/`, a `[replace]` or `[unstable]` table or a profile `rustflags` there, or a
+  `[build] target` (a string or a list: the platform it names is one the closure above does not cover); any `[replace]`
   in `rust/Cargo.toml`; a `[patch]` there for a crate the policy's `patches` does not name; a `[patch]` or
   `[replace]` in a kernel crate's own manifest; `cargo-features` or a profile `rustflags` in any manifest of
   the policy (both are nightly cargo: `[profile.dev.package.k] rustflags = ["--cfg", "test"]` compiled
@@ -192,6 +193,12 @@ crate and the dependency, when:
   module of the library, and the names its `extern crate` items add to every module of the crate
   are lost), a library or binary whose `path` leaves `src/`, an `[[example]]`, `[[test]]` or `[[bench]]`
   whose `path` is inside `src/`, or `autolib` or `autobins` set to `false`;
+- a `build` or a target `path` (`[lib]`, `[[bin]]`, `[[example]]`, `[[test]]`, `[[bench]]`) that is not
+  a plain relative path: one with a `.` or `..` component, an empty component (`a//b`, a trailing `/`),
+  a backslash, a drive or a leading `/` is refused on every OS and never normalised, because cargo
+  resolves it by the rules of its platform (a backslash is a separator on Windows and a letter of a
+  file name on Linux and macOS, and `./sub/../gen.rs` need not name the file a lookup of the literal
+  text finds), so the file the scan reads could be another one;
 - a kernel crate has a build script (`build.rs`, or the file `build` in `Cargo.toml` names) that the
   policy does not list under `build_script` with a reason: a build script can print
   `cargo:rustc-cfg=test` and switch on a `cfg` the source scan reads as off, so the code under it is
@@ -282,8 +289,15 @@ crate and the dependency, when:
 It runs in the Rust workflow (`.github/workflows/rust.yml`), in the `rust-local` pre-push gate
 when Rust files changed, and in `tests/unit/test_kernel_dependency_policy.py`, which also adds a
 dependency to a copy of a kernel manifest and requires the check to fail. Dev-dependencies are
-test-only and are not counted. The closure is computed for the shipped platforms, not for every
-target cargo knows: `--target all` also counted the crates only a WebAssembly target needs.
+test-only and are not counted. The closure that `allow` pins is the one for the shipped platforms;
+a second one is computed for every target cargo knows (`--target all`) and held to the same
+policy, so a dependency declared for a platform the binary is not built for
+(`[target.'cfg(target_os = "freebsd")'.dependencies]`) cannot arrive unseen. The crates only such a
+platform needs (the WebAssembly crates, the other Windows targets) are pinned apart under each
+crate's `other_targets`, so `allow` still says what the kernel needs where it ships; a crate in
+neither list, a version outside the pins, a non-registry source, a workspace crate the policy does
+not allow and a direct dependency without a reason fail on any platform, and an `other_targets`
+entry that is shipped, or that no platform needs, fails too.
 
 Closures today, in distinct third-party crates: `ds-store` 32, `ds-events` 75, `ds-spool` 83,
 `ds-checks` 102, `ds-native` 53; 107 in all, because `ds-checks` links all of `ds-native`. 110
@@ -307,6 +321,8 @@ versions. A test recomputes these figures from the policy.
 - The workflow's `paths` are matched with this repository's model of GitHub's globs (`core.gates.rust_local.triggers`, negations included) and not by GitHub. Whether GitHub's filter matches a dot-directory such as `.cargo/**` has not been verified, which is why the workflow also lists `**/.cargo/**` and `.cargo/config*`. `macos-latest` is taken to be the runner for `aarch64-apple-darwin`.
 - Only the cargo config files and the `rust-toolchain` and `rust-toolchain.toml` files of the repository root and of `rust/` are read: one above the repository, in `CARGO_HOME` or in a member crate's own `.cargo` directory, a toolchain override above the repository, and the environment of the machine that runs the gate (`RUSTUP_TOOLCHAIN`, `RUSTC_BOOTSTRAP`, `RUSTFLAGS`, `cargo +nightly`), are not.
 - An `[[example]]`, `[[test]]` or `[[bench]]` whose source is outside `src/` (`examples/`, `tests/`, `benches/` or any other path) is not scanned: it is built for `cargo test` and the like and is not part of what ships.
+- `[build] rustdocflags` and a `[host]` table of a cargo config are not refused: they have no effect on a stable `cargo build` of the kernel crates. `[build] target-dir` (where the output goes) and `[build] jobs` are harmless and are not refused either. The `[build] target` key and `CARGO_BUILD_TARGET`/`--target` (which would build a platform the closure does not cover) are: the first in any cargo config, the other two by the pinned workflow step.
+- A dev-dependency that is a path crate with a build script runs that script under `cargo test` (by design: dev-dependencies are built for tests only and are not counted). The kernel crates declare no `[features]` and no optional dependency, and the workflow passes no `--features` or `--all-features`, so what is built is the default-feature closure the check recomputes; a feature added later would be a change the first item above says is not seen.
 
 cargo-deny was considered for the source and ban checks and is not adopted: the check above
 already reports a non-registry source and a version change by name, and a second tool would be one

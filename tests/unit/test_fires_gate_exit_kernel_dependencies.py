@@ -26,6 +26,11 @@ def cargo_reports(monkeypatch, scanner):
         for crate, entry in policy["crates"].items():
             pins, bad = kd.parse_pins(entry)
             assert not bad
+            other, bad_other = kd.parse_pins(entry, "other_targets")
+            assert not bad_other
+            everywhere = {n: set(v) for n, v in pins.items()}
+            for name, versions in other.items():
+                everywhere.setdefault(name, set()).update(versions)
             observed[crate] = {
                 "third_party": set(pins),
                 "versions": {n: set(v) for n, v in pins.items()},
@@ -33,6 +38,14 @@ def cargo_reports(monkeypatch, scanner):
                 "direct_third_party": set(entry["direct"]),
                 "direct_workspace": set(entry["workspace"]),
                 "workspace_closure": set(entry.get("workspace_closure") or []),
+                "every_target": {
+                    "third_party": set(everywhere),
+                    "versions": everywhere,
+                    "sources": {},
+                    "direct_third_party": set(entry["direct"]),
+                    "direct_workspace": set(entry["workspace"]),
+                    "workspace_closure": set(entry.get("workspace_closure") or []),
+                },
             }
         if extra is not None:
             seen = observed["ds-store"]
