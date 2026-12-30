@@ -334,75 +334,101 @@ fn shadow_suffixes(module: &str) -> &'static [&'static str] {
     match module {
         "rtree" | "rtree_i32" => &["node", "rowid", "parent"],
         "fts5" => &["data", "idx", "content", "docsize", "config"],
-        "fts4" | "fts3" => &["content", "segments", "segdir", "docsize", "stat"],
+        // fts4 adds docsize and stat to what fts3 creates; SQLite creates neither for fts3
+        "fts4" => &["content", "segments", "segdir", "docsize", "stat"],
+        "fts3" => &["content", "segments", "segdir"],
         _ => &[],
     }
 }
 
 const CREATE_VIRTUAL: &str = "CREATE VIRTUAL TABLE";
 
-/// `_using_module`: the module a `CREATE VIRTUAL TABLE <name> USING <module>(...)` names,
-/// lower-cased; `None` for anything the parse does not recognise, which allows nothing. SQLite
-/// stores the statement as typed, from the table name on, with the schema prefix removed.
-fn using_module(sql: &str) -> Option<String> {
-    let chars: Vec<char> = sql.chars().collect();
+/// SQLite's tokenizer's whitespace: these five characters, not what `char::is_whitespace` or
+/// Python's `str.isspace` know (U+001C, U+0085, ...). SQLite compares names without regard to
+/// ASCII case only, so every case fold here is ASCII.
+fn is_sql_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\x0c' | '\r')
+}
+
+/// `_skip_trivia`: skip whitespace and comments (`/* */`, `-- ` to the end of the line).
+fn skip_trivia(chars: &[char], mut i: usize) -> usize {
     let n = chars.len();
-    let head: Vec<char> = CREATE_VIRTUAL.chars().collect();
-    if n < head.len()
-        || !chars[..head.len()]
-            .iter()
-            .zip(&head)
-            .all(|(a, b)| a.to_ascii_uppercase() == *b)
-    {
-        return None;
+    let at = |i: usize, a: char, b: char| chars.get(i) == Some(&a) && chars.get(i + 1) == Some(&b);
+    while i < n {
+        if is_sql_space(chars[i]) {
+            i += 1;
+        } else if at(i, '/', '*') {
+            i = (i + 2..n)
+                .find(|&k| at(k, '*', '/'))
+                .map_or(n, |end| end + 2);
+        } else if at(i, '-', '-') {
+            i = (i..n).find(|&k| chars[k] == '\n').unwrap_or(n);
+        } else {
+            break;
+        }
     }
-    let mut i = head.len();
-    while i < n && chars[i].is_whitespace() {
-        i += 1;
-    }
+    i
+}
+
+/// `_is_ident_char`: a character of an unquoted identifier: ASCII letters, digits, `_` and `$`,
+/// or any character above ASCII (which is how SQLite tokenizes one).
+fn is_ident_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '$' || !c.is_ascii()
+}
+
+/// `_read_name`: one identifier at `i`, quoted (`"x"`, `'x'`, backtick, `[x]`) or bare. The name
+/// as written with its quotes removed, and the index after it; `None` when there is none.
+fn read_name(chars: &[char], i: usize) -> Option<(String, usize)> {
+    let n = chars.len();
     if i < n && "\"`'[".contains(chars[i]) {
         let close = if chars[i] == '[' { ']' } else { chars[i] };
-        i += 1;
-        while i < n {
-            if chars[i] == close {
-                if close != ']' && chars.get(i + 1) == Some(&close) {
-                    i += 2;
+        let mut j = i + 1;
+        let mut text = String::new();
+        while j < n {
+            if chars[j] == close {
+                if close != ']' && chars.get(j + 1) == Some(&close) {
+                    text.push(close);
+                    j += 2;
                     continue;
                 }
-                break;
+                return Some((text, j + 1));
             }
-            i += 1;
+            text.push(chars[j]);
+            j += 1;
         }
-        if i >= n {
-            return None;
-        }
-        i += 1;
-    } else {
-        while i < n && !chars[i].is_whitespace() && chars[i] != '(' {
-            i += 1;
-        }
-    }
-    let start = i;
-    while i < n && chars[i].is_whitespace() {
-        i += 1;
-    }
-    let using: String = chars[i..n.min(i + 5)].iter().collect();
-    if i == start || !using.eq_ignore_ascii_case("USING") {
         return None;
     }
-    i += 5;
-    let start = i;
-    while i < n && chars[i].is_whitespace() {
-        i += 1;
+    let mut j = i;
+    while j < n && is_ident_char(chars[j]) {
+        j += 1;
     }
-    if i == start {
+    (j > i).then(|| (chars[i..j].iter().collect(), j))
+}
+
+/// `_using_module`: the module a `CREATE VIRTUAL TABLE <name> USING <module>(...)` names,
+/// lower-cased; `None` for anything the parse does not recognise, which allows nothing. SQLite
+/// stores the statement as typed, from the table name on, with the schema prefix removed, so
+/// comments and quoting survive: `x/*a USING rtree*/ USING fts5vocab(...)` is an fts5vocab
+/// table, and `USING "rtree"` is an rtree one.
+fn using_module(sql: &str) -> Option<String> {
+    let chars: Vec<char> = sql.chars().collect();
+    let head: String = chars.iter().take(CREATE_VIRTUAL.len()).collect();
+    if !head.eq_ignore_ascii_case(CREATE_VIRTUAL) {
         return None;
     }
-    let start = i;
-    while i < n && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
-        i += 1;
+    let i = skip_trivia(&chars, CREATE_VIRTUAL.len());
+    let (_, after_name) = read_name(&chars, i)?;
+    let i = skip_trivia(&chars, after_name);
+    let using: String = chars[i..chars.len().min(i + 5)].iter().collect();
+    if !using.eq_ignore_ascii_case("USING") {
+        return None;
     }
-    (i > start).then(|| chars[start..i].iter().collect::<String>().to_lowercase())
+    let i = i + 5;
+    if chars.get(i).is_some_and(|&c| is_ident_char(c)) {
+        return None; // USINGfts5
+    }
+    let (module, _) = read_name(&chars, skip_trivia(&chars, i))?;
+    (!module.is_empty()).then(|| module.to_ascii_lowercase())
 }
 
 /// `_shadow_table_names`: the lower-cased names of the shadow tables of the virtual tables the
@@ -426,7 +452,7 @@ fn shadow_tables_of(rows: Vec<(String, String, Option<String>)>) -> HashSet<Stri
     let mut declared: Vec<(String, &'static [&'static str])> = Vec::new();
     let mut taken: HashSet<String> = HashSet::new();
     for (kind, name, sql) in rows {
-        let name = name.to_lowercase();
+        let name = name.to_ascii_lowercase();
         if kind == "view" {
             taken.insert(name);
         } else if let Some(sql) = sql.filter(|sql| {
@@ -476,7 +502,7 @@ fn is_virtual_table_write(
     table: &str,
     database: Option<&str>,
 ) -> bool {
-    database == Some("main") && shadow_tables.contains(&table.to_lowercase())
+    database == Some("main") && shadow_tables.contains(&table.to_ascii_lowercase())
 }
 
 /// The authorizer of Python's `run_check_query`: refuse ATTACH, DETACH, a PRAGMA statement and
@@ -971,7 +997,7 @@ mod tests {
                 "f4_x",
                 &["content", "segments", "segdir", "docsize", "stat"],
             ),
-            ("f3", &["content", "segments", "segdir", "docsize", "stat"]),
+            ("f3", &["content", "segments", "segdir"]),
         ] {
             for suffix in module.1 {
                 let name = format!("{}_{suffix}", module.0);
@@ -992,11 +1018,13 @@ mod tests {
             "ft_node",
             "f3_idx",
             "f3_config",
+            "f3_docsize",
+            "f3_stat",
             "rt_NODE_x",
         ] {
             assert!(!shadows.contains(not_shadow), "{not_shadow}");
         }
-        assert_eq!(shadows.len(), 3 + 3 + 5 + 5 + 5 + 5 + 5 + 5);
+        assert_eq!(shadows.len(), 3 + 3 + 5 + 5 + 5 + 5 + 5 + 3);
     }
 
     /// DEF-21: with the authorizer as the ONLY guard (a read-write connection), a write to a
@@ -1109,6 +1137,114 @@ mod tests {
         assert!(shadows.contains("rt_node_data") && shadows.contains("rt_node_idx"));
     }
 
+    /// A module that is not in the whitelist has no shadow tables a read may write, however it is
+    /// spelled, and a comment or a quote cannot make a table another module's.
+    #[test]
+    fn a_module_that_is_not_listed_has_no_shadow_tables() {
+        let rows = |sqls: &[&str]| -> Vec<(String, String, Option<String>)> {
+            sqls.iter()
+                .enumerate()
+                .map(|(i, sql)| ("table".to_string(), format!("t{i}"), Some(sql.to_string())))
+                .collect()
+        };
+        for sql in [
+            "CREATE VIRTUAL TABLE t0 USING fts5vocab(ft, 'row')",
+            "CREATE VIRTUAL TABLE t0 USING fts3tokenize(simple)",
+            "CREATE VIRTUAL TABLE t0 USING dbstat",
+            "CREATE VIRTUAL TABLE t0 USING mymodule(a, b)",
+            "CREATE VIRTUAL TABLE t0 USING rtree_x(a)",
+            "CREATE VIRTUAL TABLE t0 USING \"fts5vocab\"(ft, 'row')",
+            "CREATE VIRTUAL TABLE t0/*a USING rtree*/ USING fts5vocab(ft,'row')",
+            "CREATE VIRTUAL TABLE t0--a USING fts5\n USING fts3tokenize",
+            "CREATE VIRTUAL TABLE t0 USING",
+            "CREATE VIRTUAL TABLE t0",
+            "CREATE VIRTUAL TABLE t0\u{1c}USING rtree(a)",
+        ] {
+            assert_eq!(shadow_tables_of(rows(&[sql])), set(&[]), "{sql}");
+        }
+        // and the listed ones, spelled in the ways that used to over-refuse
+        for sql in [
+            "CREATE VIRTUAL TABLE t0 USING \"rtree\"(id, a, b)",
+            "CREATE VIRTUAL TABLE t0 USING [rtree](id, a, b)",
+            "CREATE VIRTUAL TABLE t0 /*c*/ USING /*c*/ rtree(id, a, b)",
+        ] {
+            assert_eq!(
+                shadow_tables_of(rows(&[sql])),
+                set(&["t0_node", "t0_rowid", "t0_parent"]),
+                "{sql}"
+            );
+        }
+    }
+
+    /// The suffix list is checked against SQLite itself: create each module's table and compare
+    /// the shadow tables predicted with the tables SQLite created. For the default options they
+    /// are equal; an option can only make SQLite create fewer.
+    #[test]
+    fn the_predicted_shadow_tables_are_the_ones_sqlite_creates() {
+        let created = |conn: &Connection| -> HashSet<String> {
+            let mut stmt = conn
+                .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%'")
+                .unwrap();
+            stmt.query_map([], |r| r.get::<_, String>(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        };
+        for (sql, exactly) in [
+            ("CREATE VIRTUAL TABLE v USING rtree(id, x0, x1)", true),
+            ("CREATE VIRTUAL TABLE v USING rtree_i32(id, x0, x1)", true),
+            ("CREATE VIRTUAL TABLE v USING fts5(c)", true),
+            ("CREATE VIRTUAL TABLE v USING fts4(c)", true),
+            ("CREATE VIRTUAL TABLE v USING fts3(c)", true),
+            ("CREATE VIRTUAL TABLE v USING fts5(c, content='')", false),
+            ("CREATE VIRTUAL TABLE v USING fts5(c, columnsize=0)", false),
+            (
+                "CREATE VIRTUAL TABLE v USING fts5(c, content='t', content_rowid='id')",
+                false,
+            ),
+            ("CREATE VIRTUAL TABLE v USING fts4(c, content='')", false),
+            ("CREATE VIRTUAL TABLE v USING fts4(c, content='t')", false),
+            (
+                "CREATE VIRTUAL TABLE v USING fts4(c, matchinfo=fts3)",
+                false,
+            ),
+            ("CREATE VIRTUAL TABLE v USING fts4(c, notindexed=c)", false),
+            (
+                "CREATE VIRTUAL TABLE v USING fts3(c, tokenize=porter)",
+                false,
+            ),
+        ] {
+            let conn = Connection::open_in_memory().unwrap();
+            conn.execute_batch("CREATE TABLE t (id INTEGER PRIMARY KEY, c);")
+                .unwrap();
+            conn.execute_batch(sql).unwrap();
+            let (predicted, actual) = (shadow_table_names(&conn), created(&conn));
+            let actual: HashSet<String> = actual.into_iter().filter(|n| n != "t").collect();
+            assert!(
+                actual.is_subset(&predicted),
+                "{sql}: {actual:?} vs {predicted:?}"
+            );
+            if exactly {
+                assert_eq!(predicted, actual, "{sql}");
+            }
+        }
+        // a module with no shadow tables creates none
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE VIRTUAL TABLE ft USING fts5(c); \
+             CREATE VIRTUAL TABLE fv USING fts5vocab(ft, 'row'); \
+             CREATE VIRTUAL TABLE tk USING fts3tokenize(simple); \
+             CREATE VIRTUAL TABLE ds USING dbstat;",
+        )
+        .unwrap();
+        let ft: HashSet<String> = ["data", "idx", "content", "docsize", "config"]
+            .iter()
+            .map(|s| format!("ft_{s}"))
+            .collect();
+        assert_eq!(shadow_table_names(&conn), ft);
+        assert_eq!(created(&conn), ft);
+    }
+
     #[test]
     fn the_module_is_read_from_the_stored_statement() {
         for (sql, module) in [
@@ -1127,6 +1263,46 @@ mod tests {
                 "CREATE VIRTUAL TABLE \"a\"\"b\" USING rtree_i32(a)",
                 Some("rtree_i32"),
             ),
+            // a comment after the name is not part of it, and hides nothing
+            (
+                "CREATE VIRTUAL TABLE x/*a USING rtree*/ USING fts5vocab(fv,'row')",
+                Some("fts5vocab"),
+            ),
+            (
+                "CREATE VIRTUAL TABLE y--a USING fts5\n USING fts3tokenize",
+                Some("fts3tokenize"),
+            ),
+            (
+                "CREATE VIRTUAL TABLE /*c*/ z -- c\n USING /*d*/ rtree(a)",
+                Some("rtree"),
+            ),
+            ("CREATE VIRTUAL TABLE z USING/*d*/rtree(a)", Some("rtree")),
+            ("CREATE VIRTUAL TABLE z /* USING rtree", None),
+            ("CREATE VIRTUAL TABLE z -- USING rtree", None),
+            // a quoted module is the module
+            ("CREATE VIRTUAL TABLE x USING \"rtree\"(a)", Some("rtree")),
+            ("CREATE VIRTUAL TABLE x USING [rtree](a)", Some("rtree")),
+            ("CREATE VIRTUAL TABLE x USING `RTree`(a)", Some("rtree")),
+            ("CREATE VIRTUAL TABLE x USING 'fts5'(a)", Some("fts5")),
+            ("CREATE VIRTUAL TABLE x USING \"\"(a)", None),
+            // whitespace is SQLite's five characters, not Python's or Rust's wider sets
+            ("CREATE VIRTUAL TABLE\u{1c}x USING rtree(a)", None),
+            ("CREATE VIRTUAL TABLE x\u{1c}USING rtree(a)", None),
+            ("CREATE VIRTUAL TABLE x USING\u{1c}rtree(a)", None),
+            (
+                "CREATE VIRTUAL TABLE x\u{c} USING\u{c}rtree(a)",
+                Some("rtree"),
+            ),
+            ("CREATE VIRTUAL TABLE x USING rtree\u{1c}(a)", Some("rtree")),
+            ("CREATE VIRTUAL TABLE \"x\"\u{85}USING rtree(a)", None),
+            ("CREATE VIRTUAL TABLE \"x\"\u{a0}USING rtree(a)", None),
+            ("CREATE VIRTUAL TABLE \"x\"\u{2028}USING rtree(a)", None),
+            ("CREATE VIRTUAL TABLE \"x\"\u{1c}USING rtree(a)", None),
+            (
+                "CREATE VIRTUAL TABLE x USING r\u{130}tree(a)",
+                Some("r\u{130}tree"),
+            ),
+            ("CR\u{130}ATE VIRTUAL TABLE x USING rtree(a)", None),
             ("CREATE VIRTUAL TABLE x USINGfts5", None),
             ("CREATE VIRTUAL TABLE x USING", None),
             ("CREATE VIRTUAL TABLE \"x USING fts5(a)", None),

@@ -149,53 +149,90 @@ _SHADOW_SUFFIXES: dict[str, tuple[str, ...]] = {
     "rtree": ("node", "rowid", "parent"),
     "rtree_i32": ("node", "rowid", "parent"),
     "fts5": ("data", "idx", "content", "docsize", "config"),
+    # fts4 adds docsize and stat to what fts3 creates; SQLite creates neither for fts3
     "fts4": ("content", "segments", "segdir", "docsize", "stat"),
-    "fts3": ("content", "segments", "segdir", "docsize", "stat"),
+    "fts3": ("content", "segments", "segdir"),
 }
+
+# SQLite compares names without regard to ASCII case only, and its tokenizer's whitespace is
+# these five characters. Python's ``str.lower()``, ``upper()`` and ``isspace()`` know more
+# (U+212A, U+0131, U+001C), and ``rust/ds-checks`` must agree character for character.
+_ASCII_LOWER = {ord(c): ord(c) + 32 for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
+_SQL_SPACE = " \t\n\f\r"
+
+
+def _ascii_lower(text: str) -> str:
+    return text.translate(_ASCII_LOWER)
+
+
+def _skip_trivia(sql: str, i: int) -> int:
+    """Skip SQLite whitespace and comments (``/* */``, ``-- `` to the end of the line)."""
+    n = len(sql)
+    while i < n:
+        if sql[i] in _SQL_SPACE:
+            i += 1
+        elif sql.startswith("/*", i):
+            end = sql.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+        elif sql.startswith("--", i):
+            end = sql.find("\n", i)
+            i = n if end < 0 else end
+        else:
+            break
+    return i
+
+
+def _is_ident_char(char: str) -> bool:
+    """A character of an unquoted identifier: ASCII letters, digits, ``_`` and ``$``, or any
+    character above ASCII (which is how SQLite tokenizes one)."""
+    return (char.isascii() and (char.isalnum() or char in "_$")) or ord(char) > 127
+
+
+def _read_name(sql: str, i: int) -> tuple[str, int] | None:
+    """One identifier at ``i``: quoted (``"x"``, ``'x'``, backtick, ``[x]``) or bare. Returns the
+    name as written, quotes removed, and the index after it; ``None`` when there is none."""
+    n = len(sql)
+    if i < n and sql[i] in "\"`'[":
+        close = "]" if sql[i] == "[" else sql[i]
+        j, text = i + 1, []
+        while j < n:
+            if sql[j] == close:
+                if close != "]" and sql[j + 1 : j + 2] == close:
+                    text.append(close)
+                    j += 2
+                    continue
+                return "".join(text), j + 1
+            text.append(sql[j])
+            j += 1
+        return None
+    j = i
+    while j < n and _is_ident_char(sql[j]):
+        j += 1
+    return (sql[i:j], j) if j > i else None
 
 
 def _using_module(sql: str) -> str | None:
     """The module a ``CREATE VIRTUAL TABLE <name> USING <module>(...)`` names, lower-cased.
 
     ``None`` for anything the parse does not recognise, which allows nothing. SQLite stores the
-    statement as typed, from the table name on, with the schema prefix removed.
+    statement as typed, from the table name on, with the schema prefix removed, so comments and
+    quoting survive: ``x/*a USING rtree*/ USING fts5vocab(...)`` is an fts5vocab table, and
+    ``USING "rtree"`` is an rtree one.
     """
-    if sql[: len(_CREATE_VIRTUAL)].upper() != _CREATE_VIRTUAL:
+    if _ascii_lower(sql[: len(_CREATE_VIRTUAL)]) != _CREATE_VIRTUAL.lower():
         return None
-    i, n = len(_CREATE_VIRTUAL), len(sql)
-    while i < n and sql[i].isspace():
-        i += 1
-    if i < n and sql[i] in "\"`'[":
-        close = "]" if sql[i] == "[" else sql[i]
-        i += 1
-        while i < n:
-            if sql[i] == close:
-                if close != "]" and sql[i + 1 : i + 2] == close:
-                    i += 2
-                    continue
-                break
-            i += 1
-        if i >= n:
-            return None
-        i += 1
-    else:
-        while i < n and not sql[i].isspace() and sql[i] != "(":
-            i += 1
-    start = i
-    while i < n and sql[i].isspace():
-        i += 1
-    if i == start or sql[i : i + 5].upper() != "USING":
+    i = _skip_trivia(sql, len(_CREATE_VIRTUAL))
+    name = _read_name(sql, i)
+    if name is None:
+        return None
+    i = _skip_trivia(sql, name[1])
+    if _ascii_lower(sql[i : i + 5]) != "using":
         return None
     i += 5
-    start = i
-    while i < n and sql[i].isspace():
-        i += 1
-    if i == start:
+    if i < len(sql) and _is_ident_char(sql[i]):  # USINGfts5
         return None
-    start = i
-    while i < n and (sql[i].isascii() and (sql[i].isalnum() or sql[i] == "_")):
-        i += 1
-    return sql[start:i].lower() or None
+    module = _read_name(sql, _skip_trivia(sql, i))
+    return _ascii_lower(module[0]) if module and module[0] else None
 
 
 def _shadow_table_names(conn: Any) -> frozenset[str]:
@@ -223,10 +260,10 @@ def _shadow_tables_of(rows: Any) -> frozenset[str]:
     declared: dict[str, tuple[str, ...]] = {}
     taken: set[str] = set()
     for kind, name, sql in rows:
-        name = str(name).lower()
+        name = _ascii_lower(str(name))
         if kind == "view":
             taken.add(name)
-        elif isinstance(sql, str) and sql[:20].upper() == _CREATE_VIRTUAL:
+        elif isinstance(sql, str) and _ascii_lower(sql[:20]) == _CREATE_VIRTUAL.lower():
             taken.add(name)
             declared[name] = _SHADOW_SUFFIXES.get(_using_module(sql) or "", ())
     return frozenset(
@@ -270,7 +307,7 @@ def run_check_query(conn: Any, expr: str) -> Any:
             and first_action[0] == _sqlite3.SQLITE_SELECT
             and database == "main"
             and isinstance(table, str)
-            and table.lower() in shadow_tables
+            and _ascii_lower(table) in shadow_tables
         ):
             return _sqlite3.SQLITE_OK
         if action in (_sqlite3.SQLITE_ATTACH, _sqlite3.SQLITE_DETACH):
