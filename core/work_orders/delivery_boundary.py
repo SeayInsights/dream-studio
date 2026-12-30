@@ -36,6 +36,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from core.config.sqlite_readonly import connect_read_only
 
 _INSTANCE_KEY = "delivery_boundary"
 _BINDING_KEY = "checkout_binding_marker"
@@ -750,7 +751,7 @@ def _work_order_is_reopened(work_order_id: str, *, db_path: Path | None = None) 
         except Exception:  # noqa: BLE001 - no answer is not "reopened"
             return False
     try:
-        conn = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
     except sqlite3.Error:
         return False
     try:

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from core.event_store.studio_db import _connect
+from core.config.sqlite_readonly import connect_read_only
 
 
 def _require_db(source_root: Path, dream_studio_home: Path | None) -> Path:
@@ -39,7 +40,7 @@ def work_order_project(work_order_id: str, *, db_path: Path | None = None) -> st
     from core.work_orders.artifacts import _resolve_db
 
     try:
-        conn = sqlite3.connect(f"file:{_resolve_db(db_path)}?mode=ro", uri=True)
+        conn = connect_read_only(_resolve_db(db_path))
     except sqlite3.Error:
         return None
     try:

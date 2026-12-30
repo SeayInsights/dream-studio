@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .close_shared import _artifact_text, _artifact_with_envelope
+from core.config.sqlite_readonly import connect_read_only
 
 # WO-VERDICT-PARTIAL-WRITE task 2. Provenance envelopes were introduced by
 # WO-VERIFY-PROVENANCE on 2026-08-19; artifacts stored before that date have no
@@ -1011,8 +1012,6 @@ def _check_originating_symptom(
     own runner exits non-zero whatever the code does (measured 2026-12-15: close, and then
     the outcome eval, reopening a work order 0.1 s after a forced close).
     """
-    import sqlite3 as _sqlite3
-
     from core.work_orders.verify_executor import _run_one_test_check, run_check_query
 
     conn = None
@@ -1041,7 +1040,7 @@ def _check_originating_symptom(
                 continue
             if conn is None:
                 try:
-                    conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+                    conn = connect_read_only(db_path)
                 except Exception as exc:
                     return f"originating_symptom: could not open DB for symptom check: {exc}"
             try:
@@ -1098,8 +1097,6 @@ def symptom_check_detail(
     outcome; the blocking re-check stays in ``_check_originating_symptom``.
     """
     import re as _re
-    import sqlite3 as _sqlite3
-
     from core.work_orders.verify_executor import run_check_query
 
     diff_text: str | None = None
@@ -1113,7 +1110,7 @@ def symptom_check_detail(
 
     details: list[dict[str, Any]] = []
     try:
-        conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
     except Exception:
         return details
     try:

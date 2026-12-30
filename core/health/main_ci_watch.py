@@ -25,6 +25,7 @@ import re
 import subprocess
 from pathlib import Path
 from typing import Any
+from core.config.sqlite_readonly import connect_read_only
 
 #: A pytest failure line, as `gh run view --log-failed` emits it inside a prefixed log.
 #: The prefix (job, step, timestamp) varies, so the node id is matched rather than the line.
@@ -172,7 +173,7 @@ def nodes_already_filed(db_path: Path, work_order_id: str) -> set[str]:
 
     settled = TASK_DONE_STATUSES + TASK_ABANDONED_STATUSES
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
     except sqlite3.Error:
         return set()
     try:
@@ -206,7 +207,7 @@ def work_orders_awaiting_ci(db_path: Path) -> list[dict[str, Any]]:
     import sqlite3
 
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
     except sqlite3.Error:
         return []
     try:

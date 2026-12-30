@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from core.projects.standards import targeted_command
+from core.config.sqlite_readonly import connect_read_only
 
 #: THE PREDICATE THAT DECIDES WHETHER A CRITERION IS ADJUDICATED BY MACHINE.
 #
@@ -182,8 +183,6 @@ def _run_one_sql_check(expr: str, db_path: Path) -> dict[str, Any]:
     condition yields zero rows = fail.  ``COUNT(*)`` forms always return one row
     and cannot trigger the zero-row fail path; they are discouraged.
     """
-    import sqlite3 as _sqlite3
-
     check: dict[str, Any] = {
         "kind": "SQL-CHECK",
         "expr": expr,
@@ -192,7 +191,7 @@ def _run_one_sql_check(expr: str, db_path: Path) -> dict[str, Any]:
         "error": None,
     }
     try:
-        conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
         try:
             row = run_check_query(conn, expr)
             if row is None:
