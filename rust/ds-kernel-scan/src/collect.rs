@@ -128,6 +128,10 @@ fn flatten(tree: &UseTree, prefix: &[String], out: &mut Vec<Leaf>) {
     }
 }
 
+/// The most (module file, declaring scope) pairs one crate may have: far beyond any real crate, so
+/// reaching it is a refusal and not a limit anyone meets.
+const MODULE_LIMIT: usize = 10_000;
+
 pub struct Collector<'s> {
     pub st: &'s mut State,
     pub file: FileId,
@@ -280,10 +284,19 @@ impl Collector<'_> {
                 continue;
             };
             found = true;
-            // The file is a module of the crate this scope is in: once for each crate that has it.
-            let key = (file, self.st.model.scopes[self.scope].root);
+            // The file is a module of the scope that declares it, and a module of its own for each
+            // scope that does: the two `mod a`s of `#[cfg(p)] mod a {..} #[cfg(not(p))] mod a {..}`
+            // or of a crate's two roots each have a `b.rs` that sees its own `super::` and
+            // `crate::`.
+            let key = (file, self.scope);
             let scope = match self.st.file_scope.get(&key) {
                 Some(&scope) => scope,
+                None if self.st.file_scope.len() >= MODULE_LIMIT => {
+                    self.refuse(format!(
+                        "has more than {MODULE_LIMIT} module files (a file counts once for each module that declares it), more than the scan reads"
+                    ));
+                    continue;
+                }
                 None => {
                     let scope = self.new_scope(None, true);
                     self.st.file_scope.insert(key, scope);

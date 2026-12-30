@@ -1966,6 +1966,101 @@ pub fn g() { crate::s::process::exit(1); }
 ### expect
 ### expect src/only_lib.rs
 
+## declaring scopes: two inline modules of one name declare the same file, stub first
+### src/lib.rs
+#[cfg(p1)] mod a { pub mod q { pub mod process { pub fn exit(_: i32) {} } } mod b; pub fn go() { b::g() } }
+#[cfg(not(p1))] mod a { pub use std as q; mod b; pub fn go() { b::g() } }
+pub fn f() { a::go() }
+### src/a/b.rs
+pub fn g() { super::q::process::exit(1); }
+### expect
+### expect src/a/b.rs
+caps: process
+
+## declaring scopes: an inline module and a module file declare the same file, stub first
+### src/lib.rs
+#[cfg(p1)] mod a { pub mod q { pub mod process { pub fn exit(_: i32) {} } } mod b; pub fn go() { b::g() } }
+#[cfg(not(p1))] mod a;
+pub fn f() { a::go() }
+### src/a.rs
+pub use std as q;
+mod b;
+pub fn go() { b::g() }
+### src/a/b.rs
+pub fn g() { super::q::process::exit(1); }
+### expect
+### expect src/a.rs
+### expect src/a/b.rs
+caps: process
+
+## declaring scopes: a nested inline module and a module file declare the same file, stub first
+### src/lib.rs
+#[cfg(p1)] mod x { pub mod q { pub mod process { pub fn exit(_: i32) {} } } pub mod a { mod b; pub fn go() { b::g() } } }
+#[cfg(not(p1))] mod x;
+pub fn f() { x::a::go() }
+### src/x.rs
+pub use std as q;
+pub mod a { mod b; pub fn go() { b::g() } }
+### src/x/a/b.rs
+pub fn g() { super::super::q::process::exit(1); }
+### expect
+### expect src/x.rs
+### expect src/x/a/b.rs
+caps: process
+
+## declaring scopes: two inline modules of one name declare the same file, alias first
+### src/lib.rs
+#[cfg(p1)] mod a { pub use std as q; mod b; pub fn go() { b::g() } }
+#[cfg(not(p1))] mod a { pub mod q { pub mod process { pub fn exit(_: i32) {} } } mod b; pub fn go() { b::g() } }
+pub fn f() { a::go() }
+### src/a/b.rs
+pub fn g() { super::q::process::exit(1); }
+### expect
+### expect src/a/b.rs
+caps: process
+
+## declaring scopes: an inline module and a module file declare the same file, alias first
+### src/lib.rs
+#[cfg(p1)] mod a { pub use std as q; mod b; pub fn go() { b::g() } }
+#[cfg(not(p1))] mod a;
+pub fn f() { a::go() }
+### src/a.rs
+pub mod q { pub mod process { pub fn exit(_: i32) {} } }
+mod b;
+pub fn go() { b::g() }
+### src/a/b.rs
+pub fn g() { super::q::process::exit(1); }
+### expect
+### expect src/a.rs
+### expect src/a/b.rs
+caps: process
+
+## declaring scopes: a nested inline module and a module file declare the same file, alias first
+### src/lib.rs
+#[cfg(p1)] mod x { pub use std as q; pub mod a { mod b; pub fn go() { b::g() } } }
+#[cfg(not(p1))] mod x;
+pub fn f() { x::a::go() }
+### src/x.rs
+pub mod q { pub mod process { pub fn exit(_: i32) {} } }
+pub mod a { mod b; pub fn go() { b::g() } }
+### src/x/a/b.rs
+pub fn g() { super::super::q::process::exit(1); }
+### expect
+### expect src/x.rs
+### expect src/x/a/b.rs
+caps: process
+
+## declaring scopes: one scope that declares a file twice reads it once
+### src/lib.rs
+#[cfg(p1)] mod b;
+#[cfg(not(p1))] mod b;
+pub fn f() { b::g() }
+### src/b.rs
+pub fn g() { std::fs::read(p); }
+### expect
+### expect src/b.rs
+caps: fs
+
 ## modules: a binary in a directory
 ### src/lib.rs
 fn f() {}

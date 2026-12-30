@@ -66,6 +66,11 @@ pub struct Model {
 /// a limit anyone meets.
 const STEP_LIMIT: usize = 20_000;
 
+/// The deepest a resolution may nest (each import followed, each `super::`): a chain of imports
+/// that long would overflow the stack before the step limit, so it is a refusal too. Far beyond
+/// any real file.
+const DEPTH_LIMIT: usize = 200;
+
 pub struct Resolution {
     pub paths: BTreeSet<Vec<String>>,
     /// The step limit was reached: the answer may be incomplete.
@@ -110,6 +115,7 @@ impl Model {
             globs: HashSet::new(),
             out: BTreeSet::new(),
             steps: 0,
+            depth: 0,
         };
         walk.path(scope, segs);
         Resolution {
@@ -128,6 +134,7 @@ struct Walk<'a> {
     globs: HashSet<(ScopeId, usize)>,
     out: BTreeSet<Vec<String>>,
     steps: usize,
+    depth: usize,
 }
 
 fn join(head: &[String], tail: &[String]) -> Vec<String> {
@@ -135,11 +142,27 @@ fn join(head: &[String], tail: &[String]) -> Vec<String> {
 }
 
 impl Walk<'_> {
-    fn path(&mut self, scope: ScopeId, segs: &[String]) {
+    /// Enter one level of nesting; false (and the limit reached, as a step limit is) when it is too deep.
+    fn enter(&mut self) -> bool {
         self.steps += 1;
-        if self.steps > STEP_LIMIT {
-            return;
+        if self.depth >= DEPTH_LIMIT {
+            self.steps = STEP_LIMIT + 1;
         }
+        if self.steps > STEP_LIMIT {
+            return false;
+        }
+        self.depth += 1;
+        true
+    }
+
+    fn path(&mut self, scope: ScopeId, segs: &[String]) {
+        if self.enter() {
+            self.path_inside(scope, segs);
+            self.depth -= 1;
+        }
+    }
+
+    fn path_inside(&mut self, scope: ScopeId, segs: &[String]) {
         let Some((head, rest)) = segs.split_first() else {
             return;
         };
@@ -192,10 +215,13 @@ impl Walk<'_> {
     /// `segs` resolved inside the module `module`: only that module's own names, the way a path
     /// written after `crate::`, `self::` or `super::` is read.
     fn module_path(&mut self, module: ScopeId, segs: &[String]) {
-        self.steps += 1;
-        if self.steps > STEP_LIMIT {
-            return;
+        if self.enter() {
+            self.module_path_inside(module, segs);
+            self.depth -= 1;
         }
+    }
+
+    fn module_path_inside(&mut self, module: ScopeId, segs: &[String]) {
         let Some((head, rest)) = segs.split_first() else {
             return;
         };
