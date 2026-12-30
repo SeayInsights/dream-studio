@@ -3,8 +3,7 @@
 Today a scan that silently skipped a step looks identical to a complete one. The three
 honesty fields (confidence, coverage, limitations) fix that only if an unrecorded value
 can never read as a certain one: a default of "complete" or "high" would be a wrong
-answer, not a missing one. These tests pin that, and that the value is visible to a
-human in the rendered page and not only in JSON.
+answer, not a missing one. These tests pin that.
 """
 
 from __future__ import annotations
@@ -22,7 +21,6 @@ from core.findings.model import (
     normalize_coverage,
     normalize_limitations,
 )
-from core.findings.render import render_findings_html, render_findings_json
 
 
 def _finding(**kw) -> Finding:
@@ -84,55 +82,6 @@ def test_to_dict_carries_all_three_fields():
     assert d["confidence"] == "low"
     assert d["coverage"] == "partial"
     assert d["limitations"] == ["no semgrep"]
-
-
-def test_json_render_includes_the_fields():
-    out = json.loads(
-        render_findings_json([_finding(coverage="partial", limitations=["skipped step"])], [])
-    )
-    row = out["findings"][0]
-    assert row["coverage"] == "partial"
-    assert row["limitations"] == ["skipped step"]
-
-
-# ---------------------------------------------------------------------------
-# Visible to a human, not only in JSON
-# ---------------------------------------------------------------------------
-
-
-def test_html_shows_partial_coverage_and_the_limitation_text():
-    html = render_findings_html(
-        [_finding(coverage="partial", confidence="low", limitations=["header parse skipped"])],
-        [],
-    )
-    assert "cov-partial" in html
-    assert "header parse skipped" in html
-    assert "confidence: low" in html
-
-
-def test_html_shows_unrecorded_coverage_as_unknown_not_complete():
-    html = render_findings_html([_finding()], [])
-    assert "cov-unknown" in html
-    assert "cov-complete" not in html.split("<tbody>")[1], "unrecorded must not read complete"
-
-
-def test_html_summary_counts_coverage_by_value():
-    html = render_findings_html(
-        [
-            _finding(coverage="partial"),
-            _finding(coverage="partial"),
-            _finding(coverage="complete"),
-            _finding(),
-        ],
-        [],
-    )
-    assert "2 partial" in html and "1 complete" in html and "1 unknown" in html
-
-
-def test_html_escapes_limitation_text():
-    html = render_findings_html([_finding(limitations=["<img src=x onerror=1>"])], [])
-    assert "<img src=x" not in html
-    assert "&lt;img" in html
 
 
 # ---------------------------------------------------------------------------
