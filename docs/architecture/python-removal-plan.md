@@ -221,7 +221,6 @@ dependency of the port, because deleting Python does not delete what the Python 
 | `elftools` (pyelftools) | `templates/security` |
 | `pefile` | `templates/security` |
 | `starlette` | `integrations` |
-| `tomli` | `(root)` |
 
 <!-- pi:end undeclared -->
 
@@ -233,10 +232,8 @@ missing declaration is a packaging defect that stands whether or not Python is r
 side has `ds-analytics` over the same store). `dream_catalog` is the pack catalog, installed from
 outside this repository. The Rust port has to decide for the binary readers whether it keeps the
 capability (a crate, or a subprocess) or drops it. `dream_catalog` is not ours to port: its
-replacement is a decision for whoever owns the catalog. The remaining rows are not new
-dependencies: `starlette` is installed with `fastapi`, which declares it transitively, and `tomli`
-is the fallback `compat.py` imports when `tomllib` is missing, which the declared minimum Python
-version already provides, so that import is dead and goes with the shim.
+replacement is a decision for whoever owns the catalog. The remaining row is not a new
+dependency: `starlette` is installed with `fastapi`, which declares it transitively.
 
 ### Rust code that runs Python
 

@@ -92,7 +92,7 @@ direct call, almost all of it the interpreter.
 
 ## Survey
 
-Python side: `ds --help` is <!-- cc:groups -->35<!-- /cc --> command groups and <!-- cc:leaves -->156<!-- /cc --> leaf commands (`interfaces/cli/ds.py`,
+Python side: `ds --help` is <!-- cc:groups -->35<!-- /cc --> command groups and <!-- cc:leaves -->155<!-- /cc --> leaf commands (`interfaces/cli/ds.py`,
 `interfaces/cli/commands/`). Rust side: `ds-rs` (`rust/ds-cli/src/main.rs`) has `db`, `events`,
 `spool`, `projections`, `ast`, `repo-map`, `egress`, `context`. Only the first four overlap a
 Python group at all, and none of them takes Python's flags or prints Python's output. The rest of
@@ -301,7 +301,7 @@ Every command in these groups has none; the Python modules are the only implemen
 | `version`, `doctor`, `validate` (3) | see "Stay on Python, and why"; `ds-rs db schema-version` is one number inside `validate` |
 | `migrate status`, `migrate activate` (2) | see `migrate init` above and "Stay on Python, and why" |
 | `project` (7 of 15), `client` (3 of 10), `milestone` (1 of 5), `design-brief` (1 of 6), `prd` (2 of 2) | the number is the leaf commands with no Rust side; the other leaf commands of these groups are routed: see "Appendix: authority doors" for the 30 that are and why these 14 stay on Python |
-| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"), `amend-boundary` ("Routed: amend-boundary") and `carry-over` ("Routed: carry-over"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, packet, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
+| `work-order` (35) | `block`, `unblock`, `review`, `pushed`, `ci-failed`, `set-order`, `add-dep` and `remove-dep` are ROUTED (see "Routed: work-order status and ordering" below), and so are `delete`, `affirm-impact` and `artifact` ("Routed: delete, affirm-impact and artifact"), `amend-boundary` ("Routed: amend-boundary") and `carry-over` ("Routed: carry-over"). The status vocabulary and transition table are ported, and `start`, `task-start`, `task-done`, `create`, `add-task` and `close` (crate `ds-doors`) are routed (see the appendix below); every other command (gates, review, verify, artifacts, graph) is not. `close` is the full gate roster (`ds-authority` `close_exec`), the independent-review gate and its waivers (`close_review`), `wo_commits_after` (`ds-doors` `GitProbe`), the originating-symptom re-run (`ds-doors` `symptom`), the advisories (`close_advisories`) and the red-main read (`ds-checks` `main_ci`), sequenced as Python does and printing its documents. It refuses `--force`, `--owner-answer`, `--skip-verify`, `--accept-structure`, `--message`, a bound checkout, a pack type and a work order with no stored review verdict that needs one (the inline LLM review) |
 | `pulse --refresh`, `grader probe`, `prove` (1), `ci watch` (1), `analyze intake` (1) | `pulse` (cached read) and `grader profiles` are routed; see "Plan: the remaining groups" below for why each of these is not |
 | `eval` (9; `baseline` is routed) | `eval` is classified in the plan below |
 | `self-install` (1) | not portable as it is, because it builds a Python application; the survey and the Python-free replacement are in "Appendix: installing and updating without Python", and its activation step is ported (`ds-install::app`) |
@@ -310,7 +310,7 @@ Every command in these groups has none; the Python modules are the only implemen
 Rust-only, no Python `ds` command: `ds-rs events write|submit|query`, `db schema-dump`, `ast`,
 `repo-map`, `context`, `egress`. `core/verified_runs/native.py` already calls `ds-rs ast`.
 
-Counts: <!-- cc:routed -->80<!-- /cc --> routable commands of <!-- cc:leaves -->156<!-- /cc --> (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `amend-boundary`, `carry-over`, `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
+Counts: <!-- cc:routed -->80<!-- /cc --> routable commands of <!-- cc:leaves -->155<!-- /cc --> (`spool ingest`, the thirteen queries above, the eight work-order commands, the six local reads, the 22 authority doors of "Appendix: authority doors", six `work-order` doors, the three of "Routed: delete, affirm-impact and artifact", `amend-boundary`, `carry-over`, `projection list` and `projection status NAME` on the paths above, and `config` 2, `diagnostics` 2, `escalation` 3, `status`,
 `restore-check`, `backup`, `restore`, `files` 4, `repair`, `update`). The table below is generated, not typed (`py -m core.gates.cutover_counts --write` rewrites it and every
 figure wrapped in a `cc:KEY` comment marker in this file and in `README.md`; `tests/unit/test_rust_docs_agree.py` fails when
 they differ from the code). A leaf command is a `ds` parser with no subcommands; an alias is one leaf; a
@@ -356,8 +356,8 @@ have a differing or library-only Rust counterpart for part of the group and rout
 | `validate` | 1 | 0 | 1 |
 | `verified-run` | 8 | 1 | 7 |
 | `version` | 1 | 0 | 1 |
-| `work-order` | 40 | 22 | 18 |
-| **all 35 groups** | **156** | **80** | **76** |
+| `work-order` | 39 | 22 | 17 |
+| **all 35 groups** | **155** | **80** | **75** |
 
 <!-- cc-table:end -->
 
@@ -409,7 +409,7 @@ the integer spellings, the migration-effect rule, the opt-in, an empty or `~` ho
 write path using the tolerant gate or none): 21 run, 20 killed, 1 equivalent (non-ASCII digits are also
 rejected by the `i64` parse behind them).
 
-Routed by an exact entry (`ROUTED`, `ROUTED_WITH_ARGUMENTS`) in total: <!-- cc:routed_exact -->63<!-- /cc --> of <!-- cc:leaves -->156<!-- /cc --> leaf commands (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the six `work-order` doors, the three of the next section and the two `projection` paths above). The other <!-- cc:routed_prefix -->17<!-- /cc --> routed leaves are the `ROUTED_ARGS` prefixes of "Counts" above.
+Routed by an exact entry (`ROUTED`, `ROUTED_WITH_ARGUMENTS`) in total: <!-- cc:routed_exact -->63<!-- /cc --> of <!-- cc:leaves -->155<!-- /cc --> leaf commands (`spool ingest`, the 13 `ds-queries` reads, these 8, the six local reads, the 22 authority doors, the six `work-order` doors, the three of the next section and the two `projection` paths above). The other <!-- cc:routed_prefix -->17<!-- /cc --> routed leaves are the `ROUTED_ARGS` prefixes of "Counts" above.
 
 ### What the DuckDB dependency would cost
 

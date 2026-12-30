@@ -1,4 +1,4 @@
-"""ds work-order command group — list/next/verify/executor/artifact/packet reads.
+"""ds work-order command group — list/next/verify/executor/artifact reads.
 
 Split from interfaces/cli/commands/work_order.py (WO-GF-CLI-split). The
 facade at interfaces/cli/commands/work_order.py re-exports this module's
@@ -244,59 +244,6 @@ def _work_order_backfill_artifacts(
         )
         return 1
     return 0
-
-
-def _work_order_packet(
-    *,
-    work_order_id: str,
-    target: str,
-    storage_root: Path | None,
-    source_root: Path | None = None,
-    dream_studio_home: Path | None = None,
-) -> int:
-    """Render a WO execution packet on demand and print it (WO-FILESDB-C1).
-
-    Derive-on-demand: the packet is rendered from the WO and printed to stdout —
-    no ``rendered/<target>.md`` disk cache is written (that write path is retired
-    in WO-FILESDB-C5). Reading the file-backed WO is a read, not a write.
-
-    The packet is stored only once a work order is started, so "Work Order not found"
-    was also the answer for one that exists in the authority and has not been. When
-    ``source_root`` is given the authority is consulted before that answer is printed.
-    """
-    from core.work_orders.models import WorkOrderError
-    from core.work_orders.renderers import render_packet_text
-    from core.work_orders.storage import load_work_order
-    from core.work_orders.validation import validate_work_order
-
-    try:
-        work_order, _ = load_work_order(work_order_id, storage_root=storage_root)
-    except WorkOrderError as exc:
-        if source_root is not None and _in_authority(work_order_id, source_root, dream_studio_home):
-            print(
-                f"Work order {work_order_id} exists but has not been started, so it has no"
-                " stored packet. `ds work-order show` reads it whole.",
-                file=sys.stderr,
-            )
-            return 1
-        print(str(exc), file=sys.stderr)
-        return 1
-    result = validate_work_order(work_order)
-    if not result.ok:
-        print(result.format(), file=sys.stderr)
-        return 1
-    print(render_packet_text(result.work_order, target))
-    return 0
-
-
-def _in_authority(work_order_id: str, source_root: Path, dream_studio_home: Path | None) -> bool:
-    from core.installed_runtime import resolve_installed_runtime_paths
-    from core.work_orders.queries import work_order_project
-
-    db_path = resolve_installed_runtime_paths(
-        source_root=source_root, dream_studio_home=dream_studio_home
-    ).sqlite_path
-    return work_order_project(work_order_id, db_path=db_path) is not None
 
 
 def _work_order_show(

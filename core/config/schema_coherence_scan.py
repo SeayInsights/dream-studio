@@ -14,7 +14,6 @@ from typing import Any
 from .schema_coherence_registry import (
     _DDL_KEYWORD_FALSE_POSITIVES,
     _FILES_DB_TABLES,
-    _PACKETS_DB_TABLES,
     _PYTHON_OWNED_TABLES,
     _SELF_SCAN_EXCLUDE,
 )
@@ -160,7 +159,7 @@ def _staleness_guard(
     )
     # Include files.db tables so the staleness guard does not flag them as
     # unregistered studio.db tables (they live in a separate database).
-    known = set(_PYTHON_OWNED_TABLES.keys()) | _FILES_DB_TABLES | _PACKETS_DB_TABLES
+    known = set(_PYTHON_OWNED_TABLES.keys()) | _FILES_DB_TABLES
     findings: list[dict[str, Any]] = []
 
     if _override_python_files is not None:

@@ -14,7 +14,6 @@ The template binds to these existing contracts:
 - Structured scan catalog: `docs/contracts/security-review-scan-catalog.yaml`
 - Security catalog governance: `docs/contracts/security-review-catalog-governance.md`
 - Security Review report artifacts: `docs/contracts/security-review-report-artifact-contract.md`
-- Handoff Packet contract: `docs/contracts/handoff-packet-contract.md`
 
 ## Template Identity
 

@@ -4,4 +4,3 @@
 {"class": "test", "disposition": "retire", "disposition_rule": "D1 support file of the Python suite", "kind": "python", "owner": "tests", "path": "tests/factories.py", "rule": "T1 under tests/", "subject": "", "surface": "tests"}
 {"class": "test", "kind": "embedded-python", "owner": "tests", "path": "tests/run_tests.ps1", "rule": "T1 under tests/", "surface": "tests", "targets": [], "unresolved_targets": []}
 {"class": "test", "disposition": "port", "disposition_rule": "D5 shipped subject, nothing executes it as an oracle", "kind": "python", "owner": "tests", "path": "tests/test_event_store.py", "rule": "T1 under tests/", "subject": "core/event_store/studio_db.py", "surface": "event-store"}
-{"class": "test", "disposition": "port", "disposition_rule": "D5 shipped subject, nothing executes it as an oracle", "kind": "python", "owner": "tests", "path": "tests/test_handoff.py", "rule": "T1 under tests/", "subject": "core/work_orders/handoff.py", "surface": "authority"}

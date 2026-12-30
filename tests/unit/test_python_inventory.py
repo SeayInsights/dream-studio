@@ -168,12 +168,12 @@ _BASE = {
     "interfaces/__init__.py": "",
     "interfaces/cli/__init__.py": "",
     "interfaces/cli/ds.py": "def main():\n    pass\n",
-    "interfaces/cli/ds_work_order.py": "def main():\n    pass\n",
     "interfaces/cli/repo_publication_readiness.py": "def main():\n    pass\n",
     "interfaces/cli/ds_entry.py": (
         "from core.work_orders import base\nfrom core.prd import base as r\nfrom core.event_store import base as e\n"
         "from core.verified_runs import base as v\nfrom core.projections import base as p\n"
-        "from core.analytics import base as a\n\n\ndef main():\n    pass\n"
+        "from core.analytics import base as a\nfrom interfaces.cli import ds\nfrom spool import ingestor\n"
+        "from integrations.mcp import app as mcp\nfrom integrations.run_api import app as api\nfrom emitters.claude_code import run\n\n\ndef main():\n    pass\n"
     ),
     "spool/__init__.py": "",
     "spool/ingestor.py": "def ingest():\n    pass\n",
@@ -188,6 +188,7 @@ _BASE = {
     "core/__init__.py": "",
     "core/gates/__init__.py": "",
     "core/gates/pre_push.py": "def main():\n    pass\n",
+    ".github/workflows/ci.yml": "jobs:\n  gate:\n    steps:\n      - run: python -m core.gates.pre_push\n",
     "core/prd/__init__.py": "",
     "core/prd/base.py": "x = 1\n",
     "core/work_orders/__init__.py": "",
@@ -969,6 +970,71 @@ def test_a_script_that_starts_a_packaged_module_makes_it_tooling_and_says_so():
     )
 
 
+def test_no_module_is_kept_alive_by_a_manual_entry_root_alone(inventory, monkeypatch):
+    """A registry entry is not a launch. ``ds_work_order.py`` was kept for months by an entry in
+    ``USER_ENTRY_ROOTS`` that said "started by hand, as documented": nothing started it, the
+    document named two commands that did not exist, and the packet system behind it was kept
+    alive by the one entry. A module that only a registry reaches must now name, in
+    ``LAUNCHED_ELSEWHERE``, a file that is not prose and that carries the launch.
+
+    Real repository first: every module a registry alone keeps alive has such an entry, and every
+    entry is a module a registry alone keeps alive. Then the mutants: a dead module that is only
+    registered, a launch named in a document, and a launcher whose text no longer has the launch.
+    """
+    assert pi.problems_in(inventory, REPO) == []
+    assert set(inventory["registered_only"]) == set(
+        pi.LAUNCHED_ELSEWHERE
+    ), "LAUNCHED_ELSEWHERE must name exactly the modules a registry alone keeps alive"
+    for module, (path, needle) in pi.LAUNCHED_ELSEWHERE.items():
+        text = (REPO / path).read_text(encoding="utf-8")
+        assert needle in text and not path.endswith(pi._PROSE_SUFFIXES), module
+
+    # Mutant 1: a dead module and its registration. Unregistered it is plainly unreached; registered
+    # it is "reached", and the gate says the registration is the only reason.
+    files = {
+        "pyproject.toml": PYPROJECT,
+        "pkg/__init__.py": "",
+        "pkg/entry.py": "def main():\n    pass\n",
+        "pkg/dead.py": "def run():\n    pass\n",
+    }
+    before = _synthetic(files)
+    assert _row(before, "pkg/dead.py")["reach"] == "none"
+    assert before["registered_only"] == []
+    monkeypatch.setitem(pi.USER_ENTRY_ROOTS, "pkg.dead", "started by hand, documented in a guide")
+    planted = _synthetic(files)
+    assert planted["registered_only"] == ["pkg.dead"]
+    found = pi._registration_problems(planted, REPO)
+    assert len(found) == 1 and found[0].startswith("pkg.dead is reached only because"), found
+
+    # The same module started by something real needs no registration and raises nothing.
+    started = _synthetic({**files, "pkg/entry.py": "import pkg.dead\n\n\ndef main():\n    pass\n"})
+    assert started["registered_only"] == []
+    assert pi._registration_problems(started, REPO) == []
+
+    # Mutant 2: the launch is named in a document, not a launcher.
+    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", ("docs/PUBLICATION_BOUNDARY.md", "x"))
+    found = pi._registration_problems(planted, REPO)
+    assert len(found) == 1 and "which is prose, not a launcher" in found[0], found
+
+    # Mutant 3: the named launcher exists but no longer carries the launch.
+    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.dead", ("core/self_install.py", "no such text"))
+    found = pi._registration_problems(planted, REPO)
+    assert len(found) == 1 and "so nothing there starts it" in found[0], found
+
+    # Mutant 4: an entry in the table for a module no registry lists is stale.
+    monkeypatch.undo()
+    monkeypatch.setitem(pi.LAUNCHED_ELSEWHERE, "pkg.gone", ("core/self_install.py", "def "))
+    assert any("pkg.gone, which no registry lists" in p for p in pi.problems_in(inventory, REPO))
+
+    # Mutant 5: the real entries, one removed at a time.
+    monkeypatch.undo()
+    for module in sorted(pi.LAUNCHED_ELSEWHERE):
+        monkeypatch.delitem(pi.LAUNCHED_ELSEWHERE, module)
+        found = pi.problems_in(inventory, REPO)
+        assert any(p.startswith(f"{module} is reached only because") for p in found), module
+        monkeypatch.undo()
+
+
 def test_the_four_modules_the_first_plan_called_unreferenced_are_live(inventory):
     """probe_runner.py (copied into a container by ``Path(__file__).with_name``), studio_backup.py
     (spawned with ``[sys.executable, script, "--cloud", "push"]``), runtime_recovery.py (run by
@@ -1080,8 +1146,7 @@ def test_no_shipped_core_shared_or_spool_module_is_reached_by_nothing(inventory)
 def test_no_shipped_interfaces_cli_module_is_reached_by_nothing(inventory):
     """PYRM-0 step 1, the interfaces/cli half: a command module that no launch, gate, workflow, hook,
     skill or `ds` command runs is dead and was deleted with its tests. What is reached was not: the
-    file-backed work-order packet command and the publication-readiness release command each have a
-    registered entry, so the inventory does not call them dead.
+    publication-readiness release command is run by the test the push gate runs for it.
     """
     unreached = sorted(
         r["path"]
@@ -1110,18 +1175,13 @@ def test_no_shipped_interfaces_cli_module_is_reached_by_nothing(inventory):
     listed = re.findall(r"^\| `([\w-]+\.py)` \|", readme, re.MULTILINE)
     assert listed and all((REPO / "interfaces/cli" / n).is_file() for n in listed)
 
-    # Nothing that was reached was deleted. `ds work-order` runs through the authority-backed tree
-    # in interfaces/cli/commands, so the three ds_work_order modules are not on that path: they are
-    # the only production caller of the file-backed packet system, started by hand as
-    # docs/operations/work-orders.md says, and that is what the registered entry records.
+    # Nothing that was reached was deleted. `ds work-order` runs through the authority-backed tree in
+    # interfaces/cli/commands; the three ds_work_order modules were a second, file-backed command that
+    # nothing started but a document, and were removed with the packet system (DEF-58).
     for module in ("ds_work_order", "ds_work_order_core", "ds_work_order_parser"):
-        row = _row(inventory, f"interfaces/cli/{module}.py")
-        assert (row["class"], row["reach"]) == ("shipped", "entry"), module
-    assert "interfaces/cli/ds_work_order.py" in (REPO / "docs/operations/work-orders.md").read_text(
-        encoding="utf-8"
-    )
-    # The publication-readiness runner is release tooling, the only caller of the evidence refresh,
-    # and the command docs/PUBLICATION_BOUNDARY.md names. It stays, as tooling and not as shipped.
+        assert not (REPO / "interfaces/cli" / f"{module}.py").exists(), module
+    # The publication-readiness runner is release tooling and the only caller of the evidence refresh.
+    # No registry keeps it: the push gate runs the test named for it, which runs its `main`.
     row = _row(inventory, "interfaces/cli/repo_publication_readiness.py")
     assert (row["class"], row["reach"]) == ("tooling", "tooling-command")
     assert "interfaces/cli/repo_publication_readiness.py" in (

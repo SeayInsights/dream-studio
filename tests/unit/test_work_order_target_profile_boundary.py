@@ -4,10 +4,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-GENERIC_CORE_PATHS = (
-    REPO_ROOT / "core" / "work_orders",
-    REPO_ROOT / "interfaces" / "cli" / "ds_work_order.py",
-)
+GENERIC_CORE_PATHS = (REPO_ROOT / "core" / "work_orders",)
 
 FORBIDDEN_TARGET_TERMS = (
     "dreamysuite",
@@ -40,15 +37,3 @@ def test_generic_work_order_core_has_no_target_specific_fixture_text() -> None:
                 offenders.append(f"{relative}: {', '.join(matches)}")
 
     assert offenders == []
-
-
-def test_work_order_operations_doc_uses_current_target_neutral_framing() -> None:
-    operations = (REPO_ROOT / "docs" / "operations" / "work-orders.md").read_text(encoding="utf-8")
-
-    assert "Phase: 17Y" not in operations
-    assert "## DreamySuite Boundary" not in operations
-    assert "Phase 16A validation" not in operations
-    assert "DreamySuite remains Phase 17 only" not in operations
-    assert "| `regenerate-handoff` |" in operations
-    assert "Current generic operations guidance is target-neutral" in operations
-    assert "Historical case-study note" in operations

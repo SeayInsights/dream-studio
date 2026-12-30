@@ -12,7 +12,6 @@ import sqlite3
 from pathlib import Path
 
 from core.work_orders.artifacts import set_wo_artifact
-from core.work_orders.storage import save_work_order
 from interfaces.cli.commands import work_order as wo_cli
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -43,38 +42,6 @@ def _point_cli_at_db(monkeypatch, db: Path) -> None:
     monkeypatch.setattr(
         "core.installed_runtime.resolve_installed_runtime_paths", lambda **_: _Paths()
     )
-
-
-def _valid_work_order(target_path: Path, *, work_order_id: str) -> dict:
-    return {
-        "work_order_id": work_order_id,
-        "project_name": "CLI Test",
-        "target_path": str(target_path),
-        "objective": "Observe target readiness without changing files.",
-        "approval_mode": "observe_only",
-        "risk_level": "low",
-        "scope": {"include": ["README.md"], "exclude": ["secrets"]},
-        "allowed_skills": ["ds-core"],
-        "allowed_agents": [],
-        "workflow": "observe-only",
-        "forbidden_actions": [
-            "no edits, writes, patches, formats, or moves",
-            "no commits, staging, or pushes",
-            "no deletes or removes",
-            "no schema changes",
-            "no dependency or package changes",
-            "no external actions, network calls, publishing, deploys, or cloud actions",
-            "no target repo mutation",
-        ],
-        "validation_commands": ["python -m pytest -q"],
-        "expected_outputs": ["status evidence"],
-        "stop_conditions": ["target changes"],
-        "created_by": "pytest",
-        "created_at": "2026-05-11T00:00:00Z",
-        "status": "draft",
-        "storage_class": "file_backed",
-        "privacy_export_classification": "local_only",
-    }
 
 
 def test_artifact_command_prints_stored_content(tmp_path, capsys, monkeypatch):
@@ -139,34 +106,6 @@ def test_artifact_command_missing_returns_1(tmp_path, capsys, monkeypatch):
     )
     assert rc == 1
     assert "No api_contract artifact" in capsys.readouterr().err
-
-
-def test_packet_command_renders_without_disk_write(tmp_path, capsys):
-    storage_root = tmp_path / "wo-store"
-    target = tmp_path / "proj"
-    target.mkdir()
-    save_work_order(_valid_work_order(target, work_order_id="wo-pkt"), storage_root=storage_root)
-
-    rc = wo_cli._work_order_packet(
-        work_order_id="wo-pkt",
-        target="claude",
-        storage_root=storage_root,
-    )
-    out = capsys.readouterr().out
-    assert rc == 0
-    assert "Work Order Execution Packet (claude)" in out
-    # Derive-on-demand: no rendered/<target>.md cache is written to disk.
-    assert not (storage_root / "wo-pkt" / "rendered").exists()
-
-
-def test_packet_command_not_found_returns_1(tmp_path, capsys):
-    rc = wo_cli._work_order_packet(
-        work_order_id="nope",
-        target="claude",
-        storage_root=tmp_path / "empty-store",
-    )
-    assert rc == 1
-    assert "not found" in capsys.readouterr().err.lower()
 
 
 # ── WO-ARTIFACT-LOCK-FALLBACK / fd981a32: the recovery path needs a caller ─────
