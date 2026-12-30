@@ -249,10 +249,12 @@ def python_bearing(path: str, text: str | None) -> str | None:
 
 
 def embedded_targets(text: str) -> list[str]:
-    """Modules (``-m x``) and scripts (``x.py``) a non-Python file runs, sorted."""
+    """Modules (``-m x``) and scripts (``x.py``) a non-Python file runs, sorted. The test files a
+    manifest hands to pytest are not targets (they would change the inventory every time one is
+    enrolled), and neither is the ``pytest`` module itself."""
     found = {m.group(1) for m in _TARGET_MODULE.finditer(text)}
     found |= {m.group(1).replace("\\", "/") for m in _TARGET_SCRIPT.finditer(text)}
-    return sorted(found)
+    return sorted(t for t in found if t != "pytest" and not t.startswith("tests/"))
 
 
 # ---------------------------------------------------------------------------------------------------

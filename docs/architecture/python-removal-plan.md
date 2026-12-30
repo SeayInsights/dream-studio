@@ -38,10 +38,10 @@ are listed under "What cannot be ported".
 | shipped | python-config | 4 | 335 |
 | shipped | rust-spawns-python | 2 | 2240 |
 | test | embedded-python | 1 | 35 |
-| test | python | 593 | 159004 |
+| test | python | 593 | 159003 |
 | test | rust-spawns-python | 5 | 1831 |
-| tooling | embedded-python | 13 | 1717 |
-| tooling | python | 66 | 15696 |
+| tooling | embedded-python | 13 | 1723 |
+| tooling | python | 66 | 15698 |
 | tooling | python-config | 3 | 71 |
 | tooling | rust-spawns-python | 2 | 564 |
 
@@ -96,7 +96,7 @@ any file of the surface. Tests are attributed to the surface of the module they 
 | `run-api` | 2 | 0 | 452 | 0 | 0 | none yet |
 | `spool-daemon` | 7 | 0 | 1552 | 19 | 115 | ds-doors, ds-events, ds-spool |
 | `hook-emitters` | 10 | 0 | 1038 | 6 | 29 | none yet |
-| `gates` | 15 | 19 | 12228 | 41 | 748 | ds-authority, ds-doors |
+| `gates` | 15 | 19 | 12236 | 41 | 748 | ds-authority, ds-doors |
 | `event-store` | 39 | 0 | 5815 | 34 | 358 | ds-doors, ds-events |
 | `authority` | 149 | 0 | 41028 | 141 | 1670 | ds-authority, ds-checks, ds-cmds, ds-doors, ds-queries |
 | `verified-runs` | 39 | 0 | 12186 | 41 | 687 | none yet |
@@ -200,8 +200,6 @@ command (the default stops being `python3`), or require every TEST-CHECK to name
 | `scripts/dev.ps1` | `interfaces/cli/ds_analytics/main.py` |
 | `scripts/dev.ps1` | `interfaces/cli/sync_docs.py` |
 | `scripts/dev.ps1` | `interfaces/cli/validate_analysts.py` |
-| `scripts/dev.ps1` | `tests/unit/test_hook_runtime_reliability.py` |
-| `templates/security/mitigations/encryption-fixes.yaml` | `tests/integration/test_cookies.py` |
 
 <!-- pi:end dangling -->
 
