@@ -77,6 +77,77 @@ jobs:
       - name: Run core harness and eval tests
         run: python -m pytest tests/evals tests/unit/test_rule_enforcement_gate.py tests/unit/test_security_scan_sees_real_code_shapes.py tests/unit/test_repo_publication_readiness.py tests/unit/test_every_guard_has_a_fires_test.py -q
 
+      - name: Run the tests that prove each guard fires
+        # canonical/policies/guard-fires-tests.yaml names them; test_every_guard_has_a_fires_test
+        # holds this list and the pre-push fires-tests and pin-tests gates to the same files.
+        run: >
+          python -m pytest
+          tests/unit/gates/test_migration_risk.py
+          tests/unit/integrations/test_mcp_home_is_the_servers.py
+          tests/unit/test_admission.py
+          tests/unit/test_attachment_pressure_is_relievable.py
+          tests/unit/test_board_changes.py
+          tests/unit/test_broken_manifest_does_not_break_ds.py
+          tests/unit/test_check_records_its_runner.py
+          tests/unit/test_close_gate_preview_no_exec.py
+          tests/unit/test_close_gates.py
+          tests/unit/test_close_self_heals_stale_verdict.py
+          tests/unit/test_delete_project_cascade.py
+          tests/unit/test_delivery_boundary.py
+          tests/unit/test_ds_project_cli.py
+          tests/unit/test_fires_ci_gate_checks.py
+          tests/unit/test_fires_ci_hooks.py
+          tests/unit/test_fires_ci_workflow_steps.py
+          tests/unit/test_fires_close_refusals.py
+          tests/unit/test_fires_close_review_gate.py
+          tests/unit/test_fires_gate_exit_dependency_rules.py
+          tests/unit/test_fires_gate_exit_fixture_schema_parity.py
+          tests/unit/test_fires_gate_exit_instruction_commands.py
+          tests/unit/test_fires_gate_exit_kernel_dependencies.py
+          tests/unit/test_fires_gate_exit_python_inventory.py
+          tests/unit/test_fires_gate_exit_rust_local.py
+          tests/unit/test_fires_gate_exit_test_isolation.py
+          tests/unit/test_fires_milestone_vocabulary.py
+          tests/unit/test_fires_module_gates.py
+          tests/unit/test_fires_pin_b2_docs_pins.py
+          tests/unit/test_fires_pin_b2_gate_pins.py
+          tests/unit/test_fires_pin_b2_work_order_pins.py
+          tests/unit/test_fires_pin_contract_drift.py
+          tests/unit/test_fires_pre_push_gates.py
+          tests/unit/test_fires_runner_starts_in_repository_root.py
+          tests/unit/test_fires_scaffold_stub_guard.py
+          tests/unit/test_fires_seam_payload_key.py
+          tests/unit/test_fires_security_scan_blocks.py
+          tests/unit/test_fires_work_order_authoring.py
+          tests/unit/test_fixture_schema_parity_gate.py
+          tests/unit/test_graded_range_includes_own_commits.py
+          tests/unit/test_grader_retry_policy.py
+          tests/unit/test_isolation_environment_guard.py
+          tests/unit/test_machine_reads_gate.py
+          tests/unit/test_milestone_close.py
+          tests/unit/test_milestone_operator.py
+          tests/unit/test_operator_close_and_delete.py
+          tests/unit/test_originating_symptom_is_executable.py
+          tests/unit/test_project_spine_wiring.py
+          tests/unit/test_project_start_extraction.py
+          tests/unit/test_reachability_gate.py
+          tests/unit/test_review_failure_names_its_objection.py
+          tests/unit/test_rule_enforcement_gate.py
+          tests/unit/test_security_scan_sees_real_code_shapes.py
+          tests/unit/test_skip_verify_reaches_the_post_gate.py
+          tests/unit/test_status_vocabulary.py
+          tests/unit/test_task_done_write_honesty.py
+          tests/unit/test_test_isolation_gate.py
+          tests/unit/test_test_suite_cannot_reach_the_real_repo.py
+          tests/unit/test_unexecuted_checks_are_declared.py
+          tests/unit/test_unverified_claims.py
+          tests/unit/test_work_order_boundary_is_declarable.py
+          tests/unit/test_work_order_phases_run_in_order.py
+          tests/unit/test_work_order_priority.py
+          tests/unit/test_work_order_type_manifest.py
+          tests/unit/test_work_order_types_one_definition.py
+          -q
+
       - name: Dependency vulnerability scan
         if: matrix.os == 'ubuntu-latest'
         continue-on-error: true

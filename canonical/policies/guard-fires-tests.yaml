@@ -6,42 +6,57 @@ description: >
 version: 1
 
 # THE GUARDS ARE DERIVED, NOT LISTED HERE. tests/unit/test_every_guard_has_a_fires_test.py
-# reads them from the code:
+# (logic in tests/helpers/guard_inventory.py) reads them from the code:
 #
-#   gate:<id>            every gate in canonical/policies/pre-push.yaml
-#   rule:<id>            every rule in canonical/rules.yml that claims an enforcer
-#                        (`enforced_by`). A rule that declares itself `guidance` or `unenforced`
-#                        claims no guard; rule_enforcement holds that classification, and
-#                        tests/unit/test_rule_enforcement_gate.py pins the sets.
-#   module:core.gates.X  every core/gates module a manifest (pre-push.yaml, .github/workflows)
-#                        runs with `-m core.gates.X` or `core/gates/X.py`
+#   gate:<id>               every gate in canonical/policies/pre-push.yaml
+#   rule:<id>               every rule in canonical/rules.yml that claims an enforcer
+#                           (`enforced_by`). A rule that declares itself `guidance` or `unenforced`
+#                           claims no guard; rule_enforcement holds that classification, and
+#                           tests/unit/test_rule_enforcement_gate.py pins the sets.
+#   module:core.gates.X     every core/gates module a manifest runs (`-m core.gates.X` or
+#                           `core/gates/X.py` in a pre-push command or a workflow `run:` step) or that
+#                           runs on its own (`if __name__ == "__main__"`)
+#   pin:<test file>         every test file the `pin-tests` gate runs: each is its own contract
+#   step:<wf>:<job>:<name>  every `run:` step of .github/workflows/*.yml
+#   hook:<id>               every hook of .pre-commit-config.yaml
+#   check:ci_gate:<name>    every entry of interfaces/cli/ci_gate.py CHECKS
 #
-# A guard derived from the code that has no entry below fails that test and names the guard.
-# An entry below naming no guard fails it too, so removing a guard removes its entry.
+# A guard derived from the code that has no entry below fails that test and names the guard. An
+# entry below naming no guard fails it too, so removing a guard removes its entry. The only way
+# to leave a derived identity out is the `not_derived` mapping pinned IN THAT TEST, each with a
+# reason; a stale entry there fails, and so does a new step or module that nobody classified.
 #
-# THERE IS NO EXEMPTION LIST AND NO BASELINE. An entry has exactly two keys, `guard` and
-# `fires`. `fires` lists pytest node ids; each must be collected by a default pytest run
-# (an install_check test, a skipped or xfailed one, a node that does not exist, or a test in the
-# gate's own file does not count).
+# THERE IS NO EXEMPTION LIST AND NO BASELINE HERE. An entry has exactly two keys, `guard` and
+# `fires`. `fires` lists pytest node ids; each must be collected by a default pytest run (an
+# install_check test, a skipped or xfailed one, a node that does not exist, a test of the
+# gate's own file, or a test whose name reads as the clean half of a pair does not count),
+# and its file must run in a pre-push gate and in the pr-smoke job. A node stands for at most one
+# guard of each family, so a test that plants one violation cannot stand for every guard.
+# A gate or module entry must be in a file that names the gate (or module); a rule entry must
+# be one of that rule's own `enforced_by` nodes in canonical/rules.yml.
 #
 # WHAT A FIRES-TEST IS. The gate cannot check this mechanically, so a reviewer reads it: the
-# test builds a violating situation in a temporary tree, database or repository, runs the
-# REAL guard on it, and asserts that the guard refused (exit status, raised error, or the
-# named finding). A test that only imports the guard, asserts on its configuration, passes a
-# clean tree, or mocks the guard's decision is not one. A control (the same tree without the
-# violation passes) is welcome and is not itself the fires-test.
+# test builds a violating situation in a temporary tree, database or repository, runs the REAL
+# guard through the path the push or CI reads (main()'s return code, a subprocess exit status,
+# the raised refusal), and asserts that the guard refused. A test that only imports the guard,
+# asserts on its configuration, passes a clean tree, mocks the guard's decision, or tests an
+# inner helper while the exit path is separate is not one. A control (the same tree without the
+# violation passes) is welcome inside the test and is not itself the fires-test.
 #
 #   gate:<tool>   a gate that is a third-party tool (black, flake8, pytest) is run the way the
 #                 push runs it, with the manifest's own command, over a tree holding one
 #                 violation (tests/unit/test_fires_pre_push_gates.py).
-#   gate:<ours>   a gate module of this repository is run over a temporary tree holding the
-#                 violation it exists to catch, or, for a gate that reads git or cargo, with
-#                 that one input replaced by the violating answer.
+#   gate:<ours>   the gate's main() (or its process) is run over a temporary tree holding the
+#                 violation it exists to catch and its exit status is asserted; for a gate that
+#                 reads git or cargo, that one input is replaced by the violating answer.
 #   rule:<id>     the real code the rule's `source` names is driven into the situation the
-#                 rule forbids, and its refusal is asserted. A rule with several enforcers
-#                 lists the ones that plant; recording and clean-tree tests are not listed.
+#                 rule forbids, and its refusal is asserted.
+#   pin:<file>    the pinned input is drifted in a temporary copy (or the pinned source patched
+#                 to the drifted answer) and the pin's own check is required to fail naming it.
+#   step:/hook:/check:  the step's own `run:` text, the hook's command or the check's command is
+#                 run over a planted violation and its exit status is asserted.
 guards:
-  # ---- pre-push gates -------------------------------------------------------------------
+  # ---- pre-push gates --------------------------------------------------------------------------
   - guard: gate:format-check
     fires:
       - tests/unit/test_fires_pre_push_gates.py::test_format_check_refuses_an_unformatted_file
@@ -54,13 +69,16 @@ guards:
   - guard: gate:pin-tests
     fires:
       - tests/unit/test_fires_pre_push_gates.py::test_pin_tests_refuses_a_drifted_pin
+  - guard: gate:fires-tests
+    fires:
+      - tests/unit/test_fires_pre_push_gates.py::test_fires_tests_refuses_a_failing_fires_test
   - guard: gate:rule-enforcement
     fires:
       - tests/unit/test_rule_enforcement_gate.py::test_the_command_exits_nonzero_and_names_a_dangling_node
   - guard: gate:instruction-commands
     fires:
-      - tests/unit/test_instruction_commands_gate.py::test_the_scan_reports_a_ds_subcommand_that_does_not_exist
-      - tests/unit/test_instruction_commands_gate.py::test_the_scan_actually_reports_a_missing_function
+      - tests/unit/test_fires_gate_exit_instruction_commands.py::test_a_skill_telling_the_agent_to_run_a_script_that_does_not_exist_makes_main_return_1
+      - tests/unit/test_fires_gate_exit_instruction_commands.py::test_a_skill_telling_the_agent_to_run_a_module_that_does_not_exist_makes_main_return_1
   - guard: gate:unit-collect
     fires:
       - tests/unit/test_fires_pre_push_gates.py::test_unit_collect_refuses_a_test_file_that_cannot_be_imported
@@ -71,69 +89,232 @@ guards:
     fires:
       - tests/unit/gates/test_migration_risk.py::test_main_returns_one_on_migration_change
       - tests/unit/gates/test_migration_risk.py::test_main_returns_one_on_sqlite_bootstrap_change
+  - guard: gate:python-inventory
+    fires:
+      - tests/unit/test_fires_gate_exit_python_inventory.py::test_a_tracked_python_file_no_rule_classifies_makes_main_return_1
   - guard: gate:rule1-adapters-no-authority
     fires:
-      - tests/unit/test_release_gates_dependency_rules.py::test_rule1_fires_on_synthetic_violation
+      - tests/unit/test_fires_gate_exit_dependency_rules.py::test_a_runtime_hook_inserting_into_a_business_table_makes_rule1_return_1
   - guard: gate:rule2-projections-readonly
     fires:
-      - tests/unit/test_release_gates_dependency_rules.py::test_rule2_fires_on_synthetic_violation
-      - tests/unit/test_release_gates_dependency_rules.py::test_blocking_rules_exit_nonzero_on_violation
+      - tests/unit/test_fires_gate_exit_dependency_rules.py::test_a_projection_route_inserting_into_a_raw_table_makes_rule2_return_1
   - guard: gate:rule3-cli-business-state-writer
     fires:
-      - tests/unit/test_release_gates_dependency_rules.py::test_rule3_fires_on_synthetic_violation
+      - tests/unit/test_fires_gate_exit_dependency_rules.py::test_a_route_handler_updating_a_business_table_makes_rule3_return_1
+      - tests/unit/test_fires_gate_exit_dependency_rules.py::test_a_route_handler_writing_business_state_is_a_failed_advisory_gate_that_does_not_block
   - guard: gate:security-scan
     fires:
       - tests/unit/test_fires_security_scan_blocks.py::test_the_gate_exits_nonzero_and_names_a_new_file_with_a_multiline_shell_true
       - tests/unit/test_fires_security_scan_blocks.py::test_the_gate_exits_nonzero_for_a_credential_in_a_valid_python_file
   - guard: gate:test-isolation
     fires:
-      - tests/unit/test_test_isolation_gate.py::test_catches_the_patch_that_aborted_the_suite
-      - tests/unit/test_machine_reads_gate.py::test_reintroducing_a_home_read_fails_the_gate
+      - tests/unit/test_fires_gate_exit_test_isolation.py::test_a_lambda_replacing_stat_on_every_path_makes_main_return_1
   - guard: gate:fixture-schema-parity
     fires:
-      - tests/unit/test_fixture_schema_parity_gate.py::test_invented_column_fails
+      - tests/unit/test_fires_gate_exit_fixture_schema_parity.py::test_a_fixture_giving_business_projects_an_invented_column_makes_main_return_1
   - guard: gate:rule4-ingestor-sole-event-writer
     fires:
-      - tests/unit/test_release_gates_dependency_rules.py::test_rule4_fires_on_synthetic_violation
+      - tests/unit/test_fires_gate_exit_dependency_rules.py::test_a_module_inserting_into_the_canonical_events_view_makes_rule4_return_1
   - guard: gate:rust-local
     fires:
-      - tests/unit/test_rust_local_gate.py::test_a_kernel_dependency_violation_fails_the_gate_after_cargo_passes
-      - tests/unit/test_rust_local_gate.py::test_a_machine_without_cargo_fails_the_gate_rather_than_passing_it
+      - tests/unit/test_fires_gate_exit_rust_local.py::test_cargo_fmt_failing_makes_main_return_1_and_names_fmt
+      - tests/unit/test_fires_gate_exit_rust_local.py::test_cargo_clippy_failing_makes_main_return_1_and_names_clippy
+      - tests/unit/test_fires_gate_exit_rust_local.py::test_cargo_test_failing_makes_main_return_1_and_names_test
 
-  # ---- gate modules a manifest runs -----------------------------------------------------
+  # ---- gate modules (a manifest runs them, or they run on their own) ---------------------------
+  - guard: module:core.gates.cutover_counts
+    fires:
+      - tests/unit/test_fires_module_gates.py::test_cutover_counts_main_exits_one_for_a_document_stating_a_stale_figure
   - guard: module:core.gates.dependency_rules
     fires:
-      - tests/unit/test_release_gates_dependency_rules.py::test_blocking_rules_exit_nonzero_on_violation
-      - tests/unit/test_release_gates_dependency_rules.py::test_rule4_fires_on_synthetic_violation
+      - tests/unit/test_fires_gate_exit_dependency_rules.py::test_a_runtime_hook_inserting_into_a_business_table_makes_rule1_return_1
+      - tests/unit/test_fires_gate_exit_dependency_rules.py::test_a_projection_route_inserting_into_a_raw_table_makes_rule2_return_1
+      - tests/unit/test_fires_gate_exit_dependency_rules.py::test_a_route_handler_updating_a_business_table_makes_rule3_return_1
+      - tests/unit/test_fires_gate_exit_dependency_rules.py::test_a_module_inserting_into_the_canonical_events_view_makes_rule4_return_1
   - guard: module:core.gates.fixture_schema_parity
     fires:
-      - tests/unit/test_fixture_schema_parity_gate.py::test_invented_column_fails
+      - tests/unit/test_fires_gate_exit_fixture_schema_parity.py::test_a_fixture_giving_business_projects_an_invented_column_makes_main_return_1
   - guard: module:core.gates.instruction_commands
     fires:
-      - tests/unit/test_instruction_commands_gate.py::test_the_scan_reports_a_ds_subcommand_that_does_not_exist
+      - tests/unit/test_fires_gate_exit_instruction_commands.py::test_a_skill_telling_the_agent_to_run_a_script_that_does_not_exist_makes_main_return_1
   - guard: module:core.gates.kernel_dependencies
     fires:
-      - tests/unit/test_kernel_dependency_policy.py::test_a_kernel_module_that_starts_using_another_crate_fails
+      - tests/unit/test_fires_gate_exit_kernel_dependencies.py::test_a_dependency_missing_from_the_allow_list_makes_main_return_1
   - guard: module:core.gates.locale_decode_gate
     fires:
       - tests/unit/test_fires_pre_push_gates.py::test_locale_decode_exits_nonzero_for_a_call_that_decodes_with_the_locale
   - guard: module:core.gates.migration_risk
     fires:
       - tests/unit/gates/test_migration_risk.py::test_main_returns_one_on_migration_change
+  - guard: module:core.gates.migration_rollback_pairing
+    fires:
+      - tests/unit/test_fires_module_gates.py::test_migration_rollback_pairing_exits_one_for_an_unpaired_forward_migration
+  - guard: module:core.gates.pre_push
+    fires:
+      - tests/unit/test_fires_module_gates.py::test_pre_push_runner_exits_one_and_reports_fail_for_a_manifest_holding_a_failing_gate
+  - guard: module:core.gates.python_inventory
+    fires:
+      - tests/unit/test_fires_gate_exit_python_inventory.py::test_a_tracked_python_file_no_rule_classifies_makes_main_return_1
+  - guard: module:core.gates.reachability
+    fires:
+      - tests/unit/test_reachability_gate.py::test_an_untracked_new_file_is_not_invisible
   - guard: module:core.gates.rule_enforcement
     fires:
       - tests/unit/test_rule_enforcement_gate.py::test_the_command_exits_nonzero_and_names_a_dangling_node
   - guard: module:core.gates.rust_local
     fires:
-      - tests/unit/test_rust_local_gate.py::test_a_kernel_dependency_violation_fails_the_gate_after_cargo_passes
+      - tests/unit/test_fires_gate_exit_rust_local.py::test_cargo_fmt_failing_makes_main_return_1_and_names_fmt
+      - tests/unit/test_fires_gate_exit_rust_local.py::test_cargo_clippy_failing_makes_main_return_1_and_names_clippy
+      - tests/unit/test_fires_gate_exit_rust_local.py::test_cargo_test_failing_makes_main_return_1_and_names_test
+  - guard: module:core.gates.secret_scan
+    fires:
+      - tests/unit/test_fires_module_gates.py::test_secret_scan_main_exits_one_for_a_tracked_file_holding_a_credential
   - guard: module:core.gates.security_scan
     fires:
       - tests/unit/test_fires_security_scan_blocks.py::test_the_gate_exits_nonzero_and_names_a_new_file_with_a_multiline_shell_true
   - guard: module:core.gates.test_isolation
     fires:
-      - tests/unit/test_test_isolation_gate.py::test_catches_the_patch_that_aborted_the_suite
+      - tests/unit/test_fires_gate_exit_test_isolation.py::test_a_lambda_replacing_stat_on_every_path_makes_main_return_1
+  - guard: module:core.gates.unverified_claims
+    fires:
+      - tests/unit/test_fires_module_gates.py::test_unverified_claims_exits_one_for_a_document_asserting_an_uncited_absence
 
-  # ---- rules in canonical/rules.yml that claim an enforcer -------------------------------
+  # ---- pin-tests files: each is its own contract -----------------------------------------------
+  - guard: pin:tests/unit/test_duckdb_business_schema.py
+    fires:
+      - tests/unit/test_fires_pin_contract_drift.py::test_the_duckdb_schema_pin_fails_when_a_wrong_scope_business_table_is_created
+  - guard: pin:tests/unit/test_schema_debt_doc.py
+    fires:
+      - tests/unit/test_fires_pin_contract_drift.py::test_the_schema_debt_pin_fails_when_the_latest_migration_has_no_entry
+  - guard: pin:tests/unit/test_schema_tombstones.py
+    fires:
+      - tests/unit/test_fires_pin_contract_drift.py::test_the_tombstone_pin_fails_when_production_code_recreates_a_dropped_table
+  - guard: pin:tests/unit/test_state_contract_boundaries.py
+    fires:
+      - tests/unit/test_fires_pin_contract_drift.py::test_the_state_contract_pin_fails_when_a_projection_writes_a_table_it_does_not_own
+  - guard: pin:tests/unit/test_work_order_boundary_is_declarable.py
+    fires:
+      - tests/unit/test_work_order_boundary_is_declarable.py::test_a_composed_boundary_round_trips_through_the_real_parser
+  - guard: pin:tests/unit/test_test_isolation_gate.py
+    fires:
+      - tests/unit/test_test_isolation_gate.py::test_catches_the_patch_that_aborted_the_suite
+  - guard: pin:tests/unit/test_machine_reads_gate.py
+    fires:
+      - tests/unit/test_machine_reads_gate.py::test_reintroducing_a_home_read_fails_the_gate
+  - guard: pin:tests/unit/test_isolation_environment_guard.py
+    fires:
+      - tests/unit/test_isolation_environment_guard.py::test_a_test_that_replaces_the_session_home_is_failed
+  - guard: pin:tests/unit/test_fixture_schema_parity_gate.py
+    fires:
+      - tests/unit/test_fixture_schema_parity_gate.py::test_invented_column_fails
+  - guard: pin:tests/unit/test_seam_payload_to_projection.py
+    fires:
+      - tests/unit/test_fires_pin_contract_drift.py::test_the_seam_pin_fails_when_the_projection_stops_storing_a_payload_key
+  - guard: pin:tests/unit/test_task_status_vocabulary.py
+    fires:
+      - tests/unit/test_fires_pin_contract_drift.py::test_the_task_status_pin_fails_when_the_inline_status_literal_comes_back
+  - guard: pin:tests/unit/test_grader_retry_policy.py
+    fires:
+      - tests/unit/test_grader_retry_policy.py::test_a_timeout_keeps_the_full_collect_budget
+  - guard: pin:tests/unit/test_review_failure_names_its_objection.py
+    fires:
+      - tests/unit/test_review_failure_names_its_objection.py::test_role_violations_are_findings
+  - guard: pin:tests/unit/test_check_records_its_runner.py
+    fires:
+      - tests/unit/test_check_records_its_runner.py::test_every_check_result_carries_a_runner
+  - guard: pin:tests/unit/test_skip_verify_reaches_the_post_gate.py
+    fires:
+      - tests/unit/test_skip_verify_reaches_the_post_gate.py::test_a_failed_review_is_never_waived
+  - guard: pin:tests/unit/test_milestone_status_vocabulary.py
+    fires:
+      - tests/unit/test_fires_pin_b2_work_order_pins.py::test_a_vocabulary_that_omits_a_status_the_projection_writes_fails_the_vocabulary_pin
+  - guard: pin:tests/unit/test_originating_symptom_is_executable.py
+    fires:
+      - tests/unit/test_fires_pin_b2_work_order_pins.py::test_a_symptom_gate_that_reads_only_sql_check_lines_fails_the_symptom_pin
+  - guard: pin:tests/unit/test_unexecuted_checks_are_declared.py
+    fires:
+      - tests/unit/test_fires_pin_b2_work_order_pins.py::test_a_verdict_that_drops_which_checks_did_not_run_fails_the_unexecuted_checks_pin
+  - guard: pin:tests/unit/test_attachment_pressure_is_relievable.py
+    fires:
+      - tests/unit/test_fires_pin_b2_work_order_pins.py::test_a_drain_that_cannot_see_attached_gap_tasks_fails_the_attachment_pressure_pin
+  - guard: pin:tests/unit/test_graded_range_includes_own_commits.py
+    fires:
+      - tests/unit/test_fires_pin_b2_work_order_pins.py::test_an_attribution_that_claims_ownership_it_has_no_record_of_fails_the_graded_range_pin
+  - guard: pin:tests/unit/test_gate_manifests_name_real_files.py
+    fires:
+      - tests/unit/test_fires_pin_b2_gate_pins.py::test_a_manifest_gate_naming_a_deleted_test_file_fails_the_manifest_pin
+  - guard: pin:tests/unit/test_pytest_node_resolver.py
+    fires:
+      - tests/unit/test_fires_pin_b2_gate_pins.py::test_a_resolver_that_accepts_a_helper_pytest_would_not_collect_fails_the_resolver_pin
+  - guard: pin:tests/unit/test_pytest_collection_rules.py
+    fires:
+      - tests/unit/test_fires_pin_b2_gate_pins.py::test_a_default_exclusion_list_that_drifted_from_the_installed_pytest_fails_the_rules_pin
+  - guard: pin:tests/unit/test_pytest_collection_agreement.py
+    fires:
+      - tests/unit/test_fires_pin_b2_gate_pins.py::test_a_resolver_that_refuses_a_directory_pytest_collects_fails_the_agreement_pin
+  - guard: pin:tests/unit/test_rule_enforcement_gate.py
+    fires:
+      - tests/unit/test_fires_pin_b2_gate_pins.py::test_a_register_naming_a_test_that_does_not_exist_fails_the_rule_enforcement_pin
+  - guard: pin:tests/unit/test_no_scaffolded_stub_survives.py
+    fires:
+      - tests/unit/test_fires_pin_b2_gate_pins.py::test_a_scaffolded_stub_left_in_the_tests_tree_fails_the_stub_pin
+  - guard: pin:tests/unit/test_rust_docs_agree.py
+    fires:
+      - tests/unit/test_fires_pin_b2_docs_pins.py::test_a_document_stating_a_count_the_code_no_longer_produces_fails_the_rust_docs_pin
+  - guard: pin:tests/unit/test_repo_publication_readiness.py
+    fires:
+      - tests/unit/test_fires_pin_b2_docs_pins.py::test_a_tracked_runtime_database_fails_the_publication_readiness_pin
+  - guard: pin:tests/unit/test_python_inventory.py
+    fires:
+      - tests/unit/test_fires_pin_b2_docs_pins.py::test_a_committed_inventory_that_differs_from_a_fresh_run_fails_the_python_inventory_pin
+
+  # ---- workflow run: steps ---------------------------------------------------------------------
+  - guard: step:kernel-spark.yml:spark:Reject prover escapes (and prove the checker catches each one)
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_prover_escape_step_exits_nonzero_for_a_planted_escape_and_for_a_blinded_fixture
+  - guard: step:kernel-spark.yml:spark:Fetch the pinned toolchain (SHA-256 and size verified before unpacking)
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_toolchain_fetch_step_exits_nonzero_for_an_archive_that_does_not_match_the_lock[sha256]
+      - tests/unit/test_fires_ci_workflow_steps.py::test_toolchain_fetch_step_exits_nonzero_for_an_archive_that_does_not_match_the_lock[size]
+  - guard: step:kernel-spark.yml:spark:Replay every vector through the linked core
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_vector_replay_step_exits_nonzero_when_the_replay_never_says_all_vectors_passed
+  - guard: step:kernel-spark.yml:spark:The build left the tree unchanged
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_build_left_tree_step_exits_nonzero_when_the_build_rewrote_a_tracked_file
+  - guard: step:ci.yml:pr-smoke:Run core harness and eval tests
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_pr_smoke_harness_step_exits_nonzero_for_a_failing_test_among_its_targets
+  - guard: step:ci.yml:pr-smoke:Run the tests that prove each guard fires
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_pr_smoke_fires_step_exits_nonzero_for_a_failing_fires_test_among_its_targets
+  - guard: step:rust.yml:ds-store:Kernel dependency policy
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_rust_kernel_dependency_step_exits_one_for_a_kernel_module_using_another_crate
+  - guard: step:rust.yml:ds-store:Test
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_rust_test_step_exits_nonzero_when_cargo_reports_the_parity_test_skipped
+  - guard: step:rust.yml:ds-store:Python harness against the ds-rs binary
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_rust_harness_step_exits_nonzero_for_a_failing_install_check
+  - guard: step:release.yml:release:Resolve release version + date
+    fires:
+      - tests/unit/test_fires_ci_workflow_steps.py::test_release_version_step_exits_nonzero_for_a_version_that_is_not_semver
+
+  # ---- pre-commit hooks ------------------------------------------------------------------------
+  - guard: hook:black
+    fires:
+      - tests/unit/test_fires_pre_push_gates.py::test_format_check_refuses_an_unformatted_file
+  - guard: hook:flake8
+    fires:
+      - tests/unit/test_fires_ci_hooks.py::test_flake8_hook_exits_one_for_an_unused_import_under_the_repository_config
+
+  # ---- interfaces/cli/ci_gate.py CHECKS --------------------------------------------------------
+  - guard: check:ci_gate:test
+    fires:
+      - tests/unit/test_fires_ci_gate_checks.py::test_ci_gate_test_check_exits_one_and_names_the_test_for_a_planted_failing_test
+
+  # ---- rules in canonical/rules.yml that claim an enforcer -------------------------------------
   - guard: rule:external-board-writes-check-scope-version-and-readback
     fires:
       - tests/unit/test_board_changes.py::test_board_write_is_versioned_scoped_and_read_back
@@ -233,6 +414,7 @@ guards:
   - guard: rule:a-test-may-not-fake-a-stdlib-method-process-wide
     fires:
       - tests/unit/test_test_isolation_gate.py::test_catches_the_patch_that_aborted_the_suite
+      - tests/unit/test_fires_gate_exit_test_isolation.py::test_a_lambda_replacing_stat_on_every_path_makes_main_return_1
   - guard: rule:a-test-may-not-read-the-machine-it-runs-on
     fires:
       - tests/unit/test_machine_reads_gate.py::test_reintroducing_a_home_read_fails_the_gate
@@ -251,6 +433,7 @@ guards:
   - guard: rule:a-fixture-may-not-invent-a-column
     fires:
       - tests/unit/test_fixture_schema_parity_gate.py::test_invented_column_fails
+      - tests/unit/test_fires_gate_exit_fixture_schema_parity.py::test_a_fixture_giving_business_projects_an_invented_column_makes_main_return_1
   - guard: rule:a-payload-key-must-reach-its-projection
     fires:
       - tests/unit/test_fires_seam_payload_key.py::test_an_emitter_key_the_projection_drops_is_refused_by_name
