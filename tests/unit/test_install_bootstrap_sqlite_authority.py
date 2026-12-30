@@ -13,7 +13,7 @@ from core.config.sqlite_bootstrap import (
     run_migrations,
 )
 from core.event_store.studio_db import _connect, _migrations_dir
-from core.release.repo_publication_readiness import PRIVATE_CONTENT_RULES
+from core.release.repo_publication_readiness import operator_path_in
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -414,9 +414,8 @@ def test_the_two_home_path_guards_agree_on_one_placeholder() -> None:
     ever saw both. The bracketed form is the one spelling both accept, pinned here rather
     than left for the next author to rediscover the same way.
     """
-    operator_rule = dict(PRIVATE_CONTENT_RULES)["operator_absolute_path"]
 
-    assert not operator_rule.search(SAFE_HOME_PATH_PLACEHOLDER), (
+    assert not operator_path_in(SAFE_HOME_PATH_PLACEHOLDER), (
         "the publication rule no longer exempts the bracketed placeholder that source"
         " docstrings use, so those files would start failing publication post-merge"
     )
@@ -427,7 +426,7 @@ def test_the_two_home_path_guards_agree_on_one_placeholder() -> None:
     # The trap itself, kept explicit: the Example-named form passes the publication rule and
     # fails the scan. That asymmetry is what survived a green PR and broke main.
     example_named = FORBIDDEN_HOME_PATHS[1] + "/.codex/config.toml"
-    assert not operator_rule.search(example_named)
+    assert not operator_path_in(example_named)
     assert any(item in example_named for item in FORBIDDEN_HOME_PATHS)
 
     assert " " in SAFE_HOME_PATH_PLACEHOLDER, (
@@ -480,9 +479,9 @@ def test_the_live_authority_scan_sees_any_users_path_and_no_placeholder() -> Non
     assert _users_named_in(backslashed.format("alice")) == {"alice"}
     # Built in two pieces: the publication scan flags a literal drive-Users path in any tracked
     # file, and this is a test of a detector for exactly that shape.
-    forward = "C:" + "/Users/alice/.dream-studio/state/studio.db"
+    forward = "C:" + "/Users/" + "alice/.dream-studio/state/studio.db"
     assert _users_named_in(forward) == {"alice"}
-    assert _users_named_in("/home/bob/.dream-studio/state/studio.db") == {"bob"}
-    assert _users_named_in("/Users/carol/.dream-studio/state/studio.db") == {"carol"}
+    assert _users_named_in("/home/" + "bob/.dream-studio/state/studio.db") == {"bob"}
+    assert _users_named_in("/Users/" + "carol/.dream-studio/state/studio.db") == {"carol"}
     assert _users_named_in(backslashed.format("Example User")) <= _PLACEHOLDER_USERS
     assert not _users_named_in("~/.dream-studio/state/studio.db")

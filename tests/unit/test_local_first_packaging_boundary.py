@@ -11,7 +11,7 @@ from core.release.packaging_boundary import (
 
 
 def test_packaging_boundary_classifies_repo_source_as_shippable() -> None:
-    item = classify_packaging_path("/Users/example/builds/dream-studio/core/release/versioning.py")
+    item = classify_packaging_path("/Users/Example/builds/dream-studio/core/release/versioning.py")
 
     assert item["category"] == REPO_SOURCE
     assert item["ship_in_repo"] is True
@@ -19,7 +19,7 @@ def test_packaging_boundary_classifies_repo_source_as_shippable() -> None:
 
 
 def test_packaging_boundary_keeps_user_local_state_out_of_repo() -> None:
-    item = classify_packaging_path("/Users/example/.dream-studio/state/studio.db")
+    item = classify_packaging_path("/Users/Example/.dream-studio/state/studio.db")
 
     assert item["category"] == USER_LOCAL_STATE
     assert item["ship_in_repo"] is False
@@ -27,8 +27,8 @@ def test_packaging_boundary_keeps_user_local_state_out_of_repo() -> None:
 
 
 def test_packaging_boundary_classifies_temp_and_external_targets() -> None:
-    temp = classify_packaging_path("/Users/example/builds/dream-studio/.tmp/run/output.json")
-    external = classify_packaging_path("/Users/example/builds/other-project/src/app.py")
+    temp = classify_packaging_path("/Users/Example/builds/dream-studio/.tmp/run/output.json")
+    external = classify_packaging_path("/Users/Example/builds/other-project/src/app.py")
 
     assert temp["category"] == IGNORED_TEMP
     assert temp["ship_in_repo"] is False

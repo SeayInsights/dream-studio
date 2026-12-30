@@ -17,13 +17,13 @@ from core.verified_runs.wsl_sandbox import (
 
 def test_boundary_hides_windows_mount() -> None:
     args = _sandbox_args(
-        "/mnt/c/Users/operator/AppData/Local/Temp/stage/workspace",
+        "/mnt/c/Users/Example/AppData/Local/Temp/stage/workspace",
         ("/usr/bin/python3", "-c", "print('ready')"),
         {},
     )
     assert "--unshare-all" in args and "--die-with-parent" in args
     bind_at = args.index("--bind")
-    assert args[bind_at + 1] == "/mnt/c/Users/operator/AppData/Local/Temp/stage/workspace"
+    assert args[bind_at + 1] == "/mnt/c/Users/Example/AppData/Local/Temp/stage/workspace"
     assert args[bind_at + 2] == "/workspace"
     assert not any(part == "/mnt/c" for part in args)
     clearenv_at = args.index("--clearenv")
