@@ -234,30 +234,18 @@ loopback listener over the standard library), so nothing here goes through "Admi
 |---|---|
 | pydantic | `core/events` |
 | jsonschema | `core/validation`, `core/work_orders`, `integrations` |
-| pandas | nothing |
-| numpy | nothing |
-| scipy | nothing |
-| statsmodels | nothing |
-| scikit-learn | nothing |
-| Jinja2 | nothing |
 | PyYAML | `core/expansion`, `core/gates`, `core/learning`, `core/prd`, `core/projects`, `core/work_orders`, `interfaces/cli`, `templates/security` |
-| psutil | nothing |
-| networkx | nothing |
-| cachetools | nothing |
 | fastapi | `integrations` |
 | uvicorn | `interfaces/cli` |
-| httpx | nothing |
-| python-multipart | nothing |
-| regex | nothing |
-| pathspec | nothing |
 
 <!-- pi:end third-party -->
 
 A declared dependency that no shipped file imports is declared and unused; removing it from
-`pyproject.toml` and the requirements files is free and does not wait for any port. The ones that
-are used decide what Rust needs: YAML parsing for the policy manifests and pack manifests, JSON
-Schema validation (Draft 2020-12) for the MCP tool arguments, and the two HTTP servers. No shipped
-module imports the numerical libraries.
+`pyproject.toml` and the requirements files is free and does not wait for any port, and the
+inventory gate fails on one (a library only the tests import is declared in `requirements-dev.txt`).
+The ones that are used decide what Rust needs: YAML parsing for the policy manifests and pack
+manifests, JSON Schema validation (Draft 2020-12) for the MCP tool arguments, and the two HTTP
+servers. No shipped module imports the numerical libraries.
 
 The shipped code also imports names that `pyproject.toml` does not declare. Each is a real
 dependency of the port, because deleting Python does not delete what the Python was calling:
@@ -369,14 +357,15 @@ command (the default stops being `python3`), or require every TEST-CHECK to name
 
 | File that names a Python file that is not tracked |
 |---|
-| `scripts/dev.ps1` |
 
 <!-- pi:end dangling -->
 
-These are broken references today, independent of the removal. The names are the
-`unresolved_targets` of each row in the shards (they are not repeated here: a document may not name
-a path that is not in the tree). They are listed so that the deletion of Python does not inherit
-them; each is deleted or repaired by the work order that touches its file.
+These were broken references, independent of the removal: the table lists none now, and the
+inventory gate fails when a tracked file names a Python file that is not tracked (the names are the
+`unresolved_targets` of each row in the shards; they are not repeated here, because a document may
+not name a path that is not in the tree). `scripts/dev.ps1` was the one such file; it was repaired
+(its targets for scripts and a test that no longer exist were dropped), not deleted, because the
+contributor documents name it as the Windows form of `make`.
 
 ## The gates
 
