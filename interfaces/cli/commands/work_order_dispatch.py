@@ -47,7 +47,6 @@ from interfaces.cli.commands.work_order_query import (
     _work_order_merge_check,
     _work_order_list,
     _work_order_next,
-    _work_order_packet,
     _work_order_show,
     _work_order_attest,
     _work_order_affirm_impact,
@@ -772,21 +771,6 @@ def register(subcommands: argparse._SubParsersAction) -> None:  # type: ignore[t
         help="Count what would be written without writing it",
     )
 
-    wo_packet = work_order_sub.add_parser(
-        "packet",
-        help=(
-            "Render a WO execution packet on demand (prints to stdout, no disk cache);"
-            " a work order that was never started has no packet -- use `show`"
-        ),
-    )
-    wo_packet.add_argument("work_order_id", help="Work order UUID")
-    wo_packet.add_argument(
-        "--target", required=True, choices=("claude", "codex"), help="Render target adapter"
-    )
-    wo_packet.add_argument(
-        "--storage-root", dest="storage_root", default=None, help="File-backed WO storage root"
-    )
-
 
 # ---------------------------------------------------------------------------
 # Dispatch
@@ -1138,15 +1122,6 @@ def dispatch(
             source_root=source_root,
             dream_studio_home=dream_studio_home,
             dry_run=args.dry_run,
-        )
-    if args.work_order_command == "packet":
-        storage_root = Path(args.storage_root).resolve() if args.storage_root else None
-        return _work_order_packet(
-            work_order_id=args.work_order_id,
-            target=args.target,
-            storage_root=storage_root,
-            source_root=source_root,
-            dream_studio_home=dream_studio_home,
         )
     print(f"Unknown work-order command: {args.work_order_command}", file=sys.stderr)
     return 1

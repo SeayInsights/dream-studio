@@ -3,7 +3,7 @@
 WHY THIS MODULE EXISTS. The vocabulary was spelled out by hand at every site that needed
 it, and the copies disagreed with the column. ``business_milestones.status`` holds
 ``complete`` (45 rows), ``pending`` (43) and ``deleted`` (2) -- measured 2026-09-08 --
-while ``core/work_orders/milestones_classify.py`` tested membership of
+while the work-order classifier (since removed) tested membership of
 ``{"complete", "completed"}``. ``completed`` is a value the column has never held.
 
 That is the same trap ``core/work_orders/task_status.py`` documents one table over:

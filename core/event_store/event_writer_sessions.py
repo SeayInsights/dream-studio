@@ -1,4 +1,4 @@
-"""event_writer sessions group: raw_sessions + raw_handoffs writers.
+"""event_writer sessions group: the raw_sessions writers.
 
 WO-GF-PROJECTION-ENGINE: split from ``core/event_store/event_writer.py``.
 LANDMINE #2 (3 of 4): tests read this file's source text to assert the
@@ -7,7 +7,6 @@ RetroactiveValidator) are wired in and fail-open.
 """
 
 from __future__ import annotations
-import json
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -51,19 +50,6 @@ def insert_session(
                     "pipeline_phase": pipeline_phase,
                 },
                 session_id=session_id,
-            )
-        return True
-    except Exception as e:
-        _reraise_if_busy(e)
-        return False
-
-
-@_with_retry
-def mark_handoff_consumed(session_id: str, db_path: Path | None = None) -> bool:
-    try:
-        with _db_transaction(db_path) as c:
-            c.execute(
-                "UPDATE raw_sessions SET handoff_consumed=1 WHERE session_id=?", (session_id,)
             )
         return True
     except Exception as e:
@@ -206,85 +192,3 @@ def run_session_end_analyzers(session_ids: Sequence[str], *, pattern_analysis: b
                 _vconn.close()
         except Exception:
             pass
-
-
-@_with_retry
-def insert_handoff(
-    session_id: str,
-    project_id: str,
-    topic: str,
-    *,
-    plan_path: str | None = None,
-    pipeline_phase: str | None = None,
-    current_task_id: str | None = None,
-    current_task_name: str | None = None,
-    tasks_completed: int | None = None,
-    tasks_total: int | None = None,
-    branch: str | None = None,
-    last_commit: str | None = None,
-    working: list | None = None,
-    broken: list | None = None,
-    pending_decisions: list | None = None,
-    active_files: list | None = None,
-    next_action: str | None = None,
-    lessons_json: list | None = None,
-    gotchas_hit: list | None = None,
-    approaches_json: list | None = None,
-    file_id: str | None = None,
-    checksum: str | None = None,
-    db_path: Path | None = None,
-) -> int | None:
-    try:
-        with _db_transaction(db_path) as c:
-            cur = c.execute(
-                """INSERT INTO raw_handoffs
-                   (session_id, project_id, topic, plan_path, pipeline_phase,
-                    current_task_id, current_task_name, tasks_completed, tasks_total,
-                    branch, last_commit, working, broken, pending_decisions,
-                    active_files, next_action, lessons_json, gotchas_hit,
-                    approaches_json, file_id, checksum, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    session_id,
-                    project_id,
-                    topic,
-                    plan_path,
-                    pipeline_phase,
-                    current_task_id,
-                    current_task_name,
-                    tasks_completed,
-                    tasks_total,
-                    branch,
-                    last_commit,
-                    json.dumps(working) if working is not None else None,
-                    json.dumps(broken) if broken is not None else None,
-                    json.dumps(pending_decisions) if pending_decisions is not None else None,
-                    json.dumps(active_files) if active_files is not None else None,
-                    next_action,
-                    json.dumps(lessons_json) if lessons_json is not None else None,
-                    json.dumps(gotchas_hit) if gotchas_hit is not None else None,
-                    json.dumps(approaches_json) if approaches_json is not None else None,
-                    file_id,
-                    checksum,
-                    _NOW(),
-                ),
-            )
-            handoff_id = cur.lastrowid
-
-            # Event emission (additive side-effect) — TA0c: activity_log retired
-            _try_emit_canonical(
-                _CanonicalEventType.HANDOFF_CREATED,
-                {
-                    "handoff_id": str(handoff_id),
-                    "project_id": project_id,
-                    "session_id": session_id,
-                    "topic": topic,
-                    "branch": branch,
-                },
-                session_id=session_id,
-            )
-
-            return handoff_id
-    except Exception as e:
-        _reraise_if_busy(e)
-        return None

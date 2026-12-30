@@ -5,7 +5,6 @@ from pathlib import Path
 import yaml
 
 CONTRACT = Path("docs/contracts/work-order-paused-work-contract.md")
-OPERATIONS = Path("docs/operations/work-orders.md")
 
 REQUIRED_FIELDS = [
     "paused_work_id",
@@ -188,21 +187,3 @@ def test_phase18s13_paused_work_can_record_completed_resolution() -> None:
     assert data["next_handoff_ref"].endswith(
         "2026-05-11-phase18s14-bill-stack-post-remediation-security-review-prompt.md"
     )
-
-
-def test_operations_doc_explains_paused_work_references_and_non_authority() -> None:
-    text = OPERATIONS.read_text(encoding="utf-8")
-    required_terms = [
-        "Paused Work Continuity",
-        "docs/contracts/work-order-paused-work-contract.md",
-        "paused_work.yaml",
-        "not chat memory or report prose alone",
-        "resume_handoff_ref",
-        "resume_allowed: true",
-        "does not grant mutation",
-        "stage, commit, push",
-    ]
-
-    missing = [term for term in required_terms if term not in text]
-
-    assert missing == []

@@ -492,8 +492,8 @@ def _refresh_pricing_table(conn: duckdb.DuckDBPyConnection) -> None:
     The rates are read from the SQLite table ``token_model_pricing`` in ``analytics.db``
     (``core/analytics/pricing_reference.py``), which is seeded from
     ``core/pricing/claude_models.py``; this DuckDB table is a copy of those rows so the
-    token_usage_records view can derive estimated_cost the same way
-    execution_spine.record_token_usage does at SQLite insert time (WO-TOKEN-VIEW-WIDEN).
+    token_usage_records view can derive estimated_cost from those rates
+    (WO-TOKEN-VIEW-WIDEN; the SQLite-side writer that priced rows at insert time, execution_spine, is gone).
     Refreshed on every schema ensure so price updates propagate without a store rebuild.
     """
     rows = _pricing_rows(conn)

@@ -329,12 +329,12 @@ parser refuses one that overflows its recursion limit.
 
 ## Next
 
-`CUTOVER.md` owns the counts and this section quotes them: `ds` has <!-- cc:groups -->35<!-- /cc --> command groups and <!-- cc:leaves -->156<!-- /cc --> leaf
-commands, and <!-- cc:routed -->80<!-- /cc --> of the <!-- cc:leaves -->156<!-- /cc --> leaf commands route to Rust today ("Counts" in `CUTOVER.md`), so <!-- cc:unrouted -->76<!-- /cc --> do not.
+`CUTOVER.md` owns the counts and this section quotes them: `ds` has <!-- cc:groups -->35<!-- /cc --> command groups and <!-- cc:leaves -->155<!-- /cc --> leaf
+commands, and <!-- cc:routed -->80<!-- /cc --> of the <!-- cc:leaves -->155<!-- /cc --> leaf commands route to Rust today ("Counts" in `CUTOVER.md`), so <!-- cc:unrouted -->75<!-- /cc --> do not.
 The figures are computed from the argparse tree and `interfaces/cli/ds_route.py` (`py -m core.gates.cutover_counts --write`),
 and `tests/unit/test_rust_docs_agree.py` fails when they differ from the code, in either document.
 
-What stands between the <!-- cc:unrouted -->76<!-- /cc --> and Rust, in the order `CUTOVER.md` ("Plan: the remaining groups") takes it:
+What stands between the <!-- cc:unrouted -->75<!-- /cc --> and Rust, in the order `CUTOVER.md` ("Plan: the remaining groups") takes it:
 
 1. **A per-route grammar in the router.** The router carries one flag (`--home`) and no positional, so
    a leaf with `--refresh`, `--eval-id`, `TARGET_PATH`, `RUN_ID` or `NAME` can be ported but not routed

@@ -39,16 +39,15 @@ logs belong in local runtime state, not Git. See [Publication Boundary](PUBLICAT
 
 ## Contracts
 
-The [contracts](contracts/) directory holds the work-order, work-result, state, event,
-projection, restore and MCP server contracts, among others. Start with the
-[work-order contract](contracts/work-order-contract.md), the
+The [contracts](contracts/) directory holds the state, event, projection, restore and
+MCP server contracts, among others. Start with the
 [restore contract](contracts/restore-contract.md) and the
 [MCP server contract](contracts/mcp-server-contract.md).
 
 ## Operations
 
 - [Local runtime](operations/local-runtime.md)
-- [Work orders](operations/work-orders.md)
+- [Authoring work orders](authoring/work-orders.md)
 - [Gates](operations/gates.md) and [local gates](contributing/local-gates.md)
 - [Lint, format and docs-drift policy](operations/lint-format-baseline-policy.md)
 - [Lightweight GitHub CI strategy](operations/lightweight-github-ci-strategy.md)

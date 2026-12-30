@@ -5,9 +5,7 @@ nothing about whether the check would notice a copy drifting. These plant the dr
 real check refuse it:
 
 - a writer (the milestone projection) that stores a status the vocabulary does not name, driven
-  through the real agreement check in ``test_milestone_status_vocabulary``;
-- a reader (the work-order classifier) handed the phantom ``completed`` member that the column
-  has never held, which it must not read as finished.
+  through the real agreement check in ``test_milestone_status_vocabulary``.
 """
 
 from __future__ import annotations
@@ -44,16 +42,3 @@ def test_a_writer_that_stores_a_status_the_vocabulary_omits_is_refused(tmp_path,
             vocabulary_checks.test_the_copies_agree(conn)
     finally:
         conn.close()
-
-
-def test_a_reader_does_not_take_the_phantom_member_for_a_finished_milestone():
-    """``completed`` was a member of the classifier's inline set and never of the column. With
-    work still pending, a milestone carrying it must read as unfinished."""
-    from core.work_orders.milestones_classify import _milestone_complete
-
-    pending = [{"status": "pending"}]
-    assert _milestone_complete({"status": "completed"}, pending) is False
-    assert _milestone_complete({"milestone_status": "completed"}, pending) is False
-    # The vocabulary's own spelling is still read as finished (the plant is the phantom, not
-    # a classifier that returns False for everything).
-    assert _milestone_complete({"status": "complete"}, pending) is True

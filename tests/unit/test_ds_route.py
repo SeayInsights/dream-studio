@@ -166,8 +166,6 @@ def test_every_entry_point_makes_the_same_call():
     """A fourth way into `ds` that skipped the router would be a command that never routes."""
     pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert 'ds = "interfaces.cli.ds_route:main"' in pyproject
-    entry = (REPO_ROOT / "interfaces" / "cli" / "ds_entry.py").read_text(encoding="utf-8")
-    assert "from interfaces.cli.ds_route import main" in entry
     script = (REPO_ROOT / "interfaces" / "cli" / "ds.py").read_text(encoding="utf-8")
     assert "from interfaces.cli.ds_route import route" in script
 
