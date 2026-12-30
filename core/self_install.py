@@ -263,7 +263,7 @@ def _path_launchers(home: Path) -> tuple[list[Path], list[dict[str, str]]]:
         text = path.read_text(encoding="utf-8", errors="replace")
         owned = (
             "DREAM_STUDIO_SOURCE_ROOT" in text
-            or "ds_entry.py" in text
+            or "ds_entry.py" in text  # a launcher an earlier release wrote; the file is gone now
             or ("interfaces" in text and "ds.py" in text)
         )
         expected = delegating_launchers(home).get(name)

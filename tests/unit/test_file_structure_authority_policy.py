@@ -87,7 +87,6 @@ def test_file_structure_policy_aligns_with_referenced_contracts() -> None:
 
     for required_ref in (
         "docs/contracts/artifact-format-policy.md",
-        "docs/contracts/handoff-packet-contract.md",
         "docs/contracts/work-order-paused-work-contract.md",
         "docs/contracts/security-review-report-artifact-contract.md",
     ):

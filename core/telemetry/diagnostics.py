@@ -1,7 +1,7 @@
 """Two-tier JSONL diagnostic stream for hook failures and module-level anomalies.
 
-Centralizes structured diagnostic logging across token_capture, cwd_resolver,
-and related TA3 modules. Best-effort: this module must never raise.
+Centralizes structured diagnostic logging across the TA3 modules that write it
+(the envelope, path resolution, profile mutations). Best-effort: this module must never raise.
 """
 
 from __future__ import annotations
