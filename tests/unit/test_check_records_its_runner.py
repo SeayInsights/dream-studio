@@ -380,7 +380,12 @@ def test_starting_and_operator_closing_a_work_order_are_stamped_too(authority, m
     from core.work_orders.close_grant import grant
 
     assert grant(
-        wo, "duplicate", "The operator granted this close, by hand.", db_path=db, granted_by="op"
+        wo,
+        "duplicate",
+        "The operator granted this close, by hand.",
+        db_path=db,
+        granted_by="op",
+        via="terminal",
     )["ok"]
     closed = _close(
         home,

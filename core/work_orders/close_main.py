@@ -688,10 +688,18 @@ def close_on_operator_message(
                 reason=words,
                 reason_kind=reason_kind,
             )
-            _authority = {"signoff": _auth.get("answer"), "signed_off_by": _auth.get("answered_by")}
+            _authority = {
+                "signoff": _auth.get("answer"),
+                "signed_off_by": _auth.get("answered_by"),
+                "signed_off_via": _auth.get("answered_via"),
+            }
         else:
             _auth = consume_grant(work_order_id, reason_kind, db_path=db_path)
-            _authority = {"grant_id": _auth.get("grant_id"), "granted_by": _auth.get("granted_by")}
+            _authority = {
+                "grant_id": _auth.get("grant_id"),
+                "granted_by": _auth.get("granted_by"),
+                "granted_via": _auth.get("granted_via"),
+            }
         if not _auth["ok"]:
             return {
                 "ok": False,
@@ -1411,6 +1419,7 @@ def close_work_order(
         # among them: a forced close does not evaluate the acceptance criteria at all.
         # The answer is consumed here, once, BEFORE the close mutates anything.
         _owner_used: str | None = None
+        _owner_via: str | None = None
         if force and require_owner_answer:
             from .owner_challenge import consume, normalise_gates
 
@@ -1434,6 +1443,7 @@ def close_work_order(
                     ),
                 }
             _owner_used = _consumed["answer"]
+            _owner_via = _consumed.get("answered_via")
 
         # MAIN MUST BE GREEN. Read live -- never from the cache -- because this is the
         # moment the claim "this is done" is made, and it is the one the cache exists to
@@ -1548,6 +1558,7 @@ def close_work_order(
                             "gate": reason.split(":")[0],
                             "reason": reason,
                             **({"owner_answer": _owner_used} if _owner_used else {}),
+                            **({"owner_answer_via": _owner_via} if _owner_via else {}),
                         },
                         timestamp=now,
                         severity="warning",
@@ -1631,6 +1642,7 @@ def close_work_order(
     }
     if _owner_used:
         result["owner_answer"] = _owner_used
+        result["owner_answer_via"] = _owner_via
     # NOT EVALUATED REACHES THE OPERATOR, or it was not recorded at all. `1a212a8`
     # stopped a forced close paying for the acceptance-criteria run it overrides and
     # wrote "recorded as NOT EVALUATED, never as a pass" -- but the marker went into a
