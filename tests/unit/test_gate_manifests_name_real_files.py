@@ -116,7 +116,7 @@ READINESS_TEST = "tests/unit/test_repo_publication_readiness.py"
 def test_publication_readiness_is_in_a_gate_set():
     """The check that says whether the public repository is safe to publish ran in no gate
     set, and main runs no full suite, so it went red on placeholder paths and nobody knew
-    (DEF-22). It must be named by a blocking pre-push gate AND by the pr-smoke job."""
+    (DEF-22). It must be named by a blocking pre-push gate (and, below, by pr-smoke)."""
     assert (REPO_ROOT / READINESS_TEST).is_file()
 
     gates = yaml.safe_load(PRE_PUSH.read_text(encoding="utf-8"))["gates"]
@@ -127,9 +127,62 @@ def test_publication_readiness_is_in_a_gate_set():
         and gate.get("tier", "blocking") == "blocking"
     ]
     assert carriers, f"no blocking pre-push gate runs {READINESS_TEST}"
-    assert READINESS_TEST in _named_test_paths(
-        CI.read_text(encoding="utf-8")
-    ), f"ci.yml pr-smoke does not run {READINESS_TEST}"
+
+
+def _job_step_commands(ci_text: str, job: str) -> list[str]:
+    """The `run:` command of every step of one job, parsed from the workflow YAML.
+
+    A search of the raw file text is satisfied by a YAML comment, a `name:` or any other
+    job; only a step's command is something the job executes."""
+    jobs = (yaml.safe_load(ci_text) or {}).get("jobs") or {}
+    steps = (jobs.get(job) or {}).get("steps") or []
+    commands = [str(step["run"]) for step in steps if isinstance(step, dict) and step.get("run")]
+    # a shell comment inside a multi-line `run: |` block is not executed either
+    return [
+        "\n".join(line for line in command.splitlines() if not line.lstrip().startswith("#"))
+        for command in commands
+    ]
+
+
+def _job_runs_test(ci_text: str, job: str, test_path: str) -> bool:
+    return any(
+        test_path in _named_test_paths(command) for command in _job_step_commands(ci_text, job)
+    )
+
+
+def test_publication_readiness_pin_is_in_the_pr_smoke_job_command():
+    """The pin must be a pytest argument of a pr-smoke step, not text anywhere in ci.yml.
+
+    The first form of this check searched the whole file for the path, so a comment, a
+    step's name, or a different job (one that never runs on a pull request) kept it green
+    after the step that runs the readiness check was deleted."""
+    assert _job_runs_test(
+        CI.read_text(encoding="utf-8"), "pr-smoke", READINESS_TEST
+    ), f"no step of the ci.yml pr-smoke job runs {READINESS_TEST}"
+
+    def workflow(job: str, step: str) -> str:
+        return f"jobs:\n  {job}:\n    steps:\n      - name: smoke\n{step}\n"
+
+    command = f"        run: python -m pytest tests/evals {READINESS_TEST} -q"
+    assert _job_runs_test(workflow("pr-smoke", command), "pr-smoke", READINESS_TEST)
+    # a comment naming the test, in the job
+    comment = (
+        f"        # {READINESS_TEST} is run elsewhere\n        run: python -m pytest tests/evals -q"
+    )
+    assert not _job_runs_test(workflow("pr-smoke", comment), "pr-smoke", READINESS_TEST)
+    # a shell comment inside a multi-line run block
+    block = (
+        f"        run: |\n          # {READINESS_TEST}\n          python -m pytest tests/evals -q"
+    )
+    assert not _job_runs_test(workflow("pr-smoke", block), "pr-smoke", READINESS_TEST)
+    # a step that only names it
+    named = f"        name: {READINESS_TEST}\n        run: python -m pytest tests/evals -q"
+    assert not _job_runs_test(workflow("pr-smoke", named), "pr-smoke", READINESS_TEST)
+    # the right command in a job that is not pr-smoke
+    assert not _job_runs_test(workflow("nightly", command), "pr-smoke", READINESS_TEST)
+    # a longer path that merely contains the pin
+    longer = "        run: python -m pytest tests/unit/test_repo_publication_readiness.py_old -q"
+    assert not _job_runs_test(workflow("pr-smoke", longer), "pr-smoke", READINESS_TEST)
 
 
 def _gate_module_is_referenced(module: str, texts: dict[str, str]) -> bool:
