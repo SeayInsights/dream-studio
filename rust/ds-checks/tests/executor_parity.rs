@@ -11,7 +11,10 @@ mod common;
 
 use std::path::Path;
 
-use common::{cmd_python, crash_notes, describe_exit, has_pytest, head_db, py, usable_python};
+use common::{
+    cmd_python, crash_notes, describe_exit, describe_exit_on, has_pytest, head_db, py,
+    usable_python,
+};
 use ds_authority::close_gates::Task;
 use ds_checks::{results_json, run_executable_checks, Options};
 use regex::Regex;
@@ -527,20 +530,15 @@ fn pytest_node_ids_match_python() {
 fn a_crashed_child_is_named_with_its_raw_status_and_the_executor_that_ran_it() {
     // The access violation seen once, as Python reports it, as Rust's i32 sees it, and in hex.
     for code in [3_221_225_477_i64, -1_073_741_819] {
-        let what = describe_exit(code).expect("a crash");
+        let what = describe_exit_on(true, code).expect("a crash");
         assert!(
             what.contains("0xC0000005") && what.contains("ACCESS_VIOLATION"),
             "{what}"
         );
     }
-    assert_eq!(describe_exit(-9).unwrap(), "killed by signal 9");
-    // Verdicts a test runner returns are not crashes.
-    for code in [0, 1, 2, 3, 4, 5, 127, 255] {
-        assert_eq!(describe_exit(code), None, "{code}");
-    }
     let doc = json!({
         "ok": [{"exit_code": 0}],
-        "p1": [{"exit_code": 1}, {"exit_code": 3_221_225_477_i64}],
+        "p1": [{"exit_code": 1}, {"exit_code": if cfg!(windows) { 3_221_225_477_i64 } else { -11 }}],
         "p2": [{"result": "no exit code recorded"}],
     });
     let notes = crash_notes("the Rust executor", &doc);
@@ -549,11 +547,70 @@ fn a_crashed_child_is_named_with_its_raw_status_and_the_executor_that_ran_it() {
         notes[0].starts_with("the Rust executor: the command of task p1"),
         "{notes:?}"
     );
-    assert!(
-        notes[0].contains("0xC0000005") && notes[0].contains("child process"),
-        "{notes:?}"
-    );
+    assert!(notes[0].contains("child process"), "{notes:?}");
     assert!(crash_notes("x", &json!({"ok": [{"exit_code": 1}]})).is_empty());
+}
+
+#[test]
+fn exit_codes_are_named_as_crashes_only_where_they_are_one() {
+    // Windows: NTSTATUS severity range 0xC0000000..=0xFFFFFFFE and the breakpoint, seen as an
+    // unsigned number (Python, the executor) or as an i32 (ExitStatus::code).
+    for (code, named) in [
+        (0xBFFF_FFFF_i64, false),
+        (0xC000_0000, true),
+        (0xC000_0001, true),
+        (0xFFFF_FFFE, true),
+        (0xFFFF_FFFF, false), // exit(-1): a verdict
+        (0x1_0000_0000, false),
+        (0x1_C000_0005, false),  // 0xC0000005 plus 2^32: no process returns it
+        (-5_368_709_115, false), // 0xC0000005 minus 2 * 2^32
+        (0x8000_0003, true),
+        (0x8000_0002, false),
+        (0x8000_0004, false),
+        (-1_073_741_819, true), // 0xC0000005 as an i32
+        (-1, false),            // 0xFFFFFFFF
+        (-2, true),             // 0xFFFFFFFE
+        (-64, true),            // 0xFFFFFFC0: in the range, not a signal
+        (i64::from(i32::MIN), false),
+        (i64::from(i32::MIN) - 1, false),
+        (0, false),
+        (1, false),
+        (5, false),
+        (255, false),
+    ] {
+        assert_eq!(
+            describe_exit_on(true, code).is_some(),
+            named,
+            "windows {code:#x}"
+        );
+    }
+    assert!(describe_exit_on(true, 0x8000_0003)
+        .unwrap()
+        .contains("STATUS_BREAKPOINT"));
+    // Unix: the executor records a signal as -N; nothing else is a crash.
+    for (code, named) in [
+        (-65_i64, false),
+        (-64, true),
+        (-9, true),
+        (-1, true),
+        (0, false),
+        (1, false),
+        (255, false),
+        (3_221_225_477, false),
+        (-1_073_741_819, false),
+    ] {
+        assert_eq!(
+            describe_exit_on(false, code).is_some(),
+            named,
+            "unix {code}"
+        );
+    }
+    assert_eq!(describe_exit_on(false, -9).unwrap(), "killed by signal 9");
+    assert_eq!(
+        describe_exit(0),
+        None,
+        "a plain pass is no crash on either platform"
+    );
 }
 
 #[test]
@@ -561,7 +618,15 @@ fn a_child_that_ends_with_an_ntstatus_code_is_recorded_the_same_in_both_executor
     // `os._exit(-1073741819)` is what a crashed process leaves, without crashing anything. Python
     // reports a Windows exit code as an unsigned number; `ExitStatus::code` hands Rust the same
     // 32 bits as a negative i32, so a crash was recorded as -1073741819 on one side only.
-    let Some(exe) = usable_python() else { return };
+    let Some(exe) = usable_python() else {
+        // usable_python said "skipped:"; in CI (GitHub sets CI=true) a parity test that did not
+        // run is a failure, as rust.yml's `grep "^skipped:"` step also insists.
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "CI must run this parity test: no Python >= 3.11 that imports the repository (set DS_PYTHON)"
+        );
+        return;
+    };
     let dir = tempfile::tempdir().unwrap();
     let db = head_db(dir.path());
     let p = cmd_python(&exe);
