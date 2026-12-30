@@ -48,8 +48,29 @@ from core.verified_runs.run_id import (
     new_run_id,
 )
 
-#: The events whose author makes a run an author of the work order.
-_AUTHOR_EVENTS = ("task.started", "task.completed")
+#: The check kinds whose text the work order's author wrote, so whose passing certifies nothing
+#: unless someone else ran it. A SQL-CHECK is a query chosen by whoever added the task; it is
+#: as much the author's test as a TEST-CHECK is.
+_AUTHORED_CHECK_KINDS = ("TEST-CHECK", "SQL-CHECK")
+
+
+def _certifies(check: dict[str, Any]) -> bool:
+    """A check that RAN AND PASSED, of a kind the author wrote.
+
+    A TEST-CHECK says whether it ran (``executed``; an unaddressed one did not). A SQL-CHECK has no
+    such state: a result that exists was run, in the process that is judging the gate.
+    """
+    if check.get("kind") not in _AUTHORED_CHECK_KINDS or not check.get("passed"):
+        return False
+    return bool(check.get("executed")) or check.get("kind") == "SQL-CHECK"
+
+
+def _runner_of(check: dict[str, Any]) -> str:
+    """The run that ran this check. A SQL-CHECK runs in the gate's own process, so that run."""
+    stamped = (check.get("runner") or {}).get("run")
+    if stamped:
+        return str(stamped)
+    return current_run() if check.get("kind") == "SQL-CHECK" else UNKNOWN
 
 
 @contextmanager
@@ -137,7 +158,7 @@ def authors_of(conn: Any, work_order_id: str) -> AuthorSet:
 def independence_failures(
     checks: list[dict[str, Any]], authors: AuthorSet, work_order_id: str, gate: str
 ) -> list[str]:
-    """Why the executed TEST-CHECKs in ``checks`` may not certify the work order (empty: they may).
+    """Why the passing checks in ``checks`` may not certify the work order (empty: they may).
 
     One reason per distinct problem, each saying which side is unknown and how to fix it. The
     only way past it is the operator's own override (``close --force`` with the owner's answer,
@@ -146,9 +167,7 @@ def independence_failures(
     """
     # Only a check that RAN AND PASSED certifies anything, so only those are held to this rule:
     # a failing check already blocks, and its own message is the one the author needs to read.
-    executed = [
-        c for c in checks if c.get("kind") == "TEST-CHECK" and c.get("executed") and c.get("passed")
-    ]
+    executed = [c for c in checks if _certifies(c)]
     if not executed:
         return []
     fix = (
@@ -156,7 +175,7 @@ def independence_failures(
         f" {work_order_id}` (its own run id, never one launched from an author)"
     )
     reasons: list[str] = []
-    runners = sorted({str((c.get("runner") or {}).get("run") or UNKNOWN) for c in executed})
+    runners = sorted({_runner_of(c) for c in executed})
     if UNKNOWN in runners:
         reasons.append(
             f"{gate}: the RUNNER is unknown -- these checks were run outside any launched"
@@ -191,9 +210,7 @@ def refusals_for(
 ) -> list[str]:
     """``independence_failures`` over an ``run_executable_checks`` mapping, reading the authority."""
     checks = [c for per_task in results.values() for c in per_task]
-    if not any(
-        c.get("kind") == "TEST-CHECK" and c.get("executed") and c.get("passed") for c in checks
-    ):
+    if not any(_certifies(c) for c in checks):
         return []
     if isinstance(conn_or_path, (str, Path)):
         from core.config.sqlite_readonly import connect_read_only

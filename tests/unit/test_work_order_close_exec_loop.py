@@ -33,6 +33,7 @@ from conftest import reviewed_verdict  # noqa: E402
 
 from core.config.sqlite_bootstrap import bootstrap_database  # noqa: E402
 from core.work_orders.artifact_envelope import wrap  # noqa: E402
+from tests.helpers.independent_runner import as_independent_verifier  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-05-20T00:00:00+00:00"
@@ -106,7 +107,10 @@ def db_path(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def patched_paths(db_path: Path, tmp_path: Path):
+def patched_paths(db_path: Path, tmp_path: Path, monkeypatch):
+    # These tests close a work order on the strength of its passing check, which only an independent
+    # launched run may do (rule tests-run-by-a-different-agent); that is what the harness provides.
+    as_independent_verifier(monkeypatch, db_path, WO_INFRA)
     fake = MagicMock()
     fake.sqlite_path = db_path
     fake.source_root = REPO_ROOT

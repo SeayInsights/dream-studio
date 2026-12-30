@@ -131,6 +131,7 @@ jobs:
           tests/unit/test_isolation_environment_guard.py
           tests/unit/test_kernel_dependency_policy.py
           tests/unit/test_machine_reads_gate.py
+          tests/unit/test_message_close_needs_the_operator.py
           tests/unit/test_milestone_close.py
           tests/unit/test_milestone_operator.py
           tests/unit/test_operator_close_and_delete.py

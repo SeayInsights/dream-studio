@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 
 from core.config.sqlite_bootstrap import bootstrap_database
+from tests.helpers.independent_runner import as_independent_verifier
 
 NOW = "2026-01-01T00:00:00.000000Z"
 
@@ -52,7 +53,7 @@ def _seed_wo_with_ac(db_path: Path, ac: str) -> tuple[sqlite3.Connection, str]:
     return conn, wid
 
 
-def test_zero_row_sqlcheck_fails_close(tmp_path):
+def test_zero_row_sqlcheck_fails_close(tmp_path, monkeypatch):
     """A SQL-CHECK whose condition is false (zero rows) must FAIL the AC gate;
     the same check made true must PASS."""
     from core.work_orders.close import _run_ac_gate
@@ -72,6 +73,7 @@ def test_zero_row_sqlcheck_fails_close(tmp_path):
     db_ok = tmp_path / "ok" / "studio.db"
     db_ok.parent.mkdir(parents=True)
     conn_ok, wid_ok = _seed_wo_with_ac(db_ok, "SQL-CHECK: SELECT 1 WHERE 1=1")
+    as_independent_verifier(monkeypatch, db_ok, wid_ok)
     try:
         ok_failures = _run_ac_gate(conn_ok, work_order_id=wid_ok, db_path=db_ok)
     finally:

@@ -62,6 +62,7 @@ class ScriptedAdapter:
             mediation,
         )
         self.prompts: list[str] = []
+        self.run_ids: list[str | None] = []
 
     def matrix(self):
         return {}
@@ -71,6 +72,7 @@ class ScriptedAdapter:
 
     def run(self, spec, policy, on_event=None, stop_check=None):
         self.prompts.append(spec.prompt)
+        self.run_ids.append(spec.run_id)
         if self.raises:
             raise self.raises
         for event in self.events:
@@ -628,3 +630,25 @@ def test_a_passing_attempt_within_its_caps_is_not_flagged(workspace):
         TaskBudget(max_tokens=1000, max_wall_s=3000),
     )
     assert result.stop == "passed" and result.over_budget is None
+
+
+def test_the_harness_gives_the_provider_a_run_id_so_its_writes_name_it(workspace, monkeypatch):
+    """Rule ``tests-run-by-a-different-agent``: the provider process is a launched run. Its id is
+    what every authority write it causes is stamped with, so a task loop that handed the provider
+    no id would make the author of its work 'unknown' (refused at close, but attributed to no one).
+    """
+    monkeypatch.delenv("DS_RUN_ID", raising=False)
+    adapter = ScriptedAdapter([BAD, GOOD])
+    result = run(workspace, adapter, TaskBudget(max_attempts=5), task_id="build-it")
+    assert result.stop == "passed"
+    assert len(adapter.run_ids) == 2
+    assert len(set(adapter.run_ids)) == 1, "one launched run for the task, not one per attempt"
+    [launched] = set(adapter.run_ids)
+    assert launched and launched.startswith("r-") and launched.endswith("build-it"), launched
+
+    # Launched from inside another run, it is that run's child: an author cannot launch a
+    # provider and call what it does independent.
+    monkeypatch.setenv("DS_RUN_ID", "r-parent")
+    nested = ScriptedAdapter([GOOD])
+    run(workspace, nested, TaskBudget(max_attempts=1), task_id="inner")
+    assert nested.run_ids == ["r-parent/inner"]

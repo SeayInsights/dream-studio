@@ -27,6 +27,7 @@ import pytest
 from unittest.mock import MagicMock, patch
 
 from core.config.sqlite_bootstrap import bootstrap_database
+from tests.helpers.independent_runner import as_independent_verifier
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-01-01T00:00:00.000000Z"
@@ -274,7 +275,7 @@ def test_optional_loop_template_uses_gated_close() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_end_to_end(tmp_path: Path) -> None:
+def test_end_to_end(tmp_path: Path, monkeypatch) -> None:
     """Full gate lifecycle: a WO blocks while a task is pending, then closes cleanly
     once that task is marked done (read model shows 'complete').
 
@@ -319,6 +320,7 @@ def test_end_to_end(tmp_path: Path) -> None:
         conn.close()
 
     # ── 3. All tasks done → close succeeds without force ──────────────────
+    as_independent_verifier(monkeypatch, db_path, work_order_id)
     with _patch_close_runtime(db_path):
         from core.work_orders.close import close_work_order as _close
 

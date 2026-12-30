@@ -67,6 +67,7 @@ fn close_refusal(h: &Home, env: &Env) -> Option<String> {
         runner: &NoProcess,
         checks: &checks,
         actor: None,
+        certify_on_authored_checks: false,
     };
     match close::close_work_order(env, "w1", &opts) {
         Err(DoorError::Refused(why)) => Some(why),
@@ -110,14 +111,16 @@ fn the_doors_that_decide_who_authored_work_decline_inside_a_launched_run() {
 }
 
 #[test]
-fn a_work_order_that_registers_a_test_check_is_the_python_closes() {
+fn a_work_order_that_registers_a_test_or_sql_check_is_the_python_closes() {
     let _alone = ENV.lock().unwrap_or_else(|e| e.into_inner());
-    let h = common::new_home();
-    let env = common::port_env(&h);
-    seed(&h, "TEST-CHECK: cmd: git --version");
-    let before = common::snapshot(&h);
+    for criteria in ["TEST-CHECK: cmd: git --version", "SQL-CHECK: SELECT 1"] {
+        let h = common::new_home();
+        let env = common::port_env(&h);
+        seed(&h, criteria);
+        let before = common::snapshot(&h);
 
-    let why = close_refusal(&h, &env).expect("a TEST-CHECK is compared with the authors by Python");
-    assert!(why.contains("TEST-CHECK"), "{why}");
-    assert_eq!(common::snapshot(&h), before, "a refusal writes nothing");
+        let why = close_refusal(&h, &env).expect("an authored check is compared by Python");
+        assert!(why.contains("SQL-CHECK"), "{criteria}: {why}");
+        assert_eq!(common::snapshot(&h), before, "a refusal writes nothing");
+    }
 }

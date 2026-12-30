@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from core.config.sqlite_bootstrap import bootstrap_database
+from tests.helpers.independent_runner import as_independent_verifier
 
 NOW = "2026-01-01T00:00:00.000000Z"
 
@@ -142,6 +143,7 @@ def test_close_flushes_projection(live_like_home, monkeypatch):
 
     from core.work_orders.close import close_work_order
 
+    as_independent_verifier(monkeypatch, db, wo_id)
     result = close_work_order(
         work_order_id=wo_id,
         source_root=home,

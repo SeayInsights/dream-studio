@@ -26,9 +26,17 @@ from pathlib import Path
 
 import pytest
 
-from core.config.sqlite_bootstrap import bootstrap_database
 from core.verified_runs.run_id import RUN_ID_ENV, new_run_id
 from core.work_orders.verify_executor import _runner_identity
+from tests.helpers.authority_home import (
+    authority_home,
+    close as _close,
+    do_the_work as _do_the_work,
+    refusals as _refusals,
+    seed_work_order as _seed_work_order,
+    spooled as _spooled,
+    status as _status,
+)
 
 
 def test_the_identity_names_the_session_the_adapter_the_host_and_the_process():
@@ -99,110 +107,10 @@ def test_every_check_result_carries_a_runner(tmp_path):
 # The comparison, through the real mutation and close paths in a temp home.
 # ---------------------------------------------------------------------------------------------
 
-_NOW = "2026-01-01T00:00:00.000000Z"
-_PASSING_CHECK = "TEST-CHECK: cmd: git --version"
-
 
 @pytest.fixture
 def authority(tmp_path, monkeypatch):
-    """A temp home wired as the authority for the mutations, the projection and the close."""
-    from core.config.database import DatabaseRuntime
-
-    home = tmp_path / "home"
-    db = home / "state" / "studio.db"
-    db.parent.mkdir(parents=True)
-    monkeypatch.setenv("DREAM_STUDIO_HOME", str(home))
-    monkeypatch.setenv("DREAM_STUDIO_DB_PATH", str(db))
-    monkeypatch.setenv("DS_SPOOL_ROOT", str(home / "events"))
-    monkeypatch.delenv(RUN_ID_ENV, raising=False)
-    DatabaseRuntime.reset_instance()
-    bootstrap_database(db)
-    yield home, db
-    DatabaseRuntime.reset_instance()
-
-
-def _seed_work_order(db: Path, home: Path) -> tuple[str, list[str]]:
-    """A work order at ``pushed`` with two pending tasks, each carrying a passing TEST-CHECK."""
-    project_id, milestone_id, wo = (str(uuid.uuid4()) for _ in range(3))
-    tasks = [str(uuid.uuid4()), str(uuid.uuid4())]
-    conn = sqlite3.connect(str(db))
-    conn.execute(
-        "INSERT INTO business_projects (project_id, name, description, status, created_at,"
-        " updated_at) VALUES (?,?,?,?,?,?)",
-        (project_id, "Test", "", "active", _NOW, _NOW),
-    )
-    conn.execute(
-        "INSERT INTO business_milestones (milestone_id, project_id, title, status, order_index,"
-        " created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
-        (milestone_id, project_id, "M1", "active", 1, _NOW, _NOW),
-    )
-    conn.execute(
-        "INSERT INTO business_work_orders (work_order_id, project_id, milestone_id, title,"
-        " description, work_order_type, status, sequence_order, created_at, updated_at,"
-        " last_updated_at) VALUES (?,?,?,?,?,?,'pushed',1,?,?,?)",
-        (wo, project_id, milestone_id, "Test WO", "desc", "cleanup", _NOW, _NOW, _NOW),
-    )
-    for index, task in enumerate(tasks):
-        conn.execute(
-            "INSERT INTO business_tasks (task_id, work_order_id, project_id, title, description,"
-            " acceptance_criteria, status, created_at, updated_at)"
-            " VALUES (?,?,?,?,?,?,'pending',?,?)",
-            (task, wo, project_id, f"T{index}", "desc", _PASSING_CHECK, _NOW, _NOW),
-        )
-    conn.commit()
-    conn.close()
-    return wo, tasks
-
-
-def _do_the_work(home: Path, wo: str, tasks: list[str]) -> None:
-    """Start and complete every task through the real mutations, as whichever run is current."""
-    from core.work_orders.mutations import mark_task_done, start_task
-
-    for task in tasks:
-        started = start_task(
-            work_order_id=wo, task_id=task, source_root=home, dream_studio_home=home
-        )
-        assert started["ok"] is True, started
-        done = mark_task_done(
-            work_order_id=wo, task_id=task, source_root=home, dream_studio_home=home
-        )
-        assert done["ok"] is True, done
-
-
-def _close(home: Path, wo: str, **kwargs):
-    from core.work_orders.close import close_work_order
-
-    return close_work_order(
-        work_order_id=wo,
-        source_root=home,
-        dream_studio_home=home,
-        planning_root=home / "planning",
-        **kwargs,
-    )
-
-
-def _refusals(result: dict) -> str:
-    assert result["ok"] is False, f"the close was expected to be refused: {result}"
-    return " | ".join(f for f in result.get("failures", []) if f.startswith("executable_ac"))
-
-
-def _spooled(home: Path, event_type: str) -> list[dict]:
-    found = []
-    for path in (home / "events").rglob("*.json"):
-        event = json.loads(path.read_text(encoding="utf-8"))
-        if event.get("event_type") == event_type:
-            found.append(event)
-    return found
-
-
-def _status(db: Path, wo: str) -> str:
-    conn = sqlite3.connect(str(db))
-    try:
-        return conn.execute(
-            "SELECT status FROM business_work_orders WHERE work_order_id = ?", (wo,)
-        ).fetchone()[0]
-    finally:
-        conn.close()
+    yield from authority_home(tmp_path, monkeypatch)
 
 
 def test_a_check_run_by_an_author_of_the_work_order_is_refused_at_close(authority, monkeypatch):
@@ -469,7 +377,160 @@ def test_starting_and_operator_closing_a_work_order_are_stamped_too(authority, m
     assert event["trace"]["author_run"] == "r-orchestrator"
 
     monkeypatch.delenv(RUN_ID_ENV)
-    closed = _close(home, wo, operator_message="The operator closed this without graders.")
+    from core.work_orders.close_grant import grant
+
+    assert grant(
+        wo, "duplicate", "The operator granted this close, by hand.", db_path=db, granted_by="op"
+    )["ok"]
+    closed = _close(
+        home,
+        wo,
+        operator_message="The operator closed this without graders.",
+        reason_kind="duplicate",
+    )
     assert closed["ok"] is True, closed
     [event] = _spooled(home, "work_order.closed")
     assert event["trace"]["author_run"] == "unknown", "an unlaunched close is recorded, not omitted"
+
+
+# ---------------------------------------------------------------------------------------------
+# SQL-CHECK: its query is written by whoever added the task, so it is the author's test too.
+# ---------------------------------------------------------------------------------------------
+
+_SQL_CHECK = "SQL-CHECK: SELECT 1 WHERE 1 = 1"
+
+
+def test_a_sql_check_run_by_an_author_is_refused_like_a_test_check(authority, monkeypatch):
+    home, db = authority
+    wo, tasks = _seed_work_order(db, home, _SQL_CHECK)
+    monkeypatch.setenv(RUN_ID_ENV, "r-author")
+    _do_the_work(home, wo, tasks)
+
+    refused = _refusals(_close(home, wo))
+    assert "is an author of this work order" in refused, refused
+    assert _status(db, wo) == "pushed"
+
+    monkeypatch.setenv(RUN_ID_ENV, new_run_id(parent="r-author"))
+    assert "is an author" in _refusals(_close(home, wo)), "a child of the author is the author"
+
+    monkeypatch.setenv(RUN_ID_ENV, "r-verifier")
+    assert _close(home, wo)["ok"] is True
+    assert _status(db, wo) == "closed"
+
+
+def test_a_sql_check_run_outside_any_launched_run_names_the_runner(authority, monkeypatch):
+    home, db = authority
+    wo, tasks = _seed_work_order(db, home, _SQL_CHECK)
+    monkeypatch.setenv(RUN_ID_ENV, "r-author")
+    _do_the_work(home, wo, tasks)
+
+    monkeypatch.delenv(RUN_ID_ENV)
+    refused = _refusals(_close(home, wo))
+    assert "RUNNER is unknown" in refused and f"verify-run {wo}" in refused, refused
+    assert "AUTHOR is unknown" not in refused
+
+
+def test_a_sql_check_over_work_with_an_unknown_author_is_refused(authority, monkeypatch):
+    home, db = authority
+    wo, tasks = _seed_work_order(db, home, _SQL_CHECK)
+    _do_the_work(home, wo, tasks)  # outside any launched run
+
+    monkeypatch.setenv(RUN_ID_ENV, "r-verifier")
+    assert "AUTHOR is unknown" in _refusals(_close(home, wo))
+
+
+def test_a_failing_sql_check_is_reported_as_failing_not_as_not_independent(authority, monkeypatch):
+    """Only a check that passed certifies anything; a failing one already blocks and must say so."""
+    home, db = authority
+    wo, tasks = _seed_work_order(db, home, "SQL-CHECK: SELECT 1 WHERE 1 = 0")
+    monkeypatch.setenv(RUN_ID_ENV, "r-author")
+    _do_the_work(home, wo, tasks)
+    refused = _refusals(_close(home, wo))
+    assert "is an author" not in refused and "RUNNER is unknown" not in refused, refused
+
+
+# ---------------------------------------------------------------------------------------------
+# The author set's edges: each branch pinned by a case that plants it.
+# ---------------------------------------------------------------------------------------------
+
+
+def test_a_done_task_with_no_completion_event_makes_the_author_unknown(authority):
+    """Started by a known run and marked done, but nothing recorded who completed it: the set of
+    authors is not known to be complete, so no runner can be shown to be someone else."""
+    from core.work_orders.run_identity import authors_of
+
+    home, db = authority
+    wo, tasks = _seed_work_order(db, home)
+    conn = sqlite3.connect(str(db))
+    try:
+        for task in tasks:
+            conn.execute(
+                "INSERT INTO business_canonical_events"
+                " (event_id, event_type, event_timestamp, trace, payload, work_order_id, task_id)"
+                " VALUES (?, 'task.started', '2026-01-01T00:00:00+00:00', ?, '{}', ?, ?)",
+                (str(uuid.uuid4()), json.dumps({"author_run": "r-author"}), wo, task),
+            )
+        conn.commit()
+        started_only = authors_of(conn, wo)
+        assert started_only.unknown_reason is None, "nothing is done yet, the set is complete"
+        conn.execute("UPDATE business_tasks SET status = 'complete' WHERE task_id = ?", (tasks[0],))
+        conn.commit()
+        authors = authors_of(conn, wo)
+    finally:
+        conn.close()
+    assert authors.runs == frozenset({"r-author"})
+    assert "no recorded completion event" in (authors.unknown_reason or ""), authors
+
+
+def test_a_runner_whose_id_merely_starts_with_an_authors_is_independent(authority, monkeypatch):
+    """``r-run10`` is not a descendant of ``r-run1``: lineage is a path prefix, not a string one."""
+    from core.verified_runs.run_id import is_same_or_descendant
+    from tests.helpers.independent_runner import record_authors
+
+    assert is_same_or_descendant("r-run1", "r-run1")
+    assert is_same_or_descendant("r-run1/verify", "r-run1")
+    assert not is_same_or_descendant("r-run10", "r-run1")
+    assert not is_same_or_descendant("r-run1x/verify", "r-run1")
+
+    home, db = authority
+    wo, _tasks = _seed_work_order(db, home)
+    record_authors(db, wo, author="r-run1")
+    conn = sqlite3.connect(str(db))
+    conn.execute("UPDATE business_tasks SET status = 'complete' WHERE work_order_id = ?", (wo,))
+    conn.commit()
+    conn.close()
+
+    monkeypatch.setenv(RUN_ID_ENV, "r-run1/verify")
+    assert "is an author" in _refusals(_close(home, wo))
+    monkeypatch.setenv(RUN_ID_ENV, "r-run10")
+    closed = _close(home, wo)
+    assert closed["ok"] is True, closed
+
+
+def test_the_ci_watcher_does_not_close_a_work_order_with_an_authored_check(authority, monkeypatch):
+    """`ds ci` closes a work order whose merge went green, from outside any launched run. That is
+    an unknown runner, so for a work order that carries a check it is refused, and the operator
+    closes it with verify-run or an override."""
+    from interfaces.cli.commands.ci import _act
+
+    home, db = authority
+    wo, tasks = _seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-author")
+    _do_the_work(home, wo, tasks)
+    monkeypatch.delenv(RUN_ID_ENV)
+
+    acted = _act(
+        {"work_order_id": wo, "status": "pushed", "project_id": "p"},
+        status="success",
+        verdict={},
+        nodes=[],
+        unrunnable=[],
+        source_root=home,
+        dream_studio_home=home,
+        dry_run=False,
+        remediation=None,
+    )
+
+    assert acted["did"] == "close" and acted["ok"] is False
+    assert "RUNNER is unknown" in " ".join(acted["failures"])
+    assert _status(db, wo) == "pushed"

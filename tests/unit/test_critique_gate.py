@@ -11,6 +11,7 @@ import pytest
 
 from core.config.sqlite_bootstrap import bootstrap_database
 from interfaces.cli.ds import main
+from tests.helpers.independent_runner import as_independent_verifier
 
 PROJECT_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 BRIEF_ID = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
@@ -84,6 +85,9 @@ def _write_lint(tmp_path: Path, content: str) -> None:
 
 
 def _close(db_home, tmp_path, monkeypatch):
+    # The close runs the task's passing check, so who ran it matters (rule
+    # tests-run-by-a-different-agent): an independent launched verifier, as the harness provides.
+    as_independent_verifier(monkeypatch, _db_path(db_home), WO_UI_ID)
     return main(
         [
             "--home",

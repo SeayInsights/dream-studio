@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from core.config.sqlite_bootstrap import bootstrap_database
+from tests.helpers.independent_runner import as_independent_verifier
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-05-20T00:00:00+00:00"
@@ -111,7 +112,10 @@ def db_path(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def patched_paths(db_path: Path, tmp_path: Path):
+def patched_paths(db_path: Path, tmp_path: Path, monkeypatch):
+    # These tests close a work order on the strength of its passing check, which only an independent
+    # launched run may do (rule tests-run-by-a-different-agent); that is what the harness provides.
+    as_independent_verifier(monkeypatch, db_path, WO_DOCS)
     fake = MagicMock()
     fake.sqlite_path = db_path
     fake.source_root = REPO_ROOT

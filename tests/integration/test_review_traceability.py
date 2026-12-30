@@ -23,6 +23,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from core.config.sqlite_bootstrap import bootstrap_database
+from tests.helpers.independent_runner import as_independent_verifier
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-01-01T00:00:00.000000Z"
@@ -505,7 +506,7 @@ def test_recent_squash_merges_are_reviewable(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_end_to_end(tmp_path: Path) -> None:
+def test_end_to_end(tmp_path: Path, monkeypatch) -> None:
     """Full close path for a WO whose evidence is only reachable via Work-Order: trailer.
 
     AC: tests/integration/test_review_traceability.py::test_end_to_end
@@ -575,6 +576,7 @@ def test_end_to_end(tmp_path: Path) -> None:
         "verdict_path": str(planning_root / "work-orders" / work_order_id / "review-verdict.json"),
     }
 
+    as_independent_verifier(monkeypatch, db_path, work_order_id)
     with _patch_db(db_path):
         # Patch verify at its definition site; close.py does a deferred
         # `from core.work_orders.verify import verify_work_order as _verify_wo`

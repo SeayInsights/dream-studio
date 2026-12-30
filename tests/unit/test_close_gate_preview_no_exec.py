@@ -26,6 +26,7 @@ import pytest
 from core.config.sqlite_bootstrap import bootstrap_database
 from core.work_orders.artifact_envelope import wrap
 from core.work_orders.artifacts import set_wo_artifact
+from tests.helpers.independent_runner import as_independent_verifier
 
 PROJECT_ID = "abababab-abab-abab-abab-abababababab"
 # Created before the change-impact enforcement date, so that gate is grandfathered and the
@@ -232,6 +233,7 @@ def test_pin_default_preview_still_executes_and_returns_the_old_shape(home, monk
     carries exactly the keys it always did -- none of the new ones."""
     calls, stale = _fake_executor(monkeypatch)
 
+    as_independent_verifier(monkeypatch, _db(home), "wo-mixed")
     result = _preview(home, "wo-mixed")
 
     assert set(result) == DEFAULT_KEYS, set(result) ^ DEFAULT_KEYS

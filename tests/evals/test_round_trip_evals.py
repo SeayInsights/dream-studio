@@ -23,6 +23,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from core.config.sqlite_bootstrap import bootstrap_database
+from tests.helpers.independent_runner import as_independent_verifier
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NOW = "2026-05-20T00:00:00+00:00"
@@ -189,7 +190,7 @@ def test_eval_task_done(patched_paths, db_path: Path, tmp_path: Path) -> None:
 # ── eval_close_wo ─────────────────────────────────────────────────────────────
 
 
-def test_eval_close_wo(patched_paths, db_path: Path, tmp_path: Path) -> None:
+def test_eval_close_wo(patched_paths, db_path: Path, tmp_path: Path, monkeypatch) -> None:
     """close_work_order() on a gate-free WO with all tasks done reaches status=closed."""
     from core.work_orders.close import close_work_order
     from core.work_orders.start import start_work_order
@@ -219,6 +220,7 @@ def test_eval_close_wo(patched_paths, db_path: Path, tmp_path: Path) -> None:
     finally:
         conn.close()
 
+    as_independent_verifier(monkeypatch, db_path, WO_DOCS_ID)
     result = close_work_order(
         work_order_id=WO_DOCS_ID,
         source_root=REPO_ROOT,
