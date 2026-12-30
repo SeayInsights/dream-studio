@@ -178,3 +178,14 @@ def test_full_rebuild_replaces_all_rows(studio_db, duck):
     # full_rebuild clears events_fact then re-derives every source row.
     assert derive_events_fact(duck, str(studio_db), full_rebuild=True) == 3
     assert duck.execute("SELECT COUNT(*) FROM events_fact").fetchone()[0] == 3
+
+
+def test_a_home_path_with_a_quote_is_attached(tmp_path, duck):
+    """``ATTACH '{path}'`` and ``SET extension_directory = '{dir}'`` were unquoted string
+    literals, so a ``'`` in the home path (``o'brien``) ended the literal early and the
+    refresh failed with a SQL syntax error."""
+    home = tmp_path / "o'brien" / "state"
+    home.mkdir(parents=True)
+    studio = home / "studio.db"
+    _seed_studio_db(studio)
+    assert derive_events_fact(duck, str(studio)) == 3

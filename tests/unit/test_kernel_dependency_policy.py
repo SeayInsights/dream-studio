@@ -307,6 +307,8 @@ def test_the_source_scan_closes_its_known_gaps(policy, tmp_path):
             ("src/lib.rs", 'include ! ("context.rs");\n'),
             ("src/egress.rs", '#[cfg_attr(unix, path = "context.rs")]\nmod hidden;\n'),
             ("src/egress.rs", '#![cfg_attr(all(), path = "context.rs")]\n'),
+            ("src/egress.rs", 'use core::include as inc;\ninc!("context.rs");\n'),
+            ("src/egress.rs", 'use std::{self as s};\ns::include!("context.rs");\n'),
         ]
     ):
         _, got = native(tmp_path / f"redirect{n}", {rel: line})
@@ -330,6 +332,21 @@ def test_the_source_scan_closes_its_known_gaps(policy, tmp_path):
         {"src/contain/unix.rs": 'const X: &str = include_str!("../../Cargo.toml");\n'},
     )
     assert got == [], "from src/contain/ that is still the crate"
+    for n, (text, why) in enumerate(
+        [
+            (
+                'use core::include_str as i;\nconst X: &str = i!("../../ds-store/Cargo.toml");',
+                "include_str!",
+            ),
+            (
+                'use std::include_bytes as a;\nuse a as b;\nconst X: &[u8] = b!("/etc/x");',
+                "absolute path",
+            ),
+            ("use std::include_str as i;\nconst X: &str = i!(PATH);", "not a plain string literal"),
+        ]
+    ):
+        _, got = native(tmp_path / f"alias-inc{n}", {"src/egress.rs": text + "\n"})
+        assert len(got) == 1 and "src/egress.rs" in got[0] and why in got[0], (text, got)
     for n, (line, why) in enumerate(
         [
             ('include_str!("../../ds-store/Cargo.toml")', "reaches outside the crate"),
@@ -624,6 +641,7 @@ def test_a_version_change_or_a_swapped_source_is_reported(policy, tmp_path, monk
         [
             ('[registries.mine]\nindex = "https://x.invalid"\n', "registries"),
             ('[env]\nRUSTC_BOOTSTRAP = "1"\n', "env"),
+            ('include = ["extra.toml"]\n', "include"),
             ('[build]\nrustc-wrapper = "w"\n', "build.rustc-wrapper"),
             ('[build]\nrustc-workspace-wrapper = "w"\n', "build.rustc-workspace-wrapper"),
             ('[build]\nrustc = "r"\n', "build.rustc"),
@@ -855,9 +873,10 @@ def _mutations(base: str) -> dict[str, str]:
     job = "    timeout-minutes: 60\n"
     checkout = "      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n"
 
-    cargo_head, _, cargo_tail = base.rpartition(
-        '      - ".cargo/**"\n'
-    )  # the last one: pull_request
+    # The workflow also lists `**/.cargo/**` and `.cargo/config*`, in case GitHub's filter does not
+    # match a dot-directory; the model of the filter does, so those lines hide a missing `.cargo/**`.
+    nb = base.replace('      - "**/.cargo/**"\n', "").replace('      - ".cargo/config*"\n', "")
+    cargo_head, _, cargo_tail = nb.rpartition('      - ".cargo/**"\n')  # the last one: pull_request
 
     def other_step(run: str) -> str:
         """A step of its own, ahead of the kernel steps, that runs ``run``."""
@@ -893,6 +912,26 @@ def _mutations(base: str) -> dict[str, str]:
         "return in a function before the build": block(f"f() {{ return 0; }}\n{BUILD}"),
         "set +e after && before the build": block(f"true && set +e\n{BUILD}"),
         "set +e in an if before the build": block(f"if true; then set +e; fi\n{BUILD}"),
+        "export before the build": block(f"export CARGO_NET_OFFLINE=false\n{BUILD}"),
+        "unset before the build": block(f"unset CARGO_NET_OFFLINE\n{BUILD}"),
+        "ulimit before the build": block(f"ulimit -n 1\n{BUILD}"),
+        "shopt before the build": block(f"shopt -s expand_aliases\n{BUILD}"),
+        "alias before the build": block(f"alias cargo=true\n{BUILD}"),
+        "function cargo before the build": block(f"cargo() {{ :; }}\n{BUILD}"),
+        "cd before the build": block(f"cd ..\n{BUILD}"),
+        "source before the build": block(f"source ./env.sh\n{BUILD}"),
+        "eval before the build": block(f"eval 'x=1'\n{BUILD}"),
+        "echo before the build": block(f"echo building\n{BUILD}"),
+        "echo after the build": block(f"{BUILD}\necho built"),
+        "multi-line echo before the build": block(f'echo "a\nb"\n{BUILD}'),
+        "fetch and build in one step": sub(
+            RUN_BUILD, f"        run: |\n          {FETCH}\n          {BUILD}\n"
+        ).replace("      - name: Fetch the locked dependencies\n" + RUN_FETCH + "\n", ""),
+        "policy step with another command": sub(
+            RUN_POLICY, f"        run: |\n          echo x\n          {POLICY_RUN}\n"
+        ),
+        "job container": in_job("    container: ubuntu:22.04\n"),
+        "job services": in_job("    services:\n      db:\n        image: x\n"),
         "build in a heredoc": block(f"cat <<EOF\n{BUILD}\nEOF"),
         "build in a function never called": block(f"f() {{\n  {BUILD}\n}}"),
         "build in a group": block(f"{{\n  {BUILD}\n}}"),
@@ -984,9 +1023,9 @@ def _mutations(base: str) -> dict[str, str]:
         "push for tags only": base.replace(
             "  push:\n    branches: [main]\n", "  push:\n    tags: ['v*']\n", 1
         ),
-        "push without .cargo": base.replace('      - ".cargo/**"\n', "", 1),
+        "push without .cargo": nb.replace('      - ".cargo/**"\n', "", 1),
         "pull_request without .cargo": cargo_head + cargo_tail,
-        "paths cover the crates but not a cargo config in rust/": base.replace(
+        "paths cover the crates but not a cargo config in rust/": nb.replace(
             '      - "rust/**"\n',
             '      - "rust/ds-*/**"\n      - "rust/Cargo.toml"\n      - "rust/Cargo.lock"\n',
         ),
@@ -1000,12 +1039,12 @@ def _mutations(base: str) -> dict[str, str]:
             '      - "rust/ds-*/src/**"\n      - "rust/ds-*/Cargo.toml"\n      - "rust/Cargo.toml"\n'
             '      - "rust/Cargo.lock"\n      - "rust/.cargo/**"\n',
         ),
-        "paths cover a cargo config of rust/ but not the one without an extension": base.replace(
+        "paths cover a cargo config of rust/ but not the one without an extension": nb.replace(
             '      - "rust/**"\n',
             '      - "rust/ds-*/**"\n      - "rust/Cargo.toml"\n      - "rust/Cargo.lock"\n'
             '      - "rust/.cargo/config.toml"\n',
         ),
-        "paths cover the root cargo config but not the one without an extension": base.replace(
+        "paths cover the root cargo config but not the one without an extension": nb.replace(
             '      - ".cargo/**"\n', '      - ".cargo/config.toml"\n'
         ),
         "paths negate a manifest": base.replace(
@@ -1107,6 +1146,11 @@ def test_a_commented_out_or_disabled_build_step_does_not_satisfy_the_check(workf
         "no push trigger": "`push`",
         "paths without core/gates/kernel_workflow.py": "kernel_workflow.py",
         "exit after a semicolon before the build": "after `exit`",
+        "export before the build": "not the only one",
+        "function cargo before the build": "2 command lines",
+        "fetch and build in one step": "not the only one",
+        "job container": "`container`",
+        "job services": "`services`",
         "trap before the build": "after `trap`",
         "set +e in an if before the build": "after `set +e`",
         "build step env PATH": "sets `PATH`",
@@ -1135,8 +1179,8 @@ def test_a_commented_out_or_disabled_build_step_does_not_satisfy_the_check(workf
         (message,) = kd.workflow_problems(mutations[label], KERNEL)
         assert why in message.split("it does not: ", 1)[1], (label, why, message)
 
-    # What counts still counts: a comment before the command, a continued line, `python3`, the
-    # pull_request matrix that is only Linux (a push runs all three), a fetch and a build in one step.
+    # What counts still counts: a comment before the command, a continued line, `python3`, and the
+    # pull_request matrix that is only Linux (a push runs all three).
     ok = [
         workflow_text.replace(
             RUN_BUILD, f"        run: |\n          # {BUILD}\n          {BUILD}\n"
@@ -1150,20 +1194,14 @@ def test_a_commented_out_or_disabled_build_step_does_not_satisfy_the_check(workf
         workflow_text.replace(
             RUN_POLICY, "        run: python3 -m core.gates.kernel_dependencies\n"
         ),
-        workflow_text.replace(
-            "      - name: Fetch the locked dependencies\n" + RUN_FETCH + "\n", ""
-        ).replace(RUN_BUILD, f"        run: |\n          {FETCH}\n          {BUILD}\n"),
-        workflow_text.replace(
-            RUN_BUILD,
-            f"        run: |\n          echo building\n          {BUILD}\n          echo built\n",
-        ),
-        workflow_text.replace(
-            RUN_BUILD,
-            f'        run: |\n          echo "a\n          b"\n          {BUILD}\n',
-        ),
     ]
     for text in ok:
         assert kd.workflow_problems(text, KERNEL) == []
+    # PyYAML keeps the last of two keys, so a second `run:` would replace the one that was checked.
+    (message,) = kd.workflow_problems(
+        workflow_text.replace(RUN_BUILD, RUN_BUILD + "        run: echo hi\n"), KERNEL
+    )
+    assert "not valid YAML" in message and "'run' appears twice" in message, message
     assert kd.workflow_problems(workflow_text, KERNEL, ["aarch64-apple-darwin"]) == []
     (message,) = kd.workflow_problems(workflow_text, KERNEL, ["riscv64-unknown-none"])
     assert "no runner is known" in message
@@ -1291,6 +1329,13 @@ def test_each_kernel_module_declares_its_capabilities(policy, tmp_path):
             "fn f() { std::os::unix::fs::symlink(a, b); }",
             "use std::os::windows::fs::symlink_file;",
             "fn f() { libc::open(p, 0); }",
+            "fn f() { libc::dup2(1, 2); }",
+            "fn f() { libc::pipe(a); }",
+            "fn f() { libc::mmap(a, 1, 2, 3, 4, 5); }",
+            "fn f() { libc::read(1, a, 1); }",
+            "fn f() { libc::write(1, a, 1); }",
+            "fn f() { libc::freopen(a, b, c); }",
+            "fn f() { libc::getdents64(1, a, 1); }",
             "use libc::{open, pid_t};",
             "use windows_sys::Win32::Storage::FileSystem::CreateFileW;",
         ],
@@ -1300,6 +1345,9 @@ def test_each_kernel_module_declares_its_capabilities(policy, tmp_path):
             "fn f() { std::process::exit(1); }",
             "use std::os::unix::process::CommandExt;",
             "fn f() { libc::fork(); }",
+            "fn f() { libc::dlopen(a, 1); }",
+            "fn f() { libc::dlsym(a, b); }",
+            "fn f() { libc::unshare(1); }",
             "use windows_sys::Win32::System::Threading::OpenProcess;",
             "use windows_sys::Win32::System::{JobObjects::TerminateJobObject, Threading::X};",
         ],
@@ -1373,6 +1421,8 @@ def test_each_kernel_module_declares_its_capabilities(policy, tmp_path):
             ('fn f() { unsafe { asm!("nop"); } }', "inline assembly"),
             ('global_asm!(".text");', "inline assembly"),
             ("use libc as l;\nuse l::*;", "imports libc with a glob"),
+            ("fn f() { libc::frobnicate(); }", "libc::frobnicate, which is neither"),
+            ("use libc::sendmmsg;", "libc::sendmmsg, which is neither"),
             ("use windows_sys::Win32::System::Threading::*;", "imports windows_sys with a glob"),
             (
                 "use windows_sys::Win32::System::Memory::VirtualAlloc;",
@@ -1402,10 +1452,114 @@ def test_each_kernel_module_declares_its_capabilities(policy, tmp_path):
     got = problems("ds-store", {"src/fresh.rs": "fn f() { crate::glue::fork(); }\n"}, name="glue")
     assert got == [], got
 
+    # An alias chain is followed to its end, however long, and a cycle ends it.
+    chain = "".join(f"use a{i} as a{i + 1};\n" for i in range(1, 9))
+    got = problems(
+        "ds-store",
+        {"src/fresh.rs": chain + "use libc as a1;\nfn f() { a9::kill(1, 2); }\n"},
+        name="chain",
+    )
+    assert len(got) == 1 and "uses process" in got[0], got
+    assert (
+        problems(
+            "ds-store",
+            {"src/fresh.rs": "use a as b;\nuse b as a;\nfn f() { a::x(); }\n"},
+            name="cycle",
+        )
+        == []
+    )
+    assert (
+        problems("ds-store", {"src/fresh.rs": "use x::y as x;\nfn f() { x::z(); }\n"}, name="self")
+        == []
+    )
+    # A crate declared with `extern crate` is reachable by way of the module that has it.
+    for n, line in enumerate(
+        [
+            "mod ffi { pub extern crate libc; }\nfn f() { ffi::libc::kill(1, 2); }",
+            "extern crate libc;\nfn f() { crate::libc::kill(1, 2); }",
+            "mod ffi { pub extern crate libc as l; }\nfn f() { ffi::l::kill(1, 2); }",
+        ]
+    ):
+        got = problems("ds-store", {"src/fresh.rs": line + "\n"}, name=f"ext{n}")
+        assert len(got) == 1 and "uses process" in got[0], (line, got)
+
+    # What is not a use: an attribute on a field, variant, argument, arm, statement or expression
+    # marks only that one, so the code after it is scanned. Each line has a use of std::fs after
+    # the attributed thing (kept), or inside it (dropped).
+    probe = "std::fs::read(p);"
+    kept = [
+        f"struct S {{ #[cfg(test)] a: u8, b: u8 }} fn f() {{ {probe} }}",
+        f"struct S {{ b: u8, #[cfg(test)] a: u8 }} fn f() {{ {probe} }}",
+        f"struct S {{ #[cfg(test)] a: HashMap<K, V>, b: u8 }} fn f() {{ {probe} }}",
+        f"union U {{ #[cfg(test)] a: u8, b: u8 }} fn f() {{ {probe} }}",
+        f"enum E {{ #[cfg(test)] A, B }} fn f() {{ {probe} }}",
+        f"enum E {{ #[cfg(test)] A {{ x: u8 }}, B }} fn f() {{ {probe} }}",
+        f"enum E {{ #[cfg(test)] A(u8, u8), B }} fn f() {{ {probe} }}",
+        f"struct S(#[cfg(test)] u8, u8); fn f() {{ {probe} }}",
+        "struct S(#[cfg(test)] u8, std::fs::File);",
+        "fn g(#[cfg(test)] a: u8, b: std::fs::File) {}",
+        "fn g(#[cfg(test)] a: u8, b: u8) { std::fs::read(p); }",
+        "enum E<F: for<'a> Fn(&'a u8)> { #[cfg(test)] A, B(std::fs::File) }",
+        "struct S { #[cfg(test)] a: u8, b: std::fs::File }",
+        f"fn g() {{ match x {{ #[cfg(test)] A => {{ 1 }} B => {{ {probe} }} }} }}",
+        f"fn g() {{ match x {{ #[cfg(test)] A => 1, B => {{ {probe} }} }} }}",
+        f"fn g() {{ #[cfg(test)] let a = S {{ x: 1, y: {{ 2 }} }}; {probe} }}",
+        f"fn g() {{ #[cfg(test)] h(); {probe} }}",
+        f"fn g() {{ {probe} #[cfg(test)] h() }} fn f() {{ {probe} }}",
+        f"#[cfg(test)] use x::{{a, b}}; fn f() {{ {probe} }}",
+        f"#[cfg(test)] mod m; fn f() {{ {probe} }}",
+        f"#[cfg(test)] impl X {{ fn t() {{}} }} fn f() {{ {probe} }}",
+        f"#[cfg(test)] const X: S = S {{ a: {{ 1 }}, b: [1; 2] }}; fn f() {{ {probe} }}",
+        f"#[cfg(all(test, unix))] fn t() {{}} fn f() {{ {probe} }}",
+        f"#[cfg(test)] #[derive(A, B)] struct T {{ x: u8 }} fn f() {{ {probe} }}",
+        f"mod m {{ #![cfg(test)] }} fn f() {{ {probe} }}",
+        f"#[cfg(not(test))] fn t() {{ {probe} }}",
+        f"#[cfg(any(test, unix))] fn t() {{ {probe} }}",
+        f'#[cfg(feature = "x")] fn t() {{ {probe} }}',
+        f"#[cfg(not(all(test, unix)))] fn t() {{ {probe} }}",
+    ]
+    dropped = [
+        f"#[cfg(test)] fn t() {{ {probe} }}",
+        f"#[cfg(test)] fn t<A, B>(a: A) -> HashMap<K, V> where A: X, B: Y {{ {probe} }}",
+        f"#[cfg(test)] mod m {{ fn t() {{ {probe} }} }}",
+        f"#[cfg(test)] impl<T> X for Y<T> where T: A, T: B {{ fn t() {{ {probe} }} }}",
+        f"#[cfg(test)] const X: u8 = {{ {probe} 1 }};",
+        f"#[cfg(all(test, unix))] fn t() {{ {probe} }}",
+        f'#[cfg(all(test, feature = "x"))] fn t() {{ {probe} }}',
+        f"#[cfg(not(not(test)))] fn t() {{ {probe} }}",
+        f"#[cfg(not(any(not(test), unix)))] fn t() {{ {probe} }}",
+        "struct S { #[cfg(test)] a: HashMap<K, std::fs::File>, b: u8 }",
+        "#[cfg(test)] use std::fs;",
+        f"fn g() {{ #[cfg(test)] {probe} }}",
+        f"fn g() {{ #[cfg(test)] if a {{ {probe} }} else {{ {probe} }} h(); }}",
+        f"fn g() {{ match x {{ #[cfg(test)] A => {{ {probe} }} B => 1, }} }}",
+        "fn g() { match x { #[cfg(test)] A => std::fs::read(p), B => 1, } }",
+        f"mod m {{ #![cfg(test)] fn t() {{ {probe} }} }}",
+        f"#![cfg(test)]\nfn t() {{ {probe} }}",
+    ]
+    for line in kept:
+        code, _ = scan.drop_test_code(scan.strip_literals(line))
+        assert "fs" in scan.capabilities_used(code), line
+    for line in dropped:
+        code, _ = scan.drop_test_code(scan.strip_literals(line))
+        assert "fs" not in scan.capabilities_used(code), line
+    assert scan.drop_test_code("#[cfg(test)] mod m; mod n { }")[1] == {"m"}
+    assert scan.drop_test_code("#[cfg(test)] mod m { } mod n;")[1] == set()
+    # ...and through the real path, a field's attribute no longer hides the next function.
+    got = problems(
+        "ds-store",
+        {"src/fresh.rs": "struct S { #[cfg(test)] a: u8, b: u8 }\nfn f() { std::fs::read(p); }\n"},
+        name="field",
+    )
+    assert len(got) == 1 and "uses fs" in got[0], got
+
     # What names a type or a constant, not a call, is not an effect; a glob cannot be read.
     got = problems(
         "ds-store",
-        {"src/fresh.rs": "fn f() -> libc::pid_t { libc::ESRCH }\nuse libc::EINTR;\n"},
+        {
+            "src/fresh.rs": "fn f() -> libc::pid_t { libc::ESRCH }\nuse libc::EINTR;\n"
+            "fn g(a: libc::c_int, r: libc::rlimit) -> libc::pid_t { libc::getpid() }\n"
+        },
         name="types",
     )
     assert got == []

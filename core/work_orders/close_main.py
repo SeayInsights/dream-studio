@@ -47,6 +47,7 @@ from core.work_orders.task_status import (
     status_for,
     transition_refusal,
 )
+from core.config.sqlite_readonly import connect_read_only
 
 # WO-GRADER-ADVERSARIAL: independent review is default-on at close for every WO
 # type except those the type registry marks exempt_from_verification (no code to
@@ -543,7 +544,7 @@ def project_repo_root(project_id: str | None, *, db_path: Path | None = None) ->
     if db_path is None:
         return None
     try:
-        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        conn = connect_read_only(db_path)
     except sqlite3.Error:
         return None
     try:
