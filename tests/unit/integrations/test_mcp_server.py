@@ -1648,71 +1648,139 @@ def test_contract_lists_exactly_the_registered_tools_and_their_mutability(monkey
         assert "read-only" not in surface, surface
 
 
-_INVARIANTS_HEADING = "## Invariants"
-# A committed floor, not a count read from the text under test: deleting the last invariant (or
-# every one) must fail here, and only a reviewed change to this number can lower the contract's
-# promise. Raise it when an invariant is added.
-_MIN_INVARIANTS = 7
-_FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
-_STRICT_ITEM = re.compile(r"(\d+)\. +(\S.*)")
-_PLAIN_NUMBERED = re.compile(r"[ \t]+(\d+)\. +\S.*")
-_HEADING_END = re.compile(r"#{1,2} ")
+_INVARIANTS_HEADING = "Invariants"
+# The number of invariants the contract states, pinned from both sides: deleting one (or every one)
+# fails, and so does adding one, so the contract can neither lose a promise nor gain one without a
+# reviewed change here. The server code names no numbered invariant to derive it from (its tools
+# cite the contract, the contract does not enumerate them from the code), so this is the one
+# committed copy of the number. Change it in the commit that adds or removes an invariant.
+_INVARIANT_COUNT = 7
+# A backtick fence's info string holds no backtick (CommonMark), so a column-0 "```code``` text"
+# line is inline code, not a fence; a tilde fence's may hold anything.
+_FENCE_OPEN = re.compile(r"^ {0,3}(?:(`{3,})(?=[^`]*$)|(~{3,}))")
+# [0-9], not \d: a fullwidth or Arabic-Indic digit is body text to Markdown, never a list marker.
+_STRICT_ITEM = re.compile(r"([0-9]+)\.[ \t]+(\S.*)")
+_PLAIN_NUMBERED = re.compile(r"[ \t]+([0-9]+)\. +\S.*")
+# An ATX heading: up to three spaces of indent, 1-6 hashes, optional closing hashes.
+_ATX = re.compile(r" {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*")
+_SETEXT_UNDERLINE = re.compile(r" {0,3}(?:=+|-+)[ \t]*")
+_LIST_OR_QUOTE = re.compile(r"[-*+][ \t]|>")
 # Any spelling of "this line is numbered": `8.`, `8)`, `8 )`, `(8)`, `**8**.`, `__8.__`, behind
 # an indent, a `>` quote or a `-` bullet. A digit after the delimiter is a decimal (`3.5`).
 _NUMBERED_LOOKING = re.compile(
     r"""^(?P<indent>[ \t]*)(?:>[ \t]*)*(?:[-*+][ \t]+)?
-        (?:\((?P<paren>\d+)\)|[*_~`]*(?P<num>\d+)[*_~`]*[ \t]*[.)][*_~`]*(?!\d))""",
+        (?:\((?P<paren>[0-9]+)\)|[*_~`]*(?P<num>[0-9]+)[*_~`]*[ \t]*[.)][*_~`]*(?![0-9]))""",
     re.VERBOSE,
 )
+_PLACEHOLDER_WORDS = frozenset({"todo", "tbd", "fixme", "xxx"})
+_MIN_BODY_WORDS = 3
 
 
-def _fenced_lines(lines: list[str]) -> list[bool]:
-    """True for every line inside a fenced code block, fence lines included."""
-    flags: list[bool] = []
+def _rendered_lines(lines: list[str]) -> list[tuple[str, bool]]:
+    """(text, fenced) per line as Markdown would show it: fenced code (``` and ~~~) is kept
+    verbatim and flagged; outside a fence every `<!-- ... -->` span, inline or across lines, is
+    removed (its line may become blank), and a fence marker inside a comment is not a fence."""
+    out: list[tuple[str, bool]] = []
     closer: re.Pattern | None = None
+    in_comment = False
     for line in lines:
-        if closer is None:
-            opened = _FENCE_OPEN.match(line)
-            if opened:
-                mark = opened.group(1)
-                closer = re.compile(rf"^ {{0,3}}{re.escape(mark[0])}{{{len(mark)},}}[ \t]*$")
-            flags.append(opened is not None)
-        else:
-            flags.append(True)
+        if closer is not None:
+            out.append((line, True))
             if closer.match(line):
                 closer = None
+            continue
+        opened = None if in_comment else _FENCE_OPEN.match(line)
+        if opened:
+            mark = opened.group(1) or opened.group(2)
+            closer = re.compile(rf"^ {{0,3}}{re.escape(mark[0])}{{{len(mark)},}}[ \t]*$")
+            out.append((line, True))
+            continue
+        shown, rest = "", line
+        while rest:
+            if in_comment:
+                end = rest.find("-->")
+                if end < 0:
+                    break
+                rest, in_comment = rest[end + 3 :], False
+            else:
+                begin = rest.find("<!--")
+                if begin < 0:
+                    shown += rest
+                    break
+                shown, rest, in_comment = shown + rest[:begin], rest[begin + 4 :], True
+        out.append((shown, False))
     assert closer is None, "an unclosed code fence hides every line after it from the parser"
-    return flags
+    assert not in_comment, "an unclosed HTML comment hides every line after it from the parser"
+    return out
+
+
+def _atx_heading(line: str) -> tuple[int, str] | None:
+    found = _ATX.fullmatch(line)
+    return (len(found.group(1)), (found.group(2) or "").strip()) if found else None
+
+
+def _section_end(shown: list[tuple[str, bool]], start: int) -> int:
+    """Index of the first line that ends the section: an ATX heading of level 1 or 2, or the first
+    line of a setext heading (a column-0 paragraph that is not itself a list item, quote or heading,
+    underlined by `===` or `---`). A paragraph that starts at an item is that item's lazy
+    continuation, and a `---` under it is a thematic break, so neither ends the section."""
+    end = len(shown)
+    for i in range(start, len(shown)):
+        text, fenced = shown[i]
+        if fenced:
+            continue
+        atx = _atx_heading(text)
+        if atx and atx[0] <= 2:
+            return min(end, i)
+        if i > start and _SETEXT_UNDERLINE.fullmatch(text) and shown[i - 1][0].strip():
+            first = i - 1
+            while first - 1 >= start and shown[first - 1][0].strip() and not shown[first - 1][1]:
+                first -= 1
+            head = shown[first][0]
+            if (
+                not shown[first][1]
+                and head == head.lstrip()
+                and not _NUMBERED_LOOKING.match(head)
+                and not _LIST_OR_QUOTE.match(head)
+                and not _SETEXT_UNDERLINE.fullmatch(head)
+                and _atx_heading(head) is None
+            ):
+                end = min(end, first)
+    return end
 
 
 def _contract_invariant_items(text: str) -> list[tuple[int, str]]:
     """Parse the `## Invariants` list into (number, body) pairs, or fail naming what it could not
-    count. The parse is a small Markdown block parse: fenced code (``` and ~~~) is body text, so a
-    `## ` line or a numbered line inside a fence neither ends the section nor is counted; an item
-    is a column-0 `N. text` (any run of spaces after the dot). A line that looks numbered in any
+    count. The parse is a small Markdown block parse over what a reader sees: fenced code (``` and
+    ~~~) is body text, so a `## ` line or a numbered line inside a fence neither ends the section
+    nor is counted; an HTML comment is not there at all, so a commented-out item is not counted and
+    a heading inside a comment ends nothing; an item is a column-0 `N. text` (any run of spaces or
+    tabs after the dot, ASCII digits only). The section starts at a level-2 ATX heading reading
+    `Invariants` (up to three spaces of indent, optional closing hashes) and ends at the next ATX
+    heading of level 1 or 2 or the next setext heading. A line that looks numbered in any
     other spelling (`8)`, `8 )`, `(8)`, `**8**.`, `__8.__`, `> 8.`, `- 8.`, a bare or empty `8.`,
     `8.text`) is an error when it is at column 0 or is the next number the list expects, never body
-    text of the item above it. What it deliberately does not flag: an indented `N. text` that is
-    not the next expected number (a year, a cross-reference, a nested list that starts at 1 and
-    counts up), and an indented non-canonical spelling of any other number."""
-    lines = text.splitlines()
-    fenced = _fenced_lines(lines)
+    text of the item above it. A bare `8.` with its body on an indented next line is also refused,
+    although Markdown renders it as an item: it is indistinguishable from an emptied invariant, and
+    the contract's own style is `N. text`. What it deliberately does not flag: an indented
+    `N. text` that is not the next expected number (a year, a cross-reference, a nested list that
+    starts at 1 and counts up), and an indented non-canonical spelling of any other number."""
+    shown = _rendered_lines(text.splitlines())
     headings = [
-        i for i, ln in enumerate(lines) if not fenced[i] and ln.rstrip() == _INVARIANTS_HEADING
+        i
+        for i, (ln, fenced) in enumerate(shown)
+        if not fenced and _atx_heading(ln) == (2, _INVARIANTS_HEADING)
     ]
     assert headings, "the contract has no `## Invariants` heading"
     assert len(headings) == 1, "the contract has more than one `## Invariants` heading"
     start = headings[0] + 1
-    end = next(
-        (i for i in range(start, len(lines)) if not fenced[i] and _HEADING_END.match(lines[i])),
-        len(lines),
-    )
+    end = _section_end(shown, start)
     items: list[list] = []
     malformed: list[str] = []
     nested_last = 0
     for i in range(start, end):
-        line = lines[i]
-        if fenced[i] or not line.strip():
+        line, fenced = shown[i]
+        if fenced or not line.strip():
             if items:
                 items[-1][1] += "\n" + line
             continue
@@ -1737,17 +1805,33 @@ def _contract_invariant_items(text: str) -> list[tuple[int, str]]:
     return [(n, body) for n, body in items]
 
 
+def _invariant_words(body: str) -> list[str]:
+    """The words a reader can see: a token with no letter or digit in it (punctuation, a run of
+    zero-width characters) is not a word."""
+    return [w for w in body.split() if any(c.isalnum() for c in w)]
+
+
 def _checked_contract_invariants(text: str) -> list[tuple[int, str]]:
-    """Everything the contract's invariants list must satisfy: it parses, runs 1..N with no gap or
-    repeat, has no empty item, and has at least `_MIN_INVARIANTS` of them."""
+    """Everything the contract's invariants list must satisfy: it parses, runs 1..N with no gap,
+    repeat or swap, states exactly `_INVARIANT_COUNT` of them, and each says something. An empty
+    body cannot be written as `N. text` (the item marker needs text after it), so `empty` means
+    what a reader sees: no letter or digit (a zero-width space has none), or a placeholder, which
+    is fewer than `_MIN_BODY_WORDS` visible words or a TODO/TBD/FIXME/XXX marker."""
     items = _contract_invariant_items(text)
     assert items, "the Invariants section parsed to no items"
     numbers = [n for n, _ in items]
-    assert numbers == list(range(1, len(numbers) + 1)), numbers
-    assert all(body.strip() for _, body in items), "an invariant with no text"
-    assert (
-        len(items) >= _MIN_INVARIANTS
-    ), f"the contract states {len(items)} invariants; at least {_MIN_INVARIANTS} are committed"
+    assert numbers == list(
+        range(1, len(numbers) + 1)
+    ), f"the invariants are numbered {numbers}, not 1..{len(numbers)} in order"
+    for number, body in items:
+        words = _invariant_words(body)
+        assert len(words) >= _MIN_BODY_WORDS and not (
+            {w.strip(".,:;!?()[]").lower() for w in words} & _PLACEHOLDER_WORDS
+        ), f"invariant {number} has no real text: {body!r}"
+    assert len(items) == _INVARIANT_COUNT, (
+        f"the contract states {len(items)} invariants and {_INVARIANT_COUNT} are committed: "
+        "change `_INVARIANT_COUNT` in the same commit that adds or removes one"
+    )
     return items
 
 
@@ -1858,11 +1942,164 @@ def test_contract_invariants_reject_malformed_item_markers(mutate, expected):
     heading, with a message; it used to fold `8) ...` into item 7 and raise a bare IndexError."""
     text = _CONTRACT.read_text(encoding="utf-8")
     assert (
-        len(_checked_contract_invariants(text)) >= _MIN_INVARIANTS
+        len(_checked_contract_invariants(text)) == _INVARIANT_COUNT
     )  # the unmutated contract passes
     with pytest.raises(AssertionError) as excinfo:
         _contract_invariant_items(mutate(text))
     assert expected in str(excinfo.value)
+
+
+def _numbered(*numbers: int) -> str:
+    return "".join(f"{n}. rule {n} text\n" for n in numbers)
+
+
+def test_the_floor_tracks_the_server_and_a_commented_out_invariant_is_refused():
+    """The count is pinned from both sides: the real contract states exactly `_INVARIANT_COUNT`, an
+    eighth invariant fails until the pin is raised, and an invariant deleted by wrapping it in an
+    HTML comment (the deletion a diff reader sees least) is not counted. (The server code names no
+    numbered invariant, so there is nothing in it to derive the number from; the pin is the one
+    committed copy.)"""
+    text = _CONTRACT.read_text(encoding="utf-8")
+    assert len(_checked_contract_invariants(text)) == _INVARIANT_COUNT
+
+    with pytest.raises(AssertionError, match="committed"):
+        _checked_contract_invariants(_invariants_doc(_numbered(*range(1, _INVARIANT_COUNT + 2))))
+
+    sevens = _numbered(*range(1, _INVARIANT_COUNT + 1))
+    last = _numbered(_INVARIANT_COUNT)
+    head = _numbered(*range(1, _INVARIANT_COUNT))
+    assert len(_checked_contract_invariants(_invariants_doc(sevens))) == _INVARIANT_COUNT
+    for label, commented in {
+        "one line": head + f"<!-- {last.strip()} -->\n",
+        "a block": head + f"<!--\n{last}-->\n",
+        "a block holding a heading": head + f"<!--\n## Hidden\n{last}-->\n",
+        "the marker alone": head + "<!-- 7. -->\n",
+    }.items():
+        with pytest.raises(AssertionError):
+            _checked_contract_invariants(_invariants_doc(commented))
+        items = _contract_invariant_items(_invariants_doc(commented))
+        assert [n for n, _ in items] == list(range(1, _INVARIANT_COUNT)), label
+
+    # An invariant whose text is the comment is emptied, not kept; a commented-out eighth is not an
+    # eighth; and a `## ` inside a comment does not cut the section short.
+    with pytest.raises(AssertionError, match="numbered-looking"):
+        _contract_invariant_items(_invariants_doc(head + "7. <!-- text -->\n"))
+    assert len(_checked_contract_invariants(_invariants_doc(sevens + "<!-- 8. x -->\n"))) == 7
+    cut = head + "<!--\n## Hidden\n-->\n" + last
+    assert len(_checked_contract_invariants(_invariants_doc(cut))) == _INVARIANT_COUNT
+
+
+def test_the_parser_surviving_mutants_are_killed_or_declared():
+    """Every behaviour of the invariants parser that a mutant used to survive has a case here, or
+    a decision stated in the parser's docstring (a bare `8.` with an indented body is refused)."""
+
+    def count(section: str) -> int:
+        return len(_contract_invariant_items(_invariants_doc(section)))
+
+    def refused(section: str, message: str) -> None:
+        with pytest.raises(AssertionError, match=message):
+            _contract_invariant_items(_invariants_doc(section))
+
+    # The numbers must run 1..N: a gap, a repeat and a swap each fail on that check alone.
+    for label, run in {
+        "gap": (1, 2, 3, 4, 5, 6, 8),
+        "repeat": (1, 2, 3, 3, 5, 6, 7),
+        "swap": (1, 2, 3, 5, 4, 6, 7),
+    }.items():
+        assert len(run) == _INVARIANT_COUNT, label
+        with pytest.raises(AssertionError, match=f"numbered {re.escape(str(list(run)))}"):
+            _checked_contract_invariants(_invariants_doc(_numbered(*run)))
+
+    # A body is what a reader sees: invisible characters, a placeholder and a stub are empty.
+    ok = _numbered(*range(1, 7))
+    assert len(_checked_contract_invariants(_invariants_doc(ok + "7. rule seven text\n"))) == 7
+    for body in ("TODO", "\u200b", "TBD to be filled", "a b", "- - -", "TODO write this later"):
+        with pytest.raises(AssertionError, match="invariant 7 has no real text"):
+            _checked_contract_invariants(_invariants_doc(ok + f"7. {body}\n"))
+
+    # Fences: a fence is closed only by its own character, with no text after it, at least as long.
+    hidden = "## Hidden\n"
+    for label, fenced in {
+        "a tilde line does not close a backtick fence": f"```\n~~~\n{hidden}```\n",
+        "a backtick line does not close a tilde fence": f"~~~\n```\n{hidden}~~~\n",
+        "a closer with text is not a closer": f"```\n``` info\n{hidden}```\n",
+        "a longer closer closes": f"```\n{hidden}````\n",
+        "a tilde fence may carry a backtick": f"~~~ a`b\n9. hidden\n{hidden}~~~\n",
+        "a fence marker in a comment opens nothing": "<!--\n```\n-->\n",
+        "a comment marker in a fence is text": "```\n<!--\n```\n",
+    }.items():
+        assert count(_SEVEN + fenced + "8. after\n") == 8, label
+    assert count(_SEVEN + "```inline``` then text\n8. after\n") == 8, "an inline-code line"
+    refused(_SEVEN + "<!-- never closed\n8. x\n", "unclosed HTML comment")
+
+    # The section ends at the next level-1 or level-2 heading, ATX or setext, and not at a deeper
+    # one; text under a `---` that is a thematic break, or a lazy continuation, ends nothing.
+    ends = {
+        "a level-2 heading": "## Other\n",
+        "a level-1 heading": "# Other\n",
+        "a heading with closing hashes": "## Other ##\n",
+        "a heading indented one space": " ## Other\n",
+        "an empty heading": "##\n",
+        "a setext heading with ===": "Other\n=====\n",
+        "a setext heading with ---": "Other\n-----\n",
+        "a multi-line setext heading": "Other\nlines\n=====\n",
+    }
+    for label, heading in ends.items():
+        assert count(_SEVEN + "\n" + heading + "\n8. not mine\n") == 7, label
+    stays = {
+        "a level-3 heading": "### Sub\n\n",
+        "a tab after the hashes": "###\tSub\n\n",
+        "a thematic break": "---\n",
+        "a thematic break after a blank line": "\n---\n",
+        "a break after a paragraph and a blank": "\nPlain paragraph\n\n---\n",
+        "two thematic breaks": "\n---\n---\n",
+        "a thematic break after a fence": "```\ncode\n```\n---\n",
+        "a level-3 heading over a break": "\n### Sub\n---\n",
+        "a lazy continuation": "lazy line\n===\n",
+        "an indented paragraph": "\n   Indented text\n===\n",
+        "a list item": "\n- bullet\n---\n",
+        "a quote": "\n> quote\n===\n",
+        "a hash without a space": "#tag\n",
+        "a heading in a comment": "<!--\n## Other\n-->\n",
+        "a setext heading in a comment": "<!--\nOther\n===\n-->\n",
+    }
+    for label, text in stays.items():
+        assert count(_SEVEN + text + "8. mine\n") == 8, label
+
+    # Heading spellings Markdown renders as `## Invariants`, and ones it does not.
+    for label, heading in {
+        "closing hashes": "## Invariants ##",
+        "closing hashes and trailing spaces": "## Invariants ##  ",
+        "indented one space": " ## Invariants",
+        "indented three spaces": "   ## Invariants",
+        "trailing spaces": "## Invariants   ",
+        "a tab": "##\tInvariants",
+        "a trailing comment": "## Invariants <!-- list -->",
+    }.items():
+        doc = f"# Contract\n\n{heading}\n\n{_SEVEN}\n## After\n\nprose\n"
+        assert len(_contract_invariant_items(doc)) == 7, label
+    for label, heading in {
+        "four spaces is code": "    ## Invariants",
+        "level 1": "# Invariants",
+        "level 3": "### Invariants",
+        "another word": "## Invariants and more",
+        "no space": "##Invariants",
+    }.items():
+        doc = f"# Contract\n\n{heading}\n\n{_SEVEN}\n## After\n\nprose\n"
+        with pytest.raises(AssertionError, match="no `## Invariants`"):
+            _contract_invariant_items(doc)
+    doc = f"# Contract\n\n<!--\n## Invariants\n-->\n\n{_SEVEN}\n## After\n"
+    with pytest.raises(AssertionError, match="no `## Invariants`"):
+        _contract_invariant_items(doc)
+
+    # Digits: only ASCII digits make an item; a fullwidth or Arabic-Indic number is body text.
+    for digit in ("\uff18", "\u0668"):
+        assert count(_SEVEN + f"{digit}. text\n") == 7, digit
+        assert count(_SEVEN + f"{digit}.text\n") == 7, digit
+        assert count(_SEVEN + f"({digit}) text\n") == 7, digit
+    # A tab after the dot is a list marker to Markdown; a bare marker with its body below is refused.
+    assert count(_SEVEN + "8.\ttext\n") == 8
+    refused(_SEVEN + "8.\n   body on the next line\n", "numbered-looking")
 
 
 # ── HTTP transport ───────────────────────────────────────────────────────────
