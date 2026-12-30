@@ -1,0 +1,5 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "core.adapters"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/adapters", "path": "core/adapters/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "other-shipped-modules"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/adapters", "path": "core/adapters/grader_runner.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "other-shipped-modules"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/adapters", "path": "core/adapters/models.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "other-shipped-modules"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "core/adapters", "path": "core/adapters/normalizers.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "other-shipped-modules"}
