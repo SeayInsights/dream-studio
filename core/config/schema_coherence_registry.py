@@ -82,16 +82,6 @@ _FILES_DB_TABLES: frozenset[str] = frozenset(
     }
 )
 
-# Tables that live in the packet store's own SQLite DB (packets.db), created on
-# demand by core/work_orders/packet_store.py (WO-FILESDB-C3, PR #517). Like the
-# files.db tables above, they are a separate database from studio.db, so the
-# staleness guard must not flag them as unregistered studio.db tables.
-_PACKETS_DB_TABLES: frozenset[str] = frozenset(
-    {
-        "packet_artifacts",
-    }
-)
-
 # SQL keywords that the CREATE-TABLE regex can spuriously capture as a "table
 # name" when the real name is an f-string interpolation (e.g.
 # ``CREATE TABLE IF NOT EXISTS {_TABLE}``): the optional IF-NOT-EXISTS group fails

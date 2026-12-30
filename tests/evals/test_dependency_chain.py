@@ -184,12 +184,6 @@ def test_chain_2_link_9_auto_advance_next_wo_untested():
 # ═════════════════════════════════════════════════════════════════════════════
 
 
-def test_chain_3_link_2_emitter_run_module_present():
-    """C3-L2: Emitter hook fires → emitters/claude_code/run.py → spool event. PROVEN."""
-    emitter_path = REPO_ROOT / "emitters" / "claude_code" / "run.py"
-    assert emitter_path.is_file(), "Emitter run.py missing"
-
-
 def test_chain_3_link_4_stop_hook_ingest_pending():
     """C3-L4: Stop hook fires → ingest_pending() called. PROVEN."""
     from spool.ingestor import ingest_pending

@@ -81,11 +81,12 @@ _AI_ENTRIES: tuple[RegistryEntry, ...] = (
         "workflow.node.completed", _AI, "meaningful-unit", "Workflow DAG node completed execution"
     ),
     RegistryEntry("workflow.completed", _AI, "meaningful-unit", "Workflow run completed"),
-    # WO-AGENT-TELEMETRY: subagent (Task tool) invocations. Emitted by
-    # emitters/claude_code/emitter.py with trace.agent_id=subagent_type, routed to
-    # ai_canonical_events (where the agent_id dimension lives) so the agent
-    # component has source data. Previously unregistered →
-    # noisy per-invocation dual-write warning on the hot path.
+    # WO-AGENT-TELEMETRY: subagent (Task tool) invocations, carrying
+    # trace.agent_id=subagent_type, routed to ai_canonical_events (where the agent_id
+    # dimension lives). The Claude Code hook emitter that wrote them
+    # (emitters/claude_code/emitter.py) was deleted by DEF-58, because nothing in the
+    # repository installs the hook that ran it; the registration stays for the rows
+    # already stored.
     RegistryEntry(
         "agent.execution.completed", _AI, "meaningful-unit", "Subagent invocation completed"
     ),
@@ -102,15 +103,13 @@ _AI_ENTRIES: tuple[RegistryEntry, ...] = (
         "meaningful-unit",
         "Validation/eval check result recorded",
     ),
-    # WO 9f47a1a0: control/execution/workflow/state.py now reliably reaches
-    # core/telemetry/emitters.py::emit_workflow_invocation on every terminal
-    # workflow run (previously gated behind the write-orphaned
-    # raw_workflow_runs INSERT — see migration 141). That function's
-    # execution_events write is auto-mirrored to the spool by
-    # record_execution_event(); this was previously unregistered, defaulting
-    # to a noisy dual-canonical write. Raw-only: workflow.completed above is
+    # WO 9f47a1a0: the execution_events telemetry mirror of a terminal workflow run
+    # (written by core/telemetry/emitters.py::emit_workflow_invocation, deleted by
+    # DEF-58) was auto-mirrored to the spool; it was registered so it stopped
+    # defaulting to a noisy dual-canonical write. Raw-only: workflow.completed above is
     # already the canonical fact for this same event; this is a duplicate
-    # execution_events telemetry mirror with no canonical-table reader.
+    # execution_events telemetry mirror with no canonical-table reader. Nothing emits
+    # it now; retiring the type is separate work.
     RegistryEntry(
         "workflow.invocation_recorded",
         _RAW_ONLY,

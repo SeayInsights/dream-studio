@@ -467,7 +467,6 @@ guards:
   - guard: rule:a-vocabulary-has-one-definition-per-domain
     fires:
       - tests/unit/test_fires_milestone_vocabulary.py::test_a_writer_that_stores_a_status_the_vocabulary_omits_is_refused
-      - tests/unit/test_fires_milestone_vocabulary.py::test_a_reader_does_not_take_the_phantom_member_for_a_finished_milestone
   - guard: rule:a-verdict-declares-what-it-did-not-execute
     fires:
       - tests/unit/test_unexecuted_checks_are_declared.py::test_a_verdict_says_when_its_checks_did_not_run

@@ -1,6 +1,6 @@
 # Command-line scripts
 
-`ds` (`ds.py`, entry `ds_entry.py`) is the command surface; `commands/` holds its subcommands.
+`ds` (`ds.py`) is the command surface; `commands/` holds its subcommands.
 The scripts below are standalone helpers in this directory. Run them from the repository root,
 for example `py -m interfaces.cli.ci_gate`. Each has `--help`; the table gives the first line
 of the module's own docstring.
@@ -10,14 +10,12 @@ of the module's own docstring.
 | `backfill_token_sessions.py` | Backfill raw_sessions with attribution and duration data from token-log.md |
 | `ci_gate.py` | run all quality checks and report pass/fail as JSON |
 | `ds.py` | Global Dream Studio command surface |
-| `ds_entry.py` | Global entry point for the ds CLI |
 | `ds_escalation.py` | operator escalation surface (WO-FILESDB-C4B S2) |
 | `ds_files.py` | artifact store queries |
 | `ds_gate.py` | one turn's gate decisions, without the tool input |
 | `ds_route.py` | Which implementation answers a `ds` command: the Rust `ds-rs` binary or this Python CLI |
 | `ds_spool.py` | ds spool subcommands (Slice 3 + lifecycle commands) |
 | `ds_usage.py` | one turn that reported its own token counts |
-| `ds_work_order.py` | File-backed Work Order CLI for Phase 16B |
 | `lesson_queue.py` | CLI for draft lesson triage (DB-backed) |
 | `lint_baseline.py` | Compare flake8 output against the committed Dream Studio lint baseline |
 | `projection_cli.py` | CLI command handler for `ds projection ...` commands |

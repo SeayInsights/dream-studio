@@ -154,37 +154,6 @@ def test_get_active_project_id_returns_none_when_several_are_active(tmp_path):
     assert get_active_project_id(db_path) is None
 
 
-# ── emitter project_id wiring ─────────────────────────────────────────────────
-
-
-def test_emitter_populates_project_id_from_active_project(tmp_path, spool_root):
-    import emitters.claude_code.emitter as emitter_module
-    from emitters.claude_code.emitter import normalize_user_prompt_submit
-
-    pid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-    db_path = _make_db(tmp_path)
-    _seed_project(db_path, project_id=pid, name="Active Project")
-
-    # Patch the name as imported into emitter.py's namespace.
-    with patch.object(emitter_module, "_get_db_path", return_value=db_path):
-        envelopes = normalize_user_prompt_submit({"prompt": "hello"}, root=tmp_path)
-    assert len(envelopes) == 1
-    assert envelopes[0].project_id == pid
-
-
-def test_emitter_project_id_null_when_no_active_project(tmp_path, spool_root):
-    import emitters.claude_code.emitter as emitter_module
-    from emitters.claude_code.emitter import normalize_user_prompt_submit
-
-    db_path = _make_db(tmp_path)
-    # No active project seeded — empty table.
-
-    with patch.object(emitter_module, "_get_db_path", return_value=db_path):
-        envelopes = normalize_user_prompt_submit({"prompt": "hello"}, root=tmp_path)
-    assert len(envelopes) == 1
-    assert envelopes[0].project_id is None
-
-
 # ── ds project list ───────────────────────────────────────────────────────────
 
 

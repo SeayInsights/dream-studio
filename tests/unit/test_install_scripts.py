@@ -12,7 +12,6 @@ import pytest
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _INSTALL_SH = _REPO_ROOT / "install.sh"
 _INSTALL_PS1 = _REPO_ROOT / "install.ps1"
-_DS_ENTRY = _REPO_ROOT / "interfaces" / "cli" / "ds_entry.py"
 
 
 # ── install.sh ────────────────────────────────────────────────────────────────
@@ -75,38 +74,6 @@ def test_install_ps1_self_installs_the_app():
 def test_install_ps1_calls_doctor():
     content = _INSTALL_PS1.read_text(encoding="utf-8")
     assert "doctor" in content, "install.ps1 must call 'ds doctor' for health check"
-
-
-# ── Python preflight in ds_entry.py ──────────────────────────────────────────
-
-
-def test_ds_entry_preflight_rejects_python_311():
-    """Preflight block must reject Python < 3.12."""
-    content = _DS_ENTRY.read_text(encoding="utf-8")
-    # Must check sys.version_info < (3, 12)
-    assert "(3, 12)" in content, "ds_entry.py must check for Python 3.12 minimum"
-    assert "sys.exit(1)" in content, "ds_entry.py must exit(1) when Python is too old"
-
-
-def test_ds_entry_preflight_error_message_contains_fix():
-    """Preflight error message must tell user how to fix the problem."""
-    content = _DS_ENTRY.read_text(encoding="utf-8")
-    assert (
-        "install.sh" in content or "install.ps1" in content
-    ), "ds_entry.py preflight must reference install scripts in the fix message"
-
-
-def test_ds_entry_preflight_is_at_module_level():
-    """Preflight must be at module level (not inside main()), so it runs on import."""
-    content = _DS_ENTRY.read_text(encoding="utf-8")
-    # The version check must appear before 'def main()'
-    version_check_pos = content.find("sys.version_info")
-    main_def_pos = content.find("def main()")
-    assert version_check_pos != -1, "sys.version_info check not found in ds_entry.py"
-    assert main_def_pos != -1, "def main() not found in ds_entry.py"
-    assert (
-        version_check_pos < main_def_pos
-    ), "Version check must appear before def main() (module-level, not inside main)"
 
 
 def test_both_install_scripts_follow_dream_studio_home():

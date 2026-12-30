@@ -28,7 +28,6 @@ from interfaces.cli.commands.work_order_query import (
     _work_order_merge_check,
     _work_order_list,
     _work_order_next,
-    _work_order_packet,
     _work_order_show,
     _work_order_verify,
 )
@@ -63,6 +62,5 @@ __all__ = [
     "_work_order_merge_check",
     "_work_order_artifact",
     "_work_order_backfill_artifacts",
-    "_work_order_packet",
     "_work_order_show",
 ]

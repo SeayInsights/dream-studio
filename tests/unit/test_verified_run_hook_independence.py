@@ -53,7 +53,7 @@ def test_no_admission_module_imports_or_names_a_hook():
 
 def test_the_hook_reference_scan_sees_an_import_a_path_and_a_script_name():
     assert hook_references("from runtime.hooks.meta import x\n")
-    assert hook_references("import emitters.claude_code.run\n")
+    assert hook_references("import emitters.claude_code.project\n")
     assert hook_references("p = 'runtime/hooks/meta/on-edit-enforce.py'\n")
     assert hook_references("name = 'hooks.json'\n")
     assert not hook_references("import json\nx = 'a hook is a thing'\n")
