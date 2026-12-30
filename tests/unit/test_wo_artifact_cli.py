@@ -1,9 +1,7 @@
-"""WO-FILESDB-C1: the `ds work-order artifact` / `packet` read-surface commands.
+"""WO-FILESDB-C1: the `ds work-order artifact` read-surface command.
 
-Exercises the two authority-backed CLI handlers directly (no subprocess):
-`_work_order_artifact` prints a stored artifact from
-``business_work_order_artifacts``; `_work_order_packet` renders a WO execution
-packet on demand and prints it — with NO ``rendered/<target>.md`` disk write.
+Exercises the authority-backed CLI handler directly (no subprocess):
+`_work_order_artifact` prints a stored artifact from ``business_work_order_artifacts``.
 """
 
 from __future__ import annotations
