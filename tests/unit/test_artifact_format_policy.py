@@ -5,10 +5,8 @@ from pathlib import Path
 POLICY = Path("docs/contracts/artifact-format-policy.md")
 
 RELATED_CONTRACTS = (
-    Path("docs/contracts/handoff-packet-contract.md"),
     Path("docs/contracts/security-review-report-artifact-contract.md"),
     Path("docs/contracts/work-order-paused-work-contract.md"),
-    Path("docs/operations/work-orders.md"),
 )
 
 

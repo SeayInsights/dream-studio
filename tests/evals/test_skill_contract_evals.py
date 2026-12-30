@@ -10,7 +10,6 @@ subprocess. Each test maps to one skill's output contract.
   eval_resume   — get_project_state() dict has required structural keys
   eval_brief    — full brief lifecycle: create → update_field → lock
   eval_review   — design_critique gate enforces Score: N/M threshold
-  eval_handoff  — evaluate_handoff_prompt() returns structured evaluation dict
 """
 
 from __future__ import annotations
@@ -305,53 +304,6 @@ def test_eval_review_contract(tmp_path: Path) -> None:
     )
     assert passed is False
     assert "design_critique" in reason
-
-
-# ── eval_handoff ──────────────────────────────────────────────────────────────
-
-
-def test_eval_handoff_contract() -> None:
-    """handoff: evaluate_handoff_prompt() returns a structured dict keyed by eval type."""
-    from core.work_orders.handoff import (
-        HANDOFF_CONSTRAINT_PRESERVATION,
-        HANDOFF_FRESH_SESSION_SUFFICIENCY,
-        HANDOFF_PROMPT_COMPLETENESS,
-        evaluate_handoff_prompt,
-    )
-
-    minimal_prompt = (
-        "# Handoff Packet\n"
-        "handoff_type: standard\n"
-        "Assume you have no prior conversation context."
-        " Use only this prompt and referenced artifacts.\n"
-        "work_order_id: test-wo-001\n"
-        "stay within the module_boundary\n"
-        "forbidden_actions: none\n"
-        "approval_mode: observe_only\n"
-        "validation_commands: none\n"
-    )
-
-    result = evaluate_handoff_prompt(
-        minimal_prompt,
-        readiness="READY",
-        can_continue=True,
-        target_repo_required=False,
-    )
-
-    assert isinstance(result, dict), "evaluate_handoff_prompt must return a dict"
-    for key in (
-        HANDOFF_PROMPT_COMPLETENESS,
-        HANDOFF_CONSTRAINT_PRESERVATION,
-        HANDOFF_FRESH_SESSION_SUFFICIENCY,
-    ):
-        assert key in result, f"Missing eval key: {key}"
-        eval_result = result[key]
-        assert "pass_fail" in eval_result, f"Eval {key} missing pass_fail"
-        assert eval_result["pass_fail"] in {
-            "pass",
-            "fail",
-            "incomplete",
-        }, f"Invalid pass_fail value for {key}: {eval_result['pass_fail']}"
 
 
 # ── eval_milestone_guard ───────────────────────────────────────────────────────

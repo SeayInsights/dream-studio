@@ -184,7 +184,6 @@ def test_wheel_carries_every_runtime_data_file(installed):
         and not rel.startswith(("canonical/skills/", "canonical/agents/"))
     ]
     expected += shipped_root_data(str(REPO))
-    expected.append("compat.py")
     missing = sorted(rel for rel in expected if rel not in names)
     shipped_tests = sorted(n for n in names if "/tests/" in f"/{n}")
     assert not shipped_tests, f"test packages shipped in the wheel: {shipped_tests[:5]}"

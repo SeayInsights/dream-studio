@@ -1012,14 +1012,11 @@ rules:
   - id: a-vocabulary-has-one-definition-per-domain
     statement: >
       Milestone status has one definition and every reader and writer agrees with it.
-      Vocabularies that merely share a word stay separate.
     source: core/milestones/status.py
     enforced_by:
       - tests/unit/test_milestone_status_vocabulary.py::test_the_copies_agree
       - tests/unit/test_milestone_status_vocabulary.py::test_completed_is_not_in_the_vocabulary
-      - tests/unit/test_milestone_status_vocabulary.py::test_the_step_vocabulary_is_deliberately_left_alone
       - tests/unit/test_fires_milestone_vocabulary.py::test_a_writer_that_stores_a_status_the_vocabulary_omits_is_refused
-      - tests/unit/test_fires_milestone_vocabulary.py::test_a_reader_does_not_take_the_phantom_member_for_a_finished_milestone
     note: >
       business_milestones.status holds complete (45 rows), pending (43) and deleted (2),
       measured on the live authority 2026-09-08, while milestones_classify tested membership
@@ -1027,9 +1024,7 @@ rules:
       harmless until someone writes it, at which point every reader omitting it silently
       disagrees -- the task-status equivalent made a diagnostic report every work order
       0-done. The copies are checked by RUNNING the projection and inspecting its row, not
-      by reading its SQL. Workflow STEP status shares the word and is deliberately left
-      alone: unifying two vocabularies because they overlap is how the wrong one gets
-      applied, so the separation is pinned rather than remembered.
+      by reading its SQL.
   - id: a-verdict-declares-what-it-did-not-execute
     statement: >
       A verdict whose TEST-CHECKs did not run must say so where the verdict is read, naming

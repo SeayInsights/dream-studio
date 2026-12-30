@@ -109,19 +109,34 @@ USER_ENTRY_ROOTS: dict[str, str] = {
     "integrations.mcp.app": "the MCP server (`ds mcp serve`)",
     "integrations.run_api.app": "the run API server",
     "emitters.claude_code.run": "the Claude Code hook emitter, run as a program by a hook",
-    "interfaces.cli.ds_work_order": "the file-backed work-order packet command, started by hand as "
-    "documented in docs/operations/work-orders.md; it is the only production caller of the packet "
-    "system in core/work_orders, which is not the authority-backed `ds work-order` tree",
 }
 
 #: Files whose Python mentions are about the shipped application and its users, not the contributor.
 #: Programs that CI or a git hook starts and that no command line in the repository names.
 TOOLING_ENTRY_ROOTS: dict[str, str] = {
     "core.gates.pre_push": "the pre-push gate runner, started by the git hook and by `python -m`",
-    "interfaces.cli.repo_publication_readiness": "the release command that checks and refreshes the "
-    "publication evidence, started by hand as documented in docs/PUBLICATION_BOUNDARY.md; the only "
-    "caller of the evidence refresh",
 }
+
+#: A module that stays alive only because a registry above lists it must say what starts it, and the
+#: launcher must be somewhere other than prose: ``(path, needle)`` is a file that is not documentation
+#: and the text in it that writes, recognises or checks the launch. A launcher in the repository is
+#: found by the graph (a launcher script, a workflow, a gate or a test named for the module) and needs no
+#: registration, so a module that is only listed, with no entry here, fails ``problems_in``: a
+#: registration must not stand in for a launch, and a command that only a document names is not run by
+#: anything (``ds_work_order.py`` was kept that way until DEF-58).
+LAUNCHED_ELSEWHERE: dict[str, tuple[str, str]] = {
+    "interfaces.cli.ds_entry": (
+        "core/self_install.py",
+        '"ds_entry.py" in text',
+    ),
+    "emitters.claude_code.run": (
+        "interfaces/cli/runtime_preflight.py",
+        '"run.py" in command',
+    ),
+}
+
+#: Not code that runs: a launch named only here is a description of one.
+_PROSE_SUFFIXES = (".md", ".rst", ".txt", ".mmd", ".html")
 
 USER_LAUNCHERS = (
     "ds.cmd",
@@ -1026,7 +1041,6 @@ SURFACES: list[tuple[str, str, tuple[str, ...]]] = [
             "interfaces/cli/ds_route.py",
             "interfaces/cli/ds_entry.py",
             "interfaces/cli/cli_utils.py",
-            "compat.py",
         ),
     ),
     (
@@ -1418,11 +1432,20 @@ def build(
             leaf = pkg_graph.leaf(n)
             if leaf:
                 tool_roots.add(leaf)
+    found_tool_roots = set(tool_roots)
     tool_roots |= set(TOOLING_ENTRY_ROOTS)
     started_by_scripts = {
         path_to_pkg[t] for p in tooling_scripts for t in launches[p] if t in path_to_pkg
     }
     tool_reach = pkg_graph.reach(sorted(tool_roots | started_by_scripts))
+
+    # What the registries alone keep alive: reached from their roots and from nothing else.
+    elsewhere = pkg_graph.reach(sorted(set(pack.console_roots()))) | pkg_graph.reach(
+        sorted(found_tool_roots | started_by_scripts)
+    )
+    registered_only = sorted(
+        m for m in (*USER_ENTRY_ROOTS, *TOOLING_ENTRY_ROOTS) if m in packaged and m not in elsewhere
+    )
 
     # A module that only a launch reaches: reached with the launch edges, not without them.
     # Each side is compared with itself: a module a tool imports is still launched, for the shipped
@@ -1544,6 +1567,7 @@ def build(
         "cutover": _cutover(repo_root, overlay),
         "partial": _partial_markers(rows, crates, facts, text, daemons),
         "oracle_names": {k: sorted(v) for k, v in oracle_names.items()},
+        "registered_only": registered_only,
     }
 
 
@@ -2033,6 +2057,38 @@ def problems_in(inv: dict[str, Any], repo_root: Path = REPO_ROOT) -> list[str]:
     for root in (*USER_ENTRY_ROOTS, *TOOLING_ENTRY_ROOTS):
         if not (repo_root / (root.replace(".", "/") + ".py")).is_file():
             out.append(f"an entry root names {root}, which is not a file")
+    out.extend(_registration_problems(inv, repo_root))
+    return out
+
+
+def _registration_problems(inv: dict[str, Any], repo_root: Path) -> list[str]:
+    """A registration is not a launch: a module the registries alone keep alive must name, in
+    ``LAUNCHED_ELSEWHERE``, a file that is not prose and that carries the launch."""
+    out: list[str] = []
+    alone = set(inv.get("registered_only", ()))
+    for mod in sorted(alone):
+        where = LAUNCHED_ELSEWHERE.get(mod)
+        if where is None:
+            out.append(
+                f"{mod} is reached only because USER_ENTRY_ROOTS or TOOLING_ENTRY_ROOTS lists it: "
+                "something must start it (a launcher, a workflow, a gate, a test named for it), or it "
+                "is dead and goes with its tests; a registration alone is not a launch"
+            )
+            continue
+        path, needle = where
+        text = _read(repo_root, path, None)
+        if path.endswith(_PROSE_SUFFIXES) or path.startswith("docs/"):
+            out.append(f"{mod}: its launch is named in {path}, which is prose, not a launcher")
+        elif text is None:
+            out.append(f"{mod}: LAUNCHED_ELSEWHERE names {path}, which is not a file")
+        elif needle not in text:
+            out.append(f"{mod}: {path} no longer contains {needle!r}, so nothing there starts it")
+    out.extend(
+        f"LAUNCHED_ELSEWHERE names {mod}, which no registry lists: remove it"
+        for mod in sorted(
+            set(LAUNCHED_ELSEWHERE) - set(USER_ENTRY_ROOTS) - set(TOOLING_ENTRY_ROOTS)
+        )
+    )
     return out
 
 

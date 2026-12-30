@@ -17,7 +17,6 @@ of the module's own docstring.
 | `ds_route.py` | Which implementation answers a `ds` command: the Rust `ds-rs` binary or this Python CLI |
 | `ds_spool.py` | ds spool subcommands (Slice 3 + lifecycle commands) |
 | `ds_usage.py` | one turn that reported its own token counts |
-| `ds_work_order.py` | File-backed Work Order CLI for Phase 16B |
 | `lesson_queue.py` | CLI for draft lesson triage (DB-backed) |
 | `lint_baseline.py` | Compare flake8 output against the committed Dream Studio lint baseline |
 | `projection_cli.py` | CLI command handler for `ds projection ...` commands |

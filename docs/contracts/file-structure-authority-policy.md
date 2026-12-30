@@ -7,7 +7,6 @@ This policy defines where Dream Studio canonical artifacts, generated local arti
 It aligns with:
 
 - `docs/contracts/artifact-format-policy.md`
-- `docs/contracts/handoff-packet-contract.md`
 - `docs/contracts/work-order-paused-work-contract.md`
 - `docs/contracts/security-review-report-artifact-contract.md`
 

@@ -508,3 +508,45 @@ def test_the_scan_is_linear_in_a_long_run_of_separators(name: str) -> None:
     operator_path_in(case)
 
     assert time.monotonic() - started < 5.0
+
+
+def _run_the_release_command(monkeypatch, capsys, argv: list[str], issues: list[str]):
+    """Run ``interfaces/cli/repo_publication_readiness.py``'s ``main`` with the packet it would
+    build replaced by a fixed one, so what is under test is the command and not the repository."""
+    import json
+
+    from interfaces.cli import repo_publication_readiness as command
+
+    monkeypatch.setattr(
+        command,
+        "build_repo_publication_readiness",
+        lambda root, clean_clone_status: {"clean_clone_status": clean_clone_status},
+    )
+    monkeypatch.setattr(command, "validate_repo_publication_readiness", lambda packet: issues)
+    monkeypatch.setattr("sys.argv", ["repo_publication_readiness.py", *argv])
+    try:
+        command.main()
+        code = 0
+    except SystemExit as stop:
+        code = stop.code
+    return code, json.loads(capsys.readouterr().out)
+
+
+def test_the_release_command_prints_the_packet_and_strict_exits_nonzero_on_an_issue(
+    monkeypatch, capsys
+) -> None:
+    """The release command is run by the push gate through this test, not only named in a document:
+    it prints the packet, adds the validation issues, and ``--strict`` turns an issue into exit 1.
+    """
+    code, printed = _run_the_release_command(
+        monkeypatch, capsys, ["--clean-clone-status", "pass"], issues=[]
+    )
+    assert code == 0
+    assert printed == {"clean_clone_status": "pass"}
+
+    code, printed = _run_the_release_command(monkeypatch, capsys, ["--strict"], issues=["x"])
+    assert code == 1
+    assert printed["validation_issues"] == ["x"]
+
+    code, _ = _run_the_release_command(monkeypatch, capsys, [], issues=["x"])
+    assert code == 0, "without --strict an issue is reported, not an exit code"
