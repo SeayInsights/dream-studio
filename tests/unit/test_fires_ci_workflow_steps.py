@@ -433,6 +433,29 @@ def test_vector_replay_step_exits_nonzero_when_the_replay_never_says_all_vectors
     assert "vector 17 FAILED" in done.stdout
 
 
+# --- kernel-spark.yml: Rust toolchain (pinned by RUSTUP_TOOLCHAIN) --------------------------------
+
+
+@needs_bash
+def test_spark_rust_toolchain_step_exits_nonzero_when_rustc_is_not_the_pinned_version(tmp_path):
+    text = step_text("kernel-spark.yml", "spark", "Rust toolchain (pinned by RUSTUP_TOOLCHAIN)")
+    pinned = "1.101.0"
+    env = {"RUSTUP_TOOLCHAIN": pinned}
+
+    def run(reported: str) -> subprocess.CompletedProcess:
+        (tmp_path / reported).mkdir(exist_ok=True)
+        tools = _tool_dir(
+            tmp_path / reported,
+            rustup="exit 0",
+            rustc=f'echo "rustc {reported} (abcdef123 2026-01-01)"',
+        )
+        return run_step(text, cwd=tmp_path, tool_dir=tools, env=env)
+
+    assert run(pinned).returncode == 0  # control: the pinned version passes
+    done = run("1.100.0")
+    assert done.returncode != 0, done.stdout + done.stderr
+
+
 # --- kernel-spark.yml: The build left the tree unchanged ----------------------------------------
 
 

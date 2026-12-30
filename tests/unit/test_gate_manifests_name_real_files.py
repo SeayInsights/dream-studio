@@ -483,6 +483,28 @@ def test_the_rust_tests_clean_environment_guard_is_in_a_gate_set():
     ), f"ci.yml pr-smoke does not run {RUST_ENV_GUARD_TEST}"
 
 
+DOCS_PATH_GUARD = "tests/unit/test_docs_name_only_existing_paths.py"
+
+
+def test_the_docs_path_guard_is_in_a_gate_set():
+    """The guard that fails when a document names a path that is not in the tree ran only in the
+    full suite, so a push that left a stale mention found out after merge (DEF-25). Like the
+    publication-readiness check it must be named by a blocking pre-push gate AND by pr-smoke."""
+    assert (REPO_ROOT / DOCS_PATH_GUARD).is_file()
+
+    gates = yaml.safe_load(PRE_PUSH.read_text(encoding="utf-8"))["gates"]
+    carriers = [
+        gate["id"]
+        for gate in gates
+        if DOCS_PATH_GUARD in [str(token) for token in gate.get("command") or []]
+        and gate.get("tier", "blocking") == "blocking"
+    ]
+    assert carriers, f"no blocking pre-push gate runs {DOCS_PATH_GUARD}"
+    assert DOCS_PATH_GUARD in _named_test_paths(
+        CI.read_text(encoding="utf-8")
+    ), f"ci.yml pr-smoke does not run {DOCS_PATH_GUARD}"
+
+
 def _gate_module_is_referenced(module: str, texts: dict[str, str]) -> bool:
     """True when anything outside the module itself and the tests names it: a manifest
     or workflow command, a `core.gates.<m>` import, a path, or a sibling import."""

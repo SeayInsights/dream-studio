@@ -449,6 +449,21 @@ by a rule fixed beforehand. The evidence is the two CI jobs of pull request #111
 (`.github/workflows/kernel-spark.yml`): `spark (ubuntu-24.04)` and `spark (macos-15)`, an x86_64
 and an Apple-silicon runner, each running the same steps.
 
+**Required check: no. The two jobs are advisory.** The required status checks of branch
+protection on `main`, as read from the GitHub API on 2026-12-29, were exactly
+`pr-smoke (ubuntu-latest)`, `pr-smoke (macos-latest)` and `pr-smoke (windows-latest)`; neither
+`spark (ubuntu-24.04)` nor `spark (macos-15)` is among them, so a red `spark` job does not block a
+merge. They run on every pull request to `main` and on every push to `main`, with no path
+filter: the workflow first ran only for `kernel/spark/**`, `rust/ds-kernel-spark/**` and itself,
+and a change anywhere else that broke the build (a runner image, a cargo setting, an action, a
+`.gitattributes` rule) was never seen. Requiring the jobs is a branch-protection setting an
+administrator makes on GitHub, not a change to this repository; unfiltered, they can be made
+required without the "pending forever" a filtered workflow gives a required check. Until that
+is done, whoever merges is the check. The list above is dated provenance, stored with the run figures
+(`branch_protection_read` in the file named below): a test cannot reach GitHub, so it checks that
+the answer given here agrees with the list and date stored there and that the workflow carries no
+filter, and it cannot tell that branch protection has since changed.
+
 **Decision: adopt as an optional component.** The rule said adopt only if all four clauses hold,
 and otherwise delete `kernel/spark` and `rust/ds-kernel-spark`. All four held; none failed. The
 two that could not be known without CI, (a) and (d), held on the first run that reached them.
@@ -456,26 +471,44 @@ two that could not be known without CI, (a) and (d), held on the first run that 
 | Clause | Result |
 |---|---|
 | (a) The pinned-toolchain build, replay and proof pass in CI on ubuntu x86_64 and macOS ARM64, every obligation discharged, no `pragma Assume` or suppressing `Annotate` | Met. Both jobs: 430 of 430 checks (78 by flow analysis, 352 by provers), 0 unproved, 0 justified, with `--checks-as-errors=on`; the escape checker's 12-rule self-test and its scan of the shipped sources pass; the replay gives 122 of 122 events, 28 of 28 UUIDs, 44,933 of 44,933 timestamps and 12 of 12 routes. |
-| (b) The multi-thread test passes without the global lock | Met. The secondary stack is removed from the core and the library re-proved; the compiler rejects it (`pragma Restrictions (No_Secondary_Stack)` in `kernel/spark/restrictions.adc`). Eight threads times 20,000 calls with no lock pass in the suite and five more times on each CI job, and ten of ten times on Windows. With the previous core and no lock the same test crashed on every run (exit code 0x20474343), reproduced again for this decision. |
-| (c) A real JSON to records conversion exists and the 122 event vectors replay through it | Met. `convert::event_from_json` takes a `serde_json::Value`; `kernel/spark/events.jsonl` holds the 122 events as JSON text; the replay binary and `tests/abi.rs::vectors_replay_through_the_json_conversion` parse them, convert them, run the linked core and compare with the recorded verdict. A second test shows the conversion reproduces the records `vectors.tsv` recorded for 121 of the 122 (the 122nd is the over-size case, which becomes the core's overflow flag). |
-| (d) The link step needs no hand patching on any platform in CI | Met on both. On Linux and macOS `build.rs` links the static library and `libgnat.a` and nothing else, with position-independent objects; no object is edited, no shim is written, and the Rust build and link print no warning. The Windows repairs (an `objcopy` pass on the partially linked object, two C runtime shims, five extra libraries) are still in `build.rs`; Windows is not in the CI matrix, so this clause is not tested there. |
+| (b) The multi-thread test passes without the global lock | Met. The secondary stack is removed from the core and the library re-proved; the compiler rejects it (`pragma Restrictions (No_Secondary_Stack)` in `kernel/spark/restrictions.adc`). Eight threads times 20,000 calls with no lock pass in the suite and five more times on each CI job, and ten of ten times on Windows. With the previous core and no lock the same test crashed on every run (exit code 0x20474343), reproduced again for this decision. Passing is not the evidence, since the same threads pass when something serialises them. Two tests carry it, and neither may skip in CI: the job sets `DS_SPARK_REQUIRE_WITNESS=1` (and GitHub sets `CI=true`), under which a witness that never sees a call inside the core, or a runner with fewer than three cores for the scaling check, is a failure, and the log prints the core count and shows that exactly one test ran. `spark::probe::calls_run_inside_the_core_at_the_same_moment` (a unit test of the wrapper, on any number of cores) sees two calls inside the core at one instant, by reading the `rc` field the core writes first and last into the verdict it is handed, so a lock held in or around `spark::validate`, of any kind, keeps the count at one; it fails for a mutex, a read-write lock, an atomic spin lock and a channel token. `unserialised_threads_hazard` (in `tests/abi.rs`) checks the answers and, only on three or more cores, that eight threads take well under eight times the time of one, which is what catches a lock in the test file itself; on fewer cores it checks the answers only. |
+| (c) A real JSON to records conversion exists and the 122 event vectors replay through it | Met. `convert::event_from_json` takes a `serde_json::Value`; `kernel/spark/events.jsonl` holds the 122 events as JSON text; the replay binary and `tests/abi.rs::vectors_replay_through_the_json_conversion` parse them, convert them, run the linked core and compare with the recorded verdict. A second test shows the conversion reproduces the records `vectors.tsv` recorded for 121 of the 122 (the 122nd is the over-size case, which becomes the core's overflow flag). What the 122 events do and do not cover is stated under "What this does not show" below. |
+| (d) The link step needs no hand patching on any platform in CI | Met on both. On Linux and macOS `build.rs` links the static library and `libgnat.a` and nothing else, with position-independent objects; no object is edited, no shim is written, and the Rust build and link print no warning. The Windows repairs (an `objcopy` pass on the partially linked object, two C runtime shims, five extra libraries) are still in `build.rs`; Windows is not in the CI matrix, so this clause is not tested there, and the Windows build is unsupported (below): a local link there still prints the linker warnings LNK4078 and LNK4254. |
 
-Measured numbers:
+Measured numbers. Every figure below is computed from the stored step timings and log facts in
+`docs/architecture/kernel-spark-ci-run-52632688131.json` by `tests/unit/test_kernel_spark_ci.py`,
+which fails if a figure here differs. The Linux and macOS columns are the jobs of one named run:
+[run 52632688131](https://github.com/SeayInsights/dream-studio/actions/runs/52632688131), the push to
+`main` that merged #1116 (commit `1fae921b`). It is a cold run in the sense used below: its log shows
+`Cache not found` for the toolchain downloads and `No cache found` for the Rust build cache on both
+runners, so it downloaded the toolchain and compiled every crate and the Ada library from nothing.
+"Cold" in this document means that and nothing else. The same jobs on the pull request head
+([run 52625239567](https://github.com/SeayInsights/dream-studio/actions/runs/52625239567), commit
+`c6dfd0dc`) restored both caches (the whole job took 4 min 36 s on Linux and 7 min 42 s on macOS), so
+that run is cache-restored and none of its times are used here. An earlier version of this table
+came from a different pull request run (52622272519) and is replaced. The Windows column was
+measured by hand on the author's machine, not in CI, and is not a run.
 
-| | Windows x86_64 (this machine) | Linux x86_64 (CI) | macOS ARM64 (CI) |
+| | Windows x86_64 (by hand) | Linux x86_64 (cold run) | macOS ARM64 (cold run) |
 |---|---|---|---|
 | Toolchain download: gnat and gprbuild (with gnatprove) | 426 MB (997 MB) | 502 MB (974 MB) | 212 MB (469 MB) |
-| Toolchain fetch, size and hash check, unpack | not measured | 22 s | 13 s |
-| `build.sh all`: escape check, replay, library, proof, mutation | proof alone about 1 to 2.5 min | 140 s | 327 s |
+| Toolchain fetch (downloaded, not cached), size and hash check, unpack | not measured | 17 s | 12 s |
+| `build.sh all`: escape check, replay, library, proof, mutation | proof alone about 1 to 2.5 min | 170 s | 348 s |
 | Ada library, cold | 1.2 s | not timed separately | not timed separately |
-| Rust crate, cold, release with fat LTO: no Ada / with Ada | 6.0 to 7.2 s / 8.5 to 11.1 s | `cargo test --features ada` (Ada build, link, 12 tests): 13 s | the same step: 51 s |
+| Rust crate, cold, release with fat LTO: no Ada / with Ada | 6.0 to 7.2 s / 8.5 to 11.1 s | `cargo test --features ada` step (Ada build, link, tests): 13 s | the same step: 53 s |
 | Stripped `replay` binary: no Ada / with Ada | 266,752 B / 613,376 B (+346,624) | 425,456 B / 679,184 B (+253,728) | 402,320 B / 474,384 B (+72,064) |
-| Whole CI job | | 3 min 42 s | 7 min 34 s |
+| Whole CI job | | 4 min 3 s | 8 min 9 s |
 
 The binary sizes are for the small replay crate, so the percentages are large; against the 8.59 MB
-Rust binary quoted for the C experiment the added code is roughly 1% to 4%. The core takes about
-5 microseconds per event and 100 nanoseconds per grammar check, and the replay of 45,095 calls
-takes about 5 ms on all three platforms. Nothing on Windows was timed on a quiet machine.
+Rust binary quoted for the C experiment the added code is roughly 1% to 4%. The Windows column
+and that 8.59 MB comparison are hand-measured and are not pinned by the stored file; every
+other figure in this section is. In that run the replay
+step's own timer gave 4.3 microseconds per event and 67 nanoseconds per grammar check on Linux, 5.3
+microseconds and 228 nanoseconds on macOS, and 3.6 ms and 11.0 ms for the replay of 45,095 calls;
+about 5 ms was measured on Windows, not repeated. Nothing on Windows was timed on a quiet machine.
+The CI Rust toolchain is pinned (`RUSTUP_TOOLCHAIN` in the workflow, release 1.101.0, the one
+that run used) the way `toolchain.lock` pins gnat, gnatprove and gprbuild, so a later run is
+compared against the same compiler.
 
 Whether a pinned gnatprove runs natively on a macOS ARM64 GitHub runner was the first question.
 The publisher (github.com/alire-project/GNAT-FSF-builds) lists
@@ -490,17 +523,32 @@ What this does not show, and what adopting it does not mean:
   default build of `rust/` never needs Ada, and nothing links it. `ds-events` still has the Rust
   validator, and the SPARK core is a second implementation held equal to it by the vectors. If it
   ever replaced the Rust one, every contributor would need the toolchain (470 MB to 1 GB).
-- **Windows is not covered by CI.** It builds and passes locally with the repairs above (two C
-  runtimes in one process, no unwind records for about 60 KB of core code). It is the platform of
-  the operator's machine, so a Windows job, or removing the repairs, is the next step if the
-  component is wired in.
-- **The 122 events are rebuilt.** 53 were recorded from Python, 68 came from one run of Python,
-  and 1 is synthetic; they are kept in a flattened form, and the JSON in `events.jsonl` is rebuilt
-  from it and checked to convert back to exactly those records. The conversion has been exercised
-  on these events only.
+- **The Windows build is unsupported.** Nothing in CI builds it. It builds and passes locally
+  with the repairs above (two C runtimes in one process, no unwind records for about 60 KB of core
+  code) and the link still prints `LNK4078` and `LNK4254`, but a local pass on one machine is not
+  support. It is the platform of the operator's machine, so a Windows job, or removing the
+  repairs, is the next step if the component is wired in, and until then no claim here covers it.
+- **The 122 events are rebuilt, and 110 of them carry a placeholder payload.** 53 were recorded
+  from Python, 68 came from one run of Python, and 1 is synthetic; they are kept in a flattened
+  form, and the JSON in `events.jsonl` is rebuilt from it and checked to convert back to exactly
+  those records. The flattening kept a payload only as "is it an object", so 110 of the 122
+  carry the stand-in `{"k":1}` (the base event of the recorded run) and 12 carry some other value
+  or none. No recorded payload was lost that matters to the decision: the core reads `payload`
+  only to ask whether it is an object (`Kind_Is (E.Top, K_Payload, Object_Value)`, checked by the
+  test), and nothing inside a payload, so a real payload of any content is the same input as
+  `{"k":1}`. What the corpus does cover is that question both ways: an object in 111 events, and
+  no payload (6), `null`, a number (2), a string and an empty array, which are the answers
+  "not an object". It has no boolean or non-empty array payload, no real production event, and
+  the conversion has been exercised on these events only. `tests/unit/test_kernel_spark_ci.py`
+  recomputes the 110 and the 12 from the file and fails if this paragraph disagrees.
 - **One assumption remains in the proof.** GNATprove reports `attribute "Valid" is assumed to
   return True` for the incoming double. It is a limit of the tool, not a `pragma Assume`; the
-  refusal of NaN and infinity is covered by a Rust test, not proved.
+  refusal of NaN and infinity is covered by Rust tests, not proved. The tests hand the ABI the raw
+  bits, not the value the safe wrapper would send (the wrapper clamps an infinity before the call):
+  `spark::non_finite_doubles` in `rust/ds-kernel-spark/src/lib.rs` calls `dsk_validate` with NaN,
+  positive and negative infinity, in a number entry and in an entry of another kind, and requires
+  `DSK_RC_BAD_INPUT` each time, with a finite control accepted. Removing the `'Valid` test from
+  `dsk_abi.adb` makes both fail.
 - **The proof starts at the records.** What the JSON edge does is tested, not proved, and the
   rules are shown equal to Python's by the vectors, not by the contracts.
 - **Stack use** is 47 KB per validation and 70 KB per route lookup (the C records are copied into

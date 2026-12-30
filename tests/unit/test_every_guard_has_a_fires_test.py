@@ -71,7 +71,6 @@ NOT_DERIVED: dict[str, str] = {
         "Needs the pinned multi-hundred-MB GNAT/GNATprove toolchain; the verdict is gnatprove's "
         "own, and the escape check on its inputs is the separate Reject prover escapes step."
     ),
-    "step:kernel-spark.yml:spark:Rust toolchain": "Toolchain install (rustup) with no decision.",
     "step:kernel-spark.yml:spark:Format and lint": (
         "cargo fmt and clippy are the third-party tools' own verdict over a crate; their failing "
         "path is the exit status gate:rust-local's fires-tests drive."
