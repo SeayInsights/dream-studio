@@ -3,7 +3,10 @@
 Full CI reads the exit status of `ci_gate.main()` and the `passed` flag `run_check` records. The
 real `test` command runs the whole suite, so the planted test replaces only the target of that
 command (`tests/`); the interpreter, `-m pytest`, `-q`, the isolated environment, the result
-parsing and the exit status are the real ones.
+parsing and the exit status are the real ones. The child pytest gets the planted directory as its
+`--rootdir`: without one it takes the common ancestor of its arguments, the user's whole temporary
+area, and lists every entry of it while collecting, so another process deleting a file there at
+that moment fails the collection (seen in a full pre-push: FileNotFoundError after 27 s).
 
 The planted file lives in a directory of its own (`tempfile`), not under pytest's `tmp_path`: the
 check starts a second pytest, and a session that starts while this one runs prunes the base
@@ -33,7 +36,14 @@ def test_ci_gate_test_check_exits_one_and_names_the_test_for_a_planted_failing_t
             ci_gate,
             "CHECKS",
             [
-                (n, [*command[:-2], str(planted), "-q"] if n == "test" else c)
+                (
+                    n,
+                    (
+                        [*command[:-2], "--rootdir", directory, str(planted), "-q"]
+                        if n == "test"
+                        else c
+                    ),
+                )
                 for n, c in ci_gate.CHECKS
             ],
         )
