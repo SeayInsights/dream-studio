@@ -3,7 +3,8 @@
 The policy tests call ``evaluate()`` on data. The push runs ``main()``, which also reads the
 policy, the Rust sources and the workflow and turns the problems into an exit status. Cargo is
 not needed: the closure cargo would report is the one input faked (the policy's own closure plus
-one crate it does not list), and every decision after it is the real code. The test first runs the
+one crate it does not list, with the workspace members the policy pins), and every decision after
+it is the real code. The test first runs the
 same faked input without the extra crate and requires 0, so the 1 is caused by the plant.
 """
 
@@ -30,6 +31,7 @@ def cargo_reports(monkeypatch):
                 "sources": {},
                 "direct_third_party": set(entry["direct"]),
                 "direct_workspace": set(entry["workspace"]),
+                "workspace_closure": set(entry.get("workspace_closure") or []),
             }
         if extra is not None:
             seen = observed["ds-store"]
@@ -37,6 +39,8 @@ def cargo_reports(monkeypatch):
             seen["versions"].setdefault(extra[0], set()).add(extra[1])
             seen["direct_third_party"].add(extra[0])
         monkeypatch.setattr(kd, "find_cargo", lambda: "cargo")
+        members = {name: kd.REPO_ROOT / "rust" / name for name in policy["workspace_members"]}
+        monkeypatch.setattr(kd, "workspace_members", lambda *a, **k: members)
         monkeypatch.setattr(kd, "observe", lambda *a, **k: observed)
 
     return install
