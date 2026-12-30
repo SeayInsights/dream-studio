@@ -298,10 +298,7 @@ pub fn scan_sources(
 }
 
 fn resolved(st: &mut State, occ: &Occ) -> Vec<Vec<String>> {
-    let resolution = match occ.kind {
-        OccKind::Glob => st.model.resolve_glob_prefix(occ.scope, &occ.segs),
-        _ => st.model.resolve(occ.scope, &occ.segs),
-    };
+    let resolution = st.model.resolve(occ.scope, &occ.segs);
     if resolution.exhausted {
         st.reports[occ.file].refusals.insert(
             "has a name the scan could not resolve within its step limit, so it cannot be read"

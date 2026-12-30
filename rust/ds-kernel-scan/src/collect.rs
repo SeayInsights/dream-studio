@@ -379,27 +379,6 @@ impl<'ast> Visit<'ast> for Collector<'_> {
         visit::visit_trait_item(self, item);
     }
 
-    fn visit_foreign_item(&mut self, item: &'ast syn::ForeignItem) {
-        let attrs = match item {
-            syn::ForeignItem::Fn(i) => &i.attrs[..],
-            syn::ForeignItem::Static(i) => &i.attrs[..],
-            syn::ForeignItem::Type(i) => &i.attrs[..],
-            syn::ForeignItem::Macro(i) => &i.attrs[..],
-            syn::ForeignItem::Verbatim(tokens) => {
-                self.refuse(format!(
-                    "has a foreign item the parser does not represent (`{tokens}`)"
-                ));
-                return;
-            }
-            _ => &[],
-        };
-        if self.removed(attrs) {
-            return;
-        }
-        self.attributes(attrs);
-        visit::visit_foreign_item(self, item);
-    }
-
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         let attrs = match stmt {
             Stmt::Local(local) => &local.attrs[..],
@@ -437,9 +416,6 @@ impl<'ast> Visit<'ast> for Collector<'_> {
             return;
         }
         if let Some(attrs) = pat_attrs(pat) {
-            if self.removed(attrs) {
-                return;
-            }
             self.attributes(attrs);
         }
         visit::visit_pat(self, pat);
@@ -615,9 +591,6 @@ impl<'ast> Visit<'ast> for Collector<'_> {
     }
 
     fn visit_item_mod(&mut self, item: &'ast ItemMod) {
-        if item.unsafety.is_some() {
-            self.unsafe_used();
-        }
         let name = item.ident.unraw().to_string();
         match &item.content {
             None => {
