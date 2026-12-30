@@ -27,6 +27,66 @@ fn python() -> Option<String> {
     })
 }
 
+/// Name an exit code that no test runner returns as a verdict: a Windows NTSTATUS error (the
+/// code a crashed process leaves, seen as an unsigned number by Python and as a negative `i32`
+/// by Rust's `ExitStatus::code`) or a Unix signal (`-N`, as the executor records one).
+pub fn describe_exit(code: i64) -> Option<String> {
+    if (-64..0).contains(&code) {
+        return Some(format!("killed by signal {}", -code));
+    }
+    if code < i64::from(i32::MIN) || code > i64::from(u32::MAX) {
+        return None;
+    }
+    let raw = code as u32;
+    if raw < 0xC000_0000 {
+        return None;
+    }
+    let name = match raw {
+        0xC000_0005 => "STATUS_ACCESS_VIOLATION",
+        0xC000_00FD => "STATUS_STACK_OVERFLOW",
+        0xC000_0142 => "STATUS_DLL_INIT_FAILED",
+        0xC000_013A => "STATUS_CONTROL_C_EXIT",
+        0xC000_0374 => "STATUS_HEAP_CORRUPTION",
+        0xC000_0409 => "STATUS_STACK_BUFFER_OVERRUN",
+        _ => "an NTSTATUS error",
+    };
+    Some(format!("exit status {raw:#010X} ({name})"))
+}
+
+/// One line per checked command in `doc` (an executor's `{title: [check, ...]}` result) whose
+/// process crashed, naming the raw status and which executor started it. The test binary was
+/// still running to read the result, so the process that died is the child, never the test.
+pub fn crash_notes(side: &str, doc: &serde_json::Value) -> Vec<String> {
+    let mut notes = Vec::new();
+    let Some(tasks) = doc.as_object() else {
+        return notes;
+    };
+    for (title, checks) in tasks {
+        for check in checks.as_array().into_iter().flatten() {
+            let code = check.get("exit_code").and_then(|c| c.as_i64());
+            if let Some(what) = code.and_then(describe_exit) {
+                notes.push(format!(
+                    "{side}: the command of task {title} ended with {what} (raw exit_code {}). \
+                     That is a crash of the child process; the test binary itself survived to \
+                     report it.",
+                    code.unwrap_or_default()
+                ));
+            }
+        }
+    }
+    notes
+}
+
+/// `status` for a message: the raw code, named when it is a crash.
+pub fn exit_note(status: std::process::ExitStatus) -> String {
+    match status.code() {
+        Some(code) => {
+            describe_exit(i64::from(code)).unwrap_or_else(|| format!("exit status {code}"))
+        }
+        None => "no exit code (ended by a signal)".to_string(),
+    }
+}
+
 /// Run `code` under Python from the repository root, with `core` importable.
 pub fn py(exe: &str, code: &str, args: &[&str]) -> Result<String, String> {
     let out = ds_golden::hermetic::command(exe)
@@ -39,7 +99,11 @@ pub fn py(exe: &str, code: &str, args: &[&str]) -> Result<String, String> {
         .output()
         .map_err(|e| e.to_string())?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).into_owned());
+        return Err(format!(
+            "{}\n[the Python child ended with {}; the test binary survived to report it]",
+            String::from_utf8_lossy(&out.stderr),
+            exit_note(out.status)
+        ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }

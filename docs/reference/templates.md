@@ -19,7 +19,7 @@ Blueprint files for creating new dream-studio skills.
 
 ## Workflow Templates
 
-**Source:** `canonical/workflows/`  
+**Source:** the optional dream-agent-skills catalog (Studio ships only its gate policy, `canonical/policies/`).  
 25 parameterized YAML workflows. See [`docs/reference/workflows.md`](workflows.md) for the full catalog.
 
 **Workflow YAML structure:**
@@ -105,7 +105,7 @@ Jinja2 templates for security tool configuration, rendered by `ds-security` pack
 
 ## Skill Output Templates
 
-**Source:** `canonical/skills/*/templates/`  
+**Source:** `skills/*/templates/` in the optional dream-agent-skills catalog  
 Agent prompts and output format blueprints used by skills internally.
 
 | Template | Used by |

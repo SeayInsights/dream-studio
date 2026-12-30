@@ -167,7 +167,7 @@ The root `migrations/` directory contains legacy migration files from an earlier
 
 ## Migration 011
 
-`core/event_store/migrations/011_memory_entries.sql` — this migration exists and is valid.
+`011_memory_entries.sql` no longer exists as a file: migrations 001-141 were squashed into `142_lean_baseline.sql`, which creates the `memory_entries` table.
 
 **History:** The 011 slot was originally left as an intentional numbering gap to avoid collision with the legacy root `migrations/011_delete_prd_tables.sql`. The gap was intentionally closed in phase 18.1.13 by adding `011_memory_entries.sql`, which creates the `memory_entries` table previously bootstrapped at application startup. The `IF NOT EXISTS` guard in the migration safely handles existing databases.
 
@@ -189,7 +189,6 @@ The root `migrations/` directory contains legacy migration files from an earlier
 - `core/config/database.py` — the canonical module itself
 - `core/event_store/studio_db.py` — migration runner (needs raw connection before schema exists)
 - Test files using explicit temp DBs or `:memory:`
-- Archived utility scripts in `scripts/_archived/`
 
 ### Disallowed:
 - Production runtime modules connecting to `~/.dream-studio/state/studio.db` directly
@@ -330,7 +329,7 @@ Migration `102_drop_canonical_events.sql` is a structural migration (rename + vi
 
 ## Phase 18.1.2 Review (2026-05-22)
 
-Migration 067 (067_dual_canonical.sql): Adds business_canonical_events and ai_canonical_events. Idempotent (CREATE TABLE IF NOT EXISTS, CREATE INDEX IF NOT EXISTS). Does not alter canonical_events. New tables are at v2 data layer L2a and L2b respectively. Routes determined by config/event_type_registry.py. Source column='ingestor' for live writes, 'backfill' for the one-time historical backfill (its script, scripts/backfill_dual_canonical.py, was removed once it had run).
+Migration 067 (067_dual_canonical.sql): Adds business_canonical_events and ai_canonical_events. Idempotent (CREATE TABLE IF NOT EXISTS, CREATE INDEX IF NOT EXISTS). Does not alter canonical_events. New tables are at v2 data layer L2a and L2b respectively. Routes determined by config/event_type_registry.py. Source column='ingestor' for live writes, 'backfill' for the one-time historical backfill (its script was removed once it had run).
 
 <!-- Last reviewed 2026-05-22 — Phase 18.1.5 adds migrations 068 and 069. Migration 068 (068_projection_framework_tables.sql) is additive DDL: creates projection_state (PK: projection_name; cursor columns: last_processed_business_event_id, last_processed_ai_event_id, last_run_at, events_processed_total, events_failed_total), projection_dead_letter (quarantine for permanently-failing events: event_id, event_source CHECK IN ('business','ai'), projection_name, error_message, error_traceback, failed_at, retry_count, last_retry_at, status CHECK IN ('active','resolved','ignored')), and projection_retry_queue (backoff retry: event_id, event_source, projection_name, next_retry_at, retry_count). Migration 069 (069_business_work_orders.sql) is additive DDL: creates business_work_orders L3 hub table (work_order_id PK, project_id, milestone_id, title, status DEFAULT 'created', created_at, started_at, closed_at, blocked_at, unblocked_at, block_reason, source_event_id, last_event_id, last_updated_at) with 6 indexes including compound (project_id, status). No existing tables modified. -->
 

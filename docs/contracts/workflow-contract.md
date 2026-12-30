@@ -43,7 +43,7 @@ Workflow state must be persisted only by the owner named in the state contract o
 | Codex | Map nodes to local instructions, explicit tool calls, and validation gates. |
 | ChatGPT | Map nodes to task instructions and artifact checkpoints. |
 | Cursor | Map nodes to editor tasks and project rules. |
-| MCP tools/local models | Map nodes to explicit tool invocations with allowed state access. |
+| MCP tools and local models | Map nodes to explicit tool invocations with allowed state access. |
 | Docker validation/sandbox | Run only isolated validation workflows that do not mount real runtime state. |
 
 Rendering must preserve gates and stop conditions. It must not convert workflow output into canonical state unless the owning runtime interface writes it.

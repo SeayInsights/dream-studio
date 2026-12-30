@@ -130,8 +130,8 @@ LOCAL_READS: frozenset[tuple[str, ...]] = frozenset(
 #: timestamp in it, and `artifact` (a stored text) (`rust/ds-cli/src/compat_wo.rs`): command words -> (operand count, options
 #: that take a value, options that take none). A line goes to Rust only in exactly these
 #: spellings: `--home` first, the words, then the operands and options in full (`--flag value`
-#: or `--flag=value`, none repeated, no value or operand beginning with `-`). `ds-rs` checks
-#: the same shapes with the one parser in `rust/ds-queries/src/args.rs` (`rust/ds-cli/src/wo_args.rs`
+#: or `--flag=value`, none repeated unless the table writes it `--flag[]`, no value or operand
+#: beginning with `-`). `ds-rs` checks the same shapes with the one parser in `rust/ds-queries/src/args.rs` (`rust/ds-cli/src/wo_args.rs`
 #: adds the required options and the integer operand of `set-order`), and declines the rest.
 COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...]]] = {
     ("work-order", "block"): (1, ("--reason",), ()),
@@ -149,6 +149,8 @@ COMMAND_SHAPES: dict[tuple[str, ...], tuple[int, tuple[str, ...], tuple[str, ...
         ("--auth", "--contract", "--migration", "--changelog"),
     ),
     ("work-order", "artifact"): (2, ("--instance",), ()),
+    ("work-order", "amend-boundary"): (1, ("--module-boundary", "--reason"), ()),
+    ("work-order", "carry-over"): (1, ("--task[]", "--title", "--reason"), ()),
 }
 
 #: The commands (their words, `--home` aside) that `ds-rs ds` answers as Python does.
@@ -342,8 +344,10 @@ def _query_words(argv: list[str]) -> tuple[str | None, tuple[str, ...]] | None:
                 count += 1
                 continue
             flag, eq, inline = arg.partition("=") if arg.startswith("--") else (arg, "", "")
-            takes_value = flag in with_value
-            if not (takes_value or flag in without_value) or flag in seen:
+            # A value option listed as `--flag[]` may repeat (argparse `action="append"`).
+            repeats = flag + "[]" in with_value
+            takes_value = flag in with_value or repeats
+            if not (takes_value or flag in without_value) or (flag in seen and not repeats):
                 return None
             seen.add(flag)
             if takes_value:
