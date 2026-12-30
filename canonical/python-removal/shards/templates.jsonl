@@ -1,0 +1,14 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "templates"}
+{"class": "shipped", "kind": "embedded-python", "owner": "templates/security", "path": "templates/security/binary/analyze.sh.j2", "rule": "S5 shipped root data", "surface": "skill-templates", "targets": [], "unresolved_targets": []}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "templates/security", "path": "templates/security/etl/analyze_netcompat.py", "rule": "S5 shipped root data", "rust": [], "surface": "skill-templates"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "templates/security", "path": "templates/security/etl/etl_home.py", "rule": "S5 shipped root data", "rust": [], "surface": "skill-templates"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "templates/security", "path": "templates/security/etl/export_dataset.py", "rule": "S5 shipped root data", "rust": [], "surface": "skill-templates"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "templates/security", "path": "templates/security/etl/generate_mitigations.py", "rule": "S5 shipped root data", "rust": [], "surface": "skill-templates"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "templates/security", "path": "templates/security/etl/header_analysis.py", "rule": "S5 shipped root data", "rust": [], "surface": "skill-templates"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "templates/security", "path": "templates/security/etl/map_compliance.py", "rule": "S5 shipped root data", "rust": [], "surface": "skill-templates"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "templates/security", "path": "templates/security/etl/parse_binary.py", "rule": "S5 shipped root data", "rust": [], "surface": "skill-templates"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "templates/security", "path": "templates/security/etl/parse_dast.py", "rule": "S5 shipped root data", "rust": [], "surface": "skill-templates"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "templates/security", "path": "templates/security/etl/parse_sarif.py", "rule": "S5 shipped root data", "rust": [], "surface": "skill-templates"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "templates/security", "path": "templates/security/etl/scan_coverage.py", "rule": "S5 shipped root data", "rust": [], "surface": "skill-templates"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "templates/security", "path": "templates/security/etl/score_findings.py", "rule": "S5 shipped root data", "rust": [], "surface": "skill-templates"}
+{"class": "shipped", "kind": "embedded-python", "owner": "templates/security", "path": "templates/security/github-actions/security-scan.yml.j2", "rule": "S5 shipped root data", "surface": "skill-templates", "targets": [], "unresolved_targets": []}

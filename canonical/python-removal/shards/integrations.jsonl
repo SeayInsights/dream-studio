@@ -1,0 +1,9 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "integrations"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "integrations", "path": "integrations/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "other-shipped-modules"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "integrations", "path": "integrations/mcp/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "mcp-server"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "integrations", "path": "integrations/mcp/app.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "mcp-server"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "integrations", "path": "integrations/mcp/auth.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "mcp-server"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "integrations", "path": "integrations/mcp/server.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "mcp-server"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "integrations", "path": "integrations/mcp/tools.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "mcp-server"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "integrations", "path": "integrations/run_api/__init__.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "run-api"}
+{"class": "shipped", "kind": "python", "oracle": [], "owner": "integrations", "path": "integrations/run_api/app.py", "reach": "entry", "rule": "S1 packaged, reached from a user entry", "rust": [], "surface": "run-api"}

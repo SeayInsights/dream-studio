@@ -3,21 +3,25 @@
 Operator direction 2026-12-29: all remaining Python is removed, whatever is decided about the SPARK
 core (``docs/architecture/kernel-language-split.md``). This module is the inventory that the removal
 plan (``docs/architecture/python-removal-plan.md``) is written from. It is generated from the
-checkout, never typed: ``canonical/python-removal/inventory.json`` is what ``--write`` produces, and
-``tests/unit/test_python_inventory.py`` regenerates it and compares. A Python file that no rule below
-places makes the check fail, so Python cannot grow somewhere nobody classified.
+checkout, never typed: the shards under ``canonical/python-removal/shards/`` are what ``--write``
+produces, and ``tests/unit/test_python_inventory.py`` regenerates them and compares. A Python file
+that no rule below places makes the check fail, so Python cannot grow somewhere nobody classified.
 
 WHAT IS INVENTORIED (``python_bearing``). A tracked file is Python-bearing when it is
 
-* ``python``: a ``.py`` or ``.pyi`` file, or any file whose first line is a ``#!`` naming a Python
-  interpreter;
-* ``embedded-python``: a file of an executable kind (workflow, policy manifest, shell, PowerShell or
-  batch script, Makefile, Dockerfile, pre-commit config, packaging and dependency manifest, MCP or
-  editor task config, Jinja template) that names a Python interpreter (``python``, ``python3``,
-  ``py``, ``DS_PYTHON``, ``setup-python``, ``pip install``). Prose (``*.md``) is not an executable kind
-  and is not inventoried: a document that mentions ``py -m`` runs nothing;
-* ``rust-spawns-python``: a ``.rs`` file that reads ``DS_PYTHON`` or starts a Python interpreter, outside
-  comments. These are the places where deleting Python changes Rust code.
+* ``python``: a ``.py``, ``.pyi`` or ``.pyw`` file, or any file whose first line is a ``#!`` naming a
+  Python interpreter;
+* ``python-notebook``: an ``.ipynb`` with a Python kernel and a code cell that holds a line that is not
+  a comment or a magic (the code cells are the program; the output cells are data);
+* ``embedded-python``: a file of an executable kind (workflow, policy manifest, shell script of any
+  suffix or shebang, PowerShell or batch script, Makefile, Dockerfile, pre-commit config, packaging
+  and dependency manifest, MCP or editor task config, Jinja template) that names a Python interpreter
+  (``python``, ``python3``, ``py``, ``DS_PYTHON``, ``setup-python``, ``pip install``). Prose (``*.md``)
+  is not an executable kind and is not inventoried, and neither is a directory of advice strings
+  (``NOT_EXECUTED_PREFIXES``);
+* ``rust-spawns-python``: a ``.rs`` file that reads ``DS_PYTHON``, starts a Python interpreter or
+  calls a helper that does, outside comments (``core/gates/python_inventory_rust.py`` finds the
+  helpers in the Rust sources). These are the places where deleting Python changes Rust code.
 
 CLASSES (``_scan_python`` and ``classify_embedded``; the first rule that matches decides, and no match
 is ``unclassified``):
@@ -25,48 +29,48 @@ is ``unclassified``):
 * ``test``: a path under ``tests/``, and any non-Python test-driver file there.
 * ``shipped``: reaches a user. A Python file that the wheel packages (``pyproject.toml``
   ``[tool.setuptools]`` packages and ``py-modules``, ``[tool.dream-studio]`` ``shipped-root-data``) is
-  ``shipped`` when it is reachable by static imports (``ast``; imports inside functions and
-  ``importlib.import_module`` with a literal included) from a user entry point: the console script of
-  ``pyproject.toml`` plus ``USER_ENTRY_ROOTS`` (the daemons and servers that are started as programs).
-  A data file under shipped-root-data, the launchers ``ds.cmd`` ``ds.ps1`` ``install.*`` and the
-  dependency manifests of the shipped application are ``shipped`` too.
+  ``shipped`` when it is reachable from a user entry point: the console script of ``pyproject.toml``
+  plus ``USER_ENTRY_ROOTS``. Reachable means imported (``ast``; imports inside functions and
+  ``importlib.import_module`` with a literal included) or started or loaded without an import
+  (``launch_targets``: a path built from constants, a command in a string, an interpreter argument
+  list, ``-m``, a bare name resolved through ``sys.path``). A data file under shipped-root-data, the
+  launchers ``ds.cmd`` ``ds.ps1`` ``install.*`` and the dependency manifests of the shipped
+  application are ``shipped`` too.
 * ``tooling``: build, CI or contributor tooling. A packaged file that no user entry reaches but a CI,
-  gate or script command names (``-m module`` or a ``.py`` path) or a tooling file imports; the Python
-  under ``scripts/``, ``kernel/`` and ``rust/*/tools/`` (the golden recorders); ``setup.py``; and the
-  workflow, manifest, Docker and script files that run Python.
-* A packaged Python file reached by neither is ``shipped`` with ``reach: unreferenced``: it ships in
-  the wheel and nothing runs it. These are deletions, not ports (see the plan).
+  gate or script command names (``-m module`` or a ``.py`` path) or a tooling file imports or starts;
+  the Python under ``scripts/``, ``kernel/`` and ``rust/*/tools/`` (the golden recorders); ``setup.py``;
+  and the workflow, manifest, Docker and script files that run Python.
+* A packaged Python file that neither reaches is ``shipped`` with ``reach: tests-only`` or ``none``: it
+  ships in the wheel and nothing runs it. These are deletions, not ports (see the plan).
 
 Each row also carries its ``surface`` (``SURFACES``: the first glob that matches), its ``owner`` (the
 package directory, or for a test the directory of the test), the Rust crates whose "Python reference"
-column in ``rust/README.md`` names it (``rust``), the golden recorders under ``rust/*/tools`` that
-import it (``oracle``), and for a Python test its ``subject`` and ``disposition``.
+column in ``rust/README.md`` names it (``rust``), what executes it as an oracle (``oracle``: a golden
+recorder under ``rust/*/tools`` or a Rust test whose embedded Python imports it), what starts it when
+only a launch reaches it (``launched_by``), and for a Python test its ``subject`` and ``disposition``.
 
-TEST DISPOSITION (``disposition``; the first rule that matches decides):
-
-1. ``freeze``: the test drives the Rust port or the golden machinery beside Python (it names
-   ``ds-rs``, ``DS_RS_BIN``, ``ds_route``, ``DS_GOLDEN`` or ``regen-golden``). Its scenarios are the
-   oracle: they are recorded as golden fixtures before the Python they run is deleted.
-2. ``retire``: a support file of the Python suite (``conftest.py``, ``__init__.py``, helpers,
-   factories, fixture modules): it goes with the last Python test.
-3. ``retire``: the subject is ``tooling`` (a gate, a CI script, a recorder). The test goes with the
-   tool; a tool that is kept is re-specified in Rust by its own work order with its own tests.
-4. ``freeze``: the subject has a Rust counterpart (``rust`` or ``oracle`` is not empty). Python is the
-   reference the port was proved against; its scenarios are frozen as fixtures, not rewritten.
-5. ``port``: the subject is shipped and has no Rust counterpart yet: the behaviour has to exist
-   after the removal, so the test is rewritten in Rust with the port.
-6. ``port``: no subject was found (the test imports nothing the inventory knows). It is presumed to
-   guard behaviour that survives until a reviewer shows otherwise.
+TEST DISPOSITION (``DISPOSITION_RULES``; decided per test file, the first rule that matches wins).
+Only a test whose subject is executed as an oracle is ``freeze``: a crate's README naming the subject
+is not evidence that the test's behaviour is recorded. The cost of ``freeze`` (deleting the test with
+the Python loses what the fixtures do not capture) is stated in the plan.
 
 The subject of a test is the inventoried module it imports whose name best matches the test file's
 name (the module's file name contained in the test's name scores 2, any other import scores 1), then
-the module imported most often, then the path.
+the module imported most often, then the path, and only if the test is *about* it (``_is_subject_of``):
+the test's name or docstring names the module, or an assertion is about something the module provides
+(``assert f(x) == y``, ``r = f(x)`` then ``assert r.ok``). A module that a test only calls to set something
+up (``conn = bootstrap_database(db)`` then ``conn.execute(...)``) is a fixture, not the subject, and the
+test is decided as one with no subject.
+
+COMMITTED OUTPUT. One shard per top-level directory (``shard_key``), one row per line, so two changes in
+different directories write different files and the same file only on adjacent lines. The plan quotes
+the inventory in generated blocks that are compared exactly (``python_inventory_plan.py``).
 
 Usage::
 
-    python -m core.gates.python_inventory            # check the committed inventory; exit 1 if stale
-    python -m core.gates.python_inventory --write    # rewrite inventory.json and the plan's tables
-    python -m core.gates.python_inventory --print    # print the headline figures
+    python -m core.gates.python_inventory            # check the committed shards and plan; exit 1 if stale
+    python -m core.gates.python_inventory --write    # rewrite the shards and the plan's tables
+    python -m core.gates.python_inventory --report   # print the figures the plan does not carry (counts, lines, effort)
 """
 
 from __future__ import annotations
@@ -84,9 +88,12 @@ from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
 
+from core.gates import python_inventory_rust as rs
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-INVENTORY = "canonical/python-removal/inventory.json"
+INVENTORY_DIR = "canonical/python-removal"
+SHARD_DIR = INVENTORY_DIR + "/shards"
 PLAN = "docs/architecture/python-removal-plan.md"
 SCHEMA = 1
 
@@ -122,8 +129,11 @@ USER_MANIFESTS = (
     "pyproject.toml",
 )
 
+#: Python source suffixes. ``.pyi`` is a stub, ``.pyw`` is source run by the windowed interpreter.
+PY_SUFFIXES = (".py", ".pyi", ".pyw")
 #: Script kinds name an interpreter in prose-free code: any mention outside a comment counts.
-_SCRIPT_SUFFIXES = {".sh", ".ps1", ".cmd", ".bat"}
+_SCRIPT_SUFFIXES = {".sh", ".bash", ".zsh", ".ksh", ".dash", ".ps1", ".cmd", ".bat"}
+_SHELL_SHEBANG = re.compile(r"^#!.*\b(?:ba|z|da|k)?sh\b")
 _SCRIPT_NAMES = {"Makefile"}
 _SCRIPT_GLOBS = ("Dockerfile*", "*/Dockerfile*", "*.runtime-check", "*.provider", "*.egress")
 #: Data kinds (workflows, manifests, templates, editor and MCP config) carry a lot of prose and code
@@ -149,12 +159,33 @@ _EXEC_FORM = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 _SHEBANG = re.compile(r"^#!.*\bpython", re.IGNORECASE)
-_TARGET_MODULE = re.compile(r"(?<![\w-])-m[\s,]+[\"']?([A-Za-z_][\w.]*)")
-_TARGET_SCRIPT = re.compile(r"(?<![\w.])((?:[\w.-]+[/\\])*[\w.-]+\.py)\b")
-_RUST_SPAWN = re.compile(
-    r'DS_PYTHON|Command::new\(\s*"(?:py|python3?)(?:\.exe)?"|(?<!=> )"python3?"'
+_PYNAME_WORD = r"(?:python3?(?:\.\d+)?|py)(?:\.exe)?(?![\w.-])"
+#: A script runs Python when an interpreter is the command of a line (first word, or after ``;``, ``&&``,
+#: ``|``, ``$(``, a backtick, ``&`` or a word such as ``exec`` or ``sudo``), is started in an exec form,
+#: is the variable a Makefile or script keeps it in, or is installed from a package manager. The word in
+#: a message (``echo "install python first"``) is none of these.
+_CMD_POSITION = re.compile(
+    r"(?:^|[;&|(`]\s*|\$\(\s*|\b(?:exec|sudo|env|time|nohup|xargs|then|do|else|RUN|CMD|ENTRYPOINT)\s+)"
+    r"(?:[\w-]+=\S*\s+)*(?<![\w./-])" + _PYNAME_WORD,
+    re.IGNORECASE | re.MULTILINE,
 )
-_FREEZE_MARKERS = re.compile(r"ds-rs|DS_RS_BIN|ds_route|DS_GOLDEN|regen-golden")
+_PYTHON_VAR = re.compile(r"\$\(?\{?(?:PYTHON|PY)\b|%PYTHON%|\$env:DS_PYTHON", re.IGNORECASE)
+_PYTHON_INSTALL = re.compile(
+    r"\b(?:apt(?:-get)?|apk|yum|dnf|brew|choco|winget|scoop)\b[^\n]*\b(?:install|add)\b[^\n]*\bpython",
+    re.IGNORECASE,
+)
+_MESSAGE_LINE = re.compile(
+    r"^\s*(?:echo|printf|Write-Host|Write-Output|Write-Warning|Write-Error|Write-Verbose)\b",
+    re.IGNORECASE,
+)
+#: A shell escape in a notebook cell that starts an interpreter (``!python -c 1``).
+_NOTEBOOK_SHELL_PYTHON = re.compile(r"^\s*!\s*" + _PYNAME_WORD + r"\s", re.IGNORECASE)
+_TARGET_MODULE = re.compile(r"(?<![\w-])-m[\s,]+[\"']?([A-Za-z_][\w.]*)")
+#: A command written in a string: ``python interfaces/cli/x.py`` or ``py -3 x/y.py --flag``.
+_COMMAND_PATH = re.compile(
+    r"(?:^|[\s\"'`])(?:python3?|py)(?:\.exe)?\s+(?:-[\w.]+\s+)*((?:[\w.-]+[/\\])*[\w.-]+\.py[w]?)\b"
+)
+_TARGET_SCRIPT = re.compile(r"(?<![\w.])((?:[\w.-]+[/\\])*[\w.-]+\.py[w]?)\b")
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -241,34 +272,87 @@ def _code_lines(path: str, text: str) -> list[str]:
 #: Files that name Python in order to describe or register it, and run nothing.
 NOT_EXECUTED = {
     "canonical/rules.yml": "a register of rules and the tests that enforce them",
-    INVENTORY: "this inventory, which quotes the commands it found",
+}
+
+#: Directories of such files. The commands inside are advice that a report shows to a person; no
+#: Dream Studio code runs them, and a file that holds one is not embedded Python whatever the command.
+NOT_EXECUTED_PREFIXES = {
+    "templates/security/mitigations/": "remediation advice: `verification_test` strings that a "
+    "report shows a person, run by nobody",
+    INVENTORY_DIR + "/": "this inventory, which quotes the commands it found",
 }
 
 #: Manifests whose named files another test already resolves (``test_gate_manifests_name_real_files``).
 TARGETS_CHECKED_ELSEWHERE = ("canonical/policies/", ".github/workflows/")
 
 
+def _not_executed(path: str) -> bool:
+    return path in NOT_EXECUTED or path.startswith(tuple(NOT_EXECUTED_PREFIXES))
+
+
+def notebook_runs_python(text: str) -> bool:
+    """A notebook is Python when its kernel is Python (or none is named) and a code cell holds a line
+    that is not a comment or a magic: the code cells are the program, the output cells are data."""
+    try:
+        nb = json.loads(text)
+    except ValueError:
+        return False
+    if not isinstance(nb, dict):
+        return False
+    meta = nb.get("metadata") or {}
+    lang = (
+        (meta.get("kernelspec") or {}).get("language")
+        or (meta.get("language_info") or {}).get("name")
+        or "python"
+    )
+    if str(lang).lower() != "python":
+        return False
+    for cell in nb.get("cells") or []:
+        if not isinstance(cell, dict) or cell.get("cell_type") != "code":
+            continue
+        src = cell.get("source") or ""
+        src = "".join(src) if isinstance(src, list) else str(src)
+        if any(
+            ln.strip() and not ln.lstrip().startswith(("#", "%", "!")) for ln in src.splitlines()
+        ) or any(_NOTEBOOK_SHELL_PYTHON.match(ln) for ln in src.splitlines()):
+            return True
+    return False
+
+
+def _script_runs_python(code: str) -> bool:
+    """Whether script code runs, installs or names the interpreter as a command (see ``_CMD_POSITION``);
+    lines that only print a message are skipped."""
+    lines = [ln for ln in code.splitlines() if not _MESSAGE_LINE.match(ln)]
+    body = "\n".join(lines)
+    return bool(
+        _EXEC_FORM.search(body)
+        or _CMD_POSITION.search(body)
+        or _PYTHON_VAR.search(body)
+        or _PYTHON_INSTALL.search(body)
+    )
+
+
 def python_bearing(path: str, text: str | None) -> str | None:
-    """``python``, ``python-config``, ``embedded-python``, ``rust-spawns-python`` or None."""
-    if _is_data(path) or path in NOT_EXECUTED:
+    """``python``, ``python-notebook``, ``python-config``, ``embedded-python``, ``rust-spawns-python``
+    or None."""
+    if _is_data(path) or _not_executed(path):
         return None
-    if path.endswith((".py", ".pyi")):
+    if path.endswith(PY_SUFFIXES):
         return "python"
     kind = _kind_of(path)
     if kind == "config":
         return "python-config"
     if text is None:
         return None
-    if _SHEBANG.match(text.split("\n", 1)[0]):
+    if path.endswith(".ipynb"):
+        return "python-notebook" if notebook_runs_python(text) else None
+    first = text.split("\n", 1)[0]
+    if _SHEBANG.match(first):
         return "python"
     if path.endswith(".rs"):
-        return (
-            "rust-spawns-python"
-            if any(_RUST_SPAWN.search(ln) for ln in _code_lines(path, text))
-            else None
-        )
+        return "rust-spawns-python" if rs.names_interpreter(text) else None
     code = "\n".join(_code_lines(path, text))
-    if kind == "script" and _INTERPRETER.search(code):
+    if (kind == "script" or _SHELL_SHEBANG.match(first)) and _script_runs_python(code):
         return "embedded-python"
     if kind == "data" and _EXEC_FORM.search(code):
         return "embedded-python"
@@ -303,7 +387,16 @@ class Packaging:
         self.root_data: list[str] = (
             data.get("tool", {}).get("dream-studio", {}).get("shipped-root-data", [])
         )
-        self.scripts: dict[str, str] = data.get("project", {}).get("scripts", {})
+        project = data.get("project", {})
+        self.scripts: dict[str, str] = {
+            **project.get("scripts", {}),
+            **project.get("gui-scripts", {}),
+        }
+        # ``[project.entry-points.<group>]``: a plugin another program loads by name (``pytest11``, an
+        # application's own group) is started without an import in this repository.
+        for group, table in (project.get("entry-points") or {}).items():
+            for name, target in table.items():
+                self.scripts[f"{group}:{name}"] = target
 
     def package_of(self, path: str) -> str:
         parent = PurePosixPath(path).parent
@@ -334,7 +427,7 @@ class Packaging:
         return False
 
     def console_roots(self) -> list[str]:
-        return sorted(v.split(":")[0] for v in self.scripts.values())
+        return sorted({v.split(":")[0].split("[")[0].strip() for v in self.scripts.values()})
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -343,7 +436,7 @@ class Packaging:
 
 
 def module_name(path: str) -> str:
-    m = path.removesuffix(".py").replace("/", ".")
+    m = PurePosixPath(path).with_suffix("").as_posix().replace("/", ".")
     return m.removesuffix(".__init__")
 
 
@@ -351,17 +444,83 @@ class Facts(NamedTuple):
     """What the inventory reads out of one Python file, parsed once."""
 
     imports: frozenset[str]
-    strings: frozenset[str]
+    strings: frozenset[str]  # string constants that are not docstrings
     test_functions: int
+    paths: frozenset[str]  # paths built by ``/``, ``join``, ``Path(...)`` and ``with_name``
+    modules_run: frozenset[str]  # dotted names run with ``-m`` or ``runpy.run_module``
+    top_defs: frozenset[str]  # functions defined at module level
+    daemon_loop: bool = False  # a ``while`` loop that sleeps, in a file that handles signals
+    used_names: frozenset[str] = frozenset()  # ``"module:name"``: what it takes from each module
+    asserted_names: frozenset[str] = frozenset()  # ``"module:name"``: what its assertions are about
+    docstring: str = ""  # the module docstring
 
 
-def _imported_names(tree: ast.AST, module: str, is_pkg: bool) -> set[str]:
-    """Dotted names a module imports, anywhere in it (including inside functions)."""
-    pkg = module if is_pkg else module.rpartition(".")[0]
+_EMPTY_FACTS = Facts(frozenset(), frozenset(), 0, frozenset(), frozenset(), frozenset())
+_JOINERS = {"join", "joinpath", "Path", "PurePath", "PurePosixPath", "PureWindowsPath"}
+
+
+def _import_names(n: ast.AST, pkg: str) -> set[str]:
+    """Dotted names one node imports (``import``, ``from``, ``import_module`` with a literal)."""
     out: set[str] = set()
-    for n in ast.walk(tree):
+    if isinstance(n, ast.Import):
+        out.update(a.name for a in n.names)
+    elif isinstance(n, ast.ImportFrom):
+        if n.level:
+            base = pkg.split(".") if pkg else []
+            base = base[: max(len(base) - (n.level - 1), 0)]
+            b = ".".join(base + ([n.module] if n.module else []))
+        else:
+            b = n.module or ""
+        if b:
+            out.add(b)
+            out.update(f"{b}.{a.name}" for a in n.names)
+    elif isinstance(n, ast.Call):
+        fn = n.func
+        name = getattr(fn, "attr", getattr(fn, "id", ""))
+        if (
+            name in ("import_module", "__import__")
+            and n.args
+            and isinstance(n.args[0], ast.Constant)
+            and isinstance(n.args[0].value, str)
+        ):
+            out.add(n.args[0].value)
+    return out
+
+
+def _names_interpreter(node: ast.AST) -> bool:
+    """``sys.executable``, ``"python"``, ``"py"`` or a name such as ``python`` or ``exe``."""
+    if isinstance(node, ast.Attribute):
+        return node.attr == "executable"
+    if isinstance(node, ast.Name):
+        return node.id.lower() in {"python", "py", "exe", "interpreter", "python_exe"}
+    return _str(node) in ("python", "python3", "py")
+
+
+def _dotted(node: ast.AST) -> list[str]:
+    """``a.b.c`` as ``["a", "b", "c"]``; empty when the chain does not start at a plain name."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if isinstance(node, ast.Name):
+        return [node.id, *reversed(parts)]
+    return []
+
+
+def _bindings(nodes: list[ast.AST], pkg: str) -> tuple[set[str], dict[str, str], dict[str, str]]:
+    """``(used, modules, names)`` of the imports in ``nodes``: ``used`` is ``"module:name"`` for every
+    ``from m import n``; ``modules`` maps a local name to the dotted module or package it binds
+    (``import m as x``, ``from p import m``); ``names`` maps a local name to ``"module:name"``."""
+    bound: dict[str, str] = {}
+    names: dict[str, str] = {}
+    used: set[str] = set()
+    for n in nodes:
         if isinstance(n, ast.Import):
-            out.update(a.name for a in n.names)
+            for a in n.names:
+                if a.asname:
+                    bound[a.asname] = a.name
+                else:
+                    bound[a.name.split(".")[0]] = a.name.split(".")[0]
         elif isinstance(n, ast.ImportFrom):
             if n.level:
                 base = pkg.split(".") if pkg else []
@@ -369,53 +528,306 @@ def _imported_names(tree: ast.AST, module: str, is_pkg: bool) -> set[str]:
                 b = ".".join(base + ([n.module] if n.module else []))
             else:
                 b = n.module or ""
-            if b:
-                out.add(b)
-                out.update(f"{b}.{a.name}" for a in n.names)
-        elif isinstance(n, ast.Call):
-            fn = n.func
-            name = getattr(fn, "attr", getattr(fn, "id", ""))
-            if (
-                name in ("import_module", "__import__")
-                and n.args
-                and isinstance(n.args[0], ast.Constant)
-                and isinstance(n.args[0].value, str)
-            ):
-                out.add(n.args[0].value)
+            for a in n.names:
+                if a.name != "*" and b:
+                    used.add(f"{b}:{a.name}")
+                    bound[a.asname or a.name] = f"{b}.{a.name}"
+                    names[a.asname or a.name] = f"{b}:{a.name}"
+    return used, bound, names
+
+
+def _chain_pairs(node: ast.AST, bound: dict[str, str]) -> set[str]:
+    """``"module:name"`` for an attribute chain that starts at an imported module (``x.f``, ``x.y.g``)."""
+    chain = _dotted(node)
+    out: set[str] = set()
+    if chain and chain[0] in bound:
+        base = bound[chain[0]]
+        for i in range(1, len(chain)):
+            out.add(f"{base}:{chain[i]}")
+            base = f"{base}.{chain[i]}"
     return out
+
+
+def _used_names(nodes: list[ast.AST], pkg: str) -> set[str]:
+    """``"module:name"`` for what a file takes from a module: ``from m import n`` and the attributes it
+    reads from a module it imported (``import m as x`` then ``x.f``; ``from p import m`` then ``m.f``).
+    """
+    used, bound, _names = _bindings(nodes, pkg)
+    for n in nodes:
+        if isinstance(n, ast.Attribute):
+            used |= _chain_pairs(n, bound)
+    return used
+
+
+def _call_target(call: ast.Call, bound: dict[str, str], names: dict[str, str]) -> set[str]:
+    f = call.func
+    if isinstance(f, ast.Name) and f.id in names:
+        return {names[f.id]}
+    return _chain_pairs(f, bound) if isinstance(f, ast.Attribute) else set()
+
+
+def _method_bases(expr: ast.AST) -> set[int]:
+    """Ids of the ``Name`` nodes that are only the base of a method call (``conn`` in
+    ``conn.execute(...)``): such a name is used, not inspected."""
+    out: set[int] = set()
+    for c in ast.walk(expr):
+        if isinstance(c, ast.Call):
+            node = c.func
+            while isinstance(node, (ast.Attribute, ast.Subscript)):
+                node = node.value
+            if isinstance(node, ast.Name):
+                out.add(id(node))
+    return out
+
+
+def _assertion_regions(scope: ast.AST) -> list[ast.AST]:
+    """The expressions a test's verdict rests on: an ``assert``, the arguments of ``assert*`` calls,
+    and everything inside ``with pytest.raises(...)``."""
+    regions: list[ast.AST] = []
+    for n in ast.walk(scope):
+        if isinstance(n, ast.Assert):
+            regions.append(n.test)
+        elif isinstance(n, ast.Call):
+            name = getattr(n.func, "attr", getattr(n.func, "id", ""))
+            if name.startswith(("assert", "fail")):
+                regions.extend([*n.args, *(k.value for k in n.keywords)])
+        elif isinstance(n, (ast.With, ast.AsyncWith)):
+            for item in n.items:
+                ctx = item.context_expr
+                label = (
+                    getattr(getattr(ctx, "func", None), "attr", "")
+                    if isinstance(ctx, ast.Call)
+                    else ""
+                )
+                if label in ("raises", "warns", "deprecated_call"):
+                    regions.extend(n.body)
+    return regions
+
+
+def _asserted_names(tree: ast.AST, pkg: str) -> set[str]:
+    """``"module:name"`` for what the assertions of a file are about, as against what it only uses to
+    set something up. A name counts when it appears in an assertion: a call of it, ``m.f`` or the name
+    itself (``assert f(x) == y``), or a variable that holds the result of calling it and is inspected
+    as a whole (``r = f(x)`` then ``assert r == y`` or ``assert r.ok``). A result that is only the base
+    of a method call (``conn = bootstrap(db)`` then ``conn.execute(...)``) is a fixture, not a subject.
+    """
+    nodes = list(ast.walk(tree))
+    _used, bound, names = _bindings(nodes, pkg)
+    out: set[str] = set()
+    scopes = [n for n in nodes if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))] or [tree]
+    for scope in scopes:
+        results: dict[str, set[str]] = defaultdict(set)
+        for n in ast.walk(scope):
+            if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call):
+                pairs = _call_target(n.value, bound, names)
+                for t in n.targets:
+                    if pairs and isinstance(t, ast.Name):
+                        results[t.id] |= pairs
+        for region in _assertion_regions(scope):
+            skip = _method_bases(region)
+            for c in ast.walk(region):
+                if isinstance(c, ast.Call):
+                    out |= _call_target(c, bound, names)
+                elif isinstance(c, ast.Attribute):
+                    out |= _chain_pairs(c, bound)
+                elif isinstance(c, ast.Name):
+                    if c.id in names:
+                        out.add(names[c.id])
+                    if c.id in results and id(c) not in skip:
+                        out |= results[c.id]
+    return out
+
+
+def _str(node: ast.AST) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _division_chain(node: ast.AST) -> list[ast.AST]:
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        return _division_chain(node.left) + _division_chain(node.right)
+    return [node]
+
+
+def _constant_tail(nodes: list[ast.AST]) -> str:
+    """The run of string constants at the end of ``nodes`` joined as a path (``""`` when none)."""
+    run: list[str] = []
+    for n in reversed(nodes):
+        c = _str(n)
+        if c is None:
+            break
+        run.append(c.replace("\\", "/"))
+    return "/".join(reversed(run))
+
+
+def _paths_and_modules(n: ast.AST, inner: set[int], paths: set[str], modules: set[str]) -> None:
+    """Adds to ``paths`` what one node builds (``root / "a" / "b.py"``, ``os.path.join(x, "a",
+    "b.py")``, ``Path(__file__).with_name("b.py")``) and to ``modules`` what it runs (``[exe, "-m",
+    "pkg.mod"]``, ``runpy.run_module("pkg.mod")``)."""
+    if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div):
+        if id(n) not in inner:
+            tail = _constant_tail(_division_chain(n))
+            if tail:
+                paths.add(tail)
+    elif isinstance(n, ast.Call):
+        fn = n.func
+        name = getattr(fn, "attr", getattr(fn, "id", ""))
+        if name in _JOINERS:
+            tail = _constant_tail(list(n.args))
+            if tail:
+                paths.add(tail)
+        elif name == "with_name" and n.args and _str(n.args[0]):
+            paths.add(str(_str(n.args[0])))
+        elif (
+            name == "replace"
+            and isinstance(fn, ast.Attribute)
+            and any(isinstance(c, ast.Name) and c.id == "__file__" for c in ast.walk(fn.value))
+        ):
+            # ``__file__.replace("a.py", "b.py")``: the sibling the new name points at.
+            paths.update(
+                v.replace("\\", "/")
+                for a in n.args[1:2]
+                if (v := _str(a)) and v.endswith(PY_SUFFIXES)
+            )
+        elif name == "run_module" and n.args and _str(n.args[0]):
+            modules.add(str(_str(n.args[0])))
+    elif isinstance(n, (ast.List, ast.Tuple)):
+        elts = [_str(e) for e in n.elts]
+        for i, c in enumerate(elts[:-1]):
+            nxt = elts[i + 1]
+            if c == "-m" and nxt and re.fullmatch(r"[A-Za-z_][\w.]*", nxt):
+                modules.add(nxt)
+        if any(_names_interpreter(e) for e in n.elts):  # an argv: ``[sys.executable, "x.py", ...]``
+            paths.update(c.replace("\\", "/") for c in elts if c and c.endswith(PY_SUFFIXES))
 
 
 @functools.lru_cache(maxsize=None)
 def file_facts(src: str, module: str, is_pkg: bool) -> Facts:
-    """Imports, string constants and test-function count of ``src`` (empty when it does not parse).
+    """What ``src`` imports, builds and defines (empty when it does not parse), read in one walk.
     Cached on the text, so a second run over an unchanged tree parses nothing."""
     try:
         tree = ast.parse(src)
     except (SyntaxError, ValueError):
-        return Facts(frozenset(), frozenset(), 0)
-    strings = {
-        n.value
-        for n in ast.walk(tree)
-        if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) < 300
+        return _EMPTY_FACTS
+    pkg = module if is_pkg else module.rpartition(".")[0]
+    nodes = list(ast.walk(tree))
+    docs = {
+        id(n.body[0].value)
+        for n in nodes
+        if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        and n.body
+        and isinstance(n.body[0], ast.Expr)
+        and _str(n.body[0].value) is not None
     }
-    tests = sum(
-        isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test")
-        for n in ast.walk(tree)
+    inner = {
+        id(c)
+        for n in nodes
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div)
+        for c in (n.left, n.right)
+        if isinstance(c, ast.BinOp)
+    }
+    imports: set[str] = set()
+    strings: set[str] = set()
+    paths: set[str] = set()
+    modules: set[str] = set()
+    tests = 0
+    sleeps_in_loop = handles_signals = False
+    for n in nodes:
+        imports |= _import_names(n, pkg)
+        _paths_and_modules(n, inner, paths, modules)
+        if isinstance(n, ast.Constant):
+            if isinstance(n.value, str) and len(n.value) < 300 and id(n) not in docs:
+                strings.add(n.value)
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test"):
+            tests += 1
+        elif isinstance(n, ast.While):
+            sleeps_in_loop = sleeps_in_loop or any(
+                isinstance(c, ast.Call)
+                and getattr(c.func, "attr", getattr(c.func, "id", "")) == "sleep"
+                for c in ast.walk(n)
+            )
+        elif (
+            isinstance(n, ast.Call)
+            and getattr(n.func, "attr", "") == "signal"
+            and getattr(n.func.value, "id", "") == "signal"  # type: ignore[attr-defined]
+        ):
+            handles_signals = True
+    for value in strings:
+        modules.update(m.group(1) for m in _TARGET_MODULE.finditer(value))
+    top = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    return Facts(
+        frozenset(imports),
+        frozenset(strings),
+        tests,
+        frozenset(paths),
+        frozenset(modules),
+        frozenset(top),
+        sleeps_in_loop and handles_signals,
+        frozenset(_used_names(nodes, pkg)),
+        frozenset(_asserted_names(tree, pkg)),
+        (ast.get_docstring(tree) or "")[:2000],
     )
-    return Facts(frozenset(_imported_names(tree, module, is_pkg)), frozenset(strings), tests)
+
+
+def _ancestors(path: str) -> list[str]:
+    """The directories a script run from ``path`` can resolve a relative name against: its own, then
+    each parent up to the root (``""``)."""
+    parts = PurePosixPath(path).parent.parts
+    return ["/".join(parts[:i]) for i in range(len(parts), -1, -1)]
+
+
+def launch_targets(path: str, facts: Facts, tracked_py: set[str]) -> set[str]:
+    """The tracked Python files that ``path`` starts or loads without importing them statically.
+
+    The forms (each has a test): a path built from constants and resolved against the file's own
+    directory or one above it (``Path(__file__).with_name("x.py")``, ``root / "a" / "x.py"``); a path
+    written in a string (``"interfaces/cli/x.py"``, ``"run python interfaces/cli/x.py"``); a module run
+    with ``-m`` or ``runpy``; a bare name that only resolves because the script's directory is on
+    ``sys.path`` (``importlib.import_module("x")``, ``import x`` after ``sys.path.insert``)."""
+    found: set[str] = set()
+    ancestors = _ancestors(path)
+    candidates: set[str] = {p.replace("\\", "/") for p in facts.paths if p.endswith(PY_SUFFIXES)}
+    for value in facts.strings:
+        candidates.update(m.group(1).replace("\\", "/") for m in _COMMAND_PATH.finditer(value))
+    for c in candidates:
+        for a in ancestors:
+            joined = f"{a}/{c}" if a else c
+            if joined in tracked_py:
+                found.add(joined)
+                break
+    for name in facts.modules_run:
+        # ``-m pkg`` runs ``pkg/__main__.py``; ``-m pkg.mod`` runs ``pkg/mod.py``.
+        for ext in (".py", "/__init__.py", "/__main__.py"):
+            if name.replace(".", "/") + ext in tracked_py:
+                found.add(name.replace(".", "/") + ext)
+    for name in facts.imports:
+        if "." in name or name in sys.stdlib_module_names:
+            continue
+        for a in ancestors:
+            for ext in (".py", "/__init__.py"):
+                joined = f"{a}/{name}{ext}" if a else f"{name}{ext}"
+                if joined in tracked_py and joined != path:
+                    found.add(joined)
+    found.discard(path)
+    return found
 
 
 class Graph:
-    """Static import graph over the modules a name map knows."""
+    """Static import graph over the modules a name map knows, plus the edges a launch adds."""
 
     def __init__(self, modules: dict[str, str], facts: dict[str, Facts]) -> None:
         self.modules = modules  # dotted module -> path
         self.edges: dict[str, set[str]] = {}
+        self.launches: dict[str, set[str]] = {}
         self.longest: dict[str, set[str]] = {}
         for mod, path in modules.items():
             names = facts[path].imports if path in facts else frozenset()
             self.edges[mod] = {m for n in names for m in self._prefixes(n)}
             self.longest[mod] = {m for m in (self._leaf(n) for n in names) if m}
+            self.launches[mod] = set()
+
+    def add_launch(self, mod: str, target: str) -> None:
+        if mod in self.launches and target in self.modules:
+            self.launches[mod].add(target)
 
     def _prefixes(self, name: str) -> list[str]:
         parts = name.split(".")
@@ -432,7 +844,7 @@ class Graph:
     def leaf(self, name: str) -> str | None:
         return self._leaf(name)
 
-    def reach(self, roots: list[str]) -> set[str]:
+    def reach(self, roots: list[str], launches: bool = True) -> set[str]:
         seen: set[str] = set()
         stack = [r for r in roots if r in self.modules]
         while stack:
@@ -444,6 +856,8 @@ class Graph:
             if parent in self.modules:
                 stack.append(parent)
             stack.extend(self.edges.get(x, ()))
+            if launches:
+                stack.extend(self.launches.get(x, ()))
         return seen
 
 
@@ -471,18 +885,34 @@ def workspace_crates(repo_root: Path, overlay: dict[str, str] | None = None) -> 
     return {PurePosixPath(m).name for m in members}
 
 
-def crate_references(
-    readme: str, tracked: set[str]
-) -> tuple[dict[str, set[str]], dict[str, list[str]]]:
-    """``({crate: python files its README row names}, {crate: parity test files it names})``.
+class CrateTable(NamedTuple):
+    """What ``rust/README.md``'s crate table says about the Python files."""
 
-    The README's crate table has the columns Crate, Ports, Python reference, Parity test. A token in
+    refs: dict[str, set[str]]  # crate -> Python files its "Python reference" cell names
+    parity: dict[str, list[str]]  # crate -> parity test files its last cell names
+    named: dict[str, dict[str, list[str] | None]]  # crate -> file -> functions it lists (None: all)
+    companions: dict[str, set[str]]  # crate with no Python reference -> files it was built for
+    in_part: set[str]  # crates whose reference cell says "in part"
+
+
+_NAMED_FILE = re.compile(r"`([^`]+)`(?:\s*\(((?:`[^`]+`[,\s]*)+)\))?")
+
+
+def crate_references(readme: str, tracked: set[str]) -> CrateTable:
+    """The README's crate table has the columns Crate, Ports, Python reference, Parity test. A token in
     backticks that is a tracked file, a glob that matches tracked files, or a directory prefix of them is
-    a reference.
-    """
+    a reference; a file followed by a parenthesised list of names is referenced for those functions only.
+    A crate whose reference cell starts with ``none`` and names a Python file is a companion of it: code
+    written for that file's surface, calling none of its functions."""
     py_files = sorted(p for p in tracked if p.endswith(".py"))
+    by_name: dict[str, list[str]] = defaultdict(list)
+    for f in py_files:
+        by_name[PurePosixPath(f).name].append(f)
     refs: dict[str, set[str]] = {}
     tests: dict[str, list[str]] = {}
+    named: dict[str, dict[str, list[str] | None]] = {}
+    companions: dict[str, set[str]] = {}
+    in_part: set[str] = set()
     for line in readme.splitlines():
         m = re.match(r"^\| `(ds-[a-z-]+)` \|", line)
         if not m:
@@ -492,22 +922,46 @@ def crate_references(
             continue
         crate = m.group(1)
         found: set[str] = set()
-        for tok in re.findall(r"`([^`]+)`", cells[-2]):
-            for t in _expand_braces(tok):
-                if t in tracked:
-                    found.add(t)
-                elif "*" in t:
-                    found.update([f for f in py_files if fnmatch.fnmatchcase(f, t)])
-                elif t.endswith("/"):
-                    found.update(f for f in py_files if f.startswith(t))
+        functions: dict[str, list[str] | None] = {}
+        companions.setdefault(crate, set())
+        # A crate that ports several things has a Ports | Python reference | Parity test group for each
+        # (``ds-native``: the containment and egress it was built new for, and the function index it
+        # ports), written as one row, so the reference cells are the third, fifth, seventh...: read each
+        # of them, not only the third. The cells between are prose and parity tests.
+        for cell in cells[2::2]:
+            for nm in _NAMED_FILE.finditer(cell):
+                names = re.findall(r"`([^`]+)`", nm.group(2)) if nm.group(2) else None
+                for t in _expand_braces(nm.group(1)):
+                    hits: list[str] = []
+                    if t in tracked:
+                        hits = [t] if t.endswith(".py") else []
+                    elif "*" in t:
+                        hits = [f for f in py_files if fnmatch.fnmatchcase(f, t)]
+                    elif t.endswith("/"):
+                        hits = [f for f in py_files if f.startswith(t)]
+                    for h in hits:
+                        if not h.startswith("tests/"):
+                            found.add(h)
+                            functions[h] = names
+            if cell.strip().lower().startswith("none"):
+                companions[crate] |= {
+                    by_name[PurePosixPath(t).name][0]
+                    for t in re.findall(r"`([^`]+\.py)`", cell)
+                    if len(by_name.get(PurePosixPath(t).name, [])) == 1
+                }
         refs[crate] = found
+        named[crate] = functions
+        if not companions[crate]:
+            del companions[crate]
+        if "in part" in cells[2].lower():
+            in_part.add(crate)
         parity = []
-        for tok in re.findall(r"`([^`]+)`", cells[-1]):
+        for tok in re.findall(r"`([^`]+)`", " | ".join(cells[3:])):
             path = f"rust/{tok}" if tok.startswith("ds-") else tok
             if path in tracked and path.endswith(".rs"):
                 parity.append(path)
         tests[crate] = sorted(set(parity))
-    return refs, tests
+    return CrateTable(refs, tests, named, companions, in_part)
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -643,12 +1097,19 @@ SURFACES: list[tuple[str, str, tuple[str, ...]]] = [
         ),
     ),
     (
+        "user-project-python",
+        "Rust that runs the user's own project tests with a Python interpreter",
+        ("rust/ds-checks/src/executor.rs", "rust/ds-cli/src/main.rs"),
+    ),
+    (
         "golden-recorders",
-        "golden fixture recorders and Rust parts that run Python",
-        (
-            "rust/*/tools/*",
-            "rust/*",
-        ),
+        "golden fixture recorders and the harness that runs them",
+        ("rust/*/tools/*", "rust/tools/*", "rust/ds-golden/*"),
+    ),
+    (
+        "rust-oracle-tests",
+        "Rust parity tests that run the live Python reference",
+        ("rust/*/tests/*", "rust/*/src/*"),
     ),
     (
         "skill-templates",
@@ -725,7 +1186,7 @@ def classify_embedded(path: str, pack: Packaging) -> tuple[str, str] | None:
 
 
 def _scan_python(p: str, pack: Packaging, graphs: dict[str, Any]) -> dict[str, Any]:
-    """The class, rule and reach of one ``.py`` file."""
+    """The class, rule and reach of one Python file."""
     row: dict[str, Any] = {}
     mod = module_name(p)
     if p.startswith("tests/"):
@@ -752,6 +1213,8 @@ def _scan_python(p: str, pack: Packaging, graphs: dict[str, Any]) -> dict[str, A
             row.update(
                 {"class": "shipped", "rule": "S2 packaged, reached from nothing", "reach": reach}
             )
+        if mod in graphs["launched"]:
+            row["launched_by"] = graphs["launched"][mod]
     elif pack.root_data_file(p):
         row.update({"class": "shipped", "rule": "S5 shipped root data"})
     elif (
@@ -768,6 +1231,50 @@ def _scan_python(p: str, pack: Packaging, graphs: dict[str, Any]) -> dict[str, A
     else:
         row.update({"class": "unclassified", "rule": "no rule places this Python file"})
     return row
+
+
+def _rust_python_imports(text: str, lookup: Graph) -> set[str]:
+    """Modules that the Python code embedded in a Rust file imports: ``import x.y``, ``from x import``
+    and the ``"x.y:Class"`` names the replay helpers take."""
+    found = set()
+    for m in _RUST_PY_IMPORT.finditer(text):
+        leaf = lookup.leaf(m.group(1) or m.group(2))
+        if leaf:
+            found.add(leaf)
+    return found
+
+
+_RUST_FROM_IMPORT = re.compile(r"\bfrom\s+([A-Za-z_][\w.]*)\s+import\s+\(?([\w ,]+)")
+_RUST_DOTTED = re.compile(r"\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\b")
+
+
+def _rust_python_names(text: str, modules: dict[str, str]) -> set[tuple[str, str]]:
+    """``(module, name)`` for what the Python embedded in a Rust file takes from an inventoried module:
+    ``from m import a, b``, ``m.f`` written out in full, and the ``"m:Class"`` names of the replay
+    helpers."""
+    found: set[tuple[str, str]] = set()
+    for m in _RUST_FROM_IMPORT.finditer(text):
+        if m.group(1) in modules:
+            found.update(
+                (m.group(1), n.split(" as ")[0].strip())
+                for n in m.group(2).split(",")
+                if n.strip() and n.strip() != "import"
+            )
+    for m in _RUST_DOTTED.finditer(text):
+        parts = m.group(0).split(".")
+        for i in range(1, len(parts)):
+            if ".".join(parts[:i]) in modules:
+                found.add((".".join(parts[:i]), parts[i]))
+    for m in re.finditer(r'"([A-Za-z_][\w.]*):(\w+)"', text):
+        if m.group(1) in modules:
+            found.add((m.group(1), m.group(2)))
+    return found
+
+
+_RUST_PY_IMPORT = re.compile(
+    r"(?:^|[\s\"\\;(`'])(?:from|import)\s+([A-Za-z_]\w*(?:\.\w+)*)"
+    r"|\"([A-Za-z_]\w*(?:\.\w+)+)(?::\w+)?\""
+)
 
 
 def build(
@@ -791,34 +1298,75 @@ def build(
     bearing = {
         p: k for p in files if (k := python_bearing(p, text(p) if _may_have_text(p) else None))
     }
+    # Rust files that run Python through a helper are found from every Rust source at once.
+    rust_hits = rs.run_python(
+        {
+            p: text(p) or ""
+            for p in files
+            if p.endswith(".rs") and not _is_data(p) and not _not_executed(p)
+        }
+    )
+    for p in rust_hits:
+        bearing[p] = "rust-spawns-python"
     py_paths = [p for p, k in bearing.items() if k == "python"]
 
     facts = {
         p: file_facts(text(p) or "", module_name(p), p.endswith("__init__.py")) for p in py_paths
     }
+    tracked_py = set(py_paths)
 
     packaged = {module_name(p): p for p in py_paths if pack.packaged(p)}
     all_mods = {module_name(p): p for p in py_paths if not p.startswith("tests/")}
+    path_to_pkg = {path: mod for mod, path in packaged.items()}
     pkg_graph = Graph(packaged, facts)
-    user_reach = pkg_graph.reach(sorted({*pack.console_roots(), *USER_ENTRY_ROOTS}))
+    launches = {p: launch_targets(p, facts[p], tracked_py) for p in py_paths}
+    for p, targets in launches.items():
+        if p in path_to_pkg:
+            for t in targets:
+                if t in path_to_pkg:
+                    pkg_graph.add_launch(path_to_pkg[p], path_to_pkg[t])
+    user_roots = sorted({*pack.console_roots(), *USER_ENTRY_ROOTS})
+    user_reach = pkg_graph.reach(user_roots)
 
-    # Tooling roots: what a CI, gate or script command names, and what a tooling script imports.
+    # Tooling roots: what a CI, gate or script command names, and what a tooling script imports or starts.
     tool_roots: set[str] = set()
     for p, k in bearing.items():
         if k != "embedded-python" or p in USER_LAUNCHERS or p.startswith(("tests/", "templates/")):
             continue
         for t in embedded_targets("\n".join(_code_lines(p, text(p) or ""))):
-            mod = module_name(t) if t.endswith(".py") else t
-            if mod in packaged:
-                tool_roots.add(mod)
-    for p in py_paths:
-        if p.startswith(("scripts/", "kernel/", "rust/")) or p == "setup.py":
-            for n in facts[p].imports:
-                leaf = pkg_graph.leaf(n)
-                if leaf:
-                    tool_roots.add(leaf)
+            mod = module_name(t) if t.endswith(PY_SUFFIXES) else t
+            for candidate in (mod, f"{mod}.__main__"):  # ``python -m pkg`` runs ``pkg.__main__``
+                if candidate in packaged:
+                    tool_roots.add(candidate)
+    tooling_scripts = [
+        p for p in py_paths if p.startswith(("scripts/", "kernel/", "rust/")) or p == "setup.py"
+    ]
+    for p in tooling_scripts:
+        for n in facts[p].imports:
+            leaf = pkg_graph.leaf(n)
+            if leaf:
+                tool_roots.add(leaf)
     tool_roots |= set(TOOLING_ENTRY_ROOTS)
-    tool_reach = pkg_graph.reach(sorted(tool_roots))
+    started_by_scripts = {
+        path_to_pkg[t] for p in tooling_scripts for t in launches[p] if t in path_to_pkg
+    }
+    tool_reach = pkg_graph.reach(sorted(tool_roots | started_by_scripts))
+
+    # A module that only a launch reaches: reached with the launch edges, not without them.
+    # Each side is compared with itself: a module a tool imports is still launched, for the shipped
+    # product, when only a launch reaches it from a user entry.
+    only_launched = (user_reach - pkg_graph.reach(user_roots, launches=False)) | (
+        tool_reach - pkg_graph.reach(sorted(tool_roots), launches=False)
+    )
+    live_files = {packaged[m] for m in user_reach | tool_reach} | set(tooling_scripts)
+    launched: dict[str, list[str]] = {}
+    for m in only_launched:
+        # A module that a launched module imports is live too, but nothing launches it: no launcher, no entry.
+        launchers = sorted(
+            p for p in live_files if p != packaged[m] and packaged[m] in launches.get(p, ())
+        )
+        if launchers:
+            launched[m] = launchers
 
     # What each test imports.
     lookup = Graph({**packaged, **all_mods}, {})
@@ -847,22 +1395,45 @@ def build(
         "user_reach": user_reach,
         "tool_reach": tool_reach,
         "tested_by_tests": {m for c in test_imports.values() for m in c},
+        "launched": launched,
     }
 
     # The Rust side.
     readme = _read(repo_root, "rust/README.md", overlay) or ""
-    refs, parity = crate_references(readme, tracked_set)
+    crates = crate_references(readme, tracked_set)
     rust_of: dict[str, list[str]] = defaultdict(list)
-    for crate, found in sorted(refs.items()):
+    for crate, found in sorted(crates.refs.items()):
         for f in sorted(found):
             rust_of[f].append(crate)
+    # What executes a module as the reference of a port: a golden recorder that imports it, or a Rust
+    # test whose embedded Python imports it.
     oracle_sets: dict[str, set[str]] = defaultdict(set)
+    oracle_names: dict[str, set[str]] = defaultdict(set)
     for p in py_paths:
         if fnmatch.fnmatchcase(p, "rust/*/tools/*.py"):
             for n in facts[p].imports:
                 leaf = lookup.leaf(n)
                 if leaf in all_mods:
                     oracle_sets[all_mods[leaf]].add(p)
+            for pair in facts[p].used_names:
+                mod, _, name = pair.partition(":")
+                if mod in all_mods:
+                    oracle_names[all_mods[mod]].add(name)
+    for p in rust_hits:
+        for leaf in _rust_python_imports(text(p) or "", lookup):
+            if leaf in all_mods:
+                oracle_sets[all_mods[leaf]].add(p)
+        for mod, name in _rust_python_names(text(p) or "", all_mods):
+            oracle_names[all_mods[mod]].add(name)
+
+    # Files that run a long-lived loop, and the files they call into.
+    daemons = {
+        p: sorted(
+            {all_mods[m] for n in facts[p].imports if (m := lookup.leaf(n)) in all_mods} - {p}
+        )
+        for p in py_paths
+        if facts[p].daemon_loop and not p.startswith(("tests/", "scripts/", "rust/", "kernel/"))
+    }
 
     rows: list[dict[str, Any]] = []
     for p in files:
@@ -879,13 +1450,20 @@ def build(
                 row["rust"] = rust_of.get(p, [])
                 row["oracle"] = sorted(oracle_sets.get(p, ()))
         elif kind == "rust-spawns-python":
-            if "/tests/" in p:
+            hit = rust_hits[p]
+            if "tests" in PurePosixPath(p).parts or not hit.production:
                 cls = "test"
             elif p.startswith("rust/ds-golden/"):
                 cls = "tooling"
             else:
                 cls = "shipped"
-            row.update({"class": cls, "rule": "R1 Rust code that starts a Python interpreter"})
+            row.update(
+                {
+                    "class": cls,
+                    "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does",
+                    "via": hit.via,
+                }
+            )
         else:
             placed = classify_embedded(p, pack)
             cls, rule = placed if placed else ("unclassified", "no rule places this file")
@@ -896,10 +1474,16 @@ def build(
                 []
                 if p.startswith(TARGETS_CHECKED_ELSEWHERE)
                 else sorted(
-                    t for t in targets if t.endswith(".py") and "/" in t and t not in tracked_set
+                    t
+                    for t in targets
+                    if t.endswith(PY_SUFFIXES) and "/" in t and t not in tracked_set
                 )
             )
         surf = surface_of(p)
+        if kind == "rust-spawns-python" and row["class"] == "shipped":
+            # Shipped Rust that starts Python is the user's project tests (named below) or a decision
+            # nobody has made: never a parity test, whatever directory it sits in.
+            surf = surf if surf == "user-project-python" else None
         row["surface"] = surf if surf else "unclassified"
         rows.append(row)
 
@@ -907,8 +1491,10 @@ def build(
         "schema": SCHEMA,
         "rows": rows,
         "crates": sorted(workspace_crates(repo_root, overlay)),
-        "parity": parity,
+        "parity": crates.parity,
         "cutover": _cutover(repo_root, overlay),
+        "partial": _partial_markers(rows, crates, facts, text, daemons),
+        "oracle_names": {k: sorted(v) for k, v in oracle_names.items()},
     }
 
 
@@ -942,40 +1528,214 @@ def _test_subject(path: str, imports: Counter[str]) -> dict[str, Any]:
     return {"subject_module": best[3] if best else ""}
 
 
-def assign_dispositions(inv: dict[str, Any], texts: dict[str, str]) -> None:
-    """Resolve each test's subject module to its file and apply the disposition rules."""
+#: ``(rule, disposition, what decides it)``. The first rule that matches a test decides. The docstring
+#: of this module and the plan's table are written from this list.
+DISPOSITION_RULES: list[tuple[str, str, str]] = [
+    (
+        "D1",
+        "retire",
+        "a support file of the Python suite: a conftest, helper, factory or fixture module",
+    ),
+    ("D2", "retire", "its subject is tooling: a gate, a CI script or a golden recorder"),
+    (
+        "D3",
+        "freeze",
+        "its subject is a shipped module that an oracle executes: a golden recorder or a Rust "
+        "parity test imports it, so the module's behaviour is already recorded from live Python",
+    ),
+    (
+        "D4",
+        "retire",
+        "it has no subject and reads the repository's documents, manifests or data files, or runs "
+        "pytest itself: it guards a file or the Python test machinery, not a Python behaviour, and "
+        "the gate set carries the file's check",
+    ),
+    (
+        "D5",
+        "port",
+        "its subject is a shipped module that nothing executes as an oracle: the behaviour has "
+        "to exist after the removal, whatever a crate's README says about the module",
+    ),
+    (
+        "D6",
+        "port",
+        "no subject (or a module it only uses for setup) and no repository file read: presumed to guard behaviour that survives until "
+        "a reviewer shows otherwise",
+    ),
+]
+
+
+def _repo_data_index(tracked: set[str]) -> tuple[set[str], set[str], set[str]]:
+    """``(files, suffixes, directories)`` of the tracked non-Python files: the full paths, every trailing
+    part of a path with two or more components, and every directory with two or more components."""
+    files = {p for p in tracked if not p.endswith(PY_SUFFIXES)}
+    suffixes: set[str] = set()
+    dirs: set[str] = set()
+    for p in files:
+        parts = p.split("/")
+        suffixes.update("/".join(parts[i:]) for i in range(len(parts) - 1))
+        dirs.update("/".join(parts[:j]) for j in range(2, len(parts)))
+    return files, suffixes, dirs
+
+
+def reads_repository_data(facts: Facts, index: tuple[set[str], set[str], set[str]]) -> bool:
+    """Whether a test names a tracked document or data file, or a directory of them, in a string or in a
+    path it builds, or walks the tracked tree with ``git ls-files``."""
+    files, suffixes, dirs = index
+    if "ls-files" in facts.strings:
+        return True
+    for c in (*facts.strings, *facts.paths):
+        c = c.replace("\\", "/").strip("/")
+        if c in files or c in suffixes or c in dirs:
+            return True
+    return False
+
+
+def assign_dispositions(
+    inv: dict[str, Any], texts: dict[str, str], tracked: set[str] | None = None
+) -> None:
+    """Resolve each test's subject module to its file and apply ``DISPOSITION_RULES``, test by test."""
     rows: list[dict[str, Any]] = inv["rows"]
     by_mod = {
         module_name(r["path"]): r for r in rows if r["kind"] == "python" and r["class"] != "test"
     }
+    index = _repo_data_index(tracked if tracked is not None else {r["path"] for r in rows})
     for r in rows:
         if r["class"] != "test" or r["kind"] != "python":
             continue
         subj = by_mod.get(r.pop("subject_module", ""))
         r["subject"] = subj["path"] if subj else ""
         r["surface"] = subj["surface"] if subj else "tests"
-        src_text = texts.get(r["path"], "")
-        if _FREEZE_MARKERS.search(src_text):
-            r["disposition"], r["disposition_rule"] = (
-                "freeze",
-                "D1 drives the Rust port or the golden machinery",
-            )
-        elif _support_file(r["path"]):
-            r["disposition"], r["disposition_rule"] = (
-                "retire",
-                "D2 support file of the Python suite",
-            )
+        facts = file_facts(texts.get(r["path"], ""), module_name(r["path"]), False)
+        # A module the test only sets something up with (a database bootstrapped for the assertions
+        # about something else) is not what the test is about: it has no subject, and the behaviour
+        # under test is whatever its assertions are really about.
+        if subj and not _is_subject_of(r, subj, facts):
+            subj, r["subject"], r["surface"] = None, "", "tests"
+        if _support_file(r["path"]):
+            rule = "D1"
         elif subj and subj["class"] == "tooling":
-            r["disposition"], r["disposition_rule"] = "retire", "D3 subject is tooling"
-        elif subj and (subj.get("rust") or subj.get("oracle")):
-            r["disposition"], r["disposition_rule"] = "freeze", "D4 subject has a Rust counterpart"
+            rule = "D2"
+        elif subj and subj["class"] == "shipped" and _oracle_runs_what_it_uses(subj, facts, inv):
+            rule = "D3"
+        elif (not subj or subj["path"].endswith("__init__.py")) and (
+            reads_repository_data(facts, index) or guards_test_machinery(facts)
+        ):
+            rule = "D4"
         elif subj:
-            r["disposition"], r["disposition_rule"] = (
-                "port",
-                "D5 shipped subject, no Rust counterpart yet",
-            )
+            rule = "D5"
         else:
-            r["disposition"], r["disposition_rule"] = "port", "D6 no subject found"
+            rule = "D6"
+        disposition = next(d for key, d, _ in DISPOSITION_RULES if key == rule)
+        r["disposition"], r["disposition_rule"] = disposition, f"{rule} {_rule_title(rule)}"
+
+
+def _is_subject_of(test: dict[str, Any], subj: dict[str, Any], facts: Facts) -> bool:
+    """Whether the test is about ``subj``: its name or docstring names the module, or an assertion of
+    the test is about something the module provides. Importing it, or calling it to build a fixture,
+    is not enough."""
+    module = module_name(subj["path"])
+    stem = PurePosixPath(subj["path"]).stem
+    if stem == "__init__":
+        stem = module.rpartition(".")[2]
+    test_stem = "_" + PurePosixPath(test["path"]).stem.removeprefix("test_") + "_"
+    if f"_{stem}_" in test_stem:
+        return True
+    doc = facts.docstring
+    if len(stem) > 3 and (re.search(rf"\b{re.escape(stem)}\b", doc) or module in doc):
+        return True
+    return any(pair.partition(":")[0] == module for pair in facts.asserted_names)
+
+
+def guards_test_machinery(facts: Facts) -> bool:
+    """A test that runs pytest itself (``[sys.executable, "-m", "pytest", ...]``) guards how the Python
+    suite is collected and cleaned up: it goes with the suite."""
+    return "pytest" in facts.modules_run
+
+
+def _oracle_runs_what_it_uses(subj: dict[str, Any], facts: Facts, inv: dict[str, Any]) -> bool:
+    """Whether an oracle executes something of the subject that this test is about: a name the test's
+    assertions take from the module (or, when the test is about the module by its name, any name it
+    takes) that a golden recorder or a Rust test's embedded Python also takes."""
+    if not subj.get("oracle"):
+        return False
+    module = module_name(subj["path"])
+    wanted = set(inv.get("oracle_names", {}).get(subj["path"], ()))
+
+    def of(pairs: frozenset[str]) -> set[str]:
+        return {p.partition(":")[2] for p in pairs if p.partition(":")[0] == module}
+
+    return bool(wanted & (of(facts.asserted_names) or of(facts.used_names)))
+
+
+def _rule_title(rule: str) -> str:
+    return {
+        "D1": "support file of the Python suite",
+        "D2": "subject is tooling",
+        "D3": "subject is executed as an oracle",
+        "D4": "guards repository documents, data or the test machinery",
+        "D5": "shipped subject, nothing executes it as an oracle",
+        "D6": "no subject found",
+    }[rule]
+
+
+_SIDECAR = re.compile(r"\bds-rs\b|\bDS_RS_BIN\b")
+
+
+def _partial_markers(
+    rows: list[dict[str, Any]],
+    crates: CrateTable,
+    facts: dict[str, Facts],
+    text: Any,
+    daemons: dict[str, list[str]],
+) -> dict[str, list[str]]:
+    """Per surface, what a crate named for it does not cover, read from ``rust/README.md`` and the code.
+
+    * a crate with no Python reference that was built for a file of the surface is a sidecar the
+      harness starts as ``ds-rs``, not a port of it;
+    * a file that runs a long-lived loop (a ``while`` that sleeps, in a file that handles signals) and
+      that no crate names has no Rust daemon, and neither has the surface of any file it calls into;
+    * a crate whose reference cell says "in part" carries the surface in part."""
+    out: dict[str, list[str]] = defaultdict(list)
+    by_path = {r["path"]: r for r in rows}
+    for crate, files in sorted(crates.companions.items()):
+        for sid in sorted({by_path[f]["surface"] for f in files if f in by_path}):
+            callers = sorted(
+                PurePosixPath(r["path"]).stem
+                for r in rows
+                if r["surface"] == sid
+                and r["kind"] == "python"
+                and r["class"] == "shipped"
+                and _SIDECAR.search(text(r["path"]) or "")
+            )
+            if callers:
+                ported = sorted(PurePosixPath(f).stem for f in crates.refs.get(crate, ()))
+                scope = (
+                    f"it ports only {', '.join(ported)}; the rest of it"
+                    if ported
+                    else "it ports no Python function"
+                )
+                out[sid].append(
+                    f"{crate} is a sidecar, not a port ({scope} has no Python reference in its README "
+                    f"row); the harness starts it as `ds-rs` from {', '.join(callers)}"
+                )
+    for path, callees in sorted(daemons.items()):
+        row = by_path.get(path)
+        if not row or row["class"] != "shipped" or row.get("rust"):
+            continue
+        out[row["surface"]].append(f"`{path}` is a daemon loop that no crate names")
+        for callee in callees:
+            target = by_path.get(callee)
+            if target and target["surface"] != row["surface"]:
+                out[target["surface"]].append(
+                    f"no Rust daemon loop: the loop that calls it, `{path}`, is named by no crate"
+                )
+    for sid in {r["surface"] for r in rows}:
+        named = {c for r in rows if r["surface"] == sid for c in r.get("rust", [])}
+        named |= set(DECLARED_CRATES.get(sid, ())[:1])
+        for crate in sorted(named & crates.in_part):
+            out[sid].append(f"{crate} carries it in part (rust/README.md)")
+    return {k: sorted(set(v)) for k, v in sorted(out.items())}
 
 
 def _cutover(repo_root: Path, overlay: dict[str, str] | None) -> dict[str, Any]:
@@ -1026,7 +1786,7 @@ def full(
         for r in inv["rows"]
         if r["class"] == "test" and r["kind"] == "python"
     }
-    assign_dispositions(inv, texts)
+    assign_dispositions(inv, texts, set(files))
     inv["gates"] = prepush_gates(repo_root) if overlay is None else []
     return inv
 
@@ -1037,26 +1797,33 @@ def full(
 
 
 def surface_table(inv: dict[str, Any]) -> list[dict[str, Any]]:
-    """One entry per surface that holds a non-test row. A surface with shipped rows names its Rust
-    replacement (the crates whose README row names its files, or a declared one) or ``none yet``."""
+    """One entry per surface that holds a non-test row. A surface with shipped Python names its Rust
+    replacement (the crates whose README row names its files, or a declared one) or ``none yet``, says
+    how much of it a crate names (``named``: all, some, none) and what a named crate leaves out
+    (``partial``: sidecars, entry points with no Rust counterpart, crates carried in part)."""
     by_surface: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in inv["rows"]:
         if r["class"] != "test":
             by_surface[r["surface"]].append(r)
     titles = {sid: title for sid, title, _ in SURFACES}
+    markers = inv.get("partial", {})
     out = []
     for sid in SURFACE_IDS:
         rows = by_surface.get(sid)
         if not rows:
             continue
         shipped = [r for r in rows if r["class"] == "shipped"]
+        shipped_py = [r for r in shipped if r["kind"] == "python"]
         crates = sorted(
             {c for r in shipped for c in r.get("rust", [])} | set(DECLARED_CRATES.get(sid, ())[:1])
         )
         if not shipped:
             replacement = "n/a: tooling"
+        elif all(r["kind"] == "rust-spawns-python" for r in shipped):
+            replacement = "n/a: Rust code, the Python it starts is not Dream Studio's"
         else:
             replacement = ", ".join(crates) if crates else "none yet"
+        named = sum(1 for r in shipped_py if r.get("rust"))
         out.append(
             {
                 "surface": sid,
@@ -1065,9 +1832,12 @@ def surface_table(inv: dict[str, Any]) -> list[dict[str, Any]]:
                 "tooling_files": len(rows) - len(shipped),
                 "replacement": replacement,
                 "crates": crates if shipped else [],
-                "files_named_by_a_crate": sum(
-                    1 for r in shipped if r.get("rust") or r.get("oracle")
+                "named": (
+                    "n/a"
+                    if not shipped_py
+                    else "all" if named == len(shipped_py) else "some" if named else "none"
                 ),
+                "partial": markers.get(sid, []) if shipped else [],
                 "designed": DESIGNED_NOT_BUILT.get(sid, "") if shipped else "",
             }
         )
@@ -1079,29 +1849,99 @@ def surface_table(inv: dict[str, Any]) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------------------------------
 
 
-def dumps(inv: dict[str, Any]) -> str:
-    """The committed inventory, one fact per line, sorted by path. Counts of lines, tests and files per
-    surface are not in it: they move with every edit and would make every Python change a conflict;
-    the plan's tables carry them as a snapshot (see ``render_blocks``)."""
-    surfaces = [
-        {k: s[k] for k in ("surface", "title", "replacement", "crates", "designed")}
-        for s in surface_table(inv)
+def shard_key(path: str) -> str:
+    """The shard a file's row is committed in: its top-level directory, and for ``tests``, ``core`` and
+    ``rust`` (where most of the files are) the directory below it. Two changes in different directories
+    write different shards, so two pull requests that touch different places do not conflict."""
+    parts = PurePosixPath(path).parts
+    if len(parts) == 1:
+        return "_root"
+    if parts[0] in ("tests", "core", "rust") and len(parts) > 2:
+        return f"{parts[0]}.{parts[1]}"
+    return parts[0]
+
+
+def shard_file(key: str) -> str:
+    return f"{SHARD_DIR}/{re.sub(r'^[.]', 'dot-', key)}.jsonl"
+
+
+def dumps_shards(inv: dict[str, Any]) -> dict[str, str]:
+    """``{shard file: text}``. A shard is JSON lines: a header, then one row per line, sorted by path.
+    No line carries a count or a neighbour's name, so a row added in one place edits one line."""
+    by_key: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in inv["rows"]:
+        by_key[shard_key(r["path"])].append(r)
+    out = {}
+    for key, rows in sorted(by_key.items()):
+        head = {
+            "generated_by": "py -m core.gates.python_inventory --write",
+            "schema": inv["schema"],
+            "shard": key,
+        }
+        lines = [json.dumps(head, sort_keys=True)]
+        lines += [json.dumps(r, sort_keys=True) for r in sorted(rows, key=lambda r: r["path"])]
+        out[shard_file(key)] = "\n".join(lines) + "\n"
+    return out
+
+
+def read_shards(repo_root: Path) -> dict[str, str]:
+    """The committed shard files, ``{file: text}`` (line endings normalised)."""
+    root = repo_root / SHARD_DIR
+    if not root.is_dir():
+        return {}
+    return {
+        f"{SHARD_DIR}/{p.name}": p.read_text(encoding="utf-8").replace("\r\n", "\n")
+        for p in sorted(root.glob("*.jsonl"))
+    }
+
+
+def committed_rows(repo_root: Path = REPO_ROOT) -> list[dict[str, Any]]:
+    """Every committed row, sorted by path."""
+    rows = [
+        json.loads(line)
+        for text in read_shards(repo_root).values()
+        for line in text.splitlines()[1:]
+        if line.strip()
     ]
-    lines = ["{", '  "schema": %d,' % inv["schema"]]
-    lines.append('  "generated_by": "py -m core.gates.python_inventory --write",')
-    for key, items in (
-        ("surfaces", surfaces),
-        ("gates", inv.get("gates", [])),
-        ("rows", inv["rows"]),
-    ):
-        lines.append(f'  "{key}": [')
-        for i, item in enumerate(items):
-            lines.append(
-                "    " + json.dumps(item, sort_keys=True) + ("," if i < len(items) - 1 else "")
-            )
-        lines.append("  ]" + ("," if key != "rows" else ""))
-    lines.append("}")
-    return "\n".join(lines) + "\n"
+    return sorted(rows, key=lambda r: r["path"])
+
+
+def _paths_of(text: dict[str, str]) -> dict[str, str]:
+    return {
+        json.loads(line)["path"]: line
+        for t in text.values()
+        for line in t.splitlines()[1:]
+        if line.strip()
+    }
+
+
+def _listed(paths: list[str], limit: int = 12) -> str:
+    shown = ", ".join(paths[:limit])
+    return shown + (f", and {len(paths) - limit} more" if len(paths) > limit else "")
+
+
+def shard_problems(committed: dict[str, str], fresh: dict[str, str]) -> list[str]:
+    """What differs between the committed shards and a fresh run, by path: added, removed, changed."""
+    if committed == fresh:
+        return []
+    old, new = _paths_of(committed), _paths_of(fresh)
+    added = sorted(set(new) - set(old))
+    removed = sorted(set(old) - set(new))
+    changed = sorted(p for p in set(old) & set(new) if old[p] != new[p])
+    parts = [
+        f"{label}: {_listed(paths)}"
+        for label, paths in (("added", added), ("removed", removed), ("changed", changed))
+        if paths
+    ]
+    if not parts:
+        files = sorted(
+            set(committed) ^ set(fresh) | {f for f in committed if committed[f] != fresh.get(f)}
+        )
+        parts = [f"formatting of {_listed(files)}"]
+    return [
+        f"{SHARD_DIR} is stale ({'; '.join(parts)}); run `py -m core.gates.python_inventory --write` "
+        "and commit the shards"
+    ]
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -1162,290 +2002,58 @@ def _designed_exists(repo_root: Path, ref: str) -> bool:
 
 
 def problems(repo_root: Path = REPO_ROOT) -> list[str]:
+    from core.gates import python_inventory_plan as plan
+
     try:
         refuse_unmerged(repo_root)
     except UnmergedIndex as e:
         return [str(e)]
     inv = full(repo_root)
     found = problems_in(inv, repo_root)
-    committed = _read(repo_root, INVENTORY, None)
-    fresh = dumps(inv)
-    if committed is None:
-        found.append(f"{INVENTORY} is missing; run `py -m core.gates.python_inventory --write`")
-    elif committed.replace("\r\n", "\n") != fresh:
-        found.append(
-            f"{INVENTORY} is stale; run `py -m core.gates.python_inventory --write` and review the diff"
-        )
-    found.extend(plan_problems(repo_root, inv))
+    found.extend(shard_problems(read_shards(repo_root), dumps_shards(inv)))
+    found.extend(plan.plan_problems(repo_root, inv))
     return found
 
 
-# ---------------------------------------------------------------------------------------------------
-# The plan's generated blocks
-# ---------------------------------------------------------------------------------------------------
-
-_BLOCK = re.compile(
-    r"(?P<head><!-- pi:begin (?P<name>[a-z-]+)[^\n]*-->\n)(?P<body>.*?)(?P<tail><!-- pi:end (?P=name) -->)",
-    re.DOTALL,
-)
-
-#: A snapshot figure in the plan may differ from the live count by this much before the check fails.
-#: Lines and test counts move with every edit, so an exact comparison would fail every Python change.
-TOLERANCE = 0.25
-TOLERANCE_FLOOR = 5
-
-
-def _surface_sizes(inv: dict[str, Any], repo_root: Path) -> dict[str, dict[str, int]]:
-    """Live lines and test counts per surface, for shipped, tooling and test rows."""
-    out: dict[str, dict[str, int]] = {}
-    for r in inv["rows"]:
-        src = _read(repo_root, r["path"], None) or ""
-        s = out.setdefault(
-            r["surface"],
-            {"files": 0, "lines": 0, "lines_non_test": 0, "test_files": 0, "test_functions": 0},
-        )
-        s["files"] += 1
-        s["lines"] += len(src.splitlines())
-        if r["class"] != "test":
-            s["lines_non_test"] = s.get("lines_non_test", 0) + len(src.splitlines())
-        if r["class"] == "test" and r["kind"] == "python":
-            s["test_files"] += 1
-            s["test_functions"] += file_facts(src, "", False).test_functions
-    return out
-
-
-#: Import name of each declared dependency whose distribution name differs.
-IMPORT_NAMES = {
-    "pyyaml": "yaml",
-    "scikit-learn": "sklearn",
-    "python-multipart": "multipart",
-    "jinja2": "jinja2",
-}
-
-
-def _third_party(inv: dict[str, Any], repo_root: Path) -> list[tuple[str, int]]:
-    """``(declared dependency, shipped Python files that import it)``, from ``pyproject.toml``."""
-    text = _read(repo_root, "pyproject.toml", None) or ""
-    deps = tomllib.loads(text).get("project", {}).get("dependencies", []) if text else []
-    names = [re.split(r"[<>=!~ \[;]", d, 1)[0].strip() for d in deps]
-    tops: dict[str, set[str]] = {}
-    for r in inv["rows"]:
-        if r["kind"] == "python" and r["class"] == "shipped":
-            src = _read(repo_root, r["path"], None) or ""
-            facts = file_facts(src, module_name(r["path"]), r["path"].endswith("__init__.py"))
-            tops[r["path"]] = {n.split(".")[0] for n in facts.imports if n}
-    out = []
-    for dist in names:
-        key = IMPORT_NAMES.get(dist.lower(), dist.lower().replace("-", "_"))
-        out.append((dist, sum(1 for imp in tops.values() if key in {i.lower() for i in imp})))
-    return out
-
-
-def render_blocks(inv: dict[str, Any], repo_root: Path = REPO_ROOT) -> dict[str, str]:
-    """The text of every generated block of the plan, by name."""
-    rows = inv["rows"]
-    sizes = _surface_sizes(inv, repo_root)
-    blocks: dict[str, str] = {}
-
-    # classes
-    c: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
-    for r in rows:
-        src = _read(repo_root, r["path"], None) or ""
-        k = (r["class"], r["kind"])
-        c[k][0] += 1
-        c[k][1] += len(src.splitlines())
-    t = ["| Class | Kind | Files | Lines |", "|---|---|---:|---:|"]
-    for (cls, kind), (n, ln) in sorted(c.items()):
-        t.append(f"| {cls} | {kind} | {n} | {ln} |")
-    blocks["classes"] = "\n".join(t) + "\n"
-
-    # surfaces
-    t = [
-        "| Surface | Shipped files | Tooling files | Lines | Test files | Test functions | Rust replacement |",
-        "|---|---:|---:|---:|---:|---:|---|",
-    ]
-    for s_ in surface_table(inv):
-        z = sizes.get(s_["surface"], {})
-        t.append(
-            f"| `{s_['surface']}` | {s_['shipped_files']} | {s_['tooling_files']} "
-            f"| {z.get('lines_non_test', 0)} | {z.get('test_files', 0)} "
-            f"| {z.get('test_functions', 0)} | {s_['replacement']} |"
-        )
-    blocks["surfaces"] = "\n".join(t) + "\n"
-
-    # dispositions
-    d: Counter[str] = Counter(
-        r["disposition"] for r in rows if r["class"] == "test" and r["kind"] == "python"
-    )
-    t = ["| Disposition | Test files |", "|---|---:|"]
-    for k in ("port", "freeze", "retire"):
-        t.append(f"| {k} | {d.get(k, 0)} |")
-    t.append(f"| all | {sum(d.values())} |")
-    blocks["dispositions"] = "\n".join(t) + "\n"
-
-    # reach (dead-code candidates)
-    reach: Counter[str] = Counter(
-        r["reach"] for r in rows if r["kind"] == "python" and "reach" in r
-    )
-    t = ["| Reached from | Packaged Python files |", "|---|---:|"]
-    for k, n in sorted(reach.items()):
-        t.append(f"| {k} | {n} |")
-    blocks["reach"] = "\n".join(t) + "\n"
-
-    # third-party packages the shipped Python imports
-    t = ["| Declared dependency | Shipped files importing it |", "|---|---:|"]
-    for dist, count in _third_party(inv, repo_root):
-        t.append(f"| {dist} | {count} |")
-    blocks["third-party"] = "\n".join(t) + "\n"
-
-    # Rust code that starts Python, and files that name a Python file that does not exist
-    t = ["| Rust file | Class |", "|---|---|"]
-    for r in rows:
-        if r["kind"] == "rust-spawns-python":
-            t.append(f"| `{r['path']}` | {r['class']} |")
-    blocks["rust-python"] = "\n".join(t) + "\n"
-    t = ["| File | Python files it names that are not tracked |", "|---|---:|"]
-    for r in rows:
-        if r.get("unresolved_targets"):
-            t.append(f"| `{r['path']}` | {len(r['unresolved_targets'])} |")
-    blocks["dangling"] = "\n".join(t) + "\n"
-
-    # gates
-    g = inv.get("gates", [])
-    n_py = sum(1 for x in g if x["runs"] == "python")
-    blocks["gates"] = (
-        f"{len(g)} gates in `canonical/policies/pre-push.yaml`; {n_py} of them are started as Python "
-        f"commands.\n"
-    )
-
-    cut = inv.get("cutover") or {}
-    if cut:
-        blocks["ds-commands"] = (
-            f"`ds` has {cut['groups']} command groups and {cut['leaves']} leaf commands; "
-            f"{cut['routed']} are routed to Rust and {cut['unrouted']} run only in Python "
-            "(`py -m core.gates.cutover_counts --print`).\n"
-        )
-    return blocks
-
-
-def _figures(body: str) -> list[int]:
-    return [int(x) for x in re.findall(r"(?<![\w.`-])\d+(?![\w.-])", body)]
-
-
-def plan_problems(repo_root: Path, inv: dict[str, Any], text: str | None = None) -> list[str]:
-    """The plan must exist, carry every block, and carry no stale snapshot and no typed count.
-    ``text`` stands for the document when a test checks a changed copy."""
-    if text is None:
-        text = _read(repo_root, PLAN, None)
-    if text is None:
-        return [f"{PLAN} is missing"]
-    text = text.replace("\r\n", "\n")
-    found: dict[str, tuple[str, str]] = {
-        m.group("name"): (m.group("head"), m.group("body")) for m in _BLOCK.finditer(text)
-    }
-    out: list[str] = []
-    live = render_blocks(inv, repo_root)
-    for name, fresh in live.items():
-        if name not in found:
-            out.append(f"{PLAN}: generated block {name!r} is missing")
-            continue
-        body = found[name][1]
-        if _row_labels(body) != _row_labels(fresh):
-            out.append(f"{PLAN}: block {name!r} lists different rows than the code; run --write")
-            continue
-        old, new = _figures(body), _figures(fresh)
-        if not new:
-            if body.strip() != fresh.strip():
-                out.append(f"{PLAN}: block {name!r} differs from the code; run --write")
-            continue
-        if len(old) != len(new):
-            out.append(f"{PLAN}: block {name!r} has a different shape; run --write")
-            continue
-        for a, b in zip(old, new):
-            if abs(a - b) > max(TOLERANCE_FLOOR, TOLERANCE * max(a, b)):
-                out.append(f"{PLAN}: block {name!r} says {a} where the code has {b}; run --write")
-                break
-    for name in found:
-        if name not in live:
-            out.append(f"{PLAN}: unknown generated block {name!r}")
-    out.extend(_prose_figures(text))
-    return out
-
-
-def _row_labels(body: str) -> list[str]:
-    labels = []
-    for line in body.splitlines():
-        if line.startswith("|") and not line.startswith("|---"):
-            labels.append(line.split("|")[1].strip())
-    return labels or [re.sub(r"\d+", "N", body.strip())]
-
-
-#: A count of the nouns this module measures, typed in prose outside a generated block.
-_PROSE_COUNT = re.compile(
-    r"(?<![\w.#-])\d[\d,]*\s+(?:python\s+|tracked\s+|test\s+|shipped\s+)?"
-    r"(?:files?|lines|gates|commands|surfaces|crates|tests|functions)\b",
-    re.IGNORECASE,
-)
-
-
-def _prose_figures(text: str) -> list[str]:
-    """A figure typed by hand: a number counting files, lines, gates, commands, surfaces, crates or
-    tests, outside a generated block and outside fenced code."""
-    stripped = _BLOCK.sub("", text)
-    stripped = re.sub(r"```.*?```", "", stripped, flags=re.DOTALL)
-    return [
-        f"{PLAN}: a figure typed by hand ({m.group(0)!r}); state counts only inside generated blocks"
-        for m in _PROSE_COUNT.finditer(stripped)
-    ]
-
-
 def write(repo_root: Path = REPO_ROOT) -> list[str]:
-    """Rewrite the inventory and the plan's blocks; the files touched."""
+    """Rewrite the shards and the plan's blocks; the files touched."""
+    from core.gates import python_inventory_plan as plan
+
     refuse_unmerged(repo_root)
     inv = full(repo_root)
     touched = []
-    path = repo_root / INVENTORY
-    fresh = dumps(inv)
-    old = path.read_text(encoding="utf-8").replace("\r\n", "\n") if path.is_file() else None
-    if old != fresh:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(fresh.encode("utf-8"))
-        touched.append(INVENTORY)
-    plan = repo_root / PLAN
-    if plan.is_file():
-        raw = plan.read_bytes().decode("utf-8")
-        eol = "\r\n" if "\r\n" in raw else "\n"
-        text = raw.replace("\r\n", "\n")
-        blocks = render_blocks(inv, repo_root)
-
-        def sub(m: re.Match[str]) -> str:
-            name = m.group("name")
-            if name not in blocks:
-                return m.group(0)
-            return m.group("head") + "\n" + blocks[name].rstrip("\n") + "\n\n" + m.group("tail")
-
-        new = _BLOCK.sub(sub, text)
-        if new != text:
-            plan.write_bytes(new.replace("\n", eol).encode("utf-8"))
-            touched.append(PLAN)
+    fresh = dumps_shards(inv)
+    old = read_shards(repo_root)
+    for name, text in fresh.items():
+        if old.get(name) != text:
+            path = repo_root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text.encode("utf-8"))
+            touched.append(name)
+    for name in sorted(set(old) - set(fresh)):
+        (repo_root / name).unlink()
+        touched.append(name)
+    if plan.write_plan(repo_root, inv):
+        touched.append(PLAN)
     return touched
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true", help="rewrite the shards and the plan tables")
     mode.add_argument(
-        "--write", action="store_true", help="rewrite the inventory and the plan tables"
-    )
-    mode.add_argument(
-        "--print", action="store_true", dest="show", help="print the headline figures"
+        "--report",
+        action="store_true",
+        dest="show",
+        help="print the figures the plan does not carry: counts, lines, effort per step",
     )
     args = ap.parse_args(argv)
     sys.path.insert(0, str(REPO_ROOT))
     if args.show:
-        inv = full()
-        for name, body in render_blocks(inv).items():
-            print(f"[{name}]\n{body}")
+        from core.gates import python_inventory_plan as plan
+
+        print(plan.headline(full(), REPO_ROOT))
         return 0
     if args.write:
         try:

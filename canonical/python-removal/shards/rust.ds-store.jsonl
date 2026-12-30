@@ -1,0 +1,3 @@
+{"generated_by": "py -m core.gates.python_inventory --write", "schema": 1, "shard": "rust.ds-store"}
+{"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-store", "path": "rust/ds-store/tests/parity.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "rust-oracle-tests", "via": ["golden"]}
+{"class": "test", "kind": "rust-spawns-python", "owner": "rust/ds-store", "path": "rust/ds-store/tests/rollback.rs", "rule": "R1 Rust code that starts a Python interpreter or calls a helper that does", "surface": "rust-oracle-tests", "via": ["golden"]}
