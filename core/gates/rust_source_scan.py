@@ -15,6 +15,7 @@ variant named like a dependency (``crate::libc::x()``) as the dependency, so wha
 
 from __future__ import annotations
 
+import posixpath
 import re
 from pathlib import Path
 
@@ -29,9 +30,14 @@ _EXTERN_CRATE = re.compile(r"\bextern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)")
 _USE_TOKEN = re.compile(r"::|[{},*]|[A-Za-z_][A-Za-z0-9_]*")
 
 
-def strip_literals(text: str) -> str:
+def strip_literals(text: str, strings: list[str] | None = None) -> str:
     """``text`` without comments (line and nested block) and with each string or character
-    literal reduced to empty quotes, so what is left is code and only code. Newlines are kept."""
+    literal reduced to empty quotes, so what is left is code and only code. Newlines are kept.
+    A raw identifier (``r#fs``) is written as the identifier it names (``fs``).
+
+    With a list for ``strings``, the text of each string literal is appended to it and the
+    literal is written as its position in the list (``"3"``): the code stays code and only code,
+    and the text can still be looked up where a macro takes it as an argument."""
     out: list[str] = []
     i, n = 0, len(text)
     while i < n:
@@ -58,19 +64,22 @@ def strip_literals(text: str) -> str:
                 hashes, j = hashes + 1, j + 1
             end = text.find('"' + "#" * hashes, j + 1)
             end = n if end < 0 else end + 1 + hashes
-            out.append('r""')
+            out.append(_literal(strings, text[j + 1 : max(j + 1, end - 1 - hashes)], "r"))
             out.extend("\n" for ch in text[i:end] if ch == "\n")
             i = end
+        elif c == "r" and text[i + 1 : i + 2] == "#" and _raw_ident_start(text, i):
+            i += 2  # r#fs is the identifier fs
         elif c == '"':
             i += 1
+            start = i
             while i < n and text[i] != '"':
                 if text[i] == "\\":
                     i += 1
                 if i < n and text[i] == "\n":
                     out.append("\n")
                 i += 1
+            out.append(_literal(strings, text[start:i]))
             i += 1
-            out.append('""')
         elif c == "'":
             j = _char_literal_end(text, i)
             if j:
@@ -83,6 +92,20 @@ def strip_literals(text: str) -> str:
             out.append(c)
             i += 1
     return "".join(out)
+
+
+def _literal(strings: list[str] | None, body: str, prefix: str = "") -> str:
+    if strings is None:
+        return prefix + '""'
+    strings.append(body)
+    return f'{prefix}"{len(strings) - 1}"'
+
+
+def _raw_ident_start(text: str, i: int) -> bool:
+    """``r#name`` at ``i`` (a raw identifier), not the tail of an identifier."""
+    if i and _IDENT_CHAR.match(text[i - 1]):
+        return False
+    return bool(re.match(r"[A-Za-z_]", text[i + 2 : i + 3]))
 
 
 def _raw_string_start(text: str, i: int) -> bool:
@@ -154,15 +177,21 @@ def drop_test_code(code: str) -> tuple[str, set[str]]:
 def use_paths(code: str) -> list[tuple[str, ...]]:
     """Every path a ``use`` declaration in ``code`` names, groups expanded: ``use a::{b, c::d};``
     gives ``(a, b)`` and ``(a, c, d)``. A glob ends in ``*``. ``self`` in a group is its prefix."""
-    paths: list[tuple[str, ...]] = []
+    return [path for path, _ in use_declarations(code)]
+
+
+def use_declarations(code: str) -> list[tuple[tuple[str, ...], str | None]]:
+    """Every ``use`` path as in ``use_paths``, with the name it is renamed to (``use a::b as c``,
+    ``use a::{self as c}``), or ``None`` when it is not renamed."""
+    found: list[tuple[tuple[str, ...], str | None]] = []
     for m in _USE.finditer(code):
         tokens = _USE_TOKEN.findall(m.group(1))
         try:
-            found, _ = _parse_use(tokens, 0, ())
+            sub, _ = _parse_use(tokens, 0, ())
         except IndexError:
             continue  # not a use tree this reader understands; nothing to report from it
-        paths.extend(found)
-    return paths
+        found.extend(sub)
+    return found
 
 
 def _parse_use(tokens: list[str], i: int, prefix: tuple[str, ...]):
@@ -173,7 +202,7 @@ def _parse_use(tokens: list[str], i: int, prefix: tuple[str, ...]):
         t = tokens[i]
         if t == "{":
             i += 1
-            found: list[tuple[str, ...]] = []
+            found: list[tuple[tuple[str, ...], str | None]] = []
             while tokens[i] != "}":
                 sub, i = _parse_use(tokens, i, segments)
                 found.extend(sub)
@@ -181,16 +210,18 @@ def _parse_use(tokens: list[str], i: int, prefix: tuple[str, ...]):
                     i += 1
             return found, i + 1
         if t == "*":
-            return [segments + ("*",)], i + 1
+            return [(segments + ("*",), None)], i + 1
         i += 1
         if t != "self" or not segments:
             segments = segments + (t,)
+        alias = None
         if i < len(tokens) and tokens[i] == "as":
+            alias = tokens[i + 1]
             i += 2
         if i < len(tokens) and tokens[i] == "::":
             i += 1
             continue
-        return [segments], i
+        return [(segments, alias)], i
 
 
 def crate_names_used(code: str, candidates: set[str]) -> set[str]:
@@ -227,64 +258,189 @@ _LIBC = {
     ),
 }
 _LIBC_CAPABILITY = {name: cap for cap, names in _LIBC.items() for name in names.split()}
-# A segment of a ``windows_sys`` path that says what the API is for.
-_WINDOWS_SEGMENT = {
-    "JobObjects": "process",
-    "Threading": "process",
-    "ToolHelp": "process",
-    "ProcessStatus": "process",
-    "WinSock": "net",
-    "Networking": "net",
-    "FileSystem": "fs",
-    "Storage": "fs",
+# ``syscall`` is every one of them: the number it is given says which.
+_LIBC_ANY = ("syscall",)
+# The parts of ``windows_sys`` a kernel file may name, and what each is for (``None``: nothing in
+# the four terms). A path outside this list is a refusal, not a guess: ``windows_sys`` is every
+# Win32 API there is, and a table of the dangerous ones would be missing the next one.
+_WINDOWS_ALLOWED: dict[tuple[str, ...], str | None] = {
+    ("Win32", "Foundation"): None,
+    ("Win32", "System", "Threading"): "process",
+    ("Win32", "System", "JobObjects"): "process",
+    ("Win32", "System", "Diagnostics", "ToolHelp"): "process",
+    ("Win32", "Storage", "FileSystem"): "fs",
+    ("Win32", "Networking", "WinSock"): "net",
 }
 FFI_CRATES = ("libc", "windows_sys")
-_STD_ALIAS = re.compile(r"\b(?:use|extern\s+crate)\s+std\s+as\s+([A-Za-z_][A-Za-z0-9_]*)")
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _INLINE_PATH = re.compile(
     r"(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*(?:\s*::\s*[A-Za-z_][A-Za-z0-9_]*)+"
 )
-_REDIRECT = re.compile(r"#\s*!?\s*\[\s*path\s*=|\binclude\s*!")
-
-
-def ffi_globs(code: str) -> set[str]:
-    """The FFI crates (``libc``, ``windows_sys``) ``code`` imports with a glob: what they are used
-    for cannot be read from the file, so the policy asks for the names."""
-    return {p[0] for p in use_paths(code) if p[-1] == "*" and p[0] in FFI_CRATES}
+_EXTERN_CRATE_AS = re.compile(
+    r"\bextern\s+crate\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?"
+)
+_EXTERN_BLOCK = re.compile(r'\bextern\s*(?:""\s*)?\{')
+_ASM = re.compile(r"\b(?:global_asm|naked_asm|asm)\s*!")
+_ASM_NAMES = ("asm", "global_asm", "naked_asm")
+# ``#[path = ".."]``, ``#[cfg_attr(unix, path = "..")]`` and ``include!``: module source from a
+# place the file list does not show.
+_REDIRECT = re.compile(r"#\s*!?\s*\[[^\]]*\bpath\s*=|\binclude\s*!")
+_INCLUDE_DATA = re.compile(r"\binclude_(?:str|bytes)\s*!\s*([(\[{])")
+_INCLUDE_ARG = re.compile(r'\s*r?"(\d+)"\s*,?\s*[)\]}]')
+# A path that starts with one of these is not a name a ``use`` introduced.
+_ROOTS = ("std", "core", "alloc", "crate", "self", "super", *FFI_CRATES)
 
 
 def redirects(code: str) -> bool:
     """Does ``code`` take module source from somewhere the file list does not show
-    (``#[path = "..."]``, ``include!``)? The scan cannot follow it, so a kernel file may not."""
+    (``#[path = "..."]``, also under ``cfg_attr``, and ``include!``)? The scan cannot follow it,
+    so a kernel file may not."""
     return bool(_REDIRECT.search(code))
+
+
+def include_problems(text: str, file: Path, crate_dir: Path) -> list[str]:
+    """What is wrong with the ``include_str!`` and ``include_bytes!`` in the source ``text`` of
+    ``file``: their path must be a string literal that names a file inside the crate (the path
+    is relative to the file that has the macro). They embed a file the scan does not read, so the
+    file has to be one the crate owns."""
+    out: list[str] = []
+    strings: list[str] = []
+    code = strip_literals(text, strings)
+    for m in _INCLUDE_DATA.finditer(code):
+        name = m.group(0).split("!")[0].strip()
+        arg = _INCLUDE_ARG.match(code, m.end())
+        if not arg:
+            out.append(f"{name}! with a path that is not a plain string literal")
+            continue
+        given = strings[int(arg.group(1))]
+        raw = given.replace("\\", "/")
+        if raw.startswith("/") or re.match(r"[A-Za-z]:", raw):
+            out.append(f'{name}!("{given}") with an absolute path')
+            continue
+        here = file.parent.relative_to(crate_dir).as_posix()
+        target = posixpath.normpath(posixpath.join(here, raw))
+        if target == ".." or target.startswith("../"):
+            out.append(f'{name}!("{given}") reaches outside the crate')
+    return out
+
+
+def _scope(code: str) -> tuple[dict[str, set[tuple[str, ...]]], set[tuple[str, ...]]]:
+    """The names a file's ``use`` declarations and ``extern crate`` items introduce, each with the
+    full path it stands for, and the prefixes of its glob imports."""
+    names: dict[str, set[tuple[str, ...]]] = {}
+    globs: set[tuple[str, ...]] = set()
+    for path, alias in use_declarations(code):
+        if path[-1] == "*":
+            globs.add(path[:-1])
+            continue
+        name = alias or path[-1]
+        if name != "_":
+            names.setdefault(name, set()).add(path)
+    for crate, alias in _EXTERN_CRATE_AS.findall(code):
+        if crate != "self":
+            names.setdefault(alias or crate, set()).add((crate,))
+    return names, globs
+
+
+def _by_name(path: tuple[str, ...], names: dict[str, set[tuple[str, ...]]]) -> set[tuple[str, ...]]:
+    """``path`` and what it stands for when its first segment is a name a ``use`` introduced
+    (``l::fork`` after ``use libc as l``), followed through further renames."""
+    out = {path}
+    frontier = [path]
+    for _ in range(4):
+        step = []
+        for p in frontier:
+            for target in names.get(p[0], ()):
+                q = target + p[1:]
+                if q not in out:
+                    out.add(q)
+                    step.append(q)
+        frontier = step
+    return out
+
+
+def _resolved(code: str) -> tuple[set[tuple[str, ...]], set[tuple[str, ...]]]:
+    """Every path ``code`` names, each in every full form it may stand for (through ``use``
+    renames and glob imports), and the glob prefixes."""
+    names, globs = _scope(code)
+    prefixes: set[tuple[str, ...]] = set()
+    for g in globs:
+        prefixes |= _by_name(g, names)
+    paths = use_paths(code) + [
+        tuple(_IDENT.findall(m.group(0))) for m in _INLINE_PATH.finditer(code)
+    ]
+    out: set[tuple[str, ...]] = set()
+    for path in paths:
+        for q in _by_name(path, names):
+            out.add(q)
+            if q[0] not in _ROOTS:
+                out |= {g + q for g in prefixes}
+    return out, prefixes
+
+
+def _windows_allowed(rest: tuple[str, ...]) -> bool:
+    return any(rest[: len(a)] == a or a[: len(rest)] == rest for a in _WINDOWS_ALLOWED)
+
+
+def ffi_problems(code: str) -> list[str]:
+    """What in ``code`` reaches the operating system in a way the capability scan cannot read: a
+    glob import of ``libc`` or ``windows_sys``, an ``extern`` block, inline assembly, and a
+    ``windows_sys`` path outside the few the policy reads. One phrase each, for a sentence that
+    begins with the file."""
+    paths, prefixes = _resolved(code)
+    out: list[str] = []
+    for root in sorted({g[0] for g in prefixes if g[0] in FFI_CRATES}):
+        out.append(
+            f"imports {root} with a glob, so what it calls cannot be read from the file; "
+            f"name the items"
+        )
+    if _EXTERN_BLOCK.search(code):
+        out.append("has an `extern` block, which declares foreign functions the scan cannot name")
+    if _ASM.search(code) or any(
+        p[0] in ("std", "core") and p[1:2] == ("arch",) and p[-1] in _ASM_NAMES for p in paths
+    ):
+        out.append("uses inline assembly, which can make any system call")
+    allowed = ", ".join("::".join(a) for a in _WINDOWS_ALLOWED)
+    for p in sorted(p for p in paths if p[0] == "windows_sys" and p[-1] != "*"):
+        if not _windows_allowed(p[1:]):
+            out.append(
+                f"names {'::'.join(p)}, which is not one of the windows_sys modules the policy "
+                f"reads ({allowed})"
+            )
+    return out
+
+
+def _capabilities_of(path: tuple[str, ...]) -> set[str]:
+    root, rest = path[0], path[1:]
+    if root == "std" and rest:
+        if rest[0] in ("fs", "net", "process"):
+            return {rest[0]}
+        if rest[0] == "os" and len(rest) > 2 and rest[2] in ("fs", "net", "process"):
+            return {rest[2]}
+    elif root == "libc" and rest:
+        if rest[0] in _LIBC_ANY:
+            return {"fs", "net", "process"}
+        if rest[0] in _LIBC_CAPABILITY:
+            return {_LIBC_CAPABILITY[rest[0]]}
+    elif root == "windows_sys":
+        return {
+            cap for prefix, cap in _WINDOWS_ALLOWED.items() if cap and rest[: len(prefix)] == prefix
+        }
+    return set()
 
 
 def capabilities_used(code: str) -> set[str]:
     """Which of ``fs``, ``net``, ``process`` and ``unsafe`` ``code`` uses.
 
-    The first three are the ``std`` modules of that name (also under ``std::os::<platform>``, and
-    after ``use std::*`` or ``use std as s``) and the calls into ``libc`` and ``windows_sys`` that
-    do the same thing at the system level."""
+    The first three are the ``std`` modules of that name (also under ``std::os::<platform>``) and
+    the calls into ``libc`` and ``windows_sys`` that do the same thing at the system level, however
+    the file spells the path: through ``use`` renames (``use libc as l``, ``use std::os::unix
+    as u``, ``extern crate libc as l``), a module imported on its way (``use std::os;
+    os::unix::fs``) or a glob (``use std::*``, ``use std::os::*``)."""
     used: set[str] = set()
-    roots = {"std", *_STD_ALIAS.findall(code)}
-    paths = use_paths(code)
-    glob_std = any(p[-1] == "*" and p[0] in roots for p in paths)
-    paths += [
-        tuple(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", m.group(0)))
-        for m in _INLINE_PATH.finditer(code)
-    ]
+    paths, _ = _resolved(code)
     for path in paths:
-        root, rest = path[0], path[1:]
-        if root in roots and rest:
-            if rest[0] in ("fs", "net", "process"):
-                used.add(rest[0])
-            elif rest[0] == "os" and len(rest) > 2 and rest[2] in ("fs", "net", "process"):
-                used.add(rest[2])
-        elif glob_std and root in ("fs", "net", "process"):
-            used.add(root)
-        elif root == "libc" and rest and rest[0] in _LIBC_CAPABILITY:
-            used.add(_LIBC_CAPABILITY[rest[0]])
-        elif root == "windows_sys":
-            used.update(_WINDOWS_SEGMENT[seg] for seg in rest if seg in _WINDOWS_SEGMENT)
+        used |= _capabilities_of(path)
     if re.search(r"\bunsafe\b", code):
         used.add("unsafe")
     return used
