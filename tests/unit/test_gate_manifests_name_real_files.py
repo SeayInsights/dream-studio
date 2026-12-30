@@ -21,6 +21,10 @@ checks BOTH manifests, because fixing one at a time is what let this recur.
 
 from __future__ import annotations
 
+import fnmatch
+import re
+import shlex
+from collections.abc import Sequence
 from pathlib import Path
 
 import yaml
@@ -112,24 +116,350 @@ def test_every_pre_push_gate_command_resolves():
 
 READINESS_TEST = "tests/unit/test_repo_publication_readiness.py"
 
+# pytest options that take a value in the next argument (or after "=")
+_OPTIONS_WITH_A_VALUE = frozenset(
+    {
+        "-k",
+        "-m",
+        "-p",
+        "-c",
+        "-o",
+        "-n",
+        "-W",
+        "--deselect",
+        "--ignore",
+        "--ignore-glob",
+        "--rootdir",
+        "--confcutdir",
+        "--basetemp",
+        "--junitxml",
+        "--durations",
+        "--maxfail",
+        "--tb",
+        "--cov",
+        "--cov-report",
+        "--import-mode",
+        "--log-level",
+        "--override-ini",
+        "--capture",
+        "--color",
+    }
+)
+# options after which pytest does not run the tests it was given
+_OPTIONS_THAT_RUN_NOTHING = frozenset(
+    {
+        "--collect-only",
+        "--co",
+        "-h",
+        "--help",
+        "--version",
+        "--fixtures",
+        "--markers",
+        "--setup-plan",
+    }
+)
+# options that choose which of the given tests run: a pin cannot rely on a run that has them
+_OPTIONS_THAT_SELECT = frozenset({"-k", "-m", "--lf", "--last-failed", "--sw", "--stepwise"})
+_FALSY = frozenset({"false", "exit", "return", "test", "[", "[[", "!"})
+
+
+def _simple_commands(script: str) -> list[tuple[list[str], str, str]]:
+    """(argv, operator before it, operator after it) of each simple command in a shell script.
+
+    A newline ends a statement like `;` does; a `\\` at a line end joins the lines; a comment is
+    not a command. A script that does not parse (an open quote) runs nothing the test can name."""
+    tokens: list[str] = []
+    for line in re.sub(r"\\\r?\n", " ", script).splitlines():
+        lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        lexer.commenters = "#"
+        try:
+            tokens.extend(list(lexer) + [";"])
+        except ValueError:
+            return []
+    commands: list[tuple[list[str], str, str]] = []
+    argv: list[str] = []
+    before = ""
+    for token in tokens:
+        if token in {"&&", "||", "|", "&", ";"}:
+            if argv:
+                commands.append((argv, before, token))
+            elif commands and token != ";":
+                commands[-1] = (commands[-1][0], commands[-1][1], token)
+            argv, before = [], token
+        else:
+            argv.append(token)
+    return commands
+
+
+def _pytest_arguments(argv: Sequence[str]) -> list[str] | None:
+    """The arguments of a command that runs pytest (pytest, python -m pytest, py -3 -m pytest),
+    or None when it is any other command."""
+    words = list(argv)
+    while words and re.fullmatch(r"[A-Za-z_]\w*=.*", words[0]):
+        words.pop(0)
+    if not words:
+        return None
+    exe = re.sub(r"\.exe$", "", words[0].replace("\\", "/").rsplit("/", 1)[-1].lower())
+    if exe in {"pytest", "py.test"}:
+        return words[1:]
+    if re.fullmatch(r"python[\d.]*|py", exe) and "-m" in words[1:]:
+        at = words.index("-m", 1)
+        if at + 1 < len(words) and words[at + 1] == "pytest":
+            return words[at + 2 :]
+    return None
+
+
+def _excludes(value: str, test_path: str) -> bool:
+    value = value.replace("\\", "/").removeprefix("./")
+    return (
+        value == test_path
+        or value.startswith(test_path)
+        or test_path.startswith(value.rstrip("/") + "/")
+        or fnmatch.fnmatch(test_path, value)
+        or fnmatch.fnmatch(test_path.rsplit("/", 1)[-1], value)
+    )
+
+
+def _pytest_runs_file(arguments: Sequence[str], test_path: str) -> bool:
+    """True when these pytest arguments run every test in the file: it is a positional argument,
+    and no option stops the run, filters it, or excludes the file."""
+    positional: list[str] = []
+    index = 0
+    while index < len(arguments):
+        token = arguments[index]
+        index += 1
+        if not token.startswith("-") or token == "-":
+            positional.append(token.removeprefix("./"))
+            continue
+        option, equals, value = token.partition("=")
+        if option in _OPTIONS_WITH_A_VALUE and not equals and index < len(arguments):
+            value = arguments[index]
+            index += 1
+        if option in _OPTIONS_THAT_RUN_NOTHING or option in _OPTIONS_THAT_SELECT:
+            return False
+        if option in {"--deselect", "--ignore", "--ignore-glob"} and _excludes(value, test_path):
+            return False
+        if option in {"-o", "--override-ini"} and value.startswith(
+            ("addopts", "testpaths", "python_files")
+        ):
+            return False
+    return test_path in positional
+
+
+def _script_runs_file(script: str, test_path: str) -> bool:
+    """True when the script runs pytest on the file and its failure fails the script."""
+    commands = _simple_commands(script)
+    for index, (argv, _, after) in enumerate(commands):
+        arguments = _pytest_arguments(argv)
+        if arguments is None or not _pytest_runs_file(arguments, test_path):
+            continue
+        if after in {"||", "|", "&"}:  # the failure is swallowed, or the run is backgrounded
+            continue
+        reachable, at = True, index
+        while commands[at][1] == "&&":
+            at -= 1
+            reachable = reachable and not _is_falsy(commands[at][0])
+        if reachable and commands[at][1] not in {"||", "|", "&"}:
+            return True
+    return False
+
+
+def _is_falsy(argv: Sequence[str]) -> bool:
+    words = [word for word in argv if not re.fullmatch(r"[A-Za-z_]\w*=.*", word)]
+    return bool(words) and words[0] in _FALSY
+
+
+def _carries_addopts(*scopes: object) -> bool:
+    return any(
+        isinstance(scope, dict) and "PYTEST_ADDOPTS" in (scope.get("env") or {}) for scope in scopes
+    )
+
+
+def _job_runs_test(ci_text: str, job: str, test_path: str) -> bool:
+    """True when a pull request runs the file in this job: a step whose command passes the
+    file to pytest unconditionally, in a job and workflow that do not skip, mask or redirect it.
+
+    A search of the raw file text is satisfied by a YAML comment, a `name:`, another job, an
+    `if: false`, an `echo`, a `--deselect`, or a `|| true`; only a command the job executes and
+    whose failure fails the job is a pin."""
+    workflow = yaml.safe_load(ci_text) or {}
+    triggers = workflow.get("on", workflow.get(True))  # YAML 1.1 reads a bare `on:` as True
+    if "pull_request" not in (triggers if isinstance(triggers, (dict, list)) else [triggers]):
+        return False
+    spec = (workflow.get("jobs") or {}).get(job)
+    if not isinstance(spec, dict) or any(
+        key in spec for key in ("if", "continue-on-error", "defaults")
+    ):
+        return False
+    if _carries_addopts(workflow, spec):
+        return False
+    for step in spec.get("steps") or []:
+        if not isinstance(step, dict) or not step.get("run"):
+            continue
+        if any(key in step for key in ("if", "continue-on-error", "working-directory")):
+            continue
+        if step.get("shell") not in (None, "bash", "sh") or _carries_addopts(step):
+            continue
+        if _script_runs_file(str(step["run"]), test_path):
+            return True
+    return False
+
+
+def _gate_runs_test(gate: dict, test_path: str) -> bool:
+    arguments = _pytest_arguments([str(token) for token in gate.get("command") or []])
+    return (
+        gate.get("tier", "blocking") == "blocking"
+        and arguments is not None
+        and not _carries_addopts(gate)
+        and _pytest_runs_file(arguments, test_path)
+    )
+
 
 def test_publication_readiness_is_in_a_gate_set():
     """The check that says whether the public repository is safe to publish ran in no gate
     set, and main runs no full suite, so it went red on placeholder paths and nobody knew
-    (DEF-22). It must be named by a blocking pre-push gate AND by the pr-smoke job."""
+    (DEF-22). It must be run by a blocking pre-push gate (and, below, by pr-smoke): named as
+    a pytest argument, not merely present in the command or excluded by an option."""
     assert (REPO_ROOT / READINESS_TEST).is_file()
 
     gates = yaml.safe_load(PRE_PUSH.read_text(encoding="utf-8"))["gates"]
-    carriers = [
-        gate["id"]
-        for gate in gates
-        if READINESS_TEST in [str(token) for token in gate.get("command") or []]
-        and gate.get("tier", "blocking") == "blocking"
-    ]
+    carriers = [gate["id"] for gate in gates if _gate_runs_test(gate, READINESS_TEST)]
     assert carriers, f"no blocking pre-push gate runs {READINESS_TEST}"
-    assert READINESS_TEST in _named_test_paths(
-        CI.read_text(encoding="utf-8")
-    ), f"ci.yml pr-smoke does not run {READINESS_TEST}"
+
+    def gate(*extra: str, tier: str = "blocking", env: dict | None = None) -> dict:
+        command = ["py", "-m", "pytest", "tests/unit/test_a.py", *extra, "-q"]
+        return {"id": "g", "tier": tier, "command": command, **({"env": env} if env else {})}
+
+    pin = READINESS_TEST
+    assert _gate_runs_test(gate(pin), pin)
+    for name, planted in {
+        "advisory tier": gate(pin, tier="advisory"),
+        "only named by --deselect": gate("--deselect", pin),
+        "deselect with =": gate(f"--deselect={pin}::test_a", pin),
+        "ignored": gate(f"--ignore={pin}", pin),
+        "ignored by glob": gate("--ignore-glob=*publication*", pin),
+        "ignored as its directory": gate("--ignore=tests/unit", pin),
+        "filtered by -k": gate("-k", "nothing", pin),
+        "collect only": gate("--collect-only", pin),
+        "addopts in env": gate(pin, env={"PYTEST_ADDOPTS": f"--deselect {pin}"}),
+        "not an argument at all": {"id": "g", "command": ["py", "-m", "pytest", "-q"]},
+        "echoed": {"id": "g", "command": ["echo", pin]},
+        "a longer path": gate(pin + "_old"),
+    }.items():
+        assert not _gate_runs_test(planted, pin), name
+
+
+def test_publication_readiness_pin_is_in_the_pr_smoke_job_command():
+    """The pin must be a pytest argument of an unconditional pr-smoke step, not text anywhere in
+    ci.yml.
+
+    The first form of this check searched the whole file for the path, so a comment, a step's
+    name, or a different job (one that never runs on a pull request) kept it green after the step
+    that runs the readiness check was deleted; the second matched the path as text in a `run`
+    command, which `if: false`, `echo`, `--deselect` and `|| true` all satisfy. The pin is read
+    from the parsed workflow, the parsed command, and the conditions around both."""
+    assert _job_runs_test(
+        CI.read_text(encoding="utf-8"), "pr-smoke", READINESS_TEST
+    ), f"no unconditional step of the ci.yml pr-smoke job runs {READINESS_TEST}"
+
+    pin = READINESS_TEST
+
+    def workflow(
+        run: str, *, step: dict | None = None, job: dict | None = None, name: str = "pr-smoke"
+    ) -> str:
+        spec = {
+            "name": "wf",
+            "on": {"pull_request": {"branches": ["main"]}},
+            "jobs": {
+                name: {
+                    "runs-on": "ubuntu-latest",
+                    **(job or {}),
+                    "steps": [{"name": "smoke", "run": run, **(step or {})}],
+                }
+            },
+        }
+        return yaml.safe_dump(spec)
+
+    def runs(run: str, **kwargs) -> bool:
+        return _job_runs_test(workflow(run, **kwargs), "pr-smoke", pin)
+
+    for run in (
+        f"python -m pytest tests/evals {pin} -q",
+        f"python -m pytest {pin}",
+        f"pytest -q {pin} tests/evals",
+        f"py -3.12 -m pytest ./{pin}",
+        f"cd rust && python -m pytest {pin} -q",
+        f"python -m pip install -r r.txt\npython -m pytest {pin}\n",
+        f"python -m pytest {pin} -q && echo done",
+        f"PYTHONUTF8=1 python -m pytest {pin} --tb=short",
+        f"python -m pytest \\\n  tests/evals \\\n  {pin} -q",
+    ):
+        assert runs(run), run
+    # the same, with the real workflow's triggers spelled the way GitHub's YAML spells them
+    assert _job_runs_test(
+        f"on:\n  pull_request:\n  push:\njobs:\n  pr-smoke:\n    steps:\n      - run: pytest {pin}\n",
+        "pr-smoke",
+        pin,
+    )
+
+    for why, run in {
+        "a comment in the command": f"# {pin}\npython -m pytest tests/evals -q",
+        "a trailing comment": f"python -m pytest tests/evals -q # {pin}",
+        "echo": f"echo {pin}",
+        "echo of the path beside a pytest run": f"python -m pytest tests/evals && echo {pin}",
+        "--deselect": f"python -m pytest tests/evals --deselect {pin} -q",
+        "--deselect and the path": f"python -m pytest {pin} --deselect {pin}::test_a",
+        "--deselect=": f"python -m pytest {pin} --deselect={pin}",
+        "--ignore": f"python -m pytest {pin} --ignore {pin}",
+        "--ignore of its directory": f"python -m pytest {pin} --ignore=tests/unit",
+        "-k filter": f"python -m pytest {pin} -k nothing",
+        "-m filter": f"python -m pytest {pin} -m 'not slow'",
+        "collect only": f"python -m pytest {pin} --collect-only",
+        "addopts": f"python -m pytest {pin} -o addopts='--deselect {pin}'",
+        "false &&": f"false && python -m pytest {pin}",
+        "exit 0 &&": f"exit 0 && python -m pytest {pin}",
+        "test &&": f"[ -z x ] && python -m pytest {pin}",
+        "|| before": f"false || python -m pytest {pin}",
+        "|| true after": f"python -m pytest {pin} || true",
+        "piped": f"python -m pytest {pin} | cat",
+        "backgrounded": f"python -m pytest {pin} &",
+        "negated": f"! python -m pytest {pin}",
+        "if-then in the script": f"if false; then python -m pytest {pin}; fi",
+        "subshell": f"( python -m pytest {pin} )",
+        "node of the file only": f"python -m pytest {pin}::test_a",
+        "a longer path": f"python -m pytest {pin}_old -q",
+        "another tool": f"python -m ruff {pin}",
+        "an unterminated quote": f"python -m pytest {pin} -q '",
+    }.items():
+        assert not runs(run), why
+
+    run = f"python -m pytest {pin} -q"
+    for why, kwargs in {
+        "if: false": {"step": {"if": False}},
+        "if: ${{ false }}": {"step": {"if": "${{ false }}"}},
+        "step if on the matrix": {"step": {"if": "matrix.os == 'ubuntu-latest'"}},
+        "step continue-on-error": {"step": {"continue-on-error": True}},
+        "step working-directory": {"step": {"working-directory": "docs"}},
+        "step shell python": {"step": {"shell": "python {0}"}},
+        "step env addopts": {"step": {"env": {"PYTEST_ADDOPTS": f"--deselect {pin}"}}},
+        "job if: false": {"job": {"if": False}},
+        "job if: ${{ false }}": {"job": {"if": "${{ false }}"}},
+        "job continue-on-error": {"job": {"continue-on-error": True}},
+        "job defaults": {"job": {"defaults": {"run": {"working-directory": "docs"}}}},
+        "job env addopts": {"job": {"env": {"PYTEST_ADDOPTS": "--co"}}},
+        "a different job": {"name": "nightly"},
+        "named by the step only": {"step": {"name": pin, "run": "python -m pytest tests/evals"}},
+    }.items():
+        assert not runs(run, **kwargs), why
+    assert runs(run, job={"timeout-minutes": 90, "strategy": {"fail-fast": False}})
+    # a workflow that no pull request triggers
+    never = yaml.safe_dump({"on": {"push": {}}, "jobs": {"pr-smoke": {"steps": [{"run": run}]}}})
+    assert not _job_runs_test(never, "pr-smoke", pin)
+    # a workflow-level PYTEST_ADDOPTS
+    wide = yaml.safe_load(workflow(run))
+    wide["env"] = {"PYTEST_ADDOPTS": f"--deselect {pin}"}
+    assert not _job_runs_test(yaml.safe_dump(wide), "pr-smoke", pin)
 
 
 def _gate_module_is_referenced(module: str, texts: dict[str, str]) -> bool:

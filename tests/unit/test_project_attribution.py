@@ -49,7 +49,7 @@ def test_client_rule(cwd, expected):
 
 
 def test_client_rule_is_case_insensitive():
-    assert classify_client(r"c:\users\example user\FULCRUM\x") == "fulcrum"
+    assert classify_client(r"c:\users\Example User\FULCRUM\x") == "fulcrum"
 
 
 def test_client_rule_matches_whole_segments_only():
