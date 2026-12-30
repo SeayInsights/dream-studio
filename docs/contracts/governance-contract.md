@@ -54,7 +54,7 @@ Dream Studio governance signals are local operational evidence. They make securi
 
 Company, client, tenant, Power BI, SOC, NIST, HIPAA, PCI, and organization-specific logic is non-core unless a future contract names it. Current optional CLI/export/example surfaces may contain those terms as local-only tooling or future org/security-pack candidates, but canonical core/control/runtime authority paths must not depend on them.
 
-Current classified optional surfaces include `interfaces/cli/init_security_state.py`, and Power BI exporter/example files under `projections/exporters`. They are not canonical runtime authority.
+Current classified optional surfaces include Power BI exporter/example files under `projections/exporters`. They are not canonical runtime authority.
 
 Future org aggregation may consume selected redacted projections or aggregate governance summaries. It must not ingest raw private local state or overwrite local canonical runtime state.
 

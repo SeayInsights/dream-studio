@@ -168,6 +168,8 @@ _BASE = {
     "interfaces/__init__.py": "",
     "interfaces/cli/__init__.py": "",
     "interfaces/cli/ds.py": "def main():\n    pass\n",
+    "interfaces/cli/ds_work_order.py": "def main():\n    pass\n",
+    "interfaces/cli/repo_publication_readiness.py": "def main():\n    pass\n",
     "interfaces/cli/ds_entry.py": (
         "from core.work_orders import base\nfrom core.prd import base as r\nfrom core.event_store import base as e\n"
         "from core.verified_runs import base as v\nfrom core.projections import base as p\n"
@@ -1073,6 +1075,65 @@ def test_no_shipped_core_shared_or_spool_module_is_reached_by_nothing(inventory)
     for package in ("core/decisions", "core/learning", "core/research", "core/storage", "shared"):
         assert not (REPO / package / "__init__.py").exists(), package
     assert '"shared*"' not in (REPO / "pyproject.toml").read_text(encoding="utf-8")
+
+
+def test_no_shipped_interfaces_cli_module_is_reached_by_nothing(inventory):
+    """PYRM-0 step 1, the interfaces/cli half: a command module that no launch, gate, workflow, hook,
+    skill or `ds` command runs is dead and was deleted with its tests. What is reached was not: the
+    file-backed work-order packet command and the publication-readiness release command each have a
+    registered entry, so the inventory does not call them dead.
+    """
+    unreached = sorted(
+        r["path"]
+        for r in inventory["rows"]
+        if r["kind"] == "python"
+        and r["class"] == "shipped"
+        and r.get("reach") in ("none", "tests-only")
+        and r["path"].startswith("interfaces/cli/")
+    )
+    assert unreached == [], "a shipped interfaces/cli module that nothing runs"
+
+    # The deleted modules are gone, and with them the rows of the README that listed them.
+    deleted = (
+        "check_migrations",
+        "init_security_state",
+        "migrate_to_db",
+        "resume_from_handoff",
+        "session_analytics",
+        "session_parser",
+        "source_ranker",
+    )
+    readme = (REPO / "interfaces/cli/README.md").read_text(encoding="utf-8")
+    for name in deleted:
+        assert not (REPO / "interfaces/cli" / f"{name}.py").exists(), name
+        assert f"`{name}.py`" not in readme, name
+    listed = re.findall(r"^\| `([\w-]+\.py)` \|", readme, re.MULTILINE)
+    assert listed and all((REPO / "interfaces/cli" / n).is_file() for n in listed)
+
+    # Nothing that was reached was deleted. `ds work-order` runs through the authority-backed tree
+    # in interfaces/cli/commands, so the three ds_work_order modules are not on that path: they are
+    # the only production caller of the file-backed packet system, started by hand as
+    # docs/operations/work-orders.md says, and that is what the registered entry records.
+    for module in ("ds_work_order", "ds_work_order_core", "ds_work_order_parser"):
+        row = _row(inventory, f"interfaces/cli/{module}.py")
+        assert (row["class"], row["reach"]) == ("shipped", "entry"), module
+    assert "interfaces/cli/ds_work_order.py" in (REPO / "docs/operations/work-orders.md").read_text(
+        encoding="utf-8"
+    )
+    # The publication-readiness runner is release tooling, the only caller of the evidence refresh,
+    # and the command docs/PUBLICATION_BOUNDARY.md names. It stays, as tooling and not as shipped.
+    row = _row(inventory, "interfaces/cli/repo_publication_readiness.py")
+    assert (row["class"], row["reach"]) == ("tooling", "tooling-command")
+    assert "interfaces/cli/repo_publication_readiness.py" in (
+        REPO / "docs/PUBLICATION_BOUNDARY.md"
+    ).read_text(encoding="utf-8").replace("\\", "/")
+    for path in (
+        "interfaces/cli/runtime_preflight.py",
+        "interfaces/cli/studio_backup.py",
+        "interfaces/cli/runtime_recovery.py",
+        "interfaces/cli/backfill_token_sessions.py",
+    ):
+        assert (REPO / path).is_file(), f"{path} is reached by a launch and must not be deleted"
 
 
 # ---------------------------------------------------------------------------------------------------
