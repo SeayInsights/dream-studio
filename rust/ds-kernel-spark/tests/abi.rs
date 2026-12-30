@@ -186,7 +186,8 @@ fn unserialised_threads_hazard() {
     run_threads(THREADS);
 
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-    if cores >= 3 {
+    println!("{cores} cores available to the scaling check (it needs 3)");
+    if scaling_runs(cores, scaling_required()).unwrap() {
         let best = |threads: usize| (0..3).map(|_| run_threads(threads)).min().unwrap();
         let (one, many) = (best(1), best(THREADS));
         println!("{THREADS} threads {many:?}, one thread {one:?}, on {cores} cores");
@@ -199,6 +200,40 @@ fn unserialised_threads_hazard() {
         );
     } else {
         println!("{cores} cores: the scaling check does not run, only the answers were checked");
+    }
+}
+
+/// Must this run be able to run the scaling check? CI sets `CI=true` (GitHub Actions does) or
+/// `DS_SPARK_REQUIRE_WITNESS=1` (the workflow does, on the job): a runner with too few cores is
+/// then a failure, not a quiet skip.
+fn scaling_required() -> bool {
+    std::env::var("DS_SPARK_REQUIRE_WITNESS").is_ok_and(|v| v == "1")
+        || std::env::var("CI").is_ok_and(|v| v == "true")
+}
+
+/// Does the scaling check run on a machine with `cores` cores? Err when it cannot and must.
+fn scaling_runs(cores: usize, required: bool) -> Result<bool, String> {
+    match (cores >= 3, required) {
+        (true, _) => Ok(true),
+        (false, false) => Ok(false),
+        (false, true) => Err(format!(
+            "{cores} cores and this run requires the scaling check (CI, or \
+             DS_SPARK_REQUIRE_WITNESS=1), which needs 3: a lock in the test would pass unseen"
+        )),
+    }
+}
+
+#[test]
+fn the_scaling_check_cannot_skip_when_the_run_requires_it() {
+    assert_eq!(scaling_runs(2, false), Ok(false));
+    assert_eq!(scaling_runs(1, false), Ok(false));
+    assert!(scaling_runs(2, true)
+        .unwrap_err()
+        .contains("requires the scaling check"));
+    assert!(scaling_runs(1, true).is_err());
+    for required in [false, true] {
+        assert_eq!(scaling_runs(3, required), Ok(true));
+        assert_eq!(scaling_runs(16, required), Ok(true));
     }
 }
 
