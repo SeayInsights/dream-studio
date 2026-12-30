@@ -67,6 +67,7 @@ def _answered(world, act="force", at=T0, **subject):
         db_path=world["db"],
         answered_by="owner",
         nonce=issued["challenge"]["nonce"],
+        via="terminal",
         now=at,
     )
     assert got["ok"], got

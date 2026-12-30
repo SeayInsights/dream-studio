@@ -389,18 +389,19 @@ def _work_order_challenge_answer(
             )
         )
         return 1
-    result = owner_challenge.answer(
-        work_order_id,
-        challenge_id,
+    answered = dict(
         db_path=db_path,
         answered_by=getpass.getuser(),
         nonce=shown["challenge"]["nonce"],
         via="terminal",
     )
-    if result.get("ok") and shown["challenge"]["act"] == "grant_close":
+    if shown["challenge"]["act"] == "grant_close":
+        # The ask is spent and the grant made in one transaction: see close_grant.
         from core.work_orders import close_grant
 
-        result = close_grant.grant_from_ask(work_order_id, challenge_id, db_path=db_path)
+        result = close_grant.answer_grant_ask(work_order_id, challenge_id, **answered)
+    else:
+        result = owner_challenge.answer(work_order_id, challenge_id, **answered)
     print(json.dumps(result, indent=2))
     return 0 if result.get("ok") else 1
 

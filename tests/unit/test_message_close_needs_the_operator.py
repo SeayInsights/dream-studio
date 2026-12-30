@@ -205,10 +205,14 @@ def test_a_grant_needs_a_known_kind_and_the_operators_words(authority):
 
     home, db = authority
     wo, _tasks = seed_work_order(db, home)
-    assert grant(wo, "because", _WORDS, db_path=db, granted_by="op")["ok"] is False
-    assert grant(wo, "duplicate", "ok", db_path=db, granted_by="op")["ok"] is False
-    assert grant(wo, "duplicate", _WORDS, db_path=db, granted_by="")["ok"] is False
-    assert grant("no-such-wo", "duplicate", _WORDS, db_path=db, granted_by="op")["ok"] is False
+    via = "terminal"
+    assert grant(wo, "because", _WORDS, db_path=db, granted_by="op", via=via)["ok"] is False
+    assert grant(wo, "duplicate", "ok", db_path=db, granted_by="op", via=via)["ok"] is False
+    assert grant(wo, "duplicate", _WORDS, db_path=db, granted_by="", via=via)["ok"] is False
+    assert (
+        grant("no-such-wo", "duplicate", _WORDS, db_path=db, granted_by="op", via=via)["ok"]
+        is False
+    )
     assert _artifacts(db, wo, "close_grant:%") == []
 
 
@@ -463,7 +467,7 @@ def test_an_ask_confirmed_at_a_terminal_closes_once_and_only_that_ask(
 def test_a_grant_ask_confirmed_at_a_terminal_is_one_grant_for_that_kind_and_work_order(
     authority, monkeypatch, capsys
 ):
-    from core.work_orders.close_grant import grant_from_ask
+    from core.work_orders.close_grant import answer_grant_ask
 
     home, db = authority
     wo, _tasks = seed_work_order(db, home)
@@ -489,8 +493,10 @@ def test_a_grant_ask_confirmed_at_a_terminal_is_one_grant_for_that_kind_and_work
 
     # Spent twice over: the grant by the close, the ask by the grant it made.
     assert _message_close(home, wo, kind="already-concluded")["ok"] is False
-    again = grant_from_ask(wo, cid, db_path=db)
-    assert again["ok"] is False and "already used" in again["error"]
+    again = answer_grant_ask(
+        wo, cid, db_path=db, answered_by="op", nonce=ask["challenge"]["nonce"], via="terminal"
+    )
+    assert again["ok"] is False and "used, not issued" in again["error"]
     assert _confirm(home, wo, ask, monkeypatch, capsys) == 1
     assert len(_artifacts(db, wo, "close_grant:%")) == 1
 
@@ -562,14 +568,21 @@ def test_an_answer_for_another_nonce_or_an_expired_ask_confirms_nothing(authorit
 
     for wrong in (None, "", "0" * 32, nonce[:-1], nonce + "0"):
         refused = owner_challenge.answer(
-            wo, cid, db_path=db, answered_by="op", nonce=wrong  # type: ignore[arg-type]
+            wo,
+            cid,
+            db_path=db,
+            answered_by="op",
+            nonce=wrong,  # type: ignore[arg-type]
+            via="terminal",
         )
         assert refused["ok"] is False and "nonce" in refused["error"], wrong
     [stored] = _artifacts(db, wo, "challenge:%")
     assert stored["state"] == "issued"
 
     _expire(db, wo, ask)
-    late = owner_challenge.answer(wo, cid, db_path=db, answered_by="op", nonce=nonce)
+    late = owner_challenge.answer(
+        wo, cid, db_path=db, answered_by="op", nonce=nonce, via="terminal"
+    )
     assert late["ok"] is False and "expired" in late["error"]
     assert _message_close(home, wo, owner_answer=cid)["ok"] is False
     assert status(db, wo) == "pushed"
@@ -603,3 +616,144 @@ def test_an_ask_with_no_complete_subject_writes_nothing(authority, capsys, argv)
     assert _cli(home, "ask-operator", wo, *argv) == 1
     assert json.loads(capsys.readouterr().out)["ok"] is False
     assert _artifacts(db, wo, "challenge:%") == []
+
+
+# ---- how the confirmation is recorded on each act, and what a grant is --------------------------
+
+
+def test_a_force_close_through_the_cli_records_how_the_operator_confirmed(
+    authority, monkeypatch, capsys
+):
+    home, db = authority
+    wo, _tasks = seed_work_order(db, home)
+
+    assert _cli(home, "close", wo, "--force") == 1
+    gates = ",".join(json.loads(capsys.readouterr().out)["gates_to_skip"])
+    ask = _ask(home, wo, capsys, act="force-close", gates=gates)
+    cid = ask["challenge"]["challenge_id"]
+    assert _confirm(home, wo, ask, monkeypatch, capsys) == 0
+
+    assert _cli(home, "close", wo, "--force", "--owner-answer", cid) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["owner_answer"] == cid and result["owner_answer_via"] == "terminal"
+    bypassed = spooled(home, "gate.bypassed")
+    answered = [e["payload"] for e in bypassed if e["payload"].get("owner_answer") == cid]
+    assert answered and all(p["owner_answer_via"] == "terminal" for p in answered)
+    assert status(db, wo) == "closed"
+
+
+def test_an_attest_through_the_cli_records_how_the_operator_confirmed(
+    authority, monkeypatch, capsys
+):
+    from core.work_orders.artifacts import get_wo_artifact
+
+    home, db = authority
+    wo, _tasks = seed_work_order(db, home)
+    reason = "The work shipped in commit abc123 and no work order id names it."
+    _operator_at_a_terminal(monkeypatch)
+    assert _cli(home, "challenge", wo, "--attest", "--reason", reason) == 0
+    cid = json.loads(capsys.readouterr().out)["challenge"]["challenge_id"]
+    assert _cli(home, "challenge-answer", wo, cid) == 0
+    capsys.readouterr()
+
+    assert _cli(home, "attest", wo, "--reason", reason, "--owner-answer", cid) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["owner_answer"] == cid and result["owner_answer_via"] == "terminal"
+    verdict = json.loads(get_wo_artifact(wo, "review_verdict", db_path=db))
+    assert verdict["owner_answer"] == cid and verdict["owner_answer_via"] == "terminal"
+
+
+def test_a_grant_records_a_source_that_can_be_proved_and_nothing_else(authority):
+    from core.work_orders.close_grant import grant
+
+    home, db = authority
+    wo, _tasks = seed_work_order(db, home)
+
+    for via in ("chat", "harness-prompt", "", "Terminal"):
+        refused = grant(wo, "duplicate", _WORDS, db_path=db, granted_by="op", via=via)
+        assert refused["ok"] is False and "confirmation source" in refused["error"], via
+    assert _artifacts(db, wo, "close_grant:%") == []
+    assert grant(wo, "duplicate", _WORDS, db_path=db, granted_by="op", via="terminal")["ok"]
+
+
+def test_a_grant_expires_and_the_refusal_says_so(authority, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from core.work_orders.close_grant import GRANT_TTL_HOURS, consume, grant
+
+    home, db = authority
+    wo, _tasks = seed_work_order(db, home)
+    given = datetime.now(UTC)
+    made = grant(wo, "duplicate", _WORDS, db_path=db, granted_by="op", via="terminal", now=given)
+    expires = datetime.fromisoformat(made["grant"]["expires_at"])
+    assert expires - given == timedelta(hours=GRANT_TTL_HOURS)
+
+    late = consume(wo, "duplicate", db_path=db, now=expires)
+    assert late["ok"] is False and "has expired" in late["error"]
+    [stored] = _artifacts(db, wo, "close_grant:%")
+    assert stored["state"] == "granted", "an expired grant is refused, not spent"
+    assert _message_close(home, wo)["ok"] is True, "inside its day the same grant still closes"
+
+    old, _tasks = seed_work_order(db, home)
+    conn = sqlite3.connect(str(db))
+    legacy = {k: v for k, v in made["grant"].items() if k != "expires_at"}
+    legacy.update(work_order_id=old, grant_id="legacy0000000001")
+    conn.execute(
+        "INSERT INTO business_work_order_artifacts (work_order_id, kind, instance_key, content,"
+        " created_at, updated_at) VALUES (?, 'operator_decision', 'close_grant:legacy', ?, ?, ?)",
+        (old, json.dumps(legacy), legacy["granted_at"], legacy["granted_at"]),
+    )
+    conn.commit()
+    conn.close()
+    assert _message_close(home, old)["ok"] is False, "a grant with no expiry is refused"
+
+
+def test_a_grant_ask_that_fails_to_write_its_grant_stays_answerable(authority, monkeypatch, capsys):
+    from core.work_orders import close_grant, owner_challenge
+
+    home, db = authority
+    wo, _tasks = seed_work_order(db, home)
+    ask = _ask(home, wo, capsys, act="grant-close")
+    cid = ask["challenge"]["challenge_id"]
+
+    real = close_grant._insert_grant
+
+    def writes_then_fails(*args, **kwargs):
+        real(*args, **kwargs)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(close_grant, "_insert_grant", writes_then_fails)
+    assert _confirm(home, wo, ask, monkeypatch, capsys) == 1
+    [stored] = _artifacts(db, wo, "challenge:%")
+    assert stored["state"] == "issued" and "answered_by" not in stored
+    assert _artifacts(db, wo, "close_grant:%") == [], "the half-written grant is rolled back"
+
+    monkeypatch.setattr(close_grant, "_insert_grant", real)
+    assert _confirm(home, wo, ask, monkeypatch, capsys) == 0
+    [grant] = _artifacts(db, wo, "close_grant:%")
+    assert grant["ask_id"] == cid and grant["state"] == "granted"
+    [spent] = _artifacts(db, wo, "challenge:%")
+    assert spent["state"] == "used" and spent["answered_via"] == "terminal"
+
+    # A close-grant ask has no answer that is not also its grant, and no other ask has a grant.
+    other = _ask(home, wo, capsys, act="grant-close", kind="already-concluded")["challenge"]
+    bare = owner_challenge.answer(
+        wo,
+        other["challenge_id"],
+        db_path=db,
+        answered_by="op",
+        nonce=other["nonce"],
+        via="terminal",
+    )
+    assert bare["ok"] is False and "answered with its grant" in bare["error"]
+    message = _ask(home, wo, capsys)["challenge"]
+    wrongly = owner_challenge.answer(
+        wo,
+        message["challenge_id"],
+        db_path=db,
+        answered_by="op",
+        nonce=message["nonce"],
+        via="terminal",
+        on_answered=lambda conn, record, moment: None,
+    )
+    assert wrongly["ok"] is False and "answered with its grant" in wrongly["error"]

@@ -26,12 +26,21 @@ AN ASK is a challenge raised from a chat (``ds work-order ask-operator``, work o
 the same record, plus the one act ``grant_close``, where the operator's confirmation records a
 close grant instead of marking a message signed off. The record names the source of the
 confirmation (``answered_via``) and the act's own record repeats it. Today the only source is
-``terminal``, a typed confirmation at a real terminal. A confirmation that arrives through the
-chat itself is NOT a source: Claude Code does not deliver the operator's answer to a permission
-prompt or a question to anything but the model (its hooks see the request, never the choice),
-so a line in the chat is text the agent can write, and nothing here accepts it. ``SOURCES`` is
-the list of carriers that can be proved; a harness carrier is added to it by the work order
-that builds one, and by nothing else.
+``terminal``, a typed confirmation at a real terminal. ``answered_via`` is a recorded LABEL, not
+proof: any code that can call ``answer`` (or write the row) can say ``terminal``.
+
+A confirmation that arrives through the chat itself is NOT a source: a line in the chat is text
+the agent can write, and nothing here accepts it. What a harness could deliver instead, as far as
+it has been read (not run in an interactive session): the ``PermissionRequest`` hook input
+carries the request and no decision; the ``AskUserQuestion`` result is documented as the
+``questions`` array plus an ``answers`` map, which a ``PostToolUse`` hook would receive as
+``tool_response`` (UNVERIFIED until tested interactively); the MCP ``ElicitationResult`` hook
+receives ``action`` and ``content``. None of these proves the operator answered: a
+``PreToolUse`` hook (``updatedInput.answers``) or the SDK ``canUseTool`` callback can supply the
+answers without the operator, and a ``PostToolUse`` payload alone cannot tell the two apart; an
+MCP elicitation reaches ``ds`` only if the chat's client is connected to a server ``ds`` runs,
+and ``ds mcp serve`` is a separate HTTP server. A ``harness-prompt`` carrier is the follow-up
+work order; ``SOURCES`` gains it there and nowhere else.
 
 THE LIMIT, stated here and in the command output: a program running as the same user can supply
 a terminal. This stops an agent that skips the instruction. It is not a security boundary.
@@ -47,7 +56,7 @@ import json
 import secrets
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 MAX_TTL_MINUTES = 15
 ACTS = ("force", "attest", "message_close", "grant_close")
@@ -232,16 +241,22 @@ def answer(
     db_path: Path,
     answered_by: str,
     nonce: str,
-    via: str = "terminal",
+    via: str,
+    on_answered: Callable[[Any, dict[str, Any], datetime], None] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Mark an issued, unexpired challenge answered. The CALLER has confirmed at a terminal.
 
     ``nonce`` is the nonce of the record whose text the operator was shown; an answer for any
-    other record (reissued, replaced) does not land. It binds the answer to that record, it is
-    not a secret: the ask text prints it. ``via`` says how the operator confirmed and must be one
-    of ``SOURCES``; an unknown carrier is refused, so nothing can record a confirmation source
-    that no code proves.
+    other record (reissued, replaced) does not land. It binds the answer to that record; it is
+    not a secret (the ask text prints it) and it adds nothing against a caller that can read the
+    ask. ``via`` is a LABEL the caller states, checked only against ``SOURCES``; it is not proof of
+    how the operator confirmed, because any code that can call this function can say "terminal".
+
+    A ``grant_close`` ask is answered only together with the grant it asks for: ``on_answered``
+    runs inside the same transaction, after the ask is marked used, and a failure in it rolls the
+    ask back to ``issued``, so a confirmation is never left answered with nothing granted. Any
+    other act is left ``answered`` for the act to consume.
     """
     if via not in SOURCES:
         return {"ok": False, "error": f"a confirmation source is one of {SOURCES}, not {via!r}"}
@@ -261,11 +276,17 @@ def answer(
                 str(nonce).encode(), str(record.get("nonce")).encode()
             ):
                 return {"ok": False, "error": "the nonce is not this challenge's; nothing answered"}
+            if (record.get("act") == "grant_close") != (on_answered is not None):
+                return {
+                    "ok": False,
+                    "error": "a close-grant ask is answered with its grant, and nothing else is",
+                }
             record.update(
-                state="answered",
+                state="answered" if on_answered is None else "used",
                 answered_by=answered_by,
                 answered_via=via,
                 answered_at=moment.isoformat(),
+                **({"used_at": moment.isoformat()} if on_answered is not None else {}),
             )
             landed = conn.execute(
                 "UPDATE business_work_order_artifacts SET content = ?, updated_at = ?"
@@ -274,8 +295,10 @@ def answer(
                 (json.dumps(record), moment.isoformat(), work_order_id, _KEY + challenge_id, raw),
             ).rowcount
             if landed != 1:
-                return {"ok": False, "error": "challenge changed while answering; retry"}
-    except Exception as exc:  # noqa: BLE001
+                raise RuntimeError("challenge changed while answering; retry")
+            if on_answered is not None:
+                on_answered(conn, record, moment)
+    except Exception as exc:  # noqa: BLE001 - the transaction rolls back: nothing is half-answered
         return {"ok": False, "error": f"challenge not answered: {type(exc).__name__}: {exc}"}
     return {"ok": True, "challenge": record}
 
