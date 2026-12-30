@@ -21,7 +21,6 @@ if str(REPO_ROOT) not in sys.path:
 USER_DATA_DIRNAME = ".dream-studio"
 STATE_DIRNAME = "state"
 DB_FILENAME = "studio.db"
-HOOK_PACKS = ("core", "quality", "code-health", "analyze", "apps", "meta")
 
 BLOCKED_NEWER_THAN_CODE_GUIDANCE = [
     "Use a Dream Studio checkout containing migrations greater than or equal to the DB schema version.",
@@ -261,27 +260,6 @@ def format_schema_compatibility(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _extract_hook_commands(obj: Any) -> list[str]:
-    commands: list[str] = []
-    if isinstance(obj, dict):
-        command = obj.get("command")
-        if isinstance(command, str):
-            commands.append(command)
-        for value in obj.values():
-            commands.extend(_extract_hook_commands(value))
-    elif isinstance(obj, list):
-        for item in obj:
-            commands.extend(_extract_hook_commands(item))
-    return commands
-
-
-def _handler_name(command: str) -> str | None:
-    parts = command.strip().split()
-    if len(parts) < 2:
-        return None
-    return parts[-1].strip('"')
-
-
 def _check_repo(config: PreflightConfig) -> dict[str, Any]:
     repo_root = config.repo_root
     return _check(
@@ -290,7 +268,6 @@ def _check_repo(config: PreflightConfig) -> dict[str, Any]:
         "warning" if not (repo_root / ".git").exists() else "info",
         repo_root=str(repo_root),
         git_dir_exists=(repo_root / ".git").exists(),
-        hooks_manifest_exists=(repo_root / "hooks" / "hooks.json").is_file(),
     )
 
 
@@ -389,43 +366,6 @@ def _check_fresh_replay(config: PreflightConfig) -> dict[str, Any]:
     )
 
 
-def _check_hooks(config: PreflightConfig) -> dict[str, Any]:
-    manifest = config.repo_root / "hooks" / "hooks.json"
-    if not manifest.is_file():
-        return _check("hooks", "error", "error", manifest=str(manifest), error="missing hooks.json")
-
-    data, error = _read_json(manifest)
-    if error or data is None:
-        return _check("hooks", "error", "error", manifest=str(manifest), error=error)
-
-    missing: list[str] = []
-    handlers: list[str] = []
-    for command in _extract_hook_commands(data):
-        handler = _handler_name(command)
-        if not handler:
-            missing.append(command)
-            continue
-        # Skip names that are clearly not filenames (contain '.' or '(')
-        if "." in handler or "(" in handler:
-            continue
-        handlers.append(handler)
-        if not any(
-            (config.repo_root / "runtime" / "hooks" / pack / f"{handler}.py").is_file()
-            for pack in HOOK_PACKS
-        ):
-            missing.append(handler)
-
-    return _check(
-        "hooks",
-        "ok" if not missing else "error",
-        "error" if missing else "info",
-        manifest=str(manifest),
-        handler_count=len(handlers),
-        missing_handlers=missing,
-        hooks_lib_exists=(config.repo_root / "hooks" / "lib").exists(),
-    )
-
-
 def _check_backup(config: PreflightConfig) -> dict[str, Any]:
     db_path = _db_path(config.home)
     metadata = _backup_metadata(db_path)
@@ -492,7 +432,6 @@ def run_preflight(config: PreflightConfig | None = None) -> dict[str, Any]:
         _check_db_path_agreement(config),
         _check_db_health(config),
         _check_fresh_replay(config),
-        _check_hooks(config),
         _check_backup(config),
         _check_cloud_backup(config),
     ]

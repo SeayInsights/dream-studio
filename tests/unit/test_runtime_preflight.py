@@ -150,3 +150,23 @@ def test_fresh_migration_replay_uses_temp_db_not_runtime_db(tmp_path):
         replay["details"]["canonical_db_path"].endswith(".dream-studio/state/studio.db")
     )
     assert not (fake_home / ".dream-studio").exists()
+
+
+def test_preflight_checks_no_hook_manifest_the_repository_does_not_carry(tmp_path):
+    """``hooks/hooks.json`` was deleted from the repository (#1002) and nothing writes it, so a
+    check of it reported ``missing hooks.json`` as an error on every run, and the preflight exited
+    1 whatever the runtime was. A hook manifest is not an input to the preflight."""
+    assert not (REPO_ROOT / "hooks" / "hooks.json").exists()
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+
+    report = runtime_preflight.run_preflight(
+        runtime_preflight.PreflightConfig(
+            repo_root=REPO_ROOT,
+            home=fake_home,
+            replay_migrations=False,
+        )
+    )
+
+    assert "hooks" not in [item["name"] for item in report["checks"]]
+    assert "missing hooks.json" not in str(report)
