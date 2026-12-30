@@ -87,17 +87,6 @@ only what is on it.
 
 | Packaged module | Reached from |
 |---|---|
-| `interfaces/cli/check_migrations.py` | tests-only |
-| `interfaces/cli/ds_work_order.py` | tests-only |
-| `interfaces/cli/ds_work_order_core.py` | none |
-| `interfaces/cli/ds_work_order_parser.py` | none |
-| `interfaces/cli/init_security_state.py` | none |
-| `interfaces/cli/migrate_to_db.py` | tests-only |
-| `interfaces/cli/repo_publication_readiness.py` | none |
-| `interfaces/cli/resume_from_handoff.py` | none |
-| `interfaces/cli/session_analytics.py` | none |
-| `interfaces/cli/session_parser.py` | none |
-| `interfaces/cli/source_ranker.py` | none |
 
 <!-- pi:end unreached -->
 
@@ -167,7 +156,7 @@ the surface of the module they are about.
 | `verified-runs` | ds-native | some | ds-native is a sidecar, not a port (it ports only pyfunctions; the rest of it has no Python reference in its README row); the harness starts it as `ds-rs` from context_packet, diagnostics, duplicates, egress, native, proc, pyfunctions, session |
 | `projections` | ds-authority, ds-projections | some | `core/projections/runner.py` is a daemon loop that no crate names |
 | `analytics` | ds-analytics | some | no Rust daemon loop: the loop that calls it, `core/projections/runner.py`, is named by no crate |
-| `release-and-readiness` | none yet | none | - |
+| `release-and-readiness` | n/a: tooling | n/a | - |
 | `packaging` | none yet | n/a | - |
 | `ci-and-build` | n/a: tooling | n/a | - |
 | `user-project-python` | n/a: Rust code, the Python it starts is not Dream Studio's | n/a | - |
