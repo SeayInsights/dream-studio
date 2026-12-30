@@ -19,17 +19,26 @@ hooks configured in a temporary project; the evidence is in the pull request tha
 - Claude Code reloads hook edits in the settings files while a session runs, so an agent that can
   write ``.claude/settings.local.json`` can install such a hook for the session it is in.
 
-WHAT THIS PROVES, AND WHAT IT DOES NOT. It accepts a payload only when the question is the exact
-text of one pending, unexpired, unspent ask, the options are exactly the confirm and decline
-labels, the harness reports the confirm label as the selection, and no other ``PreToolUse`` or
-``PermissionRequest`` hook that could answer the question is configured in a settings file ``ds``
-can read (user, project, project-local, managed). That makes a confirmation the agent did not
-intend impossible by accident. It does not make one impossible on purpose: the command cannot tell
-the harness's hook process from an agent that pipes a hand-written payload into it, a hook the
-agent added is invisible once it removes itself, and hooks from plugins, ``--settings`` and skill
-frontmatter and an SDK ``canUseTool`` host are not read. The record says ``harness-prompt`` and
-carries the session, tool call and the settings files checked, so the close event shows how the
-operator confirmed. It is the same limit as the terminal carrier, not a security boundary.
+THE OUTCOME IS CHECKED, NOT THE PAYLOAD (review of #1163). A payload piped into
+``record-prompt-answer`` is text any same-user shell can write, and it opened every operator-only
+act. So ``record`` stores only a LABEL (``harness-prompt``) with the session and tool call the
+payload claims, and the act that CONSUMES the confirmation (a close grant, ``close --message``,
+``close --force``) calls ``transcript_problem``: it finds Claude Code's own transcript for that
+session, derived here from the config root and the session id and never from the payload, and
+requires the model's ``AskUserQuestion`` call with this ask's exact question and options and its
+tool result with ``permissionDecision`` ``accept`` from ``user_temporary`` (a person, or an SDK
+host, made the decision) and the confirm option as the answer. A question answered by a hook has
+``source: hook`` and is refused, whichever hook (plugin, ``--settings``, one that deleted itself)
+answered it. It runs at consume time because the transcript line is not written yet when the
+``PostToolUse`` hook runs (measured). Anything not found, not readable or not matching is a
+refusal that says why.
+
+WHAT THIS PROVES: Claude Code recorded a person-answered permission decision for this exact
+question. WHAT IT DOES NOT: an agent that can append a line to the transcript file as the same
+user can forge one; an SDK ``canUseTool`` host that answers is recorded as ``user_temporary`` too;
+and a transcript that is absent (a session run without one) means no confirmation. The hook-file
+scan in ``record`` is a second, cheaper check on top. It is a recorded label plus a cross-check,
+not a security boundary.
 """
 
 from __future__ import annotations
@@ -39,6 +48,7 @@ import json
 import os
 import re
 import sys
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -50,7 +60,15 @@ TOOL = "AskUserQuestion"
 #: The first words of the question. A question without it is some other question and is ignored.
 MARKER = "DREAM STUDIO CONFIRMATION"
 DECLINE_LABEL = "Do not"
+LIMIT_NOTE = (
+    "This is a recorded label plus a cross-check of Claude Code's own transcript (a person made"
+    " the permission decision), not a security boundary: an agent that can write a transcript"
+    " line as the same user, or an SDK host that answers for the operator, is not caught."
+)
 _NONCE = re.compile(r"\b[0-9a-f]{32}\b")
+#: A hook payload is a few KB; a transcript of a long session is tens of MB.
+MAX_PAYLOAD = 1 << 20
+_MAX_TRANSCRIPT = 256 << 20
 #: Events whose hooks can answer an AskUserQuestion for the operator.
 _ANSWERING_EVENTS = ("PreToolUse", "PermissionRequest")
 
@@ -83,6 +101,7 @@ def prompt_for(record: dict[str, Any]) -> dict[str, Any]:
         "question": question_text(record),
         "header": "Confirm",
         "multiSelect": False,
+        "limit": LIMIT_NOTE,
         "options": [
             {"label": confirm_label(record), "description": "Record this one confirmation"},
             {"label": DECLINE_LABEL, "description": "Refuse it; this ask is then dead"},
@@ -116,27 +135,31 @@ def _hooks_in(path: Path) -> tuple[list[str], str | None]:
 
 
 def answering_hooks(
-    cwd: str | None, *, config_root: Path, managed: list[Path] | None = None
+    project_dirs: list[str], *, config_root: Path, managed: list[Path] | None = None
 ) -> dict[str, Any]:
     """Hooks configured in the settings files ``ds`` can read that could answer the question.
 
-    ``checked`` lists every file looked at. A project's files are read from the payload's working
-    directory up to the first directory with a ``.git``. Anything that cannot be read is a problem,
-    not a pass.
+    ``checked`` lists every file looked at. Each project directory's files are read from it up to
+    the first directory with a ``.git``. With no project directory at all the project's files
+    cannot be cleared, and that is a problem, not a pass. Anything that cannot be read is too.
     """
     files = [config_root / "settings.json"]
-    here = Path(cwd).resolve() if cwd else None
-    while here is not None:
-        files += [here / ".claude" / "settings.json", here / ".claude" / "settings.local.json"]
-        if (here / ".git").exists() or here.parent == here:
-            break
-        here = here.parent
+    problems: list[str] = []
+    if not project_dirs:
+        problems.append("no project directory is known, so the project's settings cannot be read")
+    for project in project_dirs:
+        here: Path | None = Path(project).resolve()
+        while here is not None:
+            files += [here / ".claude" / "settings.json", here / ".claude" / "settings.local.json"]
+            if (here / ".git").exists() or here.parent == here:
+                break
+            here = here.parent
     files += _managed_settings() if managed is None else managed
-    found: list[str] = []
-    for path in files:
+    found = list(problems)
+    for path in dict.fromkeys(files):
         hooks, problem = _hooks_in(path)
         found += hooks + ([problem] if problem else [])
-    return {"answering": found, "checked": [str(p) for p in files if p.is_file()]}
+    return {"answering": found, "checked": [str(p) for p in dict.fromkeys(files) if p.is_file()]}
 
 
 def _find_ask(db_path: Path, nonce: str) -> tuple[str, dict[str, Any]] | None:
@@ -162,11 +185,113 @@ def _refuse(why: str) -> dict[str, Any]:
     return {"ok": False, "error": why}
 
 
+def _transcripts(config_root: Path, session_id: str) -> list[Path]:
+    """The transcript files of one session under ``<config root>/projects/<project>/``.
+
+    Derived here from the config root and the session id alone, never from a path in a payload.
+    Claude Code writes ``projects/<project>/<session id>.jsonl`` (documented, and seen in the
+    operator's own transcripts); the project directory name is not rebuilt, so a session moved with
+    ``/cd`` or opened from a worktree is still found. Set-aside copies (``.orphaned-...``,
+    ``.superseded-...``) have other names and are not read.
+    """
+    return [p for p in (config_root / "projects").glob(f"*/{session_id}.jsonl") if p.is_file()]
+
+
+def transcript_problem(
+    ask: dict[str, Any], evidence: Any, config_root: Path, *, max_bytes: int = _MAX_TRANSCRIPT
+) -> str | None:
+    """Why the harness' own transcript does not show a person confirming this ask, or ``None``.
+
+    Run when the confirmation is CONSUMED (a close, a force-close, a message close), because the
+    transcript line for a tool result is not written yet when the ``PostToolUse`` hook runs. It
+    requires, for the session and tool call the hook claimed: the model's ``AskUserQuestion`` call
+    carrying this ask's exact question and the two options; and the one tool result for it, whose
+    ``permissionDecision`` is ``accept`` from ``user_temporary`` (a permission decision a person or
+    host made; a hook's is ``source: hook``) and whose answers map the question to the confirm
+    option. Anything it cannot find, read or parse is a refusal. An agent that can append a line to
+    that file as the same user, or an SDK host answering ``canUseTool``, is not caught.
+    """
+    why = "the harness' own transcript does not show the operator confirming this ask: "
+    if not isinstance(evidence, dict):
+        return why + "no session or tool call was recorded with the answer"
+    try:
+        session = str(uuid.UUID(str(evidence.get("session_id"))))
+    except ValueError:
+        return why + "the recorded session id is not a session id"
+    use_id = evidence.get("tool_use_id")
+    if not isinstance(use_id, str) or not use_id:
+        return why + "no tool call id was recorded with the answer"
+    found = _transcripts(config_root, session)
+    if len(found) != 1:
+        return why + (
+            f"{len(found)} transcripts of session {session} under {config_root / 'projects'}"
+            " (none is written for a session run without a transcript; the line for the answer"
+            " can also be a moment behind, so retry before concluding it is absent)"
+        )
+    try:
+        if found[0].stat().st_size > max_bytes:
+            return why + "the transcript is too large to check"
+        lines = found[0].read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        return why + f"the transcript cannot be read ({type(exc).__name__})"
+    asked: list[dict[str, Any]] = []
+    results: list[dict[str, Any]] = []
+    for line in lines:
+        if use_id not in line:
+            continue
+        try:
+            entry = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        content = (entry.get("message") or {}).get("content") if isinstance(entry, dict) else None
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use" and block.get("id") == use_id:
+                asked.append(block)
+            if block.get("type") == "tool_result" and block.get("tool_use_id") == use_id:
+                results.append({**entry, "_block": block})
+    if len(asked) != 1 or len(results) != 1:
+        return why + (
+            f"{len(asked)} AskUserQuestion calls and {len(results)} results carry tool call"
+            f" {use_id} (one of each is needed)"
+        )
+    call, result = asked[0], results[0]
+    questions = (call.get("input") or {}).get("questions")
+    first = questions[0] if isinstance(questions, list) and len(questions) == 1 else None
+    if call.get("name") != TOOL or not isinstance(first, dict):
+        return why + f"tool call {use_id} is not one {TOOL} call with one question"
+    wanted = [confirm_label(ask), DECLINE_LABEL]
+    labels = [o.get("label") for o in first.get("options") or [] if isinstance(o, dict)]
+    if " ".join(str(first.get("question")).split()) != question_text(ask) or labels != wanted:
+        return why + "the question the model asked is not this ask's exact words and options"
+    decision = result.get("permissionDecision")
+    if not isinstance(decision, dict) or decision.get("decision") != "accept":
+        return why + "the tool result carries no accepted permission decision"
+    if decision.get("source") != "user_temporary":
+        return why + (
+            f"the question was answered by source {decision.get('source')!r}, not by a person"
+            " (a hook's answer says source 'hook')"
+        )
+    outcome = result.get("toolUseResult")
+    answers = outcome.get("answers") if isinstance(outcome, dict) else None
+    if (
+        result["_block"].get("is_error")
+        or not isinstance(answers, dict)
+        or answers != {first.get("question"): wanted[0]}
+    ):
+        return why + "the recorded answer is not the confirm option for this question"
+    if result.get("sessionId") not in (None, session):
+        return why + "the transcript line belongs to another session"
+    return None
+
+
 def record(
     raw: str,
     *,
     db_path: Path,
     config_root: Path,
+    project_dir: str | None = None,
     managed: list[Path] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -174,14 +299,18 @@ def record(
 
     A question that is not one of ours (no ``MARKER``) is not an error: the hook fires for every
     question the agent asks, so it is acknowledged and nothing is recorded. A question that is
-    ours and does not match a pending ask exactly is a refusal that names why.
+    ours and does not match a pending ask exactly is a refusal that names why. What is recorded is
+    a LABEL plus the claimed session and tool call; whether a person answered is checked later, in
+    ``transcript_problem``, when the confirmation is consumed.
     """
+    if len(raw) > MAX_PAYLOAD:
+        return _refuse(f"the payload is over {MAX_PAYLOAD} bytes; a hook payload is not that large")
     try:
         payload = json.loads(raw)
         if not isinstance(payload, dict):
             raise ValueError("not an object")
-    except ValueError as exc:
-        return _refuse(f"stdin is not a hook payload ({exc})")
+    except (ValueError, RecursionError) as exc:
+        return _refuse(f"stdin is not a hook payload ({type(exc).__name__})")
     if payload.get("hook_event_name") != "PostToolUse" or payload.get("tool_name") != TOOL:
         return _refuse(f"only a PostToolUse payload for {TOOL} is a confirmation")
     tool_input, response = payload.get("tool_input"), payload.get("tool_response")
@@ -196,24 +325,34 @@ def record(
     if not isinstance(answers, dict) or answers != (tool_input.get("answers") or answers):
         return _refuse("the payload carries no selection from the harness")
     selected = answers.get(asked.get("question"))
-    nonces = _NONCE.findall(text)
-    found = _find_ask(db_path, nonces[0]) if len(set(nonces)) == 1 else None
-    if found is None:
+    # Several 32-hex words can be in one question (an ask's own words may quote another ask's
+    # nonce), so each is tried and the ask whose exact question this is wins.
+    candidates = [_find_ask(db_path, n) for n in dict.fromkeys(_NONCE.findall(text))]
+    candidates = [c for c in candidates if c is not None]
+    if not candidates:
         return _refuse("the question names no pending ask (its nonce is not an ask's)")
-    work_order_id, ask = found
-    if text != question_text(ask):
+    exact = [c for c in candidates if text == question_text(c[1])]
+    if not exact:  # two asks cannot share a question: each carries its own nonce
         return _refuse("the question is not the exact words of the ask; nothing recorded")
-    wanted = [confirm_label(ask), DECLINE_LABEL]
-    labels = [o.get("label") for o in asked.get("options") or [] if isinstance(o, dict)]
-    if labels != wanted or asked.get("multiSelect") not in (False, None):
-        return _refuse(f"the options are not exactly {wanted}; nothing recorded")
+    work_order_id, ask = exact[0]
+    wanted = prompt_for(ask)
+    if asked != {
+        **{k: wanted[k] for k in ("header", "multiSelect", "options")},
+        "question": asked.get("question"),
+    }:
+        return _refuse(
+            "the header, options (labels and descriptions) or multiSelect differ from the ask's"
+            f" harness_prompt; nothing recorded. Options must be exactly {wanted['options']}"
+        )
+    labels = [o["label"] for o in wanted["options"]]
     evidence = {
         "session_id": payload.get("session_id"),
         "tool_use_id": payload.get("tool_use_id"),
         "permission_mode": payload.get("permission_mode"),
+        "question": text,
         "selected": selected,
     }
-    if selected != wanted[0]:
+    if selected != labels[0]:
         if selected == DECLINE_LABEL:
             return owner_challenge.decline(
                 work_order_id,
@@ -224,7 +363,11 @@ def record(
                 now=now,
             )
         return _refuse("the selection is not the confirm option; nothing recorded")
-    checked = answering_hooks(payload.get("cwd"), config_root=config_root, managed=managed)
+    projects = [d for d in (project_dir, payload.get("cwd")) if isinstance(d, str) and d]
+    try:
+        checked = answering_hooks(projects, config_root=config_root, managed=managed)
+    except (OSError, ValueError) as exc:
+        return _refuse(f"the settings files cannot be checked ({type(exc).__name__})")
     if checked["answering"]:
         return _refuse(
             "a hook that could answer the question without the operator is configured, so a"
@@ -244,4 +387,11 @@ def record(
     return owner_challenge.answer(work_order_id, ask["challenge_id"], **answered)
 
 
-__all__ = ["record", "prompt_for", "question_text", "confirm_label", "answering_hooks"]
+__all__ = [
+    "record",
+    "prompt_for",
+    "question_text",
+    "confirm_label",
+    "answering_hooks",
+    "transcript_problem",
+]

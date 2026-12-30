@@ -772,7 +772,58 @@ def test_a_grant_ask_that_fails_to_write_its_grant_stays_answerable(authority, m
 # can read it, and the label it records is not proof (an agent can pipe a payload in): these tests
 # prove the refusals and what lands, never that an agent cannot forge one.
 
-_HOOK_SETTINGS = {"hooks": {"PostToolUse": [{"matcher": "AskUserQuestion", "hooks": []}]}}
+_SESSION = "7b0e2f6a-3c1d-4f5e-9a8b-1c2d3e4f5a6b"
+_PERSON = {"decision": "accept", "source": "user_temporary", "grantScope": "once"}
+_HOOK = {"decision": "accept", "source": "hook", "reasonType": "hook"}
+
+
+def _transcript(
+    config, ask, *, decision=_PERSON, session=_SESSION, use_id="toolu_1", answer=None, question=None
+):
+    """Claude Code's own transcript of one AskUserQuestion, in the shape measured on 2.1.331: the
+    model's tool_use line, then the user line whose tool_result carries ``permissionDecision``."""
+    prompt = ask["harness_prompt"]
+    asked = question or prompt["question"]
+    labels = prompt["options"][0]["label"]
+    call = {
+        "question": asked,
+        "header": "Confirm",
+        "multiSelect": False,
+        "options": prompt["options"],
+    }
+    lines = [
+        {"type": "queue-operation", "sessionId": session},
+        {
+            "type": "assistant",
+            "sessionId": session,
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": use_id,
+                        "name": "AskUserQuestion",
+                        "input": {"questions": [call]},
+                    }
+                ],
+            },
+        },
+        {
+            "type": "user",
+            "sessionId": session,
+            "message": {
+                "role": "user",
+                "content": [{"type": "tool_result", "tool_use_id": use_id, "content": "answered"}],
+            },
+            "toolUseResult": {"questions": [call], "answers": {asked: answer or labels}},
+            **({"permissionDecision": decision} if decision is not None else {}),
+        },
+    ]
+    folder = config / "projects" / "C--some-project"
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{session}.jsonl"
+    path.write_text("\n".join(json.dumps(line) for line in lines) + "\n", encoding="utf-8")
+    return path
 
 
 @pytest.fixture
@@ -783,6 +834,7 @@ def prompt_env(tmp_path, monkeypatch):
     (project / ".claude").mkdir(parents=True)
     config.mkdir()
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    monkeypatch.delenv("CLAUDE_PROJECT_DIR", raising=False)
     monkeypatch.setattr("core.work_orders.harness_prompt._managed_settings", lambda: [])
     (project / ".git").mkdir()
     return config, project
@@ -794,7 +846,7 @@ def _payload(ask, project, *, selected=None, **over):
     answers = {question["question"]: selected or prompt["options"][0]["label"]}
     question, answers = json.loads(json.dumps([question, answers]))  # no shared objects to edit
     payload = {
-        "session_id": "sess-1",
+        "session_id": _SESSION,
         "cwd": str(project),
         "permission_mode": "default",
         "hook_event_name": "PostToolUse",
@@ -842,7 +894,7 @@ def test_an_ask_confirmed_through_the_harness_prompt_closes_once_and_only_that_a
     authority, prompt_env, monkeypatch, capsys
 ):
     home, db = authority
-    _config, project = prompt_env
+    config, project = prompt_env
     wo, _tasks = seed_work_order(db, home)
     other, _tasks = seed_work_order(db, home)
     monkeypatch.setenv(RUN_ID_ENV, "r-agent")
@@ -856,7 +908,10 @@ def test_an_ask_confirmed_through_the_harness_prompt_closes_once_and_only_that_a
     assert code == 0 and recorded["ok"] is True, recorded
     [record] = _artifacts(db, wo, "challenge:%")
     assert record["state"] == "answered" and record["answered_via"] == "harness-prompt"
-    assert record["answered_evidence"]["session_id"] == "sess-1"
+    unproved = _message_close(home, wo, owner_answer=cid)
+    assert unproved["ok"] is False and "transcript" in unproved["error"], unproved
+    _transcript(config, ask)
+    assert record["answered_evidence"]["session_id"] == _SESSION
     assert record["answered_evidence"]["tool_use_id"] == "toolu_1"
     assert record["answered_evidence"]["selected"] == f"Confirm message-close for {wo}"
 
@@ -877,7 +932,7 @@ def test_an_ask_confirmed_through_the_harness_prompt_closes_once_and_only_that_a
     assert _message_close(home, other, owner_answer=cid)["ok"] is False
     assert status(db, other) == "pushed"
     again, refused, _err = _record(home, _payload(ask, project), monkeypatch, capsys)
-    assert again == 1 and "not issued" in refused["error"], "a replay confirms nothing"
+    assert again == 2 and "not issued" in refused["error"], "a replay confirms nothing"
     assert _message_close(home, wo, owner_answer=cid)["ok"] is False
 
 
@@ -885,7 +940,7 @@ def test_a_grant_ask_confirmed_through_the_harness_prompt_is_one_grant(
     authority, prompt_env, monkeypatch, capsys
 ):
     home, db = authority
-    _config, project = prompt_env
+    config, project = prompt_env
     wo, _tasks = seed_work_order(db, home)
     other, _tasks = seed_work_order(db, home)
     ask = _ask(home, wo, capsys, act="grant-close", kind="already-concluded")
@@ -894,6 +949,8 @@ def test_a_grant_ask_confirmed_through_the_harness_prompt_is_one_grant(
     code, recorded, _err = _record(home, _payload(ask, project), monkeypatch, capsys)
 
     assert code == 0 and recorded["ok"] is True, recorded
+    assert "transcript" in _message_close(home, wo, kind="already-concluded")["error"]
+    _transcript(config, ask)
     [grant] = _artifacts(db, wo, "close_grant:%")
     assert grant["granted_via"] == "harness-prompt" and grant["state"] == "granted"
     assert grant["ask_id"] == ask["challenge"]["challenge_id"] and grant["reason"] == _WORDS
@@ -904,7 +961,7 @@ def test_a_grant_ask_confirmed_through_the_harness_prompt_is_one_grant(
     [event] = spooled(home, "work_order.closed")
     assert event["payload"]["granted_via"] == "harness-prompt"
     code, again, _err = _record(home, _payload(ask, project), monkeypatch, capsys)
-    assert code == 1 and len(_artifacts(db, wo, "close_grant:%")) == 1
+    assert code == 2 and len(_artifacts(db, wo, "close_grant:%")) == 1
 
 
 def _edit(payload, fn):
@@ -949,6 +1006,10 @@ _REFUSALS = {
         {_question(p)["question"]: "Do not confirm"}
     ),
     "two questions": lambda p, a: p["tool_input"]["questions"].append(_question(p)),
+    "another header": lambda p, a: _question(p).update(header="Approve"),
+    "another option description": lambda p, a: _question(p)["options"][0].update(description="x"),
+    "no multiSelect": lambda p, a: _question(p).pop("multiSelect"),
+    "an extra key on the question": lambda p, a: _question(p).update(preview="x"),
     "a pre-tool-use payload": lambda p, a: p.update(hook_event_name="PreToolUse"),
     "another tool": lambda p, a: p.update(tool_name="Bash"),
     "an MCP tool of the same name": lambda p, a: p.update(tool_name="mcp__x__AskUserQuestion"),
@@ -968,7 +1029,7 @@ def test_a_payload_that_is_not_exactly_one_pending_ask_confirms_nothing(
 
     code, refused, err = _record(home, payload, monkeypatch, capsys)
 
-    assert code == 1 and refused["ok"] is False and err.strip(), (what, refused)
+    assert code == 2 and refused["ok"] is False and err.strip(), (what, refused)
     [stored] = _artifacts(db, wo, "challenge:%")
     assert stored["state"] == "issued" and "answered_by" not in stored, what
     assert _message_close(home, wo, owner_answer=ask["challenge"]["challenge_id"])["ok"] is False
@@ -996,7 +1057,7 @@ def test_a_payload_whose_question_was_written_by_another_tool_confirms_nothing(
 
     code, refused, _err = _record(home, forged, monkeypatch, capsys)
 
-    assert code == 1 and "only a PostToolUse payload for AskUserQuestion" in refused["error"]
+    assert code == 2 and "only a PostToolUse payload for AskUserQuestion" in refused["error"]
     assert _artifacts(db, wo, "challenge:%")[0]["state"] == "issued"
 
 
@@ -1013,7 +1074,7 @@ def test_an_expired_ask_is_not_confirmed_by_a_prompt(authority, prompt_env, monk
 
     code, refused, _err = _record(home, _payload(ask, project), monkeypatch, capsys)
 
-    assert code == 1 and "expired" in refused["error"]
+    assert code == 2 and "expired" in refused["error"]
     assert _artifacts(db, wo, "challenge:%")[0]["state"] == "issued"
 
 
@@ -1027,12 +1088,12 @@ def test_a_declined_prompt_kills_the_ask(authority, prompt_env, monkeypatch, cap
         home, _payload(ask, project, selected="Do not"), monkeypatch, capsys
     )
 
-    assert code == 1 and refused["declined"] is True
+    assert code == 0 and refused["declined"] is True
     [stored] = _artifacts(db, wo, "challenge:%")
     assert stored["state"] == "declined" and "answered_by" not in stored
     assert _artifacts(db, wo, "close_grant:%") == []
     code, replay, _err = _record(home, _payload(ask, project), monkeypatch, capsys)
-    assert code == 1 and "not issued" in replay["error"], "a confirm after a no confirms nothing"
+    assert code == 2 and "not issued" in replay["error"], "a confirm after a no confirms nothing"
     assert _artifacts(db, wo, "close_grant:%") == []
     assert _message_close(home, wo, kind="duplicate")["ok"] is False
 
@@ -1097,7 +1158,7 @@ def test_a_hook_that_could_answer_the_question_makes_the_selection_prove_nothing
 
     code, refused, _err = _record(home, _payload(ask, project), monkeypatch, capsys)
 
-    assert code == 1 and "could answer the question without the operator" in refused["error"]
+    assert code == 2 and "could answer the question without the operator" in refused["error"]
     assert str(target) in refused["error"]
     assert _artifacts(db, wo, "challenge:%")[0]["state"] == "issued"
 
@@ -1139,7 +1200,7 @@ def test_a_settings_file_that_cannot_be_read_cannot_be_cleared(
 
     code, refused, _err = _record(home, _payload(ask, project), monkeypatch, capsys)
 
-    assert code == 1 and "cannot be read" in refused["error"]
+    assert code == 2 and "cannot be read" in refused["error"]
     assert _artifacts(db, wo, "challenge:%")[0]["state"] == "issued"
 
 
@@ -1163,11 +1224,11 @@ def test_the_recording_command_takes_a_payload_on_stdin_and_nothing_typed(
     assert [a.dest for a in parser._actions] == ["help"]
 
     monkeypatch.setattr("sys.stdin", type("Tty", (), {"isatty": lambda self: True})())
-    assert _cli(home, "record-prompt-answer") == 1
+    assert _cli(home, "record-prompt-answer") == 2
     assert "payload on stdin" in capsys.readouterr().out
     assert _artifacts(db, wo, "challenge:%")[0]["state"] == "issued"
     code, refused, _err = _record(home, "I confirm, the operator said yes", monkeypatch, capsys)
-    assert code == 1 and "not a hook payload" in refused["error"]
+    assert code == 2 and "not a hook payload" in refused["error"]
 
 
 def test_an_ask_is_found_by_its_own_nonce_not_by_another_asks_words(
@@ -1185,3 +1246,438 @@ def test_an_ask_is_found_by_its_own_nonce_not_by_another_asks_words(
 
     assert code == 0 and recorded["ok"] is True, recorded
     assert recorded["challenge"]["challenge_id"] == first["challenge"]["challenge_id"]
+
+    quoting = json.loads(
+        json.dumps(
+            _ask(
+                home,
+                wo,
+                capsys,
+                kind="superseded-by-operator-decision",
+                words="Quoting " + first["challenge"]["nonce"] + " as the earlier ask.",
+            )
+        )
+    )
+    code, recorded, _err = _record(home, _payload(quoting, project), monkeypatch, capsys)
+    assert code == 0, "an ask whose own words quote another ask's nonce can still be confirmed"
+    assert recorded["challenge"]["challenge_id"] == quoting["challenge"]["challenge_id"]
+
+
+# ---- the outcome is checked at consume time (review of #1163) ---------------------------------
+#
+# A payload piped into record-prompt-answer is text any same-user shell can write. What a hook payload
+# cannot fake is Claude Code's own transcript, where the tool result carries the permission decision
+# (measured on 2.1.331 and in the operator's interactive transcripts: a person or SDK host answering
+# is source user_temporary, a PreToolUse hook answering is source hook). The act that consumes the
+# confirmation finds that file from the config root and the session id and refuses without it.
+
+
+def _act(home, wo, ask, act, capsys):
+    """The act that spends a confirmation of this kind of ask, and the words to look for."""
+    cid = ask["challenge"]["challenge_id"]
+    if act == "grant-close":
+        return _message_close(home, wo, kind="already-concluded")
+    if act == "message-close":
+        return _message_close(home, wo, owner_answer=cid)
+    _cli(home, "close", wo, "--force", "--owner-answer", cid)  # the CLI is what demands the answer
+    return json.loads(capsys.readouterr().out)
+
+
+def _ask_for(home, wo, capsys, act):
+    if act == "grant-close":
+        return _ask(home, wo, capsys, act=act, kind="already-concluded")
+    if act == "message-close":
+        return _ask(home, wo, capsys, act=act)
+    assert _cli(home, "close", wo, "--force") == 1
+    gates = ",".join(json.loads(capsys.readouterr().out)["gates_to_skip"])
+    return _ask(home, wo, capsys, act=act, gates=gates)
+
+
+@pytest.mark.parametrize("act", ["grant-close", "message-close", "force-close"])
+def test_a_hand_written_payload_with_no_transcript_line_confirms_no_act(
+    authority, prompt_env, monkeypatch, capsys, act
+):
+    home, db = authority
+    config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-agent")
+    ask = _ask_for(home, wo, capsys, act)
+
+    code, recorded, _err = _record(home, _payload(ask, project), monkeypatch, capsys)
+    assert code == 0 and recorded["ok"] is True, "the label is recorded; it is not believed"
+
+    refused = _act(home, wo, ask, act, capsys)
+    assert refused["ok"] is False and "transcript" in refused["error"], refused
+    assert "does not show the operator confirming" in refused["error"]
+    assert status(db, wo) == "pushed" and spooled(home, "work_order.closed") == []
+    # A refused act spends nothing: the grant is unspent, the ask still answered.
+    unspent = {"grant-close": "granted", "message-close": "answered", "force-close": "answered"}[
+        act
+    ]
+    key = "close_grant:%" if act == "grant-close" else "challenge:%"
+    assert _artifacts(db, wo, key)[-1]["state"] == unspent
+
+    _transcript(config, ask)  # the line the harness writes when a person answers
+    closed = _act(home, wo, ask, act, capsys)
+    assert closed["ok"] is True, closed
+    assert status(db, wo) == "closed"
+
+
+def _bad_transcripts():
+    def tweak(**kw):
+        return lambda config, ask: _transcript(config, ask, **kw)
+
+    def two_copies(config, ask):
+        _transcript(config, ask)
+        other = config / "projects" / "C--another"
+        other.mkdir()
+        (other / f"{_SESSION}.jsonl").write_text(
+            (config / "projects" / "C--some-project" / f"{_SESSION}.jsonl").read_text(
+                encoding="utf-8"
+            ),
+            encoding="utf-8",
+        )
+
+    def unparseable(config, ask):
+        path = _transcript(config, ask)
+        path.write_text("{not json\n", encoding="utf-8")
+
+    def error_result(config, ask):
+        path = _transcript(config, ask)
+        text = path.read_text(encoding="utf-8").replace(
+            '"content": "answered"', '"content": "answered", "is_error": true'
+        )
+        path.write_text(text, encoding="utf-8")
+
+    def foreign_lines(config, ask):
+        path = _transcript(config, ask)
+        text = path.read_text(encoding="utf-8").replace(
+            _SESSION, "11111111-2222-4333-8444-555555555555"
+        )
+        path.write_text(text, encoding="utf-8")
+
+    def decision_gone(config, ask):
+        _transcript(config, ask, decision=None)
+
+    return {
+        "answered by a hook": tweak(decision=_HOOK),
+        "no permission decision": decision_gone,
+        "a denied decision": tweak(decision={**_PERSON, "decision": "deny"}),
+        "an unknown source": tweak(decision={**_PERSON, "source": "user_permanent"}),
+        "another tool call id": tweak(use_id="toolu_other"),
+        "another session": tweak(session="11111111-2222-4333-8444-555555555555"),
+        "another question": tweak(question="DREAM STUDIO CONFIRMATION. something else"),
+        "another answer": tweak(answer="Do not"),
+        "the result is an error": error_result,
+        "an unparseable transcript": unparseable,
+        "two transcripts of the session": two_copies,
+        "lines of another session in the file": foreign_lines,
+        "no transcript at all": lambda config, ask: None,
+    }
+
+
+_BAD = _bad_transcripts()
+
+
+@pytest.mark.parametrize("what", sorted(_BAD))
+def test_a_transcript_that_does_not_show_a_person_confirming_this_ask_confirms_nothing(
+    authority, prompt_env, monkeypatch, capsys, what
+):
+    home, db = authority
+    config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-agent")
+    ask = _ask(home, wo, capsys)
+    assert _record(home, _payload(ask, project), monkeypatch, capsys)[0] == 0
+    _BAD[what](config, ask)
+
+    refused = _message_close(home, wo, owner_answer=ask["challenge"]["challenge_id"])
+
+    assert refused["ok"] is False and "does not show the operator confirming" in refused["error"], (
+        what,
+        refused,
+    )
+    assert (
+        status(db, wo) == "pushed" and _artifacts(db, wo, "challenge:%")[0]["state"] == "answered"
+    )
+    if what == "answered by a hook":
+        assert "'hook'" in refused["error"] and "not by a person" in refused["error"]
+
+
+def test_a_transcript_path_in_the_payload_is_ignored(
+    authority, prompt_env, monkeypatch, capsys, tmp_path
+):
+    """The file is found from the config root and the session id; a forged one named by the payload
+    is never opened."""
+    home, db = authority
+    config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-agent")
+    ask = _ask(home, wo, capsys)
+    elsewhere = tmp_path / "elsewhere"
+    forged = _transcript(elsewhere, ask)
+    payload = _payload(ask, project, transcript_path=str(forged))
+    assert _record(home, payload, monkeypatch, capsys)[0] == 0
+
+    refused = _message_close(home, wo, owner_answer=ask["challenge"]["challenge_id"])
+
+    assert refused["ok"] is False and "0 transcripts of session" in refused["error"], refused
+    assert str(forged) not in json.dumps(_artifacts(db, wo, "challenge:%"))
+
+
+def test_a_transcript_a_moment_behind_is_refused_then_accepted_on_retry(
+    authority, prompt_env, monkeypatch, capsys
+):
+    home, db = authority
+    config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-agent")
+    ask = _ask(home, wo, capsys)
+    cid = ask["challenge"]["challenge_id"]
+    _record(home, _payload(ask, project), monkeypatch, capsys)
+
+    assert "retry" in _message_close(home, wo, owner_answer=cid)["error"]
+    _transcript(config, ask)
+    assert _message_close(home, wo, owner_answer=cid)["ok"] is True
+
+
+def test_a_terminal_confirmation_needs_no_transcript(authority, monkeypatch, capsys):
+    home, db = authority
+    wo, _tasks = seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-agent")
+    ask = _ask(home, wo, capsys)
+    assert _confirm(home, wo, ask, monkeypatch, capsys) == 0
+    assert _message_close(home, wo, owner_answer=ask["challenge"]["challenge_id"])["ok"] is True
+
+
+# ---- the other review findings ---------------------------------------------------------------
+
+
+def test_the_project_settings_are_read_from_the_projects_directory_not_the_payloads_claim(
+    authority, prompt_env, monkeypatch, capsys, tmp_path
+):
+    home, db = authority
+    _config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    ask = _ask(home, wo, capsys)
+    (project / ".claude" / "settings.local.json").write_text(
+        json.dumps(_hook_json("PreToolUse", "AskUserQuestion")), encoding="utf-8"
+    )
+    clean = tmp_path / "clean"
+    clean.mkdir()
+    (clean / ".git").mkdir()
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+
+    code, refused, _err = _record(home, _payload(ask, clean), monkeypatch, capsys)
+
+    assert code == 2 and "could answer the question without the operator" in refused["error"]
+    assert str(project / ".claude" / "settings.local.json") in refused["error"]
+
+
+@pytest.mark.parametrize("cwd", [None, 7, ["x"], {"a": 1}, ""])
+def test_a_payload_working_directory_that_is_not_a_path_is_a_refusal_not_a_crash(
+    authority, prompt_env, monkeypatch, capsys, cwd
+):
+    home, db = authority
+    _config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    ask = _ask(home, wo, capsys)
+    payload = _payload(ask, project, cwd=cwd)
+
+    code, refused, err = _record(home, payload, monkeypatch, capsys)
+
+    assert code == 2 and "no project directory is known" in refused["error"], refused
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+    code, recorded, _err = _record(home, payload, monkeypatch, capsys)
+    assert code == 0 and recorded["ok"] is True, "the hook's own project directory is enough"
+
+
+def test_a_huge_or_deeply_nested_payload_is_refused_not_parsed_to_a_crash(
+    authority, prompt_env, monkeypatch, capsys
+):
+    home, db = authority
+    huge = " " * (2 << 20)
+    deep = "[" * 200000
+    for raw in (huge, deep):
+        code, refused, _err = _record(home, raw, monkeypatch, capsys)
+        assert code == 2 and refused["ok"] is False, raw[:5]
+    assert "bytes" in _record(home, huge, monkeypatch, capsys)[1]["error"]
+
+
+def test_a_refusal_exits_2_so_the_harness_shows_the_agent_why(
+    authority, prompt_env, monkeypatch, capsys
+):
+    """Claude Code shows a PostToolUse hook's stderr to the agent only on exit 2 (exit 0 shows it
+    nothing); an ignored question and a recorded decline are not refusals."""
+    home, db = authority
+    _config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    ask = _ask(home, wo, capsys)
+    payload = _payload(ask, project)
+    payload["tool_name"] = "Bash"
+
+    code, refused, err = _record(home, payload, monkeypatch, capsys)
+
+    assert code == 2 and err.strip() == refused["error"]
+    code, declined, _err = _record(
+        home, _payload(ask, project, selected="Do not"), monkeypatch, capsys
+    )
+    assert code == 0 and declined["declined"] is True
+
+
+def test_a_decline_cannot_flip_an_answered_used_or_expired_ask(
+    authority, prompt_env, monkeypatch, capsys
+):
+    home, db = authority
+    config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    answered = _ask(home, wo, capsys)
+    assert _confirm(home, wo, answered, monkeypatch, capsys) == 0
+    spent = _ask(home, wo, capsys, kind="already-concluded")
+    assert _confirm(home, wo, spent, monkeypatch, capsys) == 0
+    assert _message_close(
+        home, wo, kind="already-concluded", owner_answer=spent["challenge"]["challenge_id"]
+    )["ok"]
+    expired = _ask(home, wo, capsys, kind="superseded-by-operator-decision")
+    _expire(db, wo, expired)
+    from core.work_orders.harness_prompt import prompt_for
+
+    expired["harness_prompt"] = prompt_for(
+        next(
+            r
+            for r in _artifacts(db, wo, "challenge:%")
+            if r["challenge_id"] == expired["challenge"]["challenge_id"]
+        )
+    )
+
+    for ask, state in ((answered, "answered"), (spent, "used"), (expired, "issued")):
+        code, refused, _err = _record(
+            home, _payload(ask, project, selected="Do not"), monkeypatch, capsys
+        )
+        assert code == 2 and "not pending" in refused["error"], (state, refused)
+        cid = ask["challenge"]["challenge_id"]
+        [stored] = [r for r in _artifacts(db, wo, "challenge:%") if r["challenge_id"] == cid]
+        assert stored["state"] == state and "declined_at" not in stored
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        {"anything": 1},
+        {"session_id": _SESSION, "tool_use_id": "toolu_1", "question": "q"},
+        {"session_id": _SESSION, "tool_use_id": "toolu_1", "question": "q", "selected": ""},
+        {"session_id": 7, "tool_use_id": "toolu_1", "question": "q", "selected": "s"},
+        {"session_id": _SESSION, "tool_use_id": "toolu_1", "question": "q" * 3000, "selected": "s"},
+        "evidence",
+        [1],
+    ],
+)
+def test_a_harness_prompt_answer_needs_real_evidence_not_any_non_empty_dict(authority, evidence):
+    from core.work_orders import owner_challenge
+
+    home, db = authority
+    wo, _tasks = seed_work_order(db, home)
+    ask = owner_challenge.issue(
+        wo, "message_close", db_path=db, reason=_WORDS, reason_kind="duplicate"
+    )["challenge"]
+
+    refused = owner_challenge.answer(
+        wo,
+        ask["challenge_id"],
+        db_path=db,
+        answered_by="x",
+        nonce=ask["nonce"],
+        via="harness-prompt",
+        evidence=evidence,
+    )
+
+    assert refused["ok"] is False and "carries what the harness reported" in refused["error"]
+    assert _artifacts(db, wo, "challenge:%")[0]["state"] == "issued"
+
+
+def test_the_permission_mode_is_recorded_where_the_close_event_can_show_it(
+    authority, prompt_env, monkeypatch, capsys
+):
+    home, db = authority
+    _config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    ask = _ask(home, wo, capsys)
+
+    code, recorded, _err = _record(
+        home, _payload(ask, project, permission_mode="bypassPermissions"), monkeypatch, capsys
+    )
+
+    assert code == 0 and "not a security boundary" in recorded["limit"]
+    [stored] = _artifacts(db, wo, "challenge:%")
+    assert stored["answered_evidence"]["permission_mode"] == "bypassPermissions"
+
+
+def test_a_decline_names_the_ask_by_its_nonce(authority):
+    from core.work_orders import owner_challenge
+
+    home, db = authority
+    wo, _tasks = seed_work_order(db, home)
+    ask = owner_challenge.issue(
+        wo, "message_close", db_path=db, reason=_WORDS, reason_kind="duplicate"
+    )["challenge"]
+    evidence = {"session_id": _SESSION, "tool_use_id": "t", "question": "q", "selected": "Do not"}
+
+    refused = owner_challenge.decline(
+        wo, ask["challenge_id"], db_path=db, nonce="0" * 32, evidence=evidence
+    )
+
+    assert refused["ok"] is False and "nonce" in refused["error"]
+    assert _artifacts(db, wo, "challenge:%")[0]["state"] == "issued"
+
+
+def test_a_line_that_only_mentions_the_tool_call_id_is_not_its_result(
+    authority, prompt_env, monkeypatch, capsys
+):
+    home, db = authority
+    config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-agent")
+    ask = _ask(home, wo, capsys)
+    _record(home, _payload(ask, project), monkeypatch, capsys)
+    path = _transcript(config, ask)
+    other = {
+        "type": "user",
+        "sessionId": _SESSION,
+        "message": {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": "toolu_2", "content": "saw toolu_1"}
+            ],
+        },
+        "permissionDecision": _PERSON,
+    }
+    path.write_text(path.read_text(encoding="utf-8") + json.dumps(other) + "\n", encoding="utf-8")
+
+    assert _message_close(home, wo, owner_answer=ask["challenge"]["challenge_id"])["ok"] is True
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        None,
+        {},
+        "x",
+        {"session_id": "not-a-uuid", "tool_use_id": "toolu_1"},
+        {"session_id": _SESSION},
+        {"session_id": _SESSION, "tool_use_id": ""},
+    ],
+)
+def test_a_confirmation_recorded_with_no_usable_session_or_tool_call_is_not_believed(
+    authority, prompt_env, capsys, evidence
+):
+    from core.work_orders.harness_prompt import transcript_problem
+
+    home, db = authority
+    config, _project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    ask = _ask(home, wo, capsys)
+    _transcript(config, ask)
+
+    why = transcript_problem(ask["challenge"], evidence, config)
+
+    assert why and "does not show the operator confirming" in why

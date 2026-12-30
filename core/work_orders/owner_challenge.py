@@ -35,11 +35,12 @@ say ``harness-prompt``.
 A confirmation that arrives through the chat itself is NOT a source: a line in the chat is text
 the agent can write, and nothing here accepts it. The harness carrier is different, because the
 harness writes it: the ``AskUserQuestion`` ``PostToolUse`` payload carries the operator's selected
-option (measured, see ``harness_prompt``). It is accepted only through ``harness_prompt.record``,
-which refuses a payload that is not the exact question of one pending ask, and refuses when a
-``PreToolUse`` or ``PermissionRequest`` hook that could answer the question without the operator
-is configured in a settings file ``ds`` can read. It cannot tell the harness's hook from an agent
-that supplies the payload itself, so it is the same limit as the terminal.
+option, and Claude Code's own transcript records whether a person made the permission decision
+(``source: user_temporary``) or a hook did (``source: hook``), measured. A payload alone is text a
+same-user shell can write, so ``harness_prompt.record`` stores only the label and the claimed
+session and tool call, and ``consume`` (and the close-grant consume) re-checks the transcript,
+found from the config root and the session id, and refuses without a person-answered result for
+this ask's exact question. See ``harness_prompt`` for what that proves and does not.
 
 THE LIMIT, stated here and in the command output: a program running as the same user can supply
 a terminal. This stops an agent that skips the instruction. It is not a security boundary.
@@ -154,6 +155,32 @@ def ask_text(record: dict[str, Any], *, home: Path | None = None) -> str:
     )
 
 
+#: What a harness-prompt answer must carry. ``consume`` looks these up in the harness' transcript.
+EVIDENCE_KEYS = ("session_id", "tool_use_id", "question", "selected")
+
+
+def _is_evidence(evidence: Any) -> bool:
+    return isinstance(evidence, dict) and all(
+        isinstance(evidence.get(k), str) and 0 < len(evidence[k]) <= 2000 for k in EVIDENCE_KEYS
+    )
+
+
+def transcript_refusal(record: dict[str, Any], config_root: Path | None = None) -> str | None:
+    """For an ask answered through the harness prompt, why the transcript does not bear it out.
+
+    A ``harness-prompt`` answer is a label until the harness' own transcript shows a person made
+    the permission decision (``harness_prompt.transcript_problem``); ``None`` for any other source.
+    """
+    if record.get("answered_via") != "harness-prompt":
+        return None
+    from core.config.paths import claude_config_root
+    from core.work_orders import harness_prompt
+
+    return harness_prompt.transcript_problem(
+        record, record.get("answered_evidence"), config_root or claude_config_root()
+    )
+
+
 def _connect(db_path: Path):
     from core.event_store.studio_db import _connect as connect
 
@@ -264,8 +291,12 @@ def answer(
     """
     if via not in SOURCES:
         return {"ok": False, "error": f"a confirmation source is one of {SOURCES}, not {via!r}"}
-    if via == "harness-prompt" and not evidence:
-        return {"ok": False, "error": "a harness-prompt answer carries what the harness reported"}
+    if via == "harness-prompt" and not _is_evidence(evidence):
+        return {
+            "ok": False,
+            "error": "a harness-prompt answer carries what the harness reported: the session id,"
+            f" tool call id, question and selection ({', '.join(EVIDENCE_KEYS)})",
+        }
     try:
         moment = _now(now)
         with _connect(db_path) as conn:
@@ -402,6 +433,9 @@ def consume(
                         "error": f"the answer was for {key} {record.get(key)!r}, but this act"
                         f" is for {wanted!r}",
                     }
+            unproved = transcript_refusal(record)
+            if unproved:
+                return {"ok": False, "error": unproved}
             record.update(state="used", used_at=moment.isoformat())
             landed = conn.execute(
                 "UPDATE business_work_order_artifacts SET content = ?, updated_at = ?"

@@ -228,6 +228,18 @@ def answer_grant_ask(
     return {"ok": True, "grant": made, "text": describe(made), "limit": LIMIT_NOTE}
 
 
+def _ask_transcript_refusal(conn: Any, work_order_id: str, ask_id: Any) -> str | None:
+    """Why the harness' transcript does not bear out the ask a ``harness-prompt`` grant came from."""
+    row = conn.execute(
+        "SELECT content FROM business_work_order_artifacts"
+        " WHERE work_order_id = ? AND kind = 'operator_decision' AND instance_key = ?",
+        (work_order_id, "challenge:" + str(ask_id)),
+    ).fetchone()
+    if row is None:
+        return "the grant names an ask that is not on this work order, so it cannot be checked"
+    return owner_challenge.transcript_refusal(json.loads(row[0]))
+
+
 def consume(
     work_order_id: str,
     reason_kind: str,
@@ -252,6 +264,7 @@ def consume(
         when = now or datetime.now(UTC)
         moment = when.isoformat()
         expired = 0
+        unproved: list[str] = []
         with _connect(db_path) as conn:
             conn.execute("BEGIN IMMEDIATE")
             rows = conn.execute(
@@ -268,6 +281,11 @@ def consume(
                 if not stamp or when >= datetime.fromisoformat(stamp):
                     expired += 1
                     continue
+                if record.get("granted_via") == "harness-prompt":
+                    why = _ask_transcript_refusal(conn, work_order_id, record.get("ask_id"))
+                    if why:
+                        unproved.append(why)
+                        continue
                 record.update(state="used", used_at=moment)
                 landed = conn.execute(
                     "UPDATE business_work_order_artifacts SET content = ?, updated_at = ?"
@@ -285,6 +303,8 @@ def consume(
                     }
     except Exception as exc:  # noqa: BLE001 - unreadable or unwritable is a refusal
         return {"ok": False, "error": f"grants unreadable: {type(exc).__name__}: {exc}"}
+    if unproved:
+        return {"ok": False, "error": unproved[0]}
     if expired:
         return {
             "ok": False,
