@@ -86,16 +86,6 @@ impl Model {
 
     /// Every external path `segs`, written in `scope`, may stand for.
     pub fn resolve(&self, scope: ScopeId, segs: &[String]) -> Resolution {
-        self.resolve_inside(scope, segs, false)
-    }
-
-    /// The prefix of a glob import (`use a::b::*`): the glob is not used to find its own prefix
-    /// (`use libc::*` would otherwise name `libc::libc`).
-    pub fn resolve_glob_prefix(&self, scope: ScopeId, segs: &[String]) -> Resolution {
-        self.resolve_inside(scope, segs, true)
-    }
-
-    fn resolve_inside(&self, scope: ScopeId, segs: &[String], glob_prefix: bool) -> Resolution {
         let mut walk = Walk {
             model: self,
             names: HashSet::new(),
@@ -103,13 +93,6 @@ impl Model {
             out: BTreeSet::new(),
             steps: 0,
         };
-        if glob_prefix {
-            for (index, glob) in self.scopes[scope].globs.iter().enumerate() {
-                if glob == segs {
-                    walk.globs.insert((scope, index));
-                }
-            }
-        }
         walk.path(scope, segs);
         // A glob supplies any name asked of it, so `use libc::*;` answers a lookup of `libc` with
         // `libc::libc`. None of the crates the scan classifies has an item named like itself.
@@ -192,7 +175,6 @@ impl Walk<'_> {
                     self.module_path(parent, rest);
                 }
             }
-            "self" => self.module_path(module, rest),
             _ => self.lookup(module, head, rest),
         }
     }

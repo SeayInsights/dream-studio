@@ -2752,3 +2752,172 @@ fn f() { unsafe {} }
 ### expect
 ### expect src/more.rs
 excluded: yes
+
+# The cases below were added by the mutation check of DEF-50: each kills a mutant of the scan that
+# no case above did (a flipped literal, a dropped branch, a cap removed).
+
+
+## cfg: dropped, not(true)
+### src/lib.rs
+#[cfg(not(true))] fn f() { std::fs::read(p); }
+### expect
+
+## cfg: dropped, a cfg_attr that is certainly true applies cfg(test)
+### src/lib.rs
+#[cfg_attr(true, cfg(test))] fn f() { std::fs::read(p); }
+### expect
+
+## cfg: kept, a cfg_attr that may not apply does not drop
+### src/lib.rs
+#[cfg_attr(unix, cfg(test))] fn f() { std::fs::read(p); }
+### expect
+caps: fs
+
+## cfg: dropped, behind another attribute (item)
+### src/lib.rs
+#[inline]
+#[cfg(test)]
+fn f() { std::fs::read(p); }
+### expect
+
+## cfg: dropped, behind another attribute (statement)
+### src/lib.rs
+fn f() {
+    #[allow(unused)]
+    #[cfg(test)]
+    let _ = std::fs::read(p);
+}
+### expect
+
+## cfg: dropped, behind another attribute (field)
+### src/lib.rs
+struct S { #[allow(dead_code)] #[cfg(test)] a: std::fs::File, b: u8 }
+### expect
+
+## cfg: dropped, behind another attribute (arm)
+### src/lib.rs
+fn f(x: u8) { match x { #[allow(unused)] #[cfg(test)] 1 => { std::fs::read(p); } _ => {} } }
+### expect
+
+## cfg: dropped, an enum variant holding a path
+### src/lib.rs
+enum E { #[cfg(test)] A(std::fs::File), B }
+### expect
+
+## cfg: dropped, a bare fn type argument
+### src/lib.rs
+type F = fn(#[cfg(test)] std::fs::File, u8);
+### expect
+
+## redirect: a path under a cfg_attr that is false is not applied
+### src/lib.rs
+#[cfg_attr(test, path = "elsewhere.rs")]
+mod m;
+### src/m.rs
+fn f() {}
+### expect
+
+## names: self inside a nested module is that module
+### src/lib.rs
+mod inner { use libc as l; fn f() { self::l::kill(1, 2); } }
+### expect
+caps: process
+crates: libc
+
+## names: a block with an item still sees the names of its module
+### src/lib.rs
+use libc as l;
+fn f() { fn g() {} l::kill(1, 2); }
+### expect
+caps: process
+crates: libc
+
+## names: libc is read though the crate has not declared it
+externs: serde_json
+### src/lib.rs
+fn f() { libc::kill(1, 2); }
+### expect
+caps: process
+crates: libc
+
+## names: a group with self binds the module
+### src/lib.rs
+use std::os::unix::{self};
+fn f() { unix::fs::symlink(a, b); }
+### expect
+caps: fs
+
+## caps: an os module imported whole
+### src/lib.rs
+use std::os::unix::fs;
+### expect
+caps: fs
+
+## ffi: naked asm by path
+### src/lib.rs
+use std::arch::naked_asm;
+### expect
+refuse: inline assembly
+
+## embedded: the parent of the parent of src
+### src/lib.rs
+const X: &str = include_str!("../..");
+### expect
+refuse: reaches outside the crate
+
+## parser: an item the parser does not represent
+### src/lib.rs
+type T: Bound;
+### expect
+refuse: has an item the parser does not represent
+
+## parser: an impl item the parser does not represent
+### src/lib.rs
+struct X; impl X { type A: B; }
+### expect
+refuse: has an impl item the parser does not represent
+
+## parser: a trait item the parser does not represent
+### src/lib.rs
+trait T { default fn f(); }
+### expect
+refuse: has a trait item the parser does not represent
+
+## parser: a pattern the parser does not represent
+### src/lib.rs
+fn f() { let box x = y; }
+### expect
+refuse: has a pattern the parser does not represent
+
+## parser: an expression the parser does not represent
+### src/lib.rs
+fn f() { become g(); }
+### expect
+refuse: has an expression the parser does not represent
+
+## parser: a type the parser does not represent
+### src/lib.rs
+fn f(x: dyn* Fn()) {}
+### expect
+refuse: has a type the parser does not represent
+
+## parser: a bound the parser does not represent
+### src/lib.rs
+fn f<T: const Trait>() {}
+### expect
+refuse: has a bound the parser does not represent
+
+## names: globs that cross each other end at the step limit
+### src/lib.rs
+mod m0 { use super::m1::*; use super::m2::*; use super::m3::*; use super::m4::*; use super::m5::*; use super::m6::*; use super::m7::*; use super::m8::*; use super::m9::*; pub fn f() { nothing_is_called_this(); } }
+mod m1 { use super::m0::*; use super::m2::*; use super::m3::*; use super::m4::*; use super::m5::*; use super::m6::*; use super::m7::*; use super::m8::*; use super::m9::*; }
+mod m2 { use super::m0::*; use super::m1::*; use super::m3::*; use super::m4::*; use super::m5::*; use super::m6::*; use super::m7::*; use super::m8::*; use super::m9::*; }
+mod m3 { use super::m0::*; use super::m1::*; use super::m2::*; use super::m4::*; use super::m5::*; use super::m6::*; use super::m7::*; use super::m8::*; use super::m9::*; }
+mod m4 { use super::m0::*; use super::m1::*; use super::m2::*; use super::m3::*; use super::m5::*; use super::m6::*; use super::m7::*; use super::m8::*; use super::m9::*; }
+mod m5 { use super::m0::*; use super::m1::*; use super::m2::*; use super::m3::*; use super::m4::*; use super::m6::*; use super::m7::*; use super::m8::*; use super::m9::*; }
+mod m6 { use super::m0::*; use super::m1::*; use super::m2::*; use super::m3::*; use super::m4::*; use super::m5::*; use super::m7::*; use super::m8::*; use super::m9::*; }
+mod m7 { use super::m0::*; use super::m1::*; use super::m2::*; use super::m3::*; use super::m4::*; use super::m5::*; use super::m6::*; use super::m8::*; use super::m9::*; }
+mod m8 { use super::m0::*; use super::m1::*; use super::m2::*; use super::m3::*; use super::m4::*; use super::m5::*; use super::m6::*; use super::m7::*; use super::m9::*; }
+mod m9 { use super::m0::*; use super::m1::*; use super::m2::*; use super::m3::*; use super::m4::*; use super::m5::*; use super::m6::*; use super::m7::*; use super::m8::*; }
+### expect
+refuse: step limit
