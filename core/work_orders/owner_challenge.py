@@ -22,6 +22,26 @@ THE MECHANISM. Three steps, three commands:
 
 A challenge that cannot be written or read is a refusal, never a pass.
 
+AN ASK is a challenge raised from a chat (``ds work-order ask-operator``, work order 510a1093):
+the same record, plus the one act ``grant_close``, where the operator's confirmation records a
+close grant instead of marking a message signed off. The record names the source of the
+confirmation (``answered_via``) and the act's own record repeats it. Today the only source is
+``terminal``, a typed confirmation at a real terminal. ``answered_via`` is a recorded LABEL, not
+proof: any code that can call ``answer`` (or write the row) can say ``terminal``.
+
+A confirmation that arrives through the chat itself is NOT a source: a line in the chat is text
+the agent can write, and nothing here accepts it. What a harness could deliver instead, as far as
+it has been read (not run in an interactive session): the ``PermissionRequest`` hook input
+carries the request and no decision; the ``AskUserQuestion`` result is documented as the
+``questions`` array plus an ``answers`` map, which a ``PostToolUse`` hook would receive as
+``tool_response`` (UNVERIFIED until tested interactively); the MCP ``ElicitationResult`` hook
+receives ``action`` and ``content``. None of these proves the operator answered: a
+``PreToolUse`` hook (``updatedInput.answers``) or the SDK ``canUseTool`` callback can supply the
+answers without the operator, and a ``PostToolUse`` payload alone cannot tell the two apart; an
+MCP elicitation reaches ``ds`` only if the chat's client is connected to a server ``ds`` runs,
+and ``ds mcp serve`` is a separate HTTP server. A ``harness-prompt`` carrier is the follow-up
+work order; ``SOURCES`` gains it there and nowhere else.
+
 THE LIMIT, stated here and in the command output: a program running as the same user can supply
 a terminal. This stops an agent that skips the instruction. It is not a security boundary.
 
@@ -36,10 +56,12 @@ import json
 import secrets
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 MAX_TTL_MINUTES = 15
-ACTS = ("force", "attest", "message_close")
+ACTS = ("force", "attest", "message_close", "grant_close")
+#: How the operator's confirmation reached the record. See "AN ASK" above: only a terminal.
+SOURCES = ("terminal",)
 #: Why a work order may be closed in words instead of by its gates. Nothing else is a reason: a
 #: work order whose work is done and unverified is closed by a launched verifier, not by words.
 CLOSE_REASON_KINDS = ("duplicate", "already-concluded", "superseded-by-operator-decision")
@@ -77,15 +99,14 @@ def _subject(
                 f"an attest challenge needs a reason of {_MIN_REASON_CHARS}+ characters"
             )
         return {"reason": text}
-    if act == "message_close":
+    if act in ("message_close", "grant_close"):
         text = " ".join((reason or "").split())
+        label = act.replace("_", "-")
         if reason_kind not in CLOSE_REASON_KINDS:
-            raise ValueError(
-                f"a message-close challenge needs a reason kind of {CLOSE_REASON_KINDS}"
-            )
+            raise ValueError(f"a {label} challenge needs a reason kind of {CLOSE_REASON_KINDS}")
         if len(text) < _MIN_REASON_CHARS:
             raise ValueError(
-                f"a message-close challenge needs the message, {_MIN_REASON_CHARS}+ characters"
+                f"a {label} challenge needs the words, {_MIN_REASON_CHARS}+ characters"
             )
         return {"reason_kind": reason_kind, "reason": text}
     raise ValueError(f"act must be one of {ACTS}")
@@ -97,12 +118,40 @@ def describe(record: dict[str, Any]) -> str:
         what = "FORCE-CLOSE, skipping these gates: " + ", ".join(record["gates"])
     elif record["act"] == "message_close":
         what = f"CLOSE WITHOUT GATES ({record['reason_kind']}), in these words: {record['reason']}"
+    elif record["act"] == "grant_close":
+        what = (
+            f"PERMIT one close without gates ({record['reason_kind']}), in the operator's words:"
+            f" {record['reason']}"
+        )
     else:
         what = f"ATTEST complete, with this reason: {record['reason']}"
     return (
         f"Work order {record['work_order_id']}\n"
         f"  {what}\n"
-        f"  challenge {record['challenge_id']}, expires {record['expires_at']}"
+        f"  challenge {record['challenge_id']}, nonce {record['nonce']},"
+        f" expires {record['expires_at']}"
+    )
+
+
+#: The command-line spelling of each act an ask can be for.
+ASK_ACTS = {"grant-close": "grant_close", "force-close": "force", "message-close": "message_close"}
+
+
+def ask_text(record: dict[str, Any], *, home: Path | None = None) -> str:
+    """What the agent says to the operator, word for word, and the one thing they confirm.
+
+    The operator is shown the exact act, work order, kind and words, then told the single command
+    to run at a terminal. It says plainly that a reply in the chat confirms nothing, so an agent
+    that relays this has not told the operator something untrue about what a "yes" does.
+    """
+    home_flag = f" --home {home}" if home else ""
+    return (
+        "I need you to confirm ONE thing, and a reply in this chat does not confirm it.\n"
+        f"{describe(record)}\n"
+        "To confirm, run this yourself in a terminal (it asks you to type the challenge id):\n"
+        f"  ds{home_flag} work-order challenge-answer {record['work_order_id']}"
+        f" {record['challenge_id']}\n"
+        "If you do not run it before the expiry, nothing happens and I will not close this."
     )
 
 
@@ -191,9 +240,26 @@ def answer(
     *,
     db_path: Path,
     answered_by: str,
+    nonce: str,
+    via: str,
+    on_answered: Callable[[Any, dict[str, Any], datetime], None] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Mark an issued, unexpired challenge answered. The CALLER has confirmed at a terminal."""
+    """Mark an issued, unexpired challenge answered. The CALLER has confirmed at a terminal.
+
+    ``nonce`` is the nonce of the record whose text the operator was shown; an answer for any
+    other record (reissued, replaced) does not land. It binds the answer to that record; it is
+    not a secret (the ask text prints it) and it adds nothing against a caller that can read the
+    ask. ``via`` is a LABEL the caller states, checked only against ``SOURCES``; it is not proof of
+    how the operator confirmed, because any code that can call this function can say "terminal".
+
+    A ``grant_close`` ask is answered only together with the grant it asks for: ``on_answered``
+    runs inside the same transaction, after the ask is marked used, and a failure in it rolls the
+    ask back to ``issued``, so a confirmation is never left answered with nothing granted. Any
+    other act is left ``answered`` for the act to consume.
+    """
+    if via not in SOURCES:
+        return {"ok": False, "error": f"a confirmation source is one of {SOURCES}, not {via!r}"}
     try:
         moment = _now(now)
         with _connect(db_path) as conn:
@@ -206,7 +272,22 @@ def answer(
                 return {"ok": False, "error": f"challenge is {record.get('state')}, not issued"}
             if moment >= datetime.fromisoformat(record["expires_at"]):
                 return {"ok": False, "error": "challenge has expired; issue a new one"}
-            record.update(state="answered", answered_by=answered_by, answered_at=moment.isoformat())
+            if not nonce or not secrets.compare_digest(
+                str(nonce).encode(), str(record.get("nonce")).encode()
+            ):
+                return {"ok": False, "error": "the nonce is not this challenge's; nothing answered"}
+            if (record.get("act") == "grant_close") != (on_answered is not None):
+                return {
+                    "ok": False,
+                    "error": "a close-grant ask is answered with its grant, and nothing else is",
+                }
+            record.update(
+                state="answered" if on_answered is None else "used",
+                answered_by=answered_by,
+                answered_via=via,
+                answered_at=moment.isoformat(),
+                **({"used_at": moment.isoformat()} if on_answered is not None else {}),
+            )
             landed = conn.execute(
                 "UPDATE business_work_order_artifacts SET content = ?, updated_at = ?"
                 " WHERE work_order_id = ? AND kind = 'operator_decision' AND instance_key = ?"
@@ -214,8 +295,10 @@ def answer(
                 (json.dumps(record), moment.isoformat(), work_order_id, _KEY + challenge_id, raw),
             ).rowcount
             if landed != 1:
-                return {"ok": False, "error": "challenge changed while answering; retry"}
-    except Exception as exc:  # noqa: BLE001
+                raise RuntimeError("challenge changed while answering; retry")
+            if on_answered is not None:
+                on_answered(conn, record, moment)
+    except Exception as exc:  # noqa: BLE001 - the transaction rolls back: nothing is half-answered
         return {"ok": False, "error": f"challenge not answered: {type(exc).__name__}: {exc}"}
     return {"ok": True, "challenge": record}
 
@@ -279,4 +362,9 @@ def consume(
                 return {"ok": False, "error": "the answer was used by another act"}
     except Exception as exc:  # noqa: BLE001 - unreadable or unwritable is a refusal, never a pass
         return {"ok": False, "error": f"challenge unreadable: {type(exc).__name__}: {exc}"}
-    return {"ok": True, "answer": challenge_id, "answered_by": record.get("answered_by")}
+    return {
+        "ok": True,
+        "answer": challenge_id,
+        "answered_by": record.get("answered_by"),
+        "answered_via": record.get("answered_via"),
+    }

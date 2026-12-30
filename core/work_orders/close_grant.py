@@ -13,6 +13,17 @@ ways:
   kind and the exact message, the operator answers it at a terminal, and the close passes the
   answer.
 
+A grant can also come from an ASK (``ds work-order ask-operator --act grant-close``): the agent
+raises the ask in the chat, the operator confirms it at a terminal, and ``answer_grant_ask`` makes
+the same grant and spends the ask in ONE transaction, so a failure leaves the ask unanswered and
+answerable again, never answered with nothing granted. The grant records the ask and the label of
+how it was confirmed.
+
+A grant EXPIRES (``GRANT_TTL_HOURS``): the expiry is recorded on it and ``consume`` refuses it
+afterwards, so a permission the operator gave in passing does not wait for an agent for ever. A
+grant recorded before expiry existed carries no expiry and is refused the same way; the operator
+grants again.
+
 Either way the close event records the reason kind and which of the two authorised it.
 
 THE LIMIT, same as the owner challenge: a program running as the same user can supply a terminal
@@ -25,14 +36,16 @@ from __future__ import annotations
 
 import json
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from core.work_orders.owner_challenge import CLOSE_REASON_KINDS, LIMIT_NOTE
+from core.work_orders import owner_challenge
+from core.work_orders.owner_challenge import CLOSE_REASON_KINDS, LIMIT_NOTE, SOURCES
 
 _KEY = "close_grant:"
 _MIN_REASON_CHARS = 20
+GRANT_TTL_HOURS = 24
 
 GRANT_COMMAND = (
     'ds work-order grant-close <work_order_id> --reason-kind <kind> --reason "<operator words>"'
@@ -54,6 +67,75 @@ def describe(record: dict[str, Any]) -> str:
     )
 
 
+def _validated(
+    reason_kind: str, reason: str, granted_by: str, via: str
+) -> tuple[str, dict[str, Any] | None]:
+    """The operator's words, whitespace-normalised, or the refusal to return."""
+    if via not in SOURCES:
+        return "", {"ok": False, "error": f"a confirmation source is one of {SOURCES}, not {via!r}"}
+    if reason_kind not in CLOSE_REASON_KINDS:
+        return "", {
+            "ok": False,
+            "error": f"reason kind must be one of {CLOSE_REASON_KINDS}, not {reason_kind!r}",
+        }
+    words = " ".join((reason or "").split())
+    if len(words) < _MIN_REASON_CHARS:
+        return "", {
+            "ok": False,
+            "error": f"the grant needs the operator's words, {_MIN_REASON_CHARS}+ characters",
+        }
+    if not granted_by:
+        return "", {"ok": False, "error": "a grant records who gave it"}
+    return words, None
+
+
+def _insert_grant(
+    conn: Any,
+    work_order_id: str,
+    reason_kind: str,
+    words: str,
+    *,
+    granted_by: str,
+    via: str,
+    ask_id: str | None,
+    moment: datetime,
+) -> dict[str, Any]:
+    """Write the grant row on ``conn``, in whatever transaction the caller holds."""
+    if (
+        conn.execute(
+            "SELECT 1 FROM business_work_orders WHERE work_order_id = ?", (work_order_id,)
+        ).fetchone()
+        is None
+    ):
+        raise LookupError(f"Work order not found: {work_order_id}")
+    record = {
+        "kind": "close_grant",
+        "grant_id": secrets.token_hex(8),
+        "work_order_id": work_order_id,
+        "reason_kind": reason_kind,
+        "reason": words,
+        "granted_by": granted_by,
+        "granted_via": via,
+        "granted_at": moment.isoformat(),
+        "expires_at": (moment + timedelta(hours=GRANT_TTL_HOURS)).isoformat(),
+        "state": "granted",
+        **({"ask_id": ask_id} if ask_id else {}),
+    }
+    conn.execute(
+        "INSERT INTO business_work_order_artifacts"
+        " (work_order_id, kind, instance_key, content, created_at, updated_at)"
+        " VALUES (?, 'operator_decision', ?, ?, ?, ?)",
+        (
+            work_order_id,
+            _KEY + record["grant_id"],
+            json.dumps(record),
+            record["granted_at"],
+            record["granted_at"],
+        ),
+    )
+    return record
+
+
 def grant(
     work_order_id: str,
     reason_kind: str,
@@ -61,52 +143,85 @@ def grant(
     *,
     db_path: Path,
     granted_by: str,
+    via: str,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Record the operator's grant. ``granted_by`` is the terminal's user, after confirming."""
+    """Record the operator's grant. ``granted_by`` is the terminal's user, after confirming.
+
+    ``via`` is the LABEL the caller gives for how the operator confirmed (one of
+    ``owner_challenge.SOURCES``); it is not proof, since any code that can call this can state it.
+    """
     try:
-        if reason_kind not in CLOSE_REASON_KINDS:
-            return {
-                "ok": False,
-                "error": f"reason kind must be one of {CLOSE_REASON_KINDS}, not {reason_kind!r}",
-            }
-        words = " ".join((reason or "").split())
-        if len(words) < _MIN_REASON_CHARS:
-            return {
-                "ok": False,
-                "error": f"the grant needs the operator's words, {_MIN_REASON_CHARS}+ characters",
-            }
-        if not granted_by:
-            return {"ok": False, "error": "a grant records who gave it"}
-        moment = (now or datetime.now(UTC)).isoformat()
-        record = {
-            "kind": "close_grant",
-            "grant_id": secrets.token_hex(8),
-            "work_order_id": work_order_id,
-            "reason_kind": reason_kind,
-            "reason": words,
-            "granted_by": granted_by,
-            "granted_at": moment,
-            "state": "granted",
-        }
+        words, refused = _validated(reason_kind, reason, granted_by, via)
+        if refused:
+            return refused
         with _connect(db_path) as conn:
-            if (
-                conn.execute(
-                    "SELECT 1 FROM business_work_orders WHERE work_order_id = ?",
-                    (work_order_id,),
-                ).fetchone()
-                is None
-            ):
-                return {"ok": False, "error": f"Work order not found: {work_order_id}"}
-            conn.execute(
-                "INSERT INTO business_work_order_artifacts"
-                " (work_order_id, kind, instance_key, content, created_at, updated_at)"
-                " VALUES (?, 'operator_decision', ?, ?, ?, ?)",
-                (work_order_id, _KEY + record["grant_id"], json.dumps(record), moment, moment),
+            record = _insert_grant(
+                conn,
+                work_order_id,
+                reason_kind,
+                words,
+                granted_by=granted_by,
+                via=via,
+                ask_id=None,
+                moment=now or datetime.now(UTC),
             )
+    except LookupError as exc:
+        return {"ok": False, "error": str(exc.args[0])}
     except Exception as exc:  # noqa: BLE001 - a grant that cannot be written is a refusal
         return {"ok": False, "error": f"grant not written: {type(exc).__name__}: {exc}"}
     return {"ok": True, "grant": record, "text": describe(record), "limit": LIMIT_NOTE}
+
+
+def answer_grant_ask(
+    work_order_id: str,
+    ask_id: str,
+    *,
+    db_path: Path,
+    answered_by: str,
+    nonce: str,
+    via: str,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """The operator's confirmation of a ``grant_close`` ask: spend the ask and make the grant.
+
+    One transaction (``owner_challenge.answer`` with the grant written inside it): the ask is
+    marked used and the grant row inserted together, or neither. A failure while writing the grant
+    leaves the ask ``issued`` and unexpired, so the operator can confirm it again; a replay finds
+    the ask used and grants nothing. The grant carries the ask's own kind and words.
+    """
+    made: dict[str, Any] = {}
+
+    def write_grant(conn: Any, ask: dict[str, Any], moment: datetime) -> None:
+        words, refused = _validated(ask["reason_kind"], ask["reason"], answered_by, via)
+        if refused:
+            raise ValueError(refused["error"])
+        made.update(
+            _insert_grant(
+                conn,
+                work_order_id,
+                ask["reason_kind"],
+                words,
+                granted_by=answered_by,
+                via=via,
+                ask_id=ask_id,
+                moment=moment,
+            )
+        )
+
+    result = owner_challenge.answer(
+        work_order_id,
+        ask_id,
+        db_path=db_path,
+        answered_by=answered_by,
+        nonce=nonce,
+        via=via,
+        on_answered=write_grant,
+        now=now,
+    )
+    if not result["ok"]:
+        return result
+    return {"ok": True, "grant": made, "text": describe(made), "limit": LIMIT_NOTE}
 
 
 def consume(
@@ -116,7 +231,7 @@ def consume(
     db_path: Path,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Spend an unused grant for exactly this work order and reason kind, once.
+    """Spend an unused, unexpired grant for exactly this work order and reason kind, once.
 
     Every refusal is a return value, and it names the command the operator runs.
     """
@@ -130,7 +245,9 @@ def consume(
         ),
     }
     try:
-        moment = (now or datetime.now(UTC)).isoformat()
+        when = now or datetime.now(UTC)
+        moment = when.isoformat()
+        expired = 0
         with _connect(db_path) as conn:
             conn.execute("BEGIN IMMEDIATE")
             rows = conn.execute(
@@ -142,6 +259,10 @@ def consume(
             for key, raw in rows:
                 record = json.loads(raw)
                 if record.get("state") != "granted" or record.get("reason_kind") != reason_kind:
+                    continue
+                stamp = record.get("expires_at")
+                if not stamp or when >= datetime.fromisoformat(stamp):
+                    expired += 1
                     continue
                 record.update(state="used", used_at=moment)
                 landed = conn.execute(
@@ -155,8 +276,18 @@ def consume(
                         "ok": True,
                         "grant_id": record["grant_id"],
                         "granted_by": record.get("granted_by"),
+                        "granted_via": record.get("granted_via"),
                         "reason": record.get("reason"),
                     }
     except Exception as exc:  # noqa: BLE001 - unreadable or unwritable is a refusal
         return {"ok": False, "error": f"grants unreadable: {type(exc).__name__}: {exc}"}
+    if expired:
+        return {
+            "ok": False,
+            "error": (
+                f"the operator's grant of a {reason_kind!r} close of this work order has expired"
+                f" (grants last {GRANT_TTL_HOURS} hours); the operator grants again with"
+                f" `{GRANT_COMMAND}`"
+            ),
+        }
     return none

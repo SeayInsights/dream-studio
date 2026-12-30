@@ -99,6 +99,7 @@ def test_operator_message_closes_from_in_progress_and_leaves_the_task_open(home,
         words,
         db_path=home / "state" / "studio.db",
         granted_by="operator",
+        via="terminal",
     )["ok"]
     result = close_work_order(
         work_order_id=WO_ID,
