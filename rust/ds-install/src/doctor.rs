@@ -21,7 +21,7 @@ use serde_json::{json, Map, Value};
 use crate::backup::Declined;
 use crate::pyfmt::dumps_ordered;
 use crate::runtime::{installed_version, read_text};
-use crate::studio_hook::is_studio_hook_command;
+use crate::studio_hook::{is_studio_hook_command, read_head};
 
 /// `json.loads(text)` for the documents Python and `serde_json` read alike. `Ok(None)` is a text
 /// Python also rejects; `Err` is one `serde_json` rejects and Python may read.
@@ -63,9 +63,14 @@ fn longest_digit_run(text: &str) -> usize {
     best
 }
 
-/// `is_studio_hook_command(command)` for a JSON value: only text can be a Studio command.
-fn is_studio_command(command: &Value) -> bool {
-    matches!(command, Value::String(s) if is_studio_hook_command(s, cfg!(windows)))
+/// `is_studio_hook_command(command, claude_dir=claude_dir)` for a JSON value: only text can be a
+/// Studio command.
+fn is_studio_command(command: &Value, claude_dir: &str) -> bool {
+    matches!(
+        command,
+        Value::String(s)
+            if is_studio_hook_command(s, cfg!(windows), Some(claude_dir), &read_head)
+    )
 }
 
 /// `_check_dispatcher_hooks(claude_dir)`: is the retired dispatcher still a `UserPromptSubmit`
@@ -87,11 +92,12 @@ pub fn dispatcher_hooks_present(claude_dir: &Path) -> Result<bool, Declined> {
     let Some(data) = loads(&text)? else {
         return Ok(false);
     };
-    Ok(walk_for_dispatcher(&data).unwrap_or(false))
+    let dir = claude_dir.to_string_lossy();
+    Ok(walk_for_dispatcher(&data, &dir).unwrap_or(false))
 }
 
 /// The walk of `_check_dispatcher_hooks`; `None` is the exception Python catches.
-fn walk_for_dispatcher(data: &Value) -> Option<bool> {
+fn walk_for_dispatcher(data: &Value, claude_dir: &str) -> Option<bool> {
     let hooks_section = match data.as_object()?.get("hooks") {
         None => return Some(false),
         Some(h) => h.as_object()?,
@@ -112,7 +118,10 @@ fn walk_for_dispatcher(data: &Value) -> Option<bool> {
             Some(_) => return None,
         };
         for h in hooks {
-            if h.as_object()?.get("command").is_some_and(is_studio_command) {
+            if h.as_object()?
+                .get("command")
+                .is_some_and(|c| is_studio_command(c, claude_dir))
+            {
                 return Some(true);
             }
         }
@@ -166,6 +175,7 @@ pub fn retire_studio_hooks(claude_dir: &Path) -> Result<usize, Declined> {
     let Some(Value::Object(hooks_section)) = top.get_mut("hooks") else {
         return Ok(0);
     };
+    let dir = claude_dir.to_string_lossy().into_owned();
     let mut changed = 0usize;
     for (_event, groups) in hooks_section.iter_mut() {
         let items: Vec<Value> = match groups {
@@ -191,10 +201,15 @@ pub fn retire_studio_hooks(claude_dir: &Path) -> Result<usize, Declined> {
                 let Value::Object(h) = h else {
                     return Err(Declined("a hook that is not an object".into()));
                 };
-                studio.push(h.get("command").is_some_and(is_studio_command));
+                studio.push(h.get("command").is_some_and(|c| is_studio_command(c, &dir)));
             }
+            // The flag names a group Studio made, but it no longer proves what is in it (the
+            // installer that wrote it is gone, and a user may have added a hook): it retires a
+            // group that holds no hook, and the shape decides for every hook that is there.
             let managed = g.get("dream_studio_managed").is_some_and(truthy);
-            if managed || (!studio.is_empty() && studio.iter().all(|ours| *ours)) {
+            if (managed && hooks.is_empty())
+                || (!studio.is_empty() && studio.iter().all(|ours| *ours))
+            {
                 changed += 1;
                 continue;
             }

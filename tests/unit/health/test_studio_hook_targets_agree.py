@@ -39,8 +39,11 @@ def test_neither_rust_file_that_matches_carries_a_second_copy_of_an_entry():
     entries = [
         *table["modules"],
         *table["scripts"],
+        *table["hooks_dir_files"],
+        *table["hooks_dir_files"].values(),
         *table["one_liner_paths"],
-        table["one_liner_call"],
+        table["retired_stub_marker"],
+        table["one_liner"],
     ]
     for rust_file in (_RUST_MODULE, _RUST_DOCTOR):
         text = rust_file.read_text(encoding="utf-8")

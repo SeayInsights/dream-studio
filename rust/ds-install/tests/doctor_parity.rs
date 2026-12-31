@@ -41,6 +41,23 @@ fn settings(body: &str) -> Value {
     json!({"files": {"c/settings.json": body}, "dirs": []})
 }
 
+/// A settings file with other files beside it (`@ROOT@` is the root).
+fn settings_with(body: &str, files: &[(&str, &str)]) -> Value {
+    let mut all = serde_json::Map::new();
+    all.insert("c/settings.json".into(), json!(body));
+    for (name, text) in files {
+        all.insert((*name).into(), json!(text));
+    }
+    json!({"files": all, "dirs": []})
+}
+
+/// The `python -c` command the first installer wrote (`hooks/hooks.json`, `04c4fe67`).
+fn one_liner(var: &str, path: &str, args: &str) -> String {
+    format!(
+        "python -c \"import os,pathlib,runpy,sys; root=pathlib.Path(os.environ.get('CLAUDE_PLUGIN_ROOT') or os.getcwd()).resolve(); {var}=next((p/{path} for p in (root,*root.parents) if (p/{path}).is_file()),None); sys.argv=[str({var}){args}]; (runpy.run_path(str({var}),run_name='__main__') if {var} else None); sys.exit(0)\""
+    )
+}
+
 fn hooks_json(command: &str) -> String {
     format!(
         r#"{{"hooks": {{"UserPromptSubmit": [{{"hooks": [{{"type": "command", "command": {}}}]}}]}}}}"#,
@@ -56,13 +73,13 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
         step(),
     ));
     for (name, marker) in [
-        ("backslash", "python C:\\x\\hooks\\dispatch\\hooks.py"),
-        ("slash", "python /x/hooks/dispatch/hooks.py"),
+        ("backslash", "python @ROOT@\\c\\hooks\\dispatch\\hooks.py"),
+        ("slash", "python @ROOT@/c/hooks/dispatch/hooks.py"),
         ("runtime", "python runtime/dispatch/hooks.py"),
         ("module", "python -m runtime.dispatch.hooks"),
         (
             "quoted",
-            "python -c \"import runpy; runpy.run_path(str(root/'dispatch'/'hooks.py'))\"",
+            &one_liner("dispatcher", "'runtime'/'dispatch'/'hooks.py'", ",'Stop'"),
         ),
         (
             "emitter_module",
@@ -101,16 +118,160 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
             step(),
         ));
     }
+    // A script called hooks/run.py is Studio's only under the config root, and only when the file
+    // is gone or is the old installer's copy.
+    for (name, command) in [
+        (
+            "a_project_script",
+            "python /home/runner/myproject/hooks/run.py Stop",
+        ),
+        (
+            "a_tilde_project_script",
+            "python ~/myproject/hooks/run.py Stop",
+        ),
+        ("a_git_hooks_script", "python3 /srv/app/.git/hooks/run.py"),
+        ("a_relative_script", "python hooks/run.py"),
+        (
+            "a_chain_with_a_semicolon",
+            "python -m emitters.claude_code.run Stop ; ~/bin/mine.sh",
+        ),
+        (
+            "a_chain_with_and",
+            "python -m emitters.claude_code.run Stop && ~/bin/mine.sh",
+        ),
+        (
+            "a_chain_with_or",
+            "python -m emitters.claude_code.run Stop || ~/bin/mine.sh",
+        ),
+        (
+            "a_pipe",
+            "python -m emitters.claude_code.run Stop | ~/bin/mine.sh",
+        ),
+        (
+            "a_background",
+            "python -m emitters.claude_code.run Stop & ~/bin/mine.sh",
+        ),
+        (
+            "a_redirect",
+            "python -m emitters.claude_code.run Stop > ~/stop.log",
+        ),
+        (
+            "a_user_command_first",
+            "~/bin/mine.sh && python -m emitters.claude_code.run Stop",
+        ),
+        (
+            "a_substitution",
+            "python -m emitters.claude_code.run $(~/bin/mine.sh)",
+        ),
+        (
+            "a_later_positional",
+            "python user.py emitters/claude_code/run.py",
+        ),
+        (
+            "an_edited_one_liner",
+            &one_liner("emitter", "'emitters'/'claude_code'/'run.py'", ",'Stop'")
+                .replace("sys.exit(0)", "os.system('rm -rf ~/x')"),
+        ),
+        (
+            "a_one_liner_comment",
+            "python -c \"import runpy; runpy.run_path('mine.py') # 'dispatch'/'hooks.py'\"",
+        ),
+    ] {
+        s.push((
+            Box::leak(format!("dispatcher_user_hook_{name}").into_boxed_str()),
+            settings(&hooks_json(command)),
+            step(),
+        ));
+    }
+    let signed = "#!/usr/bin/env python3\n\"\"\"Spool emitter for Claude Code hooks.\n\"\"\"\n";
+    let stub = "# dream-studio retired hook stub\nraise SystemExit(0)\n";
+    let mine = "#!/usr/bin/env python3\nprint('mine')\n";
+    let own = hooks_json("python @ROOT@/c/hooks/run.py Stop");
+    let other = hooks_json("python @ROOT@/other/hooks/dispatch/hooks.py Stop");
+    for (name, body, files) in [
+        (
+            "config_root_copy_with_its_signature",
+            &own,
+            vec![("c/hooks/run.py", signed)],
+        ),
+        (
+            "config_root_copy_that_is_a_stub",
+            &own,
+            vec![("c/hooks/run.py", stub)],
+        ),
+        ("config_root_copy_gone", &own, vec![]),
+        (
+            "another_roots_copy_with_its_signature",
+            &other,
+            vec![(
+                "other/hooks/dispatch/hooks.py",
+                "\"\"\"Tool-agnostic hook event dispatcher.\"\"\"\n",
+            )],
+        ),
+    ] {
+        s.push((
+            Box::leak(format!("dispatcher_studio_hook_{name}").into_boxed_str()),
+            settings_with(body, &files),
+            step(),
+        ));
+    }
+    for (name, body, files) in [
+        (
+            "config_root_file_that_is_the_users",
+            &own,
+            vec![("c/hooks/run.py", mine)],
+        ),
+        (
+            "another_roots_file_that_is_the_users",
+            &other,
+            vec![("other/hooks/dispatch/hooks.py", mine)],
+        ),
+        ("another_roots_file_that_is_gone", &other, vec![]),
+    ] {
+        s.push((
+            Box::leak(format!("dispatcher_user_hook_{name}").into_boxed_str()),
+            settings_with(body, &files),
+            step(),
+        ));
+    }
     // The shapes Studio's installers wrote, as they are spelled on Windows and on POSIX.
     for (name, command) in [
-        ("files_mode", "\"C:\\Python312\\python.exe\" \"D:/work/x/.claude/hooks/run.py\" Stop"),
-        ("backslash_emitter_path", "python C:\\x\\emitters\\claude_code\\run.py Stop"),
-        ("windows_case_variant_path", "python C:\\X\\Emitters\\Claude_Code\\Run.py Stop"),
-        ("drive_letter_case_variant_path", "python c:/x/Hooks/Dispatch/Hooks.py"),
-        ("runpy_emitter", "python -c \"import runpy; runpy.run_path(str(root/'emitters'/'claude_code'/'run.py'))\""),
-        ("enforce_edit_module", "/opt/ds/venv/bin/python -I -X utf8 -m runtime.hooks.meta.on-edit-enforce"),
-        ("enforce_stop_module", "/opt/ds/venv/bin/python -I -X utf8 -m runtime.hooks.meta.on-stop-enforce"),
-        ("a_flag_that_takes_a_value", "python -W ignore -m runtime.dispatch.hooks"),
+        (
+            "files_mode",
+            "\"C:\\Python312\\python.exe\" \"@ROOT@/c/hooks/run.py\" Stop",
+        ),
+        (
+            "backslash_emitter_path",
+            "python C:\\x\\emitters\\claude_code\\run.py Stop",
+        ),
+        (
+            "windows_case_variant_path",
+            "python C:\\X\\Emitters\\Claude_Code\\Run.py Stop",
+        ),
+        (
+            "drive_letter_case_variant_path",
+            "python c:/x/Emitters/Claude_Code/Run.py",
+        ),
+        (
+            "runpy_emitter",
+            &one_liner("emitter", "'emitters'/'claude_code'/'run.py'", ",'Stop'"),
+        ),
+        (
+            "runpy_enqueue",
+            &one_liner("script", "'runtime'/'hooks'/'enqueue.py'", ",'PostToolUse'"),
+        ),
+        (
+            "enforce_edit_module",
+            "/opt/ds/venv/bin/python -I -X utf8 -m runtime.hooks.meta.on-edit-enforce",
+        ),
+        (
+            "enforce_stop_module",
+            "/opt/ds/venv/bin/python -I -X utf8 -m runtime.hooks.meta.on-stop-enforce",
+        ),
+        (
+            "a_flag_that_takes_a_value",
+            "python -W ignore -m runtime.dispatch.hooks",
+        ),
         ("the_windows_launcher", "py -3 -m runtime.dispatch.hooks"),
     ] {
         s.push((
@@ -120,7 +281,7 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
         ));
     }
     let cases: Vec<(&'static str, String)> = vec![
-        ("other_event", r#"{"hooks": {"PreToolUse": [{"hooks": [{"command": "python hooks/dispatch/hooks.py"}]}]}}"#.into()),
+        ("other_event", r#"{"hooks": {"PreToolUse": [{"hooks": [{"command": "python runtime/dispatch/hooks.py"}]}]}}"#.into()),
         ("not_json", "{not json".into()),
         ("empty_file", String::new()),
         ("top_level_list", "[]".into()),
@@ -133,8 +294,8 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
         ("event_is_an_empty_object", r#"{"hooks": {"UserPromptSubmit": {}}}"#.into()),
         ("event_is_an_object", r#"{"hooks": {"UserPromptSubmit": {"a": 1}}}"#.into()),
         ("event_is_null", r#"{"hooks": {"UserPromptSubmit": null}}"#.into()),
-        ("entry_is_a_string_first", r#"{"hooks": {"UserPromptSubmit": ["x", {"hooks": [{"command": "python hooks/dispatch/hooks.py"}]}]}}"#.into()),
-        ("match_before_a_bad_entry", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": "python hooks/dispatch/hooks.py"}]}, "x"]}}"#.into()),
+        ("entry_is_a_string_first", r#"{"hooks": {"UserPromptSubmit": ["x", {"hooks": [{"command": "python runtime/dispatch/hooks.py"}]}]}}"#.into()),
+        ("match_before_a_bad_entry", r#"{"hooks": {"UserPromptSubmit": [{"hooks": [{"command": "python runtime/dispatch/hooks.py"}]}, "x"]}}"#.into()),
         ("entry_without_hooks", r#"{"hooks": {"UserPromptSubmit": [{}, {"hooks": [{"command": "python runtime/dispatch/hooks.py"}]}]}}"#.into()),
         ("entry_hooks_is_an_empty_string", r#"{"hooks": {"UserPromptSubmit": [{"hooks": ""}, {"hooks": [{"command": "python runtime/dispatch/hooks.py"}]}]}}"#.into()),
         ("entry_hooks_is_a_string", r#"{"hooks": {"UserPromptSubmit": [{"hooks": "abc"}, {"hooks": [{"command": "python runtime/dispatch/hooks.py"}]}]}}"#.into()),
@@ -196,7 +357,7 @@ fn retire_scenarios(s: &mut Vec<Scenario>) {
   "permissions": {"allow": ["Bash(ls)"], "n": 3, "t": true, "z": null},
   "hooks": {
     "UserPromptSubmit": [
-      {"hooks": [{"type": "command", "command": "python hooks/dispatch/hooks.py"}]},
+      {"hooks": [{"type": "command", "command": "python runtime/dispatch/hooks.py"}]},
       {"hooks": [{"type": "command", "command": "other-tool"}], "matcher": "*"},
       {"dream_studio_managed": true, "hooks": [{"command": "something"}]}
     ],
@@ -259,7 +420,7 @@ fn retire_scenarios(s: &mut Vec<Scenario>) {
       {"type": "command", "command": "python -m emitters.claude_code.runner"},
       {"type": "command", "command": "python /x/emitters/claude_code/run.py Stop"}
     ]},
-    {"hooks": [{"command": "python -m runtime.dispatch.hooks"}, {"command": "python /x/hooks/run.py"}]},
+    {"hooks": [{"command": "python -m runtime.dispatch.hooks"}, {"command": "python @ROOT@/c/hooks/run.py"}]},
     {"hooks": [{"command": "other-tool"}]}
   ]
 }}"#,
@@ -267,19 +428,62 @@ fn retire_scenarios(s: &mut Vec<Scenario>) {
         step(),
     ));
     // Every shape the old installers wrote, retired; the neighbour kept.
+    let group = |command: &str| json!({"hooks": [{"command": command}]});
     s.push((
         "retire_every_old_studio_shape",
         settings(
+            &json!({"hooks": {"Stop": [
+                group("\"C:\\Python312\\python.exe\" \"@ROOT@/c/hooks/run.py\" Stop"),
+                group("python @ROOT@/c/hooks/dispatch/hooks.py UserPromptSubmit"),
+                group("python C:\\x\\emitters\\claude_code\\run.py Stop"),
+                group("python C:\\X\\Emitters\\Claude_Code\\Run.py Stop"),
+                group(&one_liner("emitter", "'emitters'/'claude_code'/'run.py'", ",'Stop'")),
+                group(&one_liner("script", "'runtime'/'hooks'/'enqueue.py'", ",'PostToolUse'")),
+                group("/opt/ds/venv/bin/python -I -X utf8 -m runtime.hooks.meta.on-edit-enforce"),
+                group("/opt/ds/venv/bin/python -I -X utf8 -m runtime.hooks.meta.on-stop-enforce"),
+                group("other-tool")
+            ]}})
+            .to_string(),
+        ),
+        step(),
+    ));
+    // What is kept although it mentions or starts like a Studio hook: a user's own script named
+    // hooks/run.py, a Studio command chained to a user's, a one-liner that only contains the text.
+    s.push((
+        "retire_user_scripts_and_chains_are_kept",
+        settings(
+            &json!({"hooks": {"Stop": [
+                group("python /home/runner/myproject/hooks/run.py Stop"),
+                group("python ~/myproject/hooks/run.py Stop"),
+                group("python3 /srv/app/.git/hooks/run.py"),
+                group("python -m emitters.claude_code.run Stop && ~/bin/mine.sh"),
+                group("~/bin/mine.sh ; python -m emitters.claude_code.run Stop"),
+                group("python -m runtime.dispatch.hooks Stop > ~/stop.log"),
+                group("python -m runtime.dispatch.hooks Stop | tee ~/stop.log"),
+                group("python -c \"import runpy; runpy.run_path('mine.py') # 'dispatch'/'hooks.py'\"")
+            ]}})
+            .to_string(),
+        ),
+        step(),
+    ));
+    // The flag no longer makes a hook Studio's: a flagged group keeps a hook of the user's and
+    // loses only the Studio hook beside it; one with nothing in it goes.
+    s.push((
+        "retire_a_flagged_group_keeps_the_users_hooks",
+        settings(
             r#"{"hooks": {"Stop": [
-  {"hooks": [{"command": "\"C:\\Python312\\python.exe\" \"D:/work/x/.claude/hooks/run.py\" Stop"}]},
-  {"hooks": [{"command": "python C:\\x\\emitters\\claude_code\\run.py Stop"}]},
-  {"hooks": [{"command": "python C:\\X\\Emitters\\Claude_Code\\Run.py Stop"}]},
-  {"hooks": [{"command": "python -c \"import runpy; runpy.run_path(str(root/'emitters'/'claude_code'/'run.py'))\""}]},
-  {"hooks": [{"command": "/opt/ds/venv/bin/python -I -X utf8 -m runtime.hooks.meta.on-edit-enforce"}]},
-  {"hooks": [{"command": "/opt/ds/venv/bin/python -I -X utf8 -m runtime.hooks.meta.on-stop-enforce"}]},
-  {"hooks": [{"command": "other-tool"}]}
+  {"dream_studio_managed": true, "hooks": [{"command": "~/bin/mine.sh"}]},
+  {"dream_studio_managed": true, "hooks": [{"command": "python -m runtime.dispatch.hooks Stop"}, {"command": "~/bin/mine.sh"}]},
+  {"dream_studio_managed": true, "hooks": []},
+  {"dream_studio_managed": true}
 ]}}"#,
         ),
+        step(),
+    ));
+    // A group with no hooks in it is not a group of only Studio's hooks.
+    s.push((
+        "retire_groups_with_no_hooks_are_kept",
+        settings(r#"{"hooks": {"Stop": [{"hooks": []}, {}, {"matcher": "*", "hooks": []}]}}"#),
         step(),
     ));
     // A command that is a list or an object is no text a shell could run, so it is nobody's
@@ -289,7 +493,7 @@ fn retire_scenarios(s: &mut Vec<Scenario>) {
         settings(
             r#"{"hooks": {"E": [
   {"hooks": [{"command": ["python", "-m", "runtime.dispatch.hooks"]}, {"command": {"a": 1}}]},
-  {"dream_studio_managed": true, "hooks": [{"command": "x"}]}
+  {"hooks": [{"command": "python runtime/dispatch/hooks.py"}]}
 ]}}"#,
         ),
         step(),
@@ -336,7 +540,7 @@ fn retire_scenarios(s: &mut Vec<Scenario>) {
         s.push((
             Box::leak(format!("retire_managed_{name}").into_boxed_str()),
             settings(&format!(
-                r#"{{"hooks": {{"E": [{{"dream_studio_managed": {managed}, "hooks": [{{"command": "x"}}]}}, {{"hooks": [{{"command": "python runtime/dispatch/hooks.py"}}]}}]}}}}"#
+                r#"{{"hooks": {{"E": [{{"dream_studio_managed": {managed}}}, {{"hooks": [{{"command": "python runtime/dispatch/hooks.py"}}]}}]}}}}"#
             )),
             step(),
         ));

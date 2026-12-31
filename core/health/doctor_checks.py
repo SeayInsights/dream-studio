@@ -24,7 +24,7 @@ def _check_dispatcher_hooks(claude_dir: Path) -> bool:
         event_entries = hooks_section.get("UserPromptSubmit", [])
         for entry in event_entries:
             for h in entry.get("hooks", []):
-                if is_studio_hook_command(h.get("command")):
+                if is_studio_hook_command(h.get("command"), claude_dir=claude_dir):
                     return True
         return False
     except Exception:
@@ -35,11 +35,13 @@ def retire_studio_hooks(claude_dir: Path) -> int:
     """Remove Dream Studio's hooks from ``<claude_dir>/settings.json``; return how many groups changed.
 
     A hook is Studio's when its command has the exact shape of one Studio wrote
-    (``core.health.studio_hook_command``), never when it merely mentions one. A group is retired
-    when it carries ``dream_studio_managed`` or when every hook in it is Studio's; a group that
-    holds Studio's hooks beside someone else's keeps the others and loses only Studio's. Other
-    providers' groups, and every other key, are left as they were. The file is rewritten only
-    when something changed.
+    (``core.health.studio_hook_command``), never when it merely mentions one, and a command that
+    chains Studio's with anything else is kept whole. A group is retired when every hook in it is
+    Studio's, or when it carries ``dream_studio_managed`` and holds no hook at all; the flag does
+    not make the hooks inside it Studio's, since the installer that wrote it is gone and a user may
+    have added their own. A group that holds Studio's hooks beside others keeps the others and
+    loses only Studio's. Other providers' groups, and every other key, are left as they were. The
+    file is rewritten only when something changed.
     """
     import json
 
@@ -55,8 +57,10 @@ def retire_studio_hooks(claude_dir: Path) -> int:
         kept = []
         for group in groups:
             hooks = group.get("hooks", [])
-            studio = [is_studio_hook_command(h.get("command")) for h in hooks]
-            if group.get("dream_studio_managed") or (studio and all(studio)):
+            studio = [
+                is_studio_hook_command(h.get("command"), claude_dir=claude_dir) for h in hooks
+            ]
+            if (group.get("dream_studio_managed") and not hooks) or (studio and all(studio)):
                 changed += 1
                 continue
             if any(studio):

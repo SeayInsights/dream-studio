@@ -13,7 +13,7 @@ from core.health.doctor_checks import _check_dispatcher_hooks, retire_studio_hoo
 
 _STUDIO_MANAGED = {
     "dream_studio_managed": True,
-    "hooks": [{"type": "command", "command": "python emitter.py"}],
+    "hooks": [{"type": "command", "command": "python -m runtime.dispatch.hooks Stop"}],
 }
 _STUDIO_DISPATCHER = {
     "hooks": [{"type": "command", "command": "python runtime/dispatch/hooks.py UserPromptSubmit"}]
@@ -111,9 +111,29 @@ _USER_COMMANDS = (
     "python /srv/myemitters/claude_code/run.py",
     "echo -m runtime.dispatch.hooks",
     "python -m runtime.dispatch.hooks.extra",
-    "python /x/hooks/dispatch/hooks.py.bak",
-    "node /x/hooks/dispatch/hooks.py",
+    "python /x/runtime/dispatch/hooks.py.bak",
+    "node /x/emitters/claude_code/run.py",
+    # a user's own scripts that happen to be called hooks/run.py (an absent or foreign root)
+    "python ~/myproject/hooks/run.py Stop",
+    "python3 /home/runner/myproject/hooks/run.py PostToolUse",
+    "python /srv/app/.git/hooks/run.py",
+    "python /home/runner/.husky/hooks/run.py",
+    "py -3 /opt/tool/hooks/dispatch/hooks.py",
+    # a command that only STARTS with Studio's, and a one-liner that only contains its text
+    "python -m emitters.claude_code.run Stop && ~/bin/mine.sh",
+    "python -m runtime.dispatch.hooks Stop > ~/stop.log",
+    "python -c \"import runpy; runpy.run_path('mine.py') # 'dispatch'/'hooks.py'\"",
 )
+
+
+def _one_liner(var, path, event):
+    """The ``python -c`` command the first installer wrote (hooks/hooks.json, 04c4fe67)."""
+    return (
+        'python -c "import os,pathlib,runpy,sys; root=pathlib.Path(os.environ.get('
+        f"'CLAUDE_PLUGIN_ROOT') or os.getcwd()).resolve(); {var}=next((p/{path} for p in "
+        f"(root,*root.parents) if (p/{path}).is_file()),None); sys.argv=[str({var}),'{event}']; "
+        f"(runpy.run_path(str({var}),run_name='__main__') if {var} else None); sys.exit(0)\""
+    )
 
 
 def test_a_user_hook_that_only_mentions_a_studio_module_is_kept(tmp_path):
@@ -147,7 +167,7 @@ def test_a_group_with_a_studio_hook_and_a_user_hook_loses_only_the_studio_hook(t
 def test_a_group_of_only_studio_hooks_is_retired_whole(tmp_path):
     studio = [
         {"command": "python -m runtime.dispatch.hooks Stop"},
-        {"command": "python /x/hooks/run.py"},
+        {"command": f"python {tmp_path}/hooks/run.py"},
     ]
     _write(tmp_path, {"hooks": {"Stop": [{"hooks": studio}, _OTHER]}})
 
@@ -175,10 +195,12 @@ def test_the_shapes_the_old_installers_wrote_are_all_retired(tmp_path):
     """The files-mode shape of the old template, the legacy runpy one-liner for the emitter, the
     case variants a Windows path takes, and the #879 enforcement groups."""
     shapes = [
-        '"C:\\Python312\\python.exe" "D:/work/x/.claude/hooks/run.py" Stop',
+        f'"C:\\Python312\\python.exe" "{tmp_path}/hooks/run.py" Stop',
+        f"python {tmp_path}/hooks/dispatch/hooks.py UserPromptSubmit",
         "python C:\\x\\emitters\\claude_code\\run.py Stop",
         "python C:\\X\\Emitters\\Claude_Code\\Run.py Stop",
-        "python -c \"import runpy; runpy.run_path(str(root/'emitters'/'claude_code'/'run.py'))\"",
+        _one_liner("emitter", "'emitters'/'claude_code'/'run.py'", "Stop"),
+        _one_liner("script", "'runtime'/'hooks'/'enqueue.py'", "PostToolUse"),
         f"{_APP_PYTHON} -I -X utf8 -m runtime.hooks.meta.on-edit-enforce",
         f"{_APP_PYTHON} -I -X utf8 -m runtime.hooks.meta.on-stop-enforce",
     ]
@@ -208,3 +230,80 @@ def test_a_command_that_is_not_text_is_not_studios_and_does_not_stop_the_walk(tm
     assert retire_studio_hooks(tmp_path) == 1
     after = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
     assert after["hooks"]["UserPromptSubmit"] == [odd]
+
+
+def test_a_hook_group_with_no_hooks_in_it_is_kept(tmp_path):
+    """``all([])`` is true: an empty group must not be mistaken for one that is all Studio's."""
+    _write(tmp_path, {"hooks": {"Stop": [{"hooks": []}, {}, {"matcher": "*", "hooks": []}]}})
+    before = (tmp_path / "settings.json").read_bytes()
+
+    assert retire_studio_hooks(tmp_path) == 0
+
+    assert (tmp_path / "settings.json").read_bytes() == before
+
+
+def test_a_flagged_group_is_retired_only_when_it_holds_no_hook_of_the_users(tmp_path):
+    """The ``dream_studio_managed`` flag no longer makes the hooks inside a group Studio's: the
+    installer that wrote it is gone and a user may have put a hook of their own beside it."""
+    flagged_with_mine = {"dream_studio_managed": True, "hooks": _OTHER["hooks"]}
+    flagged_mixed = {
+        "dream_studio_managed": True,
+        "hooks": [{"command": "python -m runtime.dispatch.hooks Stop"}, *_OTHER["hooks"]],
+    }
+    flagged_empty = {"dream_studio_managed": True}
+    flagged_nothing = {"dream_studio_managed": True, "hooks": []}
+    unflagged_empty = {"hooks": []}
+    _write(
+        tmp_path,
+        {
+            "hooks": {
+                "Stop": [
+                    flagged_with_mine,
+                    flagged_mixed,
+                    flagged_empty,
+                    flagged_nothing,
+                    unflagged_empty,
+                ]
+            }
+        },
+    )
+
+    assert retire_studio_hooks(tmp_path) == 3
+
+    after = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert after["hooks"]["Stop"] == [
+        flagged_with_mine,
+        {"dream_studio_managed": True, "hooks": _OTHER["hooks"]},
+        unflagged_empty,
+    ]
+
+
+def test_a_studio_command_chained_to_a_user_command_is_kept_whole_for_every_operator(tmp_path):
+    for operator in ("&&", ";", "||", "|", "&", ">", ">>", "<", "2>&1", "\n", "$(", "`"):
+        command = f"python -m emitters.claude_code.run Stop {operator} ~/bin/mine.sh"
+        _write(tmp_path, {"hooks": {"Stop": [{"hooks": [{"command": command}]}]}})
+        before = (tmp_path / "settings.json").read_bytes()
+
+        assert retire_studio_hooks(tmp_path) == 0, operator
+        assert (tmp_path / "settings.json").read_bytes() == before, operator
+
+
+def test_a_users_own_hooks_run_py_under_the_config_root_is_kept_and_a_missing_one_is_not(tmp_path):
+    """Under ``<claude_dir>/hooks`` the file decides: gone, or the old installer's copy, is Studio's;
+    one that exists with no signature is the user's. Elsewhere it never counts, even when the
+    name is the same."""
+    hooks_dir = tmp_path / "hooks"
+    hooks_dir.mkdir()
+    script = f"python {hooks_dir}/run.py PostToolUse"
+    foreign = {"hooks": [{"command": "python /opt/tool/hooks/run.py PostToolUse"}]}
+    _write(tmp_path, {"hooks": {"PostToolUse": [{"hooks": [{"command": script}]}, foreign]}})
+    (hooks_dir / "run.py").write_text("print('mine')\n", encoding="utf-8")
+    before = (tmp_path / "settings.json").read_bytes()
+
+    assert retire_studio_hooks(tmp_path) == 0
+    assert (tmp_path / "settings.json").read_bytes() == before
+
+    (hooks_dir / "run.py").unlink()
+    assert retire_studio_hooks(tmp_path) == 1
+    after = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert after["hooks"]["PostToolUse"] == [foreign]

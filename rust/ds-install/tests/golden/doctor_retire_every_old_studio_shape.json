@@ -1,9 +1,9 @@
 {
   "reference": "python",
-  "inputs_digest": "f7627611f866ee88",
+  "inputs_digest": "5dc7f68d251a3b46",
   "output": [
     {
-      "value": 6,
+      "value": 8,
       "settings": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"other-tool\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
     }
   ]

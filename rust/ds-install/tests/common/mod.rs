@@ -15,7 +15,8 @@ pub fn root_of(dir: &tempfile::TempDir) -> PathBuf {
     PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text).to_string())
 }
 
-/// `files`: name -> text, or `{"hex": "..."}` for bytes; `dirs`: directories to make.
+/// `files`: name -> text (`@ROOT@` in it is the root, with forward slashes), or `{"hex": "..."}`
+/// for bytes; `dirs`: directories to make.
 pub fn build(root: &Path, tree: &Value) {
     for dir in tree["dirs"].as_array().into_iter().flatten() {
         fs::create_dir_all(root.join(dir.as_str().unwrap())).unwrap();
@@ -28,7 +29,11 @@ pub fn build(root: &Path, tree: &Value) {
                 .step_by(2)
                 .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
                 .collect(),
-            None => content.as_str().unwrap().as_bytes().to_vec(),
+            None => content
+                .as_str()
+                .unwrap()
+                .replace("@ROOT@", &root.to_string_lossy().replace('\\', "/"))
+                .into_bytes(),
         };
         fs::write(path, bytes).unwrap();
     }
