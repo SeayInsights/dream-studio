@@ -276,6 +276,11 @@ guards:
   - guard: pin:tests/unit/test_docs_name_only_existing_paths.py
     fires:
       - tests/unit/test_docs_name_only_existing_paths.py::test_a_planted_dead_path_is_refused
+  - guard: pin:tests/unit/test_findings_docs_match_code.py
+    fires:
+      - tests/unit/test_findings_docs_match_code.py::test_a_removed_function_called_live_in_a_document_is_found
+      - tests/unit/test_findings_docs_match_code.py::test_a_run_claim_for_a_function_nothing_calls_is_found
+      - tests/unit/test_findings_docs_match_code.py::test_a_denied_writer_the_code_has_is_found
   - guard: step:kernel-spark.yml:spark:Rust toolchain (pinned by RUSTUP_TOOLCHAIN)
     fires:
       - tests/unit/test_fires_ci_workflow_steps.py::test_spark_rust_toolchain_step_exits_nonzero_when_rustc_is_not_the_pinned_version
