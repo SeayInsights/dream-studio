@@ -212,8 +212,6 @@ Route to **both** `business_canonical_events` and `ai_canonical_events`. AI-driv
 | Event type | String value | Description |
 |-----------|-------------|-------------|
 | `SECURITY_FINDING_RECORDED` | `security.finding.recorded` | Security finding from SARIF scan recorded |
-| `SECURITY_FINDING_LOGGED` | `security.finding.logged` | Security finding written to canonical log |
-| `SECURITY_FINDING_RESOLVED` | `security.finding.resolved` | Security finding marked resolved |
 | `SECURITY_SCAN_COMPLETED` | `security.scan.completed` | Security scan ran against a file or diff |
 | `AUDIT_VIOLATION_FOUND` | `audit.violation_found` | Architecture violation detected _(see Audit & Quality above)_ |
 | `AUDIT_IMPROVEMENT_FOUND` | `audit.improvement_found` | Improvement opportunity detected _(see Audit & Quality above)_ |

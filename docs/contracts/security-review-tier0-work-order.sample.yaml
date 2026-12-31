@@ -57,7 +57,7 @@ observe_only_boundary:
     - "inspect file-backed Work Order scope"
     - "inspect target intake supplied by the future instantiated Work Order"
     - "inspect pre-existing file-backed evidence explicitly supplied by the Work Order"
-    - "record findings and limitations under Dream Studio Work Order storage"
+    - "record findings and limitations in the Dream Studio authority"
     - "recommend bounded next Work Orders"
   forbidden:
     - "target repo mutation"
@@ -92,11 +92,11 @@ evidence_requirements:
     - "AcceptedRiskRecord only with file-backed operator decision"
     - "ReleaseGateSummary"
 output_artifacts:
-  review_report: "<storage_root>/<work_order_id>/security/review_report.yaml"
-  evidence_records: "<storage_root>/<work_order_id>/security/evidence/*.yaml"
-  finding_records: "<storage_root>/<work_order_id>/security/findings/*.yaml"
-  accepted_risk_records: "<storage_root>/<work_order_id>/security/accepted_risks/*.yaml"
-  release_gate: "<storage_root>/<work_order_id>/security/release_gate.yaml"
+  review_report: "files.db docstore: security/review_report.yaml (ds files write --work-order <work_order_id>)"
+  evidence_records: "files.db docstore: security/evidence/<evidence-id>.yaml (ds files write --work-order <work_order_id>)"
+  finding_records: "security_events spine: finding.recorded events (core.findings.record_finding)"
+  accepted_risk_records: "files.db docstore: security/accepted_risks/<risk-id>.yaml (ds files write --work-order <work_order_id>)"
+  release_gate: "files.db docstore: security/release_gate.yaml (ds files write --work-order <work_order_id>)"
 release_gate_decision_policy:
   allowed_decisions:
     - "SECURITY_CLEAR"

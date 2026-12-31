@@ -19,15 +19,10 @@ This contract is documentation/data only. It does not run scans, inspect target 
 
 ## Storage Guidance
 
-Security Review artifacts should be stored under Dream Studio Work Order storage or Dream Studio meta/audit paths. They must not be written inside target repositories unless a later approved Work Order explicitly authorizes target artifact writes.
+Security Review artifacts are recorded in the Dream Studio authority, keyed by the Work Order id. They must not be written inside target repositories unless a later approved Work Order explicitly authorizes target artifact writes, and no directory of per-Work-Order files is the store.
 
-Recommended Work Order storage paths:
-
-- `<storage_root>/<work_order_id>/security/review_report.yaml`
-- `<storage_root>/<work_order_id>/security/findings/*.yaml`
-- `<storage_root>/<work_order_id>/security/evidence/*.yaml`
-- `<storage_root>/<work_order_id>/security/accepted_risks/*.yaml`
-- `<storage_root>/<work_order_id>/security/release_gate.yaml`
+- `SecurityFindingRecord` entries are `finding.recorded` events on the `security_events` spine (`core.findings.record_finding`; a status change is `finding.status_changed`).
+- `SecurityReviewReport`, `SecurityEvidenceRecord`, `AcceptedRiskRecord` and `ReleaseGateSummary` are YAML documents authored into the `files.db` docstore with `ds files write --work-order <work_order_id>`, for example `security/review_report.yaml`, `security/evidence/<evidence-id>.yaml`, `security/accepted_risks/<risk-id>.yaml` and `security/release_gate.yaml`.
 
 ## SecurityReviewReport
 

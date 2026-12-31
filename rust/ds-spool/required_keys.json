@@ -44,16 +44,6 @@
   "project.deactivated": [
     "project_id"
   ],
-  "security.finding.logged": [
-    "finding_id",
-    "project_id",
-    "severity",
-    "status"
-  ],
-  "security.finding.resolved": [
-    "finding_id",
-    "project_id"
-  ],
   "task.ac_repointed": [
     "acceptance_criteria",
     "previous",
