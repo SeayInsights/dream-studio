@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "806c7b42d7c9a540",
+  "output": [
+    {
+      "value": 2,
+      "settings": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"python -m runtime.dispatch.hooks Stop # don't\\nnotify-send mine\\n# it's done\"\n          }\n        ]\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"python -m runtime.dispatch.hooks Stop\\rnotify-send mine\"\n          }\n        ]\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"python /x/emitters/claude_code/run.py/ Stop\"\n          }\n        ]\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"/x/runtime/hooks/enqueue-native/target/release/ds-enqueue/ PostToolUse\"\n          }\n        ]\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"other-tool\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    }
+  ]
+}

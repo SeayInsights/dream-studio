@@ -50,3 +50,18 @@ def test_neither_rust_file_that_matches_carries_a_second_copy_of_an_entry():
         text = rust_file.read_text(encoding="utf-8")
         for entry in entries:
             assert entry not in text, f"{rust_file.name} spells {entry!r}: read the table instead"
+
+
+# An event name is a common word, so it is looked for as a string literal. ``doctor.rs`` reads the
+# ``UserPromptSubmit`` event of ``settings.json`` for its own check, which is not a copy of the
+# table's list; any other native event it spells, or any one ``studio_hook.rs`` spells, is a copy.
+_EVENTS_RUST_MAY_NAME = {_RUST_MODULE: set(), _RUST_DOCTOR: {"UserPromptSubmit"}}
+
+
+def test_neither_rust_file_that_matches_carries_a_second_copy_of_a_native_event():
+    events = json.loads(_TABLE.read_text(encoding="utf-8"))["native_events"]
+    assert len(events) >= 2
+    for rust_file, allowed in _EVENTS_RUST_MAY_NAME.items():
+        text = rust_file.read_text(encoding="utf-8")
+        copied = [event for event in events if f'"{event}"' in text and event not in allowed]
+        assert not copied, f"{rust_file.name} spells {copied}: read the table instead"

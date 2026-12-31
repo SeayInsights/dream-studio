@@ -7,11 +7,15 @@ hook whose command merely *mentions* one of those names (``echo 'see -m emitters
 ``python ~/myproject/hooks/run.py``).
 
 A command is split at its unquoted shell control operators (``; | & < > &&`` and the rest, a
-newline, a backtick, ``$(``) and is Studio's only when EVERY segment is. Quoting the shell could
-read differently from this split (a backslash before a quote, a quote never closed, ``$(`` or a
-backtick inside double quotes) makes the command unprovable, and a command that is not provably
-Studio's is kept. A segment is Studio's only when it is a Python interpreter, its flags, and then
-one of
+newline, a bare carriage return, a backtick, ``$(``) and is Studio's only when EVERY segment is. A
+``#`` that begins a word starts a comment that runs to the newline and opens no quote. Quoting the
+shell could read differently from this split (a backslash before a quote, a quote never closed,
+``$(`` or a backtick inside double quotes) makes the command unprovable, and a command that is not
+provably Studio's is kept. The split reads the quoting of bash, dash and PowerShell, where both
+quote kinds group. ``cmd.exe`` is not read: under it a single quote does not group, so
+``python -m runtime.dispatch.hooks Stop 'a & b'`` runs ``b'`` there, which this split does not
+see. That is a known limit of this reading, not something it guards against. A segment is
+Studio's only when it is a Python interpreter, its flags, and then one of
 
 * ``-m <module>`` where the module is exactly one of ``modules``;
 * a script whose path ends, component by component, in one of ``scripts`` (paths that only Dream
@@ -37,7 +41,15 @@ and cannot be read (denied, locked, a directory, a dangling link, a pipe): only 
 name counts only for an absolute path to a file that exists and is the old copy (another config
 root's copy; the substring markers this replaced retired such a command without looking, so a
 copy that is gone, or that is not the old one, is now kept). ``~`` is not expanded and a relative
-path, or a relative *claude_dir*, is never read.
+path, or a relative *claude_dir*, is never read; a drive-relative path (``C:foo\\hooks\\run.py``,
+which depends on the working directory of drive C) is relative.
+
+A script or program path that no file can have (it ends in ``/``, ``\\`` or ``.``, as in
+``.../hooks/run.py/`` or ``.../ds-enqueue/``) is never Studio's: the system answers "not a
+directory" for it when the file is there, which would read as gone. And "gone" is believed only
+for a path spelled for this host: a backslash or a drive letter on a host that is not Windows is
+not a name the system resolves, so a script spelled that way under the config root is kept, not
+retired as gone (the by-name ``scripts`` and the old copy that exists and is signed are unchanged).
 
 What is kept, on purpose: a mixed chain (``<studio> && <user>``) is kept whole and not rewritten,
 because splitting a shell command is not something the doctor can do safely. The cost is a dead
@@ -69,8 +81,10 @@ _TARGETS = json.loads(Path(__file__).with_name("studio_hook_targets.json").read_
 _INTERPRETER = re.compile(r"(python([0-9]+(\.[0-9]+)*t?)?w?|py)(\.exe)?")
 # Flags that take the next word as their value (``-I -X utf8 -m ...`` is what the installer wrote).
 _FLAGS_WITH_A_VALUE = ("-W", "-X", "--check-hash-based-pycs")
-_SPACE = " \t\r\x0b\x0c"
-_OPERATORS = ";|&<>\n`"
+_SPACE = " \t\x0b\x0c"
+# A bare carriage return ends a command in PowerShell and is only whitespace to bash; it is read as
+# an end here, so the commands on both sides must each be Studio's.
+_OPERATORS = ";|&<>\n\r`"
 _FOLD = {ord(c): ord(c) + 32 for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
 _HEAD_BYTES = 4096
 
@@ -91,14 +105,18 @@ def _segments(command: str) -> list[list[str]] | None:
 
     Single and double quotes group (and hide an operator); a backslash is just a character, since
     it is a path separator here. An operator outside quotes ends the segment, and so do a
-    backtick and ``$(``, which begin another command. Whatever the shell could read differently
-    from this reading is not split at all: a backslash before a quote (an escaped quote), a
-    quote that is never closed, and ``$(`` or a backtick inside double quotes (the shell runs
-    them there) make the command unprovable, and a command that is not provably Studio's is kept.
+    backtick and ``$(``, which begin another command. A ``#`` that begins a word starts a comment,
+    which runs to the next newline and opens no quote (``# don't`` is a comment, not the start of
+    a string that could swallow the lines after it); the comment's own operators still end the
+    segment, which only ever keeps more. Whatever the shell could read differently from this
+    reading is not split at all: a backslash before a quote (an escaped quote), a quote that is
+    never closed, and ``$(`` or a backtick inside double quotes (the shell runs them there) make
+    the command unprovable, and a command that is not provably Studio's is kept.
     """
     segments: list[list[str]] = [[]]
     word: list[str] = []
     started = False
+    comment = False
     quote = ""
     i = 0
     while i < len(command):
@@ -123,10 +141,15 @@ def _segments(command: str) -> list[list[str]] | None:
                 segments.append([])
                 if ch == "$":
                     i += 1
+                comment = comment and ch != "\n"
+        elif comment:
+            word.append(ch)
+            started = True
         elif ch in "\"'":
             quote = ch
             started = True
         else:
+            comment = ch == "#" and not started
             word.append(ch)
             started = True
     if quote:
@@ -149,7 +172,17 @@ def _windows_spelled(path: str) -> bool:
 
 
 def _absolute(path: str) -> bool:
-    return path.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", path) is not None
+    """A rooted path. ``C:foo`` is not: it is relative to the working directory of drive C."""
+    return path.startswith(("/", "\\")) or re.match(r"[A-Za-z]:[\\/]", path) is not None
+
+
+def _names_a_file(path: str) -> bool:
+    """False for a path no file can have: it ends in a separator or in ``.``.
+
+    ``hooks/run.py/`` is a directory's spelling and the system answers "not a directory" for it
+    when ``run.py`` is a file, which reads as "gone"; the file may be there, so it is not provable.
+    """
+    return re.split(r"[\\/]", path)[-1] not in ("", ".")
 
 
 def _is_interpreter(program: str) -> bool:
@@ -209,6 +242,8 @@ def _is_studio_script(
     claude_dir: str | None,
     head_of: Callable[[str], Head],
 ) -> bool:
+    if not _names_a_file(path):
+        return False
     fold = windows or _windows_spelled(path)
     have = _components(path)
     if fold:
@@ -228,7 +263,9 @@ def _is_studio_script(
             if have[: len(have) - len(want)] == root:
                 head = head_of(path)
                 if head is None:
-                    return True
+                    # Gone only where the host can look: a path spelled for another host
+                    # (backslashes, a drive letter) is not a name this system resolves.
+                    return windows or not _windows_spelled(path)
                 return isinstance(head, str) and _carries_signature(head, signature)
         if _absolute(path):
             head = head_of(path)
@@ -293,6 +330,8 @@ def _is_native_command(words: list[str], windows: bool) -> bool:
     """
     if len(words) > 2 or (len(words) == 2 and words[1] not in _TARGETS["native_events"]):
         return False
+    if not _names_a_file(words[0]):
+        return False
     fold = windows or _windows_spelled(words[0])
     have = _components(words[0])
     if fold:
@@ -347,8 +386,10 @@ def is_studio_hook_command(
     """True when *command* is a Dream Studio hook by exact shape; anything not text is not.
 
     *claude_dir* is the config root whose ``settings.json`` holds the command: without it, or
-    when it is not an absolute path, a script under ``hooks/`` is never Studio's. *head_of* reads
-    a file's head (``read_head``).
+    when it is not an absolute path, a script under ``hooks/`` is Studio's only as an absolute path
+    to an existing file that is the old installer's copy (another config root's, or a signed copy
+    anywhere); the name alone is enough only under *claude_dir* itself. *head_of* reads a file's
+    head (``read_head``).
     """
     if not isinstance(command, str):
         return False

@@ -111,6 +111,15 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
         ("the_script_is_the_users", "python mine.py -m runtime.dispatch.hooks"),
         ("a_one_liner_without_runpy", "python -c \"print('emitters'/'claude_code'/'run.py')\""),
         ("a_one_liner_on_a_look_alike", "python -c \"import runpy; runpy.run_path(str(p/'myemitters'/'claude_code'/'run.py'))\""),
+        (
+            "a_comment_with_an_apostrophe_does_not_hide_the_next_line",
+            "python -m runtime.dispatch.hooks Stop # don't\nnotify-send mine\n# it's done",
+        ),
+        (
+            "a_bare_carriage_return_separates_the_users_command",
+            "python -m runtime.dispatch.hooks Stop\rnotify-send mine",
+        ),
+        ("a_script_path_with_a_trailing_slash", "python /x/emitters/claude_code/run.py/ Stop"),
     ] {
         s.push((
             Box::leak(format!("dispatcher_user_hook_{name}").into_boxed_str()),
@@ -224,6 +233,7 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
     let stub = "# dream-studio retired hook stub\nraise SystemExit(0)\n";
     let mine = "#!/usr/bin/env python3\nprint('mine')\n";
     let own = hooks_json("python @ROOT@/c/hooks/run.py Stop");
+    let own_slash = hooks_json("python @ROOT@/c/hooks/run.py/ Stop");
     let other = hooks_json("python @ROOT@/other/hooks/dispatch/hooks.py Stop");
     for (name, body, files) in [
         (
@@ -290,6 +300,16 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
             &own,
             vec![("c/hooks/run.py/__main__.py", "print('an app')\n")],
         ),
+        (
+            "config_root_run_py_with_a_trailing_slash",
+            &own_slash,
+            vec![("c/hooks/run.py", signed)],
+        ),
+        (
+            "config_root_file_that_is_only_a_shebang",
+            &own,
+            vec![("c/hooks/run.py", "#!/usr/bin/env python3")],
+        ),
     ] {
         s.push((
             Box::leak(format!("dispatcher_user_hook_{name}").into_boxed_str()),
@@ -336,6 +356,14 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
             "python -W ignore -m runtime.dispatch.hooks",
         ),
         ("the_windows_launcher", "py -3 -m runtime.dispatch.hooks"),
+        (
+            "a_trailing_comment_with_an_apostrophe",
+            "python -m runtime.dispatch.hooks Stop # don't",
+        ),
+        (
+            "a_trailing_carriage_return",
+            "python -m runtime.dispatch.hooks Stop\r",
+        ),
         (
             "native_enqueue",
             "\"D:/repo/runtime/hooks/enqueue-native/target/release/ds-enqueue.exe\" PostToolUse",
@@ -518,6 +546,24 @@ fn retire_scenarios(s: &mut Vec<Scenario>) {
                 group("/opt/ds/venv/bin/python -I -X utf8 -m runtime.hooks.meta.on-stop-enforce"),
                 group("\"D:/repo/runtime/hooks/enqueue-native/target/release/ds-enqueue.exe\" PostToolUse"),
                 group("/x/runtime/hooks/enforce-native/target/release/ds-enforce"),
+                group("other-tool")
+            ]}})
+            .to_string(),
+        ),
+        step(),
+    ));
+    // A comment never opens a quote and a bare carriage return ends a command: Studio's hooks with
+    // a trailing comment or CR go, and the user's command that follows one is kept.
+    s.push((
+        "retire_comments_and_carriage_returns",
+        settings(
+            &json!({"hooks": {"Stop": [
+                group("python -m runtime.dispatch.hooks Stop # it's retired"),
+                group("python -m emitters.claude_code.run Stop\r"),
+                group("python -m runtime.dispatch.hooks Stop # don't\nnotify-send mine\n# it's done"),
+                group("python -m runtime.dispatch.hooks Stop\rnotify-send mine"),
+                group("python /x/emitters/claude_code/run.py/ Stop"),
+                group("/x/runtime/hooks/enqueue-native/target/release/ds-enqueue/ PostToolUse"),
                 group("other-tool")
             ]}})
             .to_string(),

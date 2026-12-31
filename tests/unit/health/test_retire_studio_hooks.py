@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from core.health.doctor_checks import _check_dispatcher_hooks, retire_studio_hooks
 
 _STUDIO_MANAGED = {
@@ -348,3 +350,31 @@ def test_a_run_py_that_exists_and_cannot_be_read_keeps_its_hook(tmp_path):
     assert _check_dispatcher_hooks(tmp_path) is False
     assert retire_studio_hooks(tmp_path) == 0
     assert (tmp_path / "settings.json").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python -m runtime.dispatch.hooks Stop # don't\nnotify-send mine\n# it's done",
+        "python -m runtime.dispatch.hooks Stop\rnotify-send mine",
+        "python /x/emitters/claude_code/run.py/ Stop",
+    ],
+)
+def test_a_command_the_doctor_cannot_prove_is_studios_is_kept_whole(tmp_path, command):
+    """A comment never hides the user's next line, a bare carriage return separates commands, and
+    a script path no file can have is not the old emitter: the group stays."""
+    group = {"hooks": [{"type": "command", "command": command}]}
+    _write(tmp_path, {"hooks": {"UserPromptSubmit": [group]}})
+    assert _check_dispatcher_hooks(tmp_path) is False
+    assert retire_studio_hooks(tmp_path) == 0
+    after = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert after["hooks"]["UserPromptSubmit"] == [group]
+
+
+def test_a_studio_command_with_a_trailing_comment_or_carriage_return_is_retired(tmp_path):
+    comment = {"hooks": [{"command": "python -m runtime.dispatch.hooks Stop # it's retired"}]}
+    cr = {"hooks": [{"command": "python -m emitters.claude_code.run Stop\r"}]}
+    _write(tmp_path, {"hooks": {"UserPromptSubmit": [comment, cr, _OTHER]}})
+    assert retire_studio_hooks(tmp_path) == 2
+    after = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert after["hooks"]["UserPromptSubmit"] == [_OTHER]
