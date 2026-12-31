@@ -29,7 +29,6 @@ Subdirectories (logical name prefixes):
 - `workstreams/<workstream-id>/` — per-workstream working files (PR drafts, inventories, recovery reports)
 - `specs/<topic>/` — design specs being drafted before they land in canonical
 - `workflows/<topic>/` — workflow YAML drafts
-- `work-orders/<id>/` — work-order definition drafts (repo-scoped)
 - `audits/` — investigation reports specific to this repo
 - `audits/historical/` — superseded audits retained for historical reference
 - `snapshots/` — baseline state captures

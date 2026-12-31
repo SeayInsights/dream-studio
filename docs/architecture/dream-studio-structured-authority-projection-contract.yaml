@@ -154,7 +154,8 @@ domain_contracts:
     authority_role: execution_state
     source_refs:
       - docs/product/dream-studio-stage-gates.yaml
-      - file-backed milestone evidence
+      - business_milestones rows in the authority
+      - milestone gate artifacts in the files.db docstore (milestones/<milestone-id>/*)
     derived_fields:
       - milestone_status
       - completed_internal_steps
@@ -169,7 +170,8 @@ domain_contracts:
     source_authority: work_order
     authority_role: execution_state
     source_refs:
-      - file-backed Work Order artifact when applicable
+      - business_work_orders and business_tasks rows in the authority
+      - business_work_order_artifacts rows for the Work Order when present
     derived_fields:
       - approval_mode
       - risk_level
@@ -184,26 +186,28 @@ domain_contracts:
     source_authority: approval_artifact
     authority_role: approval_authority
     source_refs:
-      - .dream-studio/meta/work-orders/*/approvals/approval.json
+      - business_work_order_artifacts rows of kind operator_decision
     derived_fields:
-      - approved_files
-      - approved_actions
-      - forbidden_actions
-      - approval_scope
+      - reason_kind
+      - granted_by
+      - granted_at
+      - expires_at
+      - state
     stale_when:
-      - Approved file list does not match dirty or staged files.
+      - The grant has expired or been spent.
     stop_gate_implications:
-      - Mutation outside approved scope routes to hard_stop.
+      - An act that needs a grant and has no live one routes to hard_stop.
   operator_decision:
     source_authority: operator_decision_artifact
     authority_role: decision_authority
     source_refs:
-      - .dream-studio/meta/work-orders/*/decisions/*
+      - business_work_order_artifacts rows of kind decision_request and operator_decision
     derived_fields:
-      - decision_id
-      - selected_option
-      - rationale
-      - effective_scope
+      - grant_id
+      - reason_kind
+      - reason
+      - granted_by
+      - granted_at
     stale_when:
       - Decision artifact conflicts with current PRD or stage gate.
     stop_gate_implications:
@@ -212,8 +216,8 @@ domain_contracts:
     source_authority: evidence_artifact
     authority_role: evidence
     source_refs:
-      - .dream-studio/meta/work-orders/*/evidence/*
-      - .dream-studio/meta/milestones/*/evidence/*
+      - business_work_order_artifacts rows of kind report and eval
+      - milestone gate artifacts in the files.db docstore (milestones/<milestone-id>/*)
     derived_fields:
       - evidence_type
       - produced_by
@@ -243,7 +247,7 @@ domain_contracts:
     authority_role: audit_ref
     source_refs:
       - docs/product/dream-studio-artifact-requirements.md
-      - file-backed artifact index when available
+      - business_work_order_artifacts rows (the artifact index)
     derived_fields:
       - artifact_role
       - lifecycle_status

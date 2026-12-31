@@ -11,6 +11,8 @@ a mutated input, so a guard that cannot fail is caught here.
 
 from __future__ import annotations
 
+import ast
+import functools
 import json
 import re
 import subprocess
@@ -2356,3 +2358,511 @@ def test_the_declared_dynamic_producers_name_symbols_the_tree_still_has():
         _event_members(),
     )
     assert problems == []
+
+
+# ---------------------------------------------------------------------------------------------------
+# DEF-74: no document describes work-order state kept as files that no code writes
+# ---------------------------------------------------------------------------------------------------
+#
+# The authority (SQLite) holds a Work Order's records. A document that says they live in
+# `<somewhere>/work-orders/<id>/...` is describing a store only if code writes there. The real
+# roots are read from the CODE (the AST of every non-test Python file and the comment-stripped Rust
+# source), never from text a comment or docstring can plant.
+
+_DOC_SUFFIXES = (".md", ".mdx", ".rst", ".txt", ".yaml", ".yml", ".mmd")
+_POLICY = "docs/contracts/file-structure-authority-policy.md"
+_PROJECTION = "docs/architecture/dream-studio-structured-authority-projection-contract.yaml"
+_SECURITY_CONTRACT = "docs/contracts/security-review-report-artifact-contract.md"
+_SECURITY_DOCS = (
+    _SECURITY_CONTRACT,
+    "docs/contracts/security-review-tier0-work-order-template.md",
+    "docs/contracts/security-review-tier0-work-order.sample.yaml",
+)
+
+
+@functools.cache
+def _all_tracked() -> tuple[str, ...]:
+    return tuple(_git_ls("*"))
+
+
+def _tracked(*suffixes: str) -> list[str]:
+    return [p for p in _all_tracked() if p.endswith(suffixes)]
+
+
+def _is_test_or_generated(name: str) -> bool:
+    parts = name.split("/")
+    return (
+        parts[0] == "tests"
+        or (parts[0] == "rust" and bool({"tests", "golden", "target"} & set(parts)))
+        or parts[:2] == ["canonical", "python-removal"]
+    )
+
+
+def _read(name: str) -> str:
+    return (REPO / name).read_text(encoding="utf-8", errors="replace")
+
+
+def _consts_under(expr: ast.AST) -> set[str]:
+    """The strings joined onto a path inside `expr`: the `".planning"` of `cwd / ".planning"`."""
+    return {
+        n.right.value
+        for n in ast.walk(expr)
+        if isinstance(n, ast.BinOp)
+        and isinstance(n.op, ast.Div)
+        and isinstance(n.right, ast.Constant)
+        and isinstance(n.right.value, str)
+        and n.right.value != "work-orders"
+    }
+
+
+def _names_under(expr: ast.AST) -> set[str]:
+    """The variables `expr` is made of: not `Path` of `Path.cwd()` nor `f` of `f(x)`."""
+    skipped = set()
+    for n in ast.walk(expr):
+        if isinstance(n, ast.Attribute):
+            skipped.add(id(n.value))
+        elif isinstance(n, ast.Call):
+            skipped.add(id(n.func))
+    return {n.id for n in ast.walk(expr) if isinstance(n, ast.Name) and id(n) not in skipped}
+
+
+def _py_work_order_roots(sources: dict[str, str]) -> tuple[set[str], set[str]]:
+    """(the directories Python code hangs `work-orders/<id>` from, the variables it joins them to).
+
+    A root is read from a path join whose segment is the string `"work-orders"`: the directory is
+    the string joined where the variable on the left of that join is defined, as in
+    `p_root = planning_root or Path.cwd() / ".planning"`, or in the join's own left operand. A
+    comment or a docstring is not code and gives nothing."""
+    roots: set[str] = set()
+    bases: set[str] = set()
+    for text in sources.values():
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            continue
+        defined: dict[str, set[str]] = {}
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for t in targets:
+                    if isinstance(t, ast.Name):
+                        defined.setdefault(t.id, set()).update(_consts_under(node.value))
+        for node in ast.walk(tree):
+            left: ast.AST | None = None
+            if (
+                isinstance(node, ast.BinOp)
+                and isinstance(node.op, ast.Div)
+                and isinstance(node.right, ast.Constant)
+                and node.right.value == "work-orders"
+            ):
+                left = node.left
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in ("joinpath", "join")
+                and any(isinstance(a, ast.Constant) and a.value == "work-orders" for a in node.args)
+            ):
+                left = node.args[0] if node.func.attr == "join" else node.func.value
+            if left is None:
+                continue
+            names = _names_under(left)
+            bases.update(names)
+            roots |= _consts_under(left)
+            for n in names:
+                roots |= defined.get(n, set())
+    return roots, bases
+
+
+_RUST_STRING_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
+
+
+def _rust_work_order_joins(sources: dict[str, str]) -> int:
+    """How many `.join("work-orders")` calls the Rust sources make outside comments."""
+    total = 0
+    for text in sources.values():
+        code = _RUST_STRING_OR_COMMENT.sub(
+            lambda m: m.group(0) if m.group(0)[0] == '"' else "", text
+        )
+        total += len(re.findall(r'\.join\(\s*"work-orders"\s*\)', code))
+    return total
+
+
+def _code_work_order_roots() -> tuple[set[str], set[str], int]:
+    py = {p: _read(p) for p in _tracked(".py") if not _is_test_or_generated(p)}
+    rust = {p: _read(p) for p in _tracked(".rs") if not _is_test_or_generated(p)}
+    roots, bases = _py_work_order_roots(py)
+    return roots, bases, _rust_work_order_joins(rust)
+
+
+_SEG = r"[^\s/\\`'\"()\[\]=|,;]+"
+_START = r"(?:^|(?<=[\s`'\"()\[\]=|,;]))"
+# `<chain>/work-orders` (or `work_orders`), with or without a trailing separator.
+_WO_DIR = re.compile(
+    _START + rf"(?P<chain>(?:{_SEG}[/\\])*)(?P<name>work[-_]orders)(?P<tail>[/\\]|(?![\w-]|\.\w))",
+    re.M,
+)
+# `<chain>/<work_order_id>/`: a directory per Work Order that is not under `work-orders/`.
+_WO_ID_DIR = re.compile(
+    _START
+    + rf"(?P<chain>(?:{_SEG}[/\\])+)(?P<id><work[-_ ]?order[-_ ]?id>|\{{work[-_]order[-_]id\}})(?=[/\\])",
+    re.M,
+)
+# A line that ends or begins at a path separator continues on the next line.
+_PLACEHOLDER = re.compile(r"<[^>]+>|\{[^}]+\}|\$\w+")
+_WRAPPED = re.compile(r"([/\\])[ \t]*\n[ \t>#]*|[ \t]*\n[ \t>#]*(?=[/\\])")
+
+
+def _repo_dirs() -> set[str]:
+    dirs: set[str] = set()
+    for p in _all_tracked():
+        parts = p.split("/")[:-1]
+        dirs.update("/".join(parts[: i + 1]) for i in range(len(parts)))
+    return dirs
+
+
+def _stale_work_order_paths(
+    docs: dict[str, str], roots: set[str], bases: set[str], repo_dirs: set[str]
+) -> list[str]:
+    """Every place a document names a Work Order directory that no code writes.
+
+    A chain is real when it is exactly a root the code derives (`.planning`), a placeholder for
+    one of the variables the code joins from (`<planning_root>`), such a placeholder in front of a
+    root, or a directory the repository itself contains (`core/work_orders`). A chain with a `*`
+    is a pattern that matches paths it does not name (a deny-list entry such as
+    `**/meta/work-orders/**`), not a store."""
+    placeholders = (
+        {f"<{b}>" for b in bases} | {f"{{{b}}}" for b in bases} | {f"${b}" for b in bases}
+    )
+    stale = []
+    for name, text in sorted(docs.items()):
+        text = _WRAPPED.sub(lambda m: m.group(1) or "", text)
+        for m in _WO_DIR.finditer(text):
+            chain = m.group("chain").rstrip("/\\")
+            if "*" in chain:
+                continue
+            parts = [p for p in re.split(r"[/\\]", chain) if p and p != "."]
+            norm = "/".join(parts)
+            wrote = m.group(0)
+            after = text[m.end() : m.end() + 1]  # what follows the separator, if any
+            if m.group("name") == "work_orders":
+                # `core/work_orders` is a package of this repository. A bare `work_orders/<id>`
+                # is a directory per Work Order; a bare `work_orders/` is only a word.
+                if (norm + "/work_orders").lstrip("/") in repo_dirs:
+                    continue
+                if not norm and after not in ("<", "{"):
+                    continue
+                stale.append(f"{name}: {wrote}")
+                continue
+            if not norm:
+                if m.group("tail"):
+                    stale.append(f"{name}: {wrote} (no root names where it lives)")
+                continue
+            ok = (
+                norm in roots
+                or norm in placeholders
+                or (_PLACEHOLDER.fullmatch(parts[0]) and "/".join(parts[1:]) in roots)
+                or (norm + "/work-orders") in repo_dirs
+            )
+            if not ok:
+                stale.append(f"{name}: {wrote}")
+        for m in _WO_ID_DIR.finditer(text):
+            parts = [p for p in re.split(r"[/\\]", m.group("chain")) if p]
+            if parts[-1] not in ("work-orders", "work_orders"):
+                stale.append(
+                    f"{name}: {m.group(0)} (a directory per Work Order outside work-orders/)"
+                )
+    return stale
+
+
+def _doc_texts() -> dict[str, str]:
+    return {n: _read(n) for n in _tracked(*_DOC_SUFFIXES) if not _is_test_or_generated(n)}
+
+
+def test_no_document_names_a_work_order_storage_path_no_code_writes():
+    roots, bases, rust_joins = _code_work_order_roots()
+    # The derivation must see the real store, or it would pass over a tree that names none.
+    assert roots == {".planning"}, roots
+    assert {"planning_root", "p_root"} <= bases, bases
+    assert rust_joins > 0
+    # The `.planning/work-orders/<id>/<kind file>` paths of docs/operations/gates.md and
+    # docs/reference/gates.md pass because this code still reads and writes them:
+    # core.work_orders.artifacts.KIND_TO_FILENAME maps each ceremony kind to its file, and
+    # core/work_orders/verify_persist.py writes `planning_root / "work-orders" / id /
+    # "review-verdict.json"`. Nothing else under a work-orders directory is named by a document.
+    stale = _stale_work_order_paths(_doc_texts(), roots, bases, _repo_dirs())
+    assert stale == []
+
+
+def test_a_planted_stale_work_order_path_is_found_and_a_real_one_is_not():
+    roots, bases, _ = _code_work_order_roots()
+    dirs = _repo_dirs()
+    stale_docs = {
+        "docs/a.md": "Evidence: `~/.dream-studio/meta/work-orders/<id>/security/review_report.yaml`.",
+        "docs/b.yaml": "refs:\n  - .dream-studio/meta/work-orders/*/approvals/approval.json\n",
+        "docs/d.md": "Windows: ~\\.dream-studio\\meta\\work-orders\\<id>\\evidence",
+        "docs/e.md": "State is kept under ~/.dream-studio/meta/work-orders and nowhere else.",
+        "docs/f.md": "Write to ~/.dream-studio/meta/\nwork-orders/<id>/evidence.",
+        "docs/g.yaml": "path: ~/.dream-studio/meta/work-orders/\n",
+        "docs/h.md": "Write `<storage_root>/<work_order_id>/security/findings/x.yaml`.",
+        "docs/i.md": "Each lives in `~/.dream-studio/state/work_orders/<id>/`.",
+        "docs/j.md": "- `work-orders/<id>/` holds the drafts.",
+        "docs/k.md": "Under ~/.dream-studio/.planning/work-orders/ (not the project's).",
+        "docs/l.md": "{storage_root}/{work_order_id}/evidence",
+    }
+    for name, text in stale_docs.items():
+        found = _stale_work_order_paths({name: text}, roots, bases, dirs)
+        assert found and found[0].startswith(name), (name, found)
+    real_docs = {
+        "docs/m.md": "Gate reads .planning/work-orders/<id>/security-scan.md and `./.planning/work-orders/`.",
+        "docs/n.md": "Deny `**/meta/work-orders/**` in a target repo.",
+        "docs/o.md": "See core/work_orders/close.py, docs/authoring/work-orders.md and execute-work-orders.",
+        "docs/p.md": "`<planning_root>/work-orders/<id>/review-verdict.json` and <repo>/.planning/work-orders/.",
+        "docs/q.md": "`.planning/work-orders/{work_order_id}/review-verdict.json`",
+        "docs/s.md": "Gate reads .planning/\nwork-orders/<id>/review-verdict.json (wrapped).",
+        "docs/r.md": "Run `ds files write --work-order <work_order_id>` for the work orders.",
+    }
+    for name, text in real_docs.items():
+        assert _stale_work_order_paths({name: text}, roots, bases, dirs) == [], name
+
+
+def test_a_work_order_path_in_a_comment_or_docstring_does_not_make_it_a_root():
+    real = {
+        "core/a.py": 'def f(planning_root=None):\n    r = planning_root or Path.cwd() / ".planning"\n    return r / "work-orders" / "x"\n'
+    }
+    fake_comment = {
+        "core/b.py": '"""state/work-orders/x lives here."""\n# fake: state/work-orders/x\nX = "state/work-orders/y"\n'
+    }
+    assert _py_work_order_roots(real)[0] == {".planning"}
+    assert _py_work_order_roots(fake_comment) == (set(), set())
+    # A real join elsewhere does not turn a variable it never saw into the fake root.
+    both = {**real, **fake_comment}
+    roots, _ = _py_work_order_roots(both)
+    stale = _stale_work_order_paths(
+        {"docs/a.md": "kept in state/work-orders/x"}, roots, {"planning_root"}, set()
+    )
+    assert stale and "state/work-orders" in stale[0]
+    # Only a real join of a root counts, and `~/.dream-studio/.planning` is not `.planning`.
+    assert _stale_work_order_paths(
+        {"docs/a.md": "~/.dream-studio/.planning/work-orders/x"}, roots, {"planning_root"}, set()
+    )
+    # Rust: a comment's join is not a join.
+    assert (
+        _rust_work_order_joins(
+            {"a.rs": '// root.join("work-orders")\nlet s = "x.join(\\"work-orders\\")";\n'}
+        )
+        == 0
+    )
+    assert _rust_work_order_joins({"a.rs": 'let p = root.join("work-orders").join(id);\n'}) == 1
+
+
+# ---------------------------------------------------------------------------------------------------
+# The rewritten documents name only things that exist: tables, artifact kinds, docstore names,
+# event types, code references
+# ---------------------------------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def authority_schema(tmp_path_factory):
+    """(tables, the kinds `business_work_order_artifacts` accepts) from a freshly migrated database."""
+    import sqlite3
+
+    from core.config.sqlite_bootstrap import bootstrap_database
+
+    db = tmp_path_factory.mktemp("def74") / "studio.db"
+    bootstrap_database(db)
+    conn = sqlite3.connect(db)
+    try:
+        rows = dict(
+            conn.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'").fetchall()
+        )
+    finally:
+        conn.close()
+    check = re.search(r"kind IN \(([^)]*)\)", rows["business_work_order_artifacts"])
+    return set(rows), set(re.findall(r"'(\w+)'", check.group(1)))
+
+
+_TABLE_NAME = re.compile(r"\b((?:business|security)_[a-z_]+)\b")
+_BACKTICKED_KINDS = re.compile(r"\bkinds? ((?:`\w+`(?:,? and |, | or )?)+)")
+_YAML_KINDS = re.compile(r"\brows of kinds? (\w+(?: and \w+)*)")
+_DOCSTORE_NAME = re.compile(r"`(security/[\w/<>-]+\.yaml)`|\bsecurity/[\w/<>-]+\.yaml")
+_BACKTICKED_DOTTED = re.compile(r"`([a-z_]+(?:\.[a-z_]+)+)`")
+_CODE_REF = re.compile(r"`(core(?:\.\w+)+)`")
+_NOT_EVENTS = (".yaml", ".yml", ".json", ".md", ".py", ".db", ".sql", ".rs")
+
+
+def _unknown_tables(text: str, tables: set[str]) -> list[str]:
+    return sorted({t for t in _TABLE_NAME.findall(text) if t not in tables})
+
+
+def _unknown_kinds(text: str, kinds: set[str]) -> list[str]:
+    named: set[str] = set()
+    for m in _BACKTICKED_KINDS.finditer(text):
+        named.update(re.findall(r"`(\w+)`", m.group(1)))
+    for m in _YAML_KINDS.finditer(text):
+        named.update(m.group(1).split(" and "))
+    return sorted(named - kinds)
+
+
+def _docstore_names(text: str) -> set[str]:
+    return {m.group(0).strip("`") for m in _DOCSTORE_NAME.finditer(text)}
+
+
+def _unknown_event_types(text: str, events: set[str]) -> list[str]:
+    families = {e.split(".")[0] for e in events}
+    return sorted(
+        {
+            t
+            for t in _BACKTICKED_DOTTED.findall(text)
+            if t.split(".")[0] in families and not t.endswith(_NOT_EVENTS) and t not in events
+        }
+    )
+
+
+def _unresolved_code_refs(text: str) -> list[str]:
+    """A backticked `core.pkg.module.NAME` must be a file of the repository that names NAME."""
+    missing = []
+    for ref in sorted(set(_CODE_REF.findall(text))):
+        parts = ref.split(".")
+        for i in range(len(parts), 1, -1):
+            module = Path(*parts[:i]).with_suffix(".py")
+            if (REPO / module).is_file():
+                if i < len(parts) and not re.search(
+                    rf"\b{re.escape(parts[i])}\b", _read(module.as_posix())
+                ):
+                    missing.append(ref)
+                break
+        else:
+            missing.append(ref)
+    return missing
+
+
+def _authority_model_docs() -> dict[str, str]:
+    return {p: _read(p) for p in (_POLICY, _PROJECTION)}
+
+
+def test_the_authority_model_docs_name_only_tables_that_exist(authority_schema):
+    tables, _ = authority_schema
+    assert "business_work_order_artifacts" in tables and "security_events" in tables
+    for name, text in _authority_model_docs().items():
+        assert _unknown_tables(text, tables) == [], name
+    assert _unknown_tables("rows of `business_work_order_files`", tables) == [
+        "business_work_order_files"
+    ]
+    assert _unknown_tables("the `security_event` spine", tables) == ["security_event"]
+
+
+def test_the_authority_model_docs_name_only_artifact_kinds_the_authority_accepts(authority_schema):
+    _, kinds = authority_schema
+    assert {"operator_decision", "decision_request", "report", "eval"} <= kinds
+    for name, text in _authority_model_docs().items():
+        assert _unknown_kinds(text, kinds) == [], name
+    # Both the policy's backticked phrasing and the projection contract's bare one are read.
+    assert _unknown_kinds("kind `reportx`", kinds) == ["reportx"]
+    assert _unknown_kinds("kinds `report` and `evalx`", kinds) == ["evalx"]
+    assert _unknown_kinds("kinds `report`, `eval`, and `escalationz`", kinds) == ["escalationz"]
+    assert _unknown_kinds("  - rows of kind report and evalx\n", kinds) == ["evalx"]
+    assert _unknown_kinds("rows of kind operator_decision", kinds) == []
+    # The projection contract names kinds in this phrasing at all: the reader must see them.
+    assert _YAML_KINDS.search(_read(_PROJECTION))
+
+
+def test_the_security_docstore_names_are_the_same_in_every_document(authority_schema):
+    contract = _docstore_names(_read(_SECURITY_CONTRACT))
+    assert len(contract) == 4, contract
+    policy = _docstore_names(_read(_POLICY))
+    assert policy == contract, policy ^ contract
+    for name in _SECURITY_DOCS:
+        assert _docstore_names(_read(name)) <= contract, name
+    # A name changed in one of two mentions is a different name.
+    changed = _read(_POLICY).replace(
+        "`security/release_gate.yaml`", "`security/release_gates.yaml`", 1
+    )
+    assert _docstore_names(changed) != contract
+
+
+def test_the_authority_model_docs_name_only_event_types_and_code_that_exist():
+    from canonical.events.types_enum import EventType
+
+    events = {e.value for e in EventType}
+    assert "finding.recorded" in events
+    for name, text in _authority_model_docs().items():
+        assert _unknown_event_types(text, events) == [], name
+        assert _unresolved_code_refs(text) == [], name
+    assert _unknown_event_types("a `finding.created` event", events) == ["finding.created"]
+    assert _unknown_event_types("the `files.db` store and `core.work_orders`", events) == []
+    assert _unresolved_code_refs("`core.work_orders.artifacts.VALID_KINDS`") == []
+    assert _unresolved_code_refs("`core.work_orders.artifacts.VALID_KIND`") == [
+        "core.work_orders.artifacts.VALID_KIND"
+    ]
+    assert _unresolved_code_refs("`core.work_orders.artifacts.NO_SUCH_NAME`") == [
+        "core.work_orders.artifacts.NO_SUCH_NAME"
+    ]
+    assert _unresolved_code_refs("`core.work_orders.no_such_module.X`") == [
+        "core.work_orders.no_such_module.X"
+    ]
+
+
+def test_the_policy_places_work_order_records_in_the_authority():
+    policy = _read(_POLICY)
+    for required in (
+        "## Work Order Records",
+        "`business_work_orders`",
+        "`business_tasks`",
+        "`business_work_order_artifacts`",
+        "`finding.recorded`",
+        "`ds files write --work-order <work-order-id>`",
+        "non-authority",
+        "no directory of per-Work-Order files is canonical",
+    ):
+        assert required in policy, required
+    for removed in (
+        "approval.json",
+        "operator_decision.json",
+        "request.json",
+        "mutation_validation_evidence",
+        "security/findings/",
+        "meta/work-orders",
+        "`approvals/`",
+        "`projections/`",
+        "`evals/`",
+    ):
+        assert removed not in policy, removed
+
+
+def test_the_policy_names_the_repo_and_meta_locations_and_its_guardrails():
+    policy = _read(_POLICY)
+    for required in (
+        "## Canonical Repo-Owned Locations",
+        "`docs/contracts/`",
+        "`docs/operations/`",
+        "`docs/architecture/`",
+        "`core/`",
+        "`interfaces/`",
+        "`tests/`",
+        "`schemas/`",
+        "## Generated Local Meta Locations",
+        "`~/.dream-studio/meta/audit/`",
+        "Generic public docs should use portable paths.",
+        "## Generated-Vs-Canonical Authority Rules",
+        "## Duplicate Contract Location Rules",
+        "## Target-Repo Artifact Leakage Rules",
+        "A generated artifact in a canonical source location does not become canonical by placement alone.",
+        "Do not create parallel contract trees.",
+        "must not leak target repository artifacts",
+        "Is this artifact canonical source or generated projection?",
+        "Does the artifact use the correct format?",
+        "Does the artifact live in the correct location?",
+        "Is the artifact allowed to be committed?",
+        "Is this repo-owned, local-meta-owned, target-repo-owned, or generated?",
+        "Does this create a duplicate authority path?",
+        "Does this leak target-repo artifacts into Dream Studio?",
+        "Does this require schema validation now or later?",
+        "Are forbidden paths excluded?",
+    ):
+        assert required in policy, required
+    for ref in (
+        "docs/contracts/artifact-format-policy.md",
+        _SECURITY_CONTRACT,
+    ):
+        assert ref in policy
+        assert (REPO / ref).is_file()
