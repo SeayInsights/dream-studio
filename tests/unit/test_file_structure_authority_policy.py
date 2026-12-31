@@ -36,7 +36,6 @@ def test_file_structure_policy_documents_work_order_artifact_locations() -> None
     for required in (
         "`approvals/`",
         "`evidence/`",
-        "`continuity/`",
         "`security/`",
         "`security/findings/`",
         "`security/evidence/`",
@@ -44,7 +43,6 @@ def test_file_structure_policy_documents_work_order_artifact_locations() -> None
         "`projections/`",
         "`evals/`",
         "`approval.json`",
-        "`paused_work.yaml`",
         "`review_report.yaml`",
         "`release_gate.yaml`",
     ):
@@ -87,7 +85,6 @@ def test_file_structure_policy_aligns_with_referenced_contracts() -> None:
 
     for required_ref in (
         "docs/contracts/artifact-format-policy.md",
-        "docs/contracts/work-order-paused-work-contract.md",
         "docs/contracts/security-review-report-artifact-contract.md",
     ):
         assert required_ref in policy

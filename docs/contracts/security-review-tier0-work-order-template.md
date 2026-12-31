@@ -97,7 +97,7 @@ Allowed observe-only behavior:
 - inspect file-backed Work Order scope and target intake;
 - inspect file-backed security catalog/profile/report contracts;
 - inspect pre-existing file-backed evidence explicitly provided by the Work Order;
-- record findings and limitations as file-backed Dream Studio artifacts;
+- record findings and limitations in the Dream Studio authority;
 - recommend next Work Orders.
 
 Forbidden behavior:
@@ -144,13 +144,10 @@ After review:
 
 ## Output Artifact Expectations
 
-Recommended output paths under Work Order storage:
+Outputs are recorded in the Dream Studio authority, keyed by the Work Order id, not written as files under a Work Order directory:
 
-- `<storage_root>/<work_order_id>/security/review_report.yaml`
-- `<storage_root>/<work_order_id>/security/evidence/*.yaml`
-- `<storage_root>/<work_order_id>/security/findings/*.yaml`
-- `<storage_root>/<work_order_id>/security/accepted_risks/*.yaml`
-- `<storage_root>/<work_order_id>/security/release_gate.yaml`
+- `SecurityFindingRecord` entries are `finding.recorded` events on the `security_events` spine (`core.findings.record_finding`; a status change is `finding.status_changed`);
+- `SecurityReviewReport`, `SecurityEvidenceRecord`, `AcceptedRiskRecord` and `ReleaseGateSummary` are YAML documents authored into the `files.db` docstore with `ds files write --work-order <work_order_id>` (for example `security/review_report.yaml`, `security/evidence/<evidence-id>.yaml`, `security/accepted_risks/<risk-id>.yaml`, `security/release_gate.yaml`; use `--category evidence`, or `release` for the release gate).
 
 Outputs must not be written inside target repositories unless a later approved Work Order explicitly authorizes target artifact writes.
 
