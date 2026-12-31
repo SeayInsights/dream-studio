@@ -867,23 +867,23 @@
   },
   {
     "command": "\"C:/Python312/python.exe\" \"D:/work/x/.claude/hooks/run.py\" Stop",
-    "windows": false,
+    "windows": true,
     "studio": true,
-    "why": "the files-mode shape the old template wrote",
+    "why": "the files-mode shape the old template wrote, on a Windows host",
     "claude_dir": "D:/work/x/.claude"
   },
   {
     "command": "\"C:\\Python312\\python.exe\" \"D:\\work\\x\\.claude\\hooks\\run.py\" Stop",
-    "windows": false,
+    "windows": true,
     "studio": true,
-    "why": "the files-mode shape in backslashes",
+    "why": "the files-mode shape in backslashes, on a Windows host",
     "claude_dir": "D:/work/x/.claude"
   },
   {
     "command": "python c:/x/Hooks/Dispatch/Hooks.py",
-    "windows": false,
+    "windows": true,
     "studio": true,
-    "why": "a case variant of a drive-letter path (a Windows path, on any host)",
+    "why": "a case variant of a drive-letter path, on a Windows host",
     "claude_dir": "C:\\X"
   },
   {
@@ -1269,5 +1269,782 @@
     "files": {
       "./hooks/run.py": "#!/usr/bin/env python3\n\"\"\"Spool emitter for Claude Code hooks.\n\nSlice 1.\n\"\"\"\n"
     }
+  },
+  {
+    "command": "\"C:/Python312/python.exe\" \"D:/work/x/.claude/hooks/run.py\" Stop",
+    "windows": false,
+    "studio": false,
+    "why": "the files-mode shape the old template wrote: a host that is not Windows cannot look, so the file is not proved gone",
+    "claude_dir": "D:/work/x/.claude"
+  },
+  {
+    "command": "\"C:\\Python312\\python.exe\" \"D:\\work\\x\\.claude\\hooks\\run.py\" Stop",
+    "windows": false,
+    "studio": false,
+    "why": "the files-mode shape in backslashes: a host that is not Windows cannot look, so the file is not proved gone",
+    "claude_dir": "D:/work/x/.claude"
+  },
+  {
+    "command": "python c:/x/Hooks/Dispatch/Hooks.py",
+    "windows": false,
+    "studio": false,
+    "why": "a case variant of a drive-letter path (a Windows path, on any host): a host that is not Windows cannot look, so the file is not proved gone",
+    "claude_dir": "C:\\X"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't\nnotify-send mine\n# it's done",
+    "windows": false,
+    "studio": false,
+    "why": "a comment with an apostrophe does not open a quote that hides the user's next line"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't\r\nnotify-send mine\r\n# it's done",
+    "windows": false,
+    "studio": false,
+    "why": "the same with CRLF line ends"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't\nnotify-send mine\n#it's done",
+    "windows": false,
+    "studio": false,
+    "why": "a comment with no space after the hash"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi\nnotify-send mine\n# and \"bye",
+    "windows": false,
+    "studio": false,
+    "why": "a comment with an unbalanced double quote"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop; # don't\nnotify-send mine\n# it's",
+    "windows": false,
+    "studio": false,
+    "why": "a comment after a semicolon"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't\npython -m emitters.claude_code.run Stop # it's\nnotify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "two Studio lines with comments, then the user's"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't",
+    "windows": false,
+    "studio": true,
+    "why": "a trailing comment with an apostrophe on a Studio command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi",
+    "windows": false,
+    "studio": true,
+    "why": "a trailing comment with an unbalanced double quote on a Studio command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't\npython -m emitters.claude_code.run Stop # it's",
+    "windows": false,
+    "studio": true,
+    "why": "two Studio lines, each with a comment that has an apostrophe"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # a ; notify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "an operator inside a comment still ends the segment, which only keeps more"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\n# note",
+    "windows": false,
+    "studio": false,
+    "why": "a comment on a line of its own is a segment that is not Studio's"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop a#don't\nnotify-send mine\n# it's",
+    "windows": false,
+    "studio": true,
+    "why": "a hash inside a word is not a comment, so the quote groups to the line it closes on"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop '# don'\nnotify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "a quoted hash is not a comment and the quote closes at once"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # x\npython -m runtime.dispatch.hooks Stop 'never closed",
+    "windows": false,
+    "studio": false,
+    "why": "a quote after the comment's newline is real"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # x\rpython -m runtime.dispatch.hooks Stop don't\nnotify-send mine\n# it's",
+    "windows": false,
+    "studio": false,
+    "why": "a carriage return in a comment ends a segment, not the comment"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop >#x\nnotify-send mine\n# don't",
+    "windows": false,
+    "studio": false,
+    "why": "a hash after a redirection starts a comment, as in bash"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\rnotify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "a bare carriage return separates commands"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\r\nnotify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "a carriage return and a line feed separate commands"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\r",
+    "windows": false,
+    "studio": true,
+    "why": "a trailing carriage return"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\r\n",
+    "windows": false,
+    "studio": true,
+    "why": "a trailing CRLF"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\rpython -m emitters.claude_code.run Stop",
+    "windows": false,
+    "studio": true,
+    "why": "two Studio commands separated by a carriage return"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\r\"x\"\rnotify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "a user's command after a quoted word and carriage returns"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks \"Stop\r\"",
+    "windows": false,
+    "studio": true,
+    "why": "a carriage return inside quotes is text"
+  },
+  {
+    "command": "python\r-m runtime.dispatch.hooks Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a carriage return between the interpreter and its flag"
+  },
+  {
+    "command": "/x/runtime/hooks/enqueue-native/target/release/ds-enqueue\rnotify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "a native command, a bare carriage return and the user's command"
+  },
+  {
+    "command": "python /home/runner/.claude/hooks/run.py/ Stop",
+    "windows": false,
+    "studio": false,
+    "why": "the config root's run.py with a trailing slash: no file has that name, so it is not proved gone",
+    "claude_dir": "/home/runner/.claude"
+  },
+  {
+    "command": "python /home/runner/.claude/hooks/run.py/. Stop",
+    "windows": false,
+    "studio": false,
+    "why": "the config root's run.py with a trailing slash and dot: no file has that name, so it is not proved gone",
+    "claude_dir": "/home/runner/.claude"
+  },
+  {
+    "command": "python /home/runner/.claude/hooks/run.py/.. Stop",
+    "windows": false,
+    "studio": false,
+    "why": "the config root's run.py with a trailing slash and two dots: no file has that name, so it is not proved gone",
+    "claude_dir": "/home/runner/.claude"
+  },
+  {
+    "command": "python /home/runner/.claude/hooks/run.py// Stop",
+    "windows": false,
+    "studio": false,
+    "why": "the config root's run.py with a doubled trailing slash: no file has that name, so it is not proved gone",
+    "claude_dir": "/home/runner/.claude"
+  },
+  {
+    "command": "python /home/runner/.claude/hooks/dispatch/hooks.py/ Stop",
+    "windows": false,
+    "studio": false,
+    "why": "the dispatcher copy with a trailing slash",
+    "claude_dir": "/home/runner/.claude"
+  },
+  {
+    "command": "python /home/runner/.claude/hooks/run.py/ Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a trailing slash on a file that exists and is signed",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py/": "\"\"\"Spool emitter for Claude Code hooks.\"\"\"\n"
+    }
+  },
+  {
+    "command": "python /home/runner/.claude-work/hooks/dispatch/hooks.py/ Stop",
+    "windows": false,
+    "studio": false,
+    "why": "another root's copy with a trailing slash",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude-work/hooks/dispatch/hooks.py/": "\"\"\"Tool-agnostic hook event dispatcher.\"\"\"\n"
+    }
+  },
+  {
+    "command": "python D:\\work\\x\\.claude\\hooks\\run.py\\ Stop",
+    "windows": true,
+    "studio": false,
+    "why": "a trailing backslash on a Windows host",
+    "claude_dir": "D:\\work\\x\\.claude"
+  },
+  {
+    "command": "python D:\\work\\x\\.claude\\hooks\\run.py/. Stop",
+    "windows": true,
+    "studio": false,
+    "why": "a trailing slash and dot on a Windows host",
+    "claude_dir": "D:\\work\\x\\.claude"
+  },
+  {
+    "command": "python D:\\work\\x\\.claude\\hooks\\run.py Stop",
+    "windows": true,
+    "studio": true,
+    "why": "the same path without the trailing separator is gone and Studio's",
+    "claude_dir": "D:\\work\\x\\.claude"
+  },
+  {
+    "command": "python /x/emitters/claude_code/run.py/ Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a script by name with a trailing slash"
+  },
+  {
+    "command": "python /x/runtime/dispatch/hooks.py/. Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a script by name with a trailing slash and dot"
+  },
+  {
+    "command": "python /x/runtime/hooks/meta/on-edit-enforce.py/.. Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a script by name ending in two dots"
+  },
+  {
+    "command": "/x/runtime/hooks/enqueue-native/target/release/ds-enqueue/ PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the native enqueuer with a trailing slash"
+  },
+  {
+    "command": "/x/runtime/hooks/enqueue-native/target/release/ds-enqueue/. PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the native enqueuer with a trailing slash and dot"
+  },
+  {
+    "command": "/x/runtime/hooks/enqueue-native/target/release/ds-enqueue.exe/",
+    "windows": false,
+    "studio": false,
+    "why": "the native enqueuer with .exe and a trailing slash"
+  },
+  {
+    "command": "C:\\x\\runtime\\hooks\\enforce-native\\target\\release\\ds-enforce.exe\\",
+    "windows": false,
+    "studio": false,
+    "why": "the native enforcer with a trailing backslash"
+  },
+  {
+    "command": "python \\home\\runner\\.claude\\hooks\\run.py Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a backslash spelling of the config root's run.py on a host that is not Windows",
+    "claude_dir": "/home/runner/.claude"
+  },
+  {
+    "command": "python \\home\\runner\\.claude\\hooks\\run.py Stop",
+    "windows": true,
+    "studio": true,
+    "why": "the same spelling on a Windows host, where the file is gone",
+    "claude_dir": "/home/runner/.claude"
+  },
+  {
+    "command": "python \"\\home\\runner\\.claude\\hooks\\dispatch\\hooks.py\" Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a backslash spelling of the dispatcher copy on a host that is not Windows",
+    "claude_dir": "/home/runner/.claude"
+  },
+  {
+    "command": "python D:\\x\\.claude\\hooks\\run.py Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a drive-letter spelling with backslashes on a host that is not Windows",
+    "claude_dir": "D:/x/.claude"
+  },
+  {
+    "command": "python \\home\\runner\\.claude\\hooks\\run.py Stop",
+    "windows": false,
+    "studio": true,
+    "why": "a backslash spelling of a signed copy that exists is the old copy, whichever the host",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "\\home\\runner\\.claude\\hooks\\run.py": "\"\"\"Spool emitter for Claude Code hooks.\"\"\"\n"
+    }
+  },
+  {
+    "command": "python C:x\\hooks\\run.py Stop",
+    "windows": true,
+    "studio": false,
+    "why": "a drive-relative path is relative, and a relative path is never read",
+    "claude_dir": "C:\\x"
+  },
+  {
+    "command": "python C:\\x\\hooks\\run.py Stop",
+    "windows": true,
+    "studio": true,
+    "why": "the rooted path is gone and Studio's",
+    "claude_dir": "C:\\x"
+  },
+  {
+    "command": "python C:foo\\hooks\\run.py Stop",
+    "windows": true,
+    "studio": false,
+    "why": "a drive-relative path to a file that exists and is signed",
+    "claude_dir": "D:\\y",
+    "files": {
+      "C:foo\\hooks\\run.py": "\"\"\"Spool emitter for Claude Code hooks.\"\"\"\n"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the config root's file: a head that is only a shebang line with no newline",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "#!/usr/bin/env python3"
+    }
+  },
+  {
+    "command": "python /home/runner/.claude-work/hooks/dispatch/hooks.py Stop",
+    "windows": false,
+    "studio": false,
+    "why": "another root's file: a head that is only a shebang line with no newline",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude-work/hooks/dispatch/hooks.py": "#!/usr/bin/env python3"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the config root's file: a head that is only the two shebang characters",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "#!"
+    }
+  },
+  {
+    "command": "python /home/runner/.claude-work/hooks/dispatch/hooks.py Stop",
+    "windows": false,
+    "studio": false,
+    "why": "another root's file: a head that is only the two shebang characters",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude-work/hooks/dispatch/hooks.py": "#!"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the config root's file: a byte order mark and a shebang line with no newline",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "\ufeff#!/usr/bin/env python3"
+    }
+  },
+  {
+    "command": "python /home/runner/.claude-work/hooks/dispatch/hooks.py Stop",
+    "windows": false,
+    "studio": false,
+    "why": "another root's file: a byte order mark and a shebang line with no newline",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude-work/hooks/dispatch/hooks.py": "\ufeff#!/usr/bin/env python3"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the config root's file: a shebang line with no newline that spells the docstring after it",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "#!\"\"\"Spool emitter for Claude Code hooks.\"\"\""
+    }
+  },
+  {
+    "command": "python /home/runner/.claude-work/hooks/dispatch/hooks.py Stop",
+    "windows": false,
+    "studio": false,
+    "why": "another root's file: a shebang line with no newline that spells the docstring after it",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude-work/hooks/dispatch/hooks.py": "#!\"\"\"Spool emitter for Claude Code hooks.\"\"\""
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": true,
+    "why": "a shebang line with its newline and then the docstring is the old copy",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "#!/usr/bin/env python3\n\"\"\"Spool emitter for Claude Code hooks.\"\"\"\n"
+    }
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop;python -m emitters.claude_code.run Stop",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no comment, a semicolon, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop;notify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no comment, a semicolon, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't;python -m emitters.claude_code.run Stop # it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, an apostrophe, a semicolon, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't;notify-send mine # it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, an apostrophe, a semicolon, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi;python -m emitters.claude_code.run Stop # say \"bye",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, a double quote, a semicolon, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi;notify-send mine # say \"bye",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, a double quote, a semicolon, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't;python -m emitters.claude_code.run Stop #it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no space, a semicolon, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't;notify-send mine #it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no space, a semicolon, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\npython -m emitters.claude_code.run Stop",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no comment, a newline, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\nnotify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no comment, a newline, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't\npython -m emitters.claude_code.run Stop # it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, an apostrophe, a newline, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't\nnotify-send mine # it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, an apostrophe, a newline, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi\npython -m emitters.claude_code.run Stop # say \"bye",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, a double quote, a newline, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi\nnotify-send mine # say \"bye",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, a double quote, a newline, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't\npython -m emitters.claude_code.run Stop #it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no space, a newline, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't\nnotify-send mine #it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no space, a newline, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\rpython -m emitters.claude_code.run Stop",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no comment, a carriage return, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\rnotify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no comment, a carriage return, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't\rpython -m emitters.claude_code.run Stop # it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, an apostrophe, a carriage return, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't\rnotify-send mine # it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, an apostrophe, a carriage return, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi\rpython -m emitters.claude_code.run Stop # say \"bye",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, a double quote, a carriage return, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi\rnotify-send mine # say \"bye",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, a double quote, a carriage return, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't\rpython -m emitters.claude_code.run Stop #it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no space, a carriage return, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't\rnotify-send mine #it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no space, a carriage return, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\r\npython -m emitters.claude_code.run Stop",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no comment, a CRLF, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop\r\nnotify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no comment, a CRLF, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't\r\npython -m emitters.claude_code.run Stop # it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, an apostrophe, a CRLF, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't\r\nnotify-send mine # it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, an apostrophe, a CRLF, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi\r\npython -m emitters.claude_code.run Stop # say \"bye",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, a double quote, a CRLF, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi\r\nnotify-send mine # say \"bye",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, a double quote, a CRLF, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't\r\npython -m emitters.claude_code.run Stop #it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no space, a CRLF, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't\r\nnotify-send mine #it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no space, a CRLF, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop && python -m emitters.claude_code.run Stop",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no comment, a and, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop && notify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no comment, a and, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't && python -m emitters.claude_code.run Stop # it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, an apostrophe, a and, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't && notify-send mine # it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, an apostrophe, a and, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi && python -m emitters.claude_code.run Stop # say \"bye",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, a double quote, a and, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi && notify-send mine # say \"bye",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, a double quote, a and, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't && python -m emitters.claude_code.run Stop #it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no space, a and, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't && notify-send mine #it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no space, a and, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop || python -m emitters.claude_code.run Stop",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no comment, a or, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop || notify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no comment, a or, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't || python -m emitters.claude_code.run Stop # it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, an apostrophe, a or, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't || notify-send mine # it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, an apostrophe, a or, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi || python -m emitters.claude_code.run Stop # say \"bye",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, a double quote, a or, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi || notify-send mine # say \"bye",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, a double quote, a or, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't || python -m emitters.claude_code.run Stop #it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no space, a or, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't || notify-send mine #it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no space, a or, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop | python -m emitters.claude_code.run Stop",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no comment, a pipe, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop | notify-send mine",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no comment, a pipe, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't | python -m emitters.claude_code.run Stop # it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, an apostrophe, a pipe, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # don't | notify-send mine # it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, an apostrophe, a pipe, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi | python -m emitters.claude_code.run Stop # say \"bye",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, a double quote, a pipe, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop # say \"hi | notify-send mine # say \"bye",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, a double quote, a pipe, then the user's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't | python -m emitters.claude_code.run Stop #it's",
+    "windows": false,
+    "studio": true,
+    "why": "grid: a Studio command, no space, a pipe, then Studio's command"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks Stop #don't | notify-send mine #it's",
+    "windows": false,
+    "studio": false,
+    "why": "grid: a Studio command, no space, a pipe, then the user's command"
   }
 ]

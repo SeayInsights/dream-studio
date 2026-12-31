@@ -1,10 +1,14 @@
 //! Is a hook command one Dream Studio wrote? Decided by its exact shape, never by a substring.
 //!
 //! The port of `core/health/studio_hook_command.py`, which carries the reasoning. A command is
-//! split at its unquoted shell control operators and is Studio's only when every segment is;
-//! quoting the shell could read differently from the split (a backslash before a quote, a quote
-//! never closed, `$(` or a backtick inside double quotes) makes it unprovable, and so kept. A
-//! segment is Studio's only when it is a Python interpreter, its flags, and then one of
+//! split at its unquoted shell control operators (a bare carriage return is one) and is Studio's
+//! only when every segment is; a `#` that begins a word starts a comment that runs to the newline
+//! and opens no quote. Quoting the shell could read differently from the split (a backslash before
+//! a quote, a quote never closed, `$(` or a backtick inside double quotes) makes it unprovable,
+//! and so kept; `cmd.exe`, under which a single quote does not group, is not read. A path no file
+//! can have (it ends in a separator, `.` or `..`) is never Studio's, and a path spelled for
+//! another host is never believed gone. A segment is Studio's only when it is a Python
+//! interpreter, its flags, and then one of
 //!
 //! * `-m <module>` where the module is exactly one of the table's `modules`;
 //! * a script whose path ends, component by component, in one of its `scripts` (the first
@@ -138,25 +142,29 @@ fn targets() -> &'static Targets {
 }
 
 fn is_space(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\r' | '\x0b' | '\x0c')
+    matches!(c, ' ' | '\t' | '\x0b' | '\x0c')
 }
 
+/// A bare `\r` ends a command in PowerShell and is only whitespace to bash; it is read as an end.
 fn is_operator(c: char) -> bool {
-    matches!(c, ';' | '|' | '&' | '<' | '>' | '\n' | '`')
+    matches!(c, ';' | '|' | '&' | '<' | '>' | '\n' | '\r' | '`')
 }
 
 /// The commands of `command`, each as its shell words, or `None` when it cannot be split safely.
 ///
 /// Single and double quotes group (and hide an operator); a backslash is just a character, since
 /// it is a path separator here. An operator outside quotes (or `$(` or a backtick) ends the
-/// segment. Whatever the shell could read differently from this reading is not split at all: a
-/// backslash before a quote, a quote never closed, and `$(` or a backtick inside double quotes
-/// make the command unprovable, and a command that is not provably Studio's is kept.
+/// segment. A `#` that begins a word starts a comment, which runs to the next newline and opens no
+/// quote (its own operators still end the segment, which only ever keeps more). Whatever the shell
+/// could read differently from this reading is not split at all: a backslash before a quote, a
+/// quote never closed, and `$(` or a backtick inside double quotes make the command unprovable,
+/// and a command that is not provably Studio's is kept.
 fn segments(command: &str) -> Option<Vec<Vec<String>>> {
     let chars: Vec<char> = command.chars().collect();
     let mut segments: Vec<Vec<String>> = vec![vec![]];
     let mut word = String::new();
     let mut started = false;
+    let mut comment = false;
     let mut quote: Option<char> = None;
     let mut i = 0;
     while i < chars.len() {
@@ -186,11 +194,16 @@ fn segments(command: &str) -> Option<Vec<Vec<String>>> {
                 if ch == '$' {
                     i += 1;
                 }
+                comment = comment && ch != '\n';
             }
+        } else if comment {
+            word.push(ch);
+            started = true;
         } else if ch == '"' || ch == '\'' {
             quote = Some(ch);
             started = true;
         } else {
+            comment = ch == '#' && !started;
             word.push(ch);
             started = true;
         }
@@ -219,8 +232,17 @@ fn windows_spelled(path: &str) -> bool {
     path.contains('\\') || drive_letter(path)
 }
 
+/// A rooted path. `C:foo` is not: it is relative to the working directory of drive C.
 fn absolute(path: &str) -> bool {
-    path.starts_with(['/', '\\']) || drive_letter(path)
+    path.starts_with(['/', '\\'])
+        || (drive_letter(path) && matches!(path.as_bytes().get(2), Some(b'/' | b'\\')))
+}
+
+/// False for a path no file can have: it ends in a separator or in `.`. The system answers
+/// "not a directory" for a script spelled with a trailing slash when it is a file, which would
+/// read as gone.
+fn names_a_file(path: &str) -> bool {
+    !matches!(path.rsplit(['\\', '/']).next(), Some("" | "."))
 }
 
 /// `python`, `python3`, `python3.12`, `python3.13t`, `pythonw`, `py`, with or without `.exe`, in
@@ -308,6 +330,9 @@ fn fold_all(parts: &[&str], fold: bool) -> Vec<String> {
 }
 
 fn is_studio_script(path: &str, windows: bool, claude_dir: Option<&str>, head_of: HeadOf) -> bool {
+    if !names_a_file(path) {
+        return false;
+    }
     let fold = windows || windows_spelled(path);
     let have = fold_all(&components(path), fold);
     let t = targets();
@@ -327,7 +352,9 @@ fn is_studio_script(path: &str, windows: bool, claude_dir: Option<&str>, head_of
             let root = fold_all(&components(dir), fold);
             if have[..have.len() - want.len()] == root[..] {
                 return match head_of(path) {
-                    Head::Gone => true,
+                    // Gone only where the host can look: a path spelled for another host is not
+                    // a name this system resolves.
+                    Head::Gone => windows || !windows_spelled(path),
                     Head::Unreadable => false,
                     Head::Text(head) => carries_signature(&head, signature),
                 };
@@ -419,6 +446,9 @@ fn is_studio_one_liner(code: &str) -> bool {
 fn is_native_command(words: &[String], windows: bool) -> bool {
     let t = targets();
     if words.len() > 2 || (words.len() == 2 && !t.native_events.contains(&words[1])) {
+        return false;
+    }
+    if !names_a_file(&words[0]) {
         return false;
     }
     let fold = windows || windows_spelled(&words[0]);

@@ -50,11 +50,58 @@ def test_a_command_is_studios_exactly_when_the_cases_say_so(case):
     assert _judge(case) is case["studio"]
 
 
+_STUDIO = "python -m runtime.dispatch.hooks Stop"
+_OTHER_STUDIO = "python -m emitters.claude_code.run Stop"
+_USERS = "notify-send mine"
+_SEPARATORS = (";", "\n", "\r", "\r\n", " && ", " || ", " | ")
+_COMMENTS = (
+    ("", ""),
+    (" # don't", " # it's"),
+    (' # say "hi', ' # say "bye'),
+    (" #don't", " #it's"),
+)
+
+
 def test_the_cases_cover_both_answers_and_both_hosts():
     assert {c["studio"] for c in _CASES} == {True, False}
     assert {c["windows"] for c in _CASES} == {True, False}
     assert any("claude_dir" in c for c in _CASES) and any("files" in c for c in _CASES)
-    assert len(_CASES) >= 150
+    assert len(_CASES) >= 300
+
+
+def test_the_cases_hold_every_comment_and_separator_shape_and_the_path_shapes():
+    """The cases are what both implementations are held to, so a shape that is not in them is one
+    only Python is held to (or nobody): every comment x separator x who-comes-next shape, the
+    trailing-separator paths of all three kinds, a path spelled for another host, a drive-relative
+    path, and a head that is only a shebang line."""
+    answers = {(c["command"], c["windows"]): c["studio"] for c in _CASES}
+    for sep in _SEPARATORS:
+        for first, last in _COMMENTS:
+            for second, studio in ((_OTHER_STUDIO, True), (_USERS, False)):
+                command = _STUDIO + first + sep + second + last
+                assert answers.get((command, False)) is studio, repr(command)
+    commands = [c["command"] for c in _CASES]
+    for needle in (
+        "hooks/run.py/ ",
+        "hooks/run.py/. ",
+        "/run.py/ ",
+        "/ds-enqueue/ ",
+        "/ds-enqueue.exe/",
+        "\\hooks\\run.py\\ ",
+        "python \\home\\runner\\.claude\\hooks\\run.py ",
+        "python C:x\\hooks\\run.py ",
+    ):
+        assert any(needle in command for command in commands), needle
+    shebang_only = [
+        c
+        for c in _CASES
+        if any(
+            t.startswith(("#!", "\ufeff#!")) and "\n" not in t
+            for t in c.get("files", {}).values()
+            if isinstance(t, str)
+        )
+    ]
+    assert len(shebang_only) >= 4 and not any(c["studio"] for c in shebang_only)
 
 
 @pytest.mark.parametrize(
@@ -306,3 +353,24 @@ def test_a_link_whose_target_is_gone_is_unreadable_not_gone(tmp_path, monkeypatc
     monkeypatch.setattr(os, "stat", stat_of)
     assert studio_hook_command.read_head(str(run_py)) is studio_hook_command.UNREADABLE
     assert _judged(config) is False
+
+
+@pytest.mark.parametrize("suffix", ["/", "/.", "/..", "//"])
+def test_a_script_path_no_file_can_have_is_not_gone_even_where_the_file_is_there(tmp_path, suffix):
+    """The file system answers "not a directory" for ``run.py/`` when ``run.py`` is a file, and a
+    missing file is judged by its name and place, so the answer must not be read as "gone"."""
+    config, run_py = _run_py(tmp_path)
+    command = f"python {config}/hooks/run.py{suffix} Stop"
+    assert is_studio_hook_command(command, claude_dir=config) is False  # no file yet
+    run_py.write_text("print('mine')\n", encoding="utf-8")
+    assert is_studio_hook_command(command, claude_dir=config) is False  # the user's own
+    run_py.write_text(_SIGNED, encoding="utf-8")
+    assert is_studio_hook_command(command, claude_dir=config) is False  # the old copy
+    assert _judged(config) is True  # the same file, spelled as a file
+
+
+def test_a_path_names_a_file_only_when_it_does_not_end_in_a_separator_or_a_dot():
+    assert studio_hook_command._names_a_file("/x/hooks/run.py") is True
+    assert studio_hook_command._names_a_file("C:\\x\\run.py") is True
+    for path in ("/x/run.py/", "/x/run.py\\", "/x/run.py/.", ".", "x/"):
+        assert studio_hook_command._names_a_file(path) is False, path

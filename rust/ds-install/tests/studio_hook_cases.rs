@@ -13,7 +13,7 @@ const CASES: &str = include_str!("../../../tests/unit/health/studio_hook_cases.j
 #[test]
 fn every_command_is_judged_as_python_judges_it() {
     let cases: Vec<Value> = serde_json::from_str(CASES).expect("the cases are JSON");
-    assert!(cases.len() >= 100, "the cases file lost its cases");
+    assert!(cases.len() >= 300, "the cases file lost its cases");
     let mut wrong = vec![];
     for case in &cases {
         let command = case["command"].as_str().unwrap();
@@ -65,7 +65,7 @@ mod real_files {
     fn judged(dir: &std::path::Path) -> bool {
         let root = dir.to_string_lossy().replace('\\', "/");
         let command = format!("python {root}/hooks/run.py Stop");
-        is_studio_hook_command(&command, false, Some(&root), &read_head)
+        is_studio_hook_command(&command, cfg!(windows), Some(&root), &read_head)
     }
 
     fn hooks_dir(dir: &std::path::Path) -> std::path::PathBuf {
