@@ -42,6 +42,7 @@ def test_neither_rust_file_that_matches_carries_a_second_copy_of_an_entry():
         *table["hooks_dir_files"],
         *table["hooks_dir_files"].values(),
         *table["one_liner_paths"],
+        *table["native_commands"],
         table["retired_stub_marker"],
         table["one_liner"],
     ]

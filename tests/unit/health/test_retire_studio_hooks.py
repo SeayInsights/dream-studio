@@ -123,6 +123,15 @@ _USER_COMMANDS = (
     "python -m emitters.claude_code.run Stop && ~/bin/mine.sh",
     "python -m runtime.dispatch.hooks Stop > ~/stop.log",
     "python -c \"import runpy; runpy.run_path('mine.py') # 'dispatch'/'hooks.py'\"",
+    # quoting a shell reads differently from a simple split: nothing here is provably Studio's
+    'python -m runtime.dispatch.hooks \\" ; ~/bin/mine.sh \\"',
+    "python -m runtime.dispatch.hooks \\' ; ~/bin/mine.sh \\'",
+    'python -m runtime.dispatch.hooks "$(~/bin/mine.sh)"',
+    'python -m runtime.dispatch.hooks "`~/bin/mine.sh`"',
+    'python -m runtime.dispatch.hooks "Stop ; ~/bin/mine.sh',
+    # a native binary of the user's own, and the old installer's with something else around it
+    "/usr/local/bin/ds-enqueue PostToolUse",
+    "/x/runtime/hooks/enqueue-native/target/release/ds-enqueue Stop extra",
 )
 
 
@@ -203,6 +212,8 @@ def test_the_shapes_the_old_installers_wrote_are_all_retired(tmp_path):
         _one_liner("script", "'runtime'/'hooks'/'enqueue.py'", "PostToolUse"),
         f"{_APP_PYTHON} -I -X utf8 -m runtime.hooks.meta.on-edit-enforce",
         f"{_APP_PYTHON} -I -X utf8 -m runtime.hooks.meta.on-stop-enforce",
+        '"D:/repo/runtime/hooks/enqueue-native/target/release/ds-enqueue.exe" PostToolUse',
+        "/x/runtime/hooks/enforce-native/target/release/ds-enforce",
     ]
     groups = [{"hooks": [{"command": c}]} for c in shapes]
     _write(tmp_path, {"hooks": {"Stop": groups + [_OTHER]}})
@@ -307,3 +318,33 @@ def test_a_users_own_hooks_run_py_under_the_config_root_is_kept_and_a_missing_on
     assert retire_studio_hooks(tmp_path) == 1
     after = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
     assert after["hooks"]["PostToolUse"] == [foreign]
+
+
+def test_the_compiled_hooks_of_the_old_installer_go_flagged_or_not_and_a_users_own_stays(tmp_path):
+    ours = [
+        '"D:/repo/runtime/hooks/enqueue-native/target/release/ds-enqueue.exe" PostToolUse',
+        "/x/runtime/hooks/enforce-native/target/release/ds-enforce",
+    ]
+    mine = {"hooks": [{"command": "/opt/mine/target/release/ds-enforce"}]}
+    groups = [{"dream_studio_managed": True, "hooks": [{"command": c}]} for c in ours]
+    groups += [{"hooks": [{"command": c}]} for c in ours]
+    groups.append(mine)
+    _write(tmp_path, {"hooks": {"PostToolUse": groups}})
+
+    assert retire_studio_hooks(tmp_path) == 4
+
+    after = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert after["hooks"]["PostToolUse"] == [mine]
+
+
+def test_a_run_py_that_exists_and_cannot_be_read_keeps_its_hook(tmp_path):
+    """A directory named run.py holding a __main__.py is not "a file that is gone"."""
+    (tmp_path / "hooks" / "run.py").mkdir(parents=True)
+    (tmp_path / "hooks" / "run.py" / "__main__.py").write_text("print(1)\n", encoding="utf-8")
+    command = f"python {tmp_path}/hooks/run.py Stop"
+    _write(tmp_path, {"hooks": {"Stop": [{"hooks": [{"command": command}]}]}})
+    before = (tmp_path / "settings.json").read_bytes()
+
+    assert _check_dispatcher_hooks(tmp_path) is False
+    assert retire_studio_hooks(tmp_path) == 0
+    assert (tmp_path / "settings.json").read_bytes() == before

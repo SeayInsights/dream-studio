@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "4bc3bf2831090267",
+  "output": [
+    {
+      "value": 2,
+      "settings": "{\n  \"hooks\": {\n    \"PostToolUse\": [\n      {\n        \"dream_studio_managed\": true,\n        \"hooks\": [\n          {\n            \"command\": \"/usr/local/bin/ds-enqueue PostToolUse\"\n          }\n        ]\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"/opt/mine/target/release/ds-enforce\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    }
+  ]
+}

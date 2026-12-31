@@ -16,6 +16,17 @@
     "dispatch/hooks.py": "Tool-agnostic hook event dispatcher"
   },
   "retired_stub_marker": "# dream-studio retired hook stub",
+  "native_commands": [
+    "runtime/hooks/enqueue-native/target/release/ds-enqueue",
+    "runtime/hooks/enforce-native/target/release/ds-enforce"
+  ],
+  "native_events": [
+    "UserPromptSubmit",
+    "PostToolUse",
+    "PreToolUse",
+    "Stop",
+    "PostCompact"
+  ],
   "one_liner": "import os,pathlib,runpy,sys; root=pathlib.Path(os.environ.get('CLAUDE_PLUGIN_ROOT') or os.getcwd()).resolve(); {v}=next((p/{path} for p in (root,*root.parents) if (p/{path}).is_file()),None); sys.argv=[str({v}){args}]; (runpy.run_path(str({v}),run_name='__main__') if {v} else None); sys.exit(0)",
   "one_liner_paths": [
     "'emitters'/'claude_code'/'run.py'",

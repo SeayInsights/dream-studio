@@ -1,16 +1,21 @@
 //! Is a hook command one Dream Studio wrote? Decided by its exact shape, never by a substring.
 //!
 //! The port of `core/health/studio_hook_command.py`, which carries the reasoning. A command is
-//! split at its unquoted shell control operators and is Studio's only when every segment is. A
+//! split at its unquoted shell control operators and is Studio's only when every segment is;
+//! quoting the shell could read differently from the split (a backslash before a quote, a quote
+//! never closed, `$(` or a backtick inside double quotes) makes it unprovable, and so kept. A
 //! segment is Studio's only when it is a Python interpreter, its flags, and then one of
 //!
 //! * `-m <module>` where the module is exactly one of the table's `modules`;
 //! * a script whose path ends, component by component, in one of its `scripts` (the first
 //!   argument that is not a flag is the script);
-//! * a script that is one of `hooks_dir_files` under `<claude_dir>/hooks/` that no longer exists
-//!   or carries the old installer's signature, or, anywhere else, an absolute path to a file that
-//!   exists and carries it;
-//! * `-c <code>` where the code is exactly the table's `one_liner` with one of its paths.
+//! * a script that is one of `hooks_dir_files` under `<claude_dir>/hooks/` (both absolute) that no
+//!   longer exists or is the old installer's copy (the retired stub, or the docstring), or,
+//!   anywhere else, an absolute path to a file that exists and is the old copy. A file that exists
+//!   and cannot be read is the user's: only a missing name is gone;
+//! * `-c <code>` where the code is exactly the table's `one_liner` with one of its paths;
+//!
+//! or, with no interpreter, a compiled hook of the old installer (`native_commands`).
 //!
 //! The table is `core/health/studio_hook_targets.json`, the file Python reads, embedded here at
 //! build time. `tests/studio_hook_cases.rs` and `tests/unit/health/test_studio_hook_command.py`
@@ -21,7 +26,7 @@
 //! (a backslash or a drive letter) wherever it is read. Only ASCII letters fold.
 
 use std::fs;
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::sync::OnceLock;
 
 use serde_json::Value;
@@ -33,8 +38,18 @@ const FLAGS_WITH_A_VALUE: [&str; 3] = ["-W", "-X", "--check-hash-based-pycs"];
 
 const HEAD_BYTES: u64 = 4096;
 
+/// What reading a file's head found. Only a name that is not there is `Gone`; a file that is
+/// there and cannot be shown to be Studio's (denied, locked, a directory, a dangling link, a pipe)
+/// is `Unreadable`, and the hook that runs it is kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Head {
+    Gone,
+    Unreadable,
+    Text(String),
+}
+
 /// How a file's head is read: the file system, or a table in a test.
-pub type HeadOf<'a> = &'a dyn Fn(&str) -> Option<String>;
+pub type HeadOf<'a> = &'a dyn Fn(&str) -> Head;
 
 enum Piece {
     Literal(String),
@@ -48,6 +63,8 @@ struct Targets {
     scripts: Vec<Vec<String>>,
     hooks_dir_files: Vec<(Vec<String>, String)>,
     stub_marker: String,
+    native_commands: Vec<Vec<String>>,
+    native_events: Vec<String>,
     one_liner: Vec<Piece>,
     one_liner_paths: Vec<String>,
 }
@@ -109,6 +126,11 @@ fn targets() -> &'static Targets {
                 .as_str()
                 .expect("retired_stub_marker is text")
                 .to_string(),
+            native_commands: strings(&table, "native_commands")
+                .iter()
+                .map(|s| s.split('/').map(str::to_string).collect())
+                .collect(),
+            native_events: strings(&table, "native_events"),
             one_liner: template(table["one_liner"].as_str().expect("one_liner is text")),
             one_liner_paths: strings(&table, "one_liner_paths"),
         }
@@ -123,10 +145,14 @@ fn is_operator(c: char) -> bool {
     matches!(c, ';' | '|' | '&' | '<' | '>' | '\n' | '`')
 }
 
-/// The commands of `command`, each as its shell words: single and double quotes group (and hide
-/// an operator), a backslash is just a character, an unclosed quote runs to the end, and an
-/// operator outside quotes (or `$(`) ends the segment.
-fn segments(command: &str) -> Vec<Vec<String>> {
+/// The commands of `command`, each as its shell words, or `None` when it cannot be split safely.
+///
+/// Single and double quotes group (and hide an operator); a backslash is just a character, since
+/// it is a path separator here. An operator outside quotes (or `$(` or a backtick) ends the
+/// segment. Whatever the shell could read differently from this reading is not split at all: a
+/// backslash before a quote, a quote never closed, and `$(` or a backtick inside double quotes
+/// make the command unprovable, and a command that is not provably Studio's is kept.
+fn segments(command: &str) -> Option<Vec<Vec<String>>> {
     let chars: Vec<char> = command.chars().collect();
     let mut segments: Vec<Vec<String>> = vec![vec![]];
     let mut word = String::new();
@@ -136,9 +162,14 @@ fn segments(command: &str) -> Vec<Vec<String>> {
     while i < chars.len() {
         let ch = chars[i];
         i += 1;
+        if ch == '\\' && matches!(chars.get(i), Some('\'') | Some('"')) {
+            return None;
+        }
         if let Some(q) = quote {
             if ch == q {
                 quote = None;
+            } else if q == '"' && (ch == '`' || (ch == '$' && chars.get(i) == Some(&'('))) {
+                return None;
             } else {
                 word.push(ch);
             }
@@ -164,10 +195,13 @@ fn segments(command: &str) -> Vec<Vec<String>> {
             started = true;
         }
     }
+    if quote.is_some() {
+        return None;
+    }
     if started {
         segments.last_mut().unwrap().push(word);
     }
-    segments.into_iter().filter(|s| !s.is_empty()).collect()
+    Some(segments.into_iter().filter(|s| !s.is_empty()).collect())
 }
 
 fn components(path: &str) -> Vec<&str> {
@@ -213,19 +247,51 @@ fn is_interpreter(program: &str) -> bool {
             .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// The first 4 KiB of the file at `path` as text, or `None` when it cannot be read.
-pub fn read_head(path: &str) -> Option<String> {
+/// The first 4 KiB of the file at `path` as text; `Gone` when the name is not there;
+/// `Unreadable` for anything else that stops it being shown to be Studio's. Only a regular file
+/// is ever opened, so a pipe cannot block the doctor.
+pub fn read_head(path: &str) -> Head {
+    match fs::symlink_metadata(path) {
+        Ok(_) => {}
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Head::Gone;
+        }
+        Err(_) => return Head::Unreadable,
+    }
+    match fs::metadata(path) {
+        Ok(m) if m.is_file() => {}
+        _ => return Head::Unreadable,
+    }
     let mut bytes = vec![];
-    fs::File::open(path)
-        .ok()?
-        .take(HEAD_BYTES)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+    let Ok(file) = fs::File::open(path) else {
+        return Head::Unreadable;
+    };
+    if file.take(HEAD_BYTES).read_to_end(&mut bytes).is_err() {
+        return Head::Unreadable;
+    }
+    Head::Text(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+/// Whether `head` is the start of a copy the old installer made: the retired stub (its marker is
+/// the first text of the file), or the old script itself, an optional BOM, an optional `#!` line,
+/// then a module docstring whose first line is exactly the historical one. Text that only quotes
+/// the signature is the user's.
 fn carries_signature(head: &str, signature: &str) -> bool {
-    head.starts_with(&targets().stub_marker) || head.contains(signature)
+    if head.starts_with(&targets().stub_marker) {
+        return true;
+    }
+    let mut text = head.strip_prefix('\u{feff}').unwrap_or(head);
+    if text.starts_with("#!") {
+        match text.find('\n') {
+            Some(newline) => text = &text[newline + 1..],
+            None => return false,
+        }
+    }
+    let lead = format!("\"\"\"{signature}.");
+    match text.strip_prefix(lead.as_str()) {
+        Some(rest) => rest.starts_with(['\n', '\r']) || rest.starts_with("\"\"\""),
+        None => false,
+    }
 }
 
 fn fold_all(parts: &[&str], fold: bool) -> Vec<String> {
@@ -257,17 +323,18 @@ fn is_studio_script(path: &str, windows: bool, claude_dir: Option<&str>, head_of
         if have.len() < want.len() || have[have.len() - want.len()..] != want[..] {
             continue;
         }
-        if let Some(dir) = claude_dir {
+        if let Some(dir) = claude_dir.filter(|d| absolute(d) && absolute(path)) {
             let root = fold_all(&components(dir), fold);
             if have[..have.len() - want.len()] == root[..] {
                 return match head_of(path) {
-                    None => true,
-                    Some(head) => carries_signature(&head, signature),
+                    Head::Gone => true,
+                    Head::Unreadable => false,
+                    Head::Text(head) => carries_signature(&head, signature),
                 };
             }
         }
         if absolute(path) {
-            if let Some(head) = head_of(path) {
+            if let Head::Text(head) = head_of(path) {
                 if carries_signature(&head, signature) {
                     return true;
                 }
@@ -346,12 +413,35 @@ fn is_studio_one_liner(code: &str) -> bool {
     pos == code.len()
 }
 
+/// The compiled hooks the old installer registered, by exact trailing path and arguments: the
+/// program's path ends, component by component, in one of `native_commands` (`.exe` allowed on
+/// the last), and it takes no argument or one event name.
+fn is_native_command(words: &[String], windows: bool) -> bool {
+    let t = targets();
+    if words.len() > 2 || (words.len() == 2 && !t.native_events.contains(&words[1])) {
+        return false;
+    }
+    let fold = windows || windows_spelled(&words[0]);
+    let mut have = fold_all(&components(&words[0]), fold);
+    if let Some(last) = have.last_mut() {
+        if let Some(stem) = last.strip_suffix(".exe") {
+            *last = stem.to_string();
+        }
+    }
+    t.native_commands
+        .iter()
+        .any(|want| have.len() >= want.len() && have[have.len() - want.len()..] == want[..])
+}
+
 fn is_studio_segment(
     words: &[String],
     windows: bool,
     claude_dir: Option<&str>,
     head_of: HeadOf,
 ) -> bool {
+    if is_native_command(words, windows) {
+        return true;
+    }
     if !is_interpreter(&words[0]) {
         return false;
     }
@@ -393,7 +483,9 @@ pub fn is_studio_hook_command(
     claude_dir: Option<&str>,
     head_of: HeadOf,
 ) -> bool {
-    let segments = segments(command);
+    let Some(segments) = segments(command) else {
+        return false;
+    };
     !segments.is_empty()
         && segments
             .iter()

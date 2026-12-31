@@ -414,6 +414,24 @@
     "why": "the legacy one-liner with other code at the end"
   },
   {
+    "command": "python -c \"import os,pathlib,runpy,sys; root=pathlib.Path(os.environ.get('CLAUDE_PLUGIN_ROOT') or os.getcwd()).resolve(); emitter=next((p/'emitters'/'claude_code'/'run.py' for p in (root,*root.parents) if (p/'emitters'/'claude_code'/'run.py').is_file()),None); sys.argv=[str(emitter),'Stop']; (runpy.run_path(str(emitter),run_name='__main__') if emitter else None); sys.exit(0); mine()\"",
+    "windows": false,
+    "studio": false,
+    "why": "the legacy one-liner with a statement after it"
+  },
+  {
+    "command": "python -c \"import os,pathlib,runpy,sys; root=pathlib.Path(os.environ.get('CLAUDE_PLUGIN_ROOT') or os.getcwd()).resolve(); emitter=next((p/'emitters'/'claude_code'/'run.py' for p in (root,*root.parents) if (p/'emitters'/'claude_code'/'run.py').is_file()),None); sys.argv=[str(emitter),'Stop']; (runpy.run_path(str(emitter),run_name='__main__') if emitter else None); sys.exit(0)\nimport os\"",
+    "windows": false,
+    "studio": false,
+    "why": "the legacy one-liner with a line after it"
+  },
+  {
+    "command": "python -c \"import os,pathlib,runpy,sys; root=pathlib.Path(os.environ.get('CLAUDE_PLUGIN_ROOT') or os.getcwd()).resolve(); emitter=next((p/'emitters'/'claude_code'/'run.py' for p in (root,*root.parents) if (p/'emitters'/'claude_code'/'run.py').is_file()),None); sys.argv=[str(emitter),'Stop']; (runpy.run_path(str(emitter),run_name='__main__') if emitter else None); sys.exit(0) \"",
+    "windows": false,
+    "studio": false,
+    "why": "the legacy one-liner with a space after it"
+  },
+  {
     "command": "python -c \"import os,json,pathlib,runpy,sys; root=pathlib.Path(os.environ.get('CLAUDE_PLUGIN_ROOT') or os.getcwd()).resolve(); emitter=next((p/'emitters'/'claude_code'/'run.py' for p in (root,*root.parents) if (p/'emitters'/'claude_code'/'run.py').is_file()),None); sys.argv=[str(emitter),'Stop']; (runpy.run_path(str(emitter),run_name='__main__') if emitter else None); sys.exit(0)\"",
     "windows": false,
     "studio": false,
@@ -622,6 +640,186 @@
     "windows": false,
     "studio": false,
     "why": "a redirect of Studio's output into a user's file"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks \\\" ; ~/bin/mine.sh \\\"",
+    "windows": false,
+    "studio": false,
+    "why": "an escaped double quote hides a separator"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks \\' ; ~/bin/mine.sh \\'",
+    "windows": false,
+    "studio": false,
+    "why": "an escaped single quote hides a separator"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks \"$(~/bin/mine.sh)\"",
+    "windows": false,
+    "studio": false,
+    "why": "a command substitution inside double quotes runs"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks \"`~/bin/mine.sh`\"",
+    "windows": false,
+    "studio": false,
+    "why": "a backtick inside double quotes runs"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks \"Stop",
+    "windows": false,
+    "studio": false,
+    "why": "an unclosed double quote runs to the end"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks 'Stop",
+    "windows": false,
+    "studio": false,
+    "why": "an unclosed single quote runs to the end"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks \"a ; ~/bin/mine.sh",
+    "windows": false,
+    "studio": false,
+    "why": "an unclosed quote around a separator"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks \"C:\\x\\\" Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a backslash before a closing quote"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks $(~/bin/mine.sh)",
+    "windows": false,
+    "studio": false,
+    "why": "a command substitution outside quotes"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks `~/bin/mine.sh`",
+    "windows": false,
+    "studio": false,
+    "why": "a backtick outside quotes"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks '$(x)'",
+    "windows": false,
+    "studio": true,
+    "why": "a substitution inside single quotes is text"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks '`x`'",
+    "windows": false,
+    "studio": true,
+    "why": "a backtick inside single quotes is text"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks '\\x' Stop",
+    "windows": false,
+    "studio": true,
+    "why": "a backslash that is not before a quote"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks \"a b\" Stop",
+    "windows": false,
+    "studio": true,
+    "why": "a closed double quote"
+  },
+  {
+    "command": "\"D:/repo/runtime/hooks/enqueue-native/target/release/ds-enqueue.exe\" PostToolUse",
+    "windows": false,
+    "studio": true,
+    "why": "the native enqueuer with its event"
+  },
+  {
+    "command": "/x/runtime/hooks/enqueue-native/target/release/ds-enqueue",
+    "windows": false,
+    "studio": true,
+    "why": "the native enqueuer without an event, as on POSIX"
+  },
+  {
+    "command": "/x/runtime/hooks/enforce-native/target/release/ds-enforce",
+    "windows": false,
+    "studio": true,
+    "why": "the native enforcer"
+  },
+  {
+    "command": "\"D:\\repo\\runtime\\hooks\\enforce-native\\target\\release\\ds-enforce.exe\"",
+    "windows": false,
+    "studio": true,
+    "why": "the native enforcer in backslashes"
+  },
+  {
+    "command": "C:\\X\\Runtime\\Hooks\\Enqueue-Native\\Target\\Release\\DS-Enqueue.EXE Stop",
+    "windows": false,
+    "studio": true,
+    "why": "a case variant of a Windows path"
+  },
+  {
+    "command": "/X/Runtime/Hooks/Enforce-Native/Target/Release/DS-Enforce",
+    "windows": true,
+    "studio": true,
+    "why": "a case variant on a Windows host"
+  },
+  {
+    "command": "/X/Runtime/Hooks/Enforce-Native/Target/Release/DS-Enforce",
+    "windows": false,
+    "studio": false,
+    "why": "a case variant of a slash path where the host is not Windows"
+  },
+  {
+    "command": "/usr/local/bin/ds-enqueue PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "a ds-enqueue of the user's own"
+  },
+  {
+    "command": "ds-enqueue.exe",
+    "windows": false,
+    "studio": false,
+    "why": "a bare ds-enqueue"
+  },
+  {
+    "command": "/x/other-native/target/release/ds-enqueue PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "another directory's ds-enqueue"
+  },
+  {
+    "command": "/x/runtime/hooks/enqueue-native/target/debug/ds-enqueue",
+    "windows": false,
+    "studio": false,
+    "why": "a debug build is not what the installer wrote"
+  },
+  {
+    "command": "/x/runtime/hooks/enqueue-native/target/release/ds-enqueue.exe.bak",
+    "windows": false,
+    "studio": false,
+    "why": "a file whose name only starts with the binary's"
+  },
+  {
+    "command": "/x/runtime/hooks/enqueue-native/target/release/ds-enqueue Stop extra",
+    "windows": false,
+    "studio": false,
+    "why": "the native command with another argument"
+  },
+  {
+    "command": "/x/runtime/hooks/enqueue-native/target/release/ds-enqueue Mine",
+    "windows": false,
+    "studio": false,
+    "why": "the native command with an event that is not one"
+  },
+  {
+    "command": "/x/runtime/hooks/enforce-native/target/release/ds-enforce && ~/bin/mine.sh",
+    "windows": false,
+    "studio": false,
+    "why": "a native command chained to a user's"
+  },
+  {
+    "command": "/x/runtime/hooks/enqueue-native/target/release/ds-enforce",
+    "windows": false,
+    "studio": false,
+    "why": "a binary in the other crate's directory"
   },
   {
     "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
@@ -847,5 +1045,229 @@
     "studio": false,
     "why": "another directory, file gone",
     "claude_dir": "/home/runner/.claude"
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the config root's file exists and cannot be read",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": {
+        "unreadable": true
+      }
+    }
+  },
+  {
+    "command": "python /home/runner/.claude/hooks/dispatch/hooks.py Stop",
+    "windows": false,
+    "studio": false,
+    "why": "the dispatcher copy exists and cannot be read",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/dispatch/hooks.py": {
+        "unreadable": true
+      }
+    }
+  },
+  {
+    "command": "python /home/runner/.claude-work/hooks/dispatch/hooks.py Stop",
+    "windows": false,
+    "studio": false,
+    "why": "another root's file that cannot be read",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude-work/hooks/dispatch/hooks.py": {
+        "unreadable": true
+      }
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the user's file only quotes the signature in a comment",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "# the old copy said \"\"\"Spool emitter for Claude Code hooks.\"\"\"\nprint('mine')\n"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the signature is a docstring but not the first statement",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "import os\n\"\"\"Spool emitter for Claude Code hooks.\"\"\"\n"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the docstring goes on to other words",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "\"\"\"Spool emitter for Claude Code hooks (mine).\"\"\"\n"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the signature in a comment on the line after the shebang",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "#!/usr/bin/env python3\n# \"\"\"Spool emitter for Claude Code hooks.\n"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the retired stub's marker is not at the start",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "import os\n# dream-studio retired hook stub\n"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the signature is another script's",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "#!/usr/bin/env python3\n\"\"\"Tool-agnostic hook event dispatcher.\n\"\"\"\n"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "an empty file",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": ""
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": true,
+    "why": "the old copy with CRLF line ends",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "#!/usr/bin/env python3\r\n\"\"\"Spool emitter for Claude Code hooks.\r\n\r\nSlice 1.\r\n\"\"\"\r\n"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": true,
+    "why": "the old copy with a byte order mark",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "\ufeff#!/usr/bin/env python3\n\"\"\"Spool emitter for Claude Code hooks.\n\nSlice 1.\n\"\"\"\n"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": true,
+    "why": "the old copy with a one-line docstring and no shebang",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "\"\"\"Spool emitter for Claude Code hooks.\"\"\"\nimport os\n"
+    }
+  },
+  {
+    "command": "python /home/runner/.claude/hooks/dispatch/hooks.py Stop",
+    "windows": false,
+    "studio": true,
+    "why": "the dispatcher copy with CRLF line ends",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/dispatch/hooks.py": "#!/usr/bin/env python3\r\n\"\"\"Tool-agnostic hook event dispatcher.\r\n\"\"\"\r\n"
+    }
+  },
+  {
+    "command": "python .cfg/hooks/run.py Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a relative config root is never read",
+    "claude_dir": ".cfg",
+    "files": {
+      ".cfg/hooks/run.py": "#!/usr/bin/env python3\n\"\"\"Spool emitter for Claude Code hooks.\n\nSlice 1.\n\"\"\"\n"
+    }
+  },
+  {
+    "command": "python .cfg/hooks/run.py Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a relative config root and a file that is gone",
+    "claude_dir": ".cfg"
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "a relative config root with an absolute command, file gone",
+    "claude_dir": ".claude"
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the docstring's first line goes on after the period",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "\"\"\"Spool emitter for Claude Code hooks.XYZ\"\"\"\n"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "the docstring's first line goes on after a space",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "/home/runner/.claude/hooks/run.py": "\"\"\"Spool emitter for Claude Code hooks. It is mine.\"\"\"\n"
+    }
+  },
+  {
+    "command": "python3 /home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "an absolute command whose config root is relative and spelled like its prefix, file gone",
+    "claude_dir": "home/runner/.claude"
+  },
+  {
+    "command": "python home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "a relative command spelled like the absolute config root, file gone",
+    "claude_dir": "/home/runner/.claude"
+  },
+  {
+    "command": "python home/runner/.claude/hooks/run.py PostToolUse",
+    "windows": false,
+    "studio": false,
+    "why": "a relative command spelled like the absolute config root, with the old copy",
+    "claude_dir": "/home/runner/.claude",
+    "files": {
+      "home/runner/.claude/hooks/run.py": "#!/usr/bin/env python3\n\"\"\"Spool emitter for Claude Code hooks.\n\nSlice 1.\n\"\"\"\n"
+    }
+  },
+  {
+    "command": "python ./hooks/run.py Stop",
+    "windows": false,
+    "studio": false,
+    "why": "a relative path with a dot",
+    "claude_dir": ".",
+    "files": {
+      "./hooks/run.py": "#!/usr/bin/env python3\n\"\"\"Spool emitter for Claude Code hooks.\n\nSlice 1.\n\"\"\"\n"
+    }
   }
 ]

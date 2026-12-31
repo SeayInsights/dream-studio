@@ -7,23 +7,37 @@ hook whose command merely *mentions* one of those names (``echo 'see -m emitters
 ``python ~/myproject/hooks/run.py``).
 
 A command is split at its unquoted shell control operators (``; | & < > &&`` and the rest, a
-newline, a backtick, ``$(``) and is Studio's only when EVERY segment is. A segment is Studio's
-only when it is a Python interpreter, its flags, and then one of
+newline, a backtick, ``$(``) and is Studio's only when EVERY segment is. Quoting the shell could
+read differently from this split (a backslash before a quote, a quote never closed, ``$(`` or a
+backtick inside double quotes) makes the command unprovable, and a command that is not provably
+Studio's is kept. A segment is Studio's only when it is a Python interpreter, its flags, and then
+one of
 
 * ``-m <module>`` where the module is exactly one of ``modules``;
 * a script whose path ends, component by component, in one of ``scripts`` (paths that only Dream
-  Studio's own tree has), and only the FIRST argument that is not a flag is the script;
+  Studio's own tree has), and only the FIRST argument that is not a flag is the script. A user's
+  own copy of such a tree (``/srv/x/runtime/dispatch/hooks.py``) ends the same way and is taken
+  for Studio's; the substring markers this replaced did the same;
 * a script that is one of ``hooks_dir_files`` under ``<claude_dir>/hooks/`` (a name every tool's
   hook directory might hold, so the place and the file decide: see below);
 * ``-c <code>`` where the code is exactly ``one_liner`` with one of ``one_liner_paths`` (the
   filesystem-walking one-liner the first installer wrote), not text that merely contains it.
 
-A ``hooks_dir_files`` script is Studio's when it is ``<claude_dir>/hooks/<name>`` and either the
-file no longer exists (the historical name is enough) or it carries the signature of the copy the
-old installer made (its first 4 KiB hold the signature, or start with the retired-stub marker). A
-file that exists there with no signature is the user's own and is kept. Anywhere else the same
-name counts only for an absolute path to a file that exists and carries the signature (another
-config root's copy). ``~`` is not expanded and a relative path is never read.
+or, with no interpreter, one of the compiled hooks of the old installer: a program whose path ends
+in one of ``native_commands`` (``.exe`` allowed) with no argument or one event name.
+
+A ``hooks_dir_files`` script is Studio's when it is ``<claude_dir>/hooks/<name>`` (both absolute)
+and either the file no longer exists (the historical name is enough) or it is the old
+installer's copy: the retired stub (the marker is the first text of the file), or a module whose
+first statement, after an optional BOM and ``#!`` line, is the docstring whose first line is the
+historical one (all 17 and 18 historical revisions of the two scripts have it). A file that
+exists there with some other content is the user's own and is kept, and so is one that exists
+and cannot be read (denied, locked, a directory, a dangling link, a pipe): only a missing name is
+"gone", and only a regular file is ever opened, so reading cannot block. Anywhere else the same
+name counts only for an absolute path to a file that exists and is the old copy (another config
+root's copy; the substring markers this replaced retired such a command without looking, so a
+copy that is gone, or that is not the old one, is now kept). ``~`` is not expanded and a relative
+path, or a relative *claude_dir*, is never read.
 
 What is kept, on purpose: a mixed chain (``<studio> && <user>``) is kept whole and not rewritten,
 because splitting a shell command is not something the doctor can do safely. The cost is a dead
@@ -44,6 +58,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 from collections.abc import Callable
 from pathlib import Path
 
@@ -60,12 +75,26 @@ _FOLD = {ord(c): ord(c) + 32 for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
 _HEAD_BYTES = 4096
 
 
-def _segments(command: str) -> list[list[str]]:
-    """The commands of *command*, each as its shell words.
+class _Unreadable:
+    """A file that exists but cannot be shown to be Studio's: keep the hook that runs it."""
+
+    def __repr__(self) -> str:
+        return "UNREADABLE"
+
+
+UNREADABLE = _Unreadable()
+Head = str | None | _Unreadable  # the file's head; None: the file is gone; UNREADABLE: it is not
+
+
+def _segments(command: str) -> list[list[str]] | None:
+    """The commands of *command*, each as its shell words, or None when it cannot be split safely.
 
     Single and double quotes group (and hide an operator); a backslash is just a character, since
-    it is a path separator here; an unclosed quote runs to the end. An operator outside quotes
-    ends the segment, and so do a backtick and ``$(``, which begin another command.
+    it is a path separator here. An operator outside quotes ends the segment, and so do a
+    backtick and ``$(``, which begin another command. Whatever the shell could read differently
+    from this reading is not split at all: a backslash before a quote (an escaped quote), a
+    quote that is never closed, and ``$(`` or a backtick inside double quotes (the shell runs
+    them there) make the command unprovable, and a command that is not provably Studio's is kept.
     """
     segments: list[list[str]] = [[]]
     word: list[str] = []
@@ -75,9 +104,13 @@ def _segments(command: str) -> list[list[str]]:
     while i < len(command):
         ch = command[i]
         i += 1
+        if ch == "\\" and command[i : i + 1] in ("'", '"'):
+            return None
         if quote:
             if ch == quote:
                 quote = ""
+            elif quote == '"' and (ch == "`" or (ch == "$" and command[i : i + 1] == "(")):
+                return None
             else:
                 word.append(ch)
             continue
@@ -96,6 +129,8 @@ def _segments(command: str) -> list[list[str]]:
         else:
             word.append(ch)
             started = True
+    if quote:
+        return None
     if started:
         segments[-1].append("".join(word))
     return [s for s in segments if s]
@@ -122,24 +157,57 @@ def _is_interpreter(program: str) -> bool:
     return bool(parts) and _INTERPRETER.fullmatch(_fold(parts[-1])) is not None
 
 
-def read_head(path: str) -> str | None:
-    """The first 4 KiB of the file at *path* as text, or None when it cannot be read."""
+def read_head(path: str) -> Head:
+    """The first 4 KiB of the file at *path* as text; None when it is gone; UNREADABLE otherwise.
+
+    Only a missing name (or a missing directory on the way) is "gone". A file that is there and
+    cannot be read (denied, locked, a directory, a dangling link, a pipe, a device) is a file the
+    doctor cannot show to be Studio's, so it is UNREADABLE and nothing is opened that could
+    block: only a regular file is ever opened.
+    """
     try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except (OSError, ValueError):
+        return UNREADABLE
+    try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return UNREADABLE
         with open(path, "rb") as handle:
             return handle.read(_HEAD_BYTES).decode("utf-8", "replace")
-    except OSError:
-        return None
+    except (OSError, ValueError):
+        return UNREADABLE
 
 
 def _carries_signature(head: str, signature: str) -> bool:
-    return head.startswith(_TARGETS["retired_stub_marker"]) or signature in head
+    """Whether *head* is the start of a copy the old installer made.
+
+    Either the retired stub (its marker is the very first text of the file), or the old script
+    itself: an optional BOM, an optional ``#!`` line, and then a module docstring whose first
+    line is exactly the historical one. Text that only quotes the signature (a comment, a later
+    string, a docstring that starts differently) is the user's.
+    """
+    if head.startswith(_TARGETS["retired_stub_marker"]):
+        return True
+    text = head.removeprefix("\ufeff")
+    if text.startswith("#!"):
+        newline = text.find("\n")
+        if newline < 0:
+            return False
+        text = text[newline + 1 :]
+    lead = '"""' + signature + "."
+    if not text.startswith(lead):
+        return False
+    rest = text[len(lead) :]
+    return rest.startswith(("\n", "\r", '"""'))
 
 
 def _is_studio_script(
     path: str,
     windows: bool,
     claude_dir: str | None,
-    head_of: Callable[[str], str | None],
+    head_of: Callable[[str], Head],
 ) -> bool:
     fold = windows or _windows_spelled(path)
     have = _components(path)
@@ -153,16 +221,18 @@ def _is_studio_script(
         want = ["hooks", *name.split("/")]
         if len(have) < len(want) or have[len(have) - len(want) :] != want:
             continue
-        if claude_dir is not None:
+        if claude_dir is not None and _absolute(claude_dir) and _absolute(path):
             root = _components(claude_dir)
             if fold:
                 root = [_fold(part) for part in root]
             if have[: len(have) - len(want)] == root:
                 head = head_of(path)
-                return head is None or _carries_signature(head, signature)
+                if head is None:
+                    return True
+                return isinstance(head, str) and _carries_signature(head, signature)
         if _absolute(path):
             head = head_of(path)
-            if head is not None and _carries_signature(head, signature):
+            if isinstance(head, str) and _carries_signature(head, signature):
                 return True
     return False
 
@@ -213,12 +283,36 @@ def _is_studio_one_liner(code: str) -> bool:
     return pos == len(code)
 
 
+def _is_native_command(words: list[str], windows: bool) -> bool:
+    """The compiled hooks the old installer registered, by exact trailing path and arguments.
+
+    ``"<repo>/runtime/hooks/enqueue-native/target/release/ds-enqueue.exe" PostToolUse``: the
+    program's path ends, component by component, in one of ``native_commands`` (``.exe`` allowed
+    on the last), and it takes no argument or one event name. Their sources were deleted, so the
+    command only fails; a ``ds-enqueue`` anywhere else is somebody else's.
+    """
+    if len(words) > 2 or (len(words) == 2 and words[1] not in _TARGETS["native_events"]):
+        return False
+    fold = windows or _windows_spelled(words[0])
+    have = _components(words[0])
+    if fold:
+        have = [_fold(part) for part in have]
+    if have and have[-1].endswith(".exe"):
+        have[-1] = have[-1][: -len(".exe")]
+    return any(
+        len(have) >= len(want) and have[len(have) - len(want) :] == want
+        for want in (target.split("/") for target in _TARGETS["native_commands"])
+    )
+
+
 def _is_studio_segment(
     words: list[str],
     windows: bool,
     claude_dir: str | None,
-    head_of: Callable[[str], str | None],
+    head_of: Callable[[str], Head],
 ) -> bool:
+    if _is_native_command(words, windows):
+        return True
     if not _is_interpreter(words[0]):
         return False
     rest = words[1:]
@@ -248,12 +342,13 @@ def is_studio_hook_command(
     command: object,
     windows: bool | None = None,
     claude_dir: str | Path | None = None,
-    head_of: Callable[[str], str | None] | None = None,
+    head_of: Callable[[str], Head] | None = None,
 ) -> bool:
     """True when *command* is a Dream Studio hook by exact shape; anything not text is not.
 
-    *claude_dir* is the config root whose ``settings.json`` holds the command: without it a
-    script under ``hooks/`` is never Studio's. *head_of* reads a file's head (``read_head``).
+    *claude_dir* is the config root whose ``settings.json`` holds the command: without it, or
+    when it is not an absolute path, a script under ``hooks/`` is never Studio's. *head_of* reads
+    a file's head (``read_head``).
     """
     if not isinstance(command, str):
         return False
@@ -261,6 +356,8 @@ def is_studio_hook_command(
         windows = os.name == "nt"
     root = None if claude_dir is None else str(claude_dir)
     segments = _segments(command)
-    return bool(segments) and all(
-        _is_studio_segment(s, windows, root, head_of or read_head) for s in segments
+    return (
+        segments is not None
+        and bool(segments)
+        and all(_is_studio_segment(s, windows, root, head_of or read_head) for s in segments)
     )

@@ -9,6 +9,11 @@ studio_hook_cases.rs`` runs the same file through the Rust port, and
 from __future__ import annotations
 
 import json
+import os
+import stat
+import subprocess
+import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -19,13 +24,24 @@ from core.health.studio_hook_command import is_studio_hook_command
 _CASES = json.loads(Path(__file__).with_name("studio_hook_cases.json").read_text("utf-8"))
 
 
+def _head_of(files):
+    """A file is its text, ``{"unreadable": true}``, or (not listed) gone."""
+
+    def head_of(path):
+        if path not in files:
+            return None
+        value = files[path]
+        return value if isinstance(value, str) else studio_hook_command.UNREADABLE
+
+    return head_of
+
+
 def _judge(case):
-    files = case.get("files", {})
     return is_studio_hook_command(
         case["command"],
         windows=case["windows"],
         claude_dir=case.get("claude_dir"),
-        head_of=files.get,
+        head_of=_head_of(case.get("files", {})),
     )
 
 
@@ -38,7 +54,7 @@ def test_the_cases_cover_both_answers_and_both_hosts():
     assert {c["studio"] for c in _CASES} == {True, False}
     assert {c["windows"] for c in _CASES} == {True, False}
     assert any("claude_dir" in c for c in _CASES) and any("files" in c for c in _CASES)
-    assert len(_CASES) >= 100
+    assert len(_CASES) >= 150
 
 
 @pytest.mark.parametrize(
@@ -89,7 +105,12 @@ def test_a_script_under_hooks_reads_the_real_file_system(tmp_path):
 def test_the_table_is_spelled_in_the_case_the_comparison_folds_to():
     """A target with a capital letter could never match on a host that folds case."""
     table = studio_hook_command._TARGETS
-    spelled = [*table["modules"], *table["scripts"], *table["hooks_dir_files"]]
+    spelled = [
+        *table["modules"],
+        *table["scripts"],
+        *table["hooks_dir_files"],
+        *table["native_commands"],
+    ]
     assert spelled and all(t == t.encode("ascii").decode().lower() for t in spelled)
     assert all(table[key] for key in ("modules", "scripts", "one_liner_paths", "one_liner"))
     assert table["retired_stub_marker"] and all(table["hooks_dir_files"].values())
@@ -105,3 +126,183 @@ def test_every_one_liner_path_builds_a_command_the_template_accepts():
             .replace("{args}", ",'Stop'")
         )
         assert studio_hook_command._is_studio_one_liner(code), path
+
+
+_SIGNED = '"""Spool emitter for Claude Code hooks."""\n'
+
+
+def _run_py(tmp_path):
+    hooks = tmp_path / ".claude" / "hooks"
+    hooks.mkdir(parents=True)
+    return tmp_path / ".claude", hooks / "run.py"
+
+
+def _judged(config):
+    return is_studio_hook_command(f"python {config}/hooks/run.py Stop", claude_dir=config)
+
+
+def test_only_a_missing_name_is_gone(tmp_path):
+    config, run_py = _run_py(tmp_path)
+    assert studio_hook_command.read_head(str(run_py)) is None
+    assert studio_hook_command.read_head(str(config / "no" / "run.py")) is None
+    (tmp_path / "plain").write_text("x", encoding="utf-8")
+    assert studio_hook_command.read_head(str(tmp_path / "plain" / "run.py")) is None
+    assert _judged(config) is True  # gone: judged by its name and place
+
+
+def test_a_directory_named_run_py_is_unreadable_and_kept(tmp_path):
+    config, run_py = _run_py(tmp_path)
+    run_py.mkdir()
+    (run_py / "__main__.py").write_text("print('an app')\n", encoding="utf-8")
+    assert studio_hook_command.read_head(str(run_py)) is studio_hook_command.UNREADABLE
+    assert _judged(config) is False
+
+
+def test_a_dangling_link_is_unreadable_and_kept(tmp_path):
+    config, run_py = _run_py(tmp_path)
+    try:
+        os.symlink(tmp_path / "nope.py", run_py)
+    except (OSError, NotImplementedError):
+        pytest.skip("no right to make a link here")
+    assert studio_hook_command.read_head(str(run_py)) is studio_hook_command.UNREADABLE
+    assert _judged(config) is False
+
+
+def test_a_link_to_a_file_is_read_through(tmp_path):
+    config, run_py = _run_py(tmp_path)
+    target = tmp_path / "copy.py"
+    target.write_text(_SIGNED, encoding="utf-8")
+    try:
+        os.symlink(target, run_py)
+    except (OSError, NotImplementedError):
+        pytest.skip("no right to make a link here")
+    assert _judged(config) is True
+
+
+def test_a_file_that_cannot_be_read_is_unreadable_and_kept(tmp_path, monkeypatch):
+    """Whatever stops the open (denied, locked) is an error other than "not found"."""
+    config, run_py = _run_py(tmp_path)
+    run_py.write_text(_SIGNED, encoding="utf-8")
+    real_open = open
+
+    def refuse(path, *args, **kwargs):
+        if os.path.normpath(str(path)) == str(run_py):
+            raise PermissionError(13, "denied")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", refuse)
+    assert studio_hook_command.read_head(str(run_py)) is studio_hook_command.UNREADABLE
+    assert _judged(config) is False
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows access control lists")
+def test_a_file_the_user_may_not_read_is_unreadable_and_kept(tmp_path):
+    config, run_py = _run_py(tmp_path)
+    run_py.write_text(_SIGNED, encoding="utf-8")
+    user = os.environ["USERNAME"]
+    subprocess.run(["icacls", str(run_py), "/deny", f"{user}:(R)"], capture_output=True)
+    try:
+        try:
+            run_py.read_bytes()
+        except OSError:
+            assert studio_hook_command.read_head(str(run_py)) is studio_hook_command.UNREADABLE
+            assert _judged(config) is False
+        else:
+            pytest.skip("an access control entry did not stop this account reading")
+    finally:
+        subprocess.run(["icacls", str(run_py), "/reset"], capture_output=True)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows sharing modes")
+def test_a_file_another_handle_holds_exclusively_is_unreadable_and_kept(tmp_path):
+    import ctypes
+
+    config, run_py = _run_py(tmp_path)
+    run_py.write_text(_SIGNED, encoding="utf-8")
+    kernel = ctypes.windll.kernel32
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel.CreateFileW(str(run_py), 0x80000000, 0, None, 3, 0x80, None)
+    try:
+        assert studio_hook_command.read_head(str(run_py)) is studio_hook_command.UNREADABLE
+        assert _judged(config) is False
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def test_a_non_regular_file_is_never_opened(tmp_path, monkeypatch):
+    """A pipe would block an open forever: the answer must come from the stat alone."""
+    config, run_py = _run_py(tmp_path)
+    run_py.write_text(_SIGNED, encoding="utf-8")
+    real_stat = os.stat
+
+    class Fifo:
+        st_mode = stat.S_IFIFO | 0o600
+
+    def stat_of(path, *args, **kwargs):
+        return (
+            Fifo()
+            if os.path.normpath(str(path)) == str(run_py)
+            else real_stat(path, *args, **kwargs)
+        )
+
+    def never(*args, **kwargs):
+        raise AssertionError("a non-regular file was opened")
+
+    monkeypatch.setattr(os, "stat", stat_of)
+    monkeypatch.setattr("builtins.open", never)
+    assert studio_hook_command.read_head(str(run_py)) is studio_hook_command.UNREADABLE
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs named pipes")
+def test_a_real_pipe_does_not_block_the_doctor(tmp_path):
+    config, run_py = _run_py(tmp_path)
+    os.mkfifo(run_py)
+    answer = []
+    worker = threading.Thread(target=lambda: answer.append(_judged(config)), daemon=True)
+    worker.start()
+    worker.join(10)
+    assert answer == [False], "reading a pipe blocked or judged it Studio's"
+
+
+def test_the_head_is_bounded(tmp_path):
+    config, run_py = _run_py(tmp_path)
+    run_py.write_bytes(b"a" * (3 * 1024 * 1024))
+    head = studio_hook_command.read_head(str(run_py))
+    assert isinstance(head, str) and len(head) == 4096
+
+
+def test_an_error_other_than_not_found_is_unreadable_not_gone(tmp_path, monkeypatch):
+    config, run_py = _run_py(tmp_path)
+    run_py.write_text(_SIGNED, encoding="utf-8")
+    monkeypatch.setattr(os, "lstat", lambda path: (_ for _ in ()).throw(PermissionError(13, "no")))
+    assert studio_hook_command.read_head(str(run_py)) is studio_hook_command.UNREADABLE
+    assert _judged(config) is False
+
+
+def test_a_path_the_system_cannot_spell_is_unreadable_not_gone():
+    assert studio_hook_command.read_head("hooks/\0/run.py") is studio_hook_command.UNREADABLE
+
+
+def test_a_missing_directory_on_the_way_is_gone_whatever_the_system_calls_it(monkeypatch):
+    def not_a_directory(path):
+        raise NotADirectoryError(20, "not a directory")
+
+    monkeypatch.setattr(os, "lstat", not_a_directory)
+    assert studio_hook_command.read_head("/x/plain/run.py") is None
+
+
+def test_a_link_whose_target_is_gone_is_unreadable_not_gone(tmp_path, monkeypatch):
+    """The name is there (``lstat`` finds it) though what it points to is not (``stat`` fails)."""
+    config, run_py = _run_py(tmp_path)
+    run_py.write_text(_SIGNED, encoding="utf-8")
+    real_stat = os.stat
+
+    def stat_of(path, *args, **kwargs):
+        if os.path.normpath(str(path)) == str(run_py):
+            raise FileNotFoundError(2, "dangling")
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", stat_of)
+    assert studio_hook_command.read_head(str(run_py)) is studio_hook_command.UNREADABLE
+    assert _judged(config) is False

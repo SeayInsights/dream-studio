@@ -176,6 +176,43 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
             "a_one_liner_comment",
             "python -c \"import runpy; runpy.run_path('mine.py') # 'dispatch'/'hooks.py'\"",
         ),
+        (
+            "an_escaped_quote_hides_a_chain",
+            "python -m runtime.dispatch.hooks \\\" ; ~/bin/mine.sh \\\"",
+        ),
+        (
+            "an_escaped_single_quote_hides_a_chain",
+            "python -m runtime.dispatch.hooks \\' ; ~/bin/mine.sh \\'",
+        ),
+        (
+            "a_substitution_in_double_quotes",
+            "python -m runtime.dispatch.hooks \"$(~/bin/mine.sh)\"",
+        ),
+        (
+            "a_backtick_in_double_quotes",
+            "python -m runtime.dispatch.hooks \"`~/bin/mine.sh`\"",
+        ),
+        (
+            "an_unclosed_quote_hides_a_chain",
+            "python -m runtime.dispatch.hooks \"Stop ; ~/bin/mine.sh",
+        ),
+        (
+            "an_edited_one_liner_with_trailing_code",
+            &one_liner("emitter", "'emitters'/'claude_code'/'run.py'", ",'Stop'")
+                .replace("sys.exit(0)", "sys.exit(0); mine()"),
+        ),
+        (
+            "a_native_command_elsewhere",
+            "/usr/local/bin/ds-enqueue PostToolUse",
+        ),
+        (
+            "a_native_command_with_other_arguments",
+            "/x/runtime/hooks/enqueue-native/target/release/ds-enqueue Stop extra",
+        ),
+        (
+            "a_native_command_chained",
+            "/x/runtime/hooks/enforce-native/target/release/ds-enforce && ~/bin/mine.sh",
+        ),
     ] {
         s.push((
             Box::leak(format!("dispatcher_user_hook_{name}").into_boxed_str()),
@@ -227,6 +264,32 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
             vec![("other/hooks/dispatch/hooks.py", mine)],
         ),
         ("another_roots_file_that_is_gone", &other, vec![]),
+        (
+            "config_root_file_that_only_quotes_the_signature",
+            &own,
+            vec![(
+                "c/hooks/run.py",
+                "# the old copy said \"\"\"Spool emitter for Claude Code hooks.\"\"\"\nprint('mine')\n",
+            )],
+        ),
+        (
+            "config_root_file_whose_docstring_is_not_first",
+            &own,
+            vec![(
+                "c/hooks/run.py",
+                "import os\n\"\"\"Spool emitter for Claude Code hooks.\"\"\"\n",
+            )],
+        ),
+        (
+            "config_root_file_with_the_stub_marker_later",
+            &own,
+            vec![("c/hooks/run.py", "import os\n# dream-studio retired hook stub\n")],
+        ),
+        (
+            "config_root_run_py_is_a_directory",
+            &own,
+            vec![("c/hooks/run.py/__main__.py", "print('an app')\n")],
+        ),
     ] {
         s.push((
             Box::leak(format!("dispatcher_user_hook_{name}").into_boxed_str()),
@@ -273,6 +336,18 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
             "python -W ignore -m runtime.dispatch.hooks",
         ),
         ("the_windows_launcher", "py -3 -m runtime.dispatch.hooks"),
+        (
+            "native_enqueue",
+            "\"D:/repo/runtime/hooks/enqueue-native/target/release/ds-enqueue.exe\" PostToolUse",
+        ),
+        (
+            "native_enforce",
+            "/x/runtime/hooks/enforce-native/target/release/ds-enforce",
+        ),
+        (
+            "native_windows_case_variant",
+            "C:\\X\\Runtime\\Hooks\\Enforce-Native\\Target\\Release\\DS-Enforce.EXE",
+        ),
     ] {
         s.push((
             Box::leak(format!("dispatcher_studio_hook_{name}").into_boxed_str()),
@@ -441,6 +516,8 @@ fn retire_scenarios(s: &mut Vec<Scenario>) {
                 group(&one_liner("script", "'runtime'/'hooks'/'enqueue.py'", ",'PostToolUse'")),
                 group("/opt/ds/venv/bin/python -I -X utf8 -m runtime.hooks.meta.on-edit-enforce"),
                 group("/opt/ds/venv/bin/python -I -X utf8 -m runtime.hooks.meta.on-stop-enforce"),
+                group("\"D:/repo/runtime/hooks/enqueue-native/target/release/ds-enqueue.exe\" PostToolUse"),
+                group("/x/runtime/hooks/enforce-native/target/release/ds-enforce"),
                 group("other-tool")
             ]}})
             .to_string(),
@@ -460,7 +537,11 @@ fn retire_scenarios(s: &mut Vec<Scenario>) {
                 group("~/bin/mine.sh ; python -m emitters.claude_code.run Stop"),
                 group("python -m runtime.dispatch.hooks Stop > ~/stop.log"),
                 group("python -m runtime.dispatch.hooks Stop | tee ~/stop.log"),
-                group("python -c \"import runpy; runpy.run_path('mine.py') # 'dispatch'/'hooks.py'\"")
+                group("python -c \"import runpy; runpy.run_path('mine.py') # 'dispatch'/'hooks.py'\""),
+                group("python -m runtime.dispatch.hooks \\\" ; ~/bin/mine.sh \\\""),
+                group("python -m runtime.dispatch.hooks \"$(~/bin/mine.sh)\""),
+                group("python -m runtime.dispatch.hooks \"Stop ; ~/bin/mine.sh"),
+                group("/usr/local/bin/ds-enqueue PostToolUse")
             ]}})
             .to_string(),
         ),
@@ -476,6 +557,20 @@ fn retire_scenarios(s: &mut Vec<Scenario>) {
   {"dream_studio_managed": true, "hooks": [{"command": "python -m runtime.dispatch.hooks Stop"}, {"command": "~/bin/mine.sh"}]},
   {"dream_studio_managed": true, "hooks": []},
   {"dream_studio_managed": true}
+]}}"#,
+        ),
+        step(),
+    ));
+    // The compiled hooks of the old installer go, flagged or not, by their exact path; a
+    // `ds-enqueue` of the user's own stays.
+    s.push((
+        "retire_native_commands_in_a_managed_group",
+        settings(
+            r#"{"hooks": {"PostToolUse": [
+  {"dream_studio_managed": true, "hooks": [{"command": "\"D:/repo/runtime/hooks/enqueue-native/target/release/ds-enqueue.exe\" PostToolUse"}]},
+  {"dream_studio_managed": true, "hooks": [{"command": "/x/runtime/hooks/enforce-native/target/release/ds-enforce"}]},
+  {"dream_studio_managed": true, "hooks": [{"command": "/usr/local/bin/ds-enqueue PostToolUse"}]},
+  {"hooks": [{"command": "/opt/mine/target/release/ds-enforce"}]}
 ]}}"#,
         ),
         step(),
