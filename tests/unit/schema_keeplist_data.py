@@ -51,8 +51,8 @@ CLASSIFICATION: dict[str, str] = {
     "connector_ingestion_runs": "DROP",  # Dropped migration 131: dead writer ingest_connector_payload(), test-only callers
     "cor_skill_corrections": "DROP",  # Dropped migration 131: dead writer skill_correct(), only reachable via unregistered __main__
     "dashboard_attention_items": "DROP",  # Dropped migration 139 (WO-AI-SPINE, AD-5): 0 production rows; record_dashboard_attention() writer removed — pure duplication of the execution_events row each caller already wrote
-    "decision_event_link": "DROP",  # Dropped migration 136: emit_decision's decision.recorded canonical event is the sole durable write; join replaced by payload.triggered_event_id
-    "decision_log": "DROP",  # Dropped migration 136: writer emit_decision() repointed to decision.recorded canonical events; readers repointed to business_canonical_events
+    "decision_event_link": "DROP",  # Dropped migration 136: emit_decision's canonical event was the sole durable write (the decision.recorded type was retired in DEF-61); join replaced by payload.triggered_event_id
+    "decision_log": "DROP",  # Dropped migration 136: writer emit_decision() repointed to canonical events (decision.recorded, retired in DEF-61); readers repointed to business_canonical_events
     "decision_records": "DROP",  # Dropped migration 139 (WO-AI-SPINE, AD-5): 0 production rows; emit_decision_record() no longer writes it — pure duplication of the execution_events row it already wrote
     "demo_case_study_packets": "DROP",
     "ds_config": "KEEP",
