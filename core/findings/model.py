@@ -25,11 +25,8 @@ limitations cell back into the shape. Nothing in this repository writes those co
 from __future__ import annotations
 
 import json
-import logging
 from dataclasses import dataclass, field
 from typing import Any
-
-logger = logging.getLogger(__name__)
 
 #: Severity ordering, most severe first. Used for sorting and for the rank filter.
 SEVERITY_ORDER: tuple[str, ...] = ("critical", "high", "medium", "low", "info", "pass")

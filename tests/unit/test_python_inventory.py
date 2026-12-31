@@ -3434,3 +3434,62 @@ def test_the_policy_names_the_repo_and_meta_locations_and_its_guardrails():
     ):
         assert ref in policy
         assert (REPO / ref).is_file()
+
+
+#: Modules that already keep a ``logger`` nothing in them uses. The set only shrinks: a module
+#: that stops being listed here because its logger is gone or used fails the second assertion
+#: until the entry is removed, and a new one fails the first.
+_UNUSED_LOGGER_ALREADY = frozenset(
+    {
+        "core/eval/matcher.py",
+        "core/expansion/disambiguation.py",
+        "core/projections/framework_shared.py",
+    }
+)
+
+
+def unused_loggers(source: str) -> list[str]:
+    """Module-level ``name = logging.getLogger(...)`` whose name nothing in the module reads."""
+    tree = ast.parse(source)
+    made = {
+        target.id
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Call)
+        and ast.unparse(node.value.func) in ("logging.getLogger", "getLogger")
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    read = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    return sorted(made - read)
+
+
+def test_a_logger_nothing_reads_is_found():
+    """DEF-78 left ``import logging`` and ``logger`` in core/findings/model.py after the only code
+    that logged was removed. flake8 cannot see it (the assignment uses the import), so a module
+    that keeps a logger it never reads is dead code that only this check finds."""
+    dead = "import logging\nlogger = logging.getLogger(__name__)\n\ndef f():\n    return 1\n"
+    used = dead.replace("return 1", "logger.info('x')")
+    from_import = "from logging import getLogger\nlog = getLogger(__name__)\n"
+    assert unused_loggers(dead) == ["logger"]
+    assert unused_loggers(used) == []
+    assert unused_loggers(from_import) == ["log"]
+
+
+def test_no_shipped_module_keeps_a_logger_it_never_reads():
+    found = set()
+    for path in _git_ls("*.py"):
+        if path.startswith(("tests/", "canonical/python-removal/")) or "/tests/" in path:
+            continue
+        try:
+            source = (REPO / path).read_text(encoding="utf-8", errors="replace")
+            if unused_loggers(source):
+                found.add(path)
+        except (SyntaxError, ValueError, OSError):
+            continue
+    assert (
+        found <= _UNUSED_LOGGER_ALREADY
+    ), f"a module keeps a logger it never reads: {sorted(found - _UNUSED_LOGGER_ALREADY)}"
+    assert (
+        found >= _UNUSED_LOGGER_ALREADY
+    ), f"remove from _UNUSED_LOGGER_ALREADY: {sorted(_UNUSED_LOGGER_ALREADY - found)}"

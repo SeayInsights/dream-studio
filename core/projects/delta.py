@@ -2,19 +2,21 @@
 
 Layered matching approach:
   1. Exact hash match (bulk, free) — same rule + file + normalized code excerpt
-  2. Previously-adjudicated links (LLM verdicts from prior runs, free)
-  3. Pre-pairing residuals by (rule_id, file_path, line proximity) → candidate pairs
-  4. Plausible pairs are returned for adjudication (nothing here applies the verdicts)
-  5. Unpaired orphans = genuinely new or genuinely fixed — no LLM
+  2. Previously-resolved links (finding.resolved events already on the spine, free)
+  3. Pairing residuals by (rule_id, file_path, line proximity) → the same issue, edited
+  4. Unpaired orphans = genuinely new or genuinely fixed
+
+Nothing asks a model to judge a pair, so a pair that matches on rule, file and
+line proximity is settled here as persisting.
 
 This design ensures:
 - Reformatting (whitespace) → no churn (normalized hash absorbs it)
 - Genuine fix → correctly detected as fixed
-- Edit-flagged code → LLM says "same issue, persisting" (not churn)
+- Edit-flagged code → persisting (not churn)
 - Multiplicity (fix one of two) → correct pairing, no mis-match
 
 Case 4 (edit-flagged) and Case 5 (multiplicity) are the hard ones.
-Case 4 proves LLM adjudication; Case 5 proves pre-pairing precision.
+Case 4 proves the pairing keeps an edit from churning; Case 5 proves its precision.
 """
 
 from __future__ import annotations
@@ -36,7 +38,6 @@ class ScanDelta:
     new: list[dict[str, Any]] = field(default_factory=list)
     fixed: list[dict[str, Any]] = field(default_factory=list)
     persisting: list[dict[str, Any]] = field(default_factory=list)
-    requires_adjudication: list[tuple[dict[str, Any], dict[str, Any]]] = field(default_factory=list)
     unresolved_due_to_guard: list[tuple[dict[str, Any], dict[str, Any]]] = field(
         default_factory=list
     )
@@ -56,10 +57,6 @@ class ScanDelta:
     @property
     def persisting_count(self) -> int:
         return len(self.persisting)
-
-    @property
-    def pending_adjudication_count(self) -> int:
-        return len(self.requires_adjudication)
 
 
 def _now() -> str:
@@ -168,12 +165,9 @@ def compute_scan_delta(
 ) -> ScanDelta:
     """Compute baseline→delta between two consecutive scans.
 
-    Returns a ScanDelta with findings categorized as new/fixed/persisting/
-    requires_adjudication. The requires_adjudication list holds (prev, curr)
-    pairs that need LLM adjudication (same rule+file+proximity, different hash).
-
-    Nothing in this repository applies the adjudication verdicts afterwards: the
-    pairs are returned for a caller that has an adjudicator.
+    Returns a ScanDelta with findings categorized as new/fixed/persisting. A
+    (prev, curr) pair with the same rule and file and a nearby line but a different
+    hash is the same issue edited, and is counted as persisting.
     """
     if db_path is None:
         db_path = _require_db()
@@ -188,7 +182,7 @@ def compute_scan_delta(
     )
 
     # ── Step 1: Exact hash matching (bulk, free) ──────────────────────────────
-    # findings with valid hashes that match exactly = persisting (no LLM needed)
+    # findings with valid hashes that match exactly = persisting
     prev_by_hash: dict[str, dict] = {}
     for f in prev_findings:
         h = f.get("finding_hash")
@@ -232,10 +226,9 @@ def compute_scan_delta(
 
     # "distinct" adjudicated pairs stay in possibly_fixed/possibly_new (genuinely different)
 
-    # ── Step 3: Pre-pair residuals by rule + file + line proximity ─────────────
+    # ── Step 3: Pair residuals by rule + file + line proximity ─────────────────
     # Only pairs with same rule_id AND same file_path AND lines within window
-    # become candidates for LLM adjudication. All others are settled as-is.
-    candidate_pairs: list[tuple[dict, dict]] = []
+    # are the same issue edited (persisting). All others are settled as-is.
     paired_prev_ids: set[str] = set()
     paired_curr_ids: set[str] = set()
 
@@ -251,12 +244,12 @@ def compute_scan_delta(
                 and prev_f["finding_id"] not in paired_prev_ids
                 and curr_f["finding_id"] not in paired_curr_ids
             ):
-                candidate_pairs.append((prev_f, curr_f))
+                delta.persisting.append(curr_f)
                 paired_prev_ids.add(prev_f["finding_id"])
                 paired_curr_ids.add(curr_f["finding_id"])
                 break  # Each prev finding pairs with at most one curr (greedy, closest first)
 
-    # ── Step 4: Unpaired orphans = settled without LLM ────────────────────────
+    # ── Step 4: Unpaired orphans = genuinely fixed or genuinely new ───────────
     for f in possibly_fixed:
         if f["finding_id"] not in paired_prev_ids:
             delta.fixed.append(f)  # No plausible partner → genuinely fixed
@@ -264,9 +257,6 @@ def compute_scan_delta(
     for f in possibly_new:
         if f["finding_id"] not in paired_curr_ids:
             delta.new.append(f)  # No plausible predecessor → genuinely new
-
-    # Candidate pairs need LLM adjudication
-    delta.requires_adjudication = candidate_pairs
 
     return delta
 
