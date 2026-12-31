@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "2a4cbbddcbb22695",
+  "output": [
+    {
+      "value": 2,
+      "settings": "{\n  \"model\": \"keep\",\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"matcher\": \"*\",\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"python -m emitters.claude_code.runner\"\n          }\n        ]\n      },\n      {\n        \"hooks\": [\n          {\n            \"command\": \"other-tool\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    }
+  ]
+}

@@ -292,6 +292,7 @@ interpreter or calls another such helper is one; the last column names what each
 | `rust/ds-install/tests/doctor_parity.rs` | test | `golden`, `interpreter` |
 | `rust/ds-install/tests/parity.rs` | test | `golden` |
 | `rust/ds-install/tests/runtime_parity.rs` | test | `golden` |
+| `rust/ds-install/tests/studio_hook_cases.rs` | test | `interpreter` |
 | `rust/ds-native/tests/ast_parity.rs` | test | `DS_PYTHON` |
 | `rust/ds-projections/tests/parity.rs` | test | `golden` |
 | `rust/ds-queries/tests/parity.rs` | test | `golden` |

@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "b1f979c2ab2d06cf",
+  "output": [
+    {
+      "value": 0,
+      "settings": "{\"hooks\":{\"Stop\":[{\"hooks\":[{\"command\":\"python /home/runner/myproject/hooks/run.py Stop\"}]},{\"hooks\":[{\"command\":\"python ~/myproject/hooks/run.py Stop\"}]},{\"hooks\":[{\"command\":\"python3 /srv/app/.git/hooks/run.py\"}]},{\"hooks\":[{\"command\":\"python -m emitters.claude_code.run Stop && ~/bin/mine.sh\"}]},{\"hooks\":[{\"command\":\"~/bin/mine.sh ; python -m emitters.claude_code.run Stop\"}]},{\"hooks\":[{\"command\":\"python -m runtime.dispatch.hooks Stop > ~/stop.log\"}]},{\"hooks\":[{\"command\":\"python -m runtime.dispatch.hooks Stop | tee ~/stop.log\"}]},{\"hooks\":[{\"command\":\"python -c \\\"import runpy; runpy.run_path('mine.py') # 'dispatch'/'hooks.py'\\\"\"}]},{\"hooks\":[{\"command\":\"python -m runtime.dispatch.hooks \\\\\\\" ; ~/bin/mine.sh \\\\\\\"\"}]},{\"hooks\":[{\"command\":\"python -m runtime.dispatch.hooks \\\"$(~/bin/mine.sh)\\\"\"}]},{\"hooks\":[{\"command\":\"python -m runtime.dispatch.hooks \\\"Stop ; ~/bin/mine.sh\"}]},{\"hooks\":[{\"command\":\"/usr/local/bin/ds-enqueue PostToolUse\"}]}]}}"
+    }
+  ]
+}

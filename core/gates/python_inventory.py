@@ -271,6 +271,8 @@ def _code_lines(path: str, text: str) -> list[str]:
 #: Files that name Python in order to describe or register it, and run nothing.
 NOT_EXECUTED = {
     "canonical/rules.yml": "a register of rules and the tests that enforce them",
+    "tests/unit/health/studio_hook_cases.json": "hook commands a settings.json might hold, with the "
+    "answer the doctor gives for each; judged by two test files and run by nobody",
 }
 
 #: Directories of such files. The commands inside are advice that a report shows to a person; no

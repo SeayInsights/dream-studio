@@ -14,6 +14,7 @@ pub mod doctor;
 pub mod pyfmt;
 pub mod pypath;
 pub mod runtime;
+pub mod studio_hook;
 
 pub use backup::{
     backup_runtime, restore_runtime, restore_runtime_check, Clock, Declined, Failed, Unanswered,
