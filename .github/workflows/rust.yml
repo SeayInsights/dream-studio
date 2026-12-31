@@ -69,7 +69,7 @@ on:
       - "ds.cmd"
       - "ds.ps1"
       - "interfaces/cli/ds_route.py"
-      - ".github/workflows/rust.yml"
+      - ".github/workflows/**"
       - "canonical/policies/kernel-dependencies.yaml"
       - "core/gates/kernel_dependencies.py"
       - "core/gates/kernel_workflow.py"
@@ -166,7 +166,7 @@ on:
       - "ds.cmd"
       - "ds.ps1"
       - "interfaces/cli/ds_route.py"
-      - ".github/workflows/rust.yml"
+      - ".github/workflows/**"
       - "canonical/policies/kernel-dependencies.yaml"
       - "core/gates/kernel_dependencies.py"
       - "core/gates/kernel_workflow.py"
@@ -240,7 +240,7 @@ jobs:
         run: cargo fetch --locked
 
       - name: Build the kernel crates frozen and offline
-        run: cargo build --locked --frozen --offline -p ds-store -p ds-events -p ds-spool -p ds-checks -p ds-native
+        run: cargo build --locked --frozen --offline -p ds-store -p ds-events -p ds-authority -p ds-spool -p ds-checks -p ds-native
 
       - name: Format
         run: cargo fmt --check

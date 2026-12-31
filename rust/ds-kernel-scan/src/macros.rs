@@ -9,7 +9,8 @@
 //! The standard macros here have an argument list a grammar can read. Not here, and so refused:
 //! `thread_local!` (its body is items with initialisers), `include!` (it takes source from
 //! elsewhere), `asm!`, `global_asm!`, `macro_rules!` and every macro a dependency defines except
-//! `serde_json::json!`.
+//! `serde_json::json!` and `rusqlite::params!` (a list of expressions, each borrowed as a value to
+//! bind: the kernel crates that query SQLite write their parameters with it).
 
 use syn::parse::{ParseStream, Parser};
 use syn::punctuated::Punctuated;
@@ -67,6 +68,7 @@ pub fn grammar_of(path: &[String]) -> Option<Grammar> {
             Some(Grammar::Assembly)
         }
         [krate, name] if krate == "serde_json" && name == "json" => Some(Grammar::Json),
+        [krate, name] if krate == "rusqlite" && name == "params" => Some(Grammar::Exprs),
         _ => None,
     }
 }

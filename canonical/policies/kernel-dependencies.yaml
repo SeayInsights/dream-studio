@@ -35,8 +35,51 @@
 #             path), none is a link or a nested workspace, there is no `exclude`,
 #             `default-members`, root `[package]` or Cargo.toml in the repository root, and the
 #             `path` of every dependency (any table, any target), `[workspace.dependencies]`,
-#             `[patch]` and `[replace]` is `../<crate>` for a listed member. Read from the
-#             manifests before cargo runs and then asked of `cargo metadata`.
+#             `[patch]` and `[replace]` names a listed member: `../<crate>` in the manifest of a
+#             member, and `<crate>` (no `../`) in rust/Cargo.toml, whose own directory is rust/.
+#             Read from the manifests before cargo runs and then asked of `cargo metadata`.
+# shipped:    the crates compiled for release into the shipped binary, as every file under
+#             .github/workflows says (not only rust.yml): the packages of the `rust` workspace that
+#             a `cargo` command with a release profile compiles are compared with this list in both
+#             directions, so a crate built and not listed fails, and a crate listed and not built
+#             fails. What is read (core/gates/kernel_workflow.py, `cargo_builds`): the word `cargo`
+#             as a token of any command of a `run` (after `env`, `time`, `rustup run`, in a `bash
+#             -c` string, after a continuation line), a toolchain `+stable`, and for build, b,
+#             install, run, r, rustc, rustdoc, package and publish: the packages `-p X`, `-pX`,
+#             `-p=X`, `--package X` and `--package=X` name; `--workspace` and `--all` (less
+#             `--exclude`); no `-p` at all, which is every member when the workspace root is virtual
+#             (as rust/ is) and the one package of a member directory; `cargo install --path DIR`;
+#             and a release profile, which is `--release`, `-r`, or a `--profile` other than dev, test
+#             or bench (`install` is release unless `--debug`). The `working-directory` of the step, the
+#             job and the workflow, and `--manifest-path`, say which workspace it runs in. A form that
+#             is not read is REFUSED and never skipped: a package that is not one plain name (a glob,
+#             a version, a variable, an expression), a `$` or a backtick in a build command, `--config`,
+#             `-Z`, `-C`, `--git`, a `--bin` or `--lib` with no `-p`, a `cd` in a step that builds, a
+#             line that cannot be split into words, cargo through `$CARGO`, a step that runs
+#             cargo under a `shell` other than bash or sh (or continues a line with no `shell`),
+#             an action named like
+#             cargo, a subcommand that is neither one of those nor one the reader sets aside. Set aside
+#             because it is not a release build of the binary: `test`, `clippy`, `fmt`, `check`,
+#             `fetch`, `tree`, `metadata`, `doc`, `clean`, `bench`, `vendor`, `update` and the like, a
+#             `cargo install <registry crate>`, and a build with no release profile: a debug build
+#             compiles a binary nothing ships, so it is read (an unreadable form in it is refused) and
+#             names no `shipped` crate. Not read: a script file or local action a step runs,
+#             `with.script`, a builder other than cargo (`cross`, `maturin`), a here-document body, a
+#             workflow outside .github/workflows.
+# other_workspaces: a cargo workspace other than rust/ that a workflow builds in, by directory, each
+#             with the reason a build there is not the shipped binary (at least 40 characters). A
+#             workflow that builds in a workspace not named here is refused; a row no workflow reaches
+#             any more, or one with no Cargo.toml, fails.
+# unscanned:  the local crates that are out of scope of the source scan, each with the reason it may
+#             use what it uses. Every workspace crate in the closure of a kernel crate or of a
+#             `shipped` crate (computed for the shipped platforms and for every platform cargo
+#             knows, as `cargo tree -e normal,build` prints it) must be a `crates` entry (scanned
+#             with an allow-list and capabilities) or named here: one that is neither is refused,
+#             because a path dependency of a kernel crate is that crate's own code. A row for a
+#             crate that is also in `crates`, that rust/ does not have, or that no kernel crate or
+#             shipped crate reaches any more fails, and so does a reason that is not text or is
+#             shorter than 40 characters. The reason is the operator's statement and is not
+#             checked against the source: see `not_covered`.
 # patches:    the crates rust/Cargo.toml may [patch]; none. A [replace] entry is refused outright,
 #             and so is a [patch] or [replace] in a kernel crate's own manifest.
 #             A cargo config file (.cargo/config or .cargo/config.toml, in the repository root or
@@ -123,6 +166,10 @@ toolchain: stable
 ci_job: ds-store
 workspace_members: [ds-analytics, ds-authority, ds-checks, ds-cli, ds-cmds, ds-doors, ds-events, ds-golden, ds-install, ds-kernel-scan, ds-native, ds-projections, ds-queries, ds-spool, ds-store]
 patches: []
+shipped: [ds-cli]
+other_workspaces:
+  rust/ds-kernel-spark:
+    "The SPARK decision core linked into Rust: an optional component that is a cargo workspace of its own (an empty [workspace] table in its Cargo.toml makes it its own root) and a member of no build of rust/. .github/workflows/kernel-spark.yml builds, runs and tests it with working-directory rust/ds-kernel-spark; its only binary, `replay`, replays the SPARK vectors and is not the shipped ds-rs, which links no crate from it."
 targets:
   - x86_64-unknown-linux-gnu
   - aarch64-apple-darwin
@@ -421,6 +468,111 @@ crates:
       - windows_x86_64_msvc@0.52.6
       - zerocopy@0.8.66
       - zmij@1.0.23
+  ds-authority:
+    role: kernel
+    note: "The work-order lifecycle, the ledger writers and the close gates over them. A path dependency of ds-checks and ds-spool, so it is compiled into two kernel crates and is scanned as kernel code with the rest."
+    workspace: [ds-events]
+    workspace_closure: [ds-events, ds-store]
+    direct:
+      regex: "recognising the Score and Verdict lines of a check run in close_exec"
+      rusqlite: "SQLite access to the authority tables; the bundled build is the one essential dependency of the kernel"
+      serde_json: "JSON values: event payloads, task and work-order records, check results"
+      thiserror: "error enums"
+      uuid: "event and correlation ids (v4)"
+    capabilities:
+      src/artifacts.rs: [fs]
+      src/close_advisories.rs: [fs]
+    other_targets:
+      - bumpalo@3.20.4
+      - js-sys@0.3.108
+      - pin-project-lite@0.2.19
+      - r-efi@7.2.0
+      - redox_syscall@0.5.18
+      - rustversion@1.0.23
+      - tokio@1.55.0
+      - wasm-bindgen-macro-support@0.2.131
+      - wasm-bindgen-macro@0.2.131
+      - wasm-bindgen-shared@0.2.131
+      - wasm-bindgen@0.2.131
+      - zerocopy-derive@0.8.66
+    allow:
+      - ahash@0.8.17
+      - aho-corasick@1.1.5
+      - allocator-api2@0.2.22
+      - autocfg@1.5.2
+      - bit-set@0.8.0
+      - bit-vec@0.8.0
+      - bitflags@2.13.2
+      - borrow-or-share@0.2.4
+      - bytecount@0.6.9
+      - cc@1.16.0
+      - cfg-if@1.0.5
+      - data-encoding@2.11.1
+      - email_address@0.2.10
+      - equivalent@1.0.3
+      - fallible-iterator@0.3.0
+      - fallible-streaming-iterator@0.1.9
+      - fancy-regex@0.21.0
+      - find-msvc-tools@0.1.18
+      - fluent-uri@0.4.1
+      - foldhash@0.2.0
+      - getrandom@0.4.4
+      - hashbrown@0.14.5
+      - hashbrown@0.17.2
+      - hashlink@0.9.1
+      - heck@0.5.0
+      - indexmap@2.15.0
+      - itoa@1.0.19
+      - jsonschema-graph@0.67.0
+      - jsonschema-regex@0.67.0
+      - jsonschema-value@0.67.0
+      - jsonschema@0.67.0
+      - libc@0.2.192
+      - libsqlite3-sys@0.30.1
+      - lock_api@0.4.14
+      - memchr@2.8.4
+      - micromap@0.3.0
+      - num-bigint@0.4.8
+      - num-integer@0.1.47
+      - num-traits@0.2.19
+      - once_cell@1.21.4
+      - outref@0.5.2
+      - parking_lot@0.12.5
+      - parking_lot_core@0.9.12
+      - percent-encoding@2.3.2
+      - pkg-config@0.3.34
+      - proc-macro2@1.0.112
+      - quote@1.0.47
+      - ref-cast-impl@1.0.27
+      - ref-cast@1.0.27
+      - referencing@0.67.0
+      - regex-automata@0.4.19
+      - regex-syntax@0.8.12
+      - regex@1.13.2
+      - rusqlite@0.32.1
+      - scopeguard@1.2.0
+      - serde@1.0.230
+      - serde_core@1.0.230
+      - serde_derive@1.0.230
+      - serde_json@1.0.157
+      - shlex@2.0.1
+      - smallvec@1.16.7
+      - strum@0.28.0
+      - strum_macros@0.28.0
+      - syn@2.0.119
+      - syn@3.0.10
+      - thiserror-impl@1.0.69
+      - thiserror@1.0.69
+      - unicode-general-category@1.1.0
+      - unicode-ident@1.0.27
+      - uuid-simd@0.8.0
+      - uuid@1.30.0
+      - vcpkg@0.2.15
+      - version_check@0.9.5
+      - vsimd@0.8.0
+      - windows-link@0.2.1
+      - zerocopy@0.8.66
+      - zmij@1.0.23
   ds-checks:
     role: kernel
     note: "TEST-CHECK and SQL-CHECK execution and the close gates over their results. Links the whole of ds-native for contained execution, so its closure includes the code-analysis crates until contain and egress are split out of ds-native into a crate of their own."
@@ -674,6 +826,19 @@ crates:
       - syn@2.0.119
       - unicode-ident@1.0.27
       - zmij@1.0.23
+unscanned:
+  ds-cli:
+    "The `ds` command line: argument parsing, routing and printing for what the other crates implement. It is not only a printer, and some of what it decides is a security decision. `contain` reads a JSON document from standard input and itself builds the std::process::Command from its argv and cwd, clears the environment (env_clear) when the document has an `env`, passes the document's memory_bytes limit and sets max_output_bytes to usize::MAX, and only then hands the child to ds_native::contain::run_merged, so the containment that runs is the scanned ds-native but the limits it is given are chosen here. `egress` takes --allow-private (reach loopback and private addresses) and --bind (listen on an address other than loopback) from the command line and puts them in the ds_native::egress::Config, so whether the proxy may reach private addresses and where it listens are the caller's choice at this layer; the listening socket itself is made in the scanned ds_native::egress. It uses std::fs to read and write the files a command names (a spec, an output file, a source file, a migrations directory, the WAL file of a database) and std::env for the working directory and variables. std::net is only the IpAddr type of --bind. It has no unsafe, no libc and no windows-sys."
+  ds-cmds:
+    "Small command groups (config, diagnostics, escalation, status, lifecycle) answered from the home's own files and databases. It uses std::fs to list, read, create and write files under the home and to canonicalise paths. It uses no std::net, no std::process, no std::env, no std::thread and no unsafe."
+  ds-doors:
+    "The authoring and lifecycle doors of `ds work-order`: they validate a request and emit the event through ds-spool, then ingest and project it, while the vocabulary, the transition table and the replay are ds-authority's and the check execution is ds-checks', both scanned. They also write authority rows directly, beside the event and not through it: about 30 INSERT, UPDATE and DELETE statements in eleven source files run through rusqlite on the studio database, 27 of them on business_work_orders, business_tasks, business_milestones, business_projects, business_profiles, business_design_briefs and work_order_dependencies (for example `UPDATE business_work_orders SET status = ?, closed_at = ?` in close.rs, which holds the phase in its WHERE clause) and three on ds_config. It uses std::fs to read and write the project marker file and to walk a project root, std::env for the run id and the working directory, std::thread to poll a lock and to read the output of a child, and std::process::Command only to run `git` (gitx.rs). It uses no std::net, no unsafe and no libc. It has four local macro_rules, which the source scan would refuse in a kernel crate."
+  ds-install:
+    "The installed-runtime commands: backup, restore, update, repair, the file-reading checks of doctor and the activation step of self-install. It uses std::fs to copy, rename, read and remove files under the runtime home and the backup directory, and std::process::Command only on Windows, to run `cmd /C mklink /J` for a junction (app.rs). Its build script (build.rs, std::fs) reads the migrations directory and prints one cargo:rustc-env line. It uses no std::net, no unsafe and no libc."
+  ds-projections:
+    "The projection engine: it reads the dual canonical tables and dispatches events to the projections ds-authority implements, through rusqlite. It uses no std::fs, std::net, std::process, std::env, std::thread or unsafe at all."
+  ds-queries:
+    "The read-only query commands: they open studio.db read-only through rusqlite and print one document. It reads one marker file with std::fs (migrations-activated-version). Its build script (build.rs, std::fs and std::env) reads the migrations directory and writes migrations.rs into OUT_DIR. It uses no std::net, no std::process, no std::thread and no unsafe."
 # The first steps of the ci_job, in order, each as the mapping the workflow has: the same keys with
 # the same values. `run` is compared whole (only the white space at the ends of its lines and the
 # newlines at its end are ignored) and no line of it is read as shell; an action is pinned by name,
@@ -700,7 +865,7 @@ workflow:
     - name: Fetch the locked dependencies
       run: cargo fetch --locked
     - name: Build the kernel crates frozen and offline
-      run: cargo build --locked --frozen --offline -p ds-store -p ds-events -p ds-spool -p ds-checks -p ds-native
+      run: cargo build --locked --frozen --offline -p ds-store -p ds-events -p ds-authority -p ds-spool -p ds-checks -p ds-native
 not_covered:
   - "A cargo feature that is turned on without adding a crate changes what a crate does and not the list."
   - "The contents of a crate at an admitted name and version: only the checksum in Cargo.lock pins them, and vendoring was rejected."
@@ -710,14 +875,16 @@ not_covered:
   - "The arguments of an attribute the parser does not know (a derive's helper attribute such as `#[error(..)]`) are read as tokens, not as code: a path or a macro call in them is found, and the word `unsafe` counts as `unsafe`, but a method call or an expression that depends on types is not read."
   - "A name is resolved by where it is written, through `use`, `extern crate`, globs and the module tree of the crate, and not as rustc would: rustc keeps types and modules, values and macros apart and the checker does not model that, so where a path could mean more than one thing (a local item named like an import, an import or an item named like what a glob supplies, `#[test]` and `#[bench]` when any import or glob of the crate could supply a `test` or `bench`) every meaning is taken, and the checker may report a use that is not one. Paths are read by the rules of edition 2018 and later, which the policy pins for every kernel crate. A dependency whose library name differs from its package name (beyond `-` against `_`) is not known by the name its source uses. A module file is read once for each module that declares it, with that module's `super::` and `crate::` and the extern prelude of its crate root: the `mod b;` of the `cfg` alternatives of a module, of a module and the file that stands in for it, and of two crate roots (`src/lib.rs` and `src/main.rs`, two binaries, a binary and the file another binary is the root of, a build script kept in `src/`) each give `b.rs` a reading of its own, and what the file is charged with, and refused for, is the union of them. A module that declares the same file twice (two `cfg` arms of `mod b;`) reads it once, and a crate whose module files are read more than 10,000 times in all (each reading of a file by a module that declares it counts, and so does each crate root) is refused, the refusal being the declaring file's. The scan takes every `src/lib.rs`, `src/main.rs`, `src/bin/*.rs`, `src/bin/*/main.rs` and build script for a root whether or not the manifest builds it (a binary with `required-features` is read), so it can report a use that no build makes. A resolution that nests 200 levels deep or more (a chain of 200 imports, where 199 are followed, or a path of 198 `super::` to an alias, where 197 are), or a name that takes more than 20,000 steps to resolve, is refused with the step-limit refusal and not followed."
   - "libc is read from the checker's tables (`rust/ds-kernel-scan/src/tables.rs`), by name: a function the tables classify counts as its capability, and any other lower-case libc name that is not a type (`*_t`, `c_*`, a short list of structs) is refused until it is classified. Of windows_sys only the modules the tables name may be used, and the rest are refused. `windows_sys::Win32::Foundation` is allowed whole and counts as no capability, so `DuplicateHandle` (it can hand a handle to another process) is unclassified."
-  - "A macro is read only when the checker has a grammar for it: the standard formatting, assertion and `vec!`/`matches!`/`include_str!` family and `serde_json::json!` are, and any other macro, `macro_rules!`, `#[macro_use]` and `#[macro_export]` are refused. `#[path]`, `include!` and `extern` blocks are refused. The content of a file `include_str!` or `include_bytes!` embeds from inside the crate is not read, and an `extern \"C\" fn` the crate defines is not an effect the checker looks for."
+  - "A macro is read only when the checker has a grammar for it: the standard formatting, assertion and `vec!`/`matches!`/`include_str!` family, `serde_json::json!` and `rusqlite::params!` are, and any other macro, `macro_rules!`, `#[macro_use]` and `#[macro_export]` are refused. `#[path]`, `include!` and `extern` blocks are refused. The content of a file `include_str!` or `include_bytes!` embeds from inside the crate is not read, and an `extern \"C\" fn` the crate defines is not an effect the checker looks for."
   - "`cfg` is evaluated with `test` off and every other option unknown: code under `cfg(unix)`, a feature or `not(test)` is scanned as if it were compiled, and only what is certainly not compiled outside a test build (`test`, `all(test, ..)`, `not(not(test))`, `any()`, a `#[test]` or `#[bench]` item while no import or glob of the crate could supply a `test` or `bench`) is dropped. A name in a predicate is read as rustc reads it: `r#test`, `r#not` and `r#all` are `test`, `not` and `all`, while `true` and `false` are the literals and `r#true` and `r#false` are names nothing defines, which rustc evaluates false and the scan reads as unknown, keeping the node. What a build script switches on (`cargo:rustc-cfg=test`) is not read, and is not guessed from its text: a kernel crate with a build script is refused unless the policy lists it under `build_script` with a reason, and a listed one must be exactly `fn main()` holding `println!` and `print!` calls of one plain string literal (no escape, no raw string) that is a `cargo:rerun-if-changed=<path>` or `cargo:rerun-if-env-changed=<name>` line, which the checker parses and refuses every other shape of (another item, attribute, macro or statement, `include*!`, `concat!`, a constant, a format argument). `rustc-flags` is refused with the rest, not because it could switch on a `cfg` (cargo allows only `-l` and `-L` there) but because those flags change linking. A module file is left out of the scan only when every declaration of it is dropped; a file no `mod` declares is not compiled, so it is not an escape, and is scanned as a module of `src/lib.rs` (`src/main.rs` when there is no library) so that a declaration added later is already read."
   - "The workflow check pins the job's steps up to and including the kernel build and interprets none of them: the steps after the build and the other jobs are not read. An action pinned by a 40-hex commit hash is read for that format and its name, not for being the commit it says or for what it does (the checkout action included)."
   - "A name is judged as the directory lists it, never as a file system might answer for it, and what is refused is refused on every OS, from the names alone. Refused: under a kernel crate's `src/`, a name with a character other than an ASCII letter, digit, `_`, `-` and `.`, a name that ends in a dot, a symbolic link or junction, an extension that is `.rs` only when case is ignored, and `lib.rs`, `main.rs`, `mod.rs`, `build.rs` and `bin` spelled with other case. In the crate directory, the directories above and beside a build script, `rust/`, the repository root, a `.cargo` directory, and the directories the policy and the workflow are read through, an entry that could be taken for a name cargo, rustup or the gate opens by its spelling (`src`, `Cargo.toml`, `Cargo.lock`, `build.rs`, `.cargo`, `config`, `config.toml`, `rust-toolchain`, `rust-toolchain.toml`, `examples`, `tests`, `benches`, `rust`, a crate of the policy, `canonical`, `policies`, `kernel-dependencies.yaml`, `.github`, `workflows`, `rust.yml`): one that differs in case, in a trailing dot or space, in a data stream (from the first `:` on), or in a character that is not ASCII, which is taken to stand for up to three ASCII characters or none. Two entries that differ only in case, in a crate directory (every name the scan lists), in `rust/` (every directory: any may be a workspace member) and among the names above in the repository root. A directory of `rust/` whose name is not plain (ASCII letters, digits, `_`, `-`, `.`, none ending in a dot). Not covered: a name that is near none of those, outside `src/` (a README, anything in `examples/`, `tests/` or `benches/`, which are not read), two such names that differ only in case, a short (8.3) name set by hand to another file's spelling (`SetFileShortName`, which needs a privilege and cannot come from a checkout), and a mount that folds names in a way none of Linux, macOS or Windows does. Verified on Windows (NTFS): the Win32 API drops a trailing dot or space (a tree with `build.rs` and `build.rs.` written by a Win32 tool is one file), the pair `k` and `K` is one directory, and a data stream is not listed; NTFS does not fold the long s, an accent, the Kelvin sign or the dotless i to ASCII, so the rule for a character that is not ASCII is wider than what Windows does. Not verified: what macOS does with a Unicode name (no macOS machine ran this), so the rule is a refusal and not a model of it."
-  - "Only `.github/workflows/rust.yml` is read: `.github/workflows/kernel-spark.yml` and every other workflow are not."
+  - "The pinned steps, the job's structure and the triggers are read from `.github/workflows/rust.yml` only: `kernel-spark.yml` and every other workflow are not read for those. Every file under `.github/workflows` is read for its `cargo` commands (see `shipped`), but only in a `run` of a step: a script file a step runs, a local action, `with.script`, a builder that is not cargo (`cross`, `maturin`), the body of a here-document and a workflow outside that directory are not read, and a debug build (no release profile) is read for a form it cannot parse and is not held to `shipped`, because it compiles a binary nothing ships."
   - "The workflow's `paths` are matched with this repository's model of GitHub's globs (`core.gates.rust_local.triggers`, negations included) and not by GitHub. Whether GitHub's filter matches a dot-directory such as `.cargo/**` has not been verified, which is why the workflow also lists `**/.cargo/**` and `.cargo/config*`. `macos-latest` is taken to be the runner for `aarch64-apple-darwin`."
   - "Only the cargo config files and the `rust-toolchain` and `rust-toolchain.toml` files of the repository root and of `rust/` are read: one above the repository, in `CARGO_HOME` or in a member crate's own `.cargo` directory, a toolchain override above the repository, and the environment of the machine that runs the gate (`RUSTUP_TOOLCHAIN`, `RUSTC_BOOTSTRAP`, `RUSTFLAGS`, `cargo +nightly`), are not."
   - "An `[[example]]`, `[[test]]` or `[[bench]]` whose source is outside `src/` (`examples/`, `tests/`, `benches/` or any other path) is not scanned: it is built for `cargo test` and the like and is not part of what ships."
   - "`[build] rustdocflags` and a `[host]` table of a cargo config are not refused: they have no effect on a stable `cargo build` of the kernel crates. `[build] target-dir` (where the output goes) and `[build] jobs` are harmless and are not refused either. The `[build] target` key and `CARGO_BUILD_TARGET`/`--target` (which would build a platform the closure does not cover) are: the first in any cargo config, the other two by the pinned workflow step."
   - "A dev-dependency that is a path crate with a build script runs that script under `cargo test` (by design: dev-dependencies are built for tests only and are not counted). The kernel crates declare no `[features]` and no optional dependency, and the workflow passes no `--features` or `--all-features`, so what is built is the default-feature closure the check recomputes; a feature added later would be a change the first item above says is not seen."
-  - "The directory rule (a crate is built from the directory of its own name in `rust/` and nowhere else) is read from the manifests of `rust/Cargo.toml` and of its members, and from `cargo metadata`, which lists the path crates cargo resolves from `Cargo.lock` for every platform. It is not applied to a crate cargo is never asked about, such as `rust/ds-kernel-spark`, a workspace of its own and not a member (its own workflow builds it). The source of a member that is not a kernel crate is not scanned: only its `build` and target paths are held plain, which keeps them inside its directory. A cargo that is run with `--manifest-path`, `-C`, `--config` or from another directory, in a step the workflow check does not pin (the steps after the kernel build, the other jobs and the other workflows), builds what it is told and is not read; no workflow does so today."
+  - "The directory rule (a crate is built from the directory of its own name in `rust/` and nowhere else) is read from the manifests of `rust/Cargo.toml` and of its members, and from `cargo metadata`, which lists the path crates cargo resolves from `Cargo.lock` for every platform. It is not applied to a crate cargo is never asked about, such as `rust/ds-kernel-spark`, a workspace of its own and not a member (its own workflow builds it; it is named under `other_workspaces` and its source is not read). The source of a member that is not a kernel crate is not scanned: only its `build` and target paths are held plain, which keeps them inside its directory. In a step the workflow check does not pin (the steps after the kernel build, the other jobs and the other workflows), a cargo that builds, installs or runs code is read by the `shipped` reader for its packages and the workspace it runs in (`--manifest-path` and the step's working directory count) and refused with `-C` or `--config`; a cargo that only tests, lints or checks is not read, whatever it is told."
+  - "A crate named in `unscanned` is not read at all: its source is not scanned for `std::fs`, `std::net`, `std::process` or `unsafe`, its build script (`ds-install` and `ds-queries` have one) is not read for what it prints, its own third-party dependencies are pinned by `Cargo.lock` and not by an allow-list, and the reason beside it is the operator's statement, which the check holds only to being text of at least 40 characters. A reason the source contradicts is not found."
+  - "The local crates of a closure are the ones `cargo tree -e normal,build` prints, for the shipped platforms and for every platform cargo knows: a dev-dependency is not in it (`ds-golden` is built for tests only), and a crate that no kernel crate and no `shipped` crate depends on is in none (`ds-analytics` is a workspace member that nothing links, so it is neither scanned nor named). `ds-analytics` is compiled and tested by the workspace-wide commands of rust.yml (`cargo clippy --all-targets`, `cargo test --all-targets`, and `-p ds-analytics` in the golden-fixture run) but is in no closure of a kernel crate or of the shipped binary: nothing here says what it uses (it is not read, and no reason is held for it), and it ships in no binary; a kernel crate or `shipped` crate that came to link it would have it refused until it is scanned or named. The shipped binary is the set of crates the workflows compile with a release profile, read as `shipped` says: a binary built by a command that reader does not know is refused, not known, and a builder other than cargo is not read."
