@@ -101,3 +101,24 @@ def test_a_committed_inventory_that_differs_from_a_fresh_run_fails_the_python_in
 
     with pytest.raises(AssertionError, match=r"shards are stale"):
         inventory_pin.test_the_committed_shards_equal_a_fresh_run(fresh)
+
+
+def test_a_registered_event_type_whose_emit_became_a_mention_fails_the_python_inventory_pin(
+    monkeypatch,
+):
+    """Drift: the one call that emitted ``work_order.verified`` is rewritten to take its name from a
+    variable and the old name stays behind in the docstring. DEF-61's guard counted the docstring
+    as a producer and stayed green; the pin must now name the type as having no producer."""
+    path = "core/work_orders/verify_persist.py"
+    files = inventory_pin._tracked_event_sources()
+    original = files[path]
+    drifted = original.replace(
+        'event_type="work_order.verified",',
+        "event_type=_NAME,  # was work_order.verified",
+    ).replace('"""', '"""Emits "work_order.verified". ', 1)
+    assert original.count('event_type="work_order.verified",') == 1, "the plant missed"
+    files[path] = drifted
+    monkeypatch.setattr(inventory_pin, "_tracked_event_sources", lambda: files)
+
+    with pytest.raises(AssertionError, match=r"no producer and no reason.*work_order\.verified"):
+        inventory_pin.test_every_registered_event_type_has_a_producer_or_a_named_reason()

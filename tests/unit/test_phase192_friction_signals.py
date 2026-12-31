@@ -633,7 +633,7 @@ class TestSessionEndHookNonBlocking:
         # No exception propagated — function returned normally
 
     def test_session_end_hook_in_studio_db_is_non_blocking(self):
-        """The harvester call in studio_db.end_session() is inside a try/except."""
+        """The harvester call in studio_db.run_session_end_analyzers() is inside a try/except."""
         source = Path(__file__).parents[2] / "core" / "event_store" / "event_writer_sessions.py"
         text = source.read_text(encoding="utf-8")
         # Find the harvester import block

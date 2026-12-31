@@ -6,8 +6,10 @@ lessons, 40 draft, 21 promoted, 0 applied -- 21 rows marked as headed somewhere 
 could distinguish from rows that had arrived, so ``lesson_threshold`` kept re-escalating
 skills whose lessons had already been read.
 
-These drive the real writers against a temporary authority rather than hand-building
-raw_lessons, so the columns are whatever a bootstrapped database actually has.
+These drive the real review writers against a temporary authority. The draft rows are put in
+by SQL on a bootstrapped database, so the columns are whatever that database actually has;
+``insert_lesson``, which used to put them in, had no caller outside the tests and was removed
+(DEF-75).
 """
 
 from __future__ import annotations
@@ -15,11 +17,20 @@ from __future__ import annotations
 import pytest
 
 from core.event_store.event_reader import get_lessons
-from core.event_store.event_writer_lessons import (
-    apply_lesson,
-    insert_lesson,
-    promote_lesson,
-)
+from core.event_store.connection import _connect
+from core.event_store.event_writer_lessons import apply_lesson, promote_lesson
+
+
+def insert_lesson(lesson_id, source, title, *, lesson=None, evidence=None, db_path):
+    conn = _connect(db_path)
+    conn.execute(
+        "INSERT INTO raw_lessons (lesson_id, source, title, lesson, evidence, confidence,"
+        " created_at) VALUES (?, ?, ?, ?, ?, 'medium', '2026-09-18T00:00:00+00:00')",
+        (lesson_id, source, title, lesson, evidence),
+    )
+    conn.commit()
+    conn.close()
+    return True
 
 
 @pytest.fixture

@@ -1,8 +1,14 @@
-"""Integration tests for operational table CRUD functions (T013)."""
+"""Integration tests for operational table CRUD functions (T013).
+
+``insert_session``, ``end_session``, ``insert_lesson`` and ``update_project_stats`` had no caller
+outside the tests and were removed (DEF-75); the readers and the lesson review writers are still
+tested, with rows put in by SQL.
+"""
 
 from __future__ import annotations
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -14,12 +20,8 @@ from core.event_store.studio_db import (  # noqa: E402
     upsert_project,
     get_project,
     list_projects,
-    update_project_stats,
-    insert_session,
     get_session,
     get_latest_session,
-    end_session,
-    insert_lesson,
     get_lessons,
     promote_lesson,
     get_pending_lessons,
@@ -27,6 +29,29 @@ from core.event_store.studio_db import (  # noqa: E402
     has_sentinel,
     clear_expired_sentinels,
 )
+
+
+def insert_session(session_id, project_id, *, topic=None, db_path):
+    conn = _connect(db_path)
+    conn.execute(
+        "INSERT INTO raw_sessions (session_id, project_id, topic, started_at) VALUES (?, ?, ?, ?)",
+        (session_id, project_id, topic, datetime.now(UTC).isoformat()),
+    )
+    conn.commit()
+    conn.close()
+    return True
+
+
+def insert_lesson(lesson_id, source, title, *, what_happened=None, lesson=None, db_path):
+    conn = _connect(db_path)
+    conn.execute(
+        "INSERT INTO raw_lessons (lesson_id, source, title, what_happened, lesson, confidence,"
+        " created_at) VALUES (?, ?, ?, ?, ?, 'medium', ?)",
+        (lesson_id, source, title, what_happened, lesson, datetime.now(UTC).isoformat()),
+    )
+    conn.commit()
+    conn.close()
+    return True
 
 
 @pytest.fixture
@@ -62,17 +87,6 @@ class TestProjects:
         projects = list_projects(db_path=db)
         assert len(projects) == 2
 
-    def test_update_stats(self, db):
-        upsert_project("proj-1", "/path", db_path=db)
-        update_project_stats("proj-1", sessions_delta=1, tokens_delta=5000, db_path=db)
-        p = get_project("proj-1", db_path=db)
-        assert p["total_sessions"] == 1
-        assert p["total_tokens"] == 5000
-        update_project_stats("proj-1", sessions_delta=2, tokens_delta=3000, db_path=db)
-        p = get_project("proj-1", db_path=db)
-        assert p["total_sessions"] == 3
-        assert p["total_tokens"] == 8000
-
     def test_get_nonexistent(self, db):
         assert get_project("nope", db_path=db) is None
 
@@ -100,24 +114,6 @@ class TestSessions:
         latest = get_latest_session("proj-1", db_path=db)
         assert latest["session_id"] == "s2"
 
-    def test_end_session(self, db):
-        self._seed_project(db)
-        insert_session("s1", "proj-1", db_path=db)
-        end_session(
-            "s1",
-            outcome="completed",
-            input_tokens=1000,
-            output_tokens=500,
-            tasks_completed=3,
-            db_path=db,
-        )
-        s = get_session("s1", db_path=db)
-        assert s["ended_at"] is not None
-        assert s["duration_s"] is not None
-        assert s["outcome"] == "completed"
-        assert s["input_tokens"] == 1000
-        assert s["tasks_completed"] == 3
-
     def test_get_nonexistent(self, db):
         assert get_session("nope", db_path=db) is None
 
@@ -133,19 +129,11 @@ class TestLessons:
             "SQL splitter needs depth tracking",
             what_happened="Trigger blocks failed",
             lesson="Use regex depth for BEGIN/END",
-            confidence="high",
             db_path=db,
         )
         lessons = get_lessons(source="build", db_path=db)
         assert len(lessons) == 1
         assert lessons[0]["title"] == "SQL splitter needs depth tracking"
-
-    def test_insert_idempotent(self, db):
-        insert_lesson("L001", "build", "First", db_path=db)
-        insert_lesson("L001", "build", "Duplicate", db_path=db)
-        lessons = get_lessons(db_path=db)
-        assert len(lessons) == 1
-        assert lessons[0]["title"] == "First"
 
     def test_promote_lifecycle(self, db):
         insert_lesson("L001", "build", "Test lesson", db_path=db)
@@ -209,14 +197,3 @@ class TestSentinels:
 # was dropped in migration 138 (WO 468ce225) — superseded by canonical
 # token.consumed events and the DuckDB aggregate_metrics.db
 # token_usage_records view.
-
-
-# ── FK constraint enforcement ──────────────────────────────────────────────
-
-
-class TestFKConstraints:
-    def test_session_requires_valid_project(self, db):
-        # FK from raw_sessions to reg_projects was removed in migration 088
-        # (reg_projects deleted in 084). Sessions no longer enforce project existence.
-        result = insert_session("s1", "nonexistent-project", db_path=db)
-        assert result is True

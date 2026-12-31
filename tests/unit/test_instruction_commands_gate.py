@@ -288,7 +288,7 @@ def test_a_reexported_function_counts():
     call is broken is how a gate gets argued with instead of fixed."""
     from core.gates.instruction_commands import _resolve_function
 
-    assert _resolve_function("core.event_store.studio_db", "insert_lesson") is None
+    assert _resolve_function("core.event_store.studio_db", "set_sentinel") is None
 
 
 def test_the_scan_actually_reports_a_missing_function(tmp_path):

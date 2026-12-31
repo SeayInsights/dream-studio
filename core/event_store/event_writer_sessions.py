@@ -1,126 +1,30 @@
-"""event_writer sessions group: the raw_sessions writers.
+"""event_writer sessions group: the session-end analyzers.
 
 WO-GF-PROJECTION-ENGINE: split from ``core/event_store/event_writer.py``.
 LANDMINE #2 (3 of 4): tests read this file's source text to assert the
 session-end analyzer hooks (FrictionSignalHarvester, GapClassifier,
-RetroactiveValidator) are wired in and fail-open.
+RetroactiveValidator) are wired in and fail-open. ``insert_session`` and ``end_session``
+had no caller outside the tests (DEF-75) and are gone with the ``system.session.recorded`` /
+``system.session.closed`` events only they emitted.
 """
 
 from __future__ import annotations
 from collections.abc import Sequence
-from datetime import datetime
-from pathlib import Path
 
-from .connection import (
-    _CanonicalEventType,
-    _NOW,
-    _db_transaction,
-    _reraise_if_busy,
-    _try_emit_canonical,
-    _with_retry,
-    get_connection,
-)
-
-
-@_with_retry
-def insert_session(
-    session_id: str,
-    project_id: str,
-    *,
-    topic: str | None = None,
-    pipeline_phase: str | None = None,
-    db_path: Path | None = None,
-) -> bool:
-    try:
-        with _db_transaction(db_path) as c:
-            c.execute(
-                """INSERT INTO raw_sessions
-                   (session_id, project_id, topic, started_at, pipeline_phase)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (session_id, project_id, topic, _NOW(), pipeline_phase),
-            )
-
-            # Event emission (additive side-effect) — TA0c: activity_log retired
-            _try_emit_canonical(
-                _CanonicalEventType.SESSION_RECORDED,
-                {
-                    "session_id": session_id,
-                    "project_id": project_id,
-                    "topic": topic,
-                    "pipeline_phase": pipeline_phase,
-                },
-                session_id=session_id,
-            )
-        return True
-    except Exception as e:
-        _reraise_if_busy(e)
-        return False
-
-
-@_with_retry
-def end_session(
-    session_id: str,
-    *,
-    outcome: str | None = None,
-    input_tokens: int | None = None,
-    output_tokens: int | None = None,
-    tasks_completed: int | None = None,
-    db_path: Path | None = None,
-) -> bool:
-    try:
-        started = None
-        with _db_transaction(db_path) as c:
-            row = c.execute(
-                "SELECT started_at FROM raw_sessions WHERE session_id=?", (session_id,)
-            ).fetchone()
-            if row:
-                try:
-                    started = datetime.fromisoformat(row["started_at"])
-                except (ValueError, TypeError):
-                    pass
-            now = _NOW()
-            duration = (datetime.fromisoformat(now) - started).total_seconds() if started else None
-            c.execute(
-                """UPDATE raw_sessions SET
-                    ended_at=?, duration_s=?, outcome=?,
-                    input_tokens=COALESCE(?, input_tokens),
-                    output_tokens=COALESCE(?, output_tokens),
-                    tasks_completed=COALESCE(?, tasks_completed)
-                   WHERE session_id=?""",
-                (now, duration, outcome, input_tokens, output_tokens, tasks_completed, session_id),
-            )
-
-            # Event emission (additive side-effect) — TA0c: activity_log retired
-            _try_emit_canonical(
-                _CanonicalEventType.SESSION_CLOSED,
-                {
-                    "session_id": session_id,
-                    "outcome": outcome,
-                    "duration_s": duration,
-                    "input_tokens": input_tokens,
-                    "output_tokens": output_tokens,
-                    "tasks_completed": tasks_completed,
-                },
-                session_id=session_id,
-            )
-
-        return True
-    except Exception as e:
-        _reraise_if_busy(e)
-        return False
+from .connection import get_connection
 
 
 def run_session_end_analyzers(session_ids: Sequence[str], *, pattern_analysis: bool = True) -> None:
     """The learning-loop analyzers that follow a session close (Phases 19.2-19.5).
 
-    NOT PART OF ``end_session``, AND NOT SAFE TO CALL FROM A HOOK. They used to run
-    inline at the end of ``end_session``, which the Stop hook calls, under a comment
+    NOT SAFE TO CALL FROM A HOOK. They used to run inline at the end of the session-close
+    writer (``end_session``, removed in DEF-75), which the Stop hook called, under a comment
     that said "non-blocking". The comment described the failure handling (each block
     is fail-open) and was read as a promise about latency. It is not one:
     The workflow-pattern analyzer runs a ``json_extract`` over every row of the events
     table (525k rows, a 1.5 GB database) and was measured past three minutes. Claude
     Code waits for the Stop hook, so every turn ended with a hang, and because the
-    session sentinel is written only after ``end_session`` returns, a killed run left
+    session sentinel was written only after the close returned, a killed run left
     no marker and the next turn started the same scan again.
 
     Callers run this off the hook path -- ``on-session-end`` hands it to a detached
