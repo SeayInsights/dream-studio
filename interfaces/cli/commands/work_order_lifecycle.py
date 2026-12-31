@@ -9,6 +9,7 @@ holds the (unsplit) ``register()``/``dispatch()`` that route to them.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -354,8 +355,11 @@ def _work_order_ask_operator(
                 else "; for a close grant, run `close --message` with no --owner-answer."
             )
             + " The operator may instead confirm in Claude Code's own prompt: call AskUserQuestion"
-            " ONCE with harness_prompt's question, header and options exactly, and stop. It is"
-            " recorded only if the operator has installed the recording hook (docs/CLI.md); if"
+            " ONCE with harness_prompt's question, header, options and multiSelect exactly, and"
+            " stop. It is a recorded label plus a cross-check of Claude Code's own transcript, not"
+            " a security boundary. It is recorded only if the operator has installed the"
+            " recording hook (docs/CLI.md), and the act that uses it re-checks the transcript and"
+            " refuses unless a person made the permission decision; if"
             " the close is refused as unanswered, use say_to_operator."
         )
     print(json.dumps(result, indent=2))
@@ -371,7 +375,10 @@ def _work_order_record_prompt_answer(
 
     Reads the hook payload on stdin. A question that is not a Dream Studio confirmation is
     acknowledged and ignored (the hook fires for every question); one that is, and does not match
-    a pending ask exactly, is refused with the reason, on stderr as well so the harness shows it.
+    a pending ask exactly, is refused with the reason: exit 2 with the reason on stderr, which for
+    a PostToolUse hook is what Claude Code shows the agent (exit 0 shows it nothing, and another
+    non-zero code shows only a "hook failed" notice), so the agent learns to fall back to the
+    terminal text. A `Do not` is recorded and exits 0.
     """
     from core.config.paths import claude_config_root
     from core.installed_runtime import resolve_installed_runtime_paths
@@ -384,12 +391,18 @@ def _work_order_record_prompt_answer(
             source_root=source_root, dream_studio_home=dream_studio_home
         ).sqlite_path
         result = harness_prompt.record(
-            sys.stdin.read(), db_path=db_path, config_root=claude_config_root()
+            sys.stdin.read(harness_prompt.MAX_PAYLOAD + 1),
+            db_path=db_path,
+            config_root=claude_config_root(),
+            project_dir=os.environ.get("CLAUDE_PROJECT_DIR"),
         )
+    if result.get("recorded") is not False:  # an unrelated question needs no caveat
+        result.setdefault("limit", harness_prompt.LIMIT_NOTE)
     print(json.dumps(result, indent=2))
-    if not result.get("ok"):
-        print(result.get("error", "refused"), file=sys.stderr)
-    return 0 if result.get("ok") else 1
+    if result.get("ok") or result.get("declined"):
+        return 0
+    print(result.get("error", "refused"), file=sys.stderr)
+    return 2
 
 
 def _work_order_challenge_answer(
