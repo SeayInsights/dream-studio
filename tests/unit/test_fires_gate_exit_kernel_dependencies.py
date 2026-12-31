@@ -56,6 +56,7 @@ def cargo_reports(monkeypatch, scanner):
         monkeypatch.setattr(kd, "scanner_binary", lambda *a, **k: scanner)
         members = {name: kd.REPO_ROOT / "rust" / name for name in policy["workspace_members"]}
         monkeypatch.setattr(kd, "workspace_members", lambda *a, **k: members)
+        monkeypatch.setattr(kd, "local_packages", lambda *a, **k: list(members.items()))
         monkeypatch.setattr(kd, "observe", lambda *a, **k: observed)
 
     return install

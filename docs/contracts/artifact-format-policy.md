@@ -22,7 +22,7 @@ Use these formats for source artifacts when they match the artifact role:
 | --- | --- | --- |
 | Markdown | Human-readable narrative source | The artifact is primarily prose, guidance, operations documentation, audit narrative, or a handoff packet. |
 | Markdown with YAML frontmatter | Human-readable source with structured metadata | The artifact needs prose plus stable fields such as IDs, phase names, status, taxonomy, dates, or source refs. |
-| YAML | Human-edited declarative structured source | The artifact is a workflow declaration, release gate, review report, paused-work record, operator-facing structured artifact, or configuration intended for review and hand editing. |
+| YAML | Human-edited declarative structured source | The artifact is a workflow declaration, release gate, review report, operator-facing structured artifact, or configuration intended for review and hand editing. |
 | JSON | Strict machine contract source | The artifact is an adapter payload, schema example, API payload, projection record, validation target, or exact machine exchange shape. |
 | JSONL/NDJSON | Replayable source/export stream | The artifact is an append-only event export, replayable event log, or line-delimited stream snapshot. |
 | SQLite | Local operational store | Local runtime or operational state needs indexed local persistence, transactions, and queryable history. |
@@ -48,7 +48,7 @@ HTML, PDF, SVG, and PNG are generated/rendered outputs by default. They must lin
 
 - Use Markdown for narrative contracts, audit reports, operations docs, and handoff packets.
 - Use Markdown with YAML frontmatter when the narrative artifact also needs machine-readable metadata.
-- Use YAML for human-edited structured artifacts where readability matters, including release gates, security review reports, paused-work records, workflow declarations, and operator-facing configuration.
+- Use YAML for human-edited structured artifacts where readability matters, including release gates, security review reports, workflow declarations, and operator-facing configuration.
 - Use JSON for strict machine contracts, projection records, adapter payloads, API examples, validation fixtures, and schema examples.
 - Use JSONL or NDJSON for append-only event exports and replayable event streams.
 - Use SQLite for local canonical operational stores where indexed, transactional state is appropriate.
@@ -86,7 +86,6 @@ Rendered reports must not:
 | Audit reports | Markdown, optionally Markdown with YAML frontmatter | HTML/PDF for review packets | The audit report remains source evidence unless a later contract moves the report into YAML/JSON. |
 | Security review reports | YAML for structured review reports; Markdown for narrative phase reports | HTML/PDF report views | YAML review reports and release gates are authoritative for structured security state. |
 | Release gates | YAML | HTML/PDF summaries | YAML release-gate artifacts own the decision state until superseded by a later artifact. |
-| Paused-work artifacts | YAML | Handoff/report references | `paused_work.yaml` is the pause/resume continuity source. Narrative prose is not enough. |
 | Event exports | JSONL/NDJSON; SQLite for local operational store | CSV/Parquet when justified | Replayability and source classification must be preserved. |
 | Projection outputs | JSON for strict projection records; YAML for operator-facing projection inputs | HTML reports, PDF summaries, CSV exports | Projections are read-only views over source artifacts unless a later import contract says otherwise. |
 | Adapter payloads | JSON plus JSON Schema/Pydantic validation | Logs or rendered diagnostics | Adapter payloads must remain strict machine contracts and must not become canonical runtime state by accident. |
