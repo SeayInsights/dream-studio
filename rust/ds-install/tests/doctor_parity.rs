@@ -103,7 +103,7 @@ fn dispatcher_scenarios(s: &mut Vec<Scenario>) {
     }
     // The shapes Studio's installers wrote, as they are spelled on Windows and on POSIX.
     for (name, command) in [
-        ("files_mode", "\"C:\\Users\\x\\python.exe\" \"C:/Users/x/.claude/hooks/run.py\" Stop"),
+        ("files_mode", "\"C:\\Python312\\python.exe\" \"D:/work/x/.claude/hooks/run.py\" Stop"),
         ("backslash_emitter_path", "python C:\\x\\emitters\\claude_code\\run.py Stop"),
         ("windows_case_variant_path", "python C:\\X\\Emitters\\Claude_Code\\Run.py Stop"),
         ("drive_letter_case_variant_path", "python c:/x/Hooks/Dispatch/Hooks.py"),
@@ -271,7 +271,7 @@ fn retire_scenarios(s: &mut Vec<Scenario>) {
         "retire_every_old_studio_shape",
         settings(
             r#"{"hooks": {"Stop": [
-  {"hooks": [{"command": "\"C:\\Users\\x\\python.exe\" \"C:/Users/x/.claude/hooks/run.py\" Stop"}]},
+  {"hooks": [{"command": "\"C:\\Python312\\python.exe\" \"D:/work/x/.claude/hooks/run.py\" Stop"}]},
   {"hooks": [{"command": "python C:\\x\\emitters\\claude_code\\run.py Stop"}]},
   {"hooks": [{"command": "python C:\\X\\Emitters\\Claude_Code\\Run.py Stop"}]},
   {"hooks": [{"command": "python -c \"import runpy; runpy.run_path(str(root/'emitters'/'claude_code'/'run.py'))\""}]},

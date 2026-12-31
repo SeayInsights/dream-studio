@@ -300,13 +300,13 @@
     "why": "a single-quoted path"
   },
   {
-    "command": "\"C:\\Users\\x\\AppData\\Local\\python.exe\" \"C:/Users/x/.claude/hooks/run.py\" Stop",
+    "command": "\"C:\\Python312\\python.exe\" \"D:/work/x/.claude/hooks/run.py\" Stop",
     "windows": false,
     "studio": true,
     "why": "the files-mode shape the old template wrote"
   },
   {
-    "command": "python \"C:\\Users\\x\\.claude\\hooks\\runtime\\hooks\\meta\\on-edit-enforce.py\"",
+    "command": "python \"D:\\work\\x\\.claude\\hooks\\runtime\\hooks\\meta\\on-edit-enforce.py\"",
     "windows": false,
     "studio": true,
     "why": "the files-mode enforcement hook"

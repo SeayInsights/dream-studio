@@ -175,7 +175,7 @@ def test_the_shapes_the_old_installers_wrote_are_all_retired(tmp_path):
     """The files-mode shape of the old template, the legacy runpy one-liner for the emitter, the
     case variants a Windows path takes, and the #879 enforcement groups."""
     shapes = [
-        '"C:\\Users\\x\\python.exe" "C:/Users/x/.claude/hooks/run.py" Stop',
+        '"C:\\Python312\\python.exe" "D:/work/x/.claude/hooks/run.py" Stop',
         "python C:\\x\\emitters\\claude_code\\run.py Stop",
         "python C:\\X\\Emitters\\Claude_Code\\Run.py Stop",
         "python -c \"import runpy; runpy.run_path(str(root/'emitters'/'claude_code'/'run.py'))\"",
