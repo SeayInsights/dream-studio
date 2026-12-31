@@ -677,8 +677,14 @@ pub fn scan_dir(
         roots: extra.to_vec(),
         build_scripts: build_scripts.to_vec(),
     };
+    let mut layout = layout::problems(&names, &scripts);
+    // The crate directory itself: `list` above followed it, so a link here is read as the directory
+    // it points at, while a checkout that cannot make links writes a text file in its place.
+    if kind_of(dir)? == layout::Kind::Link {
+        layout.insert(layout::ROOT_LINK.to_string());
+    }
     Ok(DirScan {
         files: scan_sources(&sources, &options),
-        layout: layout::problems(&names, &scripts),
+        layout,
     })
 }
