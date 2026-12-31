@@ -1,6 +1,6 @@
 # Improvement Model — Phase 19 Gap/Learning Loop
 
-**Last reviewed:** 2026-12-31 — DEF-78: the session-close writer `end_session` and the SI recorders are gone; the wiring section names `run_session_end_analyzers()`
+**Last reviewed:** 2026-12-31 — DEF-78: the session-close writer `end_session` and the SI recorders are gone; the wiring section says `run_session_end_analyzers()` has no caller and nothing runs the four phases
 
 ## What This Is
 
@@ -37,8 +37,9 @@ adaptation.
  run_session_end_analyzers() returns
 ```
 
-All four phases are **non-blocking** — session close completes even if any phase
-errors. Each phase uses its own connection (from `get_connection()`) and closes it
+**Status: nothing runs this loop.** `run_session_end_analyzers()` is defined and tested, but
+nothing in this repository calls it (see the wiring section below). All four phases are
+**fail-open** — one phase erroring never stops the next. Each phase uses its own connection (from `get_connection()`) and closes it
 in a `finally` block.
 
 ---
@@ -48,8 +49,9 @@ in a `finally` block.
 The loop is intentionally NOT fully automated. After GapClassifier classifies a
 signal, an operator confirms it via:
 
-`GapClassifier.confirm_signal()` does this. The `ds learn review` / `ds learn confirm`
-commands that called it were removed (#998), so there is no operator entry point today.
+`GapClassifier.confirm_signal()` does this, but nothing calls it today except tests: the
+`ds learn review` / `ds learn confirm` commands that called it were removed (#998), so there is
+no operator entry point.
 
 `confirm_signal()` creates a `ds_user_extensions` row with `status='proposed'`. The
 extension ID is linked back to the friction signal.
@@ -78,12 +80,15 @@ check. An active extension never patches SKILL.md.
 
 ---
 
-## Wiring in run_session_end_analyzers()
+## Wiring of run_session_end_analyzers() (no caller)
 
 Location: `core/event_store/event_writer_sessions.py` → `run_session_end_analyzers()` (Phase 19 blocks).
 The session-close writer `end_session` that used to run them inline was removed (it had no caller
-outside the tests); they now run off the hook path, from the detached worker `on-session-end`
-hands the session ids to.
+outside the tests). Nothing replaced it: no `on-session-end` worker and no `--analyze` entry point
+exists in this repository, and no code calls `run_session_end_analyzers()` outside its tests, so
+these four phases do not run in an installed Dream Studio. A caller must be written, off the hook
+path (the pattern analyzer scans every events row and was measured past three minutes), before the
+loop produces signals.
 
 Order is load-bearing:
 1. FrictionSignalHarvester — capture raw signals

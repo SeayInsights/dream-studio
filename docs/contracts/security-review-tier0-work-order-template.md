@@ -146,7 +146,7 @@ After review:
 
 Outputs are recorded in the Dream Studio authority, keyed by the Work Order id, not written as files under a Work Order directory:
 
-- `SecurityFindingRecord` entries have no store yet (no function in this repository writes `security_events` rows), so a run keeps them in its report text until one exists;
+- `SecurityFindingRecord` entries have no store yet (no function in this repository writes finding rows to `security_events`; `persist_scan_delta` writes only `scan_run.started` boundary rows), so a run keeps them in its report text until one exists;
 - `SecurityReviewReport`, `SecurityEvidenceRecord`, `AcceptedRiskRecord` and `ReleaseGateSummary` are YAML documents authored into the `files.db` docstore with `ds files write --work-order <work_order_id>` (for example `security/review_report.yaml`, `security/evidence/<evidence-id>.yaml`, `security/accepted_risks/<risk-id>.yaml`, `security/release_gate.yaml`; use `--category evidence`, or `release` for the release gate).
 
 Outputs must not be written inside target repositories unless a later approved Work Order explicitly authorizes target artifact writes.
