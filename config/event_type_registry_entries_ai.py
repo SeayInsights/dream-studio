@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .event_type_registry_shared import RegistryEntry, _AI, _RAW_ONLY
+from .event_type_registry_shared import RegistryEntry, _AI
 
 _AI_ENTRIES: tuple[RegistryEntry, ...] = (
     # ── AI-only: AI execution facts at meaningful-unit granularity ────────────
@@ -102,19 +102,6 @@ _AI_ENTRIES: tuple[RegistryEntry, ...] = (
         _AI,
         "meaningful-unit",
         "Validation/eval check result recorded",
-    ),
-    # WO 9f47a1a0: the execution_events telemetry mirror of a terminal workflow run
-    # (written by core/telemetry/emitters.py::emit_workflow_invocation, deleted by
-    # DEF-58) was auto-mirrored to the spool; it was registered so it stopped
-    # defaulting to a noisy dual-canonical write. Raw-only: workflow.completed above is
-    # already the canonical fact for this same event; this is a duplicate
-    # execution_events telemetry mirror with no canonical-table reader. Nothing emits
-    # it now; retiring the type is separate work.
-    RegistryEntry(
-        "workflow.invocation_recorded",
-        _RAW_ONLY,
-        "mechanical-detail",
-        "execution_events telemetry mirror of a workflow invocation (see workflow.completed for the canonical fact)",
     ),
     RegistryEntry(
         "workflow.progress.updated", _AI, "meaningful-unit", "Workflow milestone progress updated"

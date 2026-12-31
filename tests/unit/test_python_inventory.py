@@ -1789,3 +1789,263 @@ def test_the_lock_must_match_what_requirements_txt_asks_for():
     assert not any(
         f.startswith("requirements.lock") or "does not pin" in f for f in _dependency_problems(base)
     )
+
+
+# ---------------------------------------------------------------------------------------------------
+# DEF-61: a registered event type has a producer, or says why it has none
+# ---------------------------------------------------------------------------------------------------
+#
+# A registered type is a parity surface: a route in ``rust/ds-events/routes.json``, a ROUTE vector in
+# ``kernel/spark/vectors.tsv`` and, for a type with required keys, a row of
+# ``rust/ds-spool/required_keys.json`` all have to be ported and kept equal to the Python registry.
+# After the hook-era emitters were deleted, types nothing writes stayed registered, and the port would
+# have carried them for no reason. A producer is a quoted literal of the type, or a reference to the
+# enum member that carries it, in a source file that is not a declaration of the types, a test, a
+# golden or a document, on a line that is not a read (a query, a comparison, a membership test).
+
+_NO_EMITTER = (
+    "no emit site remains in the tracked tree: its emitter was deleted with the hook-era modules "
+    "(#997, #1010, #1076, #1112, #1152) or the type was only ever declared; retire it with its "
+    "route, vector and required keys, as DEF-61 did for four"
+)
+_READ_NOT_WRITTEN = (
+    "core/event_store/event_reader.py still queries it, but nothing emits it (the emitter went "
+    "with the workflow engine modules, #1152); retire the type and the reader together"
+)
+_NO_TABLE = (
+    "belonged to the preflight stack that migration 148 (WO-SCHEMALEAN) dropped; nothing emits "
+    "it; retire it with its route and vector"
+)
+
+#: Registered types with no producer, each with its reason. A type leaves this table by gaining a
+#: producer or by being retired; the test fails on a type that is in neither state, and on a row here
+#: that no longer describes a producerless registered type.
+PRODUCERLESS_EVENT_TYPES = {
+    "project.registered": _NO_EMITTER,
+    "project.updated": _NO_EMITTER,
+    "preflight.created": _NO_TABLE,
+    "preflight.status_changed": _NO_TABLE,
+    "document.created": _NO_EMITTER,
+    "document.updated": _NO_EMITTER,
+    "document.archived": _NO_EMITTER,
+    "system.task_status.updated": _NO_EMITTER,
+    "session.lifecycle.started": _NO_EMITTER,
+    "session.lifecycle.ended": _NO_EMITTER,
+    "prompt.lifecycle.submitted": _NO_EMITTER,
+    "prompt.lifecycle.validated": _NO_EMITTER,
+    "token.consumption.recorded": _NO_EMITTER,
+    "context.threshold.crossed": _NO_EMITTER,
+    "skill.budget_exceeded": _NO_EMITTER,
+    "skill.lifecycle.loaded": _NO_EMITTER,
+    "skill.lifecycle.completed": _NO_EMITTER,
+    "workflow.node.completed": _NO_EMITTER,
+    "workflow.completed": _READ_NOT_WRITTEN,
+    "agent.execution.started": _NO_EMITTER,
+    "agent.execution.failed": _NO_EMITTER,
+    "workflow.progress.updated": _NO_EMITTER,
+    "workflow.learned": _NO_EMITTER,
+    "execution.complete": _NO_EMITTER,
+    "execution.tests_executed": _NO_EMITTER,
+    "wave.started": _NO_EMITTER,
+    "wave.completed": _NO_EMITTER,
+    "wave.failed": _NO_EMITTER,
+    "wave.task_updated": _NO_EMITTER,
+    "research.validated": _NO_EMITTER,
+    "research.completed": _NO_EMITTER,
+    "research.cache_cleared": _NO_EMITTER,
+    "analysis.started": _NO_EMITTER,
+    "analysis.discovery_completed": _NO_EMITTER,
+    "analysis.research_completed": _NO_EMITTER,
+    "analysis.audit_completed": _NO_EMITTER,
+    "analysis.bug_analysis_completed": _NO_EMITTER,
+    "analysis.synthesis_completed": _NO_EMITTER,
+    "analysis.completed": _NO_EMITTER,
+    "analysis.failed": _NO_EMITTER,
+    "repo.analyzed": _NO_EMITTER,
+    "repo.extraction.stored": _NO_EMITTER,
+    "guardrail.decision": _NO_EMITTER,
+    "system.handoff.created": _NO_EMITTER,
+    "risk.score.computed": _NO_EMITTER,
+    "audit.violations_cleared": _NO_EMITTER,
+    "audit.improvements_cleared": _NO_EMITTER,
+    "integration.health.changed": _NO_EMITTER,
+    "security.scan.started": _NO_EMITTER,
+    "security.scan.failed": _NO_EMITTER,
+    "tool.execution.completed": _NO_EMITTER,
+    "tool.execution.started": _NO_EMITTER,
+    "hook.tool_activity": _NO_EMITTER,
+    "security.finding.recorded": _NO_EMITTER,
+    "security.finding.detected": _NO_EMITTER,
+    "security.scan.completed": _NO_EMITTER,
+    "audit.violation_found": _NO_EMITTER,
+    "audit.improvement_found": _NO_EMITTER,
+    "quality.score.recorded": _NO_EMITTER,
+    "system.hook.finding.created": _NO_EMITTER,
+}
+
+#: Retired by DEF-61: no producer, no reader. Registering one again is a decision, not an accident.
+RETIRED_EVENT_TYPES = (
+    "workflow.invocation_recorded",
+    "security.finding.logged",
+    "security.finding.resolved",
+    "decision.recorded",
+)
+
+_EVENT_DECLARATION_FILES = (
+    "config/event_type_registry",
+    "canonical/events/types",
+    "core/events/types.py",
+)
+_EVENT_NOT_PRODUCTION = re.compile(r"(^|/)(tests?|golden)/")
+_EVENT_SOURCE_SUFFIXES = (
+    ".py",
+    ".rs",
+    ".sh",
+    ".ps1",
+    ".cmd",
+    ".js",
+    ".ts",
+    ".yml",
+    ".yaml",
+    ".tmpl",
+    ".j2",
+    ".toml",
+)
+_EVENT_NOT_A_WRITE = re.compile(r"WHERE |SELECT |==|!=| IN \(|LIKE |startswith|^\s*(#|//|--)")
+
+
+def _event_types_without_producer(
+    registered: set[str], members: dict[str, list[str]], files: dict[str, str]
+) -> list[str]:
+    """The registered types that no production source file writes (see the section header)."""
+    lines: list[str] = []
+    for path, text in files.items():
+        if _EVENT_NOT_PRODUCTION.search(path) or path.startswith(
+            ("docs/", "canonical/python-removal")
+        ):
+            continue
+        if path.startswith(_EVENT_DECLARATION_FILES):
+            continue
+        if not (path.endswith(_EVENT_SOURCE_SUFFIXES) or path.startswith("templates/")):
+            continue
+        lines.extend(ln for ln in text.splitlines() if not _EVENT_NOT_A_WRITE.search(ln))
+    haystack = "\n".join(lines)
+    missing = []
+    for event_type in sorted(registered):
+        needles = [rf"[\"']{re.escape(event_type)}[\"']"]
+        needles += [rf"\.{re.escape(m)}\b" for m in members.get(event_type, ())]
+        if not any(re.search(n, haystack) for n in needles):
+            missing.append(event_type)
+    return missing
+
+
+def _event_members() -> dict[str, list[str]]:
+    from canonical.events.types_enum import EventType as CanonicalEventType
+    from core.events.types import EventType as ConstantEventType
+
+    members: dict[str, list[str]] = {}
+    for member in CanonicalEventType:
+        members.setdefault(member.value, []).append(member.name)
+    for name, value in vars(ConstantEventType).items():
+        if name.isupper() and isinstance(value, str):
+            members.setdefault(value, []).append(name)
+    return members
+
+
+def _registered_event_types() -> set[str]:
+    from config.event_type_registry import all_entries
+
+    return {e.event_type for e in all_entries()}
+
+
+def _tracked_event_sources() -> dict[str, str]:
+    out: dict[str, str] = {}
+    for path in _git_ls("*"):
+        if not (path.endswith(_EVENT_SOURCE_SUFFIXES) or path.startswith("templates/")):
+            continue
+        try:
+            out[path] = (REPO / path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+    return out
+
+
+def test_every_registered_event_type_has_a_producer_or_a_named_reason():
+    """Reads the registry and the producers from the real tree. A registered type with no producer
+    must be retired (registry, routes, vectors, required keys) or named here with a reason."""
+    registered = _registered_event_types()
+    assert len(registered) > 100, "the registry read was a stub, not the registry"
+    files = _tracked_event_sources()
+    assert len(files) > 1000, "the walk reached a stub, not the repository"
+    producerless = set(_event_types_without_producer(registered, _event_members(), files))
+
+    unexplained = sorted(producerless - set(PRODUCERLESS_EVENT_TYPES))
+    assert not unexplained, (
+        f"registered with no producer and no reason: {unexplained}. Add the emit site, or retire "
+        "the type from config/event_type_registry_entries_*.py, canonical/events/types_*.py, "
+        "rust/ds-events/routes.json, rust/ds-spool/required_keys.json and kernel/spark/vectors.tsv."
+    )
+    stale = sorted(set(PRODUCERLESS_EVENT_TYPES) - producerless)
+    assert (
+        not stale
+    ), f"named as producerless but now produced or no longer registered: {stale}; remove the row"
+    assert all(len(reason) > 40 for reason in PRODUCERLESS_EVENT_TYPES.values())
+    assert not set(RETIRED_EVENT_TYPES) & registered, "a retired event type is registered again"
+
+
+def test_a_retired_event_type_leaves_no_route_vector_or_required_key():
+    """The Rust route table, the required keys and the SPARK ROUTE vectors are the registry carried
+    across; a type retired from the registry must leave all three, and a type added must enter them.
+    """
+    registered = _registered_event_types()
+    routes = json.loads((REPO / "rust/ds-events/routes.json").read_text(encoding="utf-8"))
+    required = json.loads((REPO / "rust/ds-spool/required_keys.json").read_text(encoding="utf-8"))
+    vectors = {
+        ln.split("\t")[1]
+        for ln in (REPO / "kernel/spark/vectors.tsv").read_text(encoding="utf-8").splitlines()
+        if ln.startswith("ROUTE\t")
+    }
+    assert set(routes) == registered
+    assert vectors == registered
+    assert set(required) <= registered
+
+
+def _planted_tree(extra: dict[str, str] | None = None) -> dict[str, str]:
+    files = {
+        "core/emit.py": 'emit(event_type="planted.produced.type", payload={})\n',
+        "core/members.py": "emit(EventType.PLANTED_MEMBER)\n",
+    }
+    files.update(extra or {})
+    return files
+
+
+def test_a_planted_producerless_event_type_is_reported_and_a_produced_one_is_not():
+    registered = {"planted.produced.type", "planted.member.type", "planted.orphan.type"}
+    members = {"planted.member.type": ["PLANTED_MEMBER"]}
+    found = _event_types_without_producer(registered, members, _planted_tree())
+    assert found == ["planted.orphan.type"]
+    # The same orphan, once something emits it, is no longer reported.
+    files = _planted_tree({"core/fix.py": 'emit(event_type="planted.orphan.type")\n'})
+    assert _event_types_without_producer(registered, members, files) == []
+
+
+def test_only_a_write_in_production_source_counts_as_a_producer():
+    registered = {"planted.orphan.type"}
+    literal = 'event_type="planted.orphan.type"\n'
+    not_producers = {
+        "tests/unit/test_x.py": literal,
+        "rust/ds-events/tests/golden/g.rs": literal,
+        "docs/reference/events.md": literal,
+        "config/event_type_registry_entries_ai.py": literal,
+        "canonical/events/types_enum.py": literal,
+        "core/events/types.py": literal,
+        "core/reader.py": "SELECT * FROM e WHERE event_type = 'planted.orphan.type'\n",
+        "core/compare.py": 'if event_type == "planted.orphan.type":\n',
+        "core/note.py": '# "planted.orphan.type" was emitted here\n',
+        "rust/ds-x/src/r.rs": '    // emit("planted.orphan.type")\n',
+    }
+    for path, text in not_producers.items():
+        found = _event_types_without_producer(registered, {}, {path: text})
+        assert found == ["planted.orphan.type"], path
+    for path in ("core/w.py", "rust/ds-x/src/w.rs", "templates/hook.sh"):
+        assert _event_types_without_producer(registered, {}, {path: literal}) == [], path

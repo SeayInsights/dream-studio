@@ -79,7 +79,7 @@ class TestMigration136DropTables:
     """WO-DBA-EVAL-DECISION T4: ds_eval_runs, hook_eval_runs, decision_log, and
     decision_event_link are gone from the fresh baseline schema; their history
     lives on in business_canonical_events (work_order.verified /
-    eval.run.completed / decision.recorded) via live spool emission."""
+    eval.run.completed) via live spool emission."""
 
     DROPPED_EVAL_DECISION_TABLES = (
         "ds_eval_runs",
@@ -385,12 +385,12 @@ class TestEventTypeRegistration:
     def test_event_types_registered(self):
         from canonical.events.types import ALL_EVENT_TYPES
 
-        assert {"work_order.verified", "eval.run.completed", "decision.recorded"} <= ALL_EVENT_TYPES
+        assert {"work_order.verified", "eval.run.completed"} <= ALL_EVENT_TYPES
 
     def test_routing_registry_routes_to_business(self):
         from config.event_type_registry import get_routes, is_registered
 
-        for event_type in ("work_order.verified", "eval.run.completed", "decision.recorded"):
+        for event_type in ("work_order.verified", "eval.run.completed"):
             assert is_registered(event_type), event_type
             assert "business" in get_routes(event_type), event_type
 

@@ -4,10 +4,7 @@ from pathlib import Path
 
 POLICY = Path("docs/contracts/artifact-format-policy.md")
 
-RELATED_CONTRACTS = (
-    Path("docs/contracts/security-review-report-artifact-contract.md"),
-    Path("docs/contracts/work-order-paused-work-contract.md"),
-)
+RELATED_CONTRACTS = (Path("docs/contracts/security-review-report-artifact-contract.md"),)
 
 
 def _policy_text() -> str:
@@ -56,7 +53,6 @@ def test_artifact_format_policy_documents_artifact_family_rules() -> None:
         "Audit reports",
         "Security review reports",
         "Release gates",
-        "Paused-work artifacts",
         "Event exports",
         "Projection outputs",
         "Adapter payloads",

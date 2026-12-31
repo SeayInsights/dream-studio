@@ -2,12 +2,11 @@
 
 ## Purpose
 
-This policy defines where Dream Studio canonical artifacts, generated local artifacts, Work Order evidence, approvals, continuity records, reports, handoffs, contracts, security artifacts, and projection outputs belong.
+This policy defines where Dream Studio canonical artifacts, generated local artifacts, Work Order evidence, approvals, reports, handoffs, contracts, security artifacts, and projection outputs belong.
 
 It aligns with:
 
 - `docs/contracts/artifact-format-policy.md`
-- `docs/contracts/work-order-paused-work-contract.md`
 - `docs/contracts/security-review-report-artifact-contract.md`
 
 This policy is documentation/static-test guidance only. It does not move files, reorganize the repository, implement an enforcement engine, add runtime behavior, create database/event-ledger integration, or authorize target repository access.
@@ -52,7 +51,6 @@ Baseline generated local locations:
 | `~/.dream-studio/meta/work-orders/` | Work Order-specific local artifact storage. |
 | `~/.dream-studio/meta/work-orders/<work-order-id>/approvals/` | Approval artifacts and operator decision gates. |
 | `~/.dream-studio/meta/work-orders/<work-order-id>/evidence/` | General Work Order evidence and validation evidence. |
-| `~/.dream-studio/meta/work-orders/<work-order-id>/continuity/` | PausedWork and other continuity artifacts. |
 | `~/.dream-studio/meta/work-orders/<work-order-id>/security/` | Security review reports, findings, evidence, release gates, and accepted risks. |
 | `~/.dream-studio/meta/work-orders/<work-order-id>/projections/` | Future generated projection outputs, if projections are generated later. |
 
@@ -70,7 +68,6 @@ Recommended child directories:
 | --- | --- |
 | `approvals/` | `approval.json`, `request.json`, `operator_decision.json`, and approval evidence. |
 | `evidence/` | Validation evidence, mutation evidence, status evidence, and source-proof records. |
-| `continuity/` | `paused_work.yaml` and future continuity records. |
 | `security/` | Security review artifacts. |
 | `security/findings/` | `SecurityFindingRecord` YAML files. |
 | `security/evidence/` | `SecurityEvidenceRecord` YAML files. |
@@ -96,7 +93,7 @@ Use these naming patterns:
 
 Reports and Handoff Packets are Markdown source artifacts unless another contract explicitly chooses a different canonical format. Rendered HTML/PDF copies are exports, not report authority.
 
-## Evidence, Approval, Continuity, Security, And Projection Locations
+## Evidence, Approval, Security, And Projection Locations
 
 | Artifact family | Required or preferred location | Format authority |
 | --- | --- | --- |
@@ -104,7 +101,6 @@ Reports and Handoff Packets are Markdown source artifacts unless another contrac
 | Operator decision request | `~/.dream-studio/meta/work-orders/<work-order-id>/decisions/request.json` or `approvals/request.json` when a phase has not yet split decisions. | JSON strict machine/operator gate. |
 | Operator decision | `~/.dream-studio/meta/work-orders/<work-order-id>/decisions/operator_decision.json` or `approvals/operator_decision.json` when a phase has not yet split decisions. | JSON strict machine/operator gate. |
 | General evidence | `~/.dream-studio/meta/work-orders/<work-order-id>/evidence/` | YAML for operator-facing structured evidence, JSON for strict machine evidence, Markdown for narrative evidence. |
-| Paused work | `~/.dream-studio/meta/work-orders/<work-order-id>/continuity/paused_work.yaml` | YAML continuity source. |
 | Security review report | `~/.dream-studio/meta/work-orders/<work-order-id>/security/review_report.yaml` | YAML structured security source. |
 | Security finding | `~/.dream-studio/meta/work-orders/<work-order-id>/security/findings/<finding-id>.yaml` | YAML finding source. |
 | Security evidence | `~/.dream-studio/meta/work-orders/<work-order-id>/security/evidence/<evidence-id>.yaml` | YAML evidence source. |
@@ -136,7 +132,6 @@ Keep these local under `~/.dream-studio/meta/`:
 - operator decision artifacts;
 - Work Order evidence;
 - mutation and validation evidence;
-- paused-work continuity records;
 - security review outputs;
 - release-gate artifacts;
 - generated projection records;
@@ -170,7 +165,6 @@ Generated files must not become canonical source by accident. If a generated out
 | Operator decision | `operator_decision.json` inside `decisions/` or `approvals/`. |
 | Evidence artifact | `<evidence-id>.yaml`, `<evidence-id>.json`, or `<evidence-id>.md` depending on format authority. |
 | Mutation evidence | `mutation_validation_evidence.yaml` when recording a bounded mutation slice. |
-| PausedWork continuity | `paused_work.yaml`. |
 | Security review report | `review_report.yaml`. |
 | Security finding | `<finding-id>.yaml` under `security/findings/`. |
 | Security evidence | `<evidence-id>.yaml` under `security/evidence/`. |
@@ -185,7 +179,7 @@ Use stable lowercase slugs with hyphens for file names. Use stable IDs from the 
 - Canonical local Work Order evidence lives under the specific Work Order root in `~/.dream-studio/meta/work-orders/`.
 - Generated reports and handoffs in `~/.dream-studio/meta/audit/` are file-backed evidence for continuity, but they do not replace repo-owned contracts.
 - Projection, report, and export artifacts must declare or preserve source artifact refs.
-- A projection must not become authority over Work Orders, operator decisions, Handoff Packets, security reports, release gates, or paused-work records.
+- A projection must not become authority over Work Orders, operator decisions, Handoff Packets, security reports, or release gates.
 - Runtime output must not rewrite canonical contracts or local evidence unless a later approved Work Order explicitly grants that mutation.
 - If two artifacts disagree, prefer the artifact family authority named in this policy and open a reconciliation Work Order rather than silently choosing the newer file.
 
